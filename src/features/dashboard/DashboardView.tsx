@@ -318,7 +318,8 @@ export function DashboardView({
             {!snapshot && (
               <button
                 type="button"
-                className="secondary-btn min-h-touch md:min-h-11"
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
                 onClick={() => void loadSnapshot()}
                 disabled={loading}
                 aria-label="Thử lại tải Hôm nay"

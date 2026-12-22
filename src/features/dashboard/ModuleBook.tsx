@@ -121,7 +121,8 @@ export function LessonPoolActions({
       {dueAction !== null && (
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -140,7 +141,8 @@ export function LessonPoolActions({
       {incorrectAction !== null && (
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -159,7 +161,8 @@ export function LessonPoolActions({
       {unansweredAction !== null && (
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -333,7 +336,8 @@ export function ModuleBook({
         <p className="today-meta text-sm">Chưa có bộ câu hỏi nào trong kho.</p>
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
           disabled={quickStudyLocked}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -356,7 +360,8 @@ export function ModuleBook({
         </p>
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
           onClick={() => {
             onClearFilters();
             window.requestAnimationFrame(() => searchInputRef?.current?.focus());
@@ -442,7 +447,8 @@ export function ModuleBook({
           </div>
           <button
             type="button"
-            className="secondary-btn min-h-touch md:min-h-11"
+            className="ash-btn min-h-touch"
+            data-variant="secondary"
             data-testid={`dash-module-${activeGroup.mod.externalId}`}
             disabled={quickStudyLocked}
             aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}

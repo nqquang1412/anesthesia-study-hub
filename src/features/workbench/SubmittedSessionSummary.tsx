@@ -1,3 +1,4 @@
+import './workbenchControls.css';
 import { BookOpen, ChevronDown, Layers, Play, RotateCcw } from 'lucide-react';
 import type { StudySessionItemNavDto, StudySessionSummaryDto } from '../../lib/tauriApi';
 import { submittedStatus } from './QuestionNav';
@@ -32,22 +33,16 @@ export function MissedItems({
             key={item.sessionItemId}
             role="listitem"
             data-testid={`missed-item-${item.itemOrdinal}`}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-            style={{
-              borderColor: isCurrent ? 'var(--accent)' : 'var(--border)',
-              backgroundColor: 'var(--bg-page)',
-            }}
+            data-current={isCurrent ? 'true' : undefined}
+            className="submitted-missed-item flex flex-wrap items-center justify-between gap-2"
           >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="font-mono tabular-nums text-xs font-medium">
                 Câu #{item.itemOrdinal} · {item.externalId}
               </span>
               <span
-                className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: unanswered ? 'var(--warn-soft)' : 'var(--danger-soft)',
-                  color: unanswered ? 'var(--warn)' : 'var(--danger)',
-                }}
+                className="submitted-missed-badge"
+                data-tone={unanswered ? 'warn' : 'danger'}
               >
                 {unanswered ? 'Bỏ trống' : 'Sai'}
               </span>
@@ -59,7 +54,9 @@ export function MissedItems({
                 disabled={isSessionBusy}
                 aria-label={`Xem giải thích / PDF câu ${item.itemOrdinal}`}
                 onClick={() => onJumpToItem(item.itemOrdinal)}
-                className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
+                className="ash-btn min-h-touch text-xs"
+                data-variant="secondary"
+                data-size="sm"
               >
                 <BookOpen size={13} aria-hidden="true" />
                 <span>Xem giải thích / PDF</span>
@@ -69,7 +66,9 @@ export function MissedItems({
                 disabled={isSessionBusy || loadingClozeOrdinal !== null}
                 aria-label={`${isLoadingCloze ? 'Đang tải' : 'Tạo Cloze'} câu ${item.itemOrdinal}`}
                 onClick={() => onCreateClozeForItem(item)}
-                className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
+                className="ash-btn min-h-touch text-xs"
+                data-variant="secondary"
+                data-size="sm"
               >
                 <Layers size={13} aria-hidden="true" />
                 <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
@@ -114,22 +113,22 @@ export function SubmittedSessionSummary({
     <div className="font-mono tabular-nums flex flex-wrap items-center gap-1.5 text-xs">
       <span
         data-testid="summary-correct-count"
-        className="rounded-md px-2 py-0.5 font-medium"
-        style={{ backgroundColor: 'var(--ok-soft)', color: 'var(--ok)' }}
+        className="submitted-count-badge"
+        data-tone="ok"
       >
         Đúng: {correctCount.toLocaleString('vi-VN')}
       </span>
       <span
         data-testid="summary-wrong-count"
-        className="rounded-md px-2 py-0.5 font-medium"
-        style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
+        className="submitted-count-badge"
+        data-tone="danger"
       >
         Sai: {wrongCount.toLocaleString('vi-VN')}
       </span>
       <span
         data-testid="summary-unanswered-count"
-        className="rounded-md px-2 py-0.5 font-medium"
-        style={{ backgroundColor: 'var(--warn-soft)', color: 'var(--warn)' }}
+        className="submitted-count-badge"
+        data-tone="warn"
       >
         Bỏ trống: {unansweredCount.toLocaleString('vi-VN')}
       </span>
@@ -145,12 +144,12 @@ export function SubmittedSessionSummary({
       {missedItems.length === 0 ? (
         <div className="submitted-summary-bar">
           <div className="submitted-summary-head">
-            <h2 className="m-0 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <h2 className="submitted-summary-title text-xs font-semibold">
               Tổng kết
             </h2>
             {countBadges}
           </div>
-          <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+          <p className="submitted-summary-empty text-xs">
             Không có câu sai hoặc bỏ trống trong phiên này.
           </p>
         </div>
@@ -162,7 +161,7 @@ export function SubmittedSessionSummary({
         >
           <summary className="submitted-summary-bar explain-tier-summary">
             <span className="submitted-summary-head">
-              <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <span className="submitted-summary-title text-xs font-semibold">
                 Tổng kết
               </span>
               {countBadges}
@@ -185,7 +184,8 @@ export function SubmittedSessionSummary({
                   data-testid="summary-cram-missed-btn"
                   disabled={isSessionBusy}
                   onClick={() => onStartCramMissed(missedQuestionIds)}
-                  className="secondary-btn min-h-[48px] px-3 text-xs md:h-9 md:min-h-9"
+                  className="ash-btn min-h-touch text-xs"
+                  data-variant="secondary"
                 >
                   <RotateCcw size={14} aria-hidden="true" />
                   <span>Ôn cấp tốc câu sai (Không cập nhật FSRS)</span>
@@ -195,7 +195,8 @@ export function SubmittedSessionSummary({
                   data-testid="summary-tutor-missed-btn"
                   disabled={isSessionBusy}
                   onClick={() => onStartTutorMissed(missedQuestionIds)}
-                  className="primary-btn min-h-[48px] px-3 text-xs md:h-9 md:min-h-9"
+                  className="ash-btn min-h-touch text-xs"
+                  data-variant="secondary"
                 >
                   <Play size={14} aria-hidden="true" />
                   <span>Tạo phiên Tutor sửa sai (Cập nhật FSRS)</span>
@@ -207,7 +208,7 @@ export function SubmittedSessionSummary({
       )}
 
       {followupError && (
-        <p role="alert" className="m-0 px-3 pb-2.5 text-xs" style={{ color: 'var(--danger)' }}>
+        <p role="alert" className="submitted-summary-error text-xs">
           {followupError}
         </p>
       )}

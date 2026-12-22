@@ -231,7 +231,7 @@ function StudyCoreSection({
                   event.currentTarget.focus();
                   onResolveCitation(src);
                 }}
-                className="citation-card-btn disabled:opacity-50"
+                className="citation-card-btn"
               >
                 <BookOpen size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 break-words">
@@ -255,7 +255,8 @@ function StudyCoreSection({
               type="button"
               data-testid="explain-create-card-btn"
               onClick={onOpenCreateCard}
-              className="secondary-btn text-xs"
+              className="ash-btn text-xs"
+              data-variant="secondary"
             >
               <Layers size={14} aria-hidden="true" />
               <span>{isWrongVerdict ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
@@ -267,7 +268,8 @@ function StudyCoreSection({
               data-testid="explain-linked-cards-toggle"
               aria-expanded={showLinkedCards}
               onClick={() => setShowLinkedCards((prev) => !prev)}
-              className={`ghost-btn text-xs${showLinkedCards ? ' is-active' : ''}`}
+              className={`ash-btn text-xs${showLinkedCards ? ' is-active' : ''}`}
+              data-variant="ghost"
             >
               <Layers size={13} aria-hidden="true" />
               <span className="font-mono tabular-nums">Đã có {linkedCards.length} thẻ</span>
@@ -295,7 +297,8 @@ function StudyCoreSection({
                 <button
                   type="button"
                   onClick={() => onOpenLinkedCard(card.id)}
-                  className="ghost-btn shrink-0 text-xs"
+                  className="ash-btn shrink-0 text-xs"
+                  data-variant="ghost"
                 >
                   <ExternalLink size={12} aria-hidden="true" />
                   <span>Mở thẻ</span>
@@ -741,7 +744,8 @@ export function WorkbenchQuestionPane({
                     type="button"
                     disabled={isSessionBusy}
                     onClick={onPauseOrResumeTutor}
-                    className="primary-btn"
+                    className="ash-btn"
+                    data-variant="primary"
                   >
                     <Play size={14} aria-hidden="true" />
                     <span>Tiếp tục phiên Gia sư</span>
@@ -765,7 +769,8 @@ export function WorkbenchQuestionPane({
                     type="button"
                     disabled={!openStep || isSessionBusy}
                     onClick={() => openStep && onJumpSessionOrdinal(openStep.itemOrdinal)}
-                    className="primary-btn"
+                    className="ash-btn"
+                    data-variant="primary"
                   >
                     <ArrowLeft size={14} aria-hidden="true" />
                     <span>Về bước đang mở</span>
@@ -787,7 +792,8 @@ export function WorkbenchQuestionPane({
                           </span>
                           <button
                             type="button"
-                            className="ghost-btn"
+                            className="ash-btn"
+                            data-variant="ghost"
                             aria-expanded={!folded}
                             aria-controls="case-scenario"
                             onClick={() => setFoldedCase(folded ? null : caseKey)}

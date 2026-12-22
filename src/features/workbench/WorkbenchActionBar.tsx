@@ -58,7 +58,8 @@ function TutorChoiceJump({ host, selected, disabled }: {
   return (
     <button
       type="button"
-      className="secondary-btn jump-to-choice min-h-touch"
+      className="ash-btn jump-to-choice min-h-touch"
+      data-variant="secondary"
       title="Tới lựa chọn"
       aria-label={selected === null ? 'Tới lựa chọn' : `Đã chọn ${selected}, tới lựa chọn`}
       disabled={disabled}
@@ -157,7 +158,8 @@ export function WorkbenchActionBar({
                   aria-label="Câu trước"
                   disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
                   onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
-                  className="secondary-btn study-step-prev"
+                  className="ash-btn study-step-prev"
+                  data-variant="secondary"
                 >
                   <ChevronLeft size={15} aria-hidden="true" />
                   <span className="study-step-prev-label">Câu trước</span>
@@ -167,7 +169,8 @@ export function WorkbenchActionBar({
                     type="button"
                     disabled={isSessionBusy}
                     onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
-                    className="primary-btn study-step-next"
+                    className="ash-btn study-step-next"
+                    data-variant="primary"
                   >
                     <span className="next-label">Câu tiếp</span>
                     <ChevronRight size={15} aria-hidden="true" />
@@ -177,7 +180,8 @@ export function WorkbenchActionBar({
                     type="button"
                     disabled={isSessionBusy}
                     onClick={onFinishSession}
-                    className="primary-btn study-step-next"
+                    className="ash-btn study-step-next"
+                    data-variant="primary"
                   >
                     <span>Kết thúc</span>
                   </button>
@@ -185,7 +189,8 @@ export function WorkbenchActionBar({
                   <button
                     type="button"
                     onClick={onReturnToSetup}
-                    className="secondary-btn study-step-next"
+                    className="ash-btn study-step-next"
+                    data-variant="secondary"
                   >
                     <ArrowLeft size={15} aria-hidden="true" />
                     <span>Về Thiết lập</span>
@@ -235,7 +240,8 @@ export function WorkbenchActionBar({
                   aria-label="Câu trước"
                   disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
                   onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
-                  className="secondary-btn study-step-prev"
+                  className="ash-btn study-step-prev"
+                  data-variant="secondary"
                 >
                   <ChevronLeft size={15} aria-hidden="true" />
                   <span className="study-step-prev-label">Câu trước</span>
@@ -251,7 +257,8 @@ export function WorkbenchActionBar({
                       onClick={onSubmitTutorItem}
                       title="Kiểm tra (Enter)"
                       aria-keyshortcuts="Enter"
-                      className="primary-btn study-step-next"
+                      className="ash-btn study-step-next"
+                    data-variant="primary"
                     >
                       <span>Kiểm tra</span>
                     </button>
@@ -267,7 +274,8 @@ export function WorkbenchActionBar({
                         type="button"
                         disabled={selectedOptionOrdinal === null || isSessionBusy}
                         onClick={onLockExamCaseStep}
-                        className="primary-btn study-step-next"
+                        className="ash-btn study-step-next"
+                    data-variant="primary"
                       >
                         <span>
                           Khóa bước<span className="action-hint"> và sang tiếp</span>
@@ -278,7 +286,8 @@ export function WorkbenchActionBar({
                           type="button"
                           disabled={isSessionBusy}
                           onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
-                          className="secondary-btn"
+                          className="ash-btn"
+                          data-variant="secondary"
                         >
                           <span className="next-label">Câu tiếp</span>
                           <ChevronRight size={15} aria-hidden="true" />
@@ -295,7 +304,8 @@ export function WorkbenchActionBar({
                       type="button"
                       disabled={isSessionBusy}
                       onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
-                      className="primary-btn study-step-next"
+                      className="ash-btn study-step-next"
+                    data-variant="primary"
                     >
                       <span className="next-label">Câu tiếp</span>
                       <ChevronRight size={15} aria-hidden="true" />
@@ -305,7 +315,8 @@ export function WorkbenchActionBar({
                       type="button"
                       disabled={isSessionBusy}
                       onClick={onFinishSession}
-                      className="primary-btn study-step-next"
+                      className="ash-btn study-step-next"
+                    data-variant="primary"
                     >
                       <span>Nộp bài thi</span>
                     </button>
@@ -332,7 +343,8 @@ export function WorkbenchActionBar({
                     onSelectPreviewQuestion(previewQuestions[activePreviewIdx - 1].questionId);
                   }
                 }}
-                className="secondary-btn study-step-prev"
+                className="ash-btn study-step-prev"
+                  data-variant="secondary"
               >
                 <ChevronLeft size={15} aria-hidden="true" />
                 <span className="study-step-prev-label">Câu trước</span>
@@ -343,7 +355,8 @@ export function WorkbenchActionBar({
                   onClick={onCheckPreview}
                   title="Kiểm tra (Enter)"
                   aria-keyshortcuts="Enter"
-                  className="primary-btn study-step-next"
+                  className="ash-btn study-step-next"
+                    data-variant="primary"
                 >
                   <span>Kiểm tra</span>
                 </button>
@@ -356,7 +369,8 @@ export function WorkbenchActionBar({
                       onSelectPreviewQuestion(previewQuestions[activePreviewIdx + 1].questionId);
                     }
                   }}
-                  className="primary-btn study-step-next"
+                  className="ash-btn study-step-next"
+                    data-variant="primary"
                 >
                   <span className="next-label">Câu tiếp</span>
                   <ChevronRight size={15} aria-hidden="true" />

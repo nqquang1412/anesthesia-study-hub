@@ -1109,7 +1109,7 @@ describe('Kết quả Thi thử (RM-08)', () => {
     expect(container!.querySelector('aside')?.textContent).toContain('4,4 giây/câu (3/5 câu có ghi nhận)');
     expect(container!.querySelectorAll('.exam-composition > span')).toHaveLength(3);
     expect(container!.querySelectorAll('.exam-legend svg[aria-hidden="true"]')).toHaveLength(4);
-    expect(container!.querySelectorAll('.exam-results .primary-btn')).toHaveLength(1);
+    expect(container!.querySelectorAll('.exam-results .ash-btn[data-variant="primary"]')).toHaveLength(1);
     expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
@@ -1886,7 +1886,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     a.getBoundingClientRect = () => new DOMRect(0, a.disabled ? after : before, 320, height);
     container!.tabIndex = -1;
     container!.focus();
-    await act(async () => container!.querySelector<HTMLButtonElement>('.workbench-action-bar .primary-btn')!.click());
+    await act(async () => container!.querySelector<HTMLButtonElement>('.workbench-action-bar .ash-btn[data-variant="primary"]')!.click());
     expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
       'sess-tutor-1', 1, 1, expect.any(Number),
     );
@@ -3484,7 +3484,8 @@ describe('WorkbenchView', () => {
 
     const popover = container!.querySelector('[data-testid="mobile-term-popover"]') as HTMLElement;
     expect(popover).not.toBeNull();
-    expect(popover.style.zIndex).toBe('var(--z-popover)');
+    expect(popover.classList.contains('mobile-term-popover')).toBe(true);
+    expect(popover.getAttribute('style')).toBeNull();
 
     const createFlashcardBtn = Array.from(popover.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Tạo Flashcard'),
@@ -4526,7 +4527,8 @@ describe('WorkbenchView', () => {
     // Tap 1: "Tạo thẻ ghi nhớ" directly in wrong answer explanation (without opening "..." menu).
     // 02-A (ASH-UX-004/014): secondary so it never competes with the single primary action.
     const createBtn = container!.querySelector('[data-testid="explain-create-card-btn"]') as HTMLButtonElement;
-    expect(createBtn.className).toContain('secondary-btn');
+    expect(createBtn.className).toContain('ash-btn');
+    expect(createBtn.dataset.variant).toBe('secondary');
     expect(createBtn.className).not.toContain('primary-btn');
     expect(createBtn.textContent).toContain('Tạo thẻ ghi nhớ');
     await act(async () => {
@@ -7284,7 +7286,7 @@ describe('WorkbenchView', () => {
     expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
 
     // Bấm "Kiểm tra" đúng lúc đang khôi phục rồi commit -> không gửi studySubmitTutorItem sang kho mới và không kẹt trạng thái bận
-    const checkBtn = () => container!.querySelector<HTMLButtonElement>('button.primary-btn')!;
+    const checkBtn = () => container!.querySelector<HTMLButtonElement>('button.ash-btn[data-variant="primary"]')!;
     await act(async () => {
       checkBtn().click();
     });
@@ -7762,6 +7764,106 @@ describe('WorkbenchView', () => {
       expect(onDataChangedBlocked).not.toHaveBeenCalled();
     } finally {
       __resetStoreGenerationForTest();
+    }
+  });
+
+  it('RM-16d4 (#220) · Bàn học dùng .ash-btn, giữ riêng .option-btn, 0 lớp nút cũ/disabled:opacity/min-h-12/md:min-h-* và <= 1 nút primary mỗi màn', async () => {
+    setViewportDesktop(true);
+    const assertCleanWorkbench = (scope: ParentNode, label: string, maxPrimary = 1) => {
+      // Loại trừ nội dung của component ngoài phạm vi (TermInspectorCard / PdfReaderPane / InlineClozeDrawer / Studio ExamInsights).
+      const inScope = Array.from(scope.querySelectorAll<HTMLElement>('button, select, summary')).filter(
+        (el) => !el.closest('.term-inspector, .pdf-reader, .inline-cloze-drawer, .studio-dialog'),
+      );
+      for (const el of inScope) {
+        const cls = el.getAttribute('class') ?? '';
+        expect(cls, `${label}: còn lớp nút cũ trên ${el.tagName}.${cls}`).not.toMatch(
+          /\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/,
+        );
+        expect(cls, `${label}: còn disabled:opacity-*`).not.toMatch(/\bdisabled:opacity-/);
+        expect(cls, `${label}: còn min-h-12/min-h-[48px]`).not.toMatch(/\bmin-h-(?:12|\[48px\])\b/);
+        expect(cls, `${label}: còn md:min-h-*/md:h-* đè cảm ứng`).not.toMatch(
+          /(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?[hw]-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/,
+        );
+      }
+      const options = Array.from(scope.querySelectorAll<HTMLButtonElement>('.option-btn'));
+      for (const opt of options) {
+        expect(opt.classList.contains('ash-btn'), `${label}: .option-btn phải giữ tách khỏi .ash-btn`).toBe(false);
+      }
+      const primaries = Array.from(scope.querySelectorAll<HTMLElement>('.ash-btn[data-variant="primary"]')).filter(
+        (el) => !el.closest('.term-inspector, .pdf-reader, .inline-cloze-drawer, .studio-dialog'),
+      );
+      expect(primaries.length, `${label}: quá ${maxPrimary} nút primary`).toBeLessThanOrEqual(maxPrimary);
+    };
+
+    // 1. Phiên Gia sư chưa chấm + mở menu Thêm + mở khung Sách PDF
+    const unsubmitted = makeTutorState(false, 1);
+    mockedApi.studyGetSessionState.mockResolvedValue(unsubmitted);
+    await act(async () => {
+      root!.render(<WorkbenchView key="ds-tutor" initialSessionId={unsubmitted.session.id} />);
+    });
+    expect(container!.querySelectorAll('.option-btn').length).toBeGreaterThan(0);
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-tools-trigger')?.click();
+      container!.querySelector<HTMLButtonElement>('button[aria-label="Mở sách PDF"]')?.click();
+    });
+    assertCleanWorkbench(container!, 'Gia sư chưa chấm + menu Thêm + khung Sách');
+    for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('.study-tools .ash-btn, .split-pane .split-head .ash-btn'))) {
+      expect(btn.getAttribute('data-variant'), `Nút hộp trong Thêm/tab tách phải dùng secondary: ${btn.textContent || btn.getAttribute('aria-label')}`).toBe('secondary');
+      expect(btn.getAttribute('data-size'), `Nút gọn trong Thêm/tab tách phải dùng data-size="sm": ${btn.textContent || btn.getAttribute('aria-label')}`).toBe('sm');
+    }
+
+    // 2. Phiên Gia sư đã nộp (tổng kết + lời giải + nguồn tham khảo)
+    const submittedTutor: StudySessionStateDto = {
+      ...makeTutorState(true, 1),
+      session: {
+        ...makeTutorState(true, 1).session,
+        status: 'submitted',
+        correctCount: 0,
+        incorrectCount: 1,
+        unansweredCount: 0,
+      },
+      navItems: [
+        {
+          ...makeTutorState(true, 1).navItems[0],
+          isSubmitted: true,
+          isCorrect: false,
+        },
+      ],
+    };
+    mockedApi.studyGetSessionState.mockResolvedValue(submittedTutor);
+    await act(async () => {
+      root!.render(<WorkbenchView key="ds-done" initialSessionId={submittedTutor.session.id} />);
+    });
+    const drawer = container!.querySelector<HTMLDetailsElement>('[data-testid="submitted-missed-drawer"]');
+    if (drawer) drawer.open = true;
+    assertCleanWorkbench(container!, 'Gia sư đã nộp + Tổng kết', 1);
+    expect(container!.querySelector('[data-testid="submitted-session-summary"]')?.querySelectorAll('[style]')).toHaveLength(0);
+    for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('[data-testid="missed-item-1"] .ash-btn'))) {
+      expect(btn.getAttribute('data-size'), `Nút hàng câu sai phải dùng data-size="sm": ${btn.textContent}`).toBe('sm');
+    }
+
+    // 3. Kết quả Thi thử & Xem lại bài thi
+    const submittedExam: StudySessionStateDto = {
+      ...submittedTutor,
+      session: {
+        ...submittedTutor.session,
+        id: 'sess-exam-done',
+        mode: 'exam',
+        status: 'submitted',
+      },
+    };
+    mockedApi.studyGetSessionState.mockResolvedValue(submittedExam);
+    await act(async () => {
+      root!.render(<WorkbenchView key="ds-exam" initialSessionId={submittedExam.session.id} />);
+    });
+    assertCleanWorkbench(container!, 'Kết quả Thi thử', 1);
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.exam-results .ash-btn[data-variant="primary"]')?.click();
+    });
+    assertCleanWorkbench(container!, 'Xem lại bài thi', 1);
+    for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('.exam-review-bar .ash-btn'))) {
+      expect(btn.getAttribute('data-size'), `Nút trên thanh xem lại bài thi phải dùng data-size="sm": ${btn.textContent}`).toBe('sm');
     }
   });
 });

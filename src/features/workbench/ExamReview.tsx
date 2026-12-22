@@ -29,10 +29,10 @@ export function ExamReviewBar({
   return (
     <div className="workbench-subbar exam-review-bar">
       <div className="flex items-center gap-1">
-        <button type="button" className="ghost-btn" disabled={busy} onClick={onResults}>
+        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" disabled={busy} onClick={onResults}>
           <ArrowLeft size={16} aria-hidden="true" /> Kết quả
         </button>
-        <button type="button" className="ghost-btn tabular-nums" aria-expanded={navOpen}
+        <button type="button" className="ash-btn min-h-touch tabular-nums" data-variant="ghost" data-size="sm" aria-expanded={navOpen}
           title="Ẩn/hiện danh sách câu hỏi" onClick={onToggleNav}>
           <PanelLeft size={16} aria-hidden="true" /> Câu {activeItem.itemOrdinal}/{session.totalItems}
         </button>
@@ -71,18 +71,18 @@ export function ExamReviewActions({
           isOverridingSrs={saving} onOverrideSrsRating={onRate} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="ghost-btn min-h-12" disabled={busy || !previous}
+        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" disabled={busy || !previous}
           onClick={() => onJump(previous.itemOrdinal)}>
           <ChevronLeft size={16} aria-hidden="true" /> Trước
         </button>
         <span role="status" className="tabular-nums text-xs">{index + 1}/{items.length} câu</span>
         {next ? (
-          <button type="button" className="primary-btn min-h-12" disabled={busy}
+          <button type="button" className="ash-btn min-h-touch" data-variant="primary" disabled={busy}
             onClick={() => onJump(next.itemOrdinal)}>
             Câu tiếp theo <ChevronRight size={16} aria-hidden="true" />
           </button>
         ) : (
-          <button type="button" className="secondary-btn min-h-12" disabled={busy} onClick={onResults}>
+          <button type="button" className="ash-btn min-h-touch" data-variant="secondary" disabled={busy} onClick={onResults}>
             Về kết quả
           </button>
         )}

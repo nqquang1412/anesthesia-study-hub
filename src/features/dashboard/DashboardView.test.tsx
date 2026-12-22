@@ -711,7 +711,7 @@ describe('DashboardView', () => {
       for (const width of [360, 412, 640, 752, 1200, 1280]) {
         await resize(width);
         expect(controls()).toEqual([mcq, flashcards, weakspots, first, read, osce]);
-        expect([...container!.querySelectorAll('.primary-btn')]).toEqual([mcq]);
+        expect([...container!.querySelectorAll('.ash-btn[data-variant="primary"]')]).toEqual([mcq]);
         expect(document.activeElement).toBe(first);
         expect(trendSelect().selectedOptions[0].text).toBe('11/11');
       }
@@ -819,8 +819,8 @@ describe('DashboardView', () => {
       nextTarget: { id: 's1', scope: 'QA', title: 'Trạm 1', status: 'due' },
     };
     const { onStartFlashcardsDue, onOpenWorkbenchDefault } = await renderDashboard(snap);
-    const primary = container!.querySelector<HTMLButtonElement>('.primary-btn')!;
-    expect(container!.querySelectorAll('.primary-btn')).toHaveLength(1);
+    const primary = container!.querySelector<HTMLButtonElement>('.ash-btn[data-variant="primary"]')!;
+    expect(container!.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
     expect(primary).toBe(container!.querySelector('.today-acts button'));
     expect(primary.textContent).toBe('Ôn 3 thẻ');
     expect(container!.querySelector('.today-heading')!.textContent).toBe('3 mục cần ôn');
@@ -949,7 +949,7 @@ describe('DashboardView', () => {
 
     expect(container!.querySelector('.dash-sessions')).toBeNull();
     expect(container!.querySelector('.today-heading')?.textContent).toBe('Bắt đầu với bộ câu hỏi');
-    expect(container!.querySelector('.primary-btn')?.textContent).toBe('Thêm bộ câu hỏi');
+    expect(container!.querySelector('.ash-btn[data-variant="primary"]')?.textContent).toBe('Thêm bộ câu hỏi');
     expect(container!.querySelector('.studio-trigger')).toBeNull();
     expect(container!.textContent).not.toMatch(/đã hoàn thành|đã ôn xong|0 mục cần ôn/i);
     expect(container!.querySelector('[data-testid="dash-modules-empty"]')).not.toBeNull();
@@ -999,8 +999,9 @@ describe('DashboardView', () => {
     expect(container!.querySelector('.today-acts .studio-trigger')?.textContent?.trim()).toBe('Điểm yếu');
     const refreshBtn = container!.querySelector<HTMLButtonElement>('.today-date-row [aria-label="Làm mới Hôm nay"]')!;
     expect(refreshBtn).not.toBeNull();
+    expect(refreshBtn.className).toContain('ash-btn');
     expect(refreshBtn.className).toContain('min-h-touch');
-    expect(refreshBtn.className).toContain('md:min-h-11');
+    expect(refreshBtn.className).not.toMatch(/(?:^|\s)md:(?:min-)?[hw]-/);
     // Không còn dấu "·" nối chữ trong màn Hôm nay.
     expect(container!.textContent).not.toContain('·');
 
@@ -1796,7 +1797,7 @@ describe('DashboardView', () => {
     await act(async () => {
       goalBtn.click();
     });
-    expect([...container!.querySelectorAll('.primary-btn')]).toEqual([
+    expect([...container!.querySelectorAll('.ash-btn[data-variant="primary"]')]).toEqual([
       container!.querySelector('[data-testid="dash-cta-mcq-due"]'),
     ]);
     const input = container!.querySelector<HTMLInputElement>('.forecast-goal input')!;
@@ -1812,7 +1813,7 @@ describe('DashboardView', () => {
     localStorage.removeItem('ash.dashboard.dailyReviewGoal.v1');
   });
 
-  it('ưu tiên CTA Ôn N thẻ làm primary-btn khi QBank rỗng nhưng có thẻ đến hạn', async () => {
+  it('ưu tiên CTA Ôn N thẻ làm nút primary (.ash-btn[data-variant="primary"]) khi QBank rỗng nhưng có thẻ đến hạn', async () => {
     const snap = makeEmptySnapshot();
     snap.queue.flashcardDueCount = 4;
     snap.queue.flashcardTotalCount = 12;
@@ -1836,8 +1837,10 @@ describe('DashboardView', () => {
 
     const mcqBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-mcq-due"]')!;
     const fcBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-flashcards-due"]')!;
-    expect(mcqBtn.className).toContain('secondary-btn');
-    expect(fcBtn.className).toContain('primary-btn');
+    expect(mcqBtn.className).toContain('ash-btn');
+    expect(mcqBtn.dataset.variant).toBe('secondary');
+    expect(fcBtn.className).toContain('ash-btn');
+    expect(fcBtn.dataset.variant).toBe('primary');
     expect(fcBtn.textContent).toContain('Ôn 4 thẻ');
     expect(container!.querySelector('.today-heading')?.textContent).toBe('4 mục cần ôn');
     expect(container!.querySelector('.today-lede')?.textContent).toContain('0 câu hỏi và 4 thẻ ghi nhớ đến hạn.');
@@ -2119,7 +2122,8 @@ describe('DashboardView', () => {
     expect(container!.querySelectorAll('.today-acts button')).toHaveLength(1);
     const resumeExamBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-resume-exam"]')!;
     expect(resumeExamBtn.textContent?.trim()).toBe('Tiếp tục thi');
-    expect(resumeExamBtn.className).toContain('primary-btn');
+    expect(resumeExamBtn.className).toContain('ash-btn');
+    expect(resumeExamBtn.dataset.variant).toBe('primary');
     expect(resumeExamBtn.disabled).toBe(false);
     expect(container!.querySelector('[data-testid="dash-cta-mcq-due"]')).toBeNull();
     expect(container!.querySelector('[data-testid="dash-cta-flashcards-due"]')).toBeNull();
@@ -2763,5 +2767,91 @@ describe('DashboardView', () => {
         stageRoot.unmount();
       });
     }
+  });
+
+  it('RM-16d4 (#220) · Hôm nay dùng .ash-btn, 0 lớp nút cũ ngoài DashboardCharts/Studio, <= 1 nút primary và không dùng md:min-h-* đè cảm ứng', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [
+      snap.resumableSessions[0],
+      {
+        ...snap.resumableSessions[0],
+        id: 'sess-second',
+        title: 'Phiên ôn phụ',
+        updatedAtUtc: '2026-12-21T08:00:00Z',
+      },
+    ];
+    snap.modules[0] = {
+      ...snap.modules[0],
+      attemptsCorrect: 4,
+      attemptsTotal: 15,
+      accuracyPercent: (100 * 4) / 15,
+    };
+    snap.lessons = [
+      {
+        externalId: 'les-1',
+        moduleExternalId: 'mod-airway',
+        name: 'Đặt nội khí quản khó',
+        orderIndex: 1,
+        totalQuestions: 20,
+        mastered: 5,
+        learning: 5,
+        needsReview: 5,
+        unseen: 5,
+        dueSrsCount: 3,
+      },
+    ];
+    vi.mocked(ashApi.qbankCountMatchingQuestions).mockResolvedValue({ matchedCount: 3, asOfEpochMs: 1 });
+    await renderDashboard(snap);
+
+    const assertCleanDashboard = (label: string) => {
+      const page = container!.querySelector<HTMLElement>('.today-page')!;
+      // Loại trừ phạm vi của worker khác (Studio trigger và DashboardCharts).
+      const inScopeButtons = Array.from(page.querySelectorAll<HTMLButtonElement>('button')).filter(
+        (btn) => !btn.closest('.studio-dialog, .dash-forecast, .dash-heatmap, .today-trend-wrap') && !btn.classList.contains('studio-trigger'),
+      );
+      for (const btn of inScopeButtons) {
+        expect(btn.className, `${label}: còn lớp nút cũ trên ${btn.textContent}`).not.toMatch(
+          /\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/,
+        );
+        expect(btn.className, `${label}: còn disabled:opacity-*`).not.toMatch(/\bdisabled:opacity-/);
+        if (btn.classList.contains('ash-btn')) {
+          expect(btn.getAttribute('data-size'), `${label}: không dùng data-size="lg" làm phình bề rộng CTA trên ${btn.textContent}`).not.toBe('lg');
+        }
+      }
+      const inScopeAshButtons = inScopeButtons.filter((btn) => btn.classList.contains('ash-btn'));
+      for (const el of inScopeAshButtons) {
+        expect(el.className, `${label}: nút .ash-btn không dùng md:min-h-* / md:h-* trên ${el.textContent}`).not.toMatch(
+          /(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?[hw]-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/,
+        );
+      }
+      const moreLink = page.querySelector<HTMLButtonElement>('.today-more-link');
+      if (moreLink) {
+        expect(moreLink.className).toContain('min-h-touch');
+        expect(moreLink.className).toContain('md:min-h-0');
+      }
+      for (const el of Array.from(
+        page.querySelectorAll<HTMLElement>('.today-tab-btn, .today-input, .today-select, .today-modlist-btn, .today-lesson-actions, .today-count-pending'),
+      )) {
+        expect(el.className, `${label}: giữ md:min-h-11 trên chuột thuần cho ${el.className}`).toContain('md:min-h-11');
+      }
+      expect(page.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
+    };
+
+    assertCleanDashboard('Học phần mặc định');
+
+    // Mở danh sách phiên phụ và chi tiết bài học
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.today-more-link')?.click();
+      container!.querySelector<HTMLButtonElement>('.today-lesson-btn')?.click();
+    });
+    await flushUi();
+    assertCleanDashboard('Mở phiên phụ và chi tiết bài');
+
+    // Chuyển tab Kết quả (hiển thị nút Luyện)
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-res"]')?.click();
+    });
+    await flushUi();
+    assertCleanDashboard('Tab Kết quả');
   });
 });
