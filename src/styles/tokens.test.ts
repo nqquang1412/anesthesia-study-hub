@@ -821,3 +821,31 @@ it('RM-28 AVD · chống vỡ cột Ghi chú cá nhân fs200, chống dính chev
   const narrowCol2 = declsOf(examResultsCss, '.exam-results thead th:nth-child(2)', '(width < 36rem)');
   expect(narrowCol2.get('width')).toBe('38%');
 });
+
+it('RM-35 · .ash-btn[data-state="busy"], .ash-progressbar và skeleton Tài liệu giữ 0 motion khi reduced-motion và không dùng màu cứng', () => {
+  const busyCss = readSourceCss('src/styles/components/busy-status.css');
+  expect(tokensCss).toContain('.ash-btn[data-state="busy"]');
+  expect(tokensCss).toContain('.ash-progressbar');
+  expect(busyCss).toContain('cursor: progress;');
+  expect(resourcesCss).toContain('.rs-skeleton-list');
+  expect(resourcesCss).toContain('.rs-skeleton-entry');
+  expect(resourcesCss).not.toMatch(/\.rs-skeleton-[^{]*\{[^}]*animation\s*:/s);
+
+  const disabled = new Set<string>();
+  sheet.walkAtRules('media', rule => {
+    if (rule.params !== '(prefers-reduced-motion: reduce)') return;
+    rule.walkDecls(/^(transition|animation)$/, d => {
+      if (d.value !== 'none' || d.parent?.type !== 'rule') return;
+      for (const selector of d.parent.selectors) disabled.add(selector.trim() + '/' + d.prop);
+    });
+  });
+  for (const sel of [
+    '.ash-btn[data-state="busy"]/animation',
+    '.ash-btn[data-state="busy"]/transition',
+    '.ash-btn[data-state="busy"]::after/animation',
+    '.ash-progressbar-fill/animation',
+    '.ash-progressbar-fill/transition',
+  ]) {
+    expect(disabled.has(sel), `Thiếu reduced-motion cho ${sel}`).toBe(true);
+  }
+});

@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/tauriApi';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import { formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { useModal } from '../../app/useModal';
 import { buildPdfTileUrl } from '../../lib/protocol';
 import './studio.css';
@@ -95,6 +97,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const showSaveBusy = useDelayedBusy(busy, { resetImmediate: Boolean(error) });
   const [confirm, setConfirm] = useState<'save' | 'discard'>();
   const back = useRef<HTMLButtonElement>(null);
 
@@ -212,7 +215,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
       }
       setError(/stale|đã thay đổi/.test(String(e))
         ? 'Nguồn hoặc nhóm thẻ đã thay đổi. Hãy mở lại để kiểm tra trước khi lưu.'
-        : 'Không lưu được nhóm thẻ. ' + String(e));
+        : formatRestoreErrorVi(e));
       setConfirm(undefined);
       saving.current = false;
       setBusy(false);
@@ -373,8 +376,14 @@ function EditorSession({ book, id, page = 0, close }: Props) {
             <button type="button" ref={back} className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => setConfirm(undefined)}>
               Quay lại
             </button>
-            <button type="button" className="ash-btn" data-variant={confirm === 'discard' ? 'danger' : 'primary'} disabled={busy}
-              onClick={() => confirm === 'discard' ? close(false) : void save()}>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant={confirm === 'discard' ? 'danger' : 'primary'}
+              disabled={busy}
+              {...busyButtonProps(confirm === 'save' && showSaveBusy)}
+              onClick={() => confirm === 'discard' ? close(false) : void save()}
+            >
               {confirm === 'discard' ? 'Bỏ thay đổi' : busy ? 'Đang lưu…' : 'Xác nhận lưu'}
             </button>
           </footer>

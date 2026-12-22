@@ -2,7 +2,13 @@ import { ChevronDown } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
-import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import {
+  getStoreGeneration,
+  isStoreGenerationCurrent,
+  runStoreWrite,
+  subscribeStoreGeneration,
+} from '../../lib/storeGeneration';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   banner,
@@ -188,9 +194,13 @@ export function Practice({
 }) {
   const confirm = useConfirm();
   const [run, set] = useState(initial),
-    [busy, lock] = useState(false),
+    [busyAction, setBusyAction] = useState<string | null>(null),
+    [lastBusyAction, setLastBusyAction] = useState<string | null>(null),
     [choice, choose] = useState(''),
     [error, tell] = useState('');
+  const busy = busyAction !== null;
+  const showBusy = useDelayedBusy(busy, { resetImmediate: Boolean(error) });
+  const displayBusyAction = showBusy ? (busyAction ?? lastBusyAction) : null;
   const pending = useRef(false),
     inflightRef = useRef<Promise<void> | null>(null),
     start = useRef<number | null>(null),
@@ -200,9 +210,16 @@ export function Practice({
     mountGen = useRef(getStoreGeneration()).current;
   useEffect(() => {
     liveRef.current = true;
+    const unsubscribe = subscribeStoreGeneration(() => {
+      pending.current = false;
+      inflightRef.current = null;
+      suspend.current = false;
+      if (liveRef.current) setBusyAction(null);
+    });
     return () => {
       liveRef.current = false;
       suspend.current = false;
+      unsubscribe();
     };
   }, []);
   const title = useRef<HTMLHeadingElement>(null);
@@ -218,11 +235,12 @@ export function Practice({
     start.current = null;
     return before == null ? undefined : Math.round(performance.now() - before);
   }
-  async function act(action: string, data: object = {}) {
+  async function act(action: string, data: object = {}, actionKey = action) {
     if (pending.current) return inflightRef.current ?? undefined;
     if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
     pending.current = true;
-    lock(true);
+    setBusyAction(actionKey);
+    setLastBusyAction(actionKey);
     tell('');
     const runPromise = (async () => {
       const r = latest.current;
@@ -267,7 +285,7 @@ export function Practice({
       } finally {
         pending.current = false;
         inflightRef.current = null;
-        if (liveRef.current) lock(false);
+        if (liveRef.current) setBusyAction(null);
         if (suspend.current) {
           suspend.current = false;
           if (liveRef.current && isStoreGenerationCurrent(mountGen)) pause();
@@ -400,8 +418,9 @@ export function Practice({
                     className="ash-btn"
                     data-variant="secondary"
                     disabled={busy}
+                    {...busyButtonProps(displayBusyAction === `rate:${v.rating}`)}
                     key={v.rating}
-                    onClick={() => void act('rate', { rating: v.rating })}
+                    onClick={() => void act('rate', { rating: v.rating }, `rate:${v.rating}`)}
                   >
                     {ratings[v.rating]} · {v.labelVi}
                   </button>
@@ -445,6 +464,7 @@ export function Practice({
                 data-variant="secondary"
                 data-size="sm"
                 disabled={busy}
+                {...busyButtonProps(displayBusyAction === 'pause')}
                 onClick={pause}
               >
                 Tạm dừng
@@ -463,6 +483,7 @@ export function Practice({
                   className="ash-btn"
                   data-variant="primary"
                   disabled={busy}
+                  {...busyButtonProps(displayBusyAction === 'resume')}
                   onClick={() => void act('resume')}
                 >
                   Tiếp tục
@@ -523,6 +544,7 @@ export function Practice({
                         data-variant="primary"
                         aria-keyshortcuts="Space"
                         disabled={busy}
+                        {...busyButtonProps(displayBusyAction === 'reveal')}
                         onClick={() => void act('reveal')}
                       >
                         Đối chiếu
@@ -533,7 +555,8 @@ export function Practice({
                           className="ash-btn"
                           data-variant="ghost"
                           disabled={busy}
-                          onClick={() => void act('advance', { mark: 'skip' })}
+                          {...busyButtonProps(displayBusyAction === 'advance:skip')}
+                          onClick={() => void act('advance', { mark: 'skip' }, 'advance:skip')}
                         >
                           Bỏ qua
                         </button>
@@ -577,7 +600,8 @@ export function Practice({
                           data-variant="secondary"
                           key={mark}
                           disabled={busy || ((run.edges?.length ?? 0) > 1 && !choice)}
-                          onClick={() => void act('advance', { mark })}
+                          {...busyButtonProps(displayBusyAction === `advance:${mark}`)}
+                          onClick={() => void act('advance', { mark }, `advance:${mark}`)}
                         >
                           {marks[mark]}
                         </button>

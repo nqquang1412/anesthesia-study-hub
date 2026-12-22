@@ -1,0 +1,150 @@
+/* RM-35 · Trạng thái bận .ash-btn, InlineStatus và thanh tiến trình role="progressbar". */
+
+/* Đặt ngoài @layer sau control-states.css để trạng thái bận phân biệt rõ với :disabled thuần. */
+:is(.ash-shell, dialog, body) .ash-btn[data-state="busy"],
+.ash-btn[data-state="busy"] {
+  position: relative;
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-on-soft);
+  cursor: progress;
+  opacity: 1;
+  box-shadow: none;
+  transform: none;
+}
+
+:is(.ash-shell, dialog, body) .ash-btn[data-variant="primary"][data-state="busy"],
+.ash-btn[data-variant="primary"][data-state="busy"] {
+  background-color: var(--accent-active);
+  border-color: var(--accent-active);
+  color: var(--btn-primary-fg);
+}
+
+:is(.ash-shell, dialog, body) .ash-btn[data-variant="danger"][data-state="busy"],
+.ash-btn[data-variant="danger"][data-state="busy"] {
+  background-color: var(--danger-active);
+  border-color: var(--danger-active);
+  color: var(--danger-action-fg);
+}
+
+.ash-btn[data-state="busy"]::after {
+  content: "";
+  position: absolute;
+  left: var(--space-8);
+  right: var(--space-8);
+  bottom: var(--space-2);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  pointer-events: none;
+}
+
+.ash-inline-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.ash-inline-status[data-state="busy"] {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.ash-inline-status[data-tone="ok"] {
+  border-color: var(--border-strong);
+  color: var(--ok);
+}
+
+.ash-inline-status[data-tone="warn"] {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ash-inline-status[data-tone="danger"] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ash-inline-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.ash-inline-status-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ash-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.ash-progress--compact {
+  gap: var(--space-2);
+}
+
+.ash-progress-caption {
+  color: var(--text-secondary);
+}
+
+.ash-progressbar {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-input);
+  background: var(--bg-recessed);
+}
+
+.ash-progressbar-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ash-progressbar-bar {
+  fill: var(--accent);
+}
+
+.ash-progressbar-fill {
+  display: block;
+  width: 42%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ash-btn[data-state="busy"],
+  .ash-btn[data-state="busy"]::after,
+  .ash-progressbar-fill {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ash-btn[data-state="busy"]::after,
+  .ash-progressbar-fill {
+    background: Highlight;
+  }
+
+  .ash-progressbar-bar {
+    fill: Highlight;
+  }
+}

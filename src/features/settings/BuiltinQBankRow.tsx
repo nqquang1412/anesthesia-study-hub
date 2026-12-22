@@ -1,17 +1,19 @@
 import { Database } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ashApi, type BuiltinQBankInfo } from '../../lib/tauriApi';
+import { busyButtonProps } from '../../lib/useDelayedBusy';
 import { formatVi } from './formatVi';
 
 type VerifiedInfo = Exclude<BuiltinQBankInfo, { status: 'unavailable' }>;
 
 interface Props {
   busy: boolean;
+  showBusy?: boolean;
   onImport: () => void;
   onAvailabilityChange?: (available: boolean) => void;
 }
 
-export function BuiltinQBankRow({ busy, onImport, onAvailabilityChange }: Props) {
+export function BuiltinQBankRow({ busy, showBusy = false, onImport, onAvailabilityChange }: Props) {
   const [info, setInfo] = useState<VerifiedInfo | 'invalid' | null>(null);
 
   useEffect(() => {
@@ -72,6 +74,7 @@ export function BuiltinQBankRow({ busy, onImport, onAvailabilityChange }: Props)
           id="settings-gmhs-builtin"
           type="button"
           disabled={busy}
+          {...busyButtonProps(showBusy)}
           className="ash-btn num"
           data-variant="primary"
           aria-describedby="builtin-qbank-hint"

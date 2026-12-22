@@ -7,7 +7,13 @@ import {
 } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { UiPrefsContext } from '../../lib/uiPrefs';
-import { extractErrorRawString, formatImportErrorVi } from '../../lib/restoreErrors';
+import {
+  extractErrorRawString,
+  formatImportErrorVi,
+  formatRestoreErrorVi,
+} from '../../lib/restoreErrors';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { ProgressBar } from '../../components/ProgressBar';
 import type { SurfaceMode } from '../../app/AppShell';
 import { READING_FONT } from '../../app/readingFont';
 import {
@@ -100,18 +106,26 @@ export function SettingsView({
   const [importStatus, setImportStatus] = useState<string>('Sẵn sàng');
   const [importError, setImportError] = useState<string | null>(null);
   const [manualBusy, setManualBusy] = useState(false);
+  const [activeImportOp, setActiveImportOp] = useState<'builtin' | 'pickZip' | 'importZip' | 'androidZip' | null>(null);
+  const [lastImportOp, setLastImportOp] = useState<'builtin' | 'pickZip' | 'importZip' | 'androidZip' | null>(null);
   const [builtinJob, setBuiltinJob] = useState(builtinInFlight);
   const [builtinRevision, setBuiltinRevision] = useState(0);
   const [builtinAvailable, setBuiltinAvailable] = useState(false);
   const importStatusRef = useRef<HTMLDivElement>(null);
   const isBusy = manualBusy || builtinJob !== null;
   const busyRef = useRef<boolean>(false);
+  const showImportBusy = useDelayedBusy(isBusy, { resetImmediate: Boolean(importError) });
+  const effectiveImportOp = builtinJob ? 'builtin' : activeImportOp;
+  const displayImportOp = showImportBusy ? (effectiveImportOp ?? lastImportOp) : null;
 
   const [gmhsZipPath, setGmhsZipPath] = useState<string>('');
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [importMs, setImportMs] = useState<number | null>(null);
   const [qbankStats, setQbankStats] = useState<QBankStats | null>(null);
   const [qbankStatsError, setQbankStatsError] = useState<string | null>(null);
+  const showQbankStatsWait = useDelayedBusy(!qbankStats && qbankStatsError === null, {
+    resetImmediate: qbankStatsError !== null,
+  });
 
   const unmountedRef = useRef<boolean>(false);
   const loadSeqRef = useRef({
@@ -164,7 +178,7 @@ export function SettingsView({
         if (unmountedRef.current || loadSeqRef.current.qbank !== seq) {
           return;
         }
-        setQbankStatsError(String(err));
+        setQbankStatsError(formatRestoreErrorVi(err));
       });
   }, []);
 
@@ -205,7 +219,7 @@ export function SettingsView({
       })
       .catch((err) => {
         if (!unmountedRef.current && loadSeqRef.current.runtime === runtimeSeq) {
-          setRuntimeError(String(err));
+          setRuntimeError(formatRestoreErrorVi(err));
         }
       });
 
@@ -224,6 +238,7 @@ export function SettingsView({
     if (busyRef.current || builtinInFlight || builtinJob) return;
     setImportError(null);
     setImportSummary(null);
+    setLastImportOp('builtin');
     importStatusRef.current?.focus({ preventScroll: true });
     // Báo cho App đúng một lần, kể cả khi Cài đặt đã đóng trước khi IPC hoàn tất.
     builtinInFlight = importBuiltin().then(result => {
@@ -256,24 +271,30 @@ export function SettingsView({
     return () => { current = false; };
   }, [builtinJob, refreshKnowledgeStats, refreshQBankStats]);
 
-  const runBusyAction = async (action: () => Promise<void>) => {
+  const runBusyAction = async (
+    op: 'pickZip' | 'importZip' | 'androidZip',
+    action: () => Promise<void>,
+  ) => {
     if (busyRef.current || builtinInFlight || builtinJob) {
       return;
     }
     busyRef.current = true;
     setManualBusy(true);
+    setActiveImportOp(op);
+    setLastImportOp(op);
     try {
       await action();
     } finally {
       busyRef.current = false;
       if (!unmountedRef.current) {
         setManualBusy(false);
+        setActiveImportOp(null);
       }
     }
   };
 
   const handlePickGmhsPath = async () =>
-    runBusyAction(async () => {
+    runBusyAction('pickZip', async () => {
       setImportError(null);
       setImportSummary(null);
       try {
@@ -304,7 +325,7 @@ export function SettingsView({
   };
 
   const handleImportGmhsPath = async () =>
-    runBusyAction(async () => {
+    runBusyAction('importZip', async () => {
       setImportError(null);
       const trimmed = gmhsZipPath.trim();
       if (!trimmed) {
@@ -323,7 +344,7 @@ export function SettingsView({
     });
 
   const handleAndroidSafImportGmhs = async () =>
-    runBusyAction(async () => {
+    runBusyAction('androidZip', async () => {
       setImportError(null);
       setImportSummary(null);
       setImportStatus('Đang mở chọn tệp bộ đề...');
@@ -621,6 +642,7 @@ export function SettingsView({
               <BuiltinQBankRow
                 key={builtinRevision}
                 busy={isBusy}
+                showBusy={displayImportOp === 'builtin'}
                 onImport={handleBuiltinImport}
                 onAvailabilityChange={setBuiltinAvailable}
               />
@@ -638,6 +660,7 @@ export function SettingsView({
                   <button
                     type="button"
                     disabled={isBusy}
+                    {...busyButtonProps(displayImportOp === 'pickZip')}
                     onClick={() => void handlePickGmhsPath()}
                     className="ash-btn"
                     data-variant="ghost"
@@ -650,6 +673,7 @@ export function SettingsView({
                   <button
                     type="button"
                     disabled={isBusy}
+                    {...busyButtonProps(displayImportOp === 'androidZip')}
                     id="settings-gmhs-saf"
                     onClick={() => void handleAndroidSafImportGmhs()}
                     className="ash-btn"
@@ -678,6 +702,7 @@ export function SettingsView({
                     id="settings-gmhs-import"
                     type="button"
                     disabled={isBusy || !gmhsZipPath.trim()}
+                    {...busyButtonProps(displayImportOp === 'importZip')}
                     onClick={() => void handleImportGmhsPath()}
                     className="ash-btn shrink-0"
                     data-variant={builtinAvailable ? 'secondary' : 'primary'}
@@ -691,6 +716,16 @@ export function SettingsView({
 
               <div ref={importStatusRef} tabIndex={-1} role="status" className="settings-inline-note" id="settings-import-status">
                 {builtinJob ? 'Đang nạp bộ câu hỏi đi kèm…' : importError ? 'Chưa nhập bộ câu hỏi.' : importStatus}
+                {showImportBusy &&
+                  (displayImportOp === 'importZip' ||
+                    displayImportOp === 'androidZip' ||
+                    displayImportOp === 'builtin') && (
+                    <ProgressBar
+                      label="Tiến trình nhập bộ câu hỏi (.zip)"
+                      compact
+                      testId="settings-gmhs-progress"
+                    />
+                  )}
               </div>
               {importSummary && (
                 <div className="settings-inline-note" data-tone="ok">
@@ -863,7 +898,7 @@ export function SettingsView({
                   <div className="settings-row-meta">
                     {qbankStats
                       ? `${formatVi(qbankStats.sourceCount)} nguồn · ${formatVi(qbankStats.releaseCount)} phiên bản · ${formatVi(qbankStats.moduleCount)} chuyên đề · ${formatVi(qbankStats.lessonCount)} bài · ${formatVi(qbankStats.questionCount)} câu hỏi · ${formatVi(qbankStats.caseCount)} ca · ${formatVi(qbankStats.svgAssetCount)} hình SVG`
-                      : qbankStatsError ?? 'Đang tải...'}
+                      : qbankStatsError ?? (showQbankStatsWait ? 'Đang tải…' : '—')}
                   </div>
                 </div>
               </div>

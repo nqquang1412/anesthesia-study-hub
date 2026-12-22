@@ -5,6 +5,8 @@ import { useBackLayer } from '../../app/backStack';
 import { useModal } from '../../app/useModal';
 import { requestLeave } from '../../app/ConfirmDialog';
 import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
+import { formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { ashApi, type StudioRowDto } from '../../lib/tauriApi';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
@@ -137,6 +139,8 @@ function Report({
   const [loadingClozeId, setLoadingClozeId] = useState<number | null>(null);
   const [crammingQuestionId, setCrammingQuestionId] = useState<number | null>(null);
   const [clozeNotice, setClozeNotice] = useState<string | null>(null);
+  const showClozeBusy = useDelayedBusy(loadingClozeId !== null, { resetImmediate: Boolean(error) });
+  const showCramBusy = useDelayedBusy(crammingQuestionId !== null, { resetImmediate: Boolean(error) });
   const clozeSeqRef = useRef(0);
   const clozePanel = useRef<HTMLDivElement>(null);
   const clozeTrigger = useRef<HTMLButtonElement | null>(null);
@@ -198,7 +202,7 @@ function Report({
         setError(
           msg.includes('exam_active')
             ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi tạo thẻ Cloze.'
-            : msg,
+            : formatRestoreErrorVi(e),
         );
       }
     } finally {
@@ -230,7 +234,7 @@ function Report({
         setError(
           msg.includes('exam_active')
             ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi ôn cấp tốc.'
-            : msg,
+            : formatRestoreErrorVi(e),
         );
       }
     } finally {
@@ -252,7 +256,7 @@ function Report({
         }
       })
       .catch((e) => {
-        if (live) setError(String(e));
+        if (live) setError(formatRestoreErrorVi(e));
       });
     return () => {
       live = false;
@@ -624,6 +628,7 @@ function Report({
                           data-variant="secondary"
                           data-size="sm"
                           disabled={busy || loadingClozeId !== null || isStrictExam}
+                          {...busyButtonProps(showClozeBusy && loadingClozeId === qid)}
                           onClick={event => {
                             const trigger = event.currentTarget;
                             requestLeave(() => void handleOpenCloze(qid, trigger));
@@ -638,6 +643,7 @@ function Report({
                           data-variant="ghost"
                           data-size="sm"
                           disabled={busy || crammingQuestionId !== null || !!draft || isStrictExam}
+                          {...busyButtonProps(showCramBusy && crammingQuestionId === qid)}
                           title="Ôn cấp tốc · Không cập nhật FSRS"
                           aria-label={`Ôn cấp tốc câu hỏi ${qid} (Không cập nhật FSRS)`}
                           onClick={() => requestLeave(() => void handleCramQuestion(qid))}

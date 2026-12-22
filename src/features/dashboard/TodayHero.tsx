@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import lungsEngravingSvg from '../../assets/lungs-engraving.svg?raw';
 import type { ActiveSessionCard, DashboardSnapshot } from '../../lib/tauriApi';
+import { useDelayedBusy } from '../../lib/useDelayedBusy';
 import { formatIntVi } from './DashboardCharts';
 import { EXAM_LOCK_NOTE_ID, formatRemainingMinutesVi } from './dashboardHelpers';
 
@@ -44,6 +45,7 @@ export function TodayHero({
   const totalDue = snapshot.queue.totalDueCount;
   const isEmptyRepo = qbankPoolTotal === 0 && flashcardTotal === 0;
   const preferFlashcards = due === 0 && flashcardDue > 0;
+  const showRefreshBusy = useDelayedBusy(loading);
 
   const dueLimit = due > 0 ? Math.min(20, due) : 0;
   const mcqAction = {
@@ -105,6 +107,7 @@ export function TodayHero({
               className="ash-btn today-refresh-btn min-h-touch min-w-touch"
               data-variant="ghost"
               data-size="icon"
+              data-state={showRefreshBusy ? 'busy' : undefined}
               onClick={onRefresh}
               disabled={loading}
               aria-busy={loading}

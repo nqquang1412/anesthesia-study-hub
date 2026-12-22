@@ -1,6 +1,7 @@
 import './workbenchControls.css';
 import { BookOpen, ChevronDown, Layers, Play, RotateCcw } from 'lucide-react';
 import type { StudySessionItemNavDto, StudySessionSummaryDto } from '../../lib/tauriApi';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { submittedStatus } from './QuestionNav';
 
 export interface SubmittedSessionSummaryProps {
@@ -22,6 +23,7 @@ export function MissedItems({
   items: readonly StudySessionItemNavDto[];
   activeOrdinal?: number;
 }) {
+  const showClozeBusy = useDelayedBusy(loadingClozeOrdinal !== null);
   return (
     <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
       {missedItems.map((item) => {
@@ -64,6 +66,7 @@ export function MissedItems({
               <button
                 type="button"
                 disabled={isSessionBusy || loadingClozeOrdinal !== null}
+                {...busyButtonProps(showClozeBusy && isLoadingCloze)}
                 aria-label={`${isLoadingCloze ? 'Đang tải' : 'Tạo Cloze'} câu ${item.itemOrdinal}`}
                 onClick={() => onCreateClozeForItem(item)}
                 className="ash-btn min-h-touch text-label"

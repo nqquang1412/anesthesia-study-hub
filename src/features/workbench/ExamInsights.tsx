@@ -1,7 +1,9 @@
 import './workbenchControls.css';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useModal } from '../../app/useModal';
+import { InlineStatus } from '../../components/InlineStatus';
+import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
 import { seconds } from './examStatistics';
 
@@ -62,29 +64,40 @@ function ReportBody({ state: { session, activeItem }, overview }: InsightsProps)
   const [report, setReport] = useState<Report>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const liveRef = useRef(true);
   useEffect(() => {
-    let live = true;
+    liveRef.current = true;
     void invoke<Report>('studio_exam', { session: session.id })
-      .then(data => { if (live) setReport(data); })
-      .catch(reason => { if (live) setError(String(reason)); });
-    return () => { live = false; };
+      .then(data => { if (liveRef.current) setReport(data); })
+      .catch(reason => { if (liveRef.current) setError(formatRestoreErrorVi(reason)); });
+    return () => { liveRef.current = false; };
   }, [session.id]);
 
   async function save(tag: string) {
     setPending(true);
     setError('');
     try {
-      setReport(await invoke<Report>('studio_exam', {
+      const next = await invoke<Report>('studio_exam', {
         session: session.id, item: activeItem.sessionItemId, tag: tag || null,
-      }));
+      });
+      if (liveRef.current) setReport(next);
     } catch (reason) {
-      setError(String(reason));
+      if (liveRef.current) setError(formatRestoreErrorVi(reason));
     } finally {
-      setPending(false);
+      if (liveRef.current) setPending(false);
     }
   }
 
-  if (!report) return error ? <p role="alert">{error}</p> : <p role="status">Đang tải phân tích…</p>;
+  if (!report) {
+    return (
+      <InlineStatus
+        busy={!error}
+        busyLabel="Đang tải phân tích…"
+        error={error || null}
+        errorFormatted
+      />
+    );
+  }
   const { items, tracked, changed, times } = report;
   const current = items[activeItem.sessionItemId];
   const timed = Object.entries(times).filter(([, [ms, n]]) => ms > 0 && n > 0);

@@ -959,3 +959,35 @@
     margin-top: 0;
   }
 }
+
+.rs-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+
+.rs-skeleton-entry {
+  display: grid;
+  gap: var(--space-4);
+  min-height: 54px;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--bg-raised);
+}
+
+.rs-skeleton-line {
+  display: block;
+  border-radius: var(--radius-4);
+  background: var(--bg-recessed);
+}
+
+.rs-skeleton-title {
+  height: var(--type-label-lh);
+  width: 72%;
+}
+
+.rs-skeleton-meta {
+  height: var(--type-caption-lh);
+  width: 48%;
+}

@@ -213,7 +213,7 @@ export function DashboardView({
         setError(String(err));
       }
     } finally {
-      if (!unmountedRef.current && reqSeqRef.current === reqSeq && isStoreGenerationCurrent(storeGen)) {
+      if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
         setLoading(false);
       }
     }

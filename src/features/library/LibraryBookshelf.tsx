@@ -5,6 +5,8 @@ import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } 
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import { formatBytesVi } from '../../lib/restoreErrors';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { InlineStatus } from '../../components/InlineStatus';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
 export type ShelfReturn = { source: 'import'; bookId: string } | {
@@ -119,6 +121,9 @@ export function LibraryBookshelf({
   const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
   const isDeletingBook = deletingBookId !== null;
   const confirm = useConfirm();
+  const showImportBusy = useDelayedBusy(isImporting, { resetImmediate: Boolean(errorMessage) });
+  const showSaveMetaBusy = useDelayedBusy(isSavingMeta, { resetImmediate: Boolean(errorMessage) });
+  const showDeleteBusy = useDelayedBusy(isDeletingBook, { resetImmediate: Boolean(errorMessage) });
 
   const filteredBooks = useMemo(() => {
     const q = foldBookSearch(searchQuery.trim());
@@ -312,6 +317,7 @@ export function LibraryBookshelf({
               ref={importRef}
               type="button"
               disabled={isImporting}
+              {...busyButtonProps(showImportBusy)}
               onClick={onImportPdf}
               className="ash-btn min-h-touch px-4 text-label"
               data-variant="primary"
@@ -323,6 +329,14 @@ export function LibraryBookshelf({
         </div>
       </div>
 
+      <InlineStatus
+        busy={isImporting}
+        busyLabel="Đang nhập giáo trình PDF…"
+        progress
+        progressLabel="Tiến trình nhập giáo trình PDF"
+        resetImmediate={Boolean(errorMessage)}
+        testId="library-import-progress"
+      />
       {importBanner}
       {(errorMessage || statusMessage) && (
         <div
@@ -431,6 +445,7 @@ export function LibraryBookshelf({
             <button
               type="submit"
               disabled={isSavingMeta}
+              {...busyButtonProps(showSaveMetaBusy)}
               className="ash-btn min-h-touch text-label"
               data-variant="primary"
               data-size="sm"
@@ -443,9 +458,11 @@ export function LibraryBookshelf({
 
       {/* Gallery Body */}
       {isLoading && books.length === 0 ? (
-        <div className="shelf-empty-card rounded-xl border border-dashed p-8 text-center text-body">
-          Đang tải tủ sách PDF...
-        </div>
+        <InlineStatus
+          busy={true}
+          busyLabel="Đang tải tủ sách PDF…"
+          testId="library-shelf-loading"
+        />
       ) : books.length === 0 ? (
         <div
           data-strong="true"
@@ -464,6 +481,7 @@ export function LibraryBookshelf({
             ref={importRef}
             type="button"
             disabled={isImporting}
+            {...busyButtonProps(showImportBusy)}
             onClick={onImportPdf}
             className="ash-btn min-h-touch px-4"
             data-variant="primary"
@@ -588,6 +606,8 @@ export function LibraryBookshelf({
                         className="h-1 w-full overflow-hidden rounded-full"
                         role="progressbar"
                         aria-label="Tiến độ đọc"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
                         aria-valuenow={progressPct}
                       >
                         <div
@@ -672,6 +692,7 @@ export function LibraryBookshelf({
                               role="menuitem"
                               data-library-confirm-delete
                               disabled={isDeletingBook || isSavingMeta}
+                              {...busyButtonProps(showDeleteBusy && deletingBookId === book.id)}
                               onClick={() => void handleConfirmDelete(book.id)}
                               className="ash-btn min-h-touch flex-1 px-2 text-label"
                               data-variant="danger"
@@ -722,6 +743,7 @@ export function LibraryBookshelf({
                 type="button"
                 data-testid="bookshelf-add-slot"
                 disabled={isImporting}
+                {...busyButtonProps(showImportBusy)}
                 onClick={onImportPdf}
                 className="book-add-slot"
               >

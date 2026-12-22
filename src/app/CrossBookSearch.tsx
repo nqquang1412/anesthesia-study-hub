@@ -3,6 +3,8 @@ import { ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryBook, NormalizedRect } from '../lib/tauriApi';
 import { bookEditions } from '../lib/bookEditions';
+import { busyButtonProps, useDelayedBusy } from '../lib/useDelayedBusy';
+import { InlineStatus } from '../components/InlineStatus';
 import { viewportWidth } from './layout';
 import './crossBook.css';
 
@@ -202,6 +204,7 @@ function Preview({ model, books }: Props) {
   const { current, target } = model;
   const [image, setImage] = useState<{ url: string; rects: NormalizedRect[] }>();
   const [failed, setFailed] = useState(false);
+  const showOpenBusy = useDelayedBusy(model.opening);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!target) return;
@@ -230,7 +233,16 @@ function Preview({ model, books }: Props) {
         <ArrowLeft size={20} aria-hidden="true" />
       </button>
       <div className="min-w-0 flex-1"><strong className="block truncate">{book?.title}</strong>{pageTitle(current, book)}</div>
-      <button type="button" className="ash-btn cb-open-btn" data-variant="primary" disabled={model.opening || model.busy} onClick={model.open}>Mở trang</button>
+      <button
+        type="button"
+        className="ash-btn cb-open-btn"
+        data-variant="primary"
+        disabled={model.opening || model.busy}
+        {...busyButtonProps(showOpenBusy)}
+        onClick={model.open}
+      >
+        Mở trang
+      </button>
     </div>
     <div ref={scroll} className="cb-page" tabIndex={0}>
       {failed ? <p>Chưa thể xem trước. Bạn vẫn có thể mở trang trong Thư viện.</p> : image ?
@@ -239,7 +251,7 @@ function Preview({ model, books }: Props) {
             if (scroll.current) scroll.current.scrollTop = Math.max(0, (image.rects[0]?.y ?? 0) * e.currentTarget.height - 60);
           }} />
           {image.rects.map((r, i) => <i key={i} style={{ left: r.x*100+'%', top: r.y*100+'%', width: r.w*100+'%', height: r.h*100+'%' }} />)}
-        </div> : <p>Đang tải trang…</p>}
+        </div> : <InlineStatus busy={true} busyLabel="Đang tải trang…" />}
     </div>
   </section>;
 }

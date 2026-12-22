@@ -1,7 +1,13 @@
 import { ChevronDown } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm } from '../../app/ConfirmDialog';
-import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import {
+  getStoreGeneration,
+  isStoreGenerationCurrent,
+  runStoreWrite,
+  subscribeStoreGeneration,
+} from '../../lib/storeGeneration';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   create,
@@ -644,8 +650,12 @@ export function Editor({
   const [d, set] = useState(initial);
   const [checked, check] = useState(false),
     [notice, tell] = useState(''),
-    [busy, lock] = useState(false),
+    [busyAction, setBusyAction] = useState<'close' | 'validate' | 'save' | 'leave' | null>(null),
+    [lastBusyAction, setLastBusyAction] = useState<'close' | 'validate' | 'save' | 'leave' | null>(null),
     [preview, show] = useState(false);
+  const busy = busyAction !== null;
+  const showBusy = useDelayedBusy(busy);
+  const displayBusyAction = showBusy ? (busyAction ?? lastBusyAction) : null;
   useBackLayer(preview, () => {
     show(false);
     return 'handled';
@@ -657,8 +667,12 @@ export function Editor({
     mountGen = useRef(getStoreGeneration()).current;
   useEffect(() => {
     liveRef.current = true;
+    const unsubscribe = subscribeStoreGeneration(() => {
+      if (liveRef.current) setBusyAction(null);
+    });
     return () => {
       liveRef.current = false;
+      unsubscribe();
     };
   }, []);
   function saveDraft(v: Draft): Promise<boolean> {
@@ -706,14 +720,14 @@ export function Editor({
         }))
       )
         return;
-      lock(true);
+      setBusyAction('leave');
       try {
         await saveDraft(d);
         (e as CustomEvent<() => void>).detail?.();
       } catch (err) {
-        tell(message(err));
+        if (liveRef.current) tell(message(err));
       } finally {
-        lock(false);
+        if (liveRef.current) setBusyAction(null);
       }
     };
     window.addEventListener('resource-leave', leave);
@@ -729,7 +743,10 @@ export function Editor({
     tell('');
   }
   async function submit(validate = false) {
-    lock(true);
+    if (busy) return;
+    const nextAction = validate ? 'validate' : 'save';
+    setBusyAction(nextAction);
+    setLastBusyAction(nextAction);
     tell('');
     try {
       await saveDraft(d);
@@ -743,9 +760,9 @@ export function Editor({
       if (validate) tell('Đã kiểm tra cấu trúc và các ví dụ.');
       else done(d.itemId);
     } catch (e) {
-      if (liveRef.current) tell(message(e));
+      if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
     } finally {
-      if (liveRef.current) lock(false);
+      if (liveRef.current) setBusyAction(null);
     }
   }
   return (
@@ -757,14 +774,18 @@ export function Editor({
           data-variant="ghost"
           data-size="sm"
           disabled={busy}
+          {...busyButtonProps(displayBusyAction === 'close')}
           onClick={async () => {
+            if (busy) return;
+            setBusyAction('close');
+            setLastBusyAction('close');
             try {
-              lock(true);
               await saveDraft(d);
               close();
             } catch (e) {
-              tell(message(e));
-              lock(false);
+              if (liveRef.current) tell(message(e));
+            } finally {
+              if (liveRef.current) setBusyAction(null);
             }
           }}
         >
@@ -1141,6 +1162,7 @@ export function Editor({
           className="ash-btn"
           data-variant="secondary"
           disabled={busy}
+          {...busyButtonProps(displayBusyAction === 'validate')}
           onClick={() => void submit(true)}
         >
           Kiểm tra
@@ -1150,6 +1172,7 @@ export function Editor({
           className="ash-btn"
           data-variant="primary"
           disabled={!checked || busy}
+          {...busyButtonProps(displayBusyAction === 'save')}
           onClick={() => void submit()}
         >
           Lưu và kích hoạt

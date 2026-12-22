@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import type { FlashcardRecord } from '../../lib/tauriApi';
+import { useDelayedBusy } from '../../lib/useDelayedBusy';
 import { useImageUrl } from '../studio/useImageUrl';
 import './clozeReview.css';
 
@@ -18,6 +19,7 @@ let thumbnailQueue = Promise.resolve();
 function MaskedImage({ id, version }: { id: string; version: number }) {
   const [png, setPng] = useState<string | null>();
   const url = useImageUrl(png ?? undefined);
+  const showLoadingText = useDelayedBusy(!url && png !== null, { resetImmediate: png === null });
 
   useEffect(() => {
     let active = true;
@@ -35,7 +37,7 @@ function MaskedImage({ id, version }: { id: string; version: number }) {
   }, [id, version]);
 
   if (png === null) return 'Không tải được ảnh';
-  if (!url) return 'Đang tải ảnh…';
+  if (!url) return showLoadingText ? 'Đang tải ảnh…' : null;
   return (
     <img
       src={url}

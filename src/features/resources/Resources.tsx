@@ -1,7 +1,14 @@
 import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
+import { InlineStatus } from '../../components/InlineStatus';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
-import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import {
+  getStoreGeneration,
+  isStoreGenerationCurrent,
+  runStoreWrite,
+  subscribeStoreGeneration,
+} from '../../lib/storeGeneration';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
@@ -54,14 +61,36 @@ function Sources({
 }) {
   const dialog = useModal(true);
   const [matches, set] = useState<Record<string, Match[]>>({}),
-    [error, tell] = useState('');
+    [error, tell] = useState(''),
+    [findingSource, setFindingSource] = useState<string | null>(null),
+    [lastFindingSource, setLastFindingSource] = useState<string | null>(null);
+  const findingRef = useRef(false);
+  const liveRef = useRef(true);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+      findingRef.current = false;
+    };
+  }, []);
+  const showFindBusy = useDelayedBusy(findingSource !== null, { resetImmediate: Boolean(error) });
+  const displayFindingSource = showFindBusy ? (findingSource ?? lastFindingSource) : null;
   async function find(source: string) {
+    if (findingRef.current) return;
+    findingRef.current = true;
+    setFindingSource(source);
+    setLastFindingSource(source);
     tell('');
     try {
       const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
-      set((prev) => ({ ...prev, [source]: found }));
+      if (liveRef.current) {
+        set((prev) => ({ ...prev, [source]: found }));
+      }
     } catch (e) {
-      tell(message(e));
+      if (liveRef.current) tell(message(e));
+    } finally {
+      findingRef.current = false;
+      if (liveRef.current) setFindingSource(null);
     }
   }
   return (
@@ -97,6 +126,8 @@ function Sources({
               className="ash-btn"
               data-variant="secondary"
               data-size="sm"
+              disabled={findingSource !== null}
+              {...busyButtonProps(displayFindingSource === s.sourceId)}
               onClick={() => void find(s.sourceId)}
             >
               Tìm trong Thư viện PDF
@@ -174,9 +205,23 @@ function Article({
   const original = d.notes[0]?.payload ?? { text: '', saved: false };
   const [note, setNote] = useState(() => noteDrafts.get(key) ?? original),
     [error, tell] = useState(''),
-    [acting, lock] = useState(false);
+    [actingKey, setActingKey] = useState<string | null>(null),
+    [lastActingKey, setLastActingKey] = useState<string | null>(null);
+  const actingRef = useRef(false);
+  const acting = actingKey !== null;
   const [sources, show] = useState(false);
   const busy = acting || noteState === 'pending';
+  const showActionBusy = useDelayedBusy(acting, { resetImmediate: Boolean(error) });
+  const displayActingKey = showActionBusy ? (actingKey ?? lastActingKey) : null;
+  const showNoteBusy = useDelayedBusy(noteState === 'pending', {
+    resetImmediate: typeof noteState === 'object' || noteState === 'retry',
+  });
+  useEffect(() => {
+    return subscribeStoreGeneration(() => {
+      actingRef.current = false;
+      if (liveRef.current) setActingKey(null);
+    });
+  }, []);
   const readFailed = noteState === 'retry';
   const hasNoteContent = Boolean(
     note.text.trim() ||
@@ -199,9 +244,11 @@ function Article({
   const osce = b.kind === 'osce',
     due = d.due != null && d.due <= Date.now();
   const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
-  async function action(op: string, data: object = {}) {
-    if (busy || !isStoreGenerationCurrent(mountGen)) return;
-    lock(true);
+  async function action(op: string, data: object = {}, actionKey = op) {
+    if (actingRef.current || busy || !isStoreGenerationCurrent(mountGen)) return;
+    actingRef.current = true;
+    setActingKey(actionKey);
+    setLastActingKey(actionKey);
     tell('');
     try {
       const payload = {
@@ -236,7 +283,8 @@ function Article({
     } catch (e) {
       if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
     } finally {
-      if (liveRef.current) lock(false);
+      actingRef.current = false;
+      if (liveRef.current) setActingKey(null);
     }
   }
   if (conflict) {
@@ -251,12 +299,16 @@ function Article({
         {error && <p role="alert">{error}</p>}
         {versions.map((v, i) => {
           const resolve = (both: boolean) =>
-            void action('resource_resolve_conflict', {
-              channel: conflict,
-              parents: versions.map((x) => x.revisionId),
-              keep: v.revisionId,
-              both,
-            });
+            void action(
+              'resource_resolve_conflict',
+              {
+                channel: conflict,
+                parents: versions.map((x) => x.revisionId),
+                keep: v.revisionId,
+                both,
+              },
+              `conflict:${v.revisionId}:${both ? 'both' : 'one'}`,
+            );
           return (
             <article key={v.revisionId}>
               <h3>
@@ -282,6 +334,7 @@ function Article({
                   className="ash-btn"
                   data-variant="secondary"
                   disabled={busy}
+                  {...busyButtonProps(displayActingKey === `conflict:${v.revisionId}:one`)}
                   onClick={() => resolve(false)}
                 >
                   {v.deleted ? 'Xác nhận xóa' : 'Giữ bản này'}
@@ -292,6 +345,7 @@ function Article({
                     className="ash-btn"
                     data-variant="ghost"
                     disabled={busy}
+                    {...busyButtonProps(displayActingKey === `conflict:${v.revisionId}:both`)}
                     onClick={() => resolve(true)}
                   >
                     Giữ cả hai
@@ -371,7 +425,8 @@ function Article({
                     className="ash-btn"
                     data-variant="primary"
                     data-size="sm"
-                    onClick={() => void action('osce_start', { mode: 'scheduled' })}
+                    {...busyButtonProps(displayActingKey === 'osce_start:scheduled')}
+                    onClick={() => void action('osce_start', { mode: 'scheduled' }, 'osce_start:scheduled')}
                   >
                     Ôn theo lịch
                   </button>
@@ -382,7 +437,8 @@ function Article({
                   className="ash-btn"
                   data-variant={due ? 'secondary' : 'primary'}
                   data-size="sm"
-                  onClick={() => void action('osce_start', { mode: 'free' })}
+                  {...busyButtonProps(displayActingKey === 'osce_start:free')}
+                  onClick={() => void action('osce_start', { mode: 'free' }, 'osce_start:free')}
                 >
                   Luyện tự do
                 </button>
@@ -392,6 +448,7 @@ function Article({
                   className="ash-btn"
                   data-variant="secondary"
                   data-size="sm"
+                  {...busyButtonProps(displayActingKey === 'resource_schedule')}
                   onClick={() => void action('resource_schedule', { enabled: d.due == null })}
                 >
                   {d.due == null ? 'Đưa vào lịch ôn' : 'Tạm ngưng lịch'}
@@ -473,6 +530,7 @@ function Article({
                   data-variant="secondary"
                   data-size="sm"
                   disabled={busy}
+                  {...busyButtonProps(showNoteBusy)}
                   onClick={() => void saveNote(d)}
                 >
                   Tải lại ghi chú
@@ -486,6 +544,7 @@ function Article({
               className="ash-btn ime-actions"
               data-variant="secondary"
               disabled={busy || readFailed}
+              {...busyButtonProps(showNoteBusy)}
               onClick={() => void saveNote(d, note)}
             >
               Lưu ghi chú
@@ -505,7 +564,9 @@ function Article({
                 data-variant="ghost"
                 data-size="sm"
                 key={x.id}
-                onClick={() => void action('osce_history', { runId: x.id })}
+                disabled={busy}
+                {...busyButtonProps(displayActingKey === `osce_history:${x.id}`)}
+                onClick={() => void action('osce_history', { runId: x.id }, `osce_history:${x.id}`)}
               >
                 {date(x.updated)}
               </button>
@@ -546,6 +607,7 @@ function Article({
               data-variant="ghost"
               data-size="sm"
               disabled={busy}
+              {...busyButtonProps(displayActingKey === 'resource_delete')}
               onClick={async () => {
                 if (
                   await confirm({
@@ -767,7 +829,8 @@ export function Resources({
     if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     if (noteStates.get(key) === 'pending' || (note && noteStates.get(key) === 'retry')) return;
     function state(value?: NoteState) {
-      if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
+      if (!live.current) return;
+      if (value !== undefined && !isStoreGenerationCurrent(mountGen)) return;
       setNoteStates((old) => {
         const next = new Map(old);
         if (value) next.set(key, value);
@@ -794,10 +857,17 @@ export function Resources({
           return;
         }
       } catch (e) {
+        if (!isStoreGenerationCurrent(mountGen)) {
+          state();
+          return;
+        }
         state({ error: message(e) });
         return;
       }
-      if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
+      if (!live.current || !isStoreGenerationCurrent(mountGen)) {
+        state();
+        return;
+      }
       if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
     }
     try {
@@ -805,6 +875,10 @@ export function Resources({
       state();
     } catch {
       // Đã ghi thành công; thử lại chỉ được đọc, không được ghi trên base cũ.
+      if (!isStoreGenerationCurrent(mountGen)) {
+        state();
+        return;
+      }
       state('retry');
     }
   }
@@ -863,8 +937,23 @@ export function Resources({
   }
   useEffect(() => {
     live.current = true;
+    const unsubscribe = subscribeStoreGeneration(() => {
+      if (!live.current) return;
+      setNoteStates((old) => {
+        let changed = false;
+        const next = new Map(old);
+        for (const [k, v] of next) {
+          if (v === 'pending') {
+            next.delete(k);
+            changed = true;
+          }
+        }
+        return changed ? next : old;
+      });
+    });
     return () => {
       live.current = false;
+      unsubscribe();
       if (opening.current?.seq !== seq.current) seq.current++;
     };
   }, []);
@@ -1152,10 +1241,10 @@ export function Resources({
                 </button>
               )}
               <div className="rs-menu-meta">
-                <small>
+                <small aria-hidden={!catalog || undefined}>
                   {catalog
                     ? `${catalog.total} mục${catalog.pending > 0 ? ` · ${catalog.pending} chờ Drive` : ''}`
-                    : 'Đang tải…'}
+                    : '\u00A0'}
                 </small>
                 <select
                   aria-label="Lọc học liệu"
@@ -1170,23 +1259,42 @@ export function Resources({
                   {osce && <option value="due">Đến hạn</option>}
                 </select>
               </div>
-              {listError ? (
-                <div role="alert">
-                  {listError}
-                  <button
-                    type="button"
-                    className="ash-btn"
-                    data-variant="secondary"
-                    data-size="sm"
-                    onClick={() => {
-                      reportListError('');
-                      reload((x) => x + 1);
-                    }}
-                  >
-                    Thử lại
-                  </button>
+              <InlineStatus
+                busy={!catalog && !listError}
+                busyLabel="Đang tải danh mục…"
+                error={listError || null}
+                errorFormatted
+                action={
+                  listError ? (
+                    <button
+                      type="button"
+                      className="ash-btn"
+                      data-variant="secondary"
+                      data-size="sm"
+                      onClick={() => {
+                        reportListError('');
+                        reload((x) => x + 1);
+                      }}
+                    >
+                      Thử lại
+                    </button>
+                  ) : undefined
+                }
+              />
+              {!listError && !catalog && (
+                <div
+                  className="rs-skeleton-list"
+                  aria-hidden="true"
+                  data-testid="resources-catalog-skeleton"
+                >
+                  {[0, 1, 2, 3, 4, 5].map((row) => (
+                    <div key={row} className="rs-skeleton-entry">
+                      <span className="rs-skeleton-line rs-skeleton-title" />
+                      <span className="rs-skeleton-line rs-skeleton-meta" />
+                    </div>
+                  ))}
                 </div>
-              ) : !catalog && <p role="status">Đang tải danh mục…</p>}
+              )}
               {catalog && (
                 <>
                   {catalog.packErrors.map((reason) => (
