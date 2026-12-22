@@ -98,7 +98,14 @@ internal fun systemBarTone(theme: String?, surfaceTone: String?): String? {
     }
 }
 
+const val SYSTEM_BAR_BG_LIGHT: Int = 0xFFFBFCFD.toInt()
+const val SYSTEM_BAR_BG_DARK: Int = 0xFF10151C.toInt()
+
+fun systemBarBackgroundColor(surfaceTone: String?): Int =
+    if (surfaceTone == "light") SYSTEM_BAR_BG_LIGHT else SYSTEM_BAR_BG_DARK
+
 fun Activity.applySystemBarTone(surfaceTone: String?) {
+    window.decorView.setBackgroundColor(systemBarBackgroundColor(surfaceTone))
     val controller = WindowCompat.getInsetsController(window, window.decorView)
     controller.isAppearanceLightStatusBars = surfaceTone == "light"
     controller.isAppearanceLightNavigationBars = surfaceTone == "light"

@@ -30,12 +30,12 @@
   border-radius: 0 var(--radius-18) var(--radius-18) 0;
   border-left: 0;
   padding: calc(var(--safe-head, env(safe-area-inset-top, 0px)) + var(--space-8)) var(--space-12) calc(var(--safe-foot, env(safe-area-inset-bottom, 0px)) + var(--space-12)) calc(env(safe-area-inset-left, 0px) + var(--space-12));
-  background: rgba(20, 24, 31, 0.94);
+  background: rgba(16, 21, 28, 0.94);
   -webkit-backdrop-filter: blur(12px) saturate(1.15);
   backdrop-filter: blur(12px) saturate(1.15);
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .toc-sheet {
-  background: rgba(251, 249, 245, 0.96);
+  background: rgba(251, 252, 253, 0.96);
 }
 @media (prefers-reduced-transparency: reduce) {
   .toc-sheet {

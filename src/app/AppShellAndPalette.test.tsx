@@ -861,9 +861,13 @@ describe('AppShell', () => {
       const shell = container!.querySelector('.ash-shell') as HTMLElement;
       expect(shell.getAttribute('data-theme')).toBe('light');
       const lightComputed = getComputedStyle(shell);
-      expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#FBF9F5');
-      expect(lightComputed.getPropertyValue('--text-primary').trim()).toBe('#1F1B16');
-      expect(lightComputed.getPropertyValue('--bg-card').trim()).toBe('#FBF9F5');
+      expect(lightComputed.getPropertyValue('--bg-sidebar').trim()).toBe('#EEF2F8');
+      expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#FBFCFD');
+      expect(lightComputed.getPropertyValue('--text-primary').trim()).toBe('#14213D');
+      expect(lightComputed.getPropertyValue('--text-secondary').trim()).toBe('#44516A');
+      expect(lightComputed.getPropertyValue('--text-muted').trim()).toBe('#5B6880');
+      expect(lightComputed.getPropertyValue('--bg-card').trim()).toBe('#FFFFFF');
+      expect(lightComputed.getPropertyValue('--border').trim()).toBe('#D9E0EA');
       expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#1F4AA8');
       expect(lightComputed.getPropertyValue('--accent-hover').trim()).toBe('#173A87');
       expect(lightComputed.getPropertyValue('--accent-soft').trim()).toBe('#E6EDFA');
@@ -874,7 +878,7 @@ describe('AppShell', () => {
       expect(lightComputed.getPropertyValue('--focus-ring').trim()).toBe('#C2571A');
       expect(lightComputed.getPropertyValue('--due').trim()).toBe('#8A4A10');
       expect(lightComputed.getPropertyValue('--pdf-hl-teal').trim()).toBe('#0F766E');
-      expect(lightComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#F4F0E9');
+      expect(lightComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#F1F5FB');
 
       // Also verify dark theme overrides light meta color-scheme cleanly
       meta.setAttribute('content', 'light');
@@ -897,10 +901,14 @@ describe('AppShell', () => {
 
       const darkComputed = getComputedStyle(shell);
       expect(shell.getAttribute('data-theme')).toBe('dark');
-      expect(darkComputed.getPropertyValue('--bg-sidebar').trim()).toBe('#111317');
-      expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#161A20');
-      expect(darkComputed.getPropertyValue('--bg-card').trim()).toBe('#1D222B');
-      expect(darkComputed.getPropertyValue('--text-primary').trim()).toBe('#EDEDED');
+      expect(darkComputed.getPropertyValue('--bg-sidebar').trim()).toBe('#0C1016');
+      expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#10151C');
+      expect(darkComputed.getPropertyValue('--bg-recessed').trim()).toBe('#141B24');
+      expect(darkComputed.getPropertyValue('--bg-card').trim()).toBe('#18202B');
+      expect(darkComputed.getPropertyValue('--border').trim()).toBe('#2C3746');
+      expect(darkComputed.getPropertyValue('--text-primary').trim()).toBe('#EEF2F8');
+      expect(darkComputed.getPropertyValue('--text-secondary').trim()).toBe('#BCC7D8');
+      expect(darkComputed.getPropertyValue('--text-muted').trim()).toBe('#9AA8BD');
       expect(darkComputed.getPropertyValue('--accent').trim()).toBe('#A5C1FF');
       expect(darkComputed.getPropertyValue('--accent-hover').trim()).toBe('#C1D4FF');
       expect(darkComputed.getPropertyValue('--accent-soft').trim()).toBe('#1F3052');
@@ -911,8 +919,8 @@ describe('AppShell', () => {
       expect(darkComputed.getPropertyValue('--focus-ring').trim()).toBe('#FFC48A');
       expect(darkComputed.getPropertyValue('--due').trim()).toBe('#F0B56C');
       expect(darkComputed.getPropertyValue('--pdf-hl-teal').trim()).toBe('#3FBAB1');
-      expect(darkComputed.getPropertyValue('--danger-action-fg').trim()).toBe('#FFFDF9');
-      expect(darkComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#282F3A');
+      expect(darkComputed.getPropertyValue('--danger-action-fg').trim()).toBe('#FFFFFF');
+      expect(darkComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#1C2531');
       expect(darkComputed.getPropertyValue('--monitor-ecg').trim()).toBe('#4CA87A');
       expect(darkComputed.getPropertyValue('--monitor-capno').trim()).toBe('#E09F3E');
       expect(darkComputed.getPropertyValue('--monitor-spo2').trim()).toBe('#4AA3DF');
@@ -1046,6 +1054,7 @@ describe('AppShell', () => {
         const get = (prop: string) => css.getPropertyValue(prop).trim();
         return {
           bgs: {
+            '--bg-sidebar': get('--bg-sidebar'),
             '--bg-page': get('--bg-page'),
             '--bg-card': get('--bg-card'),
             '--bg-recessed': get('--bg-recessed'),
@@ -1086,13 +1095,14 @@ describe('AppShell', () => {
       const checkSurface = (
         el: Element,
         expected: {
-          page: string; card: string; recessed: string; raised: string; ink: string;
+          sidebar: string; page: string; card: string; recessed: string; raised: string; ink: string;
           accent: string; hover: string; fg: string; soft: string; onSoft: string;
           borderInput: string; focus: string; due: string;
         },
       ) => {
         const css = getComputedStyle(el);
         const palette = readPalette(el);
+        expect(palette.bgs['--bg-sidebar']).toBe(expected.sidebar);
         expect(palette.bgs['--bg-page']).toBe(expected.page);
         expect(palette.bgs['--bg-card']).toBe(expected.card);
         expect(palette.bgs['--bg-recessed']).toBe(expected.recessed);
@@ -1121,11 +1131,12 @@ describe('AppShell', () => {
         return palette;
       };
       const lightExpected = {
-        page: '#FBF9F5',
-        card: '#FBF9F5',
-        recessed: '#F3EFE6',
-        raised: '#F4F0E9',
-        ink: '#1F1B16',
+        sidebar: '#EEF2F8',
+        page: '#FBFCFD',
+        card: '#FFFFFF',
+        recessed: '#EEF2F8',
+        raised: '#F1F5FB',
+        ink: '#14213D',
         accent: '#1F4AA8',
         hover: '#173A87',
         fg: '#FFFFFF',
@@ -1136,11 +1147,12 @@ describe('AppShell', () => {
         due: '#8A4A10',
       };
       const darkExpected = {
-        page: '#161A20',
-        card: '#1D222B',
-        recessed: '#14181E',
-        raised: '#282F3A',
-        ink: '#EDEDED',
+        sidebar: '#0C1016',
+        page: '#10151C',
+        card: '#18202B',
+        recessed: '#141B24',
+        raised: '#1C2531',
+        ink: '#EEF2F8',
         accent: '#A5C1FF',
         hover: '#C1D4FF',
         fg: '#0F1B36',
@@ -1153,12 +1165,12 @@ describe('AppShell', () => {
       // Hybrid: vỏ tối + vùng giấy .ash-paper-surface
       const hybridChrome = checkSurface(shell, darkExpected);
       const hybridPaper = checkSurface(paper, lightExpected);
-      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#FBF9F5');
+      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#FBFCFD');
       // Obsidian (dark + uniform)
       shell.dataset.surfaceMode = 'uniform';
       checkSurface(shell, darkExpected);
       checkSurface(paper, darkExpected);
-      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#1D222B');
+      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#18202B');
       // Ivory (light)
       shell.dataset.theme = 'light';
       checkSurface(shell, lightExpected);
@@ -1287,23 +1299,79 @@ describe('AppShell', () => {
         expect(licText, licFile).toContain('SIL OPEN FONT LICENSE Version 1.1');
         expect(licText, licFile).toContain(holder);
       }
-      // Kiểm unicode-range Literata phủ đủ dấu tổ hợp tiếng Việt và toàn bộ ký hiệu lâm sàng (SpO₂, EtCO₂, PaCO₂, ≤, ≥, ≈, ±, ×, →, µ).
-      const inLiterataRange = (cp: number) => literataFaces.some((face) => {
-        const range = face.match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
-        return range.split(',').some((seg) => {
+      // Kiểm unicode-range Literata theo từng độ đậm (400/500/600): đủ dấu tiếng Việt + ký hiệu lâm sàng và KHÔNG chồng lấn giữa các subset cùng độ đậm (bắt M5).
+      const requiredLiterataCps = [
+        0x0103, 0x0111, 0x01A1, 0x01B0, 0x1EC7, 0x1EF1, 0x0300, 0x0301, 0x0303, 0x0309, 0x0323,
+        0x00B1, 0x00D7, 0x00B5, 0x03BC, 0x2070, 0x2074, 0x2075, 0x2076, 0x2077, 0x2078, 0x2079,
+        0x2080, 0x2081, 0x2082, 0x2083, 0x2084, 0x2085, 0x2086, 0x2087, 0x2088, 0x2089,
+        0x2192, 0x2248, 0x2264, 0x2265,
+      ];
+      const parseUnicodeRange = (rangeText: string) => {
+        const cps = new Set<number>();
+        for (const seg of rangeText.split(',')) {
           const m = seg.trim().match(/^U\+([\da-f]+)(?:-([\da-f]+))?$/i);
-          if (!m) return false;
+          if (!m) continue;
           const lo = Number.parseInt(m[1], 16);
           const hi = m[2] ? Number.parseInt(m[2], 16) : lo;
-          return cp >= lo && cp <= hi;
-        });
-      });
-      for (const cp of [
-        0x0103, 0x0111, 0x01A1, 0x01B0, 0x1EC7, 0x1EF1, 0x0300, 0x0301, 0x0303, 0x0309, 0x0323,
-        0x00B1, 0x00D7, 0x00B5, 0x03BC, 0x2070, 0x2074, 0x2079, 0x2080, 0x2082, 0x2089, 0x2192, 0x2248, 0x2264, 0x2265,
-      ]) {
-        expect(inLiterataRange(cp), `U+${cp.toString(16).toUpperCase()}`).toBe(true);
-      }
+          for (let cp = lo; cp <= hi; cp++) cps.add(cp);
+        }
+        return cps;
+      };
+      const validateLiterataUnicodeRanges = (cssText: string) => {
+        const errors: string[] = [];
+        const faces = [...cssText.matchAll(/@font-face\s*\{[^}]*font-family:\s*"Literata"[^}]*\}/g)].map((m) => m[0]);
+        for (const weight of [400, 500, 600]) {
+          const byWeight = faces.filter((f) => new RegExp(`font-weight:\\s*${weight}\\b`).test(f));
+          if (byWeight.length !== 3) {
+            errors.push(`weight ${weight}: cần 3 subset, thấy ${byWeight.length}`);
+          }
+          const covered = new Set<number>();
+          for (const face of byWeight) {
+            const srcName = face.match(/literata-([a-z0-9-]+)\.woff2/i)?.[1] ?? 'unknown';
+            const range = face.match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
+            const set = parseUnicodeRange(range);
+            for (const cp of set) {
+              if (covered.has(cp)) {
+                errors.push(`weight ${weight}: chồng lấn U+${cp.toString(16).toUpperCase()} (${srcName})`);
+              }
+              covered.add(cp);
+            }
+          }
+          for (const cp of requiredLiterataCps) {
+            if (!covered.has(cp)) {
+              errors.push(`weight ${weight}: thiếu U+${cp.toString(16).toUpperCase()}`);
+            }
+          }
+        }
+        return errors;
+      };
+      expect(validateLiterataUnicodeRanges(tokensCss)).toEqual([]);
+      // Đột biến M5: bỏ subset clinical hoặc bỏ U+2082 riêng ở weight 500/600, hoặc chồng lấn codepoint giữa 2 subset cùng độ đậm đều phải bị bắt.
+      const m5Drop500Clinical = tokensCss.replace(
+        /@font-face\s*\{[^}]*literata-clinical-500-normal\.woff2[^}]*\}/,
+        '',
+      );
+      expect(validateLiterataUnicodeRanges(m5Drop500Clinical))
+        .toContain('weight 500: thiếu U+2082');
+      const m5Drop600Sub2 = tokensCss.replace(
+        /(literata-clinical-600-normal\.woff2[\s\S]*?)U\+2080-2089/,
+        '$1U+2080-2081, U+2083-2089',
+      );
+      expect(validateLiterataUnicodeRanges(m5Drop600Sub2))
+        .toContain('weight 600: thiếu U+2082');
+      const m5Overlap500 = tokensCss.replace(
+        /(literata-vietnamese-500-normal\.woff2[\s\S]*?)U\+0303,/,
+        '$1U+0303-0304,',
+      );
+      expect(validateLiterataUnicodeRanges(m5Overlap500))
+        .toContain('weight 500: chồng lấn U+304 (latin-500-normal)');
+
+      // Xác nhận nền khởi động index.html khớp PO06 (#10151C / #FBFCFD) và hộp khôi phục gắn accent-color: var(--accent).
+      const indexHtml = readFileSync('index.html', 'utf8');
+      expect(indexHtml).toContain('#10151C');
+      expect(indexHtml).toContain('#FBFCFD');
+      expect(indexHtml).not.toMatch(/#FBF9F5|#F3EFE6/i);
+      expect(tokensCss).toMatch(/dialog\.restore-preflight input\[type="checkbox"\]\s*\{\s*accent-color:\s*var\(--accent\);/);
 
       // Kiểm âm: hạ chữ < 4,5:1, hạ alpha *-soft, hạ --monitor-* sáng, hạ viền focus PDF, hạ --border-input < 3,0:1 (hoặc trùng --border), hoặc dùng --coral/--monitor-* làm màu chữ đều phải thất bại.
       expect(validateSurfaceContract({ ...hybridPaper, accentOnSoft: '#7390D4' }, tokensCss))
@@ -1311,6 +1379,8 @@ describe('AppShell', () => {
       expect(validateSurfaceContract({ ...hybridChrome, textTokens: { ...hybridChrome.textTokens, '--ok': '#4CA87A' } }, tokensCss))
         .toContain('--ok trên 1×--ok-soft (--bg-raised) < 4.5:1');
       expect(validateSurfaceContract({ ...hybridChrome, textTokens: { ...hybridChrome.textTokens, '--info': '#4AA3DF' } }, tokensCss))
+        .toContain('--info trên 2×--info-soft (--bg-raised) < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridChrome, textTokens: { ...hybridChrome.textTokens, '--info': '#3E92CC' } }, tokensCss))
         .toContain('--info trên 1×--info-soft (--bg-raised) < 4.5:1');
       expect(validateSurfaceContract({ ...hybridPaper, monitorTokens: { ...hybridPaper.monitorTokens, '--monitor-capno': '#E09F3E' } }, tokensCss))
         .toContain('--monitor-capno trên --bg-page < 3.0:1');

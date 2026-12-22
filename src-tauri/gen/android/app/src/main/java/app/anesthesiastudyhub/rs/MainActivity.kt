@@ -15,6 +15,7 @@ import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
 import app.anesthesiastudyhub.bridge.SystemBarHost
 import app.anesthesiastudyhub.bridge.applySystemBarTone
+import app.anesthesiastudyhub.bridge.systemBarBackgroundColor
 import app.tauri.plugin.PluginManager
 
 class MainActivity : TauriActivity(), SystemBarHost {
@@ -31,6 +32,8 @@ class MainActivity : TauriActivity(), SystemBarHost {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     currentWebView = webView
+    val initialTone = surfaceTone ?: getSharedPreferences("ash-display", MODE_PRIVATE).getString("theme", "dark")
+    webView.setBackgroundColor(systemBarBackgroundColor(initialTone))
     // Insets và đáy WebView phải cùng hệ tọa độ cửa sổ. IME đã bao gồm thanh
     // điều hướng, không cộng thêm systemBars hay trừ lại phần đã resize.
     val location = IntArray(2)
@@ -93,6 +96,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
       if (request != barRequest || isDestroyed || isFinishing) return
       this.surfaceTone = tone
       applySystemBarTone(tone)
+      currentWebView?.setBackgroundColor(systemBarBackgroundColor(tone))
     }
     val view = currentWebView
     if (surfaceTone != null || view == null) {
@@ -121,6 +125,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    applySystemBarTone(getSharedPreferences("ash-display", MODE_PRIVATE).getString("theme", "dark"))
     requests = ViewModelProvider(this)[ActivityRequests::class.java]
     requests.attach(this)
     // Rust đăng ký lần đầu. PluginManager sống theo tiến trình, còn cả lớp

@@ -14,6 +14,17 @@ pub(crate) mod legacy;
 
 const FILE_NAME: &str = "ui-prefs.json";
 const VERSION: u8 = 1;
+pub(crate) const STARTUP_BG_LIGHT: tauri::window::Color = tauri::window::Color(0xFB, 0xFC, 0xFD, 255);
+pub(crate) const STARTUP_BG_DARK: tauri::window::Color = tauri::window::Color(0x10, 0x15, 0x1C, 255);
+
+pub(crate) fn startup_background_color(root: &Path) -> tauri::window::Color {
+    match read(root) {
+        Ok(dto) if !dto.corrupt && dto.file.prefs.color_scheme.as_deref() == Some("light") => {
+            STARTUP_BG_LIGHT
+        }
+        _ => STARTUP_BG_DARK,
+    }
+}
 
 // Một gốc dữ liệu cho mỗi tiến trình. Không ghi thứ tự IPC vào ui-prefs.json.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -546,6 +557,18 @@ mod tests {
         let result = set(dir.path(), json!({"colorScheme":"dark"}));
         assert_eq!(result.is_err(), cfg!(windows));
         assert_eq!(read(dir.path()).unwrap().corrupt, cfg!(windows));
+    }
+
+    #[test]
+    fn startup_background_color_matches_po06_surfaces() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(startup_background_color(dir.path()), STARTUP_BG_DARK);
+        set(dir.path(), json!({"colorScheme":"light"})).unwrap();
+        assert_eq!(startup_background_color(dir.path()), STARTUP_BG_LIGHT);
+        set(dir.path(), json!({"colorScheme":"dark"})).unwrap();
+        assert_eq!(startup_background_color(dir.path()), STARTUP_BG_DARK);
+        fs::write(dir.path().join(FILE_NAME), "{").unwrap();
+        assert_eq!(startup_background_color(dir.path()), STARTUP_BG_DARK);
     }
 
     #[cfg(windows)]

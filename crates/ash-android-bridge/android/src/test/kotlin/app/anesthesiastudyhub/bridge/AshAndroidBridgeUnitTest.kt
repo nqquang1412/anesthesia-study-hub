@@ -15,6 +15,9 @@ class AshAndroidBridgeUnitTest {
         assertEquals("light", systemBarTone("dark", "light"))
         assertEquals(null, systemBarTone("light", "unknown"))
         assertEquals(null, systemBarTone(null, "dark"))
+        assertEquals(0xFFFBFCFD.toInt(), systemBarBackgroundColor("light"))
+        assertEquals(0xFF10151C.toInt(), systemBarBackgroundColor("dark"))
+        assertEquals(0xFF10151C.toInt(), systemBarBackgroundColor(null))
     }
 
     @Test
