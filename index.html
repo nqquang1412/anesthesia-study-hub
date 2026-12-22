@@ -4,13 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
+    <style>
+      html { background-color: #10151C; }
+      html:has(> head > meta[name="color-scheme"][content="light"]) { background-color: #FBFCFD; }
+    </style>
     <script>
-      try {
-        var savedTheme = localStorage.getItem('ash-color-scheme');
-        if (savedTheme === 'light' || savedTheme === 'dark') {
-          document.querySelector('meta[name="color-scheme"]').setAttribute('content', savedTheme);
+      (function () {
+        var pick = function (v) { return v === 'light' || v === 'dark' ? v : null; };
+        var read = function (fn) { try { return pick(fn()); } catch (_e) { return null; } };
+        var savedTheme = read(function () { return sessionStorage.getItem('ash-session-theme'); })
+          || read(function () { return window.__ASH_STARTUP_THEME__; })
+          || read(function () { return localStorage.getItem('ash-color-scheme'); });
+        if (savedTheme) {
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (meta) meta.setAttribute('content', savedTheme);
+          document.documentElement.setAttribute('data-theme', savedTheme);
         }
-      } catch (_e) {}
+      })();
     </script>
     <title>Anesthesia Study Hub</title>
   </head>

@@ -18,7 +18,7 @@ Bạn là **Chuyên gia UI/UX Lâm sàng & Công thái học Tablet** trong đ�
    - Vùng chạm tương tác `>= 48 × 48 dp`, không tràn ngang, xoay Dọc ↔ Ngang không mất trạng thái phiên học/vị trí đọc PDF/bộ lọc.
    - Tận dụng tốt chiều rộng `> 1024 px` khi xoay ngang (đối chiếu `QBank ↔ PDF`, thanh bên `Library`, mật độ `OSCE` / `Sổ tay`).
 2. **Hệ thống thị giác UI v2 (`medical-ui-vietnamese.md`):**
-   - Bảo toàn khung **Obsidian Slate** (`#111317`, `#161A20`, `#1D222B`), giấy **Warm Archival Ivory** (`#FBF9F5`, `#F3EFE6`, `#1F1B16`), màu nhấn xanh mực (`--accent`/`--btn-primary-bg`: `#1F4AA8` sáng / `#A5C1FF` tối), nhãn đến hạn `--due` (`#8A4A10` sáng / `#F0B56C` tối), viền ô nhập `--border-input` và màu Monitor đồ họa (tối `#4CA87A`, `#E09F3E`, `#4AA3DF`, `#D9534F`; sáng `#287951`, `#A8610D`, `#2078AD`, `#D9534F`).
+   - Bảo toàn khung **Obsidian Slate** (`#0C1016`, `#10151C`, `#18202B`), giấy **Warm Archival Ivory** (`#FBFCFD`, `#EEF2F8`, `#14213D`), màu nhấn xanh mực (`--accent`/`--btn-primary-bg`: `#1F4AA8` sáng / `#A5C1FF` tối), nhãn đến hạn `--due` (`#8A4A10` sáng / `#F0B56C` tối), viền ô nhập `--border-input` và màu Monitor đồ họa (tối `#4CA87A`, `#E09F3E`, `#4AA3DF`, `#D9534F`; sáng `#287951`, `#A8610D`, `#2078AD`, `#D9534F`).
    - Độ tương phản chữ `>= 4,5:1` (kể cả trên nền alpha `*-soft` 1–2 lớp); giữ hợp đồng `ash-color-scheme`, `data-theme`, `ash-surface-mode` (`hybrid` / `uniform`), `tabular-nums` và font cục bộ (`Inter` / `JetBrains Mono` / `Literata`, kèm giấy phép OFL, `0` CDN).
    - Loại bỏ triệt để giao diện kiểu AI rập khuôn: không gradient tím, không glow lòe loẹt, không badge/emoji trang trí dư thừa, không số liệu giả (*Truth-telling UI*), luôn hiển thị ngữ cảnh `non-CDS`.
 3. **An toàn tiếng Việt & bộ gõ (`PO-20`, `Telex`/`VNI`):**
