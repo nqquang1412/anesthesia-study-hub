@@ -2,7 +2,12 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ashApi, type ActiveSessionCard } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
-import { isActiveExamSession } from './dashboardHelpers';
+import {
+  EXAM_LOCK_NOTE_ID,
+  EXAM_LOCK_TITLE,
+  formatRemainingMinutesVi,
+  isActiveExamSession,
+} from './dashboardHelpers';
 
 function updatedTime(session: ActiveSessionCard) {
   const ms = Date.parse(session.updatedAtUtc);
@@ -87,13 +92,10 @@ export function ResumeSessions({
       title.startsWith(mode) ? `Đã làm ${progress}` : `${mode}, đã làm ${progress}`,
     ];
     if (session.remainingMs !== null) {
-      summaryParts.push(`còn ${Math.ceil(session.remainingMs / 60000)} phút`);
+      summaryParts.push(formatRemainingMinutesVi(session.remainingMs));
     }
     if (!isPrimary) {
       summaryParts.push(updated);
-    }
-    if (rowLocked) {
-      summaryParts.push('tạm khóa khi đang Thi thử');
     }
     const summaryText = summaryParts.join(', ');
     const showTopic = canReadTopic && session.mode === 'tutor' && !isPrimary;
@@ -135,6 +137,8 @@ export function ResumeSessions({
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
           disabled={rowLocked}
+          aria-describedby={rowLocked ? EXAM_LOCK_NOTE_ID : undefined}
+          title={rowLocked ? EXAM_LOCK_TITLE : undefined}
           aria-label={`Tiếp tục: ${prefix}${title}, ${progress}, ${updated}`}
           onClick={() => onResume(session.id)}
         >

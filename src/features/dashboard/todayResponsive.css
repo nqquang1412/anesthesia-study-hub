@@ -54,7 +54,7 @@
     flex: 1 1 auto;
   }
 
-  .today-lock-banner {
+  .today-exam-hint {
     grid-column: 1 / -1;
   }
 
@@ -102,12 +102,24 @@
     display: block;
   }
 
+  .today-modhead {
+    align-items: center;
+  }
+
   .today-modhead-title {
     display: none;
   }
 
   .today-col-cnt {
     display: none;
+  }
+
+  .today-col-prog {
+    width: 25%;
+  }
+
+  .today-col-due {
+    width: 3.75rem;
   }
 
   .today-prog {

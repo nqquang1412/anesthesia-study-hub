@@ -19,8 +19,8 @@ import { Results } from './Results';
 import { ReviewPlan } from './ReviewPlan';
 import { TodayHero } from './TodayHero';
 import {
+  findInProgressExam,
   formatTodayDateVi,
-  isExamInProgress,
   type DashboardTab,
   type DashboardUiState,
   type FitMinutes,
@@ -233,7 +233,8 @@ export function DashboardView({
 
   const totalActive = snapshot?.mastery.totalActive ?? 0;
   const qbankPoolTotal = totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
-  const quickStudyLocked = Boolean(isStrictExam) || isExamInProgress(snapshot);
+  const activeExam = findInProgressExam(snapshot);
+  const quickStudyLocked = Boolean(isStrictExam) || activeExam !== null;
 
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (
@@ -306,7 +307,9 @@ export function DashboardView({
             qbankPoolTotal={qbankPoolTotal}
             loading={loading}
             quickStudyLocked={quickStudyLocked}
+            activeExam={activeExam}
             onRefresh={() => void loadSnapshot()}
+            onResumeSession={onResumeSession}
             onStartMcqDue={onStartMcqDue}
             onStartFlashcardsDue={onStartFlashcardsDue}
             onOpenWorkbenchDefault={onOpenWorkbenchDefault}
@@ -324,6 +327,7 @@ export function DashboardView({
                 snapshot={snapshot}
                 qbankPoolTotal={qbankPoolTotal}
                 quickStudyLocked={quickStudyLocked}
+                excludeSessionId={activeExam?.id ?? null}
                 fitMinutes={fitMinutes}
                 onSelectFitMinutes={setFitMinutes}
                 onResumeSession={onResumeSession}

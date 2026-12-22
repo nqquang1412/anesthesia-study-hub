@@ -2,12 +2,13 @@ import type { DashboardSnapshot } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
 import { ResumeSessions } from './ResumeSessions';
 import { TimeFit } from './TimeFit';
-import type { FitMinutes } from './dashboardHelpers';
+import { EXAM_LOCK_NOTE_ID, EXAM_LOCK_TITLE, type FitMinutes } from './dashboardHelpers';
 
 export interface ContinueListProps {
   snapshot: DashboardSnapshot;
   qbankPoolTotal: number;
   quickStudyLocked: boolean;
+  excludeSessionId?: string | null;
   fitMinutes: FitMinutes;
   onSelectFitMinutes: (minutes: FitMinutes) => void;
   onResumeSession: (sessionId: string) => void;
@@ -23,6 +24,7 @@ export function ContinueList({
   snapshot,
   qbankPoolTotal,
   quickStudyLocked,
+  excludeSessionId = null,
   fitMinutes,
   onSelectFitMinutes,
   onResumeSession,
@@ -33,6 +35,9 @@ export function ContinueList({
   onOpenResources,
   onQuickStudy,
 }: ContinueListProps) {
+  const visibleSessions = excludeSessionId
+    ? snapshot.resumableSessions.filter((session) => session.id !== excludeSessionId)
+    : snapshot.resumableSessions;
   const book = snapshot.recentBook;
   const osce = snapshot.osce ?? null;
   const osceDueCount = osce?.dueCount ?? 0;
@@ -74,9 +79,8 @@ export function ContinueList({
     osceParts.push(osceTarget.title);
   }
 
-  const osceMeta = quickStudyLocked
-    ? 'Đang Thi thử, khóa OSCE và Sổ tay.'
-    : !hasAnyOsceActivity && !osceTarget
+  const osceMeta =
+    !hasAnyOsceActivity && !osceTarget
       ? 'Chưa có trạm OSCE đến hạn.'
       : osceParts.join(', ');
 
@@ -98,10 +102,10 @@ export function ContinueList({
     <div className="today-next">
       <h2 className="today-col-title text-xl">Học tiếp</h2>
       <ul className="today-next-list">
-        {snapshot.resumableSessions.length > 0 && (
+        {visibleSessions.length > 0 && (
           <li className="today-next-sessions">
             <ResumeSessions
-              sessions={snapshot.resumableSessions}
+              sessions={visibleSessions}
               canReadTopic={!quickStudyLocked && snapshot.modules.length > 0}
               examLocked={quickStudyLocked}
               onResume={onResumeSession}
@@ -117,9 +121,7 @@ export function ContinueList({
                   {book.title}
                 </strong>
                 <small className="today-meta text-sm" title={book.authors || undefined}>
-                  {quickStudyLocked
-                    ? 'Đang Thi thử, tạm khóa mở sách.'
-                    : `Trang ${formatIntVi(book.pageIndex + 1)}/${formatIntVi(book.pageCount)}`}
+                  Trang {formatIntVi(book.pageIndex + 1)}/{formatIntVi(book.pageCount)}
                 </small>
                 <progress
                   className="today-progress"
@@ -132,6 +134,8 @@ export function ContinueList({
                 type="button"
                 className="secondary-btn min-h-touch md:min-h-11"
                 disabled={quickStudyLocked}
+                aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+                title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
                 onClick={() => onOpenBook(book.bookId, book.pageIndex)}
               >
                 Đọc tiếp
@@ -142,15 +146,15 @@ export function ContinueList({
               <div className="today-item-copy">
                 <strong className="today-item-title text-sm">Giáo trình PDF</strong>
                 <small className="today-meta text-sm">
-                  {quickStudyLocked
-                    ? 'Đang Thi thử, tạm khóa mở thư viện.'
-                    : 'Chưa mở giáo trình PDF gần đây.'}
+                  Chưa mở giáo trình PDF gần đây.
                 </small>
               </div>
               <button
                 type="button"
                 className="secondary-btn min-h-touch md:min-h-11"
                 disabled={quickStudyLocked}
+                aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+                title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
                 onClick={onOpenLibrary ?? onOpenSettings}
               >
                 Mở thư viện
@@ -170,6 +174,8 @@ export function ContinueList({
             type="button"
             data-testid="dash-cta-osce"
             disabled={quickStudyLocked}
+            aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+            title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
             onClick={handleOsceClick}
             className="secondary-btn today-osce-btn min-h-touch md:min-h-11"
           >

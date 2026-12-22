@@ -1,8 +1,9 @@
 import { RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import lungsEngravingSvg from '../../assets/lungs-engraving.svg?raw';
-import type { DashboardSnapshot } from '../../lib/tauriApi';
+import type { ActiveSessionCard, DashboardSnapshot } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
+import { EXAM_LOCK_NOTE_ID, formatRemainingMinutesVi } from './dashboardHelpers';
 
 export interface TodayHeroProps {
   snapshot: DashboardSnapshot;
@@ -10,7 +11,9 @@ export interface TodayHeroProps {
   qbankPoolTotal: number;
   loading: boolean;
   quickStudyLocked: boolean;
+  activeExam: ActiveSessionCard | null;
   onRefresh: () => void;
+  onResumeSession: (sessionId: string) => void;
   onStartMcqDue: () => void;
   onStartFlashcardsDue: () => void;
   onOpenWorkbenchDefault: () => void;
@@ -25,7 +28,9 @@ export function TodayHero({
   qbankPoolTotal,
   loading,
   quickStudyLocked,
+  activeExam,
   onRefresh,
+  onResumeSession,
   onStartMcqDue,
   onStartFlashcardsDue,
   onOpenWorkbenchDefault,
@@ -60,19 +65,29 @@ export function TodayHero({
 
   const actions = preferFlashcards ? [flashcardAction, mcqAction] : [mcqAction, flashcardAction];
 
-  const headline = isEmptyRepo
-    ? 'Bắt đầu với bộ câu hỏi'
-    : totalDue === 0
-      ? 'Chưa có mục đến hạn'
-      : `${formatIntVi(totalDue)} mục cần ôn`;
+  const headline = quickStudyLocked
+    ? 'Bài thi đang dở'
+    : isEmptyRepo
+      ? 'Bắt đầu với bộ câu hỏi'
+      : totalDue === 0
+        ? 'Chưa có mục đến hạn'
+        : `${formatIntVi(totalDue)} mục cần ôn`;
 
-  const lede = isEmptyRepo
-    ? 'Thêm bộ câu hỏi để luyện tập và theo dõi lịch ôn.'
-    : `${formatIntVi(due)} câu hỏi và ${formatIntVi(flashcardDue)} thẻ ghi nhớ đến hạn.${
-        snapshot.queue.suspendedCount > 0
-          ? ` ${formatIntVi(snapshot.queue.suspendedCount)} mục tạm hoãn.`
-          : ''
-      }`;
+  const lede = quickStudyLocked
+    ? activeExam
+      ? `Đã làm ${formatIntVi(activeExam.answeredCount)}/${formatIntVi(activeExam.totalItems)} câu${
+          activeExam.remainingMs !== null
+            ? `, ${formatRemainingMinutesVi(activeExam.remainingMs)}`
+            : ''
+        }.`
+      : 'Bạn đang trong phiên Thi thử.'
+    : isEmptyRepo
+      ? 'Thêm bộ câu hỏi để luyện tập và theo dõi lịch ôn.'
+      : `${formatIntVi(due)} câu hỏi và ${formatIntVi(flashcardDue)} thẻ ghi nhớ đến hạn.${
+          snapshot.queue.suspendedCount > 0
+            ? ` ${formatIntVi(snapshot.queue.suspendedCount)} mục tạm hoãn.`
+            : ''
+        }`;
 
   return (
     <section className="today-wrap today-hero" aria-label="Việc hôm nay">
@@ -104,25 +119,39 @@ export function TodayHero({
           </h1>
           <p className="today-lede text-base">{lede}</p>
         </div>
-        <div className="today-acts">
-          {actions.map(({ id, label, onClick }, index) => (
-            <button
-              key={id}
-              type="button"
-              className={`${index === 0 ? 'primary-btn' : 'secondary-btn'} min-h-touch md:min-h-11`}
-              data-testid={`dash-cta-${id}-due`}
-              disabled={quickStudyLocked}
-              onClick={onClick}
-            >
-              {label}
-            </button>
-          ))}
-          {studioSlot}
-        </div>
-        {quickStudyLocked && (
-          <p className="today-meta today-lock-banner text-sm" role="status">
-            Đang có phiên Thi thử đang làm, tạm khóa luyện câu hỏi, thẻ ghi nhớ, sách, OSCE và tạo đề mới. Hãy tiếp tục phiên thi để nộp bài.
-          </p>
+        {quickStudyLocked ? (
+          <>
+            {activeExam && (
+              <div className="today-acts">
+                <button
+                  type="button"
+                  className="primary-btn min-h-touch md:min-h-11"
+                  data-testid="dash-cta-resume-exam"
+                  onClick={() => onResumeSession(activeExam.id)}
+                >
+                  Tiếp tục thi
+                </button>
+              </div>
+            )}
+            <p id={EXAM_LOCK_NOTE_ID} className="today-meta today-exam-hint text-sm" role="status">
+              Các mục khác mở lại sau khi bạn nộp bài.
+            </p>
+          </>
+        ) : (
+          <div className="today-acts">
+            {actions.map(({ id, label, onClick }, index) => (
+              <button
+                key={id}
+                type="button"
+                className={`${index === 0 ? 'primary-btn' : 'secondary-btn'} min-h-touch md:min-h-11`}
+                data-testid={`dash-cta-${id}-due`}
+                onClick={onClick}
+              >
+                {label}
+              </button>
+            ))}
+            {!isEmptyRepo && studioSlot}
+          </div>
         )}
       </div>
 

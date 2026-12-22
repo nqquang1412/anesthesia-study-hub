@@ -82,6 +82,9 @@
 .today-modlist {
   position: sticky;
   top: var(--space-16);
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -321,10 +324,6 @@
 .today-count-pending {
   display: inline-flex;
   align-items: center;
-}
-
-.today-lock-note {
-  margin-top: var(--space-8);
 }
 
 .today-key {

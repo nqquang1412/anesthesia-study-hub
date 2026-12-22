@@ -131,13 +131,10 @@
   margin-left: 0;
 }
 
-.today-lock-banner {
+.today-exam-hint {
   margin-top: var(--space-10);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-8);
-  background: var(--bg-card);
-  color: var(--text-secondary);
+  max-width: 34ch;
+  line-height: 1.5;
 }
 
 .today-art {

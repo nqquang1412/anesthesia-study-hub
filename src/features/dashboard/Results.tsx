@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { formatAccuracyVi, formatPercentVi } from '../../lib/formatAccuracyVi';
 import type { DashboardSnapshot } from '../../lib/tauriApi';
 import { AccuracyTrendChart, formatDeltaVi, formatIntVi } from './DashboardCharts';
+import { EXAM_LOCK_NOTE_ID, EXAM_LOCK_TITLE } from './dashboardHelpers';
 
 export interface ResultsProps {
   snapshot: DashboardSnapshot;
@@ -104,6 +105,8 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
                   type="button"
                   className="secondary-btn today-rate-action min-h-touch md:min-h-11"
                   disabled={quickStudyLocked}
+                  aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+                  title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
                   aria-label={`Luyện ${mod.name}`}
                   onClick={() => onOpenModule(mod.externalId)}
                 >

@@ -4,6 +4,8 @@ import { normalizeViSearch } from '../../lib/vietnameseSearch';
 export { normalizeViSearch };
 
 export const QUICK_STUDY_MAX_QUESTIONS = 60;
+export const EXAM_LOCK_NOTE_ID = 'today-exam-lock-note';
+export const EXAM_LOCK_TITLE = 'Các mục khác mở lại sau khi bạn nộp bài.';
 
 export type DashboardTab = 'mod' | 'plan' | 'res';
 export type LessonStatusFilter = 'all' | 'due' | 'on' | 'new';
@@ -112,6 +114,16 @@ export function formatTodayDateVi(now: Date = new Date()): string {
   return raw ? raw[0].toUpperCase() + raw.slice(1) : raw;
 }
 
+export function formatRemainingMinutesVi(remainingMs: number): string {
+  const minutes = Math.ceil(Math.max(0, remainingMs) / 60_000);
+  return `còn ${minutes.toLocaleString('vi-VN')} phút`;
+}
+
+function sessionUpdatedMs(session: ActiveSessionCard): number {
+  const ms = Date.parse(session.updatedAtUtc);
+  return Number.isFinite(ms) ? ms : -Infinity;
+}
+
 export function isActiveExamSession(session: ActiveSessionCard): boolean {
   return (
     session.mode === 'exam' &&
@@ -120,7 +132,18 @@ export function isActiveExamSession(session: ActiveSessionCard): boolean {
 }
 
 export function findInProgressExam(snapshot: DashboardSnapshot | null): ActiveSessionCard | null {
-  return snapshot?.resumableSessions.find(isActiveExamSession) ?? null;
+  if (!snapshot) return null;
+  let best: ActiveSessionCard | null = null;
+  let bestMs = -Infinity;
+  for (const session of snapshot.resumableSessions) {
+    if (!isActiveExamSession(session)) continue;
+    const ms = sessionUpdatedMs(session);
+    if (!best || ms > bestMs) {
+      best = session;
+      bestMs = ms;
+    }
+  }
+  return best;
 }
 
 export function isExamInProgress(snapshot: DashboardSnapshot | null): boolean {

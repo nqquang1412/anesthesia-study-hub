@@ -3,6 +3,8 @@ import { Fragment, type RefObject, useEffect, useMemo, useState } from 'react';
 import { ashApi, type LessonCompetencyRow, type ModuleCompetencyRow } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
 import {
+  EXAM_LOCK_NOTE_ID,
+  EXAM_LOCK_TITLE,
   normalizeViSearch,
   type LessonLaunchRequest,
   type LessonSortOrder,
@@ -97,79 +99,78 @@ function LessonPoolActions({
   const hasAnyAction = hasDue || incorrectLabel !== null || unansweredLabel !== null;
 
   return (
-    <>
-      <div
-        className="today-pair today-lesson-actions min-h-touch md:min-h-11"
-        aria-busy={isLoading || undefined}
-      >
-        {hasDue && (
-          <button
-            type="button"
-            className="secondary-btn min-h-touch md:min-h-11"
-            disabled={quickStudyLocked || !onStartLesson}
-            onClick={() =>
-              onStartLesson?.({
-                moduleExternalId: lesson.moduleExternalId,
-                lessonExternalId: lesson.externalId,
-                pool: 'dueSrs',
-              })
-            }
-          >
-            Ôn {formatIntVi(lesson.dueSrsCount)} câu đến hạn
-          </button>
-        )}
-        {incorrectLabel !== null && (
-          <button
-            type="button"
-            className="secondary-btn min-h-touch md:min-h-11"
-            disabled={quickStudyLocked || !onStartLesson}
-            onClick={() =>
-              onStartLesson?.({
-                moduleExternalId: lesson.moduleExternalId,
-                lessonExternalId: lesson.externalId,
-                pool: 'incorrect',
-              })
-            }
-          >
-            {incorrectLabel}
-          </button>
-        )}
-        {unansweredLabel !== null && (
-          <button
-            type="button"
-            className="secondary-btn min-h-touch md:min-h-11"
-            disabled={quickStudyLocked || !onStartLesson}
-            onClick={() =>
-              onStartLesson?.({
-                moduleExternalId: lesson.moduleExternalId,
-                lessonExternalId: lesson.externalId,
-                pool: 'unanswered',
-              })
-            }
-          >
-            {unansweredLabel}
-          </button>
-        )}
-        {isLoading && (
-          <span
-            className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm"
-            role="status"
-          >
-            Đang đếm câu sai và câu mới…
-          </span>
-        )}
-        {!isLoading && !hasAnyAction && (
-          <span className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm">
-            Chưa có câu đến hạn, câu sai hoặc câu mới trong bài này.
-          </span>
-        )}
-      </div>
-      {quickStudyLocked && (hasAnyAction || isLoading) && (
-        <p className="today-meta today-lock-note text-xs">
-          Đang Thi thử, khóa tạo phiên theo bài.
-        </p>
+    <div
+      className="today-pair today-lesson-actions min-h-touch md:min-h-11"
+      aria-busy={isLoading || undefined}
+    >
+      {hasDue && (
+        <button
+          type="button"
+          className="secondary-btn min-h-touch md:min-h-11"
+          disabled={quickStudyLocked || !onStartLesson}
+          aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+          title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
+          onClick={() =>
+            onStartLesson?.({
+              moduleExternalId: lesson.moduleExternalId,
+              lessonExternalId: lesson.externalId,
+              pool: 'dueSrs',
+            })
+          }
+        >
+          Ôn {formatIntVi(lesson.dueSrsCount)} câu đến hạn
+        </button>
       )}
-    </>
+      {incorrectLabel !== null && (
+        <button
+          type="button"
+          className="secondary-btn min-h-touch md:min-h-11"
+          disabled={quickStudyLocked || !onStartLesson}
+          aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+          title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
+          onClick={() =>
+            onStartLesson?.({
+              moduleExternalId: lesson.moduleExternalId,
+              lessonExternalId: lesson.externalId,
+              pool: 'incorrect',
+            })
+          }
+        >
+          {incorrectLabel}
+        </button>
+      )}
+      {unansweredLabel !== null && (
+        <button
+          type="button"
+          className="secondary-btn min-h-touch md:min-h-11"
+          disabled={quickStudyLocked || !onStartLesson}
+          aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+          title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
+          onClick={() =>
+            onStartLesson?.({
+              moduleExternalId: lesson.moduleExternalId,
+              lessonExternalId: lesson.externalId,
+              pool: 'unanswered',
+            })
+          }
+        >
+          {unansweredLabel}
+        </button>
+      )}
+      {isLoading && (
+        <span
+          className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm"
+          role="status"
+        >
+          Đang đếm câu sai và câu mới…
+        </span>
+      )}
+      {!isLoading && !hasAnyAction && (
+        <span className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm">
+          Chưa có câu đến hạn, câu sai hoặc câu mới trong bài này.
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -314,6 +315,8 @@ export function ModuleBook({
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
           disabled={quickStudyLocked}
+          aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+          title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
           onClick={onOpenSettings}
         >
           Thêm bộ câu hỏi
@@ -422,6 +425,8 @@ export function ModuleBook({
             className="secondary-btn min-h-touch md:min-h-11"
             data-testid={`dash-module-${activeGroup.mod.externalId}`}
             disabled={quickStudyLocked}
+            aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+            title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
             onClick={() => onOpenModule(activeGroup.mod.externalId)}
           >
             Tạo đề từ học phần

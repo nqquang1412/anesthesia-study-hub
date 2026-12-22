@@ -3,6 +3,8 @@ import { formatIntVi } from './DashboardCharts';
 import {
   clampQuickStudyCount,
   computeTimeFitPlan,
+  EXAM_LOCK_NOTE_ID,
+  EXAM_LOCK_TITLE,
   formatPaceVi,
   QUICK_STUDY_MAX_QUESTIONS,
   type FitMinutes,
@@ -40,9 +42,7 @@ export function TimeFit({
     const dueIncluded = Math.min(fitCount, qbankDueCount);
 
     let description: string;
-    if (locked) {
-      description = 'Đang Thi thử, khóa phiên luyện nhanh.';
-    } else if (qbankPoolTotal === 0 || fitCount === 0) {
+    if (qbankPoolTotal === 0 || fitCount === 0) {
       description = 'Chưa có câu hỏi QBank.';
     } else {
       // Khớp thứ tự chọn thật trong crates/ash-core/src/qbank/session.rs:
@@ -78,6 +78,8 @@ export function TimeFit({
               data-testid={`dash-time-fit-${mins}`}
               aria-pressed={selectedMinutes === mins}
               disabled={disabled}
+              aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}
+              title={locked ? EXAM_LOCK_TITLE : undefined}
               onClick={() => onSelectMinutes(mins)}
             >
               {mins} phút
@@ -88,6 +90,8 @@ export function TimeFit({
             className="secondary-btn today-fit-go min-h-touch md:min-h-11"
             data-testid="dash-time-fit-start"
             disabled={disabled || fitCount <= 0}
+            aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}
+            title={locked ? EXAM_LOCK_TITLE : undefined}
             onClick={() => onQuickStudy?.(fitCount)}
           >
             Bắt đầu
@@ -98,9 +102,8 @@ export function TimeFit({
   }
 
   const disabled = locked || qbankPoolTotal === 0 || !onQuickStudy;
-  const fallbackNote = locked
-    ? 'Đang Thi thử, khóa phiên nhanh.'
-    : qbankPoolTotal === 0
+  const fallbackNote =
+    qbankPoolTotal === 0
       ? 'Chưa có câu hỏi QBank.'
       : qbankPoolTotal < 20
         ? `Hiện có ${formatIntVi(qbankPoolTotal)} câu khả dụng.`
@@ -122,6 +125,8 @@ export function TimeFit({
               className="secondary-btn today-fit-choice min-h-touch md:min-h-11"
               data-testid={`dash-quick-study-${count}`}
               disabled={disabled || targetCount < 1}
+              aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}
+              title={locked ? EXAM_LOCK_TITLE : undefined}
               onClick={() => onQuickStudy?.(targetCount)}
             >
               {count} câu
