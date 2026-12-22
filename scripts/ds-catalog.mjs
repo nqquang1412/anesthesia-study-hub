@@ -126,7 +126,7 @@ export function catalog(data) {
     data.exceptions.map(e => [code(e.name), code(e.file), code(e.context), e.owner, e.expires]),
   ));
   sections.push('## Cách giảm nợ',
-    'So sánh từng vị trí dựa trên tệp, selector hoặc cấu trúc JSX, thuộc tính và giá trị vi phạm. Với style, mốc khóa vị trí để cho phép thay giá trị tại chỗ. Khi so khớp với nền, trị số và toán tử width trong ngữ cảnh @media được chuẩn hóa về một ký hiệu chung ở cả hai phía (giữ nguyên selector, thuộc tính, giá trị, điều kiện khác và số lượng từng dấu vết). Các dấu vết giống nhau được đếm riêng.',
+    'So sánh từng vị trí dựa trên tệp, selector hoặc cấu trúc JSX, thuộc tính và giá trị vi phạm. Với style, mốc khóa vị trí để cho phép thay giá trị tại chỗ. Chỉ khi đối chiếu nền phiên bản 2 lên 3 mới bỏ trị số width trong ngữ cảnh @media và vẫn giữ chiều biên (trên, dưới, hai đầu); mốc phiên bản 3 so với 3 khớp chính xác toàn bộ chuỗi. Các dấu vết giống nhau được đếm riêng.',
     'CI đối chiếu SHA nền của PR hoặc SHA trước push. Khi chạy thủ công, cục bộ hoặc không có SHA hợp lệ, bộ kiểm tìm tổ tiên chung với origin/main. Nếu tổ tiên là HEAD, bộ kiểm dùng cha thứ nhất. Thiếu lịch sử tin cậy sẽ làm kiểm tra thất bại. Lần khởi tạo #181 dùng cây src đã xác minh của RM-15b.',
     'Tỷ lệ spacing D2 tính mọi khai báo margin, padding và gap trong CSS, kể cả reset. Trần vẫn là 20%. Khai báo có cả biến và số được báo riêng. Mốc theo vị trí bỏ qua reset như 0, auto, inherit, env(safe-area-inset-top, 0px) và 0 var(--space-4). Số đo khác 0 trong hàm hoặc fallback vẫn bị kiểm.',
     'Mẫu số vùng chạm gồm min-height 48 px trong CSS, style và utility tương đương, kể cả min-h-12 và min-h-[48px]. Chỉ lớp min-h-touch được dùng thật mới tính vào tử số.',

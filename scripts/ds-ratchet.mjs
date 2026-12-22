@@ -10,13 +10,29 @@ const bootstrapTree = '4fbbdc5d1d3ccbc2b5bb3e84b8d30fd7dee25d62';
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ordered = obj => Object.fromEntries(Object.keys(obj).sort().map(k => [k, obj[k]]));
 const dim = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
-const mediaWidth = new RegExp(
-  `\\(\\s*(?:(?:min-|max-)?width\\s*:\\s*${dim}|width\\s*(?:<=|>=|<|>|=)\\s*${dim}|${dim}\\s*(?:<=|>=|<|>|=)\\s*width(?:\\s*(?:<=|>=|<|>)\\s*${dim})?)\\s*\\)`,
+const mediaRange = new RegExp(
+  `\\(\\s*${dim}\\s*(?:<=?\\s*width\\s*<=?|>=?\\s*width\\s*>=?)\\s*${dim}\\s*\\)`,
+  'gi',
+);
+const mediaUpper = new RegExp(
+  `\\(\\s*(?:max-width\\s*:\\s*${dim}|width\\s*<=?\\s*${dim}|${dim}\\s*>=?\\s*width)\\s*\\)`,
+  'gi',
+);
+const mediaLower = new RegExp(
+  `\\(\\s*(?:min-width\\s*:\\s*${dim}|width\\s*>=?\\s*${dim}|${dim}\\s*<=?\\s*width)\\s*\\)`,
+  'gi',
+);
+const mediaExact = new RegExp(
+  `\\(\\s*(?:width\\s*[:=]\\s*${dim}|${dim}\\s*=\\s*width)\\s*\\)`,
   'gi',
 );
 
 function normalizeMediaParams(params) {
-  return params.replace(mediaWidth, '(width)');
+  return params
+    .replace(mediaRange, '(width:range)')
+    .replace(mediaUpper, '(width:upper)')
+    .replace(mediaLower, '(width:lower)')
+    .replace(mediaExact, '(width:eq)');
 }
 
 function splitContext(context) {
@@ -44,7 +60,13 @@ function normalizeContext(context) {
 }
 
 function id(site) {
-  // Cho phép sửa giá trị style tại chỗ và chuẩn hóa riêng trị số/toán tử width trong ngữ cảnh @media.
+  // Cho phép sửa giá trị style tại chỗ. Các luật còn lại khóa chính xác ngữ cảnh và giá trị.
+  const value = ['style', 'style-expression'].includes(site.rule) ? null : site.value;
+  return hash([site.file, site.rule, site.context, site.prop, site.name, value]).slice(0, 24);
+}
+
+// Chỉ dùng khi so khớp nền phiên bản 2 lên 3: bỏ riêng trị số width trong @media nhưng giữ nguyên chiều biên.
+function migrationId(site) {
   const value = ['style', 'style-expression'].includes(site.rule)
     ? null
     : site.kind === 'css' && site.rule === '@media' && site.prop === '@media'
@@ -53,19 +75,20 @@ function id(site) {
   return hash([site.file, site.rule, normalizeContext(site.context), site.prop, site.name, value]).slice(0, 24);
 }
 
-export function snapshot(result, started = ['RM-15']) {
+export function snapshot(result, started = ['RM-15'], version = lockVersion) {
+  const siteId = version === 2 ? migrationId : id;
   const styles = {}, sites = {};
   for (const site of result.debts) {
     if (site.rule === 'style') styles[site.file] = (styles[site.file] ?? 0) + 1;
     const group = sites[site.file] ??= {};
-    (group[site.rule] ??= []).push(id(site));
+    (group[site.rule] ??= []).push(siteId(site));
   }
   for (const file of Object.keys(sites)) {
     sites[file] = ordered(sites[file]);
     for (const ids of Object.values(sites[file])) ids.sort();
   }
   return {
-    version: lockVersion, started, caps: { ...result.counts, easing: d2.easing },
+    version, started, caps: { ...result.counts, easing: d2.easing },
     styles: ordered(styles), exceptions: result.exceptions, sites: ordered(sites),
   };
 }
@@ -107,10 +130,12 @@ export function check(result, lock, previous, signals = new Set()) {
     if (!previous.exceptions.some(old => isDeepStrictEqual(entry, old))) fail(`Tái xuất hiện ${entry.context}`);
   }
   // Mỗi dấu vết chỉ được dùng một lần, không bù từ nơi khác.
+  // Chỉ bỏ trị số width (vẫn giữ chiều biên) khi so nền phiên bản 2 lên 3; v3 so v3 khớp chính xác.
+  const siteId = previous.version === 2 ? migrationId : id;
   const allowed = structuredClone(previous.sites);
   for (const site of result.debts) {
     const group = allowed[site.file]?.[site.rule];
-    const index = group?.indexOf(id(site)) ?? -1;
+    const index = group?.indexOf(siteId(site)) ?? -1;
     if (index < 0) issues.push(site);
     else group.splice(index, 1);
   }
@@ -187,9 +212,9 @@ export async function trustedLock() {
     const saved = JSON.parse(git('show', `${base}:${debtFile}`));
     if (saved.version === lockVersion) return saved;
     if (saved.version === 2) {
-      const rebuilt = snapshot(await measure(readGitSources(base)), saved.started);
+      const rebuilt = snapshot(await measure(readGitSources(base)), saved.started, 2);
       if (!sameSiteShape(saved.sites, rebuilt.sites)) throw Error('Mốc nền phiên bản 2 không khớp mã nguồn Git');
-      return { ...saved, version: lockVersion, sites: rebuilt.sites };
+      return { ...saved, version: 2, sites: rebuilt.sites };
     }
     throw Error(`Phiên bản mốc nợ không hỗ trợ: ${saved.version}`);
   }
