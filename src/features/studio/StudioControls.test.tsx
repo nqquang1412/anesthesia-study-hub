@@ -3,14 +3,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { parse } from 'postcss';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import type { LibraryBook } from '../../lib/tauriApi';
+import type { LibraryBook, StudySessionStateDto } from '../../lib/tauriApi';
+import { ExamInsights as WorkbenchExamInsights } from '../workbench/ExamInsights';
 import { Studio } from './Studio';
-import { ExamInsights } from './ExamInsights';
 import { ImageCreator, ImageEditor } from './ImageEditor';
 import { ImageReview } from './ImageReview';
 
 const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
-const { readFileSync } = await loadBuiltin('fs');
+const { existsSync, readFileSync } = await loadBuiltin('fs');
 const studioCss: string = readFileSync('src/features/studio/studio.css', 'utf8');
 const imageCss: string = readFileSync('src/features/studio/image.css', 'utf8');
 const filterChipsCss: string = readFileSync('src/styles/components/filter-chips.css', 'utf8');
@@ -318,15 +318,29 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     expect(filterChipsCss).not.toMatch(/white-space\s*:\s*nowrap/);
   });
 
-  it('RM-16d5 (#226) · studio/ExamInsights dùng .ash-btn và 0 lớp nút cũ ở nút mở lẫn nút Đóng', async () => {
+  it('#161 · đã xóa studio/ExamInsights chết khỏi WorkbenchSubbar, giữ style .exam-insights* và workbench/ExamInsights dùng .ash-btn', async () => {
+    expect(existsSync('src/features/studio/ExamInsights.tsx')).toBe(false);
+    const subbarSource: string = readFileSync('src/features/workbench/WorkbenchSubbar.tsx', 'utf8');
+    expect(subbarSource).not.toMatch(/studio\/ExamInsights|showExamInsights|<ExamInsights\b/);
+
     ipc.mockResolvedValueOnce({
       tracked: 1, changed: 0, blank: 0, untagged: 0, tags: {}, transitions: [0, 0, 0, 1], times: {}, items: {},
     });
-    await act(async () => root.render(<ExamInsights session="s-1" item={1} />));
+    const submittedState = {
+      session: { id: 's-1', mode: 'exam', status: 'submitted', totalItems: 1 },
+      activeItem: {
+        sessionItemId: 1,
+        itemOrdinal: 1,
+        isLocked: false,
+        isUnanswered: false,
+        activeFocusMs: null,
+      },
+    } as StudySessionStateDto;
+    await act(async () => root.render(<WorkbenchExamInsights state={submittedState} />));
     assertNoLegacyControls(host);
     const trigger = findButton('Phân tích bài thi')!;
     expect(trigger.className).toContain('ash-btn');
-    expect(trigger.getAttribute('data-variant')).toBe('secondary');
+    expect(trigger.getAttribute('data-variant')).toBe('ghost');
     expect(trigger.getAttribute('data-size')).toBe('sm');
 
     await clickButton('Phân tích bài thi');

@@ -3,7 +3,6 @@ import { useBackLayer } from '../../app/backStack';
 import { useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
-import { ExamInsights } from '../studio/ExamInsights';
 import {
   ArrowLeft,
   Bookmark,
@@ -435,13 +434,6 @@ export function WorkbenchSubbar({
     (currentSession.status === 'inProgress' || currentSession.status === 'paused');
   const canOpenTerms = !isStrictExam && !isLockedItem && (isDesktop || hasTermsAvailable);
   const canFinish = viewMode === 'session' && currentSession?.status === 'inProgress';
-  const showExamInsights =
-    viewMode === 'session' &&
-    currentSession?.mode === 'exam' &&
-    currentSession.status === 'submitted' &&
-    !currentSession.id.startsWith('practice:') &&
-    Boolean(activeItem) &&
-    !activeItem?.isLocked;
 
   const hasMoreMenuItems =
     (!isStrictExam &&
@@ -451,8 +443,7 @@ export function WorkbenchSubbar({
         canPauseTutor ||
         canOpenTerms ||
         canFinish)) ||
-    (canStrikeOptions && strikeOptionChoices.length > 0) ||
-    showExamInsights;
+    (canStrikeOptions && strikeOptionChoices.length > 0);
 
   const currentIdx =
     viewMode === 'session' && activeItem
@@ -981,14 +972,6 @@ export function WorkbenchSubbar({
           >
             <span>Kết thúc phiên</span>
           </button>
-        )}
-
-        {showExamInsights && currentSession && activeItem && (
-          <ExamInsights
-            key={currentSession.id}
-            session={currentSession.id}
-            item={activeItem.sessionItemId}
-          />
         )}
       </div>
     </dialog>
