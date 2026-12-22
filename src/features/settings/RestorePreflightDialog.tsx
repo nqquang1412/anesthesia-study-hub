@@ -176,7 +176,7 @@ export function RestorePreflightDialog({
         <div
           data-testid="restore-preflight-meta"
           className="mt-4 rounded-xl border p-3 text-xs leading-relaxed"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
+          style={{ borderColor: 'var(--border)', background: 'var(--bg-recessed)' }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
             <span className="inline-flex min-w-0 items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
@@ -199,7 +199,7 @@ export function RestorePreflightDialog({
 
         <div className="mt-4 rounded-xl border text-xs tabular-nums" style={{ borderColor: 'var(--border)' }}>
           {compact ? (
-            <dl data-testid="restore-preflight-comparison" className="divide-y">
+            <dl data-testid="restore-preflight-comparison" className="divide-y divide-(--border)">
               {comparison.map(([label, current, backup]) => (
                 <div className="p-3" key={label}>
                   <dt className="font-semibold">{label}</dt>
@@ -211,13 +211,13 @@ export function RestorePreflightDialog({
           ) : (
             <table data-testid="restore-preflight-comparison" className="w-full border-collapse text-left">
               <thead>
-                <tr style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
+                <tr style={{ background: 'var(--bg-recessed)', color: 'var(--text-secondary)' }}>
                   <th className="px-3 py-2 font-semibold">Thành phần</th>
                   <th className="px-3 py-2 font-semibold">Kho trên máy hiện tại</th>
                   <th className="px-3 py-2 font-semibold">Trong bản sao lưu</th>
                 </tr>
               </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              <tbody className="divide-y divide-(--border)">
                 {comparison.map(([label, current, backup]) => (
                   <tr key={label}>
                     <th scope="row" className="px-3 py-2 font-medium">{label}</th>
@@ -307,7 +307,7 @@ export function RestorePreflightDialog({
         <div
           data-testid="restore-preflight-disk-info"
           className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
+          style={{ borderColor: 'var(--border)', background: 'var(--bg-recessed)' }}
         >
           <div className="inline-flex items-center gap-2">
             <HardDrive size={15} aria-hidden="true" />
@@ -393,7 +393,7 @@ export function RestorePreflightDialog({
         {preflight.requiresOverwriteAck && (
           <label
             className="mt-4 flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed"
-            style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
+            style={{ borderColor: 'var(--border)', background: 'var(--bg-recessed)' }}
           >
             <input
               type="checkbox"
