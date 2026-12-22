@@ -1,5 +1,6 @@
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm } from '../../app/ConfirmDialog';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   create,
@@ -634,23 +635,41 @@ export function Editor({
   });
   const history = useRef<Draft[]>([]),
     queue = useRef(Promise.resolve()),
-    saved = useRef(initial);
-  function saveDraft(v: Draft) {
-    queue.current = queue.current
+    saved = useRef(initial),
+    liveRef = useRef(true),
+    mountGen = useRef(getStoreGeneration()).current;
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+    };
+  }, []);
+  function saveDraft(v: Draft): Promise<boolean> {
+    let executed = false;
+    const next = queue.current
       .catch(() => {})
       .then(async () => {
-        await request('resource_draft', v);
-        saved.current = v;
+        if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        const res = await runStoreWrite(mountGen, () => request('resource_draft', v), () => liveRef.current);
+        if (res.executed) {
+          executed = true;
+          saved.current = v;
+        }
       });
-    return queue.current;
+    queue.current = next;
+    return next.then(() => executed);
   }
   useEffect(() => {
     if (busy || d === saved.current) return;
     const timer = setTimeout(
       () =>
         void saveDraft(d).then(
-          () => tell('Đã lưu nháp trên máy'),
-          (e) => tell(message(e)),
+          (savedOk) => {
+            if (savedOk && liveRef.current) tell('Đã lưu nháp trên máy');
+          },
+          (e) => {
+            if (liveRef.current) tell(message(e));
+          },
         ),
       650,
     );
@@ -696,13 +715,19 @@ export function Editor({
     tell('');
     try {
       await saveDraft(d);
-      await request(validate ? 'resource_validate' : 'resource_save', { ...d, confirmed: checked });
+      if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+      const res = await runStoreWrite(
+        mountGen,
+        () => request(validate ? 'resource_validate' : 'resource_save', { ...d, confirmed: checked }),
+        () => liveRef.current,
+      );
+      if (!res.executed || !liveRef.current) return;
       if (validate) tell('Đã kiểm tra cấu trúc và các ví dụ.');
       else done(d.itemId);
     } catch (e) {
-      tell(message(e));
+      if (liveRef.current) tell(message(e));
     } finally {
-      lock(false);
+      if (liveRef.current) lock(false);
     }
   }
   return (

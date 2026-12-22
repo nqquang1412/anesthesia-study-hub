@@ -1,6 +1,7 @@
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   banner,
@@ -179,7 +180,16 @@ export function Practice({
     inflightRef = useRef<Promise<void> | null>(null),
     start = useRef<number | null>(null),
     latest = useRef(run),
-    suspend = useRef(false);
+    suspend = useRef(false),
+    liveRef = useRef(true),
+    mountGen = useRef(getStoreGeneration()).current;
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+      suspend.current = false;
+    };
+  }, []);
   const title = useRef<HTMLHeadingElement>(null);
   const active = run.status === 'open' && !run.paused;
   useLayoutEffect(() => {
@@ -195,6 +205,7 @@ export function Practice({
   }
   async function act(action: string, data: object = {}) {
     if (pending.current) return inflightRef.current ?? undefined;
+    if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
     pending.current = true;
     lock(true);
     tell('');
@@ -209,14 +220,21 @@ export function Practice({
               ? 'osce_finish'
               : 'osce_step';
       try {
-        const next = await request<Run>(op, {
-          runId: r.runId,
-          expectedSeq: r.seq,
-          action,
-          elapsed: elapsed(),
-          choice,
-          ...data,
-        });
+        const res = await runStoreWrite(
+          mountGen,
+          () =>
+            request<Run>(op, {
+              runId: r.runId,
+              expectedSeq: r.seq,
+              action,
+              elapsed: elapsed(),
+              choice,
+              ...data,
+            }),
+          () => liveRef.current,
+        );
+        if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        const next = res.value;
         if (next.status === 'abandoned') {
           close();
           return;
@@ -225,15 +243,16 @@ export function Practice({
         set(next);
         if (action !== 'pause' && action !== 'resume') choose('');
       } catch (e) {
+        if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
         tell(message(e));
         if (!r.step.revealed && !r.paused) start.current = performance.now();
       } finally {
         pending.current = false;
         inflightRef.current = null;
-        lock(false);
+        if (liveRef.current) lock(false);
         if (suspend.current) {
           suspend.current = false;
-          pause();
+          if (liveRef.current && isStoreGenerationCurrent(mountGen)) pause();
         }
       }
     })();
@@ -241,6 +260,7 @@ export function Practice({
     return runPromise;
   }
   function pause() {
+    if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
     const r = latest.current;
     if (r.status !== 'open' || r.paused) return;
     if (pending.current) {

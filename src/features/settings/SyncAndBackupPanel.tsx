@@ -37,6 +37,7 @@ import {
   parseRestoreErrorCode,
 } from '../../lib/restoreErrors';
 import { RestorePreflightDialog } from './RestorePreflightDialog';
+import { beginStoreRestore } from '../../lib/storeGeneration';
 
 export interface SyncAndBackupPanelProps {
   platform?: string;
@@ -971,8 +972,12 @@ export function SyncAndBackupPanel({
     setPreflightConfirming(true);
     setPreflightDialogError(null);
     setCleanupWarning(null);
+    const restoreGuard = await beginStoreRestore();
+    let committed = false;
     try {
       const res = await ashApi.backupConfirmRestore(current.token, overwriteAck);
+      committed = true;
+      restoreGuard.commit();
       // Vé đã được tiêu thụ: xóa ref trước onDataChanged để unmount từ Rescue Mode không hủy lại vé vừa confirm.
       activePreflightRef.current = null;
       if (!unmountedRef.current) {
@@ -993,6 +998,7 @@ export function SyncAndBackupPanel({
         await refreshPanelState({ clearError: true, rescueOverride: false });
       }
     } catch (err) {
+      restoreGuard.abort();
       if (unmountedRef.current) {
         return;
       }
@@ -1016,6 +1022,7 @@ export function SyncAndBackupPanel({
         restoreFocusToTrigger();
       }
     } finally {
+      if (!committed) restoreGuard.abort();
       restoreInFlightRef.current = false;
       if (!unmountedRef.current) {
         setPreflightConfirming(false);

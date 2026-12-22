@@ -24,6 +24,7 @@ import { ashApi, type LibraryBook } from './lib/tauriApi';
 import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 import { clearAllDrafts } from './features/workbench/sessionDrafts';
+import { invalidateStoreGeneration } from './lib/storeGeneration';
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -738,6 +739,7 @@ export function App() {
       if (cause !== 'restore') {
         return;
       }
+      invalidateStoreGeneration();
       clearAllDrafts();
       activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
       setStoreLockError(null);

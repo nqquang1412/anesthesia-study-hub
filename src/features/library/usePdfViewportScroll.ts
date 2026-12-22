@@ -18,6 +18,7 @@ import {
 } from '../../lib/tauriApi';
 import { type NavHistoryEntry, clampPage, clampScale } from './PdfReaderToolbar';
 import { viewportWidth } from '../../app/layout';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 
 // Sequence rapid close/reopen of the same book, including StrictMode remounts.
 // A close that completes late must not invalidate the next reader's PDF handle.
@@ -219,12 +220,14 @@ export function usePdfViewportScroll({
   const openedBookKeyRef = useRef<string | null>(null);
   openedBookKeyRef.current = openedBookKey;
   const positionLoadedRef = useRef<boolean>(false);
+  const bookStoreGenRef = useRef<number>(getStoreGeneration());
   const saveTimerRef = useRef<number | null>(null);
   const dirtyPositionRef = useRef<{
     bookId: string;
     pageIndex: number;
     scrollOffsetPermille: number;
     zoomPermille: number;
+    storeGeneration: number;
   } | null>(null);
 
   const wheelRenderTimerRef = useRef<number | null>(null);
@@ -335,6 +338,26 @@ export function usePdfViewportScroll({
     [updateNavBackStack, updateNavForwardStack],
   );
 
+  const persistDirtyPosition = useCallback(
+    (pending: {
+      bookId: string;
+      pageIndex: number;
+      scrollOffsetPermille: number;
+      zoomPermille: number;
+      storeGeneration: number;
+    }) => {
+      void runStoreWrite(pending.storeGeneration, () =>
+        ashApi.librarySaveReadingPosition(
+          pending.bookId,
+          pending.pageIndex,
+          pending.scrollOffsetPermille,
+          pending.zoomPermille,
+        ),
+      ).catch(() => {});
+    },
+    [],
+  );
+
   // Unmount flush for dirty position & wheel render timer
   useEffect(() => {
     return () => {
@@ -345,21 +368,14 @@ export function usePdfViewportScroll({
       if (dirtyPositionRef.current) {
         const pending = dirtyPositionRef.current;
         dirtyPositionRef.current = null;
-        void Promise.resolve(
-          ashApi.librarySaveReadingPosition(
-            pending.bookId,
-            pending.pageIndex,
-            pending.scrollOffsetPermille,
-            pending.zoomPermille,
-          ),
-        ).catch(() => {});
+        persistDirtyPosition(pending);
       }
       if (wheelRenderTimerRef.current !== null) {
         window.clearTimeout(wheelRenderTimerRef.current);
         wheelRenderTimerRef.current = null;
       }
     };
-  }, []);
+  }, [persistDirtyPosition]);
 
   const oscillationContextRef = useRef<ScrollbarOscillationContext>({
     bookId,
@@ -581,16 +597,9 @@ export function usePdfViewportScroll({
     if (dirtyPositionRef.current) {
       const pending = dirtyPositionRef.current;
       dirtyPositionRef.current = null;
-      void Promise.resolve(
-        ashApi.librarySaveReadingPosition(
-          pending.bookId,
-          pending.pageIndex,
-          pending.scrollOffsetPermille,
-          pending.zoomPermille,
-        ),
-      ).catch(() => {});
+      persistDirtyPosition(pending);
     }
-  }, []);
+  }, [persistDirtyPosition]);
 
   // Compute exact pixel dimensions & vertical offsets for every page slot
   const pageLayoutSlots = useMemo(() => {
@@ -735,6 +744,8 @@ export function usePdfViewportScroll({
     onResetBookAuxStateRef.current();
 
     const openGen = ++bookOpenGenRef.current;
+    const openStoreGen = getStoreGeneration();
+    bookStoreGenRef.current = openStoreGen;
     setOpenedBookKey(null);
     openedBookKeyRef.current = null;
     positionLoadedRef.current = false;
@@ -820,8 +831,11 @@ export function usePdfViewportScroll({
 
     return () => {
       // Compact panes already release their handle in the evidence/workbench owner.
-      if (compact) return;
-      const closing = opening.then(() => ashApi.libraryCloseBook(bookId)).catch(() => {});
+      if (compact || !isStoreGenerationCurrent(openStoreGen)) return;
+      const closing = opening.then(() => {
+        if (!isStoreGenerationCurrent(openStoreGen)) return;
+        return ashApi.libraryCloseBook(bookId);
+      }).catch(() => {});
       closingBooks.set(bookId, closing);
       void closing.then(() => {
         if (closingBooks.get(bookId) === closing) closingBooks.delete(bookId);
@@ -905,6 +919,7 @@ export function usePdfViewportScroll({
         pageIndex: nextPage,
         scrollOffsetPermille: nextOffsetPermille,
         zoomPermille: zoomToSave,
+        storeGeneration: bookStoreGenRef.current,
       };
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
@@ -914,18 +929,11 @@ export function usePdfViewportScroll({
         const pending = dirtyPositionRef.current;
         dirtyPositionRef.current = null;
         if (pending && !unmountedRef.current) {
-          void Promise.resolve(
-            ashApi.librarySaveReadingPosition(
-              pending.bookId,
-              pending.pageIndex,
-              pending.scrollOffsetPermille,
-              pending.zoomPermille,
-            ),
-          ).catch(() => {});
+          persistDirtyPosition(pending);
         }
       }, POSITION_SAVE_DEBOUNCE_MS);
     },
-    [bookId, unmountedRef],
+    [bookId, persistDirtyPosition, unmountedRef],
   );
 
   const handleScroll = useCallback(() => {
