@@ -3,7 +3,7 @@ import parseValue from 'postcss-value-parser';
 import { parseSources, settings } from './ds-source.mjs';
 import { namesIn, resolve, resolveForSite, tokens } from './ds-tokens.mjs';
 
-export const d2 = { media: 19, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
+export const d2 = { media: 6, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
 const primitive = 'src/styles/tokens/primitives.css';
 const spacing = /^(?:margin|padding)(?:-|$)|^(?:row-|column-)?gap$/;
 const radius = /^border(?:-[a-z-]+)?-radius$/;

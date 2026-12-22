@@ -658,3 +658,72 @@ test('Minor-2 · AST TS/TSX bắt số có dấu ở style hiện hữu và styl
   ) + "\nconst okStyle = { marginTop: -offset, marginBottom: -0, padding: '0', gap: 'inherit' };");
   assert.deepEqual(check(valid, lock, lock), []);
 });
+
+test('RM-15d · chuẩn hóa trị số/toán tử width trong @media hai phía và khóa trần media <= 6', async () => {
+  // 1. Đổi mốc và toán tử width của nợ cũ không báo (cả đơn và ghép điều kiện phi-width).
+  for (const nextMedia of ['@media (width < 768px)', '@media (width < 600px)', '@media (width >= 768px)']) {
+    const moved = await changed(css, s => s.replace('@media (max-width: 767px)', nextMedia));
+    assert.deepEqual(check(moved, snapshot(moved), lock), [], nextMedia);
+    assert.deepEqual(check(moved, lock, lock), [], nextMedia);
+  }
+  const compoundBefore = await changed(css, s => s.replace(
+    '@media (max-width: 767px)',
+    '@media (max-width: 859px), (max-height: 540px)',
+  ));
+  const compoundAfter = await changed(css, s => s.replace(
+    '@media (max-width: 767px)',
+    '@media (width < 900px), (max-height: 540px)',
+  ));
+  assert.deepEqual(check(compoundAfter, snapshot(compoundAfter), snapshot(compoundBefore)), []);
+  const heightChanged = await changed(css, s => s.replace(
+    '@media (max-width: 767px)',
+    '@media (width < 900px), (max-height: 500px)',
+  ));
+  assert.ok(check(heightChanged, snapshot(heightChanged), snapshot(compoundBefore)).some(d => d.rule === '@media'));
+  assert.ok(check(heightChanged, snapshot(heightChanged), snapshot(compoundBefore)).some(d => d.rule === 'stylelint'));
+
+  // 2. Thêm nợ mới trong @media vẫn báo.
+  const addedInMedia = await changed(css, s => s.replace(
+    '@media (max-width: 767px) { .old { font-size: 13px; } }',
+    '@media (width < 768px) { .old { font-size: 13px; padding: 12px; } }',
+  ));
+  rejects(addedInMedia, 'spacing');
+
+  // 3. Nhân đôi nợ cũ vẫn báo.
+  const doubled = await changed(css, s => s.replace(
+    '@media (max-width: 767px) { .old { font-size: 13px; } }',
+    '@media (width < 768px) { .old { font-size: 13px; } }\n@media (width < 600px) { .old { font-size: 13px; } }',
+  ));
+  rejects(doubled, '@media');
+  rejects(doubled, 'stylelint');
+
+  // 4. Đổi selector hoặc giá trị của nợ cũ trong @media vẫn báo.
+  const changedSelector = await changed(css, s => s.replace(
+    '@media (max-width: 767px) { .old { font-size: 13px; } }',
+    '@media (width < 768px) { .renamed { font-size: 13px; } }',
+  ));
+  rejects(changedSelector, '@media');
+  rejects(changedSelector, 'stylelint');
+
+  const changedValue = await changed(css, s => s.replace(
+    '@media (max-width: 767px) { .old { font-size: 13px; } }',
+    '@media (width < 768px) { .old { font-size: 14px; } }',
+  ));
+  rejects(changedValue, 'stylelint');
+
+  // 5. Trị số width thứ 7 trong @media vẫn báo (cả khi 6 trị số đầu nằm trong trần).
+  const sixWidths = [375, 480, 600, 768, 900, 1024]
+    .map((w, i) => `@media (width < ${w}px) { .w${i} { display: grid; } }`)
+    .join('\n');
+  const atSix = await changed(css, s => s.replace('@media (max-width: 767px) { .old { font-size: 13px; } }', sixWidths));
+  assert.equal(atSix.counts.media, 6);
+  assert.equal(atSix.issues.filter(d => d.rule === 'media').length, 0);
+
+  const atSeven = await changed(css, s => s + '\n' + sixWidths);
+  assert.equal(atSeven.counts.media, 7);
+  rejects(atSeven, 'media');
+
+  // 6. Không chuẩn hóa @container: đổi mốc @container vẫn báo.
+  const movedContainer = await changed(css, s => s.replace('@container (360px < width <= 500px)', '@container (360px < width <= 520px)'));
+  rejects(movedContainer, '@container');
+});

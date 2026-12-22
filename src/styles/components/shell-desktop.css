@@ -9,7 +9,7 @@
 .ash-shell[data-desktop] .main-stage { grid-area: 2 / 2; padding-bottom: 0; }
 .ash-shell[data-desktop] :is(.mobile-topbar, .floating-pill) { display: none; }
 .top-crumb .sb-search { width: auto; justify-content: center; gap: var(--space-8); }
-@media (max-width: 800px) {
+@media (width < 768px) {
   .top-crumb { padding-inline: var(--space-8); gap: var(--space-4); }
   .top-crumb .crumb-left > :nth-child(n+3) { display: none; }
 }
@@ -23,6 +23,6 @@
 :root[data-kbd="1"] .oc-ratings .rate-btn[aria-keyshortcuts]::before {
   content: attr(aria-keyshortcuts);
 }
-@media (max-width: 480px) {
+@media (width < 480px) {
   .top-crumb .sync-status-pill { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
 }

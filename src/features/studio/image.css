@@ -136,7 +136,7 @@
 .oc-editor .studio-pane p { overflow-wrap: anywhere; }
 .oc-editor .studio-pane > section { display: grid; gap: var(--space-12); overflow: auto; }
 .oc-editor .studio-pane [role='alert'] { color: var(--text-primary); font-weight: 600; }
-@media (max-width: 859px), (max-height: 540px) {
+@media (width < 900px), (max-height: 540px) {
   .oc-editor .oc-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
   .oc-editor .oc-scroll { --oc-height: max(120px, 42dvh); }
   .oc-editor .oc-picture { position: static; }
@@ -202,7 +202,7 @@
 .oc-prompt textarea {
   min-height: 64px;
 }
-@media (max-width: 1023px) {
+@media (width < 1024px) {
   .oc-review,
   .oc-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -241,7 +241,7 @@
 .oc-material .oc-picture { grid-area: 1 / 1 / 3 / 2; }
 .oc-dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--control-gap); }
 .oc-dock button { height: auto; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 1023px) {
+@media (width < 1024px) {
   .oc-material { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-10); overflow: auto; }
   .oc-review .oc-scroll { max-height: 40dvh; overscroll-behavior: auto; }
   .oc-review .oc-prompt { font-size: 0.9375rem; gap: var(--space-6); }
@@ -255,7 +255,7 @@
   .oc-dock .studio-filters { flex-wrap: wrap; }
 }
 
-@media (min-width: 768px) and (min-height: 600px) {
+@media (width >= 768px) and (min-height: 600px) {
   .ash-view-stage > div:has(> .oc-review) { height: 100%; }
   /* Giới hạn phần quản lý khi cỡ chữ lớn làm công cụ xuống nhiều hàng. */
   .ash-view-stage > div:has(> .oc-review) > header {

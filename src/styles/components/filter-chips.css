@@ -31,7 +31,7 @@
   cursor: pointer;
   transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
 }
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .ash-chip {
     min-height: 34px;
   }

@@ -139,7 +139,7 @@
 @media (prefers-reduced-motion: reduce) {
   .flashcards-page .swipe-front-card { transition: none; }
 }
-@media (max-width: 767.98px) {
+@media (width < 768px) {
   .flashcards-modes { flex: 1 0 100%; }
   .flashcards-modes [role='group'] { flex: 1 1 250px; }
   .flashcards-modes [role='group'] button { flex: auto; }
