@@ -480,6 +480,7 @@ fn grade(conn: &Connection, item: &SessionItemRow) -> Result<AttemptRow> {
         is_unanswered: item.draft_option_ordinal.is_none(),
         active_focus_ms: 0,
         was_flagged: item.is_flagged,
+        submitted_epoch_ms: None,
     })
 }
 

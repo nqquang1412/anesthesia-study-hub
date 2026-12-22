@@ -367,6 +367,16 @@ pub struct StudySessionItemNavDto {
     pub case_total_steps: Option<i32>,
 }
 
+/// Most recent prior persisted attempt on the same question revision before the current item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviousAttemptDto {
+    pub selected_option_ordinal: Option<i32>,
+    pub is_correct: bool,
+    pub submitted_epoch_ms: i64,
+    pub mode: StudyMode,
+}
+
 /// Full active question DTO honoring Strict Exam Isolation and sequential case locks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -401,6 +411,7 @@ pub struct StudySessionItemDetailDto {
     pub reference_source: Option<String>,
     pub case_context: Option<ClinicalCaseStepContext>,
     pub srs: Option<StudySessionSrsStateDto>,
+    pub previous_attempt: Option<PreviousAttemptDto>,
 }
 
 /// Summary metadata and counters for one persistent study session.
@@ -550,6 +561,7 @@ struct AttemptRow {
     is_unanswered: bool,
     active_focus_ms: i64,
     was_flagged: bool,
+    submitted_epoch_ms: Option<i64>,
 }
 
 struct CandidateQuestion {
@@ -2315,7 +2327,8 @@ fn load_attempts_by_item_id(
             is_correct,
             is_unanswered,
             active_focus_ms,
-            was_flagged
+            was_flagged,
+            submitted_epoch_ms
          FROM answer_attempts
          WHERE session_id = ?1",
     )?;
@@ -2335,6 +2348,7 @@ fn load_attempts_by_item_id(
                 is_unanswered: is_unanswered_flag != 0,
                 active_focus_ms: row.get(5)?,
                 was_flagged: was_flagged_flag != 0,
+                submitted_epoch_ms: Some(row.get(7)?),
             },
         );
     }
@@ -2669,6 +2683,7 @@ fn build_item_detail_dto(
             reference_source: None,
             case_context,
             srs: None,
+            previous_attempt: None,
         });
     }
 
@@ -2733,6 +2748,12 @@ fn build_item_detail_dto(
         None
     };
 
+    let previous_attempt = if reveal_answers {
+        load_previous_attempt_dto(conn, item, attempt)?
+    } else {
+        None
+    };
+
     let selected_option_ordinal = if let Some(att) = attempt {
         att.selected_option_ordinal
     } else if item.is_submitted {
@@ -2784,7 +2805,58 @@ fn build_item_detail_dto(
         reference_source,
         case_context,
         srs,
+        previous_attempt,
     })
+}
+
+fn load_previous_attempt_dto(
+    conn: &Connection,
+    item: &SessionItemRow,
+    attempt: Option<&AttemptRow>,
+) -> Result<Option<PreviousAttemptDto>, StudySessionError> {
+    let (before_ms, before_id) = match attempt
+        .and_then(|att| att.submitted_epoch_ms.map(|ts| (ts, att.id)))
+    {
+        Some((ts, id)) => (Some(ts), Some(id)),
+        None => (None, None),
+    };
+    let mut stmt = conn.prepare_cached(
+        "SELECT
+            selected_option_ordinal,
+            is_correct,
+            submitted_epoch_ms,
+            mode
+         FROM answer_attempts
+         WHERE question_id = ?1
+           AND question_revision_id = ?2
+           AND session_item_id <> ?3
+           AND (?4 IS NULL OR submitted_epoch_ms < ?4 OR (submitted_epoch_ms = ?4 AND id < ?5))
+         ORDER BY submitted_epoch_ms DESC, id DESC
+         LIMIT 1",
+    )?;
+    stmt.query_row(
+        params![
+            item.question_id,
+            item.question_revision_id,
+            item.id,
+            before_ms,
+            before_id
+        ],
+        |row| {
+            let mode_raw: String = row.get(3)?;
+            let mode = StudyMode::from_db_str(&mode_raw).ok_or_else(|| {
+                rusqlite::Error::InvalidColumnType(3, "mode".into(), rusqlite::types::Type::Text)
+            })?;
+            Ok(PreviousAttemptDto {
+                selected_option_ordinal: row.get(0)?,
+                is_correct: row.get::<_, i64>(1)? != 0,
+                submitted_epoch_ms: row.get(2)?,
+                mode,
+            })
+        },
+    )
+    .optional()
+    .map_err(StudySessionError::from)
 }
 
 fn load_item_srs_dto(
