@@ -14,7 +14,7 @@
   width: 100%;
   padding: clamp(var(--space-12), 2vw, var(--space-26));
   border: 1px solid var(--border);
-  border-radius: var(--radius-16);
+  border-radius: var(--radius-card);
   background: var(--bg-card);
   color: var(--text-primary);
 }
@@ -34,7 +34,7 @@
   max-height: 64dvh;
   overscroll-behavior: contain;
   background: var(--bg-recessed);
-  border-radius: var(--radius-10);
+  border-radius: var(--control-radius);
 }
 .oc-scroll img {
   display: block;
@@ -95,7 +95,7 @@
   height: 10px;
   background: white;
   border: 2px solid var(--mask-fill);
-  border-radius: var(--radius-circle);
+  border-radius: var(--radius-pill);
 }
 .oc-handle[data-corner^='n'] { top: 0; }
 .oc-handle[data-corner^='s'] { top: 100%; }
@@ -132,7 +132,8 @@
 .oc-editor .studio-pane > footer { justify-content: flex-end; }
 /* Giữ đủ chỗ cho ô nhập giữa tiêu đề và hàng nút khi IME mở ở màn ngang. */
 :root[data-ime-open] .oc-editor .studio-pane { padding-block: var(--space-4); gap: var(--space-4); }
-.oc-editor .studio-pane > header h2 { font-size: 1.125rem; overflow-wrap: anywhere; }
+.oc-editor .studio-pane > header h2 { min-width: 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+.oc-editor .studio-pane > header > button { flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }
 .oc-editor .studio-pane p { overflow-wrap: anywhere; }
 .oc-editor .studio-pane > section { display: grid; gap: var(--space-12); overflow: auto; }
 .oc-editor .studio-pane [role='alert'] { color: var(--text-primary); font-weight: 600; }
@@ -156,7 +157,7 @@
 .oc-prompt aside {
   padding: var(--space-14);
   background: var(--accent-soft);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-card);
 }
 .oc-prompt .oc-answer {
   font-size: 1.125rem;

@@ -79,7 +79,9 @@ export function Studio({
     <>
       <button
         type="button"
-        className="secondary-btn studio-trigger"
+        className="ash-btn studio-trigger"
+        data-variant="secondary"
+        data-size="lg"
         disabled={triggerDisabled}
         onClick={() => setOpen(true)}
       >
@@ -353,7 +355,7 @@ function Report({
       <div className="studio-pane">
         <header>
           <h2>Ôn cấp tốc · Không cập nhật FSRS</h2>
-          <button className="ghost-btn" onClick={close}>
+          <button type="button" className="ash-btn" data-variant="ghost" onClick={close}>
             Thu lại
           </button>
         </header>
@@ -361,13 +363,13 @@ function Report({
           {card.total} mục · {card.turn} lượt đã ôn · {card.skipped} lượt bỏ qua
         </p>
         {isStrictExam && (
-        <p role="status" className="m-0 text-xs font-medium" style={{ color: 'var(--warn)' }}>
+        <p role="status" className="m-0 text-xs font-medium studio-notice" data-tone="warn">
           Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
         </p>
       )}
       {error && <p role="alert">{error}</p>}
       {clozeNotice && (
-        <p role="status" className="m-0 text-xs" style={{ color: 'var(--ok)' }}>
+        <p role="status" className="m-0 text-xs studio-notice" data-tone="ok">
           {clozeNotice}
         </p>
       )}
@@ -393,21 +395,21 @@ function Report({
           <h3>Đã hoàn tất phiên ôn</h3>
         )}
         <footer>
-          <button className="secondary-btn" disabled={busy} onClick={() => void act('close')}>
+          <button type="button" className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => void act('close')}>
             {card.id ? 'Bỏ phiên' : 'Đóng kết quả'}
           </button>
           {card.id &&
             !card.occlusion &&
             (card.back === null ? (
-              <button className="primary-btn" disabled={busy} onClick={() => void act('reveal')}>
+              <button type="button" className="ash-btn" data-variant="primary" disabled={busy} onClick={() => void act('reveal')}>
                 Hiện đáp án
               </button>
             ) : (
               <>
-                <button className="secondary-btn" disabled={busy} onClick={() => void act('again')}>
+                <button type="button" className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => void act('again')}>
                   Ôn lại
                 </button>
-                <button className="primary-btn" disabled={busy} onClick={() => void act('known')}>
+                <button type="button" className="ash-btn" data-variant="primary" disabled={busy} onClick={() => void act('known')}>
                   Đã nhớ
                 </button>
               </>
@@ -424,11 +426,13 @@ function Report({
           {!cards && ' · Thêm ' + plan.added + ' bước để giữ đủ ca'}
         </p>
         <footer>
-          <button className="secondary-btn" disabled={busy} onClick={() => setPlan(undefined)}>
+          <button type="button" className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => setPlan(undefined)}>
             Quay lại
           </button>
           <button
-            className="primary-btn"
+            type="button"
+            className="ash-btn"
+            data-variant="primary"
             disabled={!plan.items.length || busy}
             onClick={() => void start(plan)}
           >
@@ -442,15 +446,16 @@ function Report({
       <div className="studio-report-head">
         <header>
           <h2>Điểm yếu</h2>
-          <button className="ghost-btn" aria-label="Đóng phân tích" onClick={() => requestLeave(close)}>
-            <X size={18} />
+          <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Đóng phân tích" onClick={() => requestLeave(close)}>
+            <X size={18} aria-hidden="true" />
           </button>
         </header>
-        <fieldset className="studio-mode-switch segmented" disabled={busy}>
+        <fieldset className="studio-mode-switch ash-seg-group" disabled={busy}>
           {[false, true].map((v) => (
             <button
               key={String(v)}
-              className={`segmented-btn ${cards === v ? 'is-active' : ''}`}
+              type="button"
+              className="ash-seg"
               aria-pressed={cards === v}
               onClick={() => {
                 requestLeave(() => {
@@ -511,6 +516,7 @@ function Report({
               : kinds
             ).map(([id, name]) => (
               <button
+                type="button"
                 className="ash-chip"
                 key={id}
                 aria-pressed={groups.includes(id)}
@@ -525,13 +531,13 @@ function Report({
           </div>
         </fieldset>
         {isStrictExam && (
-          <p role="status" className="m-0 text-xs font-medium" style={{ color: 'var(--warn)' }}>
+          <p role="status" className="m-0 text-xs font-medium studio-notice" data-tone="warn">
             Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
           </p>
         )}
         {error && <p role="alert">{error}</p>}
         {clozeNotice && (
-          <p role="status" className="m-0 text-xs" style={{ color: 'var(--ok)' }}>
+          <p role="status" className="m-0 text-xs studio-notice" data-tone="ok">
             {clozeNotice}
           </p>
         )}
@@ -566,7 +572,7 @@ function Report({
                 const qid = resolveRowQuestionId(r, cards);
                 return (
                   <article key={r.id}>
-                    <label>
+                    <label className="min-h-touch">
                       <input
                         type="checkbox"
                         disabled={busy || !!draft}
@@ -591,11 +597,13 @@ function Report({
                       </span>
                     </label>
                     {qid !== null && (
-                      <div className="mt-2 ml-[30px] flex flex-wrap items-center gap-2">
+                      <div className="studio-row-actions">
                         {onOpenQuestion && (
                           <button
                             type="button"
-                            className="secondary-btn min-h-[48px] px-3 text-xs md:min-h-8"
+                            className="ash-btn min-h-touch md:min-h-8 text-xs"
+                            data-variant="secondary"
+                            data-size="sm"
                             disabled={busy || isStrictExam}
                             onClick={() => {
                               if (isStrictExam) {
@@ -613,7 +621,9 @@ function Report({
                         )}
                         <button
                           type="button"
-                          className="secondary-btn min-h-[48px] px-3 text-xs md:min-h-8"
+                          className="ash-btn min-h-touch md:min-h-8 text-xs"
+                          data-variant="secondary"
+                          data-size="sm"
                           disabled={busy || loadingClozeId !== null || isStrictExam}
                           onClick={event => {
                             const trigger = event.currentTarget;
@@ -625,7 +635,9 @@ function Report({
                         <button
                           type="button"
                           data-testid={`studio-row-cram-${qid}`}
-                          className="ghost-btn min-h-[48px] px-3 text-xs md:min-h-8"
+                          className="ash-btn min-h-touch md:min-h-8 text-xs"
+                          data-variant="ghost"
+                          data-size="sm"
                           disabled={busy || crammingQuestionId !== null || !!draft || isStrictExam}
                           title="Ôn cấp tốc · Không cập nhật FSRS"
                           aria-label={`Ôn cấp tốc câu hỏi ${qid} (Không cập nhật FSRS)`}
@@ -650,8 +662,7 @@ function Report({
         <div
           ref={clozePanel}
           tabIndex={-1}
-          className="studio-cloze rounded-xl border"
-          style={{ borderColor: 'var(--border)' }}
+          className="studio-cloze"
         >
           <InlineClozeDrawer
             seed={clozeSeed}
@@ -667,14 +678,16 @@ function Report({
       <footer>
         <span role="status" aria-atomic="true">Đã chọn {selected.size.toLocaleString('vi-VN')}</span>
         {!draft && (
-          <button type="button" className="secondary-btn studio-select-page"
+          <button type="button" className="ash-btn studio-select-page" data-variant="secondary"
             disabled={busy || !visibleRows.length} onClick={togglePage}>
             {checkedPage ? 'Bỏ chọn trang' : 'Chọn cả trang'}
           </button>
         )}
         {draft ? (
           <button
-            className="secondary-btn"
+            type="button"
+            className="ash-btn"
+            data-variant="secondary"
             onClick={() => {
               requestLeave(() => {
                 close();
@@ -686,11 +699,13 @@ function Report({
           </button>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <small className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <small className="text-xs studio-cram-hint">
               Ôn cấp tốc · Không cập nhật FSRS
             </small>
             <button
-              className="primary-btn"
+              type="button"
+              className="ash-btn"
+              data-variant="primary"
               title="Ôn cấp tốc · Không cập nhật FSRS"
               disabled={pending || busy || !page || !selected.size || isStrictExam}
               onClick={() => void start()}
@@ -702,7 +717,9 @@ function Report({
         {!!page && page.total > 50 && (
           <>
             <button
-              className="secondary-btn"
+              type="button"
+              className="ash-btn"
+              data-variant="secondary"
               disabled={!offset || pending || busy}
               onClick={() => setOffset(offset - 50)}
             >
@@ -712,7 +729,9 @@ function Report({
               {offset / 50 + 1}/{Math.ceil(page.total / 50)}
             </span>
             <button
-              className="secondary-btn"
+              type="button"
+              className="ash-btn"
+              data-variant="secondary"
               disabled={offset + 50 >= page.total || pending || busy}
               onClick={() => setOffset(offset + 50)}
             >
