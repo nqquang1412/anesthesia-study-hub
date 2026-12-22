@@ -894,6 +894,20 @@ test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (
     [css, '@container style(--w: 820px) { .bad { display: flex; } }', '@container'],
     [css, '@container (width < 40rem) { @container nav (width < 36rem) { .bad { display: flex; } } }', '@container'],
     [css, '@media (width < 820px) { @container nav (width < 36rem) { .bad { display: flex; } } }', '@container'],
+    // Minor-3 & Minor-4: khoảng trắng Unicode NBSP (\u00a0) và toàn bộ tên container cấm (kể cả từ khóa CSS-wide).
+    [css, '@container (width <\u00a036rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container \u00a0(width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav\u00a0(width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container and (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container or (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container none (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container style (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container initial (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container inherit (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container unset (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container revert (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container revert-layer (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container default (width < 36rem) { .bad { display: flex; } }', '@container'],
     [css, '@container (width < calc(36rem)) { .bad { display: flex; } }', 'width chưa phân giải'],
     // --- @container Tailwind tùy ý ---
     [tsx, 'const tc1 = <div className="@[36rem]:flex" />;', '@container'],
@@ -942,6 +956,9 @@ test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (
     [css, '@media (width < 768px) { @media (width < 820px) { .bad { display: block; } } }', '@media'],
     [css, '@media (width < 820px) { @media (width < 768px) { .bad { display: block; } } }', '@media'],
     [css, '@container (width < 40rem) { @media (width < 768px) { .bad { display: block; } } }', '@media'],
+    [css, '@media (width <\u00a0768px) { .bad { display: block; } }', '@media'],
+    [css, '@media \u00a0(width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 768px)\u00a0and\u00a0(pointer: fine) { .bad { display: block; } }', '@media'],
     [css, '@media (width < calc(768px)) { .bad { display: block; } }', 'width chưa phân giải'],
     [css, '@media (width < min(768px, 100vw)) { .bad { display: block; } }', 'width chưa phân giải'],
     [css, '@media (width < var(--space-4)) { .bad { display: block; } }', 'width chưa phân giải'],
@@ -968,6 +985,13 @@ test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (
     const issues = check(bad, snapshot(bad), stdLock);
     assert.ok(issues.some(d => d.rule === expectedRule), `${snippet} -> ${JSON.stringify(issues)}`);
   }
+
+  // Tổ tiên @container style(...) phải làm cả khối @container/@media chuẩn lồng bên trong rơi về nợ (giết đột biến hasContainerStyle).
+  const styleAncestorContainer = await changed(css, s => baseCss(s) + '\n@container style(--x: 1) { @container nav (width < 36rem) { .bad { display: flex; } } }');
+  const styleContainerDebts = styleAncestorContainer.debts.filter(d => d.rule === '@container' && (d.value.includes('style(--x: 1)') || d.value.includes('36rem')));
+  assert.equal(styleContainerDebts.length, 2, JSON.stringify(styleContainerDebts));
+  const styleAncestorMedia = await changed(css, s => baseCss(s) + '\n@container style(--x: 1) { @media (width < 768px) { .bad { display: block; } } }');
+  assert.ok(check(styleAncestorMedia, snapshot(styleAncestorMedia), stdLock).some(d => d.rule === '@media'));
 
   // Hai đầu của @media khoảng inline-size đều được đếm vào trần media.
   const mediaRange = await changed(css, s => s + '\n@media (360px <= inline-size < 800px) { .x { display: flex; } }');

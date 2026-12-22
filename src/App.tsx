@@ -28,6 +28,7 @@ import {
 import { ashApi, type DashboardSnapshot, type LibraryBook } from './lib/tauriApi';
 import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
+import { clearAllDrafts } from './features/workbench/sessionDrafts';
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -112,6 +113,7 @@ export function App() {
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
   const [initialBookId, setInitialBookId] = useState<string | null>(null);
   const [libraryMountKey, setLibraryMountKey] = useState<number>(0);
+  const [restoreMountKey, setRestoreMountKey] = useState<number>(0);
   const [jumpTarget, setJumpTarget] = useState<LibraryJumpTarget | null>(null);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
   const [previewInitialChecked, setPreviewInitialChecked] = useState<boolean>(false);
@@ -860,11 +862,17 @@ export function App() {
       if (cause !== 'restore') {
         return;
       }
+      clearAllDrafts();
+      activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
       dashboardStateRef.current = null;
       badgeRefreshSeqRef.current += 1;
       setNavBadges(undefined);
       setDashboardExamInProgress(false);
       setStoreLockError(null);
+      setSessionActive(false);
+      setReviewFocus(false);
+      setPracticingOsce(false);
+      setHideMobileChrome(false);
       setActiveBook(null);
       setInitialBookId(null);
       setJumpTarget(null);
@@ -876,6 +884,7 @@ export function App() {
       setStation(undefined);
       setLaunchPreset(null);
       setLibraryMountKey((k) => k + 1);
+      setRestoreMountKey((k) => k + 1);
       if (activeExamSessionId) {
         setIsExamFocused(true);
         setInitialSessionId(activeExamSessionId);
@@ -1018,7 +1027,7 @@ export function App() {
         navigationLocked || isExamFocused || dashboardExamInProgress ? undefined : navBadges
       }
     >
-      <SectionDrafts.Provider value={sectionDrafts}>
+      <SectionDrafts.Provider key={restoreMountKey} value={sectionDrafts}>
         {activeSection === 'resources' && !isExamFocused && (
           <Resources
             initial={station}

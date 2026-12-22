@@ -58,6 +58,7 @@ vi.mock('../lib/tauriApi', () => ({
 }));
 
 import { makeAppSmokeSnapshot } from './appSmokeFixture';
+import { clearDrafts, flushDrafts, writeDraft } from '../features/workbench/sessionDrafts';
 import { create } from '../features/resources/model';
 import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -2960,6 +2961,133 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
     expect(container!.querySelector('dialog[open]')).toBeNull();
     expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+  });
+
+  it('khôi phục trên mobile 390px dựng lại toàn bộ 5 màn nền dưới <main>, bỏ nháp/phiên cũ mà vẫn giữ dialog Cài đặt', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    const emptySnap = {
+      ...makeAppSmokeSnapshot(),
+      queue: { ...makeAppSmokeSnapshot().queue, qbankDueCount: 0, flashcardDueCount: 0, totalDueCount: 0 },
+    };
+    const restoredSnap = makeAppSmokeSnapshot(); // totalDueCount: 17
+
+    const openMobileSettingsAndRestore = async () => {
+      mockSettingsPreflight();
+      mockedApi.backupConfirmRestore.mockResolvedValueOnce({
+        restoredFiles: 7,
+        schemaVersion: 1,
+        restoredPdfs: 1,
+        syncPaused: true,
+        preRestoreBackupFile: 'ash_backup_pre_restore_remount.zip',
+        activeExamSessionId: null,
+        recoveredFromLockedStore: false,
+        cleanupWarning: null,
+      });
+      await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+      const overlayBefore = container!.querySelector<HTMLDialogElement>('dialog.settings-overlay[open]')!;
+      await clickButton('#settings-tab-sync');
+      await clickButton('[aria-controls="settings-sync-backup"]');
+      const panelBefore = container!.querySelector('#settings-sync-backup')!;
+      await clickButton('[data-testid="backup-restore-dialog-btn"]');
+      await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+      await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+      expect(container!.querySelector('dialog.settings-overlay[open]')).toBe(overlayBefore);
+      expect(container!.querySelector('#settings-sync-backup')).toBe(panelBefore);
+      expect(container!.textContent).toContain('Đã khôi phục 7 tệp.');
+      await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    };
+
+    // 1. Hôm nay (DashboardView thật): gọi lại dashboardGetSnapshot (1 -> 2) và hiện dữ liệu kho mới sau khi đóng Cài đặt.
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(emptySnap).mockResolvedValueOnce(restoredSnap);
+    await act(async () => root!.render(<App />));
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).toContain('Chưa có mục đến hạn');
+    const dashBefore = container!.querySelector('[data-testid="dashboard-view"]')!;
+    await openMobileSettingsAndRestore();
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBe(dashBefore);
+    expect(container!.textContent).toContain('17 mục cần ôn');
+
+    // 2. Bàn học (Workbench): remount sạch + xóa sạch hàng đợi nháp sessionDrafts của kho cũ.
+    await clickButton('nav.floating-pill button[aria-label^="Bàn học"]');
+    const wbBefore = container!.querySelector('[data-testid="mock-workbench"]')!;
+    await writeDraft('old-store-session', 'opt', () => Promise.reject(new Error('old store failed'))).catch(() => {});
+    await openMobileSettingsAndRestore();
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).not.toBe(wbBefore);
+    await expect(flushDrafts('old-store-session')).resolves.toBeUndefined();
+
+    // 3. Thẻ ghi nhớ (Flashcards): remount sạch sau khôi phục.
+    await clickButton('nav.floating-pill button[aria-label^="Thẻ ghi nhớ"]');
+    const fcBefore = container!.querySelector('[data-testid="mock-flashcards"]')!;
+    await openMobileSettingsAndRestore();
+    expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBe(fcBefore);
+
+    // 4. OSCE & Sổ tay (Resources thật): remount sạch và xóa ô lọc/nháp cũ.
+    await clickButton('nav.floating-pill button[aria-label^="OSCE"]');
+    const resSearchBefore = container!.querySelector<HTMLInputElement>('main input[type="search"], main input')!;
+    expect(resSearchBefore).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(resSearchBefore, 'nhap-kho-cu');
+      resSearchBefore.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(resSearchBefore.value).toBe('nhap-kho-cu');
+    await openMobileSettingsAndRestore();
+    const resSearchAfter = container!.querySelector<HTMLInputElement>('main input[type="search"], main input')!;
+    expect(resSearchAfter).not.toBe(resSearchBefore);
+    expect(resSearchAfter.value).toBe('');
+
+    // 5. Thư viện PDF (Library): remount sạch sau khôi phục.
+    await clickButton('nav.floating-pill button[aria-label^="Thư viện PDF"]');
+    const libBefore = container!.querySelector('[data-testid="mock-library"]')!;
+    await openMobileSettingsAndRestore();
+    expect(container!.querySelector('[data-testid="mock-library"]')).not.toBe(libBefore);
+  });
+
+  it('khôi phục bị hủy hoặc lỗi trên mobile 390px KHÔNG dựng lại màn nền và KHÔNG làm mất nháp', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    await act(async () => root!.render(<App />));
+    const dashCallsBefore = mockedApi.dashboardGetSnapshot.mock.calls.length;
+
+    await clickButton('nav.floating-pill button[aria-label^="OSCE"]');
+    const resSearch = container!.querySelector<HTMLInputElement>('main input[type="search"], main input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(resSearch, 'giu-nhap-osce');
+      resSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await writeDraft('keep-draft-session', 'opt', () => Promise.reject(new Error('keep failed'))).catch(() => {});
+    try {
+      // Ca 1: Hủy preflight khôi phục -> không dựng lại, giữ nguyên DOM & nháp.
+      mockSettingsPreflight();
+      mockedApi.backupCancelRestorePreflight.mockResolvedValueOnce(undefined);
+      await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+      await clickButton('#settings-tab-sync');
+      await clickButton('[aria-controls="settings-sync-backup"]');
+      await clickButton('[data-testid="backup-restore-dialog-btn"]');
+      await clickButton('[data-testid="restore-preflight-cancel-btn"]');
+      await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+      expect(container!.querySelector<HTMLInputElement>('main input[type="search"], main input')).toBe(resSearch);
+      expect(resSearch.value).toBe('giu-nhap-osce');
+      expect(mockedApi.dashboardGetSnapshot.mock.calls.length).toBe(dashCallsBefore);
+
+      // Ca 2: Khôi phục trả lỗi IPC -> không dựng lại, giữ nguyên DOM & nháp.
+      mockSettingsPreflight();
+      mockedApi.backupConfirmRestore.mockRejectedValueOnce(new Error('Checksum ZIP không khớp'));
+      await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+      await clickButton('#settings-tab-sync');
+      await clickButton('[aria-controls="settings-sync-backup"]');
+      await clickButton('[data-testid="backup-restore-dialog-btn"]');
+      await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+      await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+      expect(container!.textContent).toContain('Checksum ZIP không khớp');
+      await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+      expect(container!.querySelector<HTMLInputElement>('main input[type="search"], main input')).toBe(resSearch);
+      expect(resSearch.value).toBe('giu-nhap-osce');
+      await expect(flushDrafts('keep-draft-session')).rejects.toThrow();
+    } finally {
+      clearDrafts('keep-draft-session');
+    }
   });
 });
 
