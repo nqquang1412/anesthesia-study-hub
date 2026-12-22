@@ -3089,6 +3089,172 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
       clearDrafts('keep-draft-session');
     }
   });
+
+  it('sau khôi phục trên mobile 390px, Hôm nay tải lại số liệu + huy hiệu và bỏ qua phản hồi muộn của kho cũ', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+
+    const base = makeAppSmokeSnapshot();
+    const oldSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 41, flashcardDueCount: 19, totalDueCount: 60 },
+      osce: { dueCount: 4, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const lateOldSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 88, flashcardDueCount: 33, totalDueCount: 121 },
+      osce: { dueCount: 7, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const restoredSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 5, flashcardDueCount: 2, totalDueCount: 7 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+
+    let resolveLateOld!: (snap: typeof lateOldSnap) => void;
+    mockedApi.dashboardGetSnapshot
+      .mockResolvedValueOnce(oldSnap)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveLateOld = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(restoredSnap);
+
+    await act(async () => root!.render(<App />));
+    expect(container!.textContent).toContain('60 mục cần ôn');
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 41 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('41');
+
+    // Kích hoạt lượt tải kho cũ đang bay trước khi khôi phục.
+    await clickButton('[aria-label="Làm mới Hôm nay"]');
+
+    mockSettingsPreflight();
+    mockedApi.backupConfirmRestore.mockResolvedValueOnce({
+      restoredFiles: 7,
+      schemaVersion: 1,
+      restoredPdfs: 1,
+      syncPaused: true,
+      preRestoreBackupFile: 'ash_backup_pre_restore_race.zip',
+      activeExamSessionId: null,
+      recoveredFromLockedStore: false,
+      cleanupWarning: null,
+    });
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+
+    // Hôm nay và huy hiệu đã chuyển sang kho mới.
+    expect(container!.textContent).toContain('7 mục cần ôn');
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 5 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('5');
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="Thẻ ghi nhớ, 2 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('2');
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="OSCE & Sổ tay, 1 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('1');
+
+    // Phản hồi muộn của kho cũ về sau khi khôi phục KHÔNG được ghi đè số liệu hay huy hiệu.
+    await act(async () => {
+      resolveLateOld(lateOldSnap);
+      await Promise.resolve();
+    });
+    expect(container!.textContent).toContain('7 mục cần ôn');
+    expect(container!.textContent).not.toContain('121 mục cần ôn');
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 5 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('5');
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="Thẻ ghi nhớ, 2 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('2');
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="OSCE & Sổ tay, 1 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('1');
+  });
+
+  it('sau khôi phục từ Cài đặt desktop 1280px, huy hiệu TopNav cập nhật kho mới và bỏ qua refreshNavBadges muộn của kho cũ', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+
+    const base = makeAppSmokeSnapshot();
+    const oldSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 41, flashcardDueCount: 19, totalDueCount: 60 },
+      osce: { dueCount: 4, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const lateBadgeSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 88, flashcardDueCount: 33, totalDueCount: 121 },
+      osce: { dueCount: 7, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const restoredSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 5, flashcardDueCount: 2, totalDueCount: 7 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+
+    let resolveLateBadges!: (snap: typeof lateBadgeSnap) => void;
+    mockedApi.dashboardGetSnapshot
+      .mockResolvedValueOnce(oldSnap)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveLateBadges = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(restoredSnap)
+      .mockResolvedValueOnce(restoredSnap);
+
+    await act(async () => root!.render(<App />));
+    const badgeMap = () =>
+      Object.fromEntries(
+        Array.from(container!.querySelectorAll('.top-nav-link'), (btn) => [
+          btn.querySelector('.top-nav-label')?.textContent ?? '',
+          btn.querySelector('.top-nav-badge')?.textContent ?? null,
+        ]),
+      );
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '41', 'Thẻ ghi nhớ': '19', OSCE: '4' });
+
+    // Vào Bàn học kết thúc phiên để kích hoạt refreshNavBadges kho cũ đang bay.
+    await clickButton('header.top-nav button[aria-label^="Bàn học"]');
+    const wb = container!.querySelector('[data-testid="mock-workbench"]')!;
+    await act(async () => {
+      Array.from(wb.querySelectorAll('button')).find((b) => b.textContent === 'mock-session-active-on')!.click();
+    });
+    await act(async () => {
+      Array.from(wb.querySelectorAll('button')).find((b) => b.textContent === 'mock-session-active-off')!.click();
+    });
+
+    // Mở Cài đặt desktop và khôi phục bản sao lưu.
+    mockSettingsRestore();
+    await clickButton('header.top-nav button[aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+
+    // Huy hiệu trên TopNav cập nhật ngay sang kho mới.
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '5', 'Thẻ ghi nhớ': '2', OSCE: '1' });
+
+    // Phản hồi muộn của kho cũ về sau KHÔNG được ghi đè huy hiệu.
+    await act(async () => {
+      resolveLateBadges(lateBadgeSnap);
+      await Promise.resolve();
+    });
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '5', 'Thẻ ghi nhớ': '2', OSCE: '1' });
+
+    // Quay về Hôm nay thấy đúng số liệu kho mới và huy hiệu giữ nguyên.
+    await clickButton('header.top-nav button[aria-label="Hôm nay"]');
+    expect(container!.textContent).toContain('7 mục cần ôn');
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '5', 'Thẻ ghi nhớ': '2', OSCE: '1' });
+  });
 });
 
 describe('Cài đặt: kết quả nhập độc lập với thống kê QBank', () => {
