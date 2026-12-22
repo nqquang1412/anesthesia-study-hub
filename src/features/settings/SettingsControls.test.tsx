@@ -1,0 +1,165 @@
+import { invoke } from '@tauri-apps/api/core';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RestorePreflightDialog } from './RestorePreflightDialog';
+import { SettingsView } from './SettingsView';
+import type { RestorePreflightDto } from '../../lib/tauriApi';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+let platform: 'windows' | 'android' = 'windows';
+let container: HTMLDivElement;
+let root: Root;
+
+const preflightSample: RestorePreflightDto = {
+  token: 'tok-rm16a',
+  sourceKind: 'internalBackup',
+  sourceFileName: 'ash_backup_auto_20261222T010000_000Z.zip',
+  displayName: 'ash_backup_auto_20261222T010000_000Z.zip',
+  archiveSha256: 'a'.repeat(64),
+  archiveBytes: 24_576,
+  totalExpandedBytes: 49_152,
+  ttlSeconds: 300,
+  createdAtUtc: '2026-12-22T01:00:00Z',
+  schemaVersion: 1,
+  includesPdfs: false,
+  fileCount: 4,
+  pdfFileCount: 0,
+  mediaFileCount: 1,
+  liveStoreUnavailable: false,
+  isLiveStoreEmpty: false,
+  requiresOverwriteAck: true,
+  rescueCopyRequired: false,
+  preRestoreWillIncludePdfs: false,
+  requiredDiskBytes: 65_536,
+  availableDiskBytes: 1_073_741_824,
+  insufficientDiskSpace: false,
+  liveCounts: { questionCount: 120, flashcardCount: 15, srsReviewCount: 30, bookCount: 2, hasInProgressExam: false },
+  backupCounts: { questionCount: 120, flashcardCount: 14, srsReviewCount: 28, bookCount: 2, hasInProgressExam: false },
+  livePendingSyncOutboxCount: 1,
+  livePendingResourceOutboxCount: 0,
+  liveOpenTutorOrPracticeCount: 0,
+  liveResourceDraftCount: 0,
+  pdfsRemovedOnRestoreCount: 0,
+  pdfsOverwrittenOnRestoreCount: 0,
+  backupBooksMissingPdfOnDeviceCount: 0,
+  backupBooksMismatchedPdfOnDeviceCount: 0,
+};
+
+function assertCleanSettingsDom(scope: ParentNode) {
+  expect(scope.querySelectorAll('.settings-btn-primary, .settings-btn-secondary, .settings-btn-ghost, .settings-seg-btn, .settings-segmented')).toHaveLength(0);
+  expect(scope.querySelectorAll('[style]')).toHaveLength(0);
+  for (const el of scope.querySelectorAll('[class]')) {
+    const cls = el.getAttribute('class') ?? '';
+    expect(cls).not.toMatch(/\bmin-h-(?:12|\[48px\])\b/);
+  }
+}
+
+beforeEach(() => {
+  platform = 'windows';
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  vi.mocked(invoke).mockReset().mockImplementation(async <T,>(cmd: string) => {
+    switch (cmd) {
+      case 'spike_get_runtime_info':
+        return { platform, dataRoot: 'D:\\data', booksDir: 'D:\\data\\books', maxCacheBytes: 1024, maxOpenDocs: 2 } as T;
+      case 'spike_get_pdf_metrics':
+        return { open_doc_count: 0, tile_cache_bytes: 0, tile_cache_entries: 0 } as T;
+      case 'knowledge_get_stats':
+        return { uniqueTermCount: 10, evidenceCount: 20, buildMs: 5 } as T;
+      case 'qbank_get_stats':
+        return { sourceCount: 1, releaseCount: 1, moduleCount: 3, lessonCount: 12, questionCount: 120, caseCount: 2, svgAssetCount: 4 } as T;
+      case 'gmhs_builtin_qbank_info':
+        return { status: 'unavailable', questionCount: 0, sha256: null } as T;
+      case 'library_list_books':
+        return [{ id: 'b1', title: 'Miller', pageCount: 100, fileSizeBytes: 1024, fileSha256: 'b'.repeat(64) }] as T;
+      case 'backup_list_verified':
+        return [{
+          fileName: 'ash_backup_auto_20261222T010000_000Z.zip',
+          createdAtUtc: '2026-12-22T01:00:00Z',
+          archiveBytes: 24_576,
+          includesPdfs: false,
+          backupKind: 'auto',
+        }] as T;
+      case 'sync_get_status':
+        return {
+          syncStatus: 'ready',
+          oauthConfigured: true,
+          hasSealedToken: true,
+          accountLabel: 'bs@example.test',
+          driveFolderName: 'AnesthesiaStudyHub',
+          pendingOutboxCount: 2,
+          appliedEventsCount: 5,
+          lastSuccessfulSyncMs: null,
+          lastErrorCode: null,
+        } as T;
+      default:
+        return null as T;
+    }
+  });
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp khôi phục', () => {
+  it('dùng .ash-btn/.ash-seg, 0 style nội tuyến, 0 lớp cũ và <= 1 nút chính mỗi vùng thẻ qua 4 tab', async () => {
+    for (const tab of ['general', 'content', 'sync', 'diagnostics'] as const) {
+      await act(async () => root.render(<SettingsView initialTab={tab} />));
+      assertCleanSettingsDom(container);
+      for (const card of container.querySelectorAll('.settings-group')) {
+        const primaries = card.querySelectorAll('.ash-btn[data-variant="primary"]');
+        expect(primaries.length, `Tab ${tab} vượt quá 1 nút chính trong .settings-group`).toBeLessThanOrEqual(1);
+      }
+    }
+
+    // Kiểm cả 3 nhánh con của tab Đồng bộ & Sao lưu (Drive, Gói ZIP, Sao lưu).
+    await act(async () => root.render(<SettingsView initialTab="sync" />));
+    const segButtons = container.querySelectorAll<HTMLButtonElement>('.settings-sync-switch .ash-seg');
+    expect(segButtons).toHaveLength(3);
+    for (const seg of segButtons) {
+      expect(seg.className).toContain('min-h-touch');
+      await act(async () => seg.click());
+      expect(seg.getAttribute('aria-pressed')).toBe('true');
+      assertCleanSettingsDom(container);
+      for (const card of container.querySelectorAll('.settings-group')) {
+        expect(card.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('hộp RestorePreflightDialog dùng .ash-btn, min-h-touch, 0 style nội tuyến và đúng 1 nút chính', async () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
+    const close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+
+    await act(async () => root.render(
+      <RestorePreflightDialog
+        preflight={preflightSample}
+        confirming={false}
+        rechecking={false}
+        confirmError="Kho đã thay đổi"
+        recheckRequired={true}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onRecheckInternal={vi.fn()}
+      />,
+    ));
+
+    assertCleanSettingsDom(container);
+    const dialog = container.querySelector('dialog[data-testid="restore-preflight-dialog"]')!;
+    expect(dialog.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+    expect(dialog.querySelectorAll('.ash-btn[data-variant="secondary"]')).toHaveLength(2);
+    for (const btn of dialog.querySelectorAll('.ash-btn')) {
+      expect(btn.className).toContain('min-h-touch');
+    }
+    const ackLabel = dialog.querySelector('label');
+    expect(ackLabel?.className).toContain('min-h-touch');
+  });
+});

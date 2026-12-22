@@ -395,7 +395,8 @@ export function SettingsView({
           <span>{restoreRejectedMessage}</span>
           <button
             type="button"
-            className="ghost-btn min-h-touch shrink-0"
+            className="ash-btn min-h-touch shrink-0"
+            data-variant="ghost"
             onClick={() => setRestoreRejectedMessage(null)}
           >
             Đóng
@@ -407,7 +408,7 @@ export function SettingsView({
         <div
           role="alert"
           className="settings-alert"
-          style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+          data-tone="danger"
         >
           {importError}
         </div>
@@ -432,7 +433,7 @@ export function SettingsView({
                     Chọn nền sáng hoặc tối cho khung ứng dụng.
                   </div>
                 </div>
-                <div className="settings-segmented" role="group" aria-label="Chọn giao diện">
+                <div className="ash-seg-group" role="group" aria-label="Chọn giao diện">
                   <button
                     type="button"
                     aria-pressed={!isLightTheme}
@@ -441,7 +442,7 @@ export function SettingsView({
                         onToggleTheme?.();
                       }
                     }}
-                    className="settings-seg-btn"
+                    className="ash-seg"
                   >
                     <Moon size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Tối</span>
@@ -454,7 +455,7 @@ export function SettingsView({
                         onToggleTheme?.();
                       }
                     }}
-                    className="settings-seg-btn"
+                    className="ash-seg"
                   >
                     <Sun size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Sáng</span>
@@ -474,14 +475,14 @@ export function SettingsView({
                   </div>
                 </div>
                 <div
-                  className="settings-segmented"
+                  className="ash-seg-group"
                   role="group"
                   aria-label="Nền khi dùng giao diện tối"
                   aria-describedby="surface-mode-hint"
                 >
                   <button
                     type="button"
-                    className="settings-seg-btn"
+                    className="ash-seg"
                     aria-pressed={surfaceMode === 'hybrid'}
                     onClick={() => onSurfaceModeChange?.('hybrid')}
                   >
@@ -489,7 +490,7 @@ export function SettingsView({
                   </button>
                   <button
                     type="button"
-                    className="settings-seg-btn"
+                    className="ash-seg"
                     aria-pressed={surfaceMode === 'uniform'}
                     onClick={() => onSurfaceModeChange?.('uniform')}
                   >
@@ -506,7 +507,7 @@ export function SettingsView({
                   </div>
                 </div>
                 <div
-                  className="settings-segmented"
+                  className="ash-seg-group"
                   role="group"
                   aria-label="Chọn phông chữ đọc"
                   aria-describedby="reading-font-preview"
@@ -519,7 +520,7 @@ export function SettingsView({
                         onToggleSerif?.();
                       }
                     }}
-                    className="settings-seg-btn"
+                    className="ash-seg"
                   >
                     {READING_FONT.sans}
                   </button>
@@ -531,7 +532,7 @@ export function SettingsView({
                         onToggleSerif?.();
                       }
                     }}
-                    className="settings-seg-btn"
+                    className="ash-seg"
                   >
                     {READING_FONT.serif}
                   </button>
@@ -554,10 +555,10 @@ export function SettingsView({
                     Khi tắt, bạn vẫn dùng được tổ hợp phím như Ctrl+K.
                   </div>
                 </div>
-                <div className="settings-segmented" role="group"
+                <div className="ash-seg-group" role="group"
                   aria-labelledby="single-key-label" aria-describedby="single-key-hint">
                   {[true, false].map(enabled => (
-                    <button key={String(enabled)} type="button" className="settings-seg-btn"
+                    <button key={String(enabled)} type="button" className="ash-seg"
                       aria-pressed={shortcuts === enabled}
                       onClick={() => {
                         if (shortcuts !== enabled) void prefs?.save({ singleKeyShortcuts: enabled });
@@ -632,7 +633,8 @@ export function SettingsView({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handlePickGmhsPath()}
-                    className="settings-btn-ghost"
+                    className="ash-btn"
+                    data-variant="ghost"
                   >
                     <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Chọn tệp .zip</span>
@@ -644,7 +646,8 @@ export function SettingsView({
                     disabled={isBusy}
                     id="settings-gmhs-saf"
                     onClick={() => void handleAndroidSafImportGmhs()}
-                    className="settings-btn-primary"
+                    className="ash-btn"
+                    data-variant="primary"
                   >
                     <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Chọn bộ câu hỏi (.zip)</span>
@@ -666,10 +669,12 @@ export function SettingsView({
                     className="settings-input font-mono min-w-0 flex-1"
                   />
                   <button
+                    id="settings-gmhs-import"
                     type="button"
                     disabled={isBusy || !gmhsZipPath.trim()}
                     onClick={() => void handleImportGmhsPath()}
-                    className="settings-btn-primary shrink-0"
+                    className="ash-btn shrink-0"
+                    data-variant="primary"
                   >
                     <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Nhập gói</span>
@@ -682,7 +687,7 @@ export function SettingsView({
                 {builtinJob ? 'Đang nạp bộ câu hỏi đi kèm…' : importError ? 'Chưa nhập bộ câu hỏi.' : importStatus}
               </div>
               {importSummary && (
-                <div className="settings-inline-note" style={{ color: 'var(--ok)' }}>
+                <div className="settings-inline-note" data-tone="ok">
                   {importSummary.catalogId} v{importSummary.catalogVersion} · +{formatVi(importSummary.newCount)} mới · {formatVi(importSummary.changedCount)} cập nhật · {formatVi(importSummary.svgAssetCount)} SVG · {importMs !== null ? `${formatVi(importMs, 1)} ms` : '—'}
                 </div>
               )}
@@ -698,7 +703,8 @@ export function SettingsView({
                   setBuiltinRevision((value) => value + 1);
                   refreshQBankStats();
                 }}
-                className="settings-btn-ghost"
+                className="ash-btn"
+                data-variant="ghost"
               >
                 <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
                 <span>Làm mới</span>
@@ -805,7 +811,8 @@ export function SettingsView({
                   refreshQBankStats();
                   refreshKnowledgeStats();
                 }}
-                className="settings-btn-ghost"
+                className="ash-btn"
+                data-variant="ghost"
               >
                 <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
                 <span>Làm mới</span>

@@ -3491,9 +3491,9 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
     await act(async () => { root!.render(<SettingsView initialTab="content" />); });
     if (platform === 'windows') {
       mockedApi.qbankPickGmhsZipWindows.mockResolvedValueOnce('D:\\Test.zip');
-      await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-ghost');
+      await clickButton('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="ghost"]');
     }
-    return container!.querySelector<HTMLButtonElement>('[aria-label="Nhập bộ đề GMHS"] .settings-btn-primary')!;
+    return container!.querySelector<HTMLButtonElement>('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="primary"]')!;
   }
 
   for (const platform of ['windows', 'android'] as const) {
