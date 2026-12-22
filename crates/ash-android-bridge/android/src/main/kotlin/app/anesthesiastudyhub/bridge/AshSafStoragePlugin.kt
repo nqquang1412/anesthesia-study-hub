@@ -1,9 +1,11 @@
 package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.StatFs
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -98,7 +100,34 @@ internal fun systemBarTone(theme: String?, surfaceTone: String?): String? {
     }
 }
 
+const val SYSTEM_BAR_BG_LIGHT: Int = 0xFFFBFCFD.toInt()
+const val SYSTEM_BAR_BG_DARK: Int = 0xFF10151C.toInt()
+
+fun normalizeDisplayTheme(raw: String?): String =
+    if (raw == "light") "light" else "dark"
+
+fun applicationNightModeForTheme(theme: String?): Int =
+    if (theme == "light") UiModeManager.MODE_NIGHT_NO else UiModeManager.MODE_NIGHT_YES
+
+fun systemBarBackgroundColor(surfaceTone: String?): Int =
+    if (surfaceTone == "light") SYSTEM_BAR_BG_LIGHT else SYSTEM_BAR_BG_DARK
+
+private object ApplicationNightModeSync {
+    @Volatile
+    var lastAppliedMode: Int? = null
+}
+
+fun Activity.syncApplicationNightMode(theme: String?) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val desired = applicationNightModeForTheme(theme)
+    if (ApplicationNightModeSync.lastAppliedMode == desired) return
+    val uiModeManager = getSystemService(UiModeManager::class.java) ?: return
+    uiModeManager.setApplicationNightMode(desired)
+    ApplicationNightModeSync.lastAppliedMode = desired
+}
+
 fun Activity.applySystemBarTone(surfaceTone: String?) {
+    window.decorView.setBackgroundColor(systemBarBackgroundColor(surfaceTone))
     val controller = WindowCompat.getInsetsController(window, window.decorView)
     controller.isAppearanceLightStatusBars = surfaceTone == "light"
     controller.isAppearanceLightNavigationBars = surfaceTone == "light"
@@ -117,6 +146,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         activity.runOnUiThread {
             activity.getSharedPreferences("ash-display", Activity.MODE_PRIVATE)
                 .edit().putString("theme", args.theme).apply()
+            activity.syncApplicationNightMode(args.theme)
             if (activity is SystemBarHost) {
                 activity.updateSystemBars(requireNotNull(args.theme), args.surfaceTone)
             } else {

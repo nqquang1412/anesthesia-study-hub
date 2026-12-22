@@ -1,5 +1,6 @@
 package app.anesthesiastudyhub.bridge
 
+import android.app.UiModeManager
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +16,19 @@ class AshAndroidBridgeUnitTest {
         assertEquals("light", systemBarTone("dark", "light"))
         assertEquals(null, systemBarTone("light", "unknown"))
         assertEquals(null, systemBarTone(null, "dark"))
+        assertEquals(0xFFFBFCFD.toInt(), systemBarBackgroundColor("light"))
+        assertEquals(0xFF10151C.toInt(), systemBarBackgroundColor("dark"))
+        assertEquals(0xFF10151C.toInt(), systemBarBackgroundColor(null))
+        assertEquals("light", normalizeDisplayTheme("light"))
+        assertEquals("dark", normalizeDisplayTheme("dark"))
+        assertEquals("dark", normalizeDisplayTheme(null))
+        assertEquals("dark", normalizeDisplayTheme(""))
+        assertEquals("dark", normalizeDisplayTheme("system"))
+        assertEquals("dark", normalizeDisplayTheme("LIGHT"))
+        assertEquals(UiModeManager.MODE_NIGHT_NO, applicationNightModeForTheme("light"))
+        assertEquals(UiModeManager.MODE_NIGHT_YES, applicationNightModeForTheme("dark"))
+        assertEquals(UiModeManager.MODE_NIGHT_YES, applicationNightModeForTheme(null))
+        assertEquals(UiModeManager.MODE_NIGHT_YES, applicationNightModeForTheme("system"))
     }
 
     @Test
