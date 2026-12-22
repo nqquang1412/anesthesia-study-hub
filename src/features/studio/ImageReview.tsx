@@ -156,7 +156,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
           )}
           {manageCard}
           {manageCard && !error && face?.answer !== undefined && (
-            <button type="button" className="ghost-btn review-manage" disabled={busy || revealing} onClick={skip}>
+            <button type="button" className="ash-btn review-manage" data-variant="ghost" disabled={busy || revealing} onClick={skip}>
               Bỏ qua
             </button>
           )}
@@ -164,7 +164,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
       </div>
       <div className="oc-dock">
         {!error && face && (face.answer === undefined ? (
-          <button className="primary-btn" disabled={!ready || busy || revealing} onClick={() => void flip()}>
+          <button type="button" className="ash-btn" data-variant="primary" disabled={!ready || busy || revealing} onClick={() => void flip()}>
             Hiện đáp án
           </button>
         ) : (
@@ -173,6 +173,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
               <div className="oc-ratings">
                 {FSRS_RATING_META.map((r) => (
                   <button
+                    type="button"
                     className="rate-btn"
                     key={r.rating}
                     disabled={!canRate}
@@ -185,10 +186,10 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
               </div>
             ) : (
               <div className="studio-filters">
-                <button className="secondary-btn" disabled={!canRate} onClick={e => grade(() => repeat?.(true), e.detail > 0)}>
+                <button type="button" className="ash-btn" data-variant="secondary" disabled={!canRate} onClick={e => grade(() => repeat?.(true), e.detail > 0)}>
                   Ôn lại
                 </button>
-                <button className="primary-btn" disabled={!canRate} onClick={e => grade(() => repeat?.(false), e.detail > 0)}>
+                <button type="button" className="ash-btn" data-variant="primary" disabled={!canRate} onClick={e => grade(() => repeat?.(false), e.detail > 0)}>
                   Đã nhớ
                 </button>
               </div>
@@ -196,7 +197,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
           </>
         ))}
         {(!manageCard || error || face?.answer === undefined) && (
-          <button type="button" className="ghost-btn" disabled={busy || revealing} onClick={skip}>
+          <button type="button" className="ash-btn" data-variant="ghost" disabled={busy || revealing} onClick={skip}>
             Bỏ qua
           </button>
         )}

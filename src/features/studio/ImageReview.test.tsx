@@ -96,7 +96,7 @@ it('khóa lật đúp, chặn chấm khi chưa tải xong hoặc lỗi giải m�
   await act(async () => root.render(
     <ImageReview id="qa" version={1} front="Vùng nào?" busy={false} skip={skip} repeat={repeat} />,
   ));
-  const reveal = host.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
+  const reveal = host.querySelector<HTMLButtonElement>('.oc-dock .ash-btn[data-variant="primary"]')!;
   expect(reveal.disabled).toBe(true);
   await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
   // Đo từ lúc lật, không phụ thuộc tốc độ giải mã ảnh hay tải của máy chạy test.
@@ -104,7 +104,7 @@ it('khóa lật đúp, chặn chấm khi chưa tải xong hoặc lỗi giải m�
   try {
     await act(async () => { reveal.click(); reveal.click(); });
     expect(ipc).toHaveBeenCalledTimes(2);
-    const grade = host.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
+    const grade = host.querySelector<HTMLButtonElement>('.oc-dock .ash-btn[data-variant="primary"]')!;
     expect(grade.disabled).toBe(true);
     now.mockReturnValue(1_200);
     await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
@@ -122,8 +122,8 @@ it('khóa lật đúp, chặn chấm khi chưa tải xong hoặc lỗi giải m�
     now.mockRestore();
   }
   await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('error')); });
-  expect(host.querySelector('.oc-dock .primary-btn')).toBeNull();
-  expect(host.querySelector('.oc-dock .ghost-btn')).not.toBeNull();
+  expect(host.querySelector('.oc-dock .ash-btn[data-variant="primary"]')).toBeNull();
+  expect(host.querySelector('.oc-dock .ash-btn[data-variant="ghost"]')).not.toBeNull();
 });
 
 it('Esc ở trình sửa ảnh chỉ tác động tới hộp con và bỏ qua IME', async () => {
@@ -172,7 +172,7 @@ it('mở toàn khung, đặt lại tỷ lệ và đóng mà không lật hoặc 
   const panel = host.querySelector<HTMLDialogElement>('dialog[open]')!;
   await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Phóng to"]')!.click());
   expect(panel.textContent).toContain('150%');
-  await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Vừa khung"]')!.click());
+  await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label^="Vừa khung"]')!.click());
   expect(panel.textContent).toContain('100%');
   await act(async () => { panel.dispatchEvent(new Event('cancel', { cancelable: true })); });
   expect(document.activeElement).toBe(expand);
