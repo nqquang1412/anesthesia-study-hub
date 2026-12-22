@@ -51,7 +51,7 @@ export function RestorePreflightDialog({
   onRecheckInternal,
   onRepickExternal,
 }: RestorePreflightDialogProps) {
-  const compact = useViewportWidth() < 400;
+  const compact = useViewportWidth() < 480;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const [ackChecked, setAckChecked] = useState(false);
@@ -153,12 +153,12 @@ export function RestorePreflightDialog({
             <ShieldAlert size={20} strokeWidth={1.6} aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-lg font-semibold leading-snug">
+            <h2 id={titleId} className="text-title font-semibold">
               {preflight.liveStoreUnavailable
                 ? 'Xác nhận cứu hộ toàn kho từ bản sao lưu'
                 : 'Kiểm tra & xác nhận khôi phục dữ liệu'}
             </h2>
-            <p id={descId} className="preflight-muted mt-1 text-sm leading-relaxed">
+            <p id={descId} className="preflight-muted mt-1 text-body">
               Đối chiếu dữ liệu giữa kho hiện tại và bản sao lưu trước khi thay thế. Không có thay đổi nào được ghi cho tới khi bạn xác nhận.
             </p>
           </div>
@@ -167,7 +167,7 @@ export function RestorePreflightDialog({
         {/* Thông tin nguồn ZIP */}
         <div
           data-testid="restore-preflight-meta"
-          className="preflight-box mt-4 rounded-xl border p-3 text-xs leading-relaxed"
+          className="preflight-box mt-4 rounded-xl border p-3 text-label"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
             <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -177,18 +177,21 @@ export function RestorePreflightDialog({
                 {preflight.displayName ?? preflight.sourceFileName ?? 'Bản sao lưu'}
               </span>
             </span>
-            <span className="preflight-muted tabular-nums">
+            <span className="preflight-muted num">
               {formatBytesVi(preflight.archiveBytes)} · {formatUtcDisplayVi(preflight.createdAtUtc)}
             </span>
           </div>
-          <div className="preflight-muted mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
-            <span>SHA-256: {preflight.archiveSha256.slice(0, 12)}…</span>
+          <div className="preflight-muted mt-1 flex flex-wrap gap-x-4 gap-y-1 num">
+            <span>
+              SHA-256:{' '}
+              <code className="font-mono break-all">{preflight.archiveSha256.slice(0, 12)}…</code>
+            </span>
             <span>Schema v{preflight.schemaVersion}</span>
             <span>{formatVi(preflight.fileCount)} tệp ({formatVi(preflight.pdfFileCount)} PDF, {formatVi(preflight.mediaFileCount)} media)</span>
           </div>
         </div>
 
-        <div className="preflight-table-wrap mt-4 rounded-xl border text-xs tabular-nums">
+        <div className="preflight-table-wrap mt-4 rounded-xl border text-label num">
           {compact ? (
             <dl data-testid="restore-preflight-comparison" className="divide-y divide-(--border)">
               {comparison.map(([label, current, backup]) => (
@@ -201,6 +204,11 @@ export function RestorePreflightDialog({
             </dl>
           ) : (
             <table data-testid="restore-preflight-comparison" className="w-full border-collapse text-left">
+              <colgroup>
+                <col className="w-[42%]" />
+                <col className="w-[29%]" />
+                <col className="w-[29%]" />
+              </colgroup>
               <thead>
                 <tr>
                   <th className="px-3 py-2 font-semibold">Thành phần</th>
@@ -226,14 +234,14 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-outbox-warning"
             role="note"
-            className="preflight-callout mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+            className="preflight-callout mt-3 rounded-xl border p-3 text-label"
             data-tone="warn"
           >
             <div className="preflight-callout-title flex items-center gap-1.5 font-semibold">
               <AlertTriangle size={15} aria-hidden="true" />
               <span>Dữ liệu chưa đồng bộ hoặc đang soạn thảo sẽ bị ghi đè</span>
             </div>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5 tabular-nums">
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 num">
               {(preflight.livePendingSyncOutboxCount ?? 0) > 0 && (
                 <li>{formatVi(preflight.livePendingSyncOutboxCount!)} sự kiện đồng bộ đang chờ tải lên Drive</li>
               )}
@@ -255,14 +263,14 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-pdf-alerts"
             role="alert"
-            className="preflight-callout mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+            className="preflight-callout mt-3 rounded-xl border p-3 text-label"
             data-tone="warn"
           >
             <div className="preflight-callout-title flex items-center gap-1.5 font-semibold">
               <AlertTriangle size={15} aria-hidden="true" />
               <span>Tác động lên giáo trình PDF trên thiết bị</span>
             </div>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5 tabular-nums">
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 num">
               {emptyPdfFlagWarning && (
                 <li>
                   Bản sao lưu đánh dấu kèm PDF nhưng danh sách tệp có 0 giáo trình PDF — các tệp PDF đang có trên máy có thể bị xóa sạch khi khôi phục.
@@ -289,11 +297,11 @@ export function RestorePreflightDialog({
         {/* Thông tin dung lượng & bảo hiểm */}
         <div
           data-testid="restore-preflight-disk-info"
-          className="preflight-box mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs"
+          className="preflight-box mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-label"
         >
           <div className="inline-flex items-center gap-2">
             <HardDrive size={15} aria-hidden="true" />
-            <span className="tabular-nums">
+            <span className="num">
               Cần dung lượng trống: <strong>{formatBytesVi(preflight.requiredDiskBytes)}</strong> · Hiện có:{' '}
               <strong>{formatBytesVi(preflight.availableDiskBytes)}</strong>
             </span>
@@ -314,7 +322,7 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-disk-error"
             role="alert"
-            className="preflight-callout mt-3 rounded-xl border p-3 text-xs font-medium leading-relaxed"
+            className="preflight-callout mt-3 rounded-xl border p-3 text-label font-medium"
             data-tone="danger"
           >
             Không đủ dung lượng đĩa trống tối thiểu để khôi phục an toàn (kèm phần dự phòng và bản bảo hiểm). Vui lòng giải phóng bộ nhớ rồi thử lại.
@@ -325,7 +333,7 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-error"
             role="alert"
-            className="preflight-callout mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+            className="preflight-callout mt-3 rounded-xl border p-3 text-label"
             data-tone="danger"
           >
             <div>{confirmError}</div>
@@ -368,7 +376,7 @@ export function RestorePreflightDialog({
         {/* Checkbox xác nhận ghi đè bắt buộc (`G3-3A`) */}
         {preflight.requiresOverwriteAck && (
           <label
-            className="preflight-box mt-4 flex min-h-touch cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed"
+            className="preflight-box mt-4 flex min-h-touch cursor-pointer items-start gap-3 rounded-xl border p-3 text-label"
           >
             <input
               type="checkbox"

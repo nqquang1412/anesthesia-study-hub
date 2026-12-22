@@ -72,7 +72,7 @@ export function BuiltinQBankRow({ busy, onImport, onAvailabilityChange }: Props)
           id="settings-gmhs-builtin"
           type="button"
           disabled={busy}
-          className="ash-btn tabular-nums"
+          className="ash-btn num"
           data-variant="primary"
           aria-describedby="builtin-qbank-hint"
           onClick={onImport}

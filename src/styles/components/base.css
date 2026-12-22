@@ -78,6 +78,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.num {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
 .font-mono,
 .mono {
   font-family: var(--font-mono);

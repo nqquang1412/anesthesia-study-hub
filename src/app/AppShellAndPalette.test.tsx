@@ -3065,7 +3065,13 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
       }
     }
     await act(async () => {
-      vi.stubGlobal('innerWidth', 400);
+      vi.stubGlobal('innerWidth', 412);
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(dialog.querySelector('table')).toBeNull();
+    expect(dialog.querySelectorAll('dl dt')).toHaveLength(5);
+    await act(async () => {
+      vi.stubGlobal('innerWidth', 480);
       window.dispatchEvent(new Event('resize'));
     });
     expect(dialog.querySelectorAll('tbody tr')).toHaveLength(5);

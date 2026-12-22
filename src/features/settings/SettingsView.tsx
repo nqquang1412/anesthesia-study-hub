@@ -833,7 +833,13 @@ export function SettingsView({
                     {runtimeError
                       ? runtimeError
                       : runtimeInfo
-                        ? `${runtimeInfo.platform.toUpperCase()} · ${runtimeInfo.dataRoot}`
+                        ? (
+                          <>
+                            <span className="font-mono">{runtimeInfo.platform.toUpperCase()}</span>
+                            {' · '}
+                            <span className="font-mono">{runtimeInfo.dataRoot}</span>
+                          </>
+                        )
                         : 'Đang đọc thông tin hệ thống…'}
                   </div>
                 </div>

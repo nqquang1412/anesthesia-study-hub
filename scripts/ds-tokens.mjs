@@ -726,6 +726,11 @@ function candidate(term) {
   return { variants: parts, name, expanded, modifier, expandedModifier };
 }
 
+const typeUtilities = new Set([
+  'text-caption', 'text-label', 'text-body', 'text-reading',
+  'text-title', 'text-headline', 'text-display',
+]);
+
 function utilities(input, use) {
   const declarations = [];
   const classes = [];
@@ -755,11 +760,16 @@ function utilities(input, use) {
         }
       }
       if (name === 'min-h-touch') tokenRefs.add('--spacing-touch');
+      if (typeUtilities.has(name)) {
+        const role = name.slice(5);
+        tokenRefs.add(`--text-${role}`);
+        tokenRefs.add(`--text-${role}--line-height`);
+      }
       for (const key of tokenRefs) {
         references.add(key);
         use(key, item);
       }
-      if (site.prop === '@source' && name === 'min-h-touch') continue;
+      if (site.prop === '@source' && (name === 'min-h-touch' || typeUtilities.has(name))) continue;
       classes.push(item);
       for (const variant of variants) {
         const namedMedia = variant.match(/^(?:not-)?(?:(?:min|max)-)?(sm|xl|2xl)$/i);

@@ -12,9 +12,9 @@
 
 .settings-title {
   margin: 0;
-  font-size: 1.75rem;
-  line-height: 2.25rem;
-  font-weight: 500;
+  font-size: var(--type-display);
+  line-height: var(--type-display-lh);
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text-primary);
 }
@@ -30,8 +30,8 @@
   position: relative;
   padding: var(--space-12) 0;
   min-height: var(--control-min);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   font-weight: 500;
   color: var(--text-muted);
   white-space: normal;
@@ -76,10 +76,10 @@
 
 .settings-section-title {
   margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
-  font-weight: 500;
-  color: var(--text-secondary);
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .settings-group {
@@ -109,24 +109,24 @@
 }
 
 .settings-row-label {
-  font-size: 0.875rem;
-  line-height: 1.25rem;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   font-weight: 500;
   color: var(--text-primary);
 }
 
 .settings-row-desc {
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 400;
   color: var(--text-muted);
   margin-top: var(--space-2);
 }
 
 .settings-row-meta {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-family: var(--font-sans);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
