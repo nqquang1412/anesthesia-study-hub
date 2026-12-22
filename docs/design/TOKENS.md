@@ -2,13 +2,16 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 219 token theo giao diện
+## 226 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
 | Token | Vai trò | Ivory | Hybrid | Obsidian | Utility | Nguồn |
 | --- | --- | --- | --- | --- | --- | --- |
 | `--accent` | Màu nhấn | `#1F4AA8` | `#A5C1FF` | `#A5C1FF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-active` | Màu nhấn | `#102B66` | `#89ACFA` | `#89ACFA` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-active-dark` | Màu nhấn | `#89ACFA` | `#89ACFA` | `#89ACFA` | — | `src/styles/tokens/primitives.css` |
+| `--accent-active-light` | Màu nhấn | `#102B66` | `#102B66` | `#102B66` | — | `src/styles/tokens/primitives.css` |
 | `--accent-dark` | Màu nhấn | `#A5C1FF` | `#A5C1FF` | `#A5C1FF` | — | `src/styles/tokens/primitives.css` |
 | `--accent-dark-hover` | Màu nhấn | `#C1D4FF` | `#C1D4FF` | `#C1D4FF` | — | `src/styles/tokens/primitives.css` |
 | `--accent-hover` | Màu nhấn | `#173A87` | `#C1D4FF` | `#C1D4FF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -16,6 +19,9 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--accent-light-hover` | Màu nhấn | `#173A87` | `#173A87` | `#173A87` | — | `src/styles/tokens/primitives.css` |
 | `--accent-on-soft` | Màu nhấn | `#173A87` | `#C1D4FF` | `#C1D4FF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--accent-soft` | Màu nhấn | `#E6EDFA` | `#1F3052` | `#1F3052` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-soft-active` | Màu nhấn | `#DCE7FB` | `#263A61` | `#263A61` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-soft-active-dark` | Màu nhấn | `#263A61` | `#263A61` | `#263A61` | — | `src/styles/tokens/primitives.css` |
+| `--accent-soft-active-light` | Màu nhấn | `#DCE7FB` | `#DCE7FB` | `#DCE7FB` | — | `src/styles/tokens/primitives.css` |
 | `--accent-soft-dark` | Màu nhấn | `#1F3052` | `#1F3052` | `#1F3052` | — | `src/styles/tokens/primitives.css` |
 | `--accent-soft-light` | Màu nhấn | `#E6EDFA` | `#E6EDFA` | `#E6EDFA` | — | `src/styles/tokens/primitives.css` |
 | `--active-pill-bg` | Trạng thái điều khiển | `#FFFFFF` | `#1C2531` | `#1C2531` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -56,6 +62,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--danger` | Trạng thái phản hồi | `#A32C29` | `#FA8884` | `#FA8884` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--danger-action` | Trạng thái phản hồi | `#AD402B` | `#AD402B` | `#AD402B` | — | `src/styles/tokens/primitives.css` |
 | `--danger-action-fg` | Trạng thái phản hồi | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
+| `--danger-active` | Trạng thái phản hồi | `#7C2B1B` | `#7C2B1B` | `#7C2B1B` | — | `src/styles/tokens/primitives.css` |
 | `--danger-hover` | Trạng thái phản hồi | `#953623` | `#953623` | `#953623` | — | `src/styles/tokens/primitives.css` |
 | `--danger-soft` | Trạng thái phản hồi | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.12)` | `rgba(217, 83, 79, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--deck-teal` | Màu bộ thẻ | `#14766c` | `#3fbab1` | `#3fbab1` | — | `src/features/flashcards/clozeReview.css` |
@@ -69,6 +76,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--due` | Trạng thái phản hồi | `#8A4A10` | `#F0B56C` | `#F0B56C` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--due-dark` | Trạng thái phản hồi | `#F0B56C` | `#F0B56C` | `#F0B56C` | — | `src/styles/tokens/primitives.css` |
 | `--due-light` | Trạng thái phản hồi | `#8A4A10` | `#8A4A10` | `#8A4A10` | — | `src/styles/tokens/primitives.css` |
+| `--ease-exit` | Đường cong chuyển động | `cubic-bezier(0.4, 0, 1, 1)` | `cubic-bezier(0.4, 0, 1, 1)` | `cubic-bezier(0.4, 0, 1, 1)` | — | `src/styles/tokens/scales.css` |
 | `--ease-standard` | Đường cong chuyển động | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | — | `src/styles/tokens/scales.css` |
 | `--focus-ring` | Trạng thái điều khiển | `#C2571A` | `#FFC48A` | `#FFC48A` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--focus-ring-dark` | Trạng thái điều khiển | `#FFC48A` | `#FFC48A` | `#FFC48A` | — | `src/styles/tokens/primitives.css` |
@@ -98,15 +106,11 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--monitor-spo2` | Bảng màu Monitor | `#2078AD` | `#4AA3DF` | `#4AA3DF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--monitor-spo2-dark` | Bảng màu Monitor | `#4AA3DF` | `#4AA3DF` | `#4AA3DF` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-spo2-light` | Bảng màu Monitor | `#2078AD` | `#2078AD` | `#2078AD` | — | `src/styles/tokens/primitives.css` |
-| `--motion-bar` | Thời lượng chuyển động | `200ms` | `200ms` | `200ms` | — | `src/styles/tokens/scales.css` |
-| `--motion-control` | Thời lượng chuyển động | `150ms` | `150ms` | `150ms` | — | `src/styles/tokens/scales.css` |
 | `--motion-enter` | Thời lượng chuyển động | `180ms` | `180ms` | `180ms` | — | `src/styles/tokens/scales.css` |
-| `--motion-fade` | Thời lượng chuyển động | `160ms` | `160ms` | `160ms` | — | `src/styles/tokens/scales.css` |
-| `--motion-hover` | Thời lượng chuyển động | `140ms` | `140ms` | `140ms` | — | `src/styles/tokens/scales.css` |
-| `--motion-press` | Thời lượng chuyển động | `120ms` | `120ms` | `120ms` | — | `src/styles/tokens/scales.css` |
-| `--motion-scrim` | Thời lượng chuyển động | `240ms` | `240ms` | `240ms` | — | `src/styles/tokens/scales.css` |
-| `--motion-sheet` | Thời lượng chuyển động | `280ms` | `280ms` | `280ms` | — | `src/styles/tokens/scales.css` |
-| `--motion-slide` | Thời lượng chuyển động | `220ms` | `220ms` | `220ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-exit` | Thời lượng chuyển động | `200ms` | `200ms` | `200ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-fast` | Thời lượng chuyển động | `100ms` | `100ms` | `100ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-sheet` | Thời lượng chuyển động | `240ms` | `240ms` | `240ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-ui` | Thời lượng chuyển động | `150ms` | `150ms` | `150ms` | — | `src/styles/tokens/scales.css` |
 | `--oc-height` | Che ảnh | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | — | `src/features/studio/image.css` |
 | `--ok` | Trạng thái phản hồi | `#216442` | `#67C796` | `#67C796` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--ok-dark` | Trạng thái phản hồi | `#67C796` | `#67C796` | `#67C796` | — | `src/styles/tokens/primitives.css` |
@@ -162,6 +166,9 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--space-9` | Khoảng cách | `9px` | `9px` | `9px` | — | `src/styles/tokens/scales.css` |
 | `--spacing-touch` | Kích thước điều khiển | `48px` | `48px` | `48px` | `min-h-touch` | `src/styles/tokens/scales.css` |
 | `--status-inset` | Vùng an toàn | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | — | `src/styles/tokens/components.css` |
+| `--surface-active` | Biến giao diện | `#E2E9F5` | `#263345` | `#263345` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--surface-active-dark` | Biến giao diện | `#263345` | `#263345` | `#263345` | — | `src/styles/tokens/primitives.css` |
+| `--surface-active-light` | Biến giao diện | `#E2E9F5` | `#E2E9F5` | `#E2E9F5` | — | `src/styles/tokens/primitives.css` |
 | `--surface-paper-bg` | Bề mặt giấy | `#FBFCFD` | `#FBFCFD` | `#18202B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
 | `--surface-paper-border` | Bề mặt giấy | `#D9E0EA` | `#D9E0EA` | `#2C3746` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
 | `--surface-paper-card` | Bề mặt giấy | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
@@ -235,9 +242,11 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | Token | Khai báo | Giá trị |
 | --- | --- | --- |
 | `--accent` | `var(--accent-light)` | `#1F4AA8` |
+| `--accent-active` | `var(--accent-active-light)` | `#102B66` |
 | `--accent-hover` | `var(--accent-light-hover)` | `#173A87` |
 | `--accent-on-soft` | `var(--accent-hover)` | `#173A87` |
 | `--accent-soft` | `var(--accent-soft-light)` | `#E6EDFA` |
+| `--accent-soft-active` | `var(--accent-soft-active-light)` | `#DCE7FB` |
 | `--active-pill-bg` | `var(--bg-card)` | `#FFFFFF` |
 | `--active-pill-border` | `rgba(20, 33, 61, 0.14)` | `rgba(20, 33, 61, 0.14)` |
 | `--active-pill-shadow` | `var(--shadow-2)` | `0 1px 3px rgba(20, 33, 61, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)` |
@@ -275,6 +284,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--shadow-2` | `0 1px 3px rgba(20, 33, 61, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)` | `0 1px 3px rgba(20, 33, 61, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)` |
 | `--shadow-3` | `0 12px 32px rgba(20, 33, 61, 0.12)` | `0 12px 32px rgba(20, 33, 61, 0.12)` |
 | `--shadow-float` | `var(--shadow-3)` | `0 12px 32px rgba(20, 33, 61, 0.12)` |
+| `--surface-active` | `var(--surface-active-light)` | `#E2E9F5` |
 | `--text-muted` | `var(--text-muted-light)` | `#5B6880` |
 | `--text-primary` | `var(--surface-paper-fg)` | `#14213D` |
 | `--text-secondary` | `var(--text-secondary-light)` | `#44516A` |
@@ -316,15 +326,19 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | --- | --- | --- | --- | --- | --- |
 | `--accent` | `--accent-soft` | 6,86:1 | 7,28:1 | 7,28:1 | 6,86:1 |
 | `--accent-on-soft` | `--accent-soft` | 8,97:1 | 8,81:1 | 8,81:1 | 8,97:1 |
+| `--accent-on-soft` | `--accent-soft-active` | 8,47:1 | 7,60:1 | 7,60:1 | 8,47:1 |
 | `--bg-page` | `--danger` | 6,93:1 | 7,78:1 | 7,78:1 | 6,93:1 |
 | `--bg-page` | `--ok` | 6,89:1 | 8,89:1 | 8,89:1 | 6,89:1 |
 | `--bg-page` | `--text-primary` | 15,55:1 | 16,31:1 | 16,31:1 | 15,55:1 |
+| `--btn-primary-fg` | `--accent-active` | 13,47:1 | 7,60:1 | 7,60:1 | 13,47:1 |
 | `--btn-primary-fg` | `--accent-hover` | 10,54:1 | 11,48:1 | 11,48:1 | 10,54:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--btn-primary-fg` | `--due` | 6,85:1 | 9,37:1 | 9,37:1 | 6,85:1 |
 | `--danger` | `--bg-raised` | 6,51:1 | 6,57:1 | 6,57:1 | 6,51:1 |
 | `--danger` | `--danger-soft` | — | — | — | — |
+| `--danger` | `--surface-active` | 5,83:1 | 5,43:1 | 5,43:1 | 5,83:1 |
 | `--danger-action-fg` | `--danger-action` | 5,92:1 | 5,92:1 | 5,92:1 | 5,92:1 |
+| `--danger-action-fg` | `--danger-active` | 9,47:1 | 9,47:1 | 9,47:1 | 9,47:1 |
 | `--danger-action-fg` | `--danger-hover` | 7,42:1 | 7,42:1 | 7,42:1 | 7,42:1 |
 | `--disabled-fg` | `--bg-recessed` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
 | `--disabled-fg` | `--disabled-bg` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
@@ -338,12 +352,14 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-muted` | `--bg-raised` | 5,14:1 | 6,41:1 | 6,41:1 | 5,14:1 |
 | `--text-muted` | `--bg-recessed` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
 | `--text-primary` | `--accent-soft` | 13,58:1 | 11,66:1 | 11,66:1 | 13,58:1 |
+| `--text-primary` | `--accent-soft-active` | 12,83:1 | 10,05:1 | 10,05:1 | 12,83:1 |
 | `--text-primary` | `--active-pill-bg` | 15,97:1 | 13,76:1 | 13,76:1 | 15,97:1 |
 | `--text-primary` | `--bg-card` | 15,97:1 | 14,60:1 | 14,60:1 | 15,97:1 |
 | `--text-primary` | `--bg-page` | 15,55:1 | 16,31:1 | 16,31:1 | 15,55:1 |
 | `--text-primary` | `--bg-raised` | 14,60:1 | 13,76:1 | 13,76:1 | 14,60:1 |
 | `--text-primary` | `--bg-recessed` | 14,22:1 | 15,42:1 | 15,42:1 | 14,22:1 |
 | `--text-primary` | `--ok-soft` | — | — | — | — |
+| `--text-primary` | `--surface-active` | 13,09:1 | 11,38:1 | 11,38:1 | 13,09:1 |
 | `--text-primary` | `--warn-soft` | — | — | — | — |
 | `--text-primary-dark` | `--bg-page-dark` | 16,31:1 | 16,31:1 | 16,31:1 | 16,31:1 |
 | `--text-secondary` | `--bg-card` | 7,98:1 | 9,61:1 | 9,61:1 | 7,98:1 |
@@ -386,6 +402,6 @@ Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố
 
 Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.
 
-Trần theo D2 cho width @media là 6 (đạt #186) và radius là 7 (đạt #226); trần tạm cho duration là 10. @container có trần riêng 24. Các mục tiêu còn mở gồm duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
+Trần theo D2 cho width @media là 6 (đạt #186), radius là 7 (đạt #226) và duration là 5 (đạt RM-19); @container có trần riêng 24. Các mục tiêu còn mở gồm tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
 
 Danh sách cho phép dùng chung cho `@media` (thang 6 mốc `{375,480,600,768,900,1024}px`) và `@container` (thang 3 mốc `{17,36,50}rem`): chỉ miễn nợ khi nguồn là tệp CSS viết thường, không chú thích chen, mọi tổ tiên `@media`/`@container` có bề rộng đều chuẩn, và biểu thức bề rộng đúng dạng khoảng không hở `width < N`, `width >= N` hoặc `N <= width < M` (`N < M`). Riêng `@media` cho phép một hay nhiều vế cách nhau bằng dấu phẩy, mỗi vế nối bằng `and` với tối đa một biểu thức `width` (ít nhất một vế có `width`) và phần còn lại chỉ gồm `pointer`, `any-pointer`, `hover`, `any-hover`, `orientation`, `prefers-*` (không media type, `not`, `only`, `or`); riêng `@container` chỉ gồm tên tùy chọn và đúng một biểu thức `width` (không `style()`, `not`, `or`, `and`). Mọi dạng khác (gồm `sm:`/`max-sm:`/`xl:`/`2xl:`, biến thể Tailwind tùy ý, `@xs:`..`@7xl:`, `@import` kèm width và `inline-size`) vẫn bị tính là nợ và chặn; trần 6 mốc `@media` và 24 mốc `@container` giữ nguyên.

@@ -42,14 +42,10 @@
     cursor: pointer;
     touch-action: manipulation;
     box-shadow: none;
-    transition: background-color var(--motion-hover) var(--ease-standard),
-      border-color var(--motion-hover) var(--ease-standard),
-      color var(--motion-hover) var(--ease-standard),
-      transform var(--motion-press) var(--ease-standard);
-  }
-
-  .ash-btn:active:not(:disabled, [aria-disabled="true"]) {
-    transform: translateY(1px);
+    transition: background-color var(--motion-ui) var(--ease-standard),
+      border-color var(--motion-ui) var(--ease-standard),
+      color var(--motion-ui) var(--ease-standard),
+      transform var(--motion-fast) var(--ease-standard);
   }
 
   .ash-btn:focus-visible {
@@ -139,6 +135,33 @@
     font-weight: 600;
   }
 
+  /* Phản hồi nhấn :active tách màu rõ khỏi :hover, không co giãn nút rộng. */
+  .ash-btn:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft-active);
+    border-color: var(--accent);
+    color: var(--text-primary);
+    transform: translateY(1px);
+    transition-duration: var(--motion-fast);
+  }
+
+  .ash-btn[data-variant="primary"]:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-active);
+    border-color: var(--accent-active);
+    color: var(--btn-primary-fg);
+  }
+
+  .ash-btn[data-variant="ghost"]:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft-active);
+    border-color: transparent;
+    color: var(--text-primary);
+  }
+
+  .ash-btn[data-variant="danger"]:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--danger-active);
+    border-color: var(--danger-active);
+    color: var(--danger-action-fg);
+  }
+
   .ash-btn:is(:disabled, [aria-disabled="true"]) {
     background: var(--disabled-bg);
     border-color: var(--disabled-border);
@@ -185,9 +208,10 @@
     cursor: pointer;
     touch-action: manipulation;
     box-shadow: none;
-    transition: background-color var(--motion-hover) var(--ease-standard),
-      border-color var(--motion-hover) var(--ease-standard),
-      color var(--motion-hover) var(--ease-standard);
+    transition: background-color var(--motion-ui) var(--ease-standard),
+      border-color var(--motion-ui) var(--ease-standard),
+      color var(--motion-ui) var(--ease-standard),
+      transform var(--motion-fast) var(--ease-standard);
   }
 
   @media (hover: hover) {
@@ -195,10 +219,6 @@
       color: var(--text-primary);
       background: var(--accent-soft);
     }
-  }
-
-  .ash-seg:active:not(:disabled, [aria-disabled="true"]) {
-    transform: translateY(1px);
   }
 
   .ash-seg:focus-visible {
@@ -227,6 +247,17 @@
     pointer-events: none;
   }
 
+  .ash-seg:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft-active);
+    color: var(--text-primary);
+    transform: translateY(1px);
+    transition-duration: var(--motion-fast);
+  }
+
+  .ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active):active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--surface-active);
+  }
+
   .ash-seg:is(:disabled, [aria-disabled="true"]) {
     background: var(--disabled-bg);
     border-color: var(--disabled-border);
@@ -240,6 +271,12 @@
   @media (prefers-reduced-motion: reduce) {
     .ash-btn,
     .ash-seg {
+      transition: none;
+      transform: none;
+    }
+
+    .ash-btn:active:not(:disabled, [aria-disabled="true"]),
+    .ash-seg:active:not(:disabled, [aria-disabled="true"]) {
       transition: none;
       transform: none;
     }

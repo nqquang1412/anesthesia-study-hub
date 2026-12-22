@@ -72,11 +72,16 @@
   grid-template-columns: 2rem minmax(0, 1fr);
   align-items: center;
   gap: var(--space-14);
-  transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }
 
 .option-btn:hover:not(:disabled, .is-selected) {
   border-color: var(--accent);
+}
+
+.option-btn:active:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft-active);
 }
 
 .option-badge {

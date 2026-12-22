@@ -21,7 +21,10 @@
   --text-muted: var(--text-muted-light);
   --accent: var(--accent-light);
   --accent-hover: var(--accent-light-hover);
+  --accent-active: var(--accent-active-light);
   --accent-soft: var(--accent-soft-light);
+  --accent-soft-active: var(--accent-soft-active-light);
+  --surface-active: var(--surface-active-light);
   --accent-on-soft: var(--accent-hover);
   --btn-primary-bg: var(--accent);
   --btn-primary-fg: var(--btn-primary-fg-light);

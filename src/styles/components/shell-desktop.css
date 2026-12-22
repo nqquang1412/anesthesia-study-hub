@@ -64,12 +64,17 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--motion-control) var(--ease-standard), background-color var(--motion-control) var(--ease-standard);
+  transition: color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard);
 }
 
 .top-nav-link:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-raised);
+}
+
+.top-nav-link:active:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-active);
 }
 
 .top-nav-link[aria-current="page"] {
@@ -146,11 +151,17 @@
   border: 1px solid var(--border-input);
   background: var(--bg-recessed);
   color: var(--text-secondary);
-  transition: border-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
+  transition: border-color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
 }
 
 .top-nav-search:hover:not(:disabled) .top-nav-search-box {
   border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.top-nav-search:active:not(:disabled) .top-nav-search-box {
+  border-color: var(--accent);
+  background: var(--surface-active);
   color: var(--text-primary);
 }
 
@@ -194,7 +205,7 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
 }
 
 .ash-shell[data-android-touch] :is(.top-nav-link, .top-nav-search, .top-nav-display-btn, .top-nav-settings) {
@@ -215,6 +226,21 @@
 .top-nav-settings[aria-current="page"] {
   background: var(--bg-raised);
   color: var(--text-primary);
+}
+
+.top-nav-display-btn:active:not(:disabled),
+.top-nav-settings:active:not(:disabled) {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-nav-link,
+  .top-nav-search-box,
+  .top-nav-display-btn,
+  .top-nav-settings {
+    transition: none;
+  }
 }
 
 .top-nav-settings[aria-current="page"]::after {

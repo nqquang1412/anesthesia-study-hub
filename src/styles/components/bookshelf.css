@@ -136,10 +136,14 @@
   color: #F4F6FA;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  transition: background-color var(--motion-control) var(--ease-standard), border-color var(--motion-control) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }
 .book-cover-more-btn:hover {
   background: rgba(16, 21, 28, 0.88);
+  border-color: var(--accent);
+}
+.book-cover-more-btn:active:not(:disabled) {
+  background: var(--bg-page-dark);
   border-color: var(--accent);
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -206,11 +210,15 @@
   gap: var(--space-8);
   padding: var(--space-12);
   text-align: center;
-  transition: border-color var(--motion-fade) var(--ease-standard), background-color var(--motion-fade) var(--ease-standard);
+  transition: border-color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard);
 }
 .book-add-slot:hover:not(:disabled) .book-add-slot-box {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+.book-add-slot:active:not(:disabled) .book-add-slot-box {
+  border-color: var(--accent);
+  background: var(--accent-soft-active);
 }
 .book-add-plus {
   width: 38px;
@@ -245,6 +253,10 @@
 @media (prefers-reduced-motion: reduce) {
   .book-cover-trigger:hover .book-cover-frame {
     transform: none;
+  }
+  .book-cover-more-btn,
+  .book-add-slot-box {
+    transition: none;
   }
 }
 
@@ -327,4 +339,9 @@
     background: var(--danger-soft);
     color: var(--danger);
   }
+}
+.book-card-popover .ash-btn.shelf-menu-danger:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--surface-active);
+  border-color: var(--danger);
+  color: var(--danger);
 }

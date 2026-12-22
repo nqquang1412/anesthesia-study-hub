@@ -26,12 +26,17 @@
   background: var(--bg-page);
   color: var(--text-primary);
   font-weight: 500;
-  transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
 }
 
 .cloze-token-chip:hover {
   border-color: var(--accent);
   background: var(--bg-raised);
+}
+
+.cloze-token-chip:active:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft-active);
 }
 
 .cloze-token-chip.is-blank {

@@ -115,16 +115,20 @@
   touch-action: pan-x pan-y;
 }
 .pdf-reader[data-immersive="true"] .pdf-status-banner {
-  position: relative;
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
   z-index: var(--z-status);
-  margin: 66px var(--space-10) -56px;
+  margin: 0;
   border-radius: var(--radius-12);
   border: 1px solid var(--border);
   overflow: hidden;
-  transition: margin-top var(--motion-enter) var(--ease-standard);
+  transform: translateY(58px);
+  transition: transform var(--motion-enter) var(--ease-standard);
 }
 .pdf-reader[data-immersive="true"][data-hud-hidden="true"] .pdf-status-banner {
-  margin: var(--space-8) var(--space-10) -8px;
+  transform: translateY(0);
 }
 .pdf-reader[data-immersive="true"] .pdf-hud-top,
 .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
@@ -169,15 +173,16 @@
 }
 .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
   position: absolute;
-  top: 68px;
+  top: 10px;
   left: 10px;
   right: 10px;
   z-index: var(--z-panel);
   border-radius: var(--radius-12);
-  transition: top var(--motion-enter) var(--ease-standard);
+  transform: translateY(58px);
+  transition: transform var(--motion-enter) var(--ease-standard);
 }
 .pdf-reader[data-immersive="true"][data-hud-hidden="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
-  top: 10px;
+  transform: translateY(0);
 }
 .pdf-reader[data-immersive="true"] .pdf-hud-top[data-hud-hidden="true"] {
   opacity: 0;
@@ -192,6 +197,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pdf-reader[data-immersive="true"]::before,
   .pdf-reader[data-immersive="true"]::after,
+  .pdf-col-snap-bar,
+  .pdf-scrubber-nav-back,
   .pdf-reader[data-immersive="true"] .pdf-hud-top,
   .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
   .pdf-reader[data-immersive="true"] .pdf-status-banner,
@@ -228,7 +235,6 @@
   .pdf-reader .pdf-bookmark-form, .pdf-reader .pdf-search-bar { max-height: 50%; overflow-y: auto; flex-shrink: 0; }
   .pdf-zoom-select { min-height: 48px; min-width: 48px; }
   .pdf-reader [data-testid="pdf-selection-popover"] { width: max-content; border-radius: var(--radius-16); justify-content: center; }
-  .evidence-sheet:not(.is-open) { visibility: hidden; transition: transform var(--motion-sheet) var(--ease-standard), visibility 0s var(--motion-sheet); }
   .evidence-sheet { height: min(86dvh, calc(100dvh - env(safe-area-inset-top, 0px))); }
   .evidence-sheet h2 { overflow-wrap: anywhere; }
 }

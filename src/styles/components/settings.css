@@ -39,11 +39,15 @@
   cursor: pointer;
   background: transparent;
   border: 0;
-  transition: color var(--motion-control) var(--ease-standard);
+  transition: color var(--motion-ui) var(--ease-standard);
 }
 
 .settings-tab:hover {
   color: var(--text-secondary);
+}
+
+.settings-tab:active:not(:disabled) {
+  color: var(--text-primary);
 }
 
 .settings-tab:focus-visible {

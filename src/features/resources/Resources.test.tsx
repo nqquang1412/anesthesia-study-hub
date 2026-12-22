@@ -1128,3 +1128,64 @@ it('RM-16d2 · kiểm nhánh phụ dialog Nguồn (Resources:81), Editor (Editor
     expect(btn.className).not.toMatch(/disabled:opacity-|\bmd:(?:min-)?h-/);
   }
 });
+
+it('RM-19 · nút rẽ nhánh lưu đồ OSCE tôn trọng prefers-reduced-motion khi gọi scrollIntoView', async () => {
+  const body = create('osce').payload;
+  body.title = 'Trạm rẽ nhánh';
+  body.nodes = [
+    {
+      id: 'n1',
+      kind: 'branch',
+      prompt: 'Đánh giá ban đầu',
+      answer: 'Kiểm tra đường thở',
+      source: body.sources[0].sourceId,
+      edges: [
+        { label: 'Nhánh 1', target: 'n2', reason: 'Ưu tiên 1' },
+        { label: 'Nhánh 2', target: 'n3', reason: 'Ưu tiên 2' },
+        { label: 'Nhánh 3', target: 'n4', reason: 'Ưu tiên 3' },
+      ],
+    },
+    { id: 'n2', kind: 'step', prompt: 'Bước 2', answer: 'Xử trí 2', source: body.sources[0].sourceId, edges: [] },
+    { id: 'n3', kind: 'step', prompt: 'Bước 3', answer: 'Xử trí 3', source: body.sources[0].sourceId, edges: [] },
+    { id: 'n4', kind: 'end', prompt: 'Bước 4', answer: 'Kết thúc', source: body.sources[0].sourceId, edges: [] },
+  ];
+  mock.mockImplementation(async (op) =>
+    op === 'resource_get'
+      ? { itemId: 'osce-branch', heads: [{ revisionId: 'r1', payload: body }], notes: [], history: [] }
+      : { items: [], total: 0, drafts: [], pending: 0, packErrors: [] },
+  );
+
+  let reduceMotion = true;
+  const originalMatchMedia = window.matchMedia;
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)' ? reduceMotion : false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  });
+  try {
+    await act(async () => root.render(<Resources initial="osce-branch" openBook={vi.fn()} exit={vi.fn()} />));
+    const targetStep = document.getElementById('rs-step-n2')!;
+    const scrollSpy = vi.fn();
+    targetStep.scrollIntoView = scrollSpy;
+    const chip = container.querySelector<HTMLButtonElement>('.rs-decision-chip')!;
+    expect(chip).not.toBeNull();
+
+    await act(async () => chip.click());
+    expect(scrollSpy).toHaveBeenLastCalledWith({ behavior: 'instant', block: 'nearest' });
+
+    reduceMotion = false;
+    await act(async () => chip.click());
+    expect(scrollSpy).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'nearest' });
+  } finally {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    });
+  }
+});

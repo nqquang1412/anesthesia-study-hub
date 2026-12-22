@@ -8,7 +8,7 @@
     "media": 6,
     "container": 16,
     "radius": 7,
-    "duration": 10,
+    "duration": 5,
     "easing": 3,
     "layers": 9
   },
@@ -155,8 +155,7 @@
       "@container": ["23c0defd9938f42a17116311","5b118a2dd8c67c7aeb71bc9a","7885479e262c77f8891a29fe","963308f8e17fa52f413f2a37","fb2a49b43f5759713ced5998"],
       "hex": ["38dd7fcb76a6a03db8963d0e","f183a0c2407b246df3aa87f1"],
       "min-height-48": ["d6e18756371efd699dca8834"],
-      "motion": ["94d5197521607dd4bf41914d"],
-      "spacing-mixed": ["4a5bb1e6516019e4e4b7cc45","58aca118beb8fd7342a323bd","94d2c148550388a1e8288fdc","9c1c8c5345809a6d54f55ffd"]
+      "spacing-mixed": ["58aca118beb8fd7342a323bd","9c1c8c5345809a6d54f55ffd"]
     },
     "src/styles/components/reader-page.css": {
       "hex": ["3b2ac268b990159b1650eee7","4c897c9352162e549dbb54e3","5d3a13d98a77393915608be3","67c3808699eb4d235d59473a","73a73a8b542e9c570ab6a8f8","8682cf6b481689339218d4d7","8c4fde3b0dae6b92d90a0d83","de875a3b06e0a21d7475191d","dfc10c6c3601678337fd06e8"],

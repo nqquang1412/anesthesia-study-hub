@@ -102,10 +102,14 @@
   font-size: var(--type-label);
   line-height: var(--type-label-lh);
 }
-.cloze-session .rate-btn:is(:hover:not(:disabled), :focus-visible),
-.flashcards-page .mobile-rate-btn:active:not(:disabled) {
+.cloze-session .rate-btn:is(:hover:not(:disabled), :focus-visible) {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+.cloze-session .rate-btn:active:not(:disabled),
+.flashcards-page .mobile-rate-btn:active:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft-active);
 }
 :is(.cloze-session .rate-btn, .mobile-rate-btn):disabled {
   background: var(--disabled-bg);

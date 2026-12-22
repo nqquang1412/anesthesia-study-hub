@@ -54,6 +54,14 @@
   background: rgba(16, 21, 28, 0.94);
   -webkit-backdrop-filter: blur(12px) saturate(1.15);
   backdrop-filter: blur(12px) saturate(1.15);
+  opacity: 0;
+  transform: translateX(-100%);
+  pointer-events: none;
+  transition:
+    transform var(--motion-exit) var(--ease-exit),
+    opacity var(--motion-exit) var(--ease-exit),
+    overlay var(--motion-exit) var(--ease-exit) allow-discrete,
+    display var(--motion-exit) var(--ease-exit) allow-discrete;
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .toc-sheet {
   background: rgba(251, 252, 253, 0.96);
@@ -65,7 +73,44 @@
     backdrop-filter: none;
   }
 }
-.toc-sheet[open] { display: flex; flex-direction: column; gap: var(--space-6); }
+.toc-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    transform var(--motion-sheet) var(--ease-standard),
+    opacity var(--motion-sheet) var(--ease-standard),
+    overlay var(--motion-sheet) var(--ease-standard) allow-discrete,
+    display var(--motion-sheet) var(--ease-standard) allow-discrete;
+}
+@starting-style {
+  .toc-sheet[open] {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+}
+dialog.toc-sheet::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--motion-exit) var(--ease-exit),
+    overlay var(--motion-exit) var(--ease-exit) allow-discrete,
+    display var(--motion-exit) var(--ease-exit) allow-discrete;
+}
+dialog.toc-sheet[open]::backdrop {
+  opacity: 1;
+  transition:
+    opacity var(--motion-sheet) var(--ease-standard),
+    overlay var(--motion-sheet) var(--ease-standard) allow-discrete,
+    display var(--motion-sheet) var(--ease-standard) allow-discrete;
+}
+@starting-style {
+  dialog.toc-sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
 .toc-sheet > .toc-sheet-head { flex: none; }
 .toc-sheet .reader-toc { border: 0; padding-inline: var(--space-2); background: transparent !important; }
 .pdf-more[open], .pdf-display-popover[open] { display: grid; gap: var(--space-10); }
@@ -123,6 +168,12 @@
     color: var(--text-primary);
   }
 }
+.pdf-hud-top .pdf-hud-pill:not(:disabled):active,
+.pdf-hud-top .reader-library-nav button:not(:disabled):active {
+  box-shadow: none;
+  background-color: var(--surface-active);
+  color: var(--text-primary);
+}
 .pdf-tone-section {
   display: grid;
   gap: var(--space-8);
@@ -162,7 +213,10 @@
   line-height: var(--type-label-lh);
   font-weight: 600;
   overflow-wrap: break-word;
-  transition: border-color var(--motion-hover) var(--ease-standard), transform var(--motion-hover) var(--ease-standard);
+  transition: border-color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard);
+}
+.pdf-swatch-btn:active:not(:disabled) {
+  border-color: var(--accent);
 }
 .pdf-swatch-btn[aria-pressed="true"] {
   border-color: var(--accent);
@@ -385,6 +439,7 @@ input.pdf-search-input {
 .lib-book-card {
   background: var(--bg-recessed);
   border-color: var(--border);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
 }
 .lib-book-card[data-active="true"] {
   background: var(--active-pill-bg);
@@ -411,6 +466,10 @@ input.pdf-search-input {
 .lib-hl-card {
   background: var(--bg-recessed);
   border-color: var(--border);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
+}
+.lib-hl-card:active:not(:disabled) {
+  background: var(--surface-active);
 }
 .lib-hl-card[data-selected="true"] { background: var(--bg-raised); }
 .lib-hl-card[data-selected="true"][data-hl-color="amber"] { border-color: var(--warn); }
@@ -436,6 +495,11 @@ input.pdf-search-input {
 .pdf-quick-swatch {
   background: var(--bg-recessed);
   border-color: var(--border);
+  transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
+}
+.pdf-quick-swatch:active:not(:disabled) {
+  background: var(--surface-active);
+  border-color: var(--accent);
 }
 .pdf-quick-swatch[data-preferred="true"][data-hl-color="amber"] { border-color: var(--warn); }
 .pdf-quick-swatch[data-preferred="true"][data-hl-color="teal"] { border-color: var(--pdf-hl-teal); }
@@ -454,8 +518,26 @@ input.pdf-search-input {
 }
 .pdf-hl-pin-bar {
   border-color: var(--border-strong);
+  transition: transform var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }
 .pdf-hl-pin-bar[data-active="true"] {
   border-color: var(--text-primary);
   transform: scale(1.15);
+}
+@media (prefers-reduced-motion: reduce) {
+  .toc-sheet,
+  .toc-sheet[open],
+  dialog.toc-sheet::backdrop,
+  dialog.toc-sheet[open]::backdrop,
+  .pdf-swatch-btn,
+  .pdf-quick-swatch,
+  .pdf-hl-pin-bar,
+  .lib-book-card,
+  .lib-hl-card {
+    transition: none;
+  }
+  .pdf-hl-pin-bar[data-active="true"],
+  .pdf-quick-swatch {
+    transform: none;
+  }
 }

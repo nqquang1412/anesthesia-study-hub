@@ -80,7 +80,7 @@ export function PdfQuickHighlightPill({
                 onQuickCreateHighlight(captured, option.key);
               }
             }}
-            className="pdf-quick-swatch inline-flex min-h-touch min-w-12 items-center justify-center rounded-full border transition-transform hover:scale-110"
+            className="pdf-quick-swatch inline-flex min-h-touch min-w-12 items-center justify-center rounded-full border motion-safe:transition-transform motion-safe:hover:scale-110"
           >
             <span
               data-hl-color={option.key}

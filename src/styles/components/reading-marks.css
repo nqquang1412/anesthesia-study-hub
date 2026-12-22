@@ -12,11 +12,22 @@
   border-bottom: 1.5px dotted var(--info);
   padding-bottom: var(--space-1);
   font-weight: 500;
-  transition: background-color var(--motion-hover) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard);
 }
 
 .term-link:hover,
 .term-link.is-selected {
   background: var(--info-soft);
   border-radius: var(--radius-4);
+}
+
+.term-link:active {
+  background: var(--accent-soft-active);
+  border-radius: var(--radius-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-link {
+    transition: none;
+  }
 }

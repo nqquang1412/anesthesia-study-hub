@@ -135,7 +135,7 @@ test('không bù bằng cách xóa lần dùng cũ rồi nhân đôi một lần
 test('trần D2 vẫn áp dụng khi mọi khai báo đều dùng token và mốc đã bị thay', async () => {
   for (const [rule, prefix, prop, n, unit] of [
     ['layers', 'z', 'z-index', 9, ''], ['radius', 'r', 'border-radius', 7, 'px'],
-    ['duration', 'time', 'transition-duration', 10, 'ms'],
+    ['duration', 'time', 'transition-duration', 5, 'ms'],
   ]) {
     const added = Array.from({ length: n }, (_, i) =>
       `.item${i} { --${prefix}-${i}: ${i + 1000}${unit}; ${prop}: var(--${prefix}-${i}); }`
@@ -407,7 +407,7 @@ test('fallback lồng hàm không che trần easing, duration và radius', async
   `);
   assert.equal(r.counts.easing, 4);
   rejects(r, 'easing');
-  for (const [rule, prop, unit, cap] of [['radius', 'border-radius', 'px', 7], ['duration', 'animation-duration', 'ms', 10]]) {
+  for (const [rule, prop, unit, cap] of [['radius', 'border-radius', 'px', 7], ['duration', 'animation-duration', 'ms', 5]]) {
     const next = await changed(css, s => s + Array.from({ length: cap }, (_, i) =>
       `.n${i} { --d${i}: ${100 + i}${unit}; ${prop}:var(--d${i}, calc(0${unit} + var(--d${i}))); }`).join('\n'));
     assert.equal(next.counts[rule], cap + 1);
@@ -546,10 +546,10 @@ test('Major-2 · ghi đè cùng tên và alias trong selector/@media/@supports t
   assert.equal(mediaEase.counts.easing, 5);
   rejects(mediaEase, 'easing');
 
-  const supportsDur = await changed(css, s => s + Array.from({ length: 10 }, (_, i) =>
+  const supportsDur = await changed(css, s => s + Array.from({ length: 5 }, (_, i) =>
     `@supports (display: grid) { .d${i} { --dur: ${200 + i}ms; --dur-alias: var(--dur); transition-duration: var(--dur-alias); } }`
   ).join('\n'));
-  assert.equal(supportsDur.counts.duration, 11);
+  assert.equal(supportsDur.counts.duration, 6);
   rejects(supportsDur, 'duration');
 
   const supportsRad = await changed(css, s => s + `
@@ -1461,4 +1461,22 @@ test('RM-17d · khóa thang chữ toàn kho (<= 9 cỡ chữ, <= 60 caption <13p
     s => s.replace('</section>', `${extraStyles}</section>`),
   );
   assert.ok(over60Styles.issues.some(d => d.rule === 'style={{ toàn kho'));
+});
+
+test('RM-19 · khóa duration <= 5, easing <= 3, 0 literal ms ngoài token, 0 transition height/top/margin*', async () => {
+  const real = await measure(readSources());
+  assert.ok(real.counts.duration <= 5, `duration ${real.counts.duration} > 5`);
+  assert.ok(real.counts.easing <= 3, `easing ${real.counts.easing} > 3`);
+  assert.equal(real.debts.filter(d => d.rule === 'motion').length, 0);
+  assert.equal(real.issues.filter(d => d.rule === 'chuyển động bố cục').length, 0);
+
+  for (const snippet of [
+    '.bad { transition: height var(--motion-short) ease; }',
+    '.bad { transition: top var(--motion-short) ease; }',
+    '.bad { transition: margin-top var(--motion-short) ease; }',
+    '.bad { transition-property: opacity, margin-block-start; }',
+  ]) {
+    const r = await changed(css, s => s + '\n' + snippet);
+    rejects(r, 'chuyển động bố cục');
+  }
 });

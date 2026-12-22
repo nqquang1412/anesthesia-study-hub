@@ -551,11 +551,16 @@ export function Preview({
                       type="button"
                       className="ash-btn rs-decision-chip"
                       data-variant="secondary"
-                      onClick={() =>
+                      onClick={() => {
+                        const behavior =
+                          typeof window !== 'undefined' &&
+                          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+                            ? 'instant'
+                            : 'smooth';
                         document
                           .getElementById(`rs-step-${e.target}`)
-                          ?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
-                      }
+                          ?.scrollIntoView?.({ behavior, block: 'nearest' });
+                      }}
                     >
                       <span className="rs-decision-label">
                         {e.label || 'Nhánh'} → Bước{' '}

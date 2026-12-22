@@ -3,13 +3,14 @@ import parseValue from 'postcss-value-parser';
 import { parseSources, settings, splitTopLevel } from './ds-source.mjs';
 import { namesIn, resolve, resolveForSite, themes, tokens, variant, widthFeature } from './ds-tokens.mjs';
 
-export const d2 = { media: 6, container: 24, radius: 7, duration: 10, easing: 3, layers: 9 };
+export const d2 = { media: 6, container: 24, radius: 7, duration: 5, easing: 3, layers: 9 };
 export const containerScale = new Set(['17rem', '36rem', '50rem']);
 export const mediaScale = new Set(['375px', '480px', '600px', '768px', '900px', '1024px']);
 const primitive = 'src/styles/tokens/primitives.css';
 const spacing = /^(?:margin|padding)(?:-|$)|^(?:row-|column-)?gap$/;
 const radius = /^border(?:-[a-z-]+)?-radius$/;
 const motion = /^(?:transition|animation)(?:-(?:duration|timing-function))?$/;
+const layoutTransitionProp = /^(?:(?:min-|max-)?height|top|margin(?:-[a-z-]+)?)$/i;
 const globalValues = /^(?:inherit|initial|unset|revert|revert-layer|none)$/;
 const dimToken = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
 const dimension = new RegExp(`(?<![\\w.-])-?${dimToken}(?![\\w-])`, 'gi');
@@ -592,13 +593,24 @@ function checkContrast(input, data, issues) {
       for (const fg of contrastSoftTextTokens) requireRatio('tương phản chữ', theme, fg, '--accent-soft', 4.5);
       if (defs.has('--focus-ring')) requireRatio('tương phản viền', theme, '--focus-ring', '--accent-soft', 3.0);
     }
+    if (defs.has('--accent-soft-active')) {
+      for (const fg of contrastSoftTextTokens) requireRatio('tương phản chữ', theme, fg, '--accent-soft-active', 4.5);
+      if (defs.has('--focus-ring')) requireRatio('tương phản viền', theme, '--focus-ring', '--accent-soft-active', 3.0);
+    }
+    if (defs.has('--surface-active')) {
+      requireRatio('tương phản chữ', theme, '--text-primary', '--surface-active', 4.5);
+      requireRatio('tương phản chữ', theme, '--text-secondary', '--surface-active', 4.5);
+      if (defs.has('--focus-ring')) requireRatio('tương phản viền', theme, '--focus-ring', '--surface-active', 3.0);
+    }
     if (defs.has('--btn-primary-fg') && defs.has('--btn-primary-bg')) {
       requireRatio('tương phản chữ', theme, '--btn-primary-fg', '--btn-primary-bg', 4.5);
       if (defs.has('--accent-hover')) requireRatio('tương phản chữ', theme, '--btn-primary-fg', '--accent-hover', 4.5);
+      if (defs.has('--accent-active')) requireRatio('tương phản chữ', theme, '--btn-primary-fg', '--accent-active', 4.5);
     }
     if (defs.has('--danger-action-fg') && defs.has('--danger-action')) {
       requireRatio('tương phản chữ', theme, '--danger-action-fg', '--danger-action', 4.5);
       if (defs.has('--danger-hover')) requireRatio('tương phản chữ', theme, '--danger-action-fg', '--danger-hover', 4.5);
+      if (defs.has('--danger-active')) requireRatio('tương phản chữ', theme, '--danger-action-fg', '--danger-active', 4.5);
     }
   }
   // Kiểm các nền rgba(...) cứng viết trực tiếp cùng màu chữ trạng thái trong inline style (như PdfReaderToolbar.tsx).
@@ -679,6 +691,15 @@ export async function measure(files, { includeStandardContainer = false, include
     if (prop === 'min-height' && /^(?:48px|3rem|48)$/.test(resolve(data.defs, value))) {
       heights.push(site);
       if (site.name !== 'min-h-touch') debt('min-height-48', site);
+    }
+    if (prop === 'transition' || prop === 'transition-property') {
+      for (const part of postcss.list.comma(value)) {
+        for (const node of parseValue(part).nodes) {
+          if (node.type === 'word' && layoutTransitionProp.test(node.value)) {
+            issues.push({ ...site, rule: 'chuyển động bố cục', value: node.value.toLowerCase() });
+          }
+        }
+      }
     }
     if (!radius.test(prop) && !motion.test(prop)) continue;
     if (radius.test(prop)) radiusDeclarations++;

@@ -22,13 +22,19 @@
   /* Màu nhấn xanh mực (PO06), vòng tiêu điểm đồng ấm và nhãn đến hạn. */
   --accent-light: #1F4AA8;
   --accent-light-hover: #173A87;
+  --accent-active-light: #102B66;
   --accent-soft-light: #E6EDFA;
+  --accent-soft-active-light: #DCE7FB;
+  --surface-active-light: #E2E9F5;
   --btn-primary-fg-light: #FFFFFF;
   --focus-ring-light: #C2571A;
   --due-light: #8A4A10;
   --accent-dark: #A5C1FF;
   --accent-dark-hover: #C1D4FF;
+  --accent-active-dark: #89ACFA;
   --accent-soft-dark: #1F3052;
+  --accent-soft-active-dark: #263A61;
+  --surface-active-dark: #263345;
   --btn-primary-fg-dark: #0F1B36;
   --focus-ring-dark: #FFC48A;
   --due-dark: #F0B56C;
@@ -63,6 +69,7 @@
   --danger-action: #AD402B;
   --danger-action-fg: #FFFFFF;
   --danger-hover: #953623;
+  --danger-active: #7C2B1B;
   /* Chữ trạng thái trên nền tối đạt >= 4,5:1 kể cả khi trộn alpha 1 lớp và 2 lớp trên --bg-raised. */
   --ok-dark: #67C796;
   --warn-dark: #EEB355;

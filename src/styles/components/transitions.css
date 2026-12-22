@@ -20,12 +20,21 @@
 @media (prefers-reduced-motion: reduce) {
   .ash-view-stage,
   .book-cover-frame,
+  .book-cover-more-btn,
+  .book-add-slot-box,
   .quiet-btn,
   .study-qs-btn,
   .q-nav-item,
   .option-btn,
   .rate-btn,
-  .citation-card-btn {
+  .citation-card-btn,
+  .cloze-token-chip,
+  .swipe-front-card,
+  .settings-tab,
+  .settings-input,
+  .preset-choice,
+  .setup-module-row,
+  .setup-check-box {
     animation: none !important;
     transition: none !important;
   }

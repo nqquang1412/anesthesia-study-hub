@@ -99,6 +99,11 @@
   }
 }
 
+.today-page .ash-btn[data-variant="secondary"]:active:not(:disabled, [aria-disabled="true"]) {
+  border-color: var(--accent);
+  background: var(--surface-active);
+}
+
 .today-refresh-btn {
   padding: 0;
   border-color: transparent;
