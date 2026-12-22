@@ -1,4 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useBackLayer } from '../../app/backStack';
+import { viewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import { ExamInsights } from '../studio/ExamInsights';
@@ -74,6 +76,7 @@ export interface WorkbenchSubbarProps {
   onOpenMobilePdf: () => void;
   onOpenTermInspector: () => void;
   onOpenInlineClozeFromQuestion: () => void;
+  onOpenCreateBasicCard: () => void;
   onToggleOptionStrike: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
   onFinishSession: () => void;
@@ -180,6 +183,7 @@ export function WorkbenchSubbar({
   onOpenMobilePdf,
   onOpenTermInspector,
   onOpenInlineClozeFromQuestion,
+  onOpenCreateBasicCard,
   onToggleOptionStrike,
   onPauseOrResumeTutor,
   onFinishSession,
@@ -187,23 +191,102 @@ export function WorkbenchSubbar({
   const shortcuts = useSingleKeyShortcuts();
   const [moreOpen, setMoreOpen] = useState(false);
   const [navCenterWidth, setNavCenterWidth] = useState(0);
-  const moreDialogRef = useModal(moreOpen);
+  const [subbarWidth, setSubbarWidth] = useState(0);
+  const subbarRef = useRef<HTMLDivElement | null>(null);
+  const moreAnchorRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const navCenterRef = useRef<HTMLDivElement | null>(null);
   const closeMore = useCallback(() => setMoreOpen(false), []);
 
+  const rootFontPx =
+    typeof document !== 'undefined' && typeof getComputedStyle === 'function'
+      ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      : 16;
+  const effectiveStageWidth = subbarWidth > 0 ? subbarWidth : viewportWidth();
+  const isWideMenu = effectiveStageWidth >= 50 * rootFontPx;
+  const isModalMore = moreOpen && !isWideMenu;
+  const isPopoverMore = moreOpen && isWideMenu;
+  const moreDialogRef = useModal(isModalMore);
+
+  useBackLayer(isPopoverMore, () => {
+    setMoreOpen(false);
+    return 'handled';
+  });
+
   useLayoutEffect(() => {
-    const el = navCenterRef.current;
-    if (!el) return;
+    const dialog = moreDialogRef.current;
+    if (!dialog || !isPopoverMore) return;
+    const trigger = document.activeElement;
+    if (!dialog.open) {
+      if (typeof dialog.show === 'function') dialog.show();
+      else dialog.open = true;
+    }
+    dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true });
+    return () => {
+      if (dialog.open) {
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.open = false;
+      }
+      const returnTarget =
+        trigger instanceof HTMLElement && trigger.isConnected ? trigger : triggerRef.current;
+      if (
+        returnTarget instanceof HTMLElement &&
+        returnTarget.isConnected &&
+        (document.activeElement === document.body || dialog.contains(document.activeElement))
+      ) {
+        returnTarget.focus({ preventScroll: true });
+      }
+    };
+  }, [isPopoverMore, moreDialogRef]);
+
+  useEffect(() => {
+    if (!isPopoverMore) return;
+    const handleOutside = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && moreAnchorRef.current && !moreAnchorRef.current.contains(target)) {
+        setMoreOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        event.stopPropagation();
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [isPopoverMore]);
+
+  useLayoutEffect(() => {
+    const navEl = navCenterRef.current;
+    const barEl = subbarRef.current;
     const measure = () => {
-      const width = Math.floor(el.clientWidth);
-      setNavCenterWidth((prev) => (prev === width ? prev : width));
+      if (navEl) {
+        const w = Math.floor(navEl.clientWidth);
+        setNavCenterWidth((prev) => (prev === w ? prev : w));
+      }
+      if (barEl) {
+        const bw = Math.floor(barEl.clientWidth);
+        setSubbarWidth((prev) => (prev === bw ? prev : bw));
+      }
     };
     measure();
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(measure);
-      observer.observe(el);
-      return () => observer.disconnect();
+      if (navEl) observer.observe(navEl);
+      if (barEl) observer.observe(barEl);
+      window.addEventListener('resize', measure);
+      return () => {
+        observer.disconnect();
+        window.removeEventListener('resize', measure);
+      };
     }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
@@ -306,8 +389,42 @@ export function WorkbenchSubbar({
               : 'Gia sư'
       : 'Duyệt nhanh';
 
+  const sessionMode = currentSession?.mode ?? null;
+  const sessionStatus = currentSession?.status ?? null;
+  const activeOrdinal = activeItem?.itemOrdinal ?? null;
+  const hasSelectedOption = selectedOptionOrdinal !== null;
+  const selectOptions = useMemo(() => {
+    if (viewMode !== 'session' || !sessionMode || !sessionStatus || activeOrdinal === null) {
+      return null;
+    }
+    return navItems.map((item) => {
+      const isCurrent = item.itemOrdinal === activeOrdinal;
+      const showResult =
+        !isStrictExam &&
+        (sessionStatus === 'submitted' || (sessionMode === 'tutor' && item.isSubmitted));
+      const status = resolveQuestionNavStatus(item, showResult, isCurrent && hasSelectedOption);
+      const safeStatus =
+        isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+          ? 'pending'
+          : status;
+      return (
+        <option key={item.sessionItemId} value={item.itemOrdinal}>
+          {buildNavItemLabel(item, safeStatus, sessionMode, isStrictExam)}
+        </option>
+      );
+    });
+  }, [
+    viewMode,
+    sessionMode,
+    sessionStatus,
+    activeOrdinal,
+    hasSelectedOption,
+    isStrictExam,
+    navItems,
+  ]);
+
   return (
-    <div className="workbench-subbar study-sbar">
+    <div ref={subbarRef} className="workbench-subbar study-sbar">
       <div className="study-sbar-inner">
         <div className="study-where">
           {!isStrictExam && (
@@ -422,26 +539,7 @@ export function WorkbenchSubbar({
                   disabled={isSessionBusy}
                   onChange={(event) => onJumpSessionOrdinal(Number(event.target.value))}
                 >
-                  {navItems.map((item) => {
-                    const isCurrent = item.itemOrdinal === activeItem.itemOrdinal;
-                    const showResult =
-                      !isStrictExam &&
-                      (currentSession.status === 'submitted' ||
-                        (currentSession.mode === 'tutor' && item.isSubmitted));
-                    const status = resolveQuestionNavStatus(
-                      item,
-                      showResult,
-                      isCurrent && selectedOptionOrdinal !== null,
-                    );
-                    const safeStatus = isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
-                      ? 'pending'
-                      : status;
-                    return (
-                      <option key={item.sessionItemId} value={item.itemOrdinal}>
-                        {buildNavItemLabel(item, safeStatus, currentSession.mode, isStrictExam)}
-                      </option>
-                    );
-                  })}
+                  {selectOptions}
                 </select>
               </div>
             </>
@@ -524,7 +622,7 @@ export function WorkbenchSubbar({
           )}
 
           {hasMoreMenuItems && (
-            <>
+            <div ref={moreAnchorRef} className="study-tools-anchor">
               <button
                 ref={triggerRef}
                 type="button"
@@ -532,7 +630,7 @@ export function WorkbenchSubbar({
                 aria-label="Thêm thao tác học"
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
-                onClick={() => setMoreOpen(true)}
+                onClick={() => setMoreOpen((prev) => !prev)}
               >
                 <Ellipsis size={16} aria-hidden="true" />
                 <span className="study-tool-label">Thêm</span>
@@ -540,11 +638,33 @@ export function WorkbenchSubbar({
 
               <dialog
                 ref={moreDialogRef}
-                className="study-tools"
+                className={`study-tools${isWideMenu ? ' is-popover' : ''}`}
                 aria-label="Thao tác học"
                 onCancel={(event) => {
                   event.preventDefault();
                   closeMore();
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    isPopoverMore &&
+                    event.key === 'Escape' &&
+                    !event.nativeEvent.isComposing &&
+                    event.keyCode !== 229
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeMore();
+                  }
+                }}
+                onClick={(event) => {
+                  if (!isModalMore || event.target !== event.currentTarget) return;
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const outside =
+                    event.clientX < rect.left ||
+                    event.clientX > rect.right ||
+                    event.clientY < rect.top ||
+                    event.clientY > rect.bottom;
+                  if (outside) closeMore();
                 }}
               >
                 <header>
@@ -598,7 +718,7 @@ export function WorkbenchSubbar({
                       disabled={!canCreateCard}
                       onClick={() => {
                         closeMore();
-                        onOpenInlineClozeFromQuestion();
+                        onOpenCreateBasicCard();
                       }}
                       className="ghost-btn"
                     >
@@ -699,7 +819,7 @@ export function WorkbenchSubbar({
                   )}
                 </div>
               </dialog>
-            </>
+            </div>
           )}
         </div>
       </div>

@@ -566,46 +566,51 @@ export function useWorkbenchEvidence({
     [isStrictExam, isDesktop, viewMode, activeItem, previewDetail],
   );
 
-  const handleOpenInlineClozeFromQuestion = useCallback(() => {
-    if (isStrictExam) {
-      return;
-    }
-    if (!isDesktop) {
-      setSelectedTerm(null);
-      setMobileSheetOpen(false);
-    }
+  const handleOpenInlineClozeFromQuestion = useCallback(
+    (cardType: 'cloze' | 'basic' = 'cloze') => {
+      if (isStrictExam) {
+        return;
+      }
+      if (!isDesktop) {
+        setSelectedTerm(null);
+        setMobileSheetOpen(false);
+      }
 
-    if (viewMode === 'session' && activeItem && !activeItem.isLocked) {
-      const reveal =
-        currentSession?.status === 'submitted' ||
-        (currentSession?.mode === 'tutor' && activeItem.isSubmitted);
-      setInlineClozeSeed(
-        buildInlineClozeSeed({
-          questionId: activeItem.questionId,
-          externalId: activeItem.externalId,
-          stem: activeItem.stem,
-          attendingTip: activeItem.attendingTip,
-          keyLearningPoint: activeItem.keyLearningPoint,
-          options: activeItem.options,
-          revealed: reveal,
-        }),
-      );
-      return;
-    }
-    if (viewMode === 'quickPreview' && previewDetail) {
-      setInlineClozeSeed(
-        buildInlineClozeSeed({
-          questionId: previewDetail.questionId,
-          externalId: previewDetail.externalId,
-          stem: previewDetail.stem,
-          attendingTip: previewDetail.attendingTip,
-          keyLearningPoint: previewDetail.keyLearningPoint,
-          options: previewDetail.options,
-          revealed: previewChecked,
-        }),
-      );
-    }
-  }, [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked]);
+      if (viewMode === 'session' && activeItem && !activeItem.isLocked) {
+        const reveal =
+          currentSession?.status === 'submitted' ||
+          (currentSession?.mode === 'tutor' && activeItem.isSubmitted);
+        setInlineClozeSeed({
+          ...buildInlineClozeSeed({
+            questionId: activeItem.questionId,
+            externalId: activeItem.externalId,
+            stem: activeItem.stem,
+            attendingTip: activeItem.attendingTip,
+            keyLearningPoint: activeItem.keyLearningPoint,
+            options: activeItem.options,
+            revealed: reveal,
+          }),
+          initialCardType: cardType,
+        });
+        return;
+      }
+      if (viewMode === 'quickPreview' && previewDetail) {
+        setInlineClozeSeed({
+          ...buildInlineClozeSeed({
+            questionId: previewDetail.questionId,
+            externalId: previewDetail.externalId,
+            stem: previewDetail.stem,
+            attendingTip: previewDetail.attendingTip,
+            keyLearningPoint: previewDetail.keyLearningPoint,
+            options: previewDetail.options,
+            revealed: previewChecked,
+          }),
+          initialCardType: cardType,
+        });
+      }
+    },
+    [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked],
+  );
 
   useEffect(() => {
     if (!isWideSplit || !splitOpen || isStrictExam) splitterCleanupRef.current?.();

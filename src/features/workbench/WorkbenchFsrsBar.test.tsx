@@ -111,10 +111,15 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
 
   it('announces an override as saved only after the backend confirms it', () => {
     const srs = makeSrs();
-    render(srs, true);
+    const onOverride = render(srs, true);
     expect(status().textContent).toBe('Đang lưu mức mới…');
     expect(status().textContent).not.toContain('Đã lưu');
     expect(buttons().every((b) => b.disabled)).toBe(true);
+    // Ca phá (7): khi isOverridingSrs=true mọi nút đều bị khóa, bấm không gửi lệnh trùng
+    act(() => {
+      for (const b of buttons()) b.click();
+    });
+    expect(onOverride).not.toHaveBeenCalled();
 
     render(
       makeSrs({

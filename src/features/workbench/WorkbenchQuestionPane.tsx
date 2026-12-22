@@ -38,7 +38,6 @@ import {
 
 interface AnswerListProps {
   anchor: string | null;
-  deskWidth: number | null;
   revealed: boolean;
   children: ReactNode;
 }
@@ -49,26 +48,10 @@ type ReadingPosition = { pane: HTMLElement; choice: HTMLElement; top: number; he
 // người học có thể đã cuộn tới vị trí khác trong lúc chờ IPC.
 class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | null> {
   private list = createRef<HTMLDivElement>();
-  private pending: {
-    pos: ReadingPosition;
-    scroll: number;
-    hostWidth: number;
-    viewport: number;
-  } | null = null;
 
   getSnapshotBeforeUpdate(prev: AnswerListProps): ReadingPosition | null {
-    const { anchor, revealed, deskWidth } = this.props;
-    if (!anchor || anchor !== prev.anchor || !revealed) return null;
-    if (prev.revealed) {
-      const next = this.pending;
-      if (!next || deskWidth === null || deskWidth === prev.deskWidth) return null;
-      const { pane } = next.pos;
-      return pane.scrollTop === next.scroll &&
-        window.innerWidth === next.viewport &&
-        (pane.parentElement?.clientWidth ?? 0) > next.hostWidth
-        ? next.pos
-        : null;
-    }
+    const { anchor, revealed } = this.props;
+    if (!anchor || anchor !== prev.anchor || !revealed || prev.revealed) return null;
     const choice = this.list.current?.querySelector<HTMLElement>('.option-btn[aria-pressed="true"]');
     const pane = choice?.closest<HTMLElement>('.desk-pane');
     if (!choice || !pane) return null;
@@ -78,9 +61,7 @@ class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | n
     return { pane, choice, top: box.top - frame.top, height: box.height };
   }
 
-  componentDidUpdate(prev: AnswerListProps, _state: unknown, pos?: ReadingPosition | null) {
-    const { anchor, revealed, deskWidth } = this.props;
-    if (!revealed || anchor !== prev.anchor || deskWidth !== prev.deskWidth) this.pending = null;
+  componentDidUpdate(_prev: AnswerListProps, _state: unknown, pos?: ReadingPosition | null) {
     if (!pos) return;
     const { pane, choice } = pos;
     const box = choice.getBoundingClientRect();
@@ -93,14 +74,6 @@ class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | n
             : Math.min(pos.top, frame.height / 2)
           : Math.min(Math.max(0, pos.top), frame.height - box.height);
       pane.scrollTop += box.top - frame.top - top;
-    }
-    if (!prev.revealed && prev.deskWidth === null && deskWidth !== null) {
-      this.pending = {
-        pos,
-        scroll: pane.scrollTop,
-        hostWidth: pane.parentElement?.clientWidth ?? 0,
-        viewport: window.innerWidth,
-      };
     }
   }
 
@@ -213,8 +186,12 @@ function StudyCoreSection({
 
       {hasTip && attendingTip && (
         <div className="study-tip">
-          <h3 className="study-tip-heading text-sm font-semibold">Mẹo người hướng dẫn</h3>
-          <p className="study-tip-copy reading-copy text-sm">{attendingTip}</p>
+          {hasCoreText ? (
+            <h3 className="study-tip-heading text-sm font-semibold">Mẹo người hướng dẫn</h3>
+          ) : (
+            <h2 className="study-tip-heading text-sm font-semibold">Mẹo người hướng dẫn</h2>
+          )}
+          <p className="study-tip-copy reading-copy">{attendingTip}</p>
         </div>
       )}
 
@@ -475,36 +452,46 @@ export function WorkbenchQuestionPane({
     pane.style.order = showDesktopSplit && splitSwapped ? '3' : '1';
   }, [deskWidth, showDesktopSplit, splitSwapped]);
 
-  const activeQuestionKey =
-    viewMode === 'session' && currentSession && activeItem && currentSession.status !== 'paused' && !activeItem.isLocked
-      ? `session:${currentSession.id}:${activeItem.itemOrdinal}`
+  const activeViewKey =
+    viewMode === 'session' && currentSession && activeItem
+      ? currentSession.status === 'paused'
+        ? `state:paused:${currentSession.id}`
+        : activeItem.isLocked
+          ? `state:locked:${currentSession.id}:${activeItem.itemOrdinal}`
+          : `session:${currentSession.id}:${activeItem.itemOrdinal}`
       : viewMode === 'quickPreview' && previewDetail
         ? `preview:${previewDetail.questionId}`
         : null;
   const activeRevealed =
     !isStrictExam &&
-    (viewMode === 'session' ? revealSessionAnswers : viewMode === 'quickPreview' && previewChecked);
+    (viewMode === 'session'
+      ? revealSessionAnswers && currentSession?.status !== 'paused' && !activeItem?.isLocked
+      : viewMode === 'quickPreview' && previewChecked);
 
   useLayoutEffect(() => {
-    if (!activeQuestionKey) {
-      prevFocusContextRef.current = null;
+    if (!activeViewKey) {
+      // Giữ ngữ cảnh cũ khi Duyệt nhanh tạm rỗng trong lúc nạp câu mới để vẫn cuộn đầu và trả focus.
+      if (!(viewMode === 'quickPreview' && isLoadingPreview)) {
+        prevFocusContextRef.current = null;
+      }
       return;
     }
     const prev = prevFocusContextRef.current;
-    prevFocusContextRef.current = { key: activeQuestionKey, revealed: activeRevealed };
+    prevFocusContextRef.current = { key: activeViewKey, revealed: activeRevealed };
 
     if (document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open')) {
       return;
     }
-    if (prev !== null && prev.key !== activeQuestionKey) {
+    const isQuestionKey = activeViewKey.startsWith('session:') || activeViewKey.startsWith('preview:');
+    if (isQuestionKey && prev !== null && prev.key !== activeViewKey) {
       if (deskPaneRef.current) {
         deskPaneRef.current.scrollTop = 0;
       }
       stemHeadingRef.current?.focus({ preventScroll: true });
-    } else if (prev !== null && prev.key === activeQuestionKey && !prev.revealed && activeRevealed) {
+    } else if (isQuestionKey && prev !== null && prev.key === activeViewKey && !prev.revealed && activeRevealed) {
       verdictRef.current?.focus({ preventScroll: true });
     }
-  }, [activeQuestionKey, activeRevealed]);
+  }, [activeViewKey, activeRevealed, viewMode, isLoadingPreview]);
 
   const sessionTermPool = useMemo<MatchedTermSpan[]>(() => {
     if (isStrictExam || !activeItem) return [];
@@ -679,7 +666,7 @@ export function WorkbenchQuestionPane({
             </span>
           </button>
           {hasRationale && opt.rationale && (
-            <div className="option-rationale reading-copy text-sm">
+            <div className="option-rationale reading-copy">
               <ClinicalText
                 text={opt.rationale}
                 keyInfoPhrases={keyInfoPhrases}
@@ -843,29 +830,11 @@ export function WorkbenchQuestionPane({
                       />
                     </h1>
 
-                    <StudyMediaList mediaList={activeItem.media} externalId={activeItem.externalId} />
-
-                    {revealSessionAnswers && !isStrictExam && (
-                      <StudyCoreSection
-                        questionKey={`session:${currentSession.id}:${activeItem.itemOrdinal}:${activeItem.questionId}`}
-                        keyLearningPoint={activeItem.keyLearningPoint}
-                        keyLearningTermSpans={activeItem.keyLearningTermSpans}
-                        attendingTip={activeItem.attendingTip}
-                        keyInfoPhrases={activeItem.keyInfoPhrases}
-                        showClues={showClues}
-                        referenceSource={activeItem.referenceSource}
-                        citationStatus={citationStatus}
-                        resolvingCitationSource={resolvingCitationSource}
-                        isResolvingCitation={isResolvingCitation}
-                        selectedTerm={selectedTerm}
-                        isWrongVerdict={activeItem.isCorrect === false}
-                        linkedCards={linkedCards}
-                        onSelectTerm={onSelectTerm}
-                        onResolveCitation={onResolveCitation}
-                        onOpenCreateCard={onOpenCreateCard}
-                        onOpenLinkedCard={onOpenLinkedCard}
-                      />
-                    )}
+                    <StudyMediaList
+                      key={`session:${currentSession.id}:${activeItem.itemOrdinal}`}
+                      mediaList={activeItem.media}
+                      externalId={activeItem.externalId}
+                    />
                   </section>
 
                   <section className="study-answer-col" aria-label="Trả lời">
@@ -881,7 +850,6 @@ export function WorkbenchQuestionPane({
                       })}
 
                     <AnswerList
-                      deskWidth={deskWidth}
                       anchor={
                         currentSession.mode === 'tutor' && selectedOptionOrdinal !== null
                           ? `${currentSession.id}:${activeItem.sessionItemId}:${selectedOptionOrdinal}`
@@ -906,6 +874,28 @@ export function WorkbenchQuestionPane({
                       })}
                     </AnswerList>
                   </section>
+
+                  {revealSessionAnswers && !isStrictExam && (
+                    <StudyCoreSection
+                      questionKey={`session:${currentSession.id}:${activeItem.itemOrdinal}:${activeItem.questionId}`}
+                      keyLearningPoint={activeItem.keyLearningPoint}
+                      keyLearningTermSpans={activeItem.keyLearningTermSpans}
+                      attendingTip={activeItem.attendingTip}
+                      keyInfoPhrases={activeItem.keyInfoPhrases}
+                      showClues={showClues}
+                      referenceSource={activeItem.referenceSource}
+                      citationStatus={citationStatus}
+                      resolvingCitationSource={resolvingCitationSource}
+                      isResolvingCitation={isResolvingCitation}
+                      selectedTerm={selectedTerm}
+                      isWrongVerdict={activeItem.isCorrect === false}
+                      linkedCards={linkedCards}
+                      onSelectTerm={onSelectTerm}
+                      onResolveCitation={onResolveCitation}
+                      onOpenCreateCard={onOpenCreateCard}
+                      onOpenLinkedCard={onOpenLinkedCard}
+                    />
+                  )}
                 </div>
               )
             ) : viewMode === 'quickPreview' ? (
@@ -941,36 +931,10 @@ export function WorkbenchQuestionPane({
                     </h1>
 
                     <StudyMediaList
+                      key={`preview:${previewDetail.questionId}`}
                       mediaList={previewDetail.media}
                       externalId={previewDetail.externalId}
                     />
-
-                    {previewChecked && (
-                      <StudyCoreSection
-                        questionKey={`preview:${previewDetail.questionId}`}
-                        keyLearningPoint={previewDetail.keyLearningPoint}
-                        keyLearningTermSpans={previewDetail.keyLearningTermSpans}
-                        attendingTip={previewDetail.attendingTip}
-                        keyInfoPhrases={[]}
-                        showClues={false}
-                        referenceSource={previewDetail.referenceSource}
-                        citationStatus={citationStatus}
-                        resolvingCitationSource={resolvingCitationSource}
-                        isResolvingCitation={isResolvingCitation}
-                        selectedTerm={selectedTerm}
-                        isWrongVerdict={
-                          previewPickedOrdinal !== null &&
-                          previewDetail.options.some(
-                            (o) => o.ordinal === previewPickedOrdinal && !o.isCorrect,
-                          )
-                        }
-                        linkedCards={linkedCards}
-                        onSelectTerm={onSelectTerm}
-                        onResolveCitation={onResolveCitation}
-                        onOpenCreateCard={onOpenCreateCard}
-                        onOpenLinkedCard={onOpenLinkedCard}
-                      />
-                    )}
                   </section>
 
                   <section className="study-answer-col" aria-label="Trả lời">
@@ -985,7 +949,6 @@ export function WorkbenchQuestionPane({
                       })}
 
                     <AnswerList
-                      deskWidth={deskWidth}
                       anchor={
                         previewPickedOrdinal !== null
                           ? `preview:${previewDetail.questionId}:${previewPickedOrdinal}`
@@ -1007,6 +970,33 @@ export function WorkbenchQuestionPane({
                       })}
                     </AnswerList>
                   </section>
+
+                  {previewChecked && (
+                    <StudyCoreSection
+                      questionKey={`preview:${previewDetail.questionId}`}
+                      keyLearningPoint={previewDetail.keyLearningPoint}
+                      keyLearningTermSpans={previewDetail.keyLearningTermSpans}
+                      attendingTip={previewDetail.attendingTip}
+                      keyInfoPhrases={[]}
+                      showClues={false}
+                      referenceSource={previewDetail.referenceSource}
+                      citationStatus={citationStatus}
+                      resolvingCitationSource={resolvingCitationSource}
+                      isResolvingCitation={isResolvingCitation}
+                      selectedTerm={selectedTerm}
+                      isWrongVerdict={
+                        previewPickedOrdinal !== null &&
+                        previewDetail.options.some(
+                          (o) => o.ordinal === previewPickedOrdinal && !o.isCorrect,
+                        )
+                      }
+                      linkedCards={linkedCards}
+                      onSelectTerm={onSelectTerm}
+                      onResolveCitation={onResolveCitation}
+                      onOpenCreateCard={onOpenCreateCard}
+                      onOpenLinkedCard={onOpenLinkedCard}
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="study-empty-box text-sm">

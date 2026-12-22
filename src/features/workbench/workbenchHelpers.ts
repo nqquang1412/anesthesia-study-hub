@@ -23,10 +23,13 @@ export function formatPreviousAttemptVi(
   currentIsCorrect: boolean | null,
   referenceDate: Date = new Date(),
 ): string | null {
-  if (!prev) {
+  if (!prev || !Number.isFinite(prev.submittedEpochMs)) {
     return null;
   }
   const d = new Date(prev.submittedEpochMs);
+  if (Number.isNaN(d.getTime())) {
+    return null;
+  }
   const sameYear = d.getFullYear() === referenceDate.getFullYear();
   const dateText = sameYear
     ? `${d.getDate()}/${d.getMonth() + 1}`
@@ -37,12 +40,15 @@ export function formatPreviousAttemptVi(
   }
 
   const matchedIdx = options.findIndex((opt) => opt.ordinal === prev.selectedOptionOrdinal);
-  const prevLetter =
-    matchedIdx >= 0
-      ? formatOptionLetter(options[matchedIdx], matchedIdx)
-      : (OPTION_LETTERS[prev.selectedOptionOrdinal - 1] ?? String(prev.selectedOptionOrdinal));
+  if (matchedIdx < 0) {
+    if (!prev.isCorrect && currentIsCorrect === true) {
+      return `Lần trước, ${dateText}, bạn chọn phương án #${prev.selectedOptionOrdinal}. Lần này bạn đã sửa được.`;
+    }
+    return `Lần trước, ${dateText}, bạn chọn phương án #${prev.selectedOptionOrdinal}.`;
+  }
+  const prevLetter = formatOptionLetter(options[matchedIdx], matchedIdx);
 
-  if (prev.selectedOptionOrdinal === currentPickedOrdinal && currentIsCorrect === false) {
+  if (!prev.isCorrect && prev.selectedOptionOrdinal === currentPickedOrdinal && currentIsCorrect === false) {
     return `Lần trước, ${dateText}, bạn cũng chọn ${prevLetter}. Hãy đọc kỹ vì sao ${prevLetter} chưa đúng.`;
   }
   if (!prev.isCorrect && currentIsCorrect === true) {

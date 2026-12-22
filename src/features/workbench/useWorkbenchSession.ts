@@ -74,6 +74,9 @@ export function useWorkbenchSession({
   const confirm = useConfirm();
   const finishing = useRef<AbortController | null>(null);
   const submitting = useRef(false);
+  const busyRef = useRef(false);
+  const creatingRef = useRef(false);
+  const overridingSrsRef = useRef(false);
   const setupSeqRef = useRef(0);
   const sessionSeqRef = useRef(0);
   const overrideSeqRef = useRef(0);
@@ -141,7 +144,7 @@ export function useWorkbenchSession({
         ? `${currentSession.id}:${activeItem.itemOrdinal}`
         : null,
     initialMs: initialItemFocusMs,
-    tickIntervalMs: 1000,
+    tickIntervalMs: 0,
   });
   const { getActiveFocusMs } = stopwatch;
 
@@ -245,6 +248,12 @@ export function useWorkbenchSession({
     async (sessionId: string, itemOrdinal?: number | null, autoResumePaused = false) => {
       finishing.current?.abort();
       const seq = ++sessionSeqRef.current;
+      overrideSeqRef.current += 1;
+      overridingSrsRef.current = false;
+      creatingRef.current = false;
+      busyRef.current = true;
+      setIsCreatingSession(false);
+      setIsOverridingSrs(false);
       setIsSessionBusy(true);
       setSessionError(null);
       try {
@@ -282,8 +291,11 @@ export function useWorkbenchSession({
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (!unmountedRef.current && sessionSeqRef.current === seq) {
-          setIsSessionBusy(false);
+        if (sessionSeqRef.current === seq) {
+          busyRef.current = false;
+          if (!unmountedRef.current) {
+            setIsSessionBusy(false);
+          }
         }
       }
     },
@@ -349,7 +361,11 @@ export function useWorkbenchSession({
       }
       const elapsed = Math.max(0, Date.now() - anchor.capturedAtMs);
       const nextRem = Math.max(0, anchor.baseRemainingMs - elapsed);
-      setExamRemainingMs(nextRem);
+      setExamRemainingMs((prev) => {
+        if (prev === nextRem) return prev;
+        if (nextRem === 0 || prev === null) return nextRem;
+        return Math.ceil(prev / 1000) === Math.ceil(nextRem / 1000) ? prev : nextRem;
+      });
       if (nextRem === 0 && !observeInFlightRef.current && !submitting.current && !observeExpiredFiredRef.current) {
         observeExpiredFiredRef.current = true;
         void handleObserveExamClock(currentSession.id);
@@ -379,9 +395,17 @@ export function useWorkbenchSession({
   ]);
 
   const handleStartSession = async (input: StudyCreateSessionInput, practiceOnly = false) => {
-    if (isCreatingSession) {
+    if (creatingRef.current || isCreatingSession) {
       return;
     }
+    finishing.current?.abort();
+    const seq = ++sessionSeqRef.current;
+    overrideSeqRef.current += 1;
+    overridingSrsRef.current = false;
+    busyRef.current = false;
+    creatingRef.current = true;
+    setIsSessionBusy(false);
+    setIsOverridingSrs(false);
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
@@ -390,7 +414,7 @@ export function useWorkbenchSession({
       const dto = practiceOnly
         ? practiceState(await ashApi.practiceCreateSession(input))
         : await ashApi.studyCreateSession(input);
-      if (unmountedRef.current) {
+      if (unmountedRef.current || sessionSeqRef.current !== seq) {
         return;
       }
       setShowClues(false);
@@ -399,12 +423,15 @@ export function useWorkbenchSession({
       applySessionState(dto);
       onSessionViewEnteredRef.current();
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && sessionSeqRef.current === seq) {
         setSetupError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsCreatingSession(false);
+      if (sessionSeqRef.current === seq) {
+        creatingRef.current = false;
+        if (!unmountedRef.current) {
+          setIsCreatingSession(false);
+        }
       }
     }
   };
@@ -444,9 +471,15 @@ export function useWorkbenchSession({
 
   const handleStartCramMissed = useCallback(
     async (questionIds: number[]) => {
-      if (isStrictExam || isSessionBusy || isCreatingSession || questionIds.length === 0) {
+      if (isStrictExam || busyRef.current || isSessionBusy || creatingRef.current || isCreatingSession || questionIds.length === 0) {
         return;
       }
+      const seq = ++sessionSeqRef.current;
+      overrideSeqRef.current += 1;
+      overridingSrsRef.current = false;
+      creatingRef.current = true;
+      busyRef.current = true;
+      setIsOverridingSrs(false);
       setIsCreatingSession(true);
       setIsSessionBusy(true);
       setSessionError(null);
@@ -454,20 +487,24 @@ export function useWorkbenchSession({
       lastSessionIdRef.current = null;
       try {
         const next = practiceState(await ashApi.practiceCramQuestions(questionIds));
-        if (unmountedRef.current) return;
+        if (unmountedRef.current || sessionSeqRef.current !== seq) return;
         setShowClues(false);
         setStruckByItem({});
         onBeforeSessionOpenRef.current();
         applySessionState(next);
         onSessionViewEnteredRef.current();
       } catch (err) {
-        if (!unmountedRef.current) {
+        if (!unmountedRef.current && sessionSeqRef.current === seq) {
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (!unmountedRef.current) {
-          setIsCreatingSession(false);
-          setIsSessionBusy(false);
+        if (sessionSeqRef.current === seq) {
+          creatingRef.current = false;
+          busyRef.current = false;
+          if (!unmountedRef.current) {
+            setIsCreatingSession(false);
+            setIsSessionBusy(false);
+          }
         }
       }
     },
@@ -476,9 +513,15 @@ export function useWorkbenchSession({
 
   const handleStartTutorMissed = useCallback(
     async (questionIds: number[]) => {
-      if (isStrictExam || isSessionBusy || isCreatingSession || questionIds.length === 0) {
+      if (isStrictExam || busyRef.current || isSessionBusy || creatingRef.current || isCreatingSession || questionIds.length === 0) {
         return;
       }
+      const seq = ++sessionSeqRef.current;
+      overrideSeqRef.current += 1;
+      overridingSrsRef.current = false;
+      creatingRef.current = true;
+      busyRef.current = true;
+      setIsOverridingSrs(false);
       setIsCreatingSession(true);
       setIsSessionBusy(true);
       setSessionError(null);
@@ -491,20 +534,24 @@ export function useWorkbenchSession({
           questionIds,
           keepCaseOrder: false,
         });
-        if (unmountedRef.current) return;
+        if (unmountedRef.current || sessionSeqRef.current !== seq) return;
         setShowClues(false);
         setStruckByItem({});
         onBeforeSessionOpenRef.current();
         applySessionState(dto);
         onSessionViewEnteredRef.current();
       } catch (err) {
-        if (!unmountedRef.current) {
+        if (!unmountedRef.current && sessionSeqRef.current === seq) {
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (!unmountedRef.current) {
-          setIsCreatingSession(false);
-          setIsSessionBusy(false);
+        if (sessionSeqRef.current === seq) {
+          creatingRef.current = false;
+          busyRef.current = false;
+          if (!unmountedRef.current) {
+            setIsCreatingSession(false);
+            setIsSessionBusy(false);
+          }
         }
       }
     },
@@ -512,9 +559,17 @@ export function useWorkbenchSession({
   );
 
   const handleResumeOrOpenSession = async (summary: StudySessionSummaryDto) => {
-    if (isCreatingSession) {
+    if (creatingRef.current || isCreatingSession) {
       return;
     }
+    finishing.current?.abort();
+    const seq = ++sessionSeqRef.current;
+    overrideSeqRef.current += 1;
+    overridingSrsRef.current = false;
+    busyRef.current = false;
+    creatingRef.current = true;
+    setIsSessionBusy(false);
+    setIsOverridingSrs(false);
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
@@ -526,7 +581,7 @@ export function useWorkbenchSession({
         : summary.status === 'paused'
           ? await ashApi.studyResumeTutorSession(summary.id)
           : await ashApi.studyGetSessionState(summary.id);
-      if (unmountedRef.current) {
+      if (unmountedRef.current || sessionSeqRef.current !== seq) {
         return;
       }
       setShowClues(false);
@@ -535,12 +590,15 @@ export function useWorkbenchSession({
       applySessionState(dto);
       onSessionViewEnteredRef.current();
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && sessionSeqRef.current === seq) {
         setSetupError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsCreatingSession(false);
+      if (sessionSeqRef.current === seq) {
+        creatingRef.current = false;
+        if (!unmountedRef.current) {
+          setIsCreatingSession(false);
+        }
       }
     }
   };
@@ -553,7 +611,7 @@ export function useWorkbenchSession({
 
   const handleJumpSessionOrdinal = useCallback(
     (nextOrdinal: number) => {
-      if (!currentSession || isSessionBusy) {
+      if (!currentSession || busyRef.current || isSessionBusy) {
         return;
       }
       captureCurrentItemFocus();
@@ -590,7 +648,7 @@ export function useWorkbenchSession({
   const handlePickSessionOption = useCallback(
     (optionOrdinal: number) => {
       if (
-        !currentSession || isSessionBusy || finishing.current ||
+        !currentSession || busyRef.current || isSessionBusy || finishing.current ||
         !activeItem ||
         activeItem.isLocked ||
         activeItem.isSubmitted ||
@@ -616,7 +674,7 @@ export function useWorkbenchSession({
 
   const handleToggleFlag = useCallback(() => {
     if (
-      !currentSession || isSessionBusy || finishing.current ||
+      !currentSession || busyRef.current || isSessionBusy || finishing.current ||
       !activeItem ||
       activeItem.isLocked ||
       activeItem.isSubmitted ||
@@ -649,31 +707,39 @@ export function useWorkbenchSession({
       activeItem.isLocked ||
       activeItem.isSubmitted ||
       selectedOptionOrdinal === null ||
+      busyRef.current ||
       isSessionBusy
     ) {
       return;
     }
 
+    const sid = currentSession.id;
+    const itemOrdinal = activeItem.itemOrdinal;
+    const picked = selectedOptionOrdinal;
+    const seq = ++sessionSeqRef.current;
     const focusMs = clampActiveFocusMs(getActiveFocusMs());
-    focusMsByItemRef.current[activeItem.itemOrdinal] = focusMs;
+    focusMsByItemRef.current[itemOrdinal] = focusMs;
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
     try {
-      await flushDrafts(currentSession.id);
-      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id) return;
-      const next = isPractice(currentSession.id)
-        ? await changePractice(currentSession.id, { type: 'submitTutor', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
-        : await ashApi.studySubmitTutorItem(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal, focusMs);
-      if (!unmountedRef.current) {
-        applySessionState(next);
-      }
+      await flushDrafts(sid);
+      if (unmountedRef.current || sessionSeqRef.current !== seq || lastSessionIdRef.current !== sid) return;
+      const next = isPractice(sid)
+        ? await changePractice(sid, { type: 'submitTutor', itemOrdinal, selectedOptionOrdinal: picked })
+        : await ashApi.studySubmitTutorItem(sid, itemOrdinal, picked, focusMs);
+      if (unmountedRef.current || sessionSeqRef.current !== seq || lastSessionIdRef.current !== sid) return;
+      applySessionState(next);
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && sessionSeqRef.current === seq && lastSessionIdRef.current === sid) {
         setSessionError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSessionBusy(false);
+      if (sessionSeqRef.current === seq) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
       }
     }
   }, [
@@ -696,30 +762,38 @@ export function useWorkbenchSession({
       activeItem.isLocked ||
       activeItem.isSubmitted ||
       selectedOptionOrdinal === null ||
+      busyRef.current ||
       isSessionBusy
     ) {
       return;
     }
 
+    const sid = currentSession.id;
+    const itemOrdinal = activeItem.itemOrdinal;
+    const picked = selectedOptionOrdinal;
+    const seq = ++sessionSeqRef.current;
     captureCurrentItemFocus();
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
     try {
-      await flushDrafts(currentSession.id);
-      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id) return;
-      const next = isPractice(currentSession.id)
-        ? await changePractice(currentSession.id, { type: 'lockStep', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
-        : await ashApi.studyLockExamCaseStep(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal);
-      if (!unmountedRef.current) {
-        applySessionState(next);
-      }
+      await flushDrafts(sid);
+      if (unmountedRef.current || sessionSeqRef.current !== seq || lastSessionIdRef.current !== sid) return;
+      const next = isPractice(sid)
+        ? await changePractice(sid, { type: 'lockStep', itemOrdinal, selectedOptionOrdinal: picked })
+        : await ashApi.studyLockExamCaseStep(sid, itemOrdinal, picked);
+      if (unmountedRef.current || sessionSeqRef.current !== seq || lastSessionIdRef.current !== sid) return;
+      applySessionState(next);
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && sessionSeqRef.current === seq && lastSessionIdRef.current === sid) {
         setSessionError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSessionBusy(false);
+      if (sessionSeqRef.current === seq) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
       }
     }
   }, [
@@ -733,40 +807,50 @@ export function useWorkbenchSession({
   ]);
 
   const handlePauseOrResumeTutor = useCallback(async () => {
-    if (!currentSession || currentSession.mode !== 'tutor' || isSessionBusy) {
+    if (!currentSession || currentSession.mode !== 'tutor' || busyRef.current || isSessionBusy) {
       return;
     }
+    const sid = currentSession.id;
+    const prevStatus = currentSession.status;
+    const seq = ++sessionSeqRef.current;
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
     try {
-      await flushDrafts(currentSession.id);
-      if (isPractice(currentSession.id)) {
-        const next = await changePractice(currentSession.id, {type: currentSession.status === 'paused' ? 'resume' : 'pause'});
-        if (!unmountedRef.current) applySessionState(next);
-      } else if (currentSession.status === 'inProgress') {
-        const summary = await ashApi.studyPauseTutorSession(currentSession.id);
-        if (!unmountedRef.current) {
-          setSessionState((prev) => (prev ? { ...prev, session: summary } : prev));
+      await flushDrafts(sid);
+      if (unmountedRef.current || sessionSeqRef.current !== seq || lastSessionIdRef.current !== sid) return;
+      if (isPractice(sid)) {
+        const next = await changePractice(sid, { type: prevStatus === 'paused' ? 'resume' : 'pause' });
+        if (!unmountedRef.current && sessionSeqRef.current === seq && lastSessionIdRef.current === sid) {
+          applySessionState(next);
         }
-      } else if (currentSession.status === 'paused') {
-        const next = await ashApi.studyResumeTutorSession(currentSession.id);
-        if (!unmountedRef.current) {
+      } else if (prevStatus === 'inProgress') {
+        const summary = await ashApi.studyPauseTutorSession(sid);
+        if (!unmountedRef.current && sessionSeqRef.current === seq && lastSessionIdRef.current === sid) {
+          setSessionState((prev) => (prev && prev.session.id === sid ? { ...prev, session: summary } : prev));
+        }
+      } else if (prevStatus === 'paused') {
+        const next = await ashApi.studyResumeTutorSession(sid);
+        if (!unmountedRef.current && sessionSeqRef.current === seq && lastSessionIdRef.current === sid) {
           applySessionState(next);
         }
       }
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && sessionSeqRef.current === seq && lastSessionIdRef.current === sid) {
         setSessionError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSessionBusy(false);
+      if (sessionSeqRef.current === seq) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
       }
     }
   }, [currentSession, isSessionBusy, applySessionState, unmountedRef]);
 
   const handleFinishSession = useCallback(async (abandon = false) => {
-    if (!currentSession || isSessionBusy || finishing.current || !activeItem) return;
+    if (!currentSession || busyRef.current || isSessionBusy || finishing.current || !activeItem) return;
     const { id, mode, status } = currentSession;
     const practice = isPractice(id);
     const dismiss = practice && status === 'submitted';
@@ -798,6 +882,7 @@ export function useWorkbenchSession({
       }
       return next;
     };
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
     try {
@@ -851,40 +936,76 @@ export function useWorkbenchSession({
       if (!stale()) setSessionError(err instanceof Error ? err.message : String(err));
     } finally {
       submitting.current = false;
-      finishing.current = null;
-      if (!unmountedRef.current && seq === sessionSeqRef.current) setIsSessionBusy(false);
+      if (finishing.current === controller) {
+        finishing.current = null;
+      }
+      if (seq === sessionSeqRef.current) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
+      }
     }
   }, [currentSession, activeItem, isSessionBusy, unmountedRef, confirm, captureCurrentItemFocus,
       applySessionState, loadSetupData, handleObserveExamClock]);
+
+  const invalidateSessionWork = useCallback(() => {
+    finishing.current?.abort();
+    sessionSeqRef.current += 1;
+    overrideSeqRef.current += 1;
+    busyRef.current = false;
+    creatingRef.current = false;
+    overridingSrsRef.current = false;
+    lastSessionIdRef.current = null;
+    if (!unmountedRef.current) {
+      setIsSessionBusy(false);
+      setIsCreatingSession(false);
+      setIsOverridingSrs(false);
+    }
+  }, [unmountedRef]);
 
   const handleOverrideSrsRating = useCallback(
     async (ratingCode: SrsRatingCode) => {
       if (
         isStrictExam ||
+        overridingSrsRef.current ||
         isOverridingSrs ||
+        busyRef.current ||
+        isSessionBusy ||
         !activeItem?.srs ||
         !activeItem.srs.lastLogId
       ) {
         return;
       }
 
+      const sid = currentSession?.id ?? null;
+      const sessSeq = sessionSeqRef.current;
       const logId = activeItem.srs.lastLogId;
       const itemOrdinal = activeItem.itemOrdinal;
-      const idempotencyKey = makeOverrideIdempotencyKey(
-        logId,
-        ratingCode,
-        ++overrideSeqRef.current,
-      );
+      const seq = ++overrideSeqRef.current;
+      const idempotencyKey = makeOverrideIdempotencyKey(logId, ratingCode, seq);
 
+      overridingSrsRef.current = true;
       setIsOverridingSrs(true);
       setSessionError(null);
       try {
         const outcome = await ashApi.srsOverrideReview(logId, ratingCode, idempotencyKey);
-        if (unmountedRef.current) {
+        if (
+          unmountedRef.current ||
+          overrideSeqRef.current !== seq ||
+          sessionSeqRef.current !== sessSeq ||
+          (sid !== null && lastSessionIdRef.current !== sid)
+        ) {
           return;
         }
         setSessionState((prev) => {
-          if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prev.activeItem.srs) {
+          if (
+            !prev ||
+            (sid !== null && prev.session.id !== sid) ||
+            prev.activeItem.itemOrdinal !== itemOrdinal ||
+            !prev.activeItem.srs ||
+            prev.activeItem.srs.lastLogId !== logId
+          ) {
             return prev;
           }
           return {
@@ -912,25 +1033,39 @@ export function useWorkbenchSession({
           };
         });
       } catch (err) {
-        if (!unmountedRef.current) {
+        if (
+          !unmountedRef.current &&
+          overrideSeqRef.current === seq &&
+          sessionSeqRef.current === sessSeq &&
+          (sid === null || lastSessionIdRef.current === sid)
+        ) {
           setSessionError(err instanceof Error ? err.message : String(err));
           // RM-04: record the failure on the exact item/review so the rating bar can say the new
           // level was not saved (no optimistic claim, no inference from render timing).
           setSessionState((prev) => {
             const prevSrs = prev?.activeItem.srs;
-            if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prevSrs || prevSrs.lastLogId !== logId) {
+            if (
+              !prev ||
+              (sid !== null && prev.session.id !== sid) ||
+              prev.activeItem.itemOrdinal !== itemOrdinal ||
+              !prevSrs ||
+              prevSrs.lastLogId !== logId
+            ) {
               return prev;
             }
             return { ...prev, activeItem: { ...prev.activeItem, srs: { ...prevSrs, overrideFailedRating: ratingCode } } };
           });
         }
       } finally {
-        if (!unmountedRef.current) {
-          setIsOverridingSrs(false);
+        if (overrideSeqRef.current === seq) {
+          overridingSrsRef.current = false;
+          if (!unmountedRef.current) {
+            setIsOverridingSrs(false);
+          }
         }
       }
     },
-    [isStrictExam, isOverridingSrs, activeItem, unmountedRef],
+    [isStrictExam, isOverridingSrs, isSessionBusy, currentSession?.id, activeItem, unmountedRef],
   );
 
   const handleToggleSessionOptionStrike = useCallback(
@@ -993,5 +1128,6 @@ export function useWorkbenchSession({
     handleFinishSession,
     handleOverrideSrsRating,
     handleToggleSessionOptionStrike,
+    invalidateSessionWork,
   };
 }

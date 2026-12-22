@@ -1,5 +1,5 @@
 import { Maximize2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useModal } from '../../app/useModal';
 import { buildSvgMediaUrl } from '../../lib/protocol';
 import { safeBuildSvgUrl } from './workbenchHelpers';
@@ -21,6 +21,10 @@ export function StudyMediaList({
 }) {
   const [zoomed, setZoomed] = useState<SvgMediaItem | null>(null);
   const dialogRef = useModal(zoomed !== null);
+
+  useEffect(() => {
+    setZoomed(null);
+  }, [externalId, mediaList]);
 
   if (mediaList.length === 0) {
     return null;

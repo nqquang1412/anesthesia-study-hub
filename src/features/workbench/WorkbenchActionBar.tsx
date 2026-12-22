@@ -262,15 +262,29 @@ export function WorkbenchActionBar({
                   activeItem.caseContext !== null &&
                   !activeItem.isLocked &&
                   !activeItem.isSubmitted && (
-                    <button
-                      type="button"
-                      disabled={selectedOptionOrdinal === null || isSessionBusy}
-                      onClick={onLockExamCaseStep}
-                      className="primary-btn study-step-next"
-                    >
-                      Khóa bước
-                      <span className="action-hint"> &amp; sang bước tiếp</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={selectedOptionOrdinal === null || isSessionBusy}
+                        onClick={onLockExamCaseStep}
+                        className="primary-btn study-step-next"
+                      >
+                        <span>
+                          Khóa bước<span className="action-hint"> và sang tiếp</span>
+                        </span>
+                      </button>
+                      {activeItem.itemOrdinal < currentSession.totalItems && (
+                        <button
+                          type="button"
+                          disabled={isSessionBusy}
+                          onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
+                          className="secondary-btn"
+                        >
+                          <span className="next-label">Câu tiếp</span>
+                          <ChevronRight size={15} aria-hidden="true" />
+                        </button>
+                      )}
+                    </>
                   )}
 
                 {currentSession.mode === 'exam' &&

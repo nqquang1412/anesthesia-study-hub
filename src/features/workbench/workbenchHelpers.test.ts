@@ -199,6 +199,45 @@ describe('PO06 helpers (#197)', () => {
         ref2026,
       ),
     ).toBe('Lần trước, 3/12/2025, bạn chọn B.');
+    // 6. Ngày không hợp lệ (NaN / Infinity) -> null
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: Number.NaN, selectedOptionOrdinal: 2, isCorrect: false, mode: 'tutor' },
+        opts,
+        2,
+        false,
+        ref2026,
+      ),
+    ).toBeNull();
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: Number.POSITIVE_INFINITY, selectedOptionOrdinal: 2, isCorrect: false, mode: 'tutor' },
+        opts,
+        2,
+        false,
+        ref2026,
+      ),
+    ).toBeNull();
+    // 7. Lần trước ĐÚNG (prev.isCorrect=true), lần này sai cùng phương án (đề cập nhật) -> câu trung tính, không dùng "cũng chọn"
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: dec3_2026, selectedOptionOrdinal: 2, isCorrect: true, mode: 'tutor' },
+        opts,
+        2,
+        false,
+        ref2026,
+      ),
+    ).toBe('Lần trước, 3/12, bạn chọn B.');
+    // 8. Phương án cũ không còn trong danh sách options -> không bịa chữ cái A–D
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: dec3_2026, selectedOptionOrdinal: 9, isCorrect: false, mode: 'tutor' },
+        opts,
+        1,
+        true,
+        ref2026,
+      ),
+    ).toBe('Lần trước, 3/12, bạn chọn phương án #9. Lần này bạn đã sửa được.');
   });
 
   it('isLongStem phân biệt ngưỡng > 260 ký tự', () => {

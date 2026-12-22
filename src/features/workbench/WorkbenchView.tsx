@@ -331,6 +331,7 @@ export function WorkbenchView({
     handlePauseOrResumeTutor,
     handleFinishSession,
     handleToggleSessionOptionStrike,
+    invalidateSessionWork,
     loadSetupData,
     setSessionError,
   } = session;
@@ -485,11 +486,15 @@ export function WorkbenchView({
 
   useEffect(() => {
     if (!showResults && session.currentSession?.status === 'submitted') {
-      document.querySelector<HTMLElement>('.workbench-subbar [role="heading"]')?.focus();
+      const verdict = splitHostRef.current?.querySelector<HTMLElement>('[data-testid="study-verdict"]');
+      if (verdict && document.activeElement === verdict) {
+        return;
+      }
+      document.querySelector<HTMLElement>('.workbench-subbar [role="heading"]')?.focus({ preventScroll: true });
     }
   }, [session.currentSession?.status, showResults]);
 
-  const openCloze = () => {
+  const openCard = (cardType: 'cloze' | 'basic') => {
     if (
       !session.isSessionBusy &&
       !(viewMode === 'session' && session.activeItem?.isLocked) &&
@@ -498,9 +503,11 @@ export function WorkbenchView({
         preview.activePreviewQuestionId !== preview.previewDetail?.questionId
       )
     ) {
-      requestLeave(handleOpenInlineClozeFromQuestion);
+      requestLeave(() => handleOpenInlineClozeFromQuestion(cardType));
     }
   };
+  const openCloze = () => openCard('cloze');
+  const openBasicCard = () => openCard('basic');
   const toggleSplit = () => {
     if (viewMode === 'session' && session.activeItem?.isLocked) return;
     handleToggleSplitPane();
@@ -540,6 +547,7 @@ export function WorkbenchView({
     });
   const setup = () =>
     requestLeave(() => {
+      invalidateSessionWork();
       setReview(null);
       pendingReview.current = null;
       handleCloseSplitPane();
@@ -892,6 +900,7 @@ export function WorkbenchView({
           onOpenMobilePdf={openMobilePdf}
           onOpenTermInspector={() => handleOpenTermInspector(fallbackTerm)}
           onOpenInlineClozeFromQuestion={openCloze}
+          onOpenCreateBasicCard={openBasicCard}
           onToggleOptionStrike={(ord) => {
             if (viewMode === 'session') handleToggleSessionOptionStrike(ord);
             else preview.handleTogglePreviewOptionStrike(ord);

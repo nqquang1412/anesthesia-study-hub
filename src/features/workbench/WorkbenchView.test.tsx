@@ -1008,7 +1008,7 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
     ];
     const nav = await openNav(state, desktop);
     const [current, draft, answered, locked] = nav.querySelectorAll('button');
-    expect(container!.querySelector('.exam-results, .exam-filters, .exam-insights, .rate-btn, .explanation-box')).toBeNull();
+    expect(container!.querySelector('.exam-results, .exam-filters, .exam-insights, .rate-btn, .study-core, .study-verdict, .option-rationale')).toBeNull();
     expect(vi.mocked(invoke)).not.toHaveBeenCalledWith('studio_exam', expect.anything());
     expectStatus(current, 'Câu 1: Chưa trả lời', 'minus');
     expect(current.getAttribute('aria-current')).toBe('step');
@@ -1688,7 +1688,7 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
     expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
-    expect(container!.querySelector('.explanation-box')).toBeNull();
+    expect(container!.querySelector('.study-core, .study-verdict, .option-rationale')).toBeNull();
   });
 
   it('theo kích thước khung ban đầu, không mất khi cuộn và ẩn khi đề vừa khung', async () => {
@@ -2365,7 +2365,7 @@ describe('WorkbenchView', () => {
     const vitalsBar = container!.querySelector('[aria-label="Dải sinh hiệu lâm sàng"]') as HTMLElement;
     expect(vitalsBar.closest('.desk-content.ash-paper-surface')).not.toBeNull();
     expect(vitalsBar.querySelector('svg, canvas')).toBeNull();
-    expect(container!.querySelector('.explain-pane, .is-correct, .is-wrong')).toBeNull();
+    expect(container!.querySelector('.study-core, .study-verdict, .option-rationale, .is-correct, .is-wrong')).toBeNull();
     expect(vitalsBar.textContent).toContain('118 /phút');
     expect(vitalsBar.textContent).toContain('92/58 mmHg');
     const scalarChips = Array.from(vitalsBar.querySelectorAll('.vital-chip'));
@@ -2797,7 +2797,7 @@ describe('WorkbenchView', () => {
     expect(container!.querySelector('.fsrs-row')).toBeNull();
     expect(container!.querySelector('.bottom-sheet')).toBeNull();
 
-    expect(container!.querySelector('.explain-pane, .term-link, .is-correct, .is-wrong')).toBeNull();
+    expect(container!.querySelector('.study-core, .study-verdict, .option-rationale, .term-link, .is-correct, .is-wrong')).toBeNull();
     expect(container!.textContent).not.toContain('Sugammadex 16 mg/kg.');
     // Shortcuts Ctrl+\, H, C must stay locked during Exam
     await act(async () => {
@@ -2818,7 +2818,7 @@ describe('WorkbenchView', () => {
     expect(container!.textContent).toContain('Hoàn thành bước trước để mở bước này');
     expect(container!.querySelectorAll('.option-btn')).toHaveLength(0);
 
-    // Jump back to step 1, pick option 2, click "Khóa bước & sang bước tiếp"
+    // Jump back to step 1, pick option 2, click "Khóa bước và sang tiếp"
     const backBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Về bước đang mở'),
     ) as HTMLButtonElement;
@@ -2832,7 +2832,7 @@ describe('WorkbenchView', () => {
     });
 
     const lockStepBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Khóa bước & sang bước tiếp'),
+      b.textContent?.includes('Khóa bước và sang tiếp'),
     ) as HTMLButtonElement;
     expect(lockStepBtn).toBeDefined();
     await act(async () => {
@@ -5926,5 +5926,851 @@ describe('WorkbenchView', () => {
     await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
     expect(drawer.open).toBe(false);
     expect(document.activeElement).toBe(drawer.querySelector('summary'));
+  });
+
+  it('Major-1 (#197) · khóa đồng bộ chặn bấm đúp, bỏ qua phản hồi muộn khi đổi phiên và trả trạng thái bận khi IPC lỗi', async () => {
+    setViewportDesktop(true);
+    const tutorDraft = makeTutorState(false, 1);
+    tutorDraft.session.id = 'sess-race-tutor';
+    tutorDraft.activeItem = { ...tutorDraft.activeItem, draftOptionOrdinal: 1 };
+    const tutorGraded = makeTutorState(true, 1);
+    tutorGraded.session.id = 'sess-race-tutor';
+    tutorGraded.activeItem = {
+      ...tutorGraded.activeItem,
+      keyLearningPoint: 'SECRET_TUTOR_LATE_RESPONSE',
+    };
+    const examState: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-race-exam',
+        mode: 'exam',
+        status: 'inProgress',
+        remainingMs: 600_000,
+      },
+      activeItem: { ...makeTutorItem(false, 1), stem: 'Câu thi thử mới không được bị ghi đè.' },
+      navItems: makeTutorState(false, 1).navItems,
+    };
+
+    let resolveLateSubmit!: (v: StudySessionStateDto) => void;
+    const lateSubmitPromise = new Promise<StudySessionStateDto>((resolve) => {
+      resolveLateSubmit = resolve;
+    });
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorDraft);
+    mockedApi.studySubmitTutorItem.mockReturnValueOnce(lateSubmitPromise);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-race-tutor" initialSessionSeq={1} />);
+    });
+
+    // Bấm đúp "Kiểm tra" đồng bộ trước khi React render lại -> chỉ gửi 1 IPC
+    const checkBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find(
+      (b) => b.textContent?.includes('Kiểm tra'),
+    )!;
+    await act(async () => {
+      checkBtn.click();
+      checkBtn.click();
+    });
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledTimes(1);
+
+    // Đổi sang phiên Thi thử trong lúc Gia sư đang chờ phản hồi
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-race-exam" initialSessionSeq={2} />);
+    });
+    expect(container!.textContent).toContain('Câu thi thử mới không được bị ghi đè.');
+
+    // Phản hồi muộn từ Gia sư về -> phải bị bỏ qua, không ghi đè Thi thử và không kẹt bận
+    await act(async () => {
+      resolveLateSubmit(tutorGraded);
+      await Promise.resolve();
+    });
+    expect(container!.textContent).toContain('Câu thi thử mới không được bị ghi đè.');
+    expect(container!.textContent).not.toContain('SECRET_TUTOR_LATE_RESPONSE');
+    expect(container!.querySelector('[data-testid="study-verdict"]')).toBeNull();
+    // Thi thử vẫn hoạt động bình thường (không bị kẹt busy)
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].click();
+    });
+    expect(container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].classList.contains('is-selected')).toBe(true);
+
+    // Nhánh lỗi IPC: studySubmitTutorItem lỗi -> hiển thị lỗi và nhả khóa bận để thử lại thành công
+    const tutorRetry = makeTutorState(false, 1);
+    tutorRetry.session.id = 'sess-race-err';
+    tutorRetry.activeItem = { ...tutorRetry.activeItem, draftOptionOrdinal: 1 };
+    const tutorRetryDone = makeTutorState(true, 1);
+    tutorRetryDone.session.id = 'sess-race-err';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorRetry);
+    mockedApi.studySubmitTutorItem
+      .mockRejectedValueOnce(new Error('Lỗi chấm tạm thời'))
+      .mockResolvedValueOnce(tutorRetryDone);
+
+    await act(async () => {
+      root!.render(<WorkbenchView key="retry-err" initialSessionId="sess-race-err" initialSessionSeq={3} />);
+    });
+    const retryBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Kiểm tra'),
+      )!;
+    await act(async () => {
+      retryBtn().click();
+    });
+    expect(container!.textContent).toContain('Lỗi chấm tạm thời');
+    expect(retryBtn().disabled).toBe(false);
+    await act(async () => {
+      retryBtn().click();
+    });
+    expect(container!.querySelector('[data-testid="study-verdict"]')).not.toBeNull();
+
+    // Nhánh lỗi + bấm đúp cho studyPauseTutorSession -> chỉ gọi 1 lần mỗi lượt và thử lại được
+    let rejectPause!: (e: Error) => void;
+    mockedApi.studyPauseTutorSession
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, rej) => {
+            rejectPause = rej;
+          }),
+      )
+      .mockResolvedValueOnce({ ...tutorRetryDone.session, status: 'paused' });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!.click();
+    });
+    const pauseBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.study-tools button')).find((b) =>
+        b.textContent?.includes('Tạm dừng'),
+      )!;
+    await act(async () => {
+      pauseBtn().click();
+      pauseBtn().click();
+    });
+    expect(mockedApi.studyPauseTutorSession).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      rejectPause(new Error('Tạm dừng thất bại'));
+      await Promise.resolve();
+    });
+    expect(container!.textContent).toContain('Tạm dừng thất bại');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!.click();
+    });
+    await act(async () => {
+      pauseBtn().click();
+    });
+    expect(mockedApi.studyPauseTutorSession).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('Phiên Gia sư đang tạm dừng');
+
+    // Nhánh lỗi + bấm đúp cho studyLockExamCaseStep -> chỉ gọi 1 lần và nhả bận khi lỗi
+    const caseStep1 = makeTutorItem(false, 1);
+    caseStep1.draftOptionOrdinal = 1;
+    caseStep1.caseContext = {
+      caseRevisionId: 910,
+      caseExternalId: 'CASE-RACE',
+      scenarioBase: 'Ca thi thử khóa bước.',
+      stepOrdinal: 1,
+      totalSteps: 2,
+      stepNewInfo: null,
+      previousStepItemOrdinal: null,
+    };
+    const examCaseLockInit: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 1).session, id: 'sess-lock-err', mode: 'exam', remainingMs: 600_000 },
+      activeItem: caseStep1,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], caseStepOrdinal: 1, caseTotalSteps: 2 },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: true },
+      ],
+    };
+    const examCaseLocked: StudySessionStateDto = {
+      ...examCaseLockInit,
+      activeItem: { ...caseStep1, isSubmitted: true, selectedOptionOrdinal: 1 },
+    };
+    let rejectLock!: (e: Error) => void;
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examCaseLockInit);
+    mockedApi.studyLockExamCaseStep
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, rej) => {
+            rejectLock = rej;
+          }),
+      )
+      .mockResolvedValueOnce(examCaseLocked);
+    await act(async () => {
+      root!.render(<WorkbenchView key="lock-err" initialSessionId="sess-lock-err" initialSessionSeq={4} />);
+    });
+    const lockStepBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Khóa bước và sang tiếp'),
+      )!;
+    await act(async () => {
+      lockStepBtn().click();
+      lockStepBtn().click();
+    });
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      rejectLock(new Error('Khóa bước lỗi tạm thời'));
+      await Promise.resolve();
+    });
+    expect(container!.textContent).toContain('Khóa bước lỗi tạm thời');
+    expect(lockStepBtn().disabled).toBe(false);
+    await act(async () => {
+      lockStepBtn().click();
+    });
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledTimes(2);
+    expect(container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].disabled).toBe(true);
+  });
+
+  it('Major-2 & ca phá (7) (#197) · chặn bấm đúp FSRS 4→2, khóa nút khi đang lưu, bỏ qua phản hồi muộn và phục hồi khi lỗi', async () => {
+    setViewportDesktop(true);
+    const graded1 = makeTutorState(true, 1);
+    graded1.session.id = 'sess-fsrs-race';
+    const graded2 = makeTutorState(true, 2);
+    graded2.session.id = 'sess-fsrs-race';
+    graded2.activeItem = {
+      ...graded2.activeItem,
+      srs: { ...graded2.activeItem.srs!, lastLogId: 'log-q2', currentRating: 'good' },
+    };
+
+    const makeOutcome = (rating: 'hard' | 'easy', logId: string, days: number) => ({
+      card: {
+        cardId: 'qbank:1:MH-01',
+        cardKind: 'qbank' as const,
+        questionId: 1,
+        flashcardId: null,
+        pinnedRevisionId: 1,
+        schedulerVersion: 'fsrs-5',
+        state: 'review' as const,
+        stability: 8.4,
+        difficulty: 4.5,
+        elapsedDays: 0,
+        scheduledDays: days,
+        dueEpochMs: 1_750_000_000_000 + days * 86_400_000,
+        lastReviewEpochMs: 1_750_000_000_000,
+        reps: 2,
+        lapses: 0,
+        isSuspended: false,
+        createdMs: 1_749_999_000_000,
+        updatedMs: 1_750_000_005_000,
+      },
+      log: {
+        id: logId,
+        cardId: 'qbank:1:MH-01',
+        idempotencyKey: `override-${logId}`,
+        supersedesLogId: 'log-1',
+        attemptId: 1,
+        rating,
+        ratingSource: 'userOverride' as const,
+        stateBefore: 'learning' as const,
+        stateAfter: 'review' as const,
+        stabilityBefore: 2.5,
+        stabilityAfter: 8.4,
+        difficultyBefore: 5.0,
+        difficultyAfter: 4.5,
+        elapsedDays: 0,
+        scheduledDays: days,
+        reviewEpochMs: 1_750_000_000_000,
+        dueEpochMsAfter: 1_750_000_000_000 + days * 86_400_000,
+        activeFocusMs: 1200,
+        schedulerVersion: 'fsrs-5' as const,
+        sourceDeviceId: 'dev-1',
+        createdMs: 1_750_000_005_000,
+      },
+      idempotentReplay: false,
+      intervalPreviews: graded1.activeItem.srs!.intervalPreviews,
+      intervalPreviewsExact: true,
+    });
+
+    let resolveFirst!: (v: ReturnType<typeof makeOutcome>) => void;
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(graded1);
+    mockedApi.srsOverrideReview.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-fsrs-race" initialSessionSeq={1} />);
+    });
+
+    // Nhấn nhanh 4 rồi 2 trong cùng 1 tick -> chỉ gửi đúng 1 IPC cho phím 4
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledWith('log-1', 4, expect.any(String));
+
+    // Ca phá (7): khi đang chờ IPC, toàn bộ 4 nút FSRS phải disabled và bấm không gửi thêm IPC
+    const rateBtns = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button.rate-btn'));
+    expect(rateBtns()).toHaveLength(4);
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+    await act(async () => {
+      for (const b of rateBtns()) b.click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
+
+    // Chuyển sang câu 2 khi override của câu 1 chưa xong -> phản hồi muộn của câu 1 không được ghi đè câu 2
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(graded2);
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[1].click();
+    });
+    await act(async () => {
+      resolveFirst(makeOutcome('easy', 'log-late-q1', 99));
+      await Promise.resolve();
+    });
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    const fsrsStatus = () => container!.querySelector('.fsrs-status[role="status"]');
+    expect(fsrsStatus()?.textContent).not.toContain('99 ngày');
+
+    // Khi srsOverrideReview lỗi -> hiển thị trạng thái lỗi và nhả ref khóa để thử lại thành công
+    mockedApi.srsOverrideReview
+      .mockRejectedValueOnce(new Error('DB bận'))
+      .mockResolvedValueOnce(makeOutcome('hard', 'log-q2-retry', 14));
+    await act(async () => {
+      rateBtns()[1].click();
+    });
+    expect(fsrsStatus()?.getAttribute('data-state')).toBe('error');
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    await act(async () => {
+      rateBtns()[1].click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(3);
+    expect(fsrsStatus()?.textContent).toContain('Đã lưu: Khó, ôn lại sau 14 ngày');
+  });
+
+  it('Major-3 (#197) · thứ tự DOM trong bàn học là thân câu → phương án → điểm cốt lõi, không dùng display: contents', async () => {
+    setViewportDesktop(true);
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(true, 1));
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-dom-order" />);
+    });
+
+    const desk = container!.querySelector<HTMLElement>('.study-desk')!;
+    const stemCol = desk.querySelector<HTMLElement>(':scope > .study-stem-col')!;
+    const answerCol = desk.querySelector<HTMLElement>(':scope > .study-answer-col')!;
+    const core = desk.querySelector<HTMLElement>(':scope > .study-core')!;
+    expect(stemCol).not.toBeNull();
+    expect(answerCol).not.toBeNull();
+    expect(core).not.toBeNull();
+    expect(Boolean(stemCol.compareDocumentPosition(answerCol) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(answerCol.compareDocumentPosition(core) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  it('Major-4 (#197) · giữ focus & cuộn khi chuyển duyệt nhanh chậm, khi tiếp tục/mở khóa và khi chấm câu cuối Gia sư', async () => {
+    setViewportDesktop(true);
+    // 4a. Duyệt nhanh Q101 -> cuộn xuống 320 -> chuyển sang Q102 với IPC chậm -> cuộn về 0 và focus vào h1.study-stem
+    const rows = [101, 102].map((questionId) => ({
+      questionId,
+      externalId: `QP-${questionId}`,
+      moduleName: 'GMHS',
+      lessonName: 'Mẫu',
+      stemExcerpt: `Mẫu ${questionId}`,
+      referenceSource: 'Miller 9e',
+      hasSvg: false,
+    }));
+    const makePreview = (id: number) => ({
+      ...rows.find((r) => r.questionId === id)!,
+      revisionId: id,
+      difficulty: 1,
+      stem: `Đề duyệt nhanh ${id}`,
+      stemTermSpans: [],
+      options: [
+        { ordinal: 1, optionLabel: 'A', optionText: 'Phương án A', isCorrect: true, rationale: 'Lý do A' },
+        { ordinal: 2, optionLabel: 'B', optionText: 'Phương án B', isCorrect: false, rationale: 'Lý do B' },
+      ],
+      attendingTip: '',
+      keyLearningPoint: `Điểm cốt lõi ${id}`,
+      keyLearningTermSpans: [],
+      media: [],
+    });
+    let resolveQ102!: (v: ReturnType<typeof makePreview>) => void;
+    mockedApi.qbankListPreviewQuestions.mockResolvedValue(rows);
+    mockedApi.qbankGetPreviewQuestion
+      .mockResolvedValueOnce(makePreview(101))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveQ102 = resolve;
+          }),
+      );
+
+    await act(async () => {
+      root!.render(<WorkbenchView selectedQuestionId={101} />);
+    });
+    const pane = container!.querySelector<HTMLElement>('.desk-pane')!;
+    pane.scrollTop = 320;
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('button[aria-label="Câu hỏi tiếp theo"]')!.click();
+    });
+    // Đang tải Q102 -> sau khi tải xong phải cuộn về 0 và focus vào h1.study-stem
+    await act(async () => {
+      resolveQ102(makePreview(102));
+      await Promise.resolve();
+    });
+    expect(container!.querySelector<HTMLElement>('.desk-pane')!.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+
+    // 4b. Gia sư đang tạm dừng -> bấm "Tiếp tục học" -> focus chuyển tới h1.study-stem (không rơi về body)
+    const pausedState = makeTutorState(false, 1);
+    pausedState.session.id = 'sess-focus-resume';
+    pausedState.session.status = 'paused';
+    const resumedState = makeTutorState(false, 1);
+    resumedState.session.id = 'sess-focus-resume';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(pausedState);
+    mockedApi.studyResumeTutorSession
+      .mockResolvedValueOnce(pausedState) // autoResumePaused=true on initial mount returns still paused to test manual resume
+      .mockResolvedValueOnce(resumedState);
+    await act(async () => {
+      root!.render(<WorkbenchView key="focus-resume" initialSessionId="sess-focus-resume" />);
+    });
+    const resumeBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tiếp tục phiên Gia sư'),
+    )!;
+    resumeBtn.focus();
+    await act(async () => {
+      resumeBtn.click();
+    });
+    expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+
+    // 4c. Thi thử bước 2 đang khóa -> bấm "Về bước đang mở" -> focus chuyển tới h1.study-stem (không rơi về body)
+    const lockedExam: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 2).session, id: 'sess-focus-lock', mode: 'exam', remainingMs: 600_000 },
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: true,
+        caseContext: {
+          caseRevisionId: 91,
+          caseExternalId: 'CASE-LOCK',
+          scenarioBase: 'Ca lâm sàng',
+          stepOrdinal: 2,
+          totalSteps: 2,
+          stepNewInfo: null,
+          previousStepItemOrdinal: 1,
+        },
+      },
+      navItems: makeTutorState(false, 2).navItems,
+    };
+    const unlockedStep1: StudySessionStateDto = {
+      ...lockedExam,
+      activeItem: { ...makeTutorItem(false, 1), isLocked: false },
+    };
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(lockedExam)
+      .mockResolvedValueOnce(unlockedStep1);
+    await act(async () => {
+      root!.render(<WorkbenchView key="focus-lock" initialSessionId="sess-focus-lock" />);
+    });
+    const backStepBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Về bước đang mở'),
+    )!;
+    backStepBtn.focus();
+    await act(async () => {
+      backStepBtn.click();
+    });
+    expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+
+    // 4d. Chấm câu CUỐI của phiên Gia sư (status inProgress -> submitted) -> giữ focus tại dòng kết luận
+    const lastTutorInProgress: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 1).session, id: 'sess-last-tutor', totalItems: 1 },
+      activeItem: { ...makeTutorItem(false, 1), draftOptionOrdinal: 1 },
+      navItems: [makeTutorState(false, 1).navItems[0]],
+    };
+    const lastTutorSubmitted: StudySessionStateDto = {
+      session: {
+        ...lastTutorInProgress.session,
+        status: 'submitted',
+        answeredCount: 1,
+        correctCount: 1,
+        scorePercent: 100,
+      },
+      activeItem: makeTutorItem(true, 1),
+      navItems: [{ ...lastTutorInProgress.navItems[0], isSubmitted: true, isCorrect: true }],
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(lastTutorInProgress);
+    mockedApi.studySubmitTutorItem.mockResolvedValueOnce(lastTutorSubmitted);
+    await act(async () => {
+      root!.render(<WorkbenchView key="last-tutor-verdict" initialSessionId="sess-last-tutor" />);
+    });
+    const submitLastBtn = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button'),
+    ).find((b) => b.textContent?.includes('Kiểm tra'))!;
+    await act(async () => {
+      submitLastBtn.click();
+    });
+    expect(document.activeElement).toBe(container!.querySelector('[data-testid="study-verdict"]'));
+  });
+
+  it('Major-5 & 5(b) (#197) · ca nhiều bước trong Thi thử giữ nút Câu tiếp song song với Khóa bước và sang tiếp', async () => {
+    setViewportDesktop(true);
+    const step1 = makeTutorItem(false, 1);
+    step1.caseContext = {
+      caseRevisionId: 902,
+      caseExternalId: 'CASE-M5',
+      scenarioBase: 'Ca nhiều bước thi thử.',
+      stepOrdinal: 1,
+      totalSteps: 2,
+      stepNewInfo: null,
+      previousStepItemOrdinal: null,
+    };
+    const examCaseStep1: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-m5-exam',
+        mode: 'exam',
+        totalItems: 2,
+        remainingMs: 600_000,
+      },
+      activeItem: step1,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], caseStepOrdinal: 1, caseTotalSteps: 2 },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: true },
+      ],
+    };
+    const examCaseStep2Locked: StudySessionStateDto = {
+      ...examCaseStep1,
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: true,
+        caseContext: { ...step1.caseContext, stepOrdinal: 2, previousStepItemOrdinal: 1 },
+      },
+    };
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(examCaseStep1)
+      .mockResolvedValueOnce(examCaseStep2Locked);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-m5-exam" />);
+    });
+
+    const barButtons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button'));
+    const lockBtn = barButtons.find((b) => b.textContent?.includes('Khóa bước'))!;
+    const nextBtn = barButtons.find((b) => b.textContent?.trim() === 'Câu tiếp')!;
+    expect(lockBtn.textContent).toBe('Khóa bước và sang tiếp');
+    expect(lockBtn.disabled).toBe(true);
+    expect(nextBtn).toBeDefined();
+    expect(nextBtn.disabled).toBe(false);
+
+    // Bấm Câu tiếp giữ đúng quy tắc khóa bước (nhảy sang câu 2 đang khóa, không tự khóa bước 1)
+    await act(async () => {
+      nextBtn.click();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-m5-exam', 2);
+    expect(container!.textContent).toContain('Bước 2/2 đang khóa');
+
+    // Ở câu cuối (2/2 đã mở khóa) thì không còn nút Câu tiếp
+    const examCaseStep2Last: StudySessionStateDto = {
+      ...examCaseStep1,
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: false,
+        caseContext: { ...step1.caseContext, stepOrdinal: 2, previousStepItemOrdinal: 1 },
+      },
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examCaseStep2Last);
+    await act(async () => {
+      root!.render(<WorkbenchView key="m5-last" initialSessionId="sess-m5-exam-last" />);
+    });
+    const lastBarButtons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button'));
+    expect(lastBarButtons.find((b) => b.textContent?.trim() === 'Câu tiếp')).toBeUndefined();
+    expect(lastBarButtons.find((b) => b.textContent === 'Khóa bước và sang tiếp')).toBeDefined();
+  });
+
+  it('Minor-7, 5(a) & ca phá (8) (#197) · menu Thêm neo bảng nhỏ ở >=50rem, Tạo Cloze/Tạo thẻ, gạch bỏ, h2 mẹo và đóng lightbox khi đổi câu', async () => {
+    setViewportWidth(1280);
+    const mediaQ1 = {
+      ...makeTutorItem(true, 1),
+      keyLearningPoint: '',
+      attendingTip: 'Luôn kiểm tra mạch đường thở trước.',
+      media: [{ ordinal: 1, assetSha256: SVG_SHA, width: 640, height: 360, caption: 'Hình câu 1' }],
+    };
+    const q2 = {
+      ...makeTutorItem(false, 2),
+      media: [{ ordinal: 1, assetSha256: SVG_SHA, width: 640, height: 360, caption: 'Hình câu 2' }],
+    };
+    const s1: StudySessionStateDto = { ...makeTutorState(true, 1), activeItem: mediaQ1 };
+    const s2: StudySessionStateDto = { ...makeTutorState(false, 2), activeItem: q2 };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(s1).mockResolvedValueOnce(s2);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-minor7" />);
+    });
+
+    // Khi không có Điểm cốt lõi, tiêu đề Mẹo người hướng dẫn là <h2> (không nhảy cấp h1 -> h3)
+    const tipHeading = container!.querySelector('.study-tip-heading')!;
+    expect(tipHeading.tagName).toBe('H2');
+
+    // Màn >= 50rem: menu Thêm mở dạng bảng nhỏ .is-popover (không modal), Escape đóng & trả focus, bấm ngoài đóng
+    const trigger = () => container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
+    const dialog = () => container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
+    trigger().focus();
+    await act(async () => {
+      trigger().click();
+    });
+    expect(dialog().open).toBe(true);
+    expect(dialog().classList.contains('is-popover')).toBe(true);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(dialog().open).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+
+    // Mở lại và bấm ngoài để đóng
+    await act(async () => {
+      trigger().click();
+    });
+    expect(dialog().open).toBe(true);
+    await act(async () => {
+      container!.querySelector('h1.study-stem')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(dialog().open).toBe(false);
+
+    // "Tạo thẻ" mở loại Thẻ cơ bản, "Tạo Cloze" mở loại Cloze
+    await act(async () => {
+      trigger().click();
+    });
+    const basicBtn = Array.from(dialog().querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Tạo thẻ',
+    )!;
+    await act(async () => {
+      basicBtn.click();
+    });
+    const drawerBasic = container!.querySelector('.inline-cloze-drawer')!;
+    expect(drawerBasic.textContent).toContain('Tạo thẻ cơ bản');
+    expect(
+      Array.from(drawerBasic.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.trim() === 'Thẻ cơ bản')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    await act(async () => {
+      trigger().click();
+    });
+    const clozeBtn = Array.from(dialog().querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Tạo Cloze',
+    )!;
+    await act(async () => {
+      clozeBtn.click();
+    });
+    const drawerCloze = container!.querySelector('.inline-cloze-drawer')!;
+    expect(drawerCloze.textContent).toContain('Tạo thẻ Cloze');
+    expect(
+      Array.from(drawerCloze.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.trim() === 'Cloze')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    // Mở ảnh phóng lớn ở câu 1 rồi nhảy sang câu 2 -> lightbox câu 1 phải tự đóng
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-plate-zoom')!.click();
+    });
+    expect(container!.querySelector<HTMLDialogElement>('dialog.study-lightbox')?.open).toBe(true);
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[1].click();
+    });
+    expect(container!.querySelector('dialog.study-lightbox')).toBeNull();
+
+    // Ca phá (8): gạch bỏ phương án B từ menu Thêm thật sự bật/tắt .is-struck trên phương án B
+    await act(async () => {
+      trigger().click();
+    });
+    const strikeB = () =>
+      container!.querySelector<HTMLButtonElement>('.study-strike-row button[aria-label*="B"]')!;
+    await act(async () => {
+      strikeB().click();
+    });
+    expect(container!.querySelectorAll('.option-btn')[1].classList.contains('is-struck')).toBe(true);
+    expect(strikeB().getAttribute('aria-pressed')).toBe('true');
+    await act(async () => {
+      strikeB().click();
+    });
+    expect(container!.querySelectorAll('.option-btn')[1].classList.contains('is-struck')).toBe(false);
+    expect(strikeB().getAttribute('aria-pressed')).toBe('false');
+
+    // Màn hẹp (< 50rem): menu Thêm dùng hộp thoại modal (không .is-popover)
+    setViewportWidth(390);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(dialog().classList.contains('is-popover')).toBe(false);
+  });
+
+  it('Ca phá (5) & (6) (#197) · chống lộ đáp án qua chữ, aria, title, data-*, hộp Thêm và Thuật ngữ trên 4 chế độ chưa chấm', async () => {
+    setViewportDesktop(true);
+    const secretTerm = 'dantrolene-bi-mat';
+    const leakTextRe =
+      /BI_MAT_CORE|BI_MAT_TIP|BI_MAT_SOURCE|BI_MAT_RAT_|dantrolene-bi-mat|Đúng rồi|Chưa đúng|Điểm cốt lõi|Lần trước/i;
+    const leakAttrRe =
+      /is-correct|is-wrong|is-unanswered|study-verdict|study-previous-attempt|study-core|option-rationale|BI_MAT|dantrolene-bi-mat/i;
+
+    const makePoisonedItem = (ordinal = 1, extra?: Partial<StudySessionItemDetailDto>): StudySessionItemDetailDto => {
+      const base = makeTutorItem(false, ordinal);
+      return {
+        ...base,
+        isSubmitted: false,
+        isCorrect: false,
+        isUnanswered: true,
+        keyLearningPoint: 'BI_MAT_CORE giải thích ẩn',
+        attendingTip: 'BI_MAT_TIP mẹo ẩn',
+        referenceSource: 'BI_MAT_SOURCE nguồn ẩn',
+        stemTermSpans: [],
+        keyLearningTermSpans: [
+          {
+            startUtf16: 0,
+            endUtf16: 10,
+            matchedText: 'BI_MAT_CORE',
+            canonicalTerm: secretTerm,
+            evidenceCount: 3,
+          },
+        ],
+        previousAttempt: {
+          submittedEpochMs: Date.now() - 86_400_000,
+          selectedOptionOrdinal: 1,
+          isCorrect: false,
+          mode: 'tutor',
+        },
+        options: base.options.map((opt, idx) => ({
+          ...opt,
+          isCorrect: idx === 0,
+          rationale: `BI_MAT_RAT_${idx + 1}`,
+        })),
+        ...extra,
+      };
+    };
+
+    const assertZeroLeak = async (label: string) => {
+      mockedApi.knowledgeLookupTerm.mockClear();
+      const scan = () => {
+        expect(container!.textContent ?? '', `${label}: text`).not.toMatch(leakTextRe);
+        for (const el of container!.querySelectorAll('*')) {
+          for (const attr of Array.from(el.attributes)) {
+            if (
+              attr.name === 'class' ||
+              attr.name === 'title' ||
+              attr.name.startsWith('aria-') ||
+              attr.name.startsWith('data-')
+            ) {
+              expect(attr.value, `${label}: ${el.tagName}[${attr.name}]="${attr.value}"`).not.toMatch(leakAttrRe);
+            }
+          }
+        }
+      };
+      scan();
+      // Mở hộp Thêm và quét cả bên trong hộp Thêm + bấm Thuật ngữ (nếu hiện trên desktop) phải KHÔNG tra thuật ngữ ẩn
+      const moreTrigger = container!.querySelector<HTMLButtonElement>('.study-tools-trigger');
+      if (moreTrigger) {
+        await act(async () => {
+          moreTrigger.click();
+        });
+        scan();
+        const termBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.study-tools button')).find((b) =>
+          b.textContent?.includes('Thuật ngữ'),
+        );
+        if (termBtn) {
+          await act(async () => {
+            termBtn.click();
+          });
+          scan();
+        }
+      }
+      expect(mockedApi.knowledgeLookupTerm, `${label}: không được tra thuật ngữ ẩn`).not.toHaveBeenCalledWith(
+        secretTerm,
+      );
+      expect(mockedApi.knowledgeLookupTerm, `${label}: không được tra bất kỳ thuật ngữ nào khi thân câu không có thuật ngữ`).not.toHaveBeenCalled();
+    };
+
+    // 1. Gia sư chưa kiểm tra
+    const tutorUnchecked: StudySessionStateDto = {
+      ...makeTutorState(false, 1),
+      session: { ...makeTutorState(false, 1).session, id: 'sess-leak-tutor' },
+      activeItem: makePoisonedItem(1),
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorUnchecked);
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-tutor" initialSessionId="sess-leak-tutor" />);
+    });
+    await assertZeroLeak('Gia sư chưa kiểm tra');
+
+    // 2. Thi thử đang làm
+    const examInProgress: StudySessionStateDto = {
+      ...tutorUnchecked,
+      session: { ...tutorUnchecked.session, id: 'sess-leak-exam', mode: 'exam', remainingMs: 600_000 },
+      activeItem: makePoisonedItem(1),
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examInProgress);
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-exam" initialSessionId="sess-leak-exam" />);
+    });
+    await assertZeroLeak('Thi thử');
+
+    // 3. Ca nhiều bước chưa khóa (bước 1 mở chưa khóa)
+    const examCaseUnlocked: StudySessionStateDto = {
+      ...examInProgress,
+      session: { ...examInProgress.session, id: 'sess-leak-case' },
+      activeItem: makePoisonedItem(1, {
+        caseContext: {
+          caseRevisionId: 95,
+          caseExternalId: 'CASE-LEAK',
+          scenarioBase: 'Bối cảnh bệnh án không lộ đáp án.',
+          stepOrdinal: 1,
+          totalSteps: 2,
+          stepNewInfo: null,
+          previousStepItemOrdinal: null,
+        },
+      }),
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examCaseUnlocked);
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-case" initialSessionId="sess-leak-case" />);
+    });
+    await assertZeroLeak('Ca nhiều bước chưa khóa');
+
+    // 4a. Luyện nháp (practice:) chưa chấm
+    const practiceState: StudySessionStateDto = {
+      ...tutorUnchecked,
+      session: { ...tutorUnchecked.session, id: 'practice:leak-1', mode: 'tutor' },
+      activeItem: makePoisonedItem(1),
+    };
+    mockedApi.practiceApply.mockResolvedValueOnce({ kind: 'practice', state: practiceState });
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-practice" initialSessionId="practice:leak-1" />);
+    });
+    await assertZeroLeak('Luyện nháp');
+
+    // 4b. Duyệt nhanh chưa kiểm tra (ca phá (6): fallbackTerm không được rơi vào keyLearningTermSpans khi previewChecked=false)
+    const previewRow = {
+      questionId: 777,
+      externalId: 'QP-LEAK-777',
+      moduleName: 'GMHS',
+      lessonName: 'Mẫu',
+      stemExcerpt: 'Câu hỏi duyệt nhanh',
+      referenceSource: 'BI_MAT_SOURCE',
+      hasSvg: false,
+    };
+    mockedApi.qbankListPreviewQuestions.mockResolvedValueOnce([previewRow]);
+    mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce({
+      ...previewRow,
+      revisionId: 777,
+      difficulty: 1,
+      stem: 'Thân câu hỏi duyệt nhanh chưa chấm.',
+      stemTermSpans: [],
+      options: [
+        { ordinal: 1, optionLabel: 'A', optionText: 'Phương án A', isCorrect: true, rationale: 'BI_MAT_RAT_1' },
+        { ordinal: 2, optionLabel: 'B', optionText: 'Phương án B', isCorrect: false, rationale: 'BI_MAT_RAT_2' },
+      ],
+      attendingTip: 'BI_MAT_TIP',
+      keyLearningPoint: 'BI_MAT_CORE',
+      keyLearningTermSpans: [
+        {
+          startUtf16: 0,
+          endUtf16: 11,
+          matchedText: 'BI_MAT_CORE',
+          canonicalTerm: secretTerm,
+          evidenceCount: 3,
+        },
+      ],
+      media: [],
+    });
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-preview" selectedQuestionId={777} />);
+    });
+    await assertZeroLeak('Duyệt nhanh chưa kiểm tra');
   });
 });
