@@ -101,7 +101,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
     <div className="today-trend-wrap">
       <div className="panel-head">
         <div>
-          <h3 className="panel-title text-xl">Xu hướng 30 ngày gần nhất</h3>
+          <h2 className="panel-title text-xl">Xu hướng 30 ngày gần nhất</h2>
           <div className={single ? 'trend-single' : 'panel-sub'} aria-live="polite" aria-atomic="true">
             {preview ? (
               <>
@@ -430,7 +430,7 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
     <div className="dash-forecast">
       <div className="panel-head dash-forecast-head">
         <div className="dash-forecast-meta">
-          <h3 className="panel-title text-xl">Dự báo FSRS 7 ngày</h3>
+          <h2 className="panel-title text-xl">Dự báo FSRS 7 ngày</h2>
           <span className="panel-sub">
             {buckets.length ? `${formatIntVi(total)} mục` : 'Chưa có dữ liệu dự báo'}
             {draft === null && goal !== null ? `, Mục tiêu ${formatIntVi(goal)} mục/ngày` : ''}

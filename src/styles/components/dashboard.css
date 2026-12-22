@@ -74,15 +74,6 @@
 .heat-grid svg { height: 126px; flex: 1; min-width: 0; cursor: crosshair; }
 .dash-forecast { border-top: 1px solid var(--border); padding-top: var(--space-12); margin-top: auto; }
 
-.mastery-bar {
-  height: 10px;
-  border-radius: var(--radius-5);
-  overflow: hidden;
-  display: flex;
-  gap: var(--space-2);
-  background: var(--bg-raised);
-}
-
 .mastery-legend {
   display: flex;
   align-items: center;

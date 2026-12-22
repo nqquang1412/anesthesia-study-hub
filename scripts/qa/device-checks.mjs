@@ -745,7 +745,7 @@ test('H-002 và COLD-START trên thiết bị thật · force-stop chỉ sau ver
       return [
         { label: 'Sáng', cls: 'Button', visible: true, clickable: true, b: [100, 500, 300, 600] },
         { label: 'Có chân', cls: 'Button', visible: true, clickable: true, b: [100, 700, 300, 800] },
-        { label: 'Dự báo & Nhịp', cls: 'Button', visible: true, clickable: true, b: [100, 500, 300, 600] },
+        { label: 'Lịch ôn', cls: 'Button', visible: true, clickable: true, b: [100, 500, 300, 600] },
         { label: 'Mục tiêu 42 mục/ngày', cls: 'TextView', visible: true, clickable: false, b: [100, 700, 400, 760] },
         { label: 'Lựa chọn này có hiệu lực khi chuyển sang giao diện tối.', cls: 'TextView', visible: true, clickable: false, b: [50, 900, 800, 950] },
       ];

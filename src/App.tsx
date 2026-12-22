@@ -10,6 +10,7 @@ import {
   type DashboardUiState,
   type LessonLaunchRequest,
 } from './features/dashboard/DashboardView';
+import { clampQuickStudyCount, isExamInProgress } from './features/dashboard/dashboardHelpers';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
 import { SettingsView, type SettingsTab } from './features/settings/SettingsView';
@@ -24,7 +25,7 @@ import {
   isGlobalChordShortcut,
   shouldIgnoreGlobalShortcut,
 } from './lib/keyboard';
-import { ashApi, type LibraryBook } from './lib/tauriApi';
+import { ashApi, type DashboardSnapshot, type LibraryBook } from './lib/tauriApi';
 import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 
@@ -120,6 +121,75 @@ export function App() {
   const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
   const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
   const dashboardStateRef = useRef<DashboardUiState | null>(null);
+  const [navBadges, setNavBadges] = useState<Partial<Record<AppSection, number>> | undefined>(
+    undefined,
+  );
+  const [dashboardExamInProgress, setDashboardExamInProgress] = useState(false);
+  const badgeRefreshSeqRef = useRef(0);
+
+  const applyDashboardSnapshotToBadges = useCallback((snapshot: DashboardSnapshot | null) => {
+    badgeRefreshSeqRef.current += 1;
+    if (!snapshot) {
+      setNavBadges(undefined);
+      setDashboardExamInProgress(false);
+      return;
+    }
+    setDashboardExamInProgress(isExamInProgress(snapshot));
+    const next: Partial<Record<AppSection, number>> = {};
+    if (snapshot.queue.qbankDueCount > 0) next.workbench = snapshot.queue.qbankDueCount;
+    if (snapshot.queue.flashcardDueCount > 0) next.flashcards = snapshot.queue.flashcardDueCount;
+    if ((snapshot.osce?.dueCount ?? 0) > 0) next.resources = snapshot.osce!.dueCount;
+    setNavBadges(next);
+  }, []);
+
+  const refreshNavBadges = useCallback(() => {
+    const seq = ++badgeRefreshSeqRef.current;
+    const tzOffsetMinutes = -new Date().getTimezoneOffset();
+    if (typeof ashApi.dashboardGetSnapshot !== 'function') {
+      setNavBadges(undefined);
+      return;
+    }
+    void Promise.resolve(ashApi.dashboardGetSnapshot(tzOffsetMinutes)).then(
+      (data) => {
+        if (badgeRefreshSeqRef.current !== seq) return;
+        applyDashboardSnapshotToBadges(data ?? null);
+      },
+      () => {
+        if (badgeRefreshSeqRef.current !== seq) return;
+        setNavBadges(undefined);
+      },
+    );
+  }, [applyDashboardSnapshotToBadges]);
+
+  const handleFlashcardDueCountChange = useCallback((dueCount: number) => {
+    setNavBadges((prev) => {
+      const next: Partial<Record<AppSection, number>> = { ...(prev ?? {}) };
+      if (dueCount > 0) {
+        next.flashcards = dueCount;
+      } else {
+        delete next.flashcards;
+      }
+      return next;
+    });
+  }, []);
+
+  const prevSessionActiveRef = useRef(sessionActive);
+  useEffect(() => {
+    const wasActive = prevSessionActiveRef.current;
+    prevSessionActiveRef.current = sessionActive;
+    if (wasActive && !sessionActive && !isExamFocused && activeSectionRef.current !== 'dashboard') {
+      refreshNavBadges();
+    }
+  }, [sessionActive, isExamFocused, refreshNavBadges]);
+
+  const prevPracticingOsceRef = useRef(practicingOsce);
+  useEffect(() => {
+    const wasPracticing = prevPracticingOsceRef.current;
+    prevPracticingOsceRef.current = practicingOsce;
+    if (wasPracticing && !practicingOsce && !isExamFocused && activeSectionRef.current !== 'dashboard') {
+      refreshNavBadges();
+    }
+  }, [practicingOsce, isExamFocused, refreshNavBadges]);
 
   const settingsTabRef = useRef<SettingsTab>(settingsTab);
   settingsTabRef.current = settingsTab;
@@ -610,6 +680,9 @@ export function App() {
   }, [resourceReturnContext]);
 
   const handleStartMcqDue = useCallback(() => {
+    if (navigationLockedRef.current) {
+      return;
+    }
     setSelectedQuestionId(null);
     setPreviewInitialChecked(false);
     setSelectedFlashcardId(null);
@@ -635,8 +708,8 @@ export function App() {
     if (navigationLockedRef.current) {
       return;
     }
-    const safeCount = Math.trunc(count);
-    if (!Number.isFinite(safeCount) || safeCount < 1) {
+    const safeCount = clampQuickStudyCount(count);
+    if (safeCount < 1) {
       return;
     }
     setSelectedQuestionId(null);
@@ -662,6 +735,9 @@ export function App() {
   }, []);
 
   const handleOpenWorkbenchDefault = useCallback(() => {
+    if (navigationLockedRef.current) {
+      return;
+    }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -689,6 +765,9 @@ export function App() {
   }, []);
 
   const handleOpenModuleFromDashboard = useCallback((moduleExternalId: string) => {
+    if (navigationLockedRef.current) {
+      return;
+    }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -733,12 +812,14 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
 
   const handleStartFlashcardsDue = useCallback(() => {
+    if (navigationLockedRef.current) {
+      return;
+    }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -753,6 +834,9 @@ export function App() {
 
   const handleOpenBookFromDashboard = useCallback(
     (bookId: string, pageIndex?: number) => {
+      if (navigationLockedRef.current) {
+        return;
+      }
       if (typeof pageIndex === 'number') {
         handleJumpToLibrary(bookId, pageIndex);
       } else {
@@ -766,11 +850,18 @@ export function App() {
     (cause?: 'restore' | 'qbank', activeExamSessionId?: string | null) => {
       if (cause === 'qbank') {
         setQbankRevision(revision => revision + 1);
+        if (activeSectionRef.current !== 'dashboard') {
+          refreshNavBadges();
+        }
         return;
       }
       if (cause !== 'restore') {
         return;
       }
+      dashboardStateRef.current = null;
+      badgeRefreshSeqRef.current += 1;
+      setNavBadges(undefined);
+      setDashboardExamInProgress(false);
       setStoreLockError(null);
       setActiveBook(null);
       setInitialBookId(null);
@@ -796,7 +887,7 @@ export function App() {
         setInitialSessionOrdinal(null);
       }
     },
-    [],
+    [refreshNavBadges],
   );
 
   const handleRecoveryRequired = useCallback((errMsg: string) => {
@@ -919,6 +1010,9 @@ export function App() {
       }}
       breadcrumbTitle={breadcrumbTitle}
       breadcrumbSub={breadcrumbSub}
+      navBadges={
+        navigationLocked || isExamFocused || dashboardExamInProgress ? undefined : navBadges
+      }
     >
       <SectionDrafts.Provider value={sectionDrafts}>
         {activeSection === 'resources' && !isExamFocused && (
@@ -978,6 +1072,7 @@ export function App() {
               setStation({ id, seq: ++resourceSeqRef.current });
             }}
             onReviewFocus={setReviewFocus}
+            onDueCountChange={handleFlashcardDueCountChange}
             initialCardId={selectedFlashcardId}
             initialCardSeq={initialCardSeq}
             onJumpToQuestion={handleOpenQuestionFromPalette}
@@ -1000,6 +1095,7 @@ export function App() {
             onOpenLibrary={() => handleSelectSection('library')}
             onQuickStudy={handleQuickStudy}
             onOpenQuestion={handleOpenQuestionFromStudio}
+            onSnapshotLoaded={applyDashboardSnapshotToBadges}
             isStrictExam={isExamFocused}
             persistedStateRef={dashboardStateRef}
           />

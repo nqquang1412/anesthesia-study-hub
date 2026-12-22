@@ -49,7 +49,7 @@ export function ContinueList({
         ? 'Ôn trạm'
         : osceTarget
           ? 'Mở trạm'
-          : 'Mở OSCE';
+          : 'Mở danh mục';
 
   const osceSrSuffix =
     osceTarget?.status === 'open_run'
@@ -58,7 +58,7 @@ export function ContinueList({
         ? ' OSCE đến hạn'
         : osceTarget
           ? ` OSCE: ${osceTarget.title}`
-          : ' danh mục OSCE';
+          : ' OSCE';
 
   const osceParts: string[] = [];
   if (osceDueCount > 0) {
@@ -101,9 +101,9 @@ export function ContinueList({
         {snapshot.resumableSessions.length > 0 && (
           <li className="today-next-sessions">
             <ResumeSessions
-              embedded={true}
               sessions={snapshot.resumableSessions}
               canReadTopic={!quickStudyLocked && snapshot.modules.length > 0}
+              examLocked={quickStudyLocked}
               onResume={onResumeSession}
             />
           </li>
@@ -117,7 +117,9 @@ export function ContinueList({
                   {book.title}
                 </strong>
                 <small className="today-meta text-sm" title={book.authors || undefined}>
-                  Trang {formatIntVi(book.pageIndex + 1)}/{formatIntVi(book.pageCount)}
+                  {quickStudyLocked
+                    ? 'Đang Thi thử, tạm khóa mở sách.'
+                    : `Trang ${formatIntVi(book.pageIndex + 1)}/${formatIntVi(book.pageCount)}`}
                 </small>
                 <progress
                   className="today-progress"
@@ -129,6 +131,7 @@ export function ContinueList({
               <button
                 type="button"
                 className="secondary-btn min-h-touch md:min-h-11"
+                disabled={quickStudyLocked}
                 onClick={() => onOpenBook(book.bookId, book.pageIndex)}
               >
                 Đọc tiếp
@@ -138,11 +141,16 @@ export function ContinueList({
             <>
               <div className="today-item-copy">
                 <strong className="today-item-title text-sm">Giáo trình PDF</strong>
-                <small className="today-meta text-sm">Chưa mở giáo trình PDF gần đây.</small>
+                <small className="today-meta text-sm">
+                  {quickStudyLocked
+                    ? 'Đang Thi thử, tạm khóa mở thư viện.'
+                    : 'Chưa mở giáo trình PDF gần đây.'}
+                </small>
               </div>
               <button
                 type="button"
                 className="secondary-btn min-h-touch md:min-h-11"
+                disabled={quickStudyLocked}
                 onClick={onOpenLibrary ?? onOpenSettings}
               >
                 Mở thư viện

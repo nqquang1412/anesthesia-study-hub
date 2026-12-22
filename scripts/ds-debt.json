@@ -5,7 +5,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 24,
+    "container": 21,
     "radius": 19,
     "duration": 10,
     "easing": 3,
@@ -16,8 +16,6 @@
     "src/app/CommandPalette.tsx": 6,
     "src/app/CrossBookSearch.tsx": 1,
     "src/components/PdfSpikeViewer.tsx": 4,
-    "src/features/dashboard/DashboardCharts.tsx": 7,
-    "src/features/dashboard/DashboardView.tsx": 8,
     "src/features/flashcards/FlashcardEditorModal.tsx": 15,
     "src/features/flashcards/FlashcardsView.tsx": 36,
     "src/features/flashcards/InlineClozeDrawer.tsx": 9,
@@ -122,22 +120,6 @@
       "hex": ["17a0defb00670f556483dfc5","8e5a08cb31e2c45e67a11342"],
       "strict-inline": ["43c6184b6cfaa5d0e4fa8c4d","946df9c3b3076b9e6f036978","c233f7f917ef0bec45bb88d2"],
       "style": ["03fe4dd2b426de09117362f5","15d945bbd0e928fd06bea468","53706a539b49a38930237958","eaeda8911fd4ae8a03a5cea9"]
-    },
-    "src/features/dashboard/DashboardCharts.tsx": {
-      "hex": ["93aa46989701c2fbf19ed49d","976bbe05c7ea7697c3b52343","a64c60b04202469c6587fd23","febaa8a8abe3e2eb236c4bc7"],
-      "spacing": ["c6d2e80609aae669ff8073d6"],
-      "style": ["8fe7f8f5f840601c245c9ce9","a877dd8e2f8a19c3e46d59a8","ab81aef346a3767174bae03f","c8f732e02502d3b7f7695743","ee4aaffdadbfea76a4fbc757","ee4aaffdadbfea76a4fbc757","f71237a8650fe505ae6da8e9"]
-    },
-    "src/features/dashboard/DashboardView.tsx": {
-      "min-height-48": ["5fdf82384727c8f53640b9dc","66356f32fb2a871f4ef79a73","6829931e077d3de8408750f4","9250511eb165395a94351448","c8fd2db09b41f56def2a28d0","eb24b890ee55f7261628c074"],
-      "style": ["3b927b825ed1360aacf846c8","4f707a010c4b53b7d886f059","67de5f938cf94651d830e97a","a00f07b4f62ae89c3fc39812","cd7e9cc2030178428e18ee37","d10f08d1ff5f1dee99dfc91d","d20b49ca87a5b9f650dc788f","f2726db54a3d6c7575d0a889"]
-    },
-    "src/features/dashboard/dashboard.css": {
-      "@container": ["9a05e252d9e53368ae9d06b0","9da7932f7f9af1b96d869cd4","a3644b71f7906612a7c0c009","f4a8939e0784f78aaf0cd125","f4e77caae1463d498462c602"],
-      "hex": ["2ee7c70ca281f61628df82ec","caeadd184a7a5691f26689ad","dcbb5776a13a0504fb0b572b"],
-      "min-height-48": ["34a421ad865e105f3a0d2a3e","ed2677b3f5c8202c3c842a27"],
-      "spacing": ["bee0baf118e612f0b771f98f"],
-      "stylelint": ["0aced4e6c42b1fc38a99d8f2","124e71b1140f37163753028f","1bd340892971de5cb4e7c632","1c8d05fc98400444a2fd8afc","3dee0cd5efaf867ad1e48038","57c18499d02fb9a44368fee4","678330097161e7f683f4b668","9d5409629b404a7527ad5bf4","b3d2b5fe66d16397ae0cae61","d5541ac09612e29f37d797a9","ff926edf618502f8ebd9d0c5"]
     },
     "src/features/flashcards/FlashcardEditorModal.tsx": {
       "min-height-48": ["02bab345620f40c6c769b1ad","4397767836a5e728df8b6ee9","5920e103f08e22ecf710bd39","95114a1178bfaffba4405023","a30be209e252689adde06909","b70e240529b98399c2b945ee","c7926f67214e30d13bd163fa","d85f8c412a4beeadb837732d"],
@@ -352,8 +334,8 @@
       "stylelint": ["6638ae0428a6aab5a506814d","e57c004d72759646bd74be37"]
     },
     "src/styles/components/dashboard.css": {
-      "min-height-48": ["17a496b6c63bd6eeabe63620","2a0cb1f93d7f883b84552ea8","4d38c9bdbd3928a663977441","652d7c8ff988194668ca1a73","6ef3c9ad64bfb73469b7466e","898ecdfc11807fd635d30995","e656b339ff0828a7d6088002"],
-      "stylelint": ["0486634de392410971dd6e1a","2c3eed52db4ed51dca5fee02","41bc862360deb7a757c31e61","490e970ca4bbcb0e62697d43","94d6224ed9b503cb92c99ed4","a0aec508e4f5155418195296","b18ba22b5cc6a87b996d5e72","bd9001e7a205193937a007ae","d052c79833409bc2a4c78933","e0b3361533dc35b7135ef17b","e1c68d273b59cdf3f4afff9d","e34dbfb0d263f57493033c66","eb58d9d9d1ac0fb5bcbe2612","fb43414ebd97bc7b591aac94","fd0da158e39543a60ab8b1ac","ff0e27cab3a1b3f0668afade"]
+      "min-height-48": ["652d7c8ff988194668ca1a73","6ef3c9ad64bfb73469b7466e","898ecdfc11807fd635d30995","e656b339ff0828a7d6088002"],
+      "stylelint": ["0486634de392410971dd6e1a","2c3eed52db4ed51dca5fee02","b18ba22b5cc6a87b996d5e72","bd9001e7a205193937a007ae","e0b3361533dc35b7135ef17b","e1c68d273b59cdf3f4afff9d","eb58d9d9d1ac0fb5bcbe2612","fb43414ebd97bc7b591aac94"]
     },
     "src/styles/components/evidence-sheet.css": {
       "@container": ["89cdf89813a3047944cb3729"],

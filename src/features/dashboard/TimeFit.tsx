@@ -1,6 +1,12 @@
 import type { TutorPace } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
-import { computeTimeFitCount, formatPaceVi, type FitMinutes } from './dashboardHelpers';
+import {
+  clampQuickStudyCount,
+  computeTimeFitPlan,
+  formatPaceVi,
+  QUICK_STUDY_MAX_QUESTIONS,
+  type FitMinutes,
+} from './dashboardHelpers';
 
 export interface TimeFitProps {
   tutorPace: TutorPace | null;
@@ -25,11 +31,12 @@ export function TimeFit({
   onQuickStudy,
 }: TimeFitProps) {
   if (tutorPace !== null && tutorPace.medianFocusMs > 0) {
-    const fitCount = computeTimeFitCount(
+    const plan = computeTimeFitPlan(
       selectedMinutes,
       tutorPace.medianFocusMs,
       qbankPoolTotal,
     );
+    const fitCount = plan.count;
     const dueIncluded = Math.min(fitCount, qbankDueCount);
 
     let description: string;
@@ -41,12 +48,17 @@ export function TimeFit({
       // Khớp thứ tự chọn thật trong crates/ash-core/src/qbank/session.rs:
       // due_srs -> incorrect -> unanswered -> câu còn lại.
       const pace = formatPaceVi(tutorPace.medianFocusMs);
+      const capSuffix = plan.cappedByLimit
+        ? `, tối đa ${formatIntVi(QUICK_STUDY_MAX_QUESTIONS)} câu mỗi phiên nhanh`
+        : plan.cappedByPool
+          ? `, giới hạn theo kho hiện có ${formatIntVi(qbankPoolTotal)} câu`
+          : '';
       description =
         dueIncluded === fitCount
-          ? `${formatIntVi(fitCount)} câu đến hạn, khoảng ${pace} mỗi câu.`
+          ? `${formatIntVi(fitCount)} câu đến hạn${capSuffix}, khoảng ${pace} mỗi câu.`
           : dueIncluded > 0
-            ? `${formatIntVi(fitCount)} câu (${formatIntVi(dueIncluded)} đến hạn, thêm câu sai/mới), khoảng ${pace} mỗi câu.`
-            : `${formatIntVi(fitCount)} câu (ưu tiên câu sai/mới), khoảng ${pace} mỗi câu.`;
+            ? `${formatIntVi(fitCount)} câu (${formatIntVi(dueIncluded)} đến hạn, thêm câu sai/mới)${capSuffix}, khoảng ${pace} mỗi câu.`
+            : `${formatIntVi(fitCount)} câu (ưu tiên câu sai/mới)${capSuffix}, khoảng ${pace} mỗi câu.`;
     }
 
     const disabled = locked || qbankPoolTotal === 0 || !onQuickStudy;
@@ -101,18 +113,21 @@ export function TimeFit({
         {fallbackNote && <small className="today-meta text-sm">{fallbackNote}</small>}
       </div>
       <div className="today-pair today-fit-controls" role="group" aria-label="Chọn số câu luyện nhanh">
-        {COUNT_OPTIONS.map((count) => (
-          <button
-            key={count}
-            type="button"
-            className="secondary-btn today-fit-choice min-h-touch md:min-h-11"
-            data-testid={`dash-quick-study-${count}`}
-            disabled={disabled}
-            onClick={() => onQuickStudy?.(Math.min(qbankPoolTotal, count))}
-          >
-            {count} câu
-          </button>
-        ))}
+        {COUNT_OPTIONS.map((count) => {
+          const targetCount = clampQuickStudyCount(count, qbankPoolTotal);
+          return (
+            <button
+              key={count}
+              type="button"
+              className="secondary-btn today-fit-choice min-h-touch md:min-h-11"
+              data-testid={`dash-quick-study-${count}`}
+              disabled={disabled || targetCount < 1}
+              onClick={() => onQuickStudy?.(targetCount)}
+            >
+              {count} câu
+            </button>
+          );
+        })}
       </div>
     </li>
   );

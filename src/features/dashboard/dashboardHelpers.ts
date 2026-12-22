@@ -1,4 +1,9 @@
-import type { DashboardSnapshot } from '../../lib/tauriApi';
+import type { ActiveSessionCard, DashboardSnapshot } from '../../lib/tauriApi';
+import { normalizeViSearch } from '../../lib/vietnameseSearch';
+
+export { normalizeViSearch };
+
+export const QUICK_STUDY_MAX_QUESTIONS = 60;
 
 export type DashboardTab = 'mod' | 'plan' | 'res';
 export type LessonStatusFilter = 'all' | 'due' | 'on' | 'new';
@@ -23,20 +28,38 @@ export interface DashboardUiState {
   scrollTop: number;
 }
 
-export function normalizeViSearch(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replaceAll('đ', 'd')
-    .trim();
+export interface TimeFitPlan {
+  count: number;
+  rawEstimated: number;
+  cappedByLimit: boolean;
+  cappedByPool: boolean;
 }
 
-export function computeTimeFitCount(
+export function clampQuickStudyCount(count: number, maxAvailable?: number): number {
+  if (!Number.isFinite(count) || count < 1) {
+    return 0;
+  }
+  const truncated = Math.trunc(count);
+  if (truncated < 1) {
+    return 0;
+  }
+  const upperBound =
+    maxAvailable === undefined
+      ? QUICK_STUDY_MAX_QUESTIONS
+      : Number.isFinite(maxAvailable) && maxAvailable >= 1
+        ? Math.min(QUICK_STUDY_MAX_QUESTIONS, Math.trunc(maxAvailable))
+        : 0;
+  if (upperBound < 1) {
+    return 0;
+  }
+  return Math.min(truncated, upperBound);
+}
+
+export function computeTimeFitPlan(
   minutes: number,
   medianFocusMs: number,
   maxQuestions: number,
-): number {
+): TimeFitPlan {
   if (
     !Number.isFinite(minutes) ||
     minutes <= 0 ||
@@ -45,10 +68,26 @@ export function computeTimeFitCount(
     !Number.isFinite(maxQuestions) ||
     maxQuestions <= 0
   ) {
-    return 0;
+    return { count: 0, rawEstimated: 0, cappedByLimit: false, cappedByPool: false };
   }
-  const estimated = Math.max(1, Math.floor((minutes * 60_000) / medianFocusMs));
-  return Math.min(Math.trunc(maxQuestions), estimated);
+  const pool = Math.trunc(maxQuestions);
+  const rawEstimated = Math.max(1, Math.floor((minutes * 60_000) / medianFocusMs));
+  const count = clampQuickStudyCount(rawEstimated, pool);
+  return {
+    count,
+    rawEstimated,
+    cappedByLimit:
+      rawEstimated > QUICK_STUDY_MAX_QUESTIONS && count === QUICK_STUDY_MAX_QUESTIONS,
+    cappedByPool: rawEstimated > pool && count === pool && pool < QUICK_STUDY_MAX_QUESTIONS,
+  };
+}
+
+export function computeTimeFitCount(
+  minutes: number,
+  medianFocusMs: number,
+  maxQuestions: number,
+): number {
+  return computeTimeFitPlan(minutes, medianFocusMs, maxQuestions).count;
 }
 
 export function formatPaceVi(medianFocusMs: number): string {
@@ -73,10 +112,17 @@ export function formatTodayDateVi(now: Date = new Date()): string {
   return raw ? raw[0].toUpperCase() + raw.slice(1) : raw;
 }
 
-export function isExamInProgress(snapshot: DashboardSnapshot | null): boolean {
+export function isActiveExamSession(session: ActiveSessionCard): boolean {
   return (
-    snapshot?.resumableSessions.some(
-      (s) => s.mode === 'exam' && (s.status === 'in_progress' || s.status === 'inProgress'),
-    ) ?? false
+    session.mode === 'exam' &&
+    (session.status === 'in_progress' || session.status === 'inProgress')
   );
+}
+
+export function findInProgressExam(snapshot: DashboardSnapshot | null): ActiveSessionCard | null {
+  return snapshot?.resumableSessions.find(isActiveExamSession) ?? null;
+}
+
+export function isExamInProgress(snapshot: DashboardSnapshot | null): boolean {
+  return findInProgressExam(snapshot) !== null;
 }

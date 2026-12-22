@@ -1,0 +1,245 @@
+/* Hôm nay — tab Lịch ôn và tab Kết quả */
+
+.today-panel {
+  padding-top: var(--space-12);
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--space-36);
+  align-items: start;
+}
+
+.today-plan-col,
+.today-results-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.today-plan-col .dash-forecast {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+.today-plan-col .dash-forecast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.today-plan-col .dash-forecast-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.today-plan-col .dash-goal-btn {
+  margin-left: auto;
+  padding-inline: var(--space-12);
+}
+
+.today-plan-col .forecast-strip {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0;
+  margin-block: var(--space-16) var(--space-10);
+}
+
+.today-plan-col .forecast-col {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: end;
+  gap: var(--space-6);
+  text-align: center;
+}
+
+.today-plan-col .forecast-bar {
+  width: 100%;
+  height: 10.5rem;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding-inline: var(--space-4);
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  overflow: visible;
+}
+
+.today-plan-col .forecast-bar-svg {
+  width: min(82%, 2.75rem);
+  height: 100%;
+  display: block;
+}
+
+.today-plan-col .forecast-day {
+  align-self: start;
+}
+
+.forecast-seg-qbank {
+  fill: var(--accent);
+}
+
+.forecast-seg-cards {
+  fill: color-mix(in srgb, var(--accent) 28%, var(--bg-card));
+}
+
+.forecast-seg-empty {
+  fill: var(--border-strong);
+}
+
+.forecast-dot-qbank {
+  background: var(--accent);
+}
+
+.forecast-dot-cards {
+  background: color-mix(in srgb, var(--accent) 28%, var(--bg-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.today-heat-l0 {
+  background: var(--bg-raised);
+}
+
+.today-heat-l1 {
+  background: color-mix(in srgb, var(--accent) 26%, var(--bg-card));
+}
+
+.today-heat-l2 {
+  background: color-mix(in srgb, var(--accent) 50%, var(--bg-card));
+}
+
+.today-heat-l3 {
+  background: color-mix(in srgb, var(--accent) 75%, var(--bg-card));
+}
+
+.today-heat-l4 {
+  background: var(--accent);
+}
+
+.today-plan-col .dash-heatmap {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.today-mastery-box {
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.today-mastery-svg {
+  width: 100%;
+  height: 6px;
+  display: block;
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+
+.today-m-mastered {
+  fill: var(--ok);
+}
+
+.today-m-learning {
+  fill: var(--info);
+}
+
+.today-m-review {
+  fill: var(--warn);
+}
+
+.today-m-unseen {
+  fill: var(--border-strong);
+}
+
+.today-dot-mastered {
+  background: var(--ok);
+}
+
+.today-dot-learning {
+  background: var(--info);
+}
+
+.today-dot-review {
+  background: var(--warn);
+}
+
+.today-dot-unseen {
+  background: var(--border-strong);
+}
+
+.today-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+}
+
+.today-rate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-16);
+  padding-block: var(--space-14);
+  border-bottom: 1px solid var(--border);
+  align-items: center;
+}
+
+.today-rate-figure {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  line-height: 1.1;
+  grid-row: span 2;
+  align-self: center;
+  color: var(--text-primary);
+}
+
+.today-rate-action {
+  grid-row: span 2;
+  align-self: center;
+}
+
+.today-delta {
+  font-weight: 600;
+}
+
+.today-delta.is-positive {
+  color: var(--ok);
+}
+
+.today-delta.is-negative {
+  color: var(--warn);
+}
+
+.today-empty-note {
+  padding-top: var(--space-8);
+}
+
+.today-results-trend {
+  padding-top: var(--space-20);
+  border-top: 1px solid var(--border);
+}
+
+.today-trend-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.today-trend-svg {
+  height: 170px;
+  overflow: visible;
+}
+
+.today-trend-point {
+  cursor: pointer;
+}

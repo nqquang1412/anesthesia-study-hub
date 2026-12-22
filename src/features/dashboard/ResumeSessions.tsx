@@ -1,22 +1,27 @@
-import { ChevronDown, History } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ashApi, type ActiveSessionCard } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
+import { isActiveExamSession } from './dashboardHelpers';
 
 function updatedTime(session: ActiveSessionCard) {
   const ms = Date.parse(session.updatedAtUtc);
   return Number.isFinite(ms) ? ms : -Infinity;
 }
 
-function recentSessions(sessions: ActiveSessionCard[]) {
+function recentSessions(sessions: ActiveSessionCard[], examLocked: boolean) {
   const seen = new Set<string>();
-  return [...sessions]
+  const deduped = [...sessions]
     .sort((a, b) => updatedTime(b) - updatedTime(a))
     .filter(({ id }) => {
       if (seen.has(id)) return false;
       seen.add(id);
       return true;
     });
+  if (!examLocked) {
+    return deduped;
+  }
+  return deduped.sort((a, b) => Number(isActiveExamSession(b)) - Number(isActiveExamSession(a)));
 }
 
 function TutorTopic({ session }: { session: ActiveSessionCard }) {
@@ -32,7 +37,7 @@ function TutorTopic({ session }: { session: ActiveSessionCard }) {
           setTopic(activeItem.moduleName);
         }
       } catch {
-        // Vẫn cho tiếp tục từ dữ liệu Tổng quan nếu chưa đọc được chuyên đề.
+        // Vẫn cho tiếp tục từ dữ liệu Hôm nay nếu chưa đọc được chuyên đề.
       }
     }
     void loadTopic();
@@ -45,18 +50,18 @@ function TutorTopic({ session }: { session: ActiveSessionCard }) {
 interface ResumeSessionsProps {
   sessions: ActiveSessionCard[];
   canReadTopic: boolean;
+  examLocked?: boolean;
   onResume: (id: string) => void;
-  embedded?: boolean;
 }
 
 export function ResumeSessions({
   sessions,
   canReadTopic,
+  examLocked = false,
   onResume,
-  embedded = false,
 }: ResumeSessionsProps) {
   const [expanded, setExpanded] = useState(false);
-  const recent = recentSessions(sessions);
+  const recent = recentSessions(sessions, examLocked);
   if (!recent.length) return null;
 
   const times = recent.map((session) => {
@@ -72,7 +77,8 @@ export function ResumeSessions({
     const title = session.title || mode;
     const progress = `${formatIntVi(session.answeredCount)}/${formatIntVi(session.totalItems)} câu`;
     const updated = time ? `cập nhật ${time}` : 'chưa rõ thời điểm cập nhật';
-    const isPrimaryEmbedded = embedded && index === 0;
+    const isPrimary = index === 0;
+    const rowLocked = examLocked && !isActiveExamSession(session);
     // Hai phiên thật có thể trùng cả tên, tiến độ và phút cập nhật.
     const prefix = times.some((other, i) => i !== index && other === time)
       ? `Phiên ${index + 1}, `
@@ -83,11 +89,14 @@ export function ResumeSessions({
     if (session.remainingMs !== null) {
       summaryParts.push(`còn ${Math.ceil(session.remainingMs / 60000)} phút`);
     }
-    if (!isPrimaryEmbedded) {
+    if (!isPrimary) {
       summaryParts.push(updated);
     }
+    if (rowLocked) {
+      summaryParts.push('tạm khóa khi đang Thi thử');
+    }
     const summaryText = summaryParts.join(', ');
-    const showTopic = canReadTopic && session.mode === 'tutor' && !isPrimaryEmbedded;
+    const showTopic = canReadTopic && session.mode === 'tutor' && !isPrimary;
 
     return (
       <div className="resumable-card" key={session.id}>
@@ -100,12 +109,12 @@ export function ResumeSessions({
           )}
           <div className="today-session-meta-row">
             <p className="panel-sub today-meta text-sm">{summaryText}</p>
-            {isPrimaryEmbedded && recent.length > 1 && (
+            {isPrimary && recent.length > 1 && (
               <button
                 className="dash-more-sessions today-more-link min-h-touch md:min-h-0 text-sm"
                 type="button"
                 aria-expanded={expanded}
-                aria-controls="dash-other-sessions"
+                aria-controls={expanded ? 'dash-other-sessions' : undefined}
                 onClick={() => setExpanded(!expanded)}
               >
                 <span>Và {formatIntVi(recent.length - 1)} phiên khác</span>
@@ -125,6 +134,7 @@ export function ResumeSessions({
         <button
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
+          disabled={rowLocked}
           aria-label={`Tiếp tục: ${prefix}${title}, ${progress}, ${updated}`}
           onClick={() => onResume(session.id)}
         >
@@ -135,35 +145,12 @@ export function ResumeSessions({
   };
 
   return (
-    <div
-      className={embedded ? 'dash-sessions today-sessions-embedded' : 'dash-sessions'}
-      aria-label={embedded ? 'Phiên đang dở' : undefined}
-      aria-labelledby={embedded ? undefined : 'dash-sessions-title'}
-    >
-      {!embedded && (
-        <h2 id="dash-sessions-title" className="panel-title">
-          <History size={17} aria-hidden="true" /> Tiếp tục học
-        </h2>
-      )}
+    <div className="dash-sessions today-sessions-embedded" aria-label="Phiên đang dở">
       {renderSession(recent[0], 0)}
-      {recent.length > 1 && (
-        <>
-          {!embedded && (
-            <button
-              className="dash-more-sessions ghost-btn min-h-touch md:min-h-8 text-xs"
-              type="button"
-              aria-expanded={expanded}
-              aria-controls="dash-other-sessions"
-              onClick={() => setExpanded(!expanded)}
-            >
-              <ChevronDown size={15} aria-hidden="true" />
-              Và {formatIntVi(recent.length - 1)} phiên khác
-            </button>
-          )}
-          <div id="dash-other-sessions" className="today-other-sessions" hidden={!expanded}>
-            {expanded && recent.slice(1).map((session, index) => renderSession(session, index + 1))}
-          </div>
-        </>
+      {recent.length > 1 && expanded && (
+        <div id="dash-other-sessions" className="today-other-sessions">
+          {recent.slice(1).map((session, index) => renderSession(session, index + 1))}
+        </div>
       )}
     </div>
   );

@@ -9,6 +9,7 @@ export interface TodayHeroProps {
   dateLabel: string;
   qbankPoolTotal: number;
   loading: boolean;
+  quickStudyLocked: boolean;
   onRefresh: () => void;
   onStartMcqDue: () => void;
   onStartFlashcardsDue: () => void;
@@ -23,6 +24,7 @@ export function TodayHero({
   dateLabel,
   qbankPoolTotal,
   loading,
+  quickStudyLocked,
   onRefresh,
   onStartMcqDue,
   onStartFlashcardsDue,
@@ -84,8 +86,8 @@ export function TodayHero({
               onClick={onRefresh}
               disabled={loading}
               aria-busy={loading}
-              aria-label={loading ? 'Đang làm mới tổng quan' : 'Làm mới tổng quan'}
-              title={loading ? 'Đang làm mới tổng quan' : 'Làm mới tổng quan'}
+              aria-label={loading ? 'Đang làm mới Hôm nay' : 'Làm mới Hôm nay'}
+              title={loading ? 'Đang làm mới Hôm nay' : 'Làm mới Hôm nay'}
             >
               <RefreshCw
                 size={16}
@@ -94,7 +96,7 @@ export function TodayHero({
               />
             </button>
             <span className="sr-only" role="status" aria-live="polite">
-              {loading ? 'Đang làm mới tổng quan…' : ''}
+              {loading ? 'Đang làm mới Hôm nay…' : ''}
             </span>
           </div>
           <h1 className="today-heading text-3xl lg:text-4xl xl:text-5xl" tabIndex={-1}>
@@ -109,6 +111,7 @@ export function TodayHero({
               type="button"
               className={`${index === 0 ? 'primary-btn' : 'secondary-btn'} min-h-touch md:min-h-11`}
               data-testid={`dash-cta-${id}-due`}
+              disabled={quickStudyLocked}
               onClick={onClick}
             >
               {label}
@@ -116,6 +119,11 @@ export function TodayHero({
           ))}
           {studioSlot}
         </div>
+        {quickStudyLocked && (
+          <p className="today-meta today-lock-banner text-sm" role="status">
+            Đang có phiên Thi thử đang làm, tạm khóa luyện câu hỏi, thẻ ghi nhớ, sách, OSCE và tạo đề mới. Hãy tiếp tục phiên thi để nộp bài.
+          </p>
+        )}
       </div>
 
       <div

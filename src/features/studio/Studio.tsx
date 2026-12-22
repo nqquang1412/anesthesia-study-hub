@@ -61,19 +61,27 @@ export interface StudioProps {
   resume: (id: string) => void;
   onOpenQuestion?: (questionId: number) => void;
   isStrictExam?: boolean;
+  triggerDisabled?: boolean;
 }
 
-export function Studio({ resume, onOpenQuestion, isStrictExam = false }: StudioProps) {
+export function Studio({
+  resume,
+  onOpenQuestion,
+  isStrictExam = false,
+  triggerDisabled = false,
+}: StudioProps) {
   const [open, setOpen] = useState(false);
   const closeSheet = useCallback(() => setOpen(false), []);
   const ref = useModal(open, closeSheet);
   return (
     <>
       <button
+        type="button"
         className="secondary-btn studio-trigger"
+        disabled={triggerDisabled}
         onClick={() => setOpen(true)}
       >
-        <ChartNoAxesColumn size={16} />
+        <ChartNoAxesColumn size={16} aria-hidden="true" />
         Điểm yếu
       </button>
       <dialog ref={ref} className="studio-dialog overlay-fullscreen" aria-label="Điểm yếu"

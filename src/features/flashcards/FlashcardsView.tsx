@@ -41,6 +41,7 @@ import {
 export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
   onReviewFocus?: (active:boolean) => void;
+  onDueCountChange?: (dueCount: number) => void;
   initialCardId?: string | null;
   initialCardSeq?: number;
   onJumpToQuestion?: (questionId: number) => void;
@@ -161,6 +162,7 @@ function describeCardStateVi(state: string): string {
 export function FlashcardsView({
   onOpenStation,
   onReviewFocus,
+  onDueCountChange,
   initialCardId = null,
   initialCardSeq = 0,
   onJumpToQuestion,
@@ -189,6 +191,11 @@ export function FlashcardsView({
   const [cards, setCards] = useState<FlashcardRecord[]>([]);
   const [dueQueue, setDueQueue] = useState<FlashcardReviewItem[]>([]);
   const [queueCounts, setQueueCounts] = useState<SrsQueueCounts | null>(null);
+  useEffect(() => {
+    if (queueCounts) {
+      onDueCountChange?.(queueCounts.flashcardDueCount);
+    }
+  }, [queueCounts, onDueCountChange]);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(initialCardId);
   const [browseLimit, setBrowseLimit] = useState<number>(BROWSE_PAGE_SIZE);
   const [hasMoreCards, setHasMoreCards] = useState<boolean>(false);

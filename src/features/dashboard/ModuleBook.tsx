@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
-import { Fragment, type RefObject, useMemo } from 'react';
-import type { LessonCompetencyRow, ModuleCompetencyRow } from '../../lib/tauriApi';
+import { Fragment, type RefObject, useEffect, useMemo, useState } from 'react';
+import { ashApi, type LessonCompetencyRow, type ModuleCompetencyRow } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
 import {
   normalizeViSearch,
@@ -8,6 +8,170 @@ import {
   type LessonSortOrder,
   type LessonStatusFilter,
 } from './dashboardHelpers';
+
+type PoolCountOutcome =
+  | { status: 'ok'; count: number }
+  | { status: 'error' };
+
+interface LessonPoolCountState {
+  key: string;
+  incorrect: PoolCountOutcome | null;
+  unanswered: PoolCountOutcome | null;
+}
+
+function LessonPoolActions({
+  lesson,
+  quickStudyLocked,
+  onStartLesson,
+}: {
+  lesson: LessonCompetencyRow;
+  quickStudyLocked: boolean;
+  onStartLesson?: (request: LessonLaunchRequest) => void;
+}) {
+  const lessonKey = `${lesson.moduleExternalId}::${lesson.externalId}`;
+  const [state, setState] = useState<LessonPoolCountState | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof ashApi.qbankCountMatchingQuestions !== 'function') {
+      setState({
+        key: lessonKey,
+        incorrect: { status: 'error' },
+        unanswered: { status: 'error' },
+      });
+      return;
+    }
+
+    const baseFilter = {
+      moduleExternalIds: [lesson.moduleExternalId],
+      lessonExternalIds: [lesson.externalId],
+      difficulties: [] as number[],
+    };
+
+    const resolvePool = async (pool: 'incorrect' | 'unanswered'): Promise<PoolCountOutcome> => {
+      try {
+        const res = await ashApi.qbankCountMatchingQuestions({ ...baseFilter, pool });
+        if (res && Number.isFinite(res.matchedCount) && res.matchedCount >= 0) {
+          return { status: 'ok', count: Math.trunc(res.matchedCount) };
+        }
+        return { status: 'error' };
+      } catch {
+        return { status: 'error' };
+      }
+    };
+
+    void Promise.all([resolvePool('incorrect'), resolvePool('unanswered')]).then(
+      ([incorrect, unanswered]) => {
+        if (cancelled) return;
+        setState({ key: lessonKey, incorrect, unanswered });
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lessonKey, lesson.moduleExternalId, lesson.externalId]);
+
+  const current = state?.key === lessonKey ? state : null;
+  const isLoading = current === null;
+
+  const hasDue = lesson.dueSrsCount > 0;
+  const incorrectLabel =
+    current?.incorrect?.status === 'ok'
+      ? current.incorrect.count > 0
+        ? `Làm lại ${formatIntVi(current.incorrect.count)} câu sai`
+        : null
+      : current?.incorrect?.status === 'error' && lesson.needsReview > 0
+        ? 'Làm lại câu sai'
+        : null;
+
+  const unansweredLabel =
+    current?.unanswered?.status === 'ok'
+      ? current.unanswered.count > 0
+        ? `Làm ${formatIntVi(current.unanswered.count)} câu mới`
+        : null
+      : current?.unanswered?.status === 'error' && lesson.unseen > 0
+        ? 'Làm câu mới'
+        : null;
+
+  const hasAnyAction = hasDue || incorrectLabel !== null || unansweredLabel !== null;
+
+  return (
+    <>
+      <div
+        className="today-pair today-lesson-actions min-h-touch md:min-h-11"
+        aria-busy={isLoading || undefined}
+      >
+        {hasDue && (
+          <button
+            type="button"
+            className="secondary-btn min-h-touch md:min-h-11"
+            disabled={quickStudyLocked || !onStartLesson}
+            onClick={() =>
+              onStartLesson?.({
+                moduleExternalId: lesson.moduleExternalId,
+                lessonExternalId: lesson.externalId,
+                pool: 'dueSrs',
+              })
+            }
+          >
+            Ôn {formatIntVi(lesson.dueSrsCount)} câu đến hạn
+          </button>
+        )}
+        {incorrectLabel !== null && (
+          <button
+            type="button"
+            className="secondary-btn min-h-touch md:min-h-11"
+            disabled={quickStudyLocked || !onStartLesson}
+            onClick={() =>
+              onStartLesson?.({
+                moduleExternalId: lesson.moduleExternalId,
+                lessonExternalId: lesson.externalId,
+                pool: 'incorrect',
+              })
+            }
+          >
+            {incorrectLabel}
+          </button>
+        )}
+        {unansweredLabel !== null && (
+          <button
+            type="button"
+            className="secondary-btn min-h-touch md:min-h-11"
+            disabled={quickStudyLocked || !onStartLesson}
+            onClick={() =>
+              onStartLesson?.({
+                moduleExternalId: lesson.moduleExternalId,
+                lessonExternalId: lesson.externalId,
+                pool: 'unanswered',
+              })
+            }
+          >
+            {unansweredLabel}
+          </button>
+        )}
+        {isLoading && (
+          <span
+            className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm"
+            role="status"
+          >
+            Đang đếm câu sai và câu mới…
+          </span>
+        )}
+        {!isLoading && !hasAnyAction && (
+          <span className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm">
+            Chưa có câu đến hạn, câu sai hoặc câu mới trong bài này.
+          </span>
+        )}
+      </div>
+      {quickStudyLocked && (hasAnyAction || isLoading) && (
+        <p className="today-meta today-lock-note text-xs">
+          Đang Thi thử, khóa tạo phiên theo bài.
+        </p>
+      )}
+    </>
+  );
+}
 
 export interface ModuleBookProps {
   modules: ModuleCompetencyRow[];
@@ -90,7 +254,6 @@ export function ModuleBook({
   }, [modules, lessons]);
 
   const normQuery = useMemo(() => normalizeViSearch(query), [query]);
-  const hasAnyLessonData = lessons.length > 0;
   const isFiltered = Boolean(normQuery) || statusFilter !== 'all';
 
   const filteredModules = useMemo(() => {
@@ -129,7 +292,7 @@ export function ModuleBook({
             dueCount: matched.reduce((sum, item) => sum + item.lesson.dueSrsCount, 0),
           });
         }
-      } else if (!hasAnyLessonData || (!isFiltered && entry.mod.totalQuestions > 0)) {
+      } else if (entry.mod.totalQuestions > 0) {
         if (matchesModuleOnly(entry.mod, entry.searchNorm)) {
           out.push({
             mod: entry.mod,
@@ -141,7 +304,7 @@ export function ModuleBook({
       }
     }
     return out;
-  }, [indexedModules, statusFilter, normQuery, hasAnyLessonData, isFiltered]);
+  }, [indexedModules, statusFilter, normQuery]);
 
   if (qbankPoolTotal === 0 || modules.length === 0) {
     return (
@@ -150,6 +313,7 @@ export function ModuleBook({
         <button
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
+          disabled={quickStudyLocked}
           onClick={onOpenSettings}
         >
           Thêm bộ câu hỏi
@@ -290,8 +454,6 @@ export function ModuleBook({
                   const total = lesson.totalQuestions;
                   const masteredPct = total > 0 ? Math.min(100, (lesson.mastered / total) * 100) : 0;
                   const seenPct = total > 0 ? Math.min(100, (seen / total) * 100) : 0;
-                  const canPracticeLesson =
-                    lesson.dueSrsCount > 0 || lesson.needsReview > 0 || lesson.unseen > 0;
 
                   return (
                     <Fragment key={key}>
@@ -301,7 +463,7 @@ export function ModuleBook({
                             type="button"
                             className="today-lesson-btn min-h-touch text-sm"
                             aria-expanded={isOpen}
-                            aria-controls={detailId}
+                            aria-controls={isOpen ? detailId : undefined}
                             onClick={() => onToggleLessonKey(key)}
                           >
                             <ChevronRight
@@ -353,6 +515,7 @@ export function ModuleBook({
                               )}
                             </svg>
                             <span className="today-prog-label text-sm">
+                              <span className="today-prog-prefix">Thành thạo </span>
                               {formatIntVi(lesson.mastered)}/{formatIntVi(total)}
                             </span>
                           </div>
@@ -397,66 +560,12 @@ export function ModuleBook({
                               </div>
                             </dl>
 
-                            <div className="today-pair">
-                              {lesson.dueSrsCount > 0 && (
-                                <button
-                                  type="button"
-                                  className="secondary-btn min-h-touch md:min-h-11"
-                                  disabled={quickStudyLocked || !onStartLesson}
-                                  onClick={() =>
-                                    onStartLesson?.({
-                                      moduleExternalId: lesson.moduleExternalId,
-                                      lessonExternalId: lesson.externalId,
-                                      pool: 'dueSrs',
-                                    })
-                                  }
-                                >
-                                  Ôn {formatIntVi(lesson.dueSrsCount)} câu đến hạn
-                                </button>
-                              )}
-                              {lesson.needsReview > 0 && (
-                                <button
-                                  type="button"
-                                  className="secondary-btn min-h-touch md:min-h-11"
-                                  disabled={quickStudyLocked || !onStartLesson}
-                                  onClick={() =>
-                                    onStartLesson?.({
-                                      moduleExternalId: lesson.moduleExternalId,
-                                      lessonExternalId: lesson.externalId,
-                                      pool: 'incorrect',
-                                    })
-                                  }
-                                >
-                                  Làm lại câu sai
-                                </button>
-                              )}
-                              {lesson.unseen > 0 && (
-                                <button
-                                  type="button"
-                                  className="secondary-btn min-h-touch md:min-h-11"
-                                  disabled={quickStudyLocked || !onStartLesson}
-                                  onClick={() =>
-                                    onStartLesson?.({
-                                      moduleExternalId: lesson.moduleExternalId,
-                                      lessonExternalId: lesson.externalId,
-                                      pool: 'unanswered',
-                                    })
-                                  }
-                                >
-                                  Làm câu mới
-                                </button>
-                              )}
-                              {!canPracticeLesson && (
-                                <span className="today-meta text-sm">
-                                  Chưa có câu đến hạn, câu sai hoặc câu mới trong bài này.
-                                </span>
-                              )}
-                            </div>
-                            {quickStudyLocked && canPracticeLesson && (
-                              <p className="today-meta today-lock-note text-xs">
-                                Đang Thi thử, khóa tạo phiên theo bài.
-                              </p>
-                            )}
+                            <LessonPoolActions
+                              key={key}
+                              lesson={lesson}
+                              quickStudyLocked={quickStudyLocked}
+                              onStartLesson={onStartLesson}
+                            />
                           </td>
                         </tr>
                       )}

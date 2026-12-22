@@ -8,12 +8,20 @@ vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
     dashboardGetSnapshot: vi.fn(),
     studyGetSessionState: vi.fn(),
+    qbankCountMatchingQuestions: vi.fn(),
   },
 }));
 
 import { ashApi, type DashboardSnapshot, type StudySessionStateDto } from '../../lib/tauriApi';
 import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi, parseReviewGoal } from './DashboardCharts';
-import { DashboardView } from './DashboardView';
+import { DashboardView, type DashboardUiState } from './DashboardView';
+import {
+  clampQuickStudyCount,
+  computeTimeFitCount,
+  computeTimeFitPlan,
+  normalizeViSearch,
+  QUICK_STUDY_MAX_QUESTIONS,
+} from './dashboardHelpers';
 
 function makeEmptySnapshot(): DashboardSnapshot {
   return {
@@ -342,6 +350,10 @@ describe('DashboardView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(ashApi.studyGetSessionState).mockRejectedValue(new Error('Chưa có chuyên đề'));
+    vi.mocked(ashApi.qbankCountMatchingQuestions).mockResolvedValue({
+      matchedCount: 0,
+      asOfEpochMs: 1_765_324_800_000,
+    });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -500,7 +512,7 @@ describe('DashboardView', () => {
         );
       });
       const refresh = () => act(async () => {
-        container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+        container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
       });
       expect(trendSelect().selectedOptions[0].text).toBe('30/11');
       await pickTrendDay('11/11');
@@ -607,7 +619,7 @@ describe('DashboardView', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(250); });
       expect(container!.querySelector('.dash-loading')).toBeNull();
       expect(container!.textContent).toContain('Thêm bộ câu hỏi');
-      await act(async () => { container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click(); });
+      await act(async () => { container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click(); });
       await act(async () => { root!.render(null); });
       await vi.runAllTimersAsync();
       expect(load).toHaveBeenCalledTimes(3);
@@ -618,6 +630,7 @@ describe('DashboardView', () => {
 
   it('keeps the due total distinct from the quick review limit and retries a failed snapshot', async () => {
     const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [snap.resumableSessions[0]];
     snap.queue.qbankDueCount = 37;
     snap.queue.totalDueCount = 42;
     vi.mocked(ashApi.dashboardGetSnapshot)
@@ -639,8 +652,12 @@ describe('DashboardView', () => {
     });
     expect(container!.querySelector('[role="alert"]')?.textContent).toContain('offline');
     expect(container!.querySelector('.today-hero')).toBeNull();
+    // Major-5: tên truy cập của nút "Thử lại" phải chứa chữ nhìn thấy "Thử lại" (WCAG 2.5.3).
+    const retryBtn = container!.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+    expect(retryBtn.textContent?.trim()).toBe('Thử lại');
+    expect(retryBtn.getAttribute('aria-label')).toContain('Thử lại');
     await act(async () => {
-      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+      retryBtn.click();
     });
     expect(container!.querySelector('.today-heading')?.textContent).toBe('42 mục cần ôn');
     expect(container!.querySelector('.today-lede')?.textContent).toContain('37 câu hỏi và 5 thẻ ghi nhớ đến hạn');
@@ -825,9 +842,10 @@ describe('DashboardView', () => {
     expect(weakSection.textContent).not.toContain('Dược lý thuốc mê tĩnh mạch');
   });
 
-  it('tô đúng tỷ lệ thành thạo từng bài bằng SVG và giữ phân bố bốn mức ở Lịch ôn', async () => {
+  it('tô đúng tỷ lệ thành thạo từng bài bằng SVG (gồm bài 0 câu) và giữ phân bố bốn mức ở Lịch ôn', async () => {
     const snap = makePopulatedSnapshot();
     snap.lessons = [
+      [0, 0, 0, 0],
       [0, 9, 0, 0],
       [2, 9, 3, 1],
       [10, 25, 5, 2],
@@ -842,7 +860,7 @@ describe('DashboardView', () => {
       learning,
       needsReview,
       unseen: totalQuestions - mastered - learning - needsReview,
-      dueSrsCount: i === 1 ? 2 : 0,
+      dueSrsCount: i === 2 ? 2 : 0,
     }));
     await renderDashboard(snap);
     const panel = container!.querySelector('#dash-panel-mod')!;
@@ -851,19 +869,23 @@ describe('DashboardView', () => {
     const rows = panel.querySelectorAll('tbody tr');
     snap.lessons.forEach(({ mastered, learning, needsReview, totalQuestions }, index) => {
       const cell = rows[index].querySelector('.today-cell-prog')!;
-      expect(cell.textContent).toContain(`${mastered}/${totalQuestions}`);
+      expect(cell.textContent).toContain(`Thành thạo ${mastered}/${totalQuestions}`);
       const masteredRect = cell.querySelector<SVGRectElement>('.today-prog-mastered');
       const seenRect = cell.querySelector<SVGRectElement>('.today-prog-seen');
-      if (mastered === 0) {
+      if (mastered === 0 || totalQuestions === 0) {
         expect(masteredRect).toBeNull();
       } else {
-        expect(Number(masteredRect!.getAttribute('width'))).toBeCloseTo((mastered / totalQuestions) * 100, 3);
+        const w = Number(masteredRect!.getAttribute('width'));
+        expect(Number.isNaN(w)).toBe(false);
+        expect(w).toBeCloseTo((mastered / totalQuestions) * 100, 3);
       }
       const seen = mastered + learning + needsReview;
-      if (seen === 0) {
+      if (seen === 0 || totalQuestions === 0) {
         expect(seenRect).toBeNull();
       } else {
-        expect(Number(seenRect!.getAttribute('width'))).toBeCloseTo((seen / totalQuestions) * 100, 3);
+        const w = Number(seenRect!.getAttribute('width'));
+        expect(Number.isNaN(w)).toBe(false);
+        expect(w).toBeCloseTo((seen / totalQuestions) * 100, 3);
       }
     });
     expect(container!.querySelectorAll('#dash-panel-plan .today-mastery-svg rect')).toHaveLength(5);
@@ -936,7 +958,7 @@ describe('DashboardView', () => {
     // Không còn hàng nút riêng trên đầu màn; Điểm yếu nằm cạnh 2 nút chính, Làm mới là nút biểu tượng cạnh ngày.
     expect(container!.querySelector('.today-utility-bar')).toBeNull();
     expect(container!.querySelector('.today-acts .studio-trigger')?.textContent?.trim()).toBe('Điểm yếu');
-    const refreshBtn = container!.querySelector<HTMLButtonElement>('.today-date-row [aria-label="Làm mới tổng quan"]')!;
+    const refreshBtn = container!.querySelector<HTMLButtonElement>('.today-date-row [aria-label="Làm mới Hôm nay"]')!;
     expect(refreshBtn).not.toBeNull();
     expect(refreshBtn.className).toContain('min-h-touch');
     expect(refreshBtn.className).toContain('md:min-h-11');
@@ -1009,6 +1031,7 @@ describe('DashboardView', () => {
 
   it('formats large QBank totals, recent book tooltips, and single-day trend hint', async () => {
     const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [snap.resumableSessions[0]];
     snap.queue.qbankDueCount = 0;
     snap.queue.flashcardDueCount = 0;
     snap.queue.totalDueCount = 0;
@@ -1157,7 +1180,7 @@ describe('DashboardView', () => {
       );
     });
     await act(async () => {
-      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
     });
     expect(fitCard.textContent).toContain('Hiện có 3 câu khả dụng');
     await act(async () => {
@@ -1220,15 +1243,16 @@ describe('DashboardView', () => {
     cappedSnap.tutorPace = { medianFocusMs: 60_000, sampleSize: 20 };
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(cappedSnap);
     await act(async () => {
-      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
     });
+    expect(fitCard.textContent).toContain('giới hạn theo kho hiện có 5 câu');
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-start"]')!.click();
     });
     expect(onQuickStudy).toHaveBeenLastCalledWith(5);
   });
 
-  it('đặt OSCE trong Học tiếp, giữ Truth-telling UI khi trống, mở đúng trạm và khóa khi Strict Exam', async () => {
+  it('đặt OSCE trong Học tiếp, giữ Truth-telling UI khi trống, tiêu đề dài + lịch lên kế hoạch và khóa khi Strict Exam', async () => {
     const emptySnap = makeEmptySnapshot();
     const onOpenOsce = vi.fn();
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(emptySnap);
@@ -1252,13 +1276,38 @@ describe('DashboardView', () => {
     const osceCard = container!.querySelector('[data-testid="dashboard-osce-card"]')!;
     expect(osceCard.textContent).toContain('Chưa có trạm OSCE đến hạn');
     const emptyBtn = osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
-    expect(emptyBtn.textContent).toBe('Mở OSCE danh mục OSCE');
+    // Minor-2a: không lặp chữ "OSCE" trong tên truy cập nút khi chưa có trạm.
+    expect(emptyBtn.textContent).toBe('Mở danh mục OSCE');
     expect(emptyBtn.className).toContain('min-h-touch');
     expect(emptyBtn.disabled).toBe(false);
     await act(async () => {
       emptyBtn.click();
     });
     expect(onOpenOsce).toHaveBeenCalledWith();
+
+    // OSCE chỉ có lịch lên kế hoạch + tiêu đề dài (khôi phục ca 24d066a)
+    const scheduledSnap = makePopulatedSnapshot();
+    scheduledSnap.resumableSessions = [];
+    const longOsceTitle = 'Xử trí phản vệ nặng trong gây mê toàn thân ở phòng mổ cấp cứu tuyến cuối';
+    scheduledSnap.osce = {
+      dueCount: 0,
+      scheduledCount: 4,
+      inProgressCount: 0,
+      nextTarget: {
+        id: 'osce-anaph-1',
+        title: longOsceTitle,
+        scope: 'Cấp cứu',
+        status: 'scheduled',
+      },
+    };
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(scheduledSnap);
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
+    });
+    expect(osceCard.textContent).toContain('4 đã lên lịch');
+    expect(osceCard.querySelector(`small[title="${longOsceTitle}"]`)).not.toBeNull();
+    const scheduledBtn = osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
+    expect(scheduledBtn.textContent).toBe(`Mở trạm OSCE: ${longOsceTitle}`);
 
     // OSCE open_run: nút ngắn gọn, tên truy cập chứa chữ nhìn thấy và tên trạm
     const openRunSnap = makePopulatedSnapshot();
@@ -1276,7 +1325,7 @@ describe('DashboardView', () => {
     };
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(openRunSnap);
     await act(async () => {
-      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
     });
     expect(osceCard.textContent).toContain('2 trạm đến hạn, 1 đang dở');
     const openRunBtn = osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
@@ -1302,7 +1351,7 @@ describe('DashboardView', () => {
     };
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(dueSnap);
     await act(async () => {
-      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
     });
     expect(osceCard.textContent).toContain('1 trạm đến hạn');
     const dueBtn = osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
@@ -1478,8 +1527,12 @@ describe('DashboardView', () => {
     ];
 
     const onStartLesson = vi.fn();
-    const persistedStateRef = { current: null };
+    const persistedStateRef: { current: DashboardUiState | null } = { current: null };
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValue(snap);
+    vi.mocked(ashApi.qbankCountMatchingQuestions).mockImplementation(async ({ pool }) => ({
+      matchedCount: pool === 'incorrect' ? 2 : 5,
+      asOfEpochMs: 1_765_324_800_000,
+    }));
 
     await act(async () => {
       root!.render(
@@ -1502,28 +1555,43 @@ describe('DashboardView', () => {
     expect(container!.querySelector('.today-heading')?.textContent).toBe('8 mục cần ôn');
     expect(container!.querySelector('.today-modlist-btn[aria-current="true"] .today-due')?.textContent).toBe('5');
 
-    // Mở bài "Thán đồ": 4 trạng thái 3 + 2 + 2 + 5 = 12
+    // Minor-2b: khi bài đóng, không gắn aria-controls tới id chưa mount.
     const capnoBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.today-lesson-btn')).find((b) =>
       b.textContent?.includes('Thán đồ'),
     )!;
+    expect(capnoBtn.getAttribute('aria-controls')).toBeNull();
     await act(async () => {
       capnoBtn.click();
     });
+    await flushUi();
     expect(capnoBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(capnoBtn.getAttribute('aria-controls')).toBe('dash-lesson-detail-mod-airway-les-capno');
     const states = container!.querySelector('.today-states')!;
     expect(states.textContent).toContain('Thành thạo3');
     expect(states.textContent).toContain('Đang học2');
     expect(states.textContent).toContain('Cần ôn lại2');
     expect(states.textContent).toContain('Chưa làm5');
 
-    // Kiểm nút theo bài: dueSrs có số; incorrect và unanswered KHÔNG ghi số do lệch backend
+    // Major-1: nút theo bài dùng số đếm thật từ qbankCountMatchingQuestions với đúng bộ lọc bài.
     const detailRow = container!.querySelector('.today-lesson-open')!;
     const detailButtons = Array.from(detailRow.querySelectorAll<HTMLButtonElement>('button'));
     expect(detailButtons.map((b) => b.textContent)).toEqual([
       'Ôn 2 câu đến hạn',
-      'Làm lại câu sai',
-      'Làm câu mới',
+      'Làm lại 2 câu sai',
+      'Làm 5 câu mới',
     ]);
+    expect(ashApi.qbankCountMatchingQuestions).toHaveBeenCalledWith({
+      pool: 'incorrect',
+      moduleExternalIds: ['mod-airway'],
+      lessonExternalIds: ['les-capno'],
+      difficulties: [],
+    });
+    expect(ashApi.qbankCountMatchingQuestions).toHaveBeenCalledWith({
+      pool: 'unanswered',
+      moduleExternalIds: ['mod-airway'],
+      lessonExternalIds: ['les-capno'],
+      difficulties: [],
+    });
     await act(async () => {
       detailButtons[0].click();
       detailButtons[1].click();
@@ -1688,5 +1756,592 @@ describe('DashboardView', () => {
     expect(container!.querySelector('.today-heading')?.textContent).toBe('4 mục cần ôn');
     expect(container!.querySelector('.today-lede')?.textContent).toContain('0 câu hỏi và 4 thẻ ghi nhớ đến hạn.');
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('—');
+  });
+
+  it('Major-1: đếm thật câu sai/mới theo bài, ẩn nút khi bằng 0 (kể cả câu lên phiên bản mới), giữ chỗ khi tải, lỗi vẫn dùng được và hủy kết quả cũ khi đổi bài nhanh', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    snap.lessons = [
+      {
+        externalId: 'les-upgraded',
+        moduleExternalId: 'mod-airway',
+        name: 'Bài nâng phiên bản câu hỏi',
+        orderIndex: 1,
+        totalQuestions: 10,
+        mastered: 2,
+        learning: 1,
+        needsReview: 2,
+        // dashboard.rs tính unseen=5 trên active_revision_id mới, nhưng session.rs PRED_UNANSWERED trả 0.
+        unseen: 5,
+        dueSrsCount: 1,
+      },
+      {
+        externalId: 'les-blank-exam',
+        moduleExternalId: 'mod-airway',
+        name: 'Bài có câu bỏ trống khi Thi thử',
+        orderIndex: 2,
+        totalQuestions: 8,
+        mastered: 6,
+        learning: 0,
+        needsReview: 2,
+        // dashboard.rs xếp câu bỏ trống vào needsReview (unseen=0), nhưng PRED_UNANSWERED vẫn chọn 2 câu.
+        unseen: 0,
+        dueSrsCount: 0,
+      },
+    ];
+
+    let resolveSlowIncorrect!: (v: { matchedCount: number; asOfEpochMs: number }) => void;
+    let resolveSlowUnanswered!: (v: { matchedCount: number; asOfEpochMs: number }) => void;
+    let phase: 'upgraded' | 'race-slow' | 'race-fast' | 'error' = 'upgraded';
+
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValue(snap);
+    vi.mocked(ashApi.qbankCountMatchingQuestions).mockImplementation(async ({ pool, lessonExternalIds }) => {
+      const lessonId = lessonExternalIds?.[0];
+      if (phase === 'upgraded') {
+        if (lessonId === 'les-upgraded') {
+          return { matchedCount: pool === 'incorrect' ? 3 : 0, asOfEpochMs: 1 };
+        }
+        return { matchedCount: pool === 'incorrect' ? 0 : 2, asOfEpochMs: 1 };
+      }
+      if (phase === 'race-slow' && lessonId === 'les-upgraded') {
+        return new Promise((resolve) => {
+          if (pool === 'incorrect') resolveSlowIncorrect = resolve;
+          else resolveSlowUnanswered = resolve;
+        });
+      }
+      if (phase === 'race-fast' && lessonId === 'les-blank-exam') {
+        return { matchedCount: pool === 'incorrect' ? 1 : 4, asOfEpochMs: 1 };
+      }
+      throw new Error('count ipc failed');
+    });
+
+    const onStartLesson = vi.fn();
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onStartLesson={onStartLesson}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    const lessonBtn = (name: string) =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.today-lesson-btn')).find((b) =>
+        b.textContent?.includes(name),
+      )!;
+
+    // 1. Ca câu cũ lên phiên bản mới: unseen=5 nhưng IPC trả 0 -> KHÔNG hiện nút "Làm ... câu mới"; hiện "Làm lại 3 câu sai".
+    await act(async () => {
+      lessonBtn('Bài nâng phiên bản câu hỏi').click();
+    });
+    await flushUi();
+    expect(
+      Array.from(container!.querySelectorAll('.today-lesson-open button'), (b) => b.textContent),
+    ).toEqual(['Ôn 1 câu đến hạn', 'Làm lại 3 câu sai']);
+
+    // 2. Ca câu bỏ trống khi Thi thử: unseen=0 nhưng IPC trả 2 -> HIỆN nút "Làm 2 câu mới", ẩn "Làm lại ... câu sai".
+    await act(async () => {
+      lessonBtn('Bài có câu bỏ trống khi Thi thử').click();
+    });
+    await flushUi();
+    expect(
+      Array.from(container!.querySelectorAll('.today-lesson-open button'), (b) => b.textContent),
+    ).toEqual(['Làm 2 câu mới']);
+
+    // 3. Đổi bài nhanh: mở bài 1 (đang tải -> giữ chỗ aria-busy), chuyển ngay sang bài 2, rồi bài 1 trả 99 muộn -> hủy kết quả cũ!
+    phase = 'race-slow';
+    await act(async () => {
+      lessonBtn('Bài nâng phiên bản câu hỏi').click();
+    });
+    expect(container!.querySelector('.today-lesson-actions')?.getAttribute('aria-busy')).toBe('true');
+    expect(container!.querySelector('.today-count-pending')?.textContent).toContain('Đang đếm');
+
+    phase = 'race-fast';
+    await act(async () => {
+      lessonBtn('Bài có câu bỏ trống khi Thi thử').click();
+    });
+    await flushUi();
+    expect(
+      Array.from(container!.querySelectorAll('.today-lesson-open button'), (b) => b.textContent),
+    ).toEqual(['Làm lại 1 câu sai', 'Làm 4 câu mới']);
+
+    await act(async () => {
+      resolveSlowIncorrect({ matchedCount: 99, asOfEpochMs: 2 });
+      resolveSlowUnanswered({ matchedCount: 88, asOfEpochMs: 2 });
+    });
+    await flushUi();
+    expect(
+      Array.from(container!.querySelectorAll('.today-lesson-open button'), (b) => b.textContent),
+    ).toEqual(['Làm lại 1 câu sai', 'Làm 4 câu mới']);
+
+    // 4. Đếm lỗi: vẫn giữ nút không ghi số và bấm chạy được.
+    phase = 'error';
+    await act(async () => {
+      lessonBtn('Bài nâng phiên bản câu hỏi').click();
+    });
+    await flushUi();
+    const fallbackButtons = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.today-lesson-open button'),
+    );
+    expect(fallbackButtons.map((b) => b.textContent)).toEqual([
+      'Ôn 1 câu đến hạn',
+      'Làm lại câu sai',
+      'Làm câu mới',
+    ]);
+    await act(async () => {
+      fallbackButtons[1].click();
+    });
+    expect(onStartLesson).toHaveBeenCalledWith({
+      moduleExternalId: 'mod-airway',
+      lessonExternalId: 'les-upgraded',
+      pool: 'incorrect',
+    });
+  });
+
+  it('Major-2: khóa trần 60 câu cho phiên nhanh và an toàn với mọi đầu vào biên', async () => {
+    expect(QUICK_STUDY_MAX_QUESTIONS).toBe(60);
+    expect(clampQuickStudyCount(NaN)).toBe(0);
+    expect(clampQuickStudyCount(Infinity)).toBe(0);
+    expect(clampQuickStudyCount(-Infinity)).toBe(0);
+    expect(clampQuickStudyCount(0)).toBe(0);
+    expect(clampQuickStudyCount(-5)).toBe(0);
+    expect(clampQuickStudyCount(0.9)).toBe(0);
+    expect(clampQuickStudyCount(5e9)).toBe(60);
+    expect(clampQuickStudyCount(5e9, 12)).toBe(12);
+    expect(computeTimeFitCount(20, 1000, 6741)).toBe(60);
+    expect(computeTimeFitPlan(20, 1000, 6741)).toMatchObject({
+      count: 60,
+      cappedByLimit: true,
+      cappedByPool: false,
+    });
+    expect(computeTimeFitPlan(20, 60_000, 5)).toMatchObject({
+      count: 5,
+      cappedByLimit: false,
+      cappedByPool: true,
+    });
+
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    snap.mastery.totalActive = 6741;
+    snap.queue.qbankDueCount = 80;
+    snap.tutorPace = { medianFocusMs: 1000, sampleSize: 40 };
+    const onQuickStudy = vi.fn();
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={onQuickStudy}
+        />,
+      );
+    });
+    await flushUi();
+    const fitCard = container!.querySelector('[data-testid="dashboard-quick-study"]')!;
+    expect(fitCard.textContent).toContain('60 câu đến hạn, tối đa 60 câu mỗi phiên nhanh');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-start"]')!.click();
+    });
+    expect(onQuickStudy).toHaveBeenCalledExactlyOnceWith(60);
+  });
+
+  it('Major-3: đang có phiên Thi thử khóa mọi lối vào ở Hôm nay (Hero, Điểm yếu, Sách, OSCE, TimeFit, Học phần, Kết quả, phiên Gia sư) và chỉ mở Tiếp tục chính phiên thi', async () => {
+    const snap = makePopulatedSnapshot();
+    // Phiên Gia sư mới hơn phiên Thi thử để kiểm tra ưu tiên ghim chính phiên thi lên đầu.
+    snap.resumableSessions = [
+      { ...snap.resumableSessions[0], id: 'tutor-newer', updatedAtUtc: '2026-12-10T09:30:00Z' },
+      { ...snap.resumableSessions[1], id: 'exam-active', updatedAtUtc: '2026-12-10T08:00:00Z' },
+    ];
+    snap.modules[0].attemptsTotal = 18;
+    snap.modules[0].attemptsCorrect = 6;
+    snap.modules[0].accuracyPercent = 33.33;
+    snap.lessons = [
+      {
+        externalId: 'les-1',
+        moduleExternalId: 'mod-airway',
+        name: 'Bài đường thở',
+        orderIndex: 1,
+        totalQuestions: 10,
+        mastered: 1,
+        learning: 2,
+        needsReview: 2,
+        unseen: 5,
+        dueSrsCount: 2,
+      },
+    ];
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    const onResumeSession = vi.fn();
+    const onOpenModule = vi.fn();
+    const onStartLesson = vi.fn();
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={onResumeSession}
+          onOpenModule={onOpenModule}
+          onStartLesson={onStartLesson}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenOsce={vi.fn()}
+          onQuickStudy={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    expect(container!.querySelector('.today-lock-banner[role="status"]')?.textContent).toContain(
+      'Đang có phiên Thi thử đang làm',
+    );
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-mcq-due"]')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-flashcards-due"]')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('.today-acts .studio-trigger')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-module-mod-airway"]')!.disabled).toBe(true);
+
+    // Sách PDF bị khóa và có lý do đọc được.
+    const bookRow = Array.from(container!.querySelectorAll('.today-next-row')).find((row) =>
+      row.textContent?.includes('Morgan & Mikhail'),
+    )!;
+    expect(bookRow.textContent).toContain('tạm khóa mở sách');
+    expect(bookRow.querySelector<HTMLButtonElement>('button')!.disabled).toBe(true);
+
+    // Phiên thi được ghim lên đầu và nút Tiếp tục hoạt động; phiên Gia sư bên dưới bị khóa.
+    const primaryResume = container!.querySelector<HTMLButtonElement>('.resumable-card > button')!;
+    expect(primaryResume.disabled).toBe(false);
+    expect(primaryResume.getAttribute('aria-label')).toContain('Thi thử Hồi sức');
+    await act(async () => {
+      primaryResume.click();
+    });
+    expect(onResumeSession).toHaveBeenCalledExactlyOnceWith('exam-active');
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.dash-more-sessions')!.click();
+    });
+    const sessionButtons = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.resumable-card > button'),
+    );
+    expect(sessionButtons).toHaveLength(2);
+    expect(sessionButtons[0].disabled).toBe(false);
+    expect(sessionButtons[1].disabled).toBe(true);
+
+    // Mở bài học và tab Kết quả: mọi nút luyện theo bài và nút Luyện chuyên đề yếu đều bị khóa.
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.today-lesson-btn')!.click();
+    });
+    await flushUi();
+    for (const btn of container!.querySelectorAll<HTMLButtonElement>('.today-lesson-open button')) {
+      expect(btn.disabled).toBe(true);
+    }
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-res"]')!.click();
+    });
+    const weakBtn = container!.querySelector<HTMLButtonElement>('[aria-label="Cần xem lại"] button')!;
+    expect(weakBtn.disabled).toBe(true);
+  });
+
+  it('Major-4 & Minor-3: giữ scrollTop, tab, học phần và fitMinutes khi rời màn và quay lại (không bị clobber về 0 khi đang tải)', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    snap.tutorPace = { medianFocusMs: 75_000, sampleSize: 30 };
+    const persistedStateRef: { current: DashboardUiState | null } = { current: null };
+
+    await act(async () => {
+      root!.unmount();
+    });
+    const stage = document.createElement('div');
+    stage.className = 'main-stage';
+    container!.appendChild(stage);
+    root = createRoot(stage);
+
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={vi.fn()}
+          persistedStateRef={persistedStateRef}
+        />,
+      );
+    });
+    await flushUi();
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-20"]')!.click();
+      stage.querySelectorAll<HTMLButtonElement>('.today-modlist-btn')[1].click();
+      stage.querySelector<HTMLButtonElement>('[data-testid="dash-tab-plan"]')!.click();
+    });
+    stage.scrollTop = 420;
+    await act(async () => {
+      stage.dispatchEvent(new Event('scroll'));
+    });
+    expect(persistedStateRef.current).toMatchObject({
+      tab: 'plan',
+      moduleId: 'mod-pharma',
+      fitMinutes: 20,
+      scrollTop: 420,
+    });
+
+    // Giả lập DOM màn mới ngắn hơn kéo stage.scrollTop = 0 trước khi cleanup chạy.
+    stage.scrollTop = 0;
+    await act(async () => {
+      root!.render(null);
+    });
+    expect(persistedStateRef.current?.scrollTop).toBe(420);
+
+    // Quay lại màn: trong khi snapshot chưa về, sự kiện scroll ở 0 không được ghi đè scrollTop đã lưu.
+    let resolveReturn!: (data: DashboardSnapshot) => void;
+    vi.mocked(ashApi.dashboardGetSnapshot).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveReturn = resolve; }),
+    );
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={vi.fn()}
+          persistedStateRef={persistedStateRef}
+        />,
+      );
+    });
+    stage.scrollTop = 0;
+    await act(async () => {
+      stage.dispatchEvent(new Event('scroll'));
+    });
+    expect(persistedStateRef.current?.scrollTop).toBe(420);
+
+    await act(async () => {
+      resolveReturn(snap);
+    });
+    await flushUi();
+    expect(stage.scrollTop).toBe(420);
+    expect(stage.querySelector<HTMLButtonElement>('[data-testid="dash-tab-plan"]')!.getAttribute('aria-selected')).toBe('true');
+    expect(stage.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-20"]')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('Minor-1, Minor-2 & Minor-3: lọc đủ 3 trạng thái, giữ học phần không bài khi lọc/tìm, ẩn sắp xếp khi không có bài, đổi học phần gửi đúng ID, nút Luyện Kết quả hoạt động và đồng bộ tiêu đề h2', async () => {
+    expect(normalizeViSearch('  Đặt Nội Khí Quản  ')).toBe('dat noi khi quan');
+
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    snap.modules[0].attemptsTotal = 15;
+    snap.modules[0].attemptsCorrect = 5;
+    snap.modules[0].accuracyPercent = 33.33;
+    snap.modules[1].dueSrsCount = 4;
+    snap.modules[1].totalQuestions = 25;
+    snap.modules[1].attemptsTotal = 12;
+    snap.modules[1].attemptsCorrect = 9;
+    snap.modules[1].accuracyPercent = 75.0;
+    // Học phần 1 có 3 bài ở 3 trạng thái khác nhau; Học phần 2 KHÔNG có danh sách bài (lessons=[]).
+    snap.lessons = [
+      {
+        externalId: 'les-due',
+        moduleExternalId: 'mod-airway',
+        name: 'Bài đến hạn',
+        orderIndex: 1,
+        totalQuestions: 10,
+        mastered: 2,
+        learning: 2,
+        needsReview: 1,
+        unseen: 5,
+        dueSrsCount: 3,
+      },
+      {
+        externalId: 'les-on',
+        moduleExternalId: 'mod-airway',
+        name: 'Bài đang học',
+        orderIndex: 2,
+        totalQuestions: 8,
+        mastered: 1,
+        learning: 2,
+        needsReview: 0,
+        unseen: 5,
+        dueSrsCount: 0,
+      },
+      {
+        externalId: 'les-new',
+        moduleExternalId: 'mod-airway',
+        name: 'Bài chưa học',
+        orderIndex: 3,
+        totalQuestions: 7,
+        mastered: 0,
+        learning: 0,
+        needsReview: 0,
+        unseen: 7,
+        dueSrsCount: 0,
+      },
+    ];
+    const onOpenModule = vi.fn();
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={onOpenModule}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    // Minor-2d: toàn bộ tiêu đề cấp 1 trong Lịch ôn và Kết quả đều là h2 (không lẫn h3).
+    expect(container!.querySelectorAll('#dash-panel-plan h3')).toHaveLength(0);
+    expect(container!.querySelectorAll('#dash-panel-res h3')).toHaveLength(0);
+    expect(container!.querySelectorAll('#dash-panel-plan h2').length).toBeGreaterThanOrEqual(3);
+    expect(container!.querySelectorAll('#dash-panel-res h2').length).toBeGreaterThanOrEqual(3);
+
+    // Minor-3 ca phá #1: kiểm tra cả 3 bộ lọc trạng thái due / on / new.
+    const filterSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="Lọc bài"]')!;
+    const lessonNames = () =>
+      Array.from(container!.querySelectorAll('.today-lesson-label'), (el) => el.textContent);
+
+    await act(async () => {
+      filterSelect.value = 'due';
+      filterSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(lessonNames()).toEqual(['Bài đến hạn']);
+    // Minor-1: Học phần 2 không có bài nhưng dueSrsCount=4 vẫn KHÔNG bị ẩn khi lọc 'due'!
+    const modButtons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.today-modlist-btn'));
+    expect(modButtons.map((b) => b.querySelector('.today-modlist-name')?.textContent)).toEqual([
+      'Kiểm soát đường thở',
+      'Dược lý thuốc mê tĩnh mạch',
+    ]);
+
+    await act(async () => {
+      filterSelect.value = 'on';
+      filterSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(lessonNames()).toEqual(['Bài đến hạn', 'Bài đang học']);
+
+    await act(async () => {
+      filterSelect.value = 'new';
+      filterSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(lessonNames()).toEqual(['Bài chưa học']);
+
+    await act(async () => {
+      filterSelect.value = 'all';
+      filterSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    // Minor-3 ca phá #6 & #7: chuyển sang Học phần 2 (không có bài) hiện .today-module-summary và gửi đúng 'mod-pharma'.
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.today-modlist-btn')[1].click();
+    });
+    expect(container!.querySelector('.today-module-summary')?.textContent).toContain('Chưa có dữ liệu phân tách theo từng bài');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-module-mod-pharma"]')!.click();
+    });
+    expect(onOpenModule).toHaveBeenCalledWith('mod-pharma');
+
+    // Minor-3 ca phá #3: bấm "Luyện" trong tab Kết quả -> "Cần xem lại" gọi onOpenModule đúng học phần yếu nhất.
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-res"]')!.click();
+    });
+    const weakButtons = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('[aria-label="Cần xem lại"] button'),
+    );
+    expect(weakButtons[0].getAttribute('aria-label')).toBe('Luyện Kiểm soát đường thở');
+    await act(async () => {
+      weakButtons[0].click();
+    });
+    expect(onOpenModule).toHaveBeenLastCalledWith('mod-airway');
+
+    // Minor-1: khi toàn bộ kho không có danh sách bài (lessons=[]), ẩn select "Sắp xếp bài".
+    const noLessonSnap = makePopulatedSnapshot();
+    noLessonSnap.resumableSessions = [];
+    noLessonSnap.lessons = [];
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(noLessonSnap);
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-mod"]')!.click();
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
+    });
+    expect(container!.querySelector('select[aria-label="Sắp xếp bài"]')).toBeNull();
+  });
+
+  it('Minor-3 ca phá #5: tự tải lại khi qua ngày mới (30s) và khi cửa sổ hiện lại (visibilitychange)', async () => {
+    vi.useFakeTimers();
+    const hiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
+    let isHidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => isHidden });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 22, 23, 59, 45));
+      const snap = makePopulatedSnapshot();
+      snap.resumableSessions = [];
+      const load = vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValue(snap);
+
+      await act(async () => {
+        root!.render(
+          <DashboardView
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={vi.fn()}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+          />,
+        );
+      });
+      const initialDate = container!.querySelector('.today-date')?.textContent;
+      expect(load).toHaveBeenCalledTimes(1);
+
+      // Qua nửa đêm sang ngày 23/12 -> bộ đếm 30s tự gọi lại snapshot và cập nhật dateLabel.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(container!.querySelector('.today-date')?.textContent).not.toBe(initialDate);
+
+      // Khi document.hidden = true: visibilitychange không gọi lại.
+      isHidden = true;
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(load).toHaveBeenCalledTimes(2);
+
+      // Khi document.hidden = false trở lại: visibilitychange tự tải lại.
+      isHidden = false;
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      if (hiddenDesc) {
+        Object.defineProperty(Document.prototype, 'hidden', hiddenDesc);
+      } else {
+        delete (document as unknown as { hidden?: boolean }).hidden;
+      }
+      vi.useRealTimers();
+    }
   });
 });

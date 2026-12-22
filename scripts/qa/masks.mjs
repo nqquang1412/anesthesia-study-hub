@@ -1,6 +1,6 @@
 // Chỉ gửi tên loại cố định và các cạnh CSS qua CDP. Không lấy selector từ DOM.
 const selectors = {
-  today: '.dash-header-meta > .panel-sub',
+  today: '.today-date',
   autoBackup: '[data-testid="verified-backups-list"] .settings-row:has([data-testid^="backup-kind-ash_backup_auto_"])',
   fsrsStatus: '[data-testid="fsrs-saved-status"]',
   fsrsDock: '.fsrs-row--dock[role="group"]',

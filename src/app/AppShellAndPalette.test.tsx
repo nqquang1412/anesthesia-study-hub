@@ -74,6 +74,7 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
     initialSessionId?: string | null;
     initialSessionOrdinal?: number | null;
     initialLaunchPreset?: WorkbenchLaunchPreset | null;
+    onSessionModeChange?: (active: boolean) => void;
     onFocusedModeChange?: (v: boolean) => void;
     onReturnContextChange?: (ctx: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext) => void;
@@ -90,6 +91,12 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
       data-preset-limit={props.initialLaunchPreset?.questionLimit}
       data-preset-mode={props.initialLaunchPreset?.mode}
     >
+      <button type="button" onClick={() => props.onSessionModeChange?.(true)}>
+        mock-session-active-on
+      </button>
+      <button type="button" onClick={() => props.onSessionModeChange?.(false)}>
+        mock-session-active-off
+      </button>
       <button type="button" onClick={() => props.onFocusedModeChange?.(true)}>
         mock-exam-focus-on
       </button>
@@ -1552,12 +1559,12 @@ describe('App integration smoke', () => {
     await clickButton('[data-testid="mock-jump-library-session"]');
     await clickButton('[data-testid="mock-dismiss-return"]');
     expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
-    await clickButton('header.top-nav button[aria-label="Bàn học"]');
+    await clickButton('header.top-nav button[aria-label^="Bàn học"]');
     await clickButton('[data-testid="mock-jump-library-session"]');
-    await clickButton('header.top-nav button[aria-label="Thẻ ghi nhớ"]');
+    await clickButton('header.top-nav button[aria-label^="Thẻ ghi nhớ"]');
     await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
     expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
-    await clickButton('header.top-nav button[aria-label="Bàn học"]');
+    await clickButton('header.top-nav button[aria-label^="Bàn học"]');
     const focus = [...container!.querySelectorAll('button')].find(b => b.textContent === 'mock-exam-focus-on')!;
     await act(async () => focus.click());
     await clickButton('[data-testid="mock-jump-library-session"]');
@@ -1968,7 +1975,7 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('[data-testid="mock-library"]')).not.toBeNull();
 
     const workbenchNavBtn = container!.querySelector(
-      'header.top-nav button[aria-label="Bàn học"]',
+      'header.top-nav button[aria-label^="Bàn học"]',
     ) as HTMLButtonElement;
     await act(async () => {
       workbenchNavBtn.click();
@@ -1993,7 +2000,7 @@ describe('App integration smoke', () => {
       libraryNavBtn.click();
     });
     const flashcardsNavBtn = container!.querySelector(
-      'header.top-nav button[aria-label="Thẻ ghi nhớ"]',
+      'header.top-nav button[aria-label^="Thẻ ghi nhớ"]',
     ) as HTMLButtonElement;
     await act(async () => {
       flashcardsNavBtn.click();
@@ -2046,7 +2053,7 @@ describe('App integration smoke', () => {
     });
 
     const workbenchNavBtn = container!.querySelector(
-      'header.top-nav button[aria-label="Bàn học"]',
+      'header.top-nav button[aria-label^="Bàn học"]',
     ) as HTMLButtonElement;
     await act(async () => {
       workbenchNavBtn.click();
@@ -2976,7 +2983,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
 
       // Switch manually via sidebar to Library, then back to Resources -> no stale Quay lại Tổng quan!
       await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
-      await clickButton('header.top-nav button[aria-label="OSCE & Sổ tay"]');
+      await clickButton('header.top-nav button[aria-label^="OSCE & Sổ tay"]');
       expect(container!.querySelector('[data-testid="resources-return-btn"]')).toBeNull();
 
       // 2. Open Editor (Tạo trạm) on Resources, type draft, then open another resource from CommandPalette
@@ -3235,5 +3242,119 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(wb).not.toBeNull();
     expect(wb!.getAttribute('data-session-id')).toBe('exam-rescued-77');
     expect(mockedApi.backupCancelRestorePreflight).not.toHaveBeenCalled();
+  });
+
+  it('nối navBadges thật từ Hôm nay không gọi thêm IPC khởi động, ẩn khi Thi thử, cập nhật sau phiên ôn và khóa trần 60 câu', async () => {
+    const baseSnap = makeAppSmokeSnapshot();
+    const snapWithDue = {
+      ...baseSnap,
+      resumableSessions: [],
+      queue: {
+        ...baseSnap.queue,
+        qbankDueCount: 10,
+        flashcardDueCount: 6,
+        totalDueCount: 16,
+        qbankTotalCount: 500,
+      },
+      mastery: { ...baseSnap.mastery, totalActive: 500 },
+      osce: {
+        dueCount: 2,
+        scheduledCount: 4,
+        inProgressCount: 0,
+        nextTarget: { id: 'osce-1', title: 'Đặt NKQ', scope: 'Đường thở', status: 'due' as const },
+      },
+      tutorPace: { medianFocusMs: 1000, sampleSize: 40 },
+    };
+    const snapAfterReview = {
+      ...snapWithDue,
+      queue: { ...snapWithDue.queue, qbankDueCount: 4, flashcardDueCount: 0, totalDueCount: 4 },
+      osce: { ...snapWithDue.osce, dueCount: 0 },
+    };
+    const snapWithExam = {
+      ...snapWithDue,
+      resumableSessions: [
+        {
+          id: 'exam-live-1',
+          mode: 'exam' as const,
+          status: 'inProgress' as const,
+          title: 'Thi thử Hồi sức',
+          answeredCount: 1,
+          totalItems: 20,
+          currentItemOrdinal: 2,
+          remainingMs: 600_000,
+          updatedAtUtc: '2026-12-22T01:00:00Z',
+        },
+      ],
+    };
+
+    let resolveInitial!: (v: typeof snapWithDue) => void;
+    mockedApi.dashboardGetSnapshot
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveInitial = resolve; }))
+      .mockResolvedValueOnce(snapAfterReview)
+      .mockResolvedValueOnce(snapWithExam);
+    mockedApi.syncGetStatus.mockResolvedValue({
+      deviceId: 'dev-badge',
+      syncStatus: 'disabled',
+      driveFolderId: null,
+      driveFolderName: 'ASH',
+      accountLabel: null,
+      pendingOutboxCount: 0,
+      appliedEventsCount: 0,
+      lastSuccessfulSyncMs: null,
+      lastErrorCode: null,
+      oauthConfigured: false,
+      hasSealedToken: false,
+    });
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    // Chưa có số thì không hiện badge và chỉ gọi đúng 1 IPC dashboard_get_snapshot lúc khởi động.
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(1);
+    expect(container!.querySelectorAll('.top-nav-badge')).toHaveLength(0);
+
+    await act(async () => {
+      resolveInitial(snapWithDue);
+    });
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(1);
+    const badgeTexts = () =>
+      Array.from(container!.querySelectorAll('.top-nav-link'), (btn) => [
+        btn.querySelector('.top-nav-label')?.textContent,
+        btn.querySelector('.top-nav-badge')?.textContent ?? null,
+      ]);
+    expect(badgeTexts()).toContainEqual(['Bàn học', '10']);
+    expect(badgeTexts()).toContainEqual(['Thẻ ghi nhớ', '6']);
+    expect(badgeTexts()).toContainEqual(['OSCE', '2']);
+
+    // Chọn 20 phút ở nhịp nhanh 1s/câu -> khóa trần 60 câu (Major-2) khi truyền sang WorkbenchView.
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-20"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-start"]')!.click();
+    });
+    const wb = container!.querySelector('[data-testid="mock-workbench"]')!;
+    expect(wb.getAttribute('data-preset-quick')).toBe('true');
+    expect(wb.getAttribute('data-preset-limit')).toBe('60');
+
+    // Kết thúc phiên ôn trên Bàn học -> cập nhật navBadges ngay, không giữ số cũ 10/6/2.
+    await act(async () => {
+      Array.from(wb.querySelectorAll('button')).find((b) => b.textContent === 'mock-session-active-on')!.click();
+    });
+    await act(async () => {
+      Array.from(wb.querySelectorAll('button')).find((b) => b.textContent === 'mock-session-active-off')!.click();
+    });
+    expect(badgeTexts()).toContainEqual(['Bàn học', '4']);
+    expect(badgeTexts()).toContainEqual(['Thẻ ghi nhớ', null]);
+    expect(badgeTexts()).toContainEqual(['OSCE', null]);
+
+    // Quay về Hôm nay với phiên Thi thử đang làm -> ẩn toàn bộ navBadges.
+    await act(async () => {
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.top-nav-link')).find((b) =>
+        b.textContent?.includes('Hôm nay'),
+      )!.click();
+    });
+    expect(container!.querySelectorAll('.top-nav-badge')).toHaveLength(0);
   });
 });

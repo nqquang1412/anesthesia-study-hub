@@ -1,4 +1,7 @@
 import './dashboard.css';
+import './todayModules.css';
+import './todayAnalytics.css';
+import './todayResponsive.css';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
@@ -42,6 +45,7 @@ export interface DashboardViewProps {
   onOpenLibrary?: () => void;
   onQuickStudy?: (count: number) => void;
   onOpenQuestion?: (questionId: number) => void;
+  onSnapshotLoaded?: (snapshot: DashboardSnapshot) => void;
   isStrictExam?: boolean;
   persistedStateRef?: MutableRefObject<DashboardUiState | null>;
 }
@@ -66,14 +70,18 @@ export function DashboardView({
   onOpenLibrary,
   onQuickStudy,
   onOpenQuestion,
+  onSnapshotLoaded,
   isStrictExam = false,
   persistedStateRef,
 }: DashboardViewProps) {
   const initial = persistedStateRef?.current;
+  const initialScrollTopRef = useRef<number>(initial?.scrollTop ?? 0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const unmountedRef = useRef(false);
   const reqSeqRef = useRef(0);
   const scrollRestoredRef = useRef(false);
+  const onSnapshotLoadedRef = useRef(onSnapshotLoaded);
+  onSnapshotLoadedRef.current = onSnapshotLoaded;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const tabRefs = useRef<Partial<Record<DashboardTab, HTMLButtonElement | null>>>({});
 
@@ -135,27 +143,26 @@ export function DashboardView({
     const stage = rootRef.current?.closest<HTMLElement>('.main-stage');
     if (!stage || !persistedStateRef) return;
     const onScroll = () => {
+      // Không ghi đè scrollTop khi màn đang nạp snapshot hoặc chưa khôi phục vị trí cũ.
+      if (!scrollRestoredRef.current) return;
       uiStateRef.current.scrollTop = stage.scrollTop;
       persistedStateRef.current = { ...uiStateRef.current };
     };
     stage.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      uiStateRef.current.scrollTop = stage.scrollTop;
-      persistedStateRef.current = { ...uiStateRef.current };
       stage.removeEventListener('scroll', onScroll);
     };
   }, [persistedStateRef]);
 
   useLayoutEffect(() => {
     if (!snapshot || scrollRestoredRef.current) return;
-    scrollRestoredRef.current = true;
-    const targetTop = persistedStateRef?.current?.scrollTop ?? 0;
-    if (targetTop <= 0) return;
+    const targetTop = initialScrollTopRef.current;
     const stage = rootRef.current?.closest<HTMLElement>('.main-stage');
-    if (stage) {
+    if (stage && targetTop > 0) {
       stage.scrollTop = targetTop;
     }
-  }, [snapshot, persistedStateRef]);
+    scrollRestoredRef.current = true;
+  }, [snapshot]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -190,6 +197,7 @@ export function DashboardView({
         return;
       }
       setSnapshot(data);
+      onSnapshotLoadedRef.current?.(data);
     } catch (err) {
       if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
         setError(String(err));
@@ -263,7 +271,7 @@ export function DashboardView({
     <div ref={rootRef} className="today-page" data-testid="dashboard-view">
       {loading && !snapshot && (
         <div className="today-wrap dash-loading" role="status">
-          <p className="today-meta text-sm">Đang tải tổng quan học tập…</p>
+          <p className="today-meta text-sm">Đang tải trang Hôm nay…</p>
           <div className="today-skeleton-grid" aria-hidden="true">
             <div className="today-skeleton-block" />
             <div className="today-skeleton-block" />
@@ -274,14 +282,14 @@ export function DashboardView({
       {error && (
         <div className="today-wrap">
           <div className="today-alert text-sm" role="alert">
-            <span>Không thể tải dữ liệu tổng quan: {error}</span>
+            <span>Không thể tải dữ liệu Hôm nay: {error}</span>
             {!snapshot && (
               <button
                 type="button"
                 className="secondary-btn min-h-touch md:min-h-11"
                 onClick={() => void loadSnapshot()}
                 disabled={loading}
-                aria-label="Làm mới tổng quan"
+                aria-label="Thử lại tải Hôm nay"
               >
                 Thử lại
               </button>
@@ -297,6 +305,7 @@ export function DashboardView({
             dateLabel={dateLabel}
             qbankPoolTotal={qbankPoolTotal}
             loading={loading}
+            quickStudyLocked={quickStudyLocked}
             onRefresh={() => void loadSnapshot()}
             onStartMcqDue={onStartMcqDue}
             onStartFlashcardsDue={onStartFlashcardsDue}
@@ -307,6 +316,7 @@ export function DashboardView({
                 resume={onResumeSession}
                 onOpenQuestion={onOpenQuestion}
                 isStrictExam={quickStudyLocked}
+                triggerDisabled={quickStudyLocked}
               />
             }
             continueSlot={
@@ -384,15 +394,17 @@ export function DashboardView({
                       <option value="on">Đang học</option>
                       <option value="new">Chưa học</option>
                     </select>
-                    <select
-                      className="today-select min-h-touch md:min-h-11 text-sm"
-                      aria-label="Sắp xếp bài"
-                      value={sortOrder}
-                      onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}
-                    >
-                      <option value="order">Theo giáo trình</option>
-                      <option value="weak">Cần ôn nhiều trước</option>
-                    </select>
+                    {snapshot.lessons.length > 0 && (
+                      <select
+                        className="today-select min-h-touch md:min-h-11 text-sm"
+                        aria-label="Sắp xếp bài"
+                        value={sortOrder}
+                        onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}
+                      >
+                        <option value="order">Theo giáo trình</option>
+                        <option value="weak">Cần ôn nhiều trước</option>
+                      </select>
+                    )}
                   </div>
                 )}
               </div>

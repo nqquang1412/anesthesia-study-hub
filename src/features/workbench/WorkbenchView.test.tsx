@@ -1742,7 +1742,9 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     ] as const) {
       expect(await keyAtFocus(key, init)).toBe(false);
     }
-    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(
+      /^Bàn học(?:, \d+ đến hạn)?$/,
+    );
     expect(document.querySelector('[data-palette][open]')).toBeNull();
     expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
     expect(container!.querySelector('mark.clue-mark, .inline-cloze-drawer')).toBeNull();
@@ -1771,7 +1773,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     mockedApi.studySubmitTutorItem.mockResolvedValue(makeTutorState(true));
     await act(async () => root!.render(<App />));
     await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label^="Tiếp tục:"]')!.click());
-    const nav = container!.querySelector<HTMLButtonElement>('.top-nav [aria-label="Bàn học"]')!;
+    const nav = container!.querySelector<HTMLButtonElement>('.top-nav [aria-label^="Bàn học"]')!;
     const a = container!.querySelector<HTMLButtonElement>('.option-btn')!;
     expect(a.getAttribute('aria-keyshortcuts')).toBe('1');
     expect(a.title).toContain('(1)');
@@ -2024,7 +2026,9 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(await keyAtFocus('Enter')).toBe(true);
     expect(a.disabled).toBe(true);
     expect(a.getAttribute('aria-pressed')).toBe('true');
-    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(
+      /^Bàn học(?:, \d+ đến hạn)?$/,
+    );
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
 
