@@ -443,7 +443,7 @@ it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ
       }
       if (s === '.book-add-slot') {
         rule.walkDecls('border-radius', d => {
-          if (d.value.trim() === 'var(--radius-4) var(--radius-10) var(--radius-10) var(--radius-4)') addSlotRadius = true;
+          if (d.value.trim() === 'var(--radius-4) var(--radius-8) var(--radius-8) var(--radius-4)') addSlotRadius = true;
         });
         rule.walkDecls('overflow', d => { if (d.value.trim() === 'hidden') addSlotOverflowHidden = true; });
       }

@@ -21,7 +21,7 @@
   margin-top: var(--space-12);
   padding: var(--space-12) var(--space-16);
   border: 1px solid var(--danger);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
   background: var(--danger-soft);
   color: var(--danger);
   display: flex;

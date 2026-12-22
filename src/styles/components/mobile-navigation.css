@@ -134,7 +134,7 @@
   height: 72%;
   background: var(--bg-card);
   border-top: 1px solid var(--border-strong);
-  border-radius: var(--radius-20) var(--radius-20) 0 0;
+  border-radius: var(--radius-16) var(--radius-16) 0 0;
   box-shadow: var(--shadow-3);
   transform: translateY(100%);
   transition: transform var(--motion-sheet) var(--ease-standard);

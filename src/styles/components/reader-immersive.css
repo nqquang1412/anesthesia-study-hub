@@ -172,7 +172,7 @@
   left: 10px;
   right: 10px;
   z-index: var(--z-panel);
-  border-radius: var(--radius-14);
+  border-radius: var(--radius-12);
   transition: top var(--motion-enter) var(--ease-standard);
 }
 .pdf-reader[data-immersive="true"][data-hud-hidden="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {

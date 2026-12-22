@@ -62,7 +62,7 @@
   width: 100%;
   text-align: left;
   padding: var(--space-14) var(--space-16);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border-input);
   background: var(--bg-card);
   color: var(--text-primary);
@@ -80,7 +80,7 @@
 .option-badge {
   width: 2rem;
   height: 2rem;
-  border-radius: var(--radius-circle);
+  border-radius: var(--radius-pill);
   border: 1.5px solid var(--border-input);
   background: transparent;
   color: var(--text-primary);
@@ -107,7 +107,7 @@
 }
 
 .option-card.is-done {
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border);
   background: var(--bg-card);
   padding: var(--space-14) var(--space-16);

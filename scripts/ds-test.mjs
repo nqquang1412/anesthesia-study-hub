@@ -133,7 +133,7 @@ test('không bù bằng cách xóa lần dùng cũ rồi nhân đôi một lần
 
 test('trần D2 vẫn áp dụng khi mọi khai báo đều dùng token và mốc đã bị thay', async () => {
   for (const [rule, prefix, prop, n, unit] of [
-    ['layers', 'z', 'z-index', 9, ''], ['radius', 'r', 'border-radius', 19, 'px'],
+    ['layers', 'z', 'z-index', 9, ''], ['radius', 'r', 'border-radius', 7, 'px'],
     ['duration', 'time', 'transition-duration', 10, 'ms'],
   ]) {
     const added = Array.from({ length: n }, (_, i) =>
@@ -406,7 +406,7 @@ test('fallback lồng hàm không che trần easing, duration và radius', async
   `);
   assert.equal(r.counts.easing, 4);
   rejects(r, 'easing');
-  for (const [rule, prop, unit, cap] of [['radius', 'border-radius', 'px', 19], ['duration', 'animation-duration', 'ms', 10]]) {
+  for (const [rule, prop, unit, cap] of [['radius', 'border-radius', 'px', 7], ['duration', 'animation-duration', 'ms', 10]]) {
     const next = await changed(css, s => s + Array.from({ length: cap }, (_, i) =>
       `.n${i} { --d${i}: ${100 + i}${unit}; ${prop}:var(--d${i}, calc(0${unit} + var(--d${i}))); }`).join('\n'));
     assert.equal(next.counts[rule], cap + 1);
@@ -553,9 +553,9 @@ test('Major-2 · ghi đè cùng tên và alias trong selector/@media/@supports t
 
   const supportsRad = await changed(css, s => s + `
     :root { --rad: 8px; }
-    ${Array.from({ length: 19 }, (_, i) => `.r${i} { --rad: ${100 + i}px; --rad-alias: var(--rad); border-radius: var(--rad-alias); }`).join('\n')}
+    ${Array.from({ length: 7 }, (_, i) => `.r${i} { --rad: ${100 + i}px; --rad-alias: var(--rad); border-radius: var(--rad-alias); }`).join('\n')}
   `);
-  assert.equal(supportsRad.counts.radius, 20);
+  assert.equal(supportsRad.counts.radius, 8);
   rejects(supportsRad, 'radius');
 
   const rootOverrideOutside = await changed(css, s => s + `

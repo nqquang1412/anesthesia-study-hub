@@ -266,7 +266,7 @@
   margin-block: 0;
   padding: var(--space-8) var(--space-10);
   border: 1px solid var(--border);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
 }
 .rs-entry-body {
   display: grid;
@@ -455,7 +455,7 @@
   overflow-wrap: normal;
   word-break: normal;
   padding: var(--space-2) var(--space-6);
-  border-radius: var(--radius-5);
+  border-radius: var(--radius-4);
   font: 700 0.72rem/1.2 var(--font-mono);
   font-variant-numeric: tabular-nums;
   background: var(--accent-soft);
@@ -562,7 +562,7 @@
   justify-content: space-between;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border);
   background: var(--bg-card);
   font-size: 0.78125rem;
@@ -592,7 +592,7 @@
   border-collapse: collapse;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
   overflow: hidden;
   font-size: 0.8125rem;
 }
@@ -629,7 +629,7 @@
   margin-top: var(--space-4);
   margin-right: var(--space-4);
   padding: var(--space-2) var(--space-6);
-  border-radius: var(--radius-5);
+  border-radius: var(--radius-4);
   font-size: 0.6875rem;
   font-weight: 600;
   background: var(--warn-soft);

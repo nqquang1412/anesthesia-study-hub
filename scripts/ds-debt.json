@@ -7,7 +7,7 @@
   "caps": {
     "media": 6,
     "container": 16,
-    "radius": 18,
+    "radius": 7,
     "duration": 10,
     "easing": 3,
     "layers": 9
