@@ -813,7 +813,7 @@ export function PdfPageCanvas({
               onTextSelectionRef.current?.(pageIndex, payload.quotedText, payload.rects);
             }
           }}
-          className={`ash-btn pointer-events-auto absolute z-(--z-modal) min-h-touch min-w-12 px-3.5 text-xs ${
+          className={`ash-btn pointer-events-auto absolute z-(--z-modal) min-h-touch min-w-12 px-3.5 text-label ${
             (pendingTouchSelection.rects[0]?.y ?? 0.5) < 0.25 ? 'bottom-2 left-2' : 'top-2 left-2'
           }`}
           data-variant="primary"
@@ -824,7 +824,7 @@ export function PdfPageCanvas({
       )}
 
       {isImageLoading && !hasCommittedPage && (
-        <div className="lib-render-badge font-mono tabular-nums pointer-events-none absolute right-2 top-2 z-(--z-popover) rounded px-2 py-0.5 font-medium">
+        <div className="lib-render-badge num pointer-events-none absolute right-2 top-2 z-(--z-popover) rounded px-2 py-0.5 font-medium">
           Đang dựng {pageIndex + 1}...
         </div>
       )}

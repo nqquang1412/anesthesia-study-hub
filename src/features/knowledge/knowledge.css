@@ -39,7 +39,8 @@ dialog.evidence-sheet :is(.ash-btn, .ash-seg, .ash-chip) {
 }
 
 .term-inspector-micro {
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-muted);
 }
 
@@ -93,7 +94,8 @@ dialog.evidence-sheet :is(.ash-btn, .ash-seg, .ash-chip) {
 }
 
 .evidence-sheet-page {
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-muted);
 }
 

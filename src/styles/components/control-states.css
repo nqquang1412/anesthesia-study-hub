@@ -14,7 +14,8 @@
     min-height: var(--control-touch);
     min-width: var(--control-touch);
     padding: var(--space-8) var(--space-16);
-    font-size: 12.5px;
+    font-size: var(--type-label);
+    line-height: var(--type-label-lh);
   }
 }
 

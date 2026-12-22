@@ -63,19 +63,14 @@ export function PdfSearchBar({
           onKeyDown={onKeyDown}
           placeholder="Tìm trong sách (có dấu hoặc không dấu)..."
           aria-label="Tìm văn bản trong sách PDF"
-          className="min-h-touch min-w-24 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
-          style={{
-            backgroundColor: 'var(--bg-card)',
-            borderColor: 'var(--border-input)',
-            color: 'var(--text-primary)',
-          }}
+          className="pdf-search-input min-h-touch min-w-24 flex-1 rounded-lg border px-3 text-label outline-none md:min-h-9"
         />
 
         <button type="submit" className="ash-btn min-h-touch" data-variant="secondary">
           Tìm
         </button>
 
-        <span className="lib-text-muted font-mono tabular-nums text-xs">
+        <span className="lib-text-muted num text-label">
           {isSearching
             ? `Đang quét ${scannedPagesCount}/${pageCount}...`
             : searchHits.length > 0
@@ -122,11 +117,11 @@ export function PdfSearchBar({
       </form>
 
       {activeHit && (
-        <div className="lib-surface-card flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs">
+        <div className="lib-surface-card flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-label">
           <span className="lib-text-secondary min-w-0 flex-1 truncate">
             {activeHit.snippet}
           </span>
-          <span className="lib-badge-text lib-text-accent font-mono tabular-nums shrink-0">
+          <span className="lib-badge-text lib-text-accent num shrink-0">
             tr. {activeHit.pageIndex + 1}
             {activeHit.pageLabel && activeHit.pageLabel !== String(activeHit.pageIndex + 1)
               ? ` (${activeHit.pageLabel})`

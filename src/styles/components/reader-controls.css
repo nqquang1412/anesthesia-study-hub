@@ -27,7 +27,8 @@
   gap: var(--space-4);
   padding: var(--space-6) var(--space-8);
   min-height: var(--control-min);
-  font-size: var(--control-badge);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   overflow-wrap: break-word;
 }
 .reader-toc button { max-width: 100%; white-space: normal; overflow-wrap: break-word; }
@@ -78,11 +79,11 @@
 .pdf-hud-left { flex: 1 1 auto; gap: var(--space-6); }
 .pdf-hud-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
 .pdf-hud-title {
-  font-size: 13px; font-weight: 600; color: var(--text-primary);
+  font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 600; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pdf-hud-chapter {
-  font-size: 11px; color: var(--text-muted);
+  font-size: var(--type-caption); line-height: var(--type-caption-lh); color: var(--text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pdf-toolbar {
@@ -157,7 +158,8 @@
   border-radius: var(--radius-8);
   border: 2px solid var(--border-strong);
   padding: var(--space-6) var(--space-4);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 600;
   overflow-wrap: break-word;
   transition: border-color var(--motion-hover) var(--ease-standard), transform var(--motion-hover) var(--ease-standard);
@@ -172,10 +174,10 @@
   padding: var(--space-6) var(--space-4);
 }
 .pdf-reader :is(input, select):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.pdf-tone-zoom-badge { font-size: var(--control-badge); }
+.pdf-tone-zoom-badge { font-size: var(--type-caption); line-height: var(--type-caption-lh); }
 .pdf-page-count { overflow-wrap: anywhere; }
 .pdf-zoom-select {
-  font-size: .8125rem; padding: 0 var(--space-4); border-radius: var(--radius-8);
+  font-size: var(--type-label); line-height: var(--type-label-lh); padding: 0 var(--space-4); border-radius: var(--radius-8);
   background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-input);
 }
 .pdf-zoom [data-zoom-preset], .pdf-zoom [data-testid="pdf-custom-zoom-badge"],
@@ -226,7 +228,8 @@
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   pointer-events: none;
   z-index: var(--z-popover);
 }
@@ -302,7 +305,7 @@
 .lib-text-muted { color: var(--text-muted); }
 .lib-text-accent { color: var(--accent); }
 .lib-text-danger { color: var(--danger); }
-.lib-badge-text { font-size: var(--control-badge); }
+.lib-badge-text { font-size: var(--type-caption); line-height: var(--type-caption-lh); }
 .lib-danger-btn:not(:disabled, [aria-disabled="true"]) { color: var(--danger); }
 .lib-surface-card {
   background: var(--bg-card);
@@ -345,21 +348,39 @@
   border-color: var(--border-input);
   color: var(--text-primary);
 }
+input.pdf-search-input {
+  background: var(--bg-card);
+  border-color: var(--border-input);
+  color: var(--text-primary);
+}
+.pdf-peek-original-btn {
+  background: var(--bg-recessed);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+.pdf-peek-original-btn[aria-pressed="true"] {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+  color: var(--ok);
+}
 .lib-input[data-recessed="true"] { background: var(--bg-recessed); }
 .lib-tag-pill {
   background: var(--accent-soft);
   color: var(--accent-on-soft);
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
 }
 .lib-ok-pill {
   background: var(--ok-soft);
   color: var(--ok);
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
 }
 .lib-render-badge {
   background: var(--bg-page-dark);
   color: var(--text-primary-dark);
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
 }
 .lib-book-card {
   background: var(--bg-recessed);
@@ -386,7 +407,7 @@
   color: var(--text-primary);
 }
 .lib-toc-item[data-toc-active="true"] .lib-toc-page { color: var(--accent); }
-.lib-toc-page { color: var(--text-muted); font-size: var(--control-badge); }
+.lib-toc-page { color: var(--text-muted); font-size: var(--type-caption); line-height: var(--type-caption-lh); }
 .lib-hl-card {
   background: var(--bg-recessed);
   border-color: var(--border);

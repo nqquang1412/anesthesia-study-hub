@@ -180,14 +180,14 @@ export function LessonPoolActions({
       )}
       {isLoading && (
         <span
-          className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm"
+          className="today-meta today-count-pending min-h-touch md:min-h-11 text-label"
           role="status"
         >
           Đang đếm câu đến hạn, câu sai và câu mới…
         </span>
       )}
       {!isLoading && !hasAnyAction && (
-        <span className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm">
+        <span className="today-meta today-count-pending min-h-touch md:min-h-11 text-label">
           Chưa có câu đến hạn, câu sai hoặc câu mới trong bài này.
         </span>
       )}
@@ -333,7 +333,7 @@ export function ModuleBook({
   if (qbankPoolTotal === 0 || modules.length === 0) {
     return (
       <div className="today-none" data-testid="dash-modules-empty">
-        <p className="today-meta text-sm">Chưa có bộ câu hỏi nào trong kho.</p>
+        <p className="today-meta text-body">Chưa có bộ câu hỏi nào trong kho.</p>
         <button
           type="button"
           className="ash-btn min-h-touch"
@@ -353,7 +353,7 @@ export function ModuleBook({
     const queryTrimmed = query.trim();
     return (
       <div className="today-none" data-testid="dash-filter-empty">
-        <p className="today-meta text-sm">
+        <p className="today-meta text-body">
           {queryTrimmed
             ? `Không có bài nào khớp với “${queryTrimmed}”.`
             : 'Không có bài nào khớp với bộ lọc hiện tại.'}
@@ -410,7 +410,7 @@ export function ModuleBook({
             <button
               key={mod.externalId}
               type="button"
-              className="today-modlist-btn min-h-touch md:min-h-11 text-sm"
+              className="today-modlist-btn min-h-touch md:min-h-11 text-body"
               aria-current={isCurrent ? 'true' : undefined}
               onClick={() => onSelectModuleId(mod.externalId)}
             >
@@ -427,7 +427,7 @@ export function ModuleBook({
 
       <div className="today-modbody">
         <select
-          className="today-modpick field-input min-h-touch text-sm font-semibold"
+          className="today-modpick field-input min-h-touch text-body font-semibold"
           aria-label="Chọn học phần"
           value={activeGroup.mod.externalId}
           onChange={(event) => onSelectModuleId(event.target.value)}
@@ -442,8 +442,8 @@ export function ModuleBook({
 
         <div className="today-modhead">
           <div className="today-modhead-copy">
-            <h2 className="today-modhead-title text-2xl">{activeGroup.mod.name}</h2>
-            <p className="today-meta text-sm">{subtitle}</p>
+            <h2 className="today-modhead-title text-headline">{activeGroup.mod.name}</h2>
+            <p className="today-meta text-label">{subtitle}</p>
           </div>
           <button
             type="button"
@@ -464,16 +464,16 @@ export function ModuleBook({
             <table className="today-table" aria-label={`Danh sách bài trong ${activeGroup.mod.name}`}>
               <thead>
                 <tr>
-                  <th scope="col" className="text-xs">
+                  <th scope="col" className="text-label">
                     Bài
                   </th>
-                  <th scope="col" className="today-col-num today-col-cnt text-xs">
+                  <th scope="col" className="today-col-num today-col-cnt text-label">
                     Số câu
                   </th>
-                  <th scope="col" className="today-col-prog text-xs">
+                  <th scope="col" className="today-col-prog text-label">
                     Thành thạo
                   </th>
-                  <th scope="col" className="today-col-num today-col-due text-xs">
+                  <th scope="col" className="today-col-num today-col-due text-label">
                     Đến hạn
                   </th>
                 </tr>
@@ -494,7 +494,7 @@ export function ModuleBook({
                         <td className="today-cell-name">
                           <button
                             type="button"
-                            className="today-lesson-btn min-h-touch text-sm"
+                            className="today-lesson-btn min-h-touch text-body"
                             aria-expanded={isOpen}
                             aria-controls={isOpen ? detailId : undefined}
                             onClick={() => onToggleLessonKey(key)}
@@ -507,7 +507,7 @@ export function ModuleBook({
                             <span className="today-lesson-label">{lesson.name}</span>
                           </button>
                         </td>
-                        <td className="today-col-num today-col-cnt text-sm">
+                        <td className="today-col-num today-col-cnt text-label">
                           {formatIntVi(total)}
                         </td>
                         <td className="today-cell-prog">
@@ -545,7 +545,7 @@ export function ModuleBook({
                                 />
                               )}
                             </svg>
-                            <span className="today-prog-label text-sm">
+                            <span className="today-prog-label text-label">
                               <span className="today-prog-prefix">Thành thạo </span>
                               {formatIntVi(lesson.mastered)}/{formatIntVi(total)}
                             </span>
@@ -554,8 +554,8 @@ export function ModuleBook({
                         <td
                           className={
                             lesson.dueSrsCount > 0
-                              ? 'today-col-num today-due text-sm'
-                              : 'today-col-num text-sm'
+                              ? 'today-col-num today-due text-label'
+                              : 'today-col-num text-label'
                           }
                         >
                           {lesson.dueSrsCount > 0 ? (
@@ -572,7 +572,7 @@ export function ModuleBook({
                       {isOpen && (
                         <tr className="today-lesson-open" id={detailId}>
                           <td colSpan={4}>
-                            <dl className="today-states text-sm">
+                            <dl className="today-states text-label">
                               <div className="today-state-item">
                                 <dt>Thành thạo</dt>
                                 <dd>{formatIntVi(lesson.mastered)}</dd>
@@ -607,7 +607,7 @@ export function ModuleBook({
               </tbody>
             </table>
 
-            <p className="today-key text-xs">
+            <p className="today-key text-label">
               <span className="today-key-item">
                 <i className="today-swatch today-swatch-mastered" aria-hidden="true" />
                 Thành thạo: đúng 2 lượt gần nhất trên phiên bản hiện tại
@@ -624,7 +624,7 @@ export function ModuleBook({
           </>
         ) : (
           <div className="today-module-summary">
-            <dl className="today-states text-sm">
+            <dl className="today-states text-label">
               <div className="today-state-item">
                 <dt>Thành thạo</dt>
                 <dd>{formatIntVi(activeGroup.mod.mastered)}</dd>
@@ -646,7 +646,7 @@ export function ModuleBook({
                 <dd>{formatIntVi(activeGroup.mod.dueSrsCount)}</dd>
               </div>
             </dl>
-            <p className="today-meta text-sm">Chưa có dữ liệu phân tách theo từng bài.</p>
+            <p className="today-meta text-label">Chưa có dữ liệu phân tách theo từng bài.</p>
           </div>
         )}
       </div>

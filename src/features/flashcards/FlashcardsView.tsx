@@ -799,7 +799,7 @@ export function FlashcardsView({
           <div className="flex flex-col gap-1">
             <h1>Thẻ ghi nhớ</h1>
             <div
-              className={`fc-text-secondary flex flex-wrap items-center gap-3 text-sm tabular-nums ${totalCardsCount === 0 ? 'hidden' : ''}`}
+              className={`fc-text-secondary flex flex-wrap items-center gap-3 text-body num ${totalCardsCount === 0 ? 'hidden' : ''}`}
             >
               <span>{selectedDeck ? 'Trong bộ' : 'Tổng thẻ'}: {deckTotal}</span>
               <span>Tạm hoãn: {suspendedCount}</span>
@@ -873,7 +873,7 @@ export function FlashcardsView({
                   style={{ backgroundColor: resolveDeckColorVar(deck.colorToken) }}
                 />
                 <span>{deck.name}</span>
-                <span className="fc-text-muted font-mono text-xs">
+                <span className="fc-text-muted num text-label">
                   {deck.cardCount}
                 </span>
               </button>
@@ -950,7 +950,7 @@ export function FlashcardsView({
 
         {deckForm !== null && (
           <div className="fc-deck-form flex flex-wrap items-end gap-3 rounded-lg border p-3">
-            <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-xs">
+            <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-label">
               <span className="fc-text-secondary">Tên bộ thẻ</span>
               <input
                 type="text"
@@ -968,7 +968,7 @@ export function FlashcardsView({
               />
             </label>
 
-            <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-xs">
+            <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-label">
               <span className="fc-text-secondary">Mô tả</span>
               <input
                 type="text"
@@ -986,7 +986,7 @@ export function FlashcardsView({
               />
             </label>
 
-            <label className="flex flex-col gap-1 text-xs">
+            <label className="flex flex-col gap-1 text-label">
               <span className="fc-text-secondary">Màu nhận diện</span>
               <select
                 aria-label="Màu bộ thẻ"
@@ -1028,13 +1028,13 @@ export function FlashcardsView({
       </header>
 
       {errorMessage && (
-        <p role="alert" className="fc-alert m-0 rounded-xl border px-4 py-3 text-xs">
+        <p role="alert" className="fc-alert m-0 rounded-xl border px-4 py-3 text-label">
           {errorMessage}
         </p>
       )}
 
       {isLoading ? (
-        <div role="status" className="fc-card-muted rounded-xl border p-8 text-center text-sm">
+        <div role="status" className="fc-card-muted rounded-xl border p-8 text-center text-body">
           Đang tải dữ liệu thẻ ghi nhớ...
         </div>
       ) : mode === 'review' ? (
@@ -1082,7 +1082,7 @@ export function FlashcardsView({
                   </span>
                 </div>
 
-                <div className="fc-text-muted inline-flex items-center gap-1.5 font-mono tabular-nums">
+                <div className="fc-text-muted inline-flex items-center gap-1.5 num">
                   <Clock size={13} aria-hidden="true" />
                   <span>{formatFocusTimer(focusStopwatch.activeFocusMs)}</span>
                 </div>
@@ -1109,7 +1109,7 @@ export function FlashcardsView({
               >
                 <div className="cloze-content reading-copy flex flex-col gap-4" aria-live="polite" aria-atomic="true">
                   {activeReviewItem.card.cardType === 'cloze' ? (
-                    <div className="fc-text-primary text-lg leading-8 font-normal">
+                    <div className="fc-text-primary text-title leading-8 font-normal">
                       <ClozeContentText
                         template={
                           activeReviewItem.card.clozeTemplate ??
@@ -1120,11 +1120,11 @@ export function FlashcardsView({
                     </div>
                   ) : (
                     <>
-                      <div className="fc-text-primary text-lg leading-8 font-medium">
+                      <div className="fc-text-primary text-title leading-8 font-medium">
                         {activeReviewItem.card.front}
                       </div>
                       {isRevealed && (
-                        <div className="fc-back-divider border-t pt-4 text-base leading-7">
+                        <div className="fc-back-divider border-t pt-4 text-reading leading-7">
                           {activeReviewItem.card.back}
                         </div>
                       )}
@@ -1249,7 +1249,7 @@ export function FlashcardsView({
                           {shortcuts && <span className="keycap touch-hide-hint" aria-hidden="true">{item.rating}</span>}
                           <span>{item.label}</span>
                         </span>
-                        <span className="fc-text-muted font-mono text-xs tabular-nums">
+                        <span className="fc-text-muted num text-label">
                           {intervalLabel}
                         </span>
                       </button>
@@ -1274,10 +1274,10 @@ export function FlashcardsView({
           )
         ) : (
           <div className="cloze-empty fc-card-surface flex flex-col items-center gap-3 rounded-xl border p-8 text-center">
-            <p className="fc-text-primary m-0 text-sm font-medium">
+            <p className="fc-text-primary m-0 text-title font-medium">
               {totalCardsCount === 0 ? 'Tạo thẻ ghi nhớ đầu tiên' : 'Đã ôn xong các thẻ đến hạn'}
             </p>
-            <p className="fc-text-muted m-0 text-xs">
+            <p className="fc-text-muted m-0 text-body">
               {totalCardsCount === 0 ? 'Ghi lại kiến thức cần nhớ. Ứng dụng sẽ sắp lịch ôn cho từng thẻ' : 'Bạn có thể xem lại kho thẻ hoặc thêm kiến thức mới'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -1351,7 +1351,7 @@ export function FlashcardsView({
           </div>
 
           {filteredCards.length === 0 ? (
-            <div className="fc-card-muted rounded-xl border p-8 text-center text-sm">
+            <div className="fc-card-muted rounded-xl border p-8 text-center text-body">
               <p>Không tìm thấy thẻ nào khớp bộ lọc hiện tại.</p>
               {(statusFilter !== 'all' || searchQuery) && (
                 <button
@@ -1381,7 +1381,7 @@ export function FlashcardsView({
                     data-focused-card={isFocused ? 'true' : undefined}
                     className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}`}
                   >
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-label">
                       <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
                         {card.deckName}
                       </span>
@@ -1395,7 +1395,7 @@ export function FlashcardsView({
                       )}
                     </div>
 
-                    <div className="reading-copy flex flex-col gap-2 text-base">
+                    <div className="reading-copy flex flex-col gap-2 text-reading">
                       {isImageCard ? (
                         <div className="flex items-center gap-3">
                           <OcclusionThumbnail card={card} />
@@ -1420,7 +1420,7 @@ export function FlashcardsView({
                       )}
 
                       {!isImageCard && card.extraNote && (
-                        <p className="fc-text-muted m-0 line-clamp-1 text-xs">
+                        <p className="fc-text-muted m-0 line-clamp-1 text-label">
                           {card.extraNote}
                         </p>
                       )}
@@ -1565,8 +1565,8 @@ export function FlashcardsView({
               })}
 
               {hasMoreCards && (
-                <div className="fc-card-secondary flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs">
-                  <span className="tabular-nums">
+                <div className="fc-card-secondary flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-label">
+                  <span className="num">
                     Đang hiển thị {cards.length} / {deckTotal} thẻ
                   </span>
                   <button

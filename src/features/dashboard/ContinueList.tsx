@@ -100,7 +100,7 @@ export function ContinueList({
 
   return (
     <div className="today-next">
-      <h2 className="today-col-title text-xl">Học tiếp</h2>
+      <h2 className="today-col-title text-headline">Học tiếp</h2>
       <ul className="today-next-list">
         {visibleSessions.length > 0 && (
           <li className="today-next-sessions">
@@ -117,10 +117,10 @@ export function ContinueList({
           {book ? (
             <>
               <div className="today-item-copy">
-                <strong className="today-item-title text-sm" title={book.title}>
+                <strong className="today-item-title text-body" title={book.title}>
                   {book.title}
                 </strong>
-                <small className="today-meta text-sm" title={book.authors || undefined}>
+                <small className="today-meta text-label" title={book.authors || undefined}>
                   Trang {formatIntVi(book.pageIndex + 1)}/{formatIntVi(book.pageCount)}
                 </small>
                 <progress
@@ -145,8 +145,8 @@ export function ContinueList({
           ) : (
             <>
               <div className="today-item-copy">
-                <strong className="today-item-title text-sm">Giáo trình PDF</strong>
-                <small className="today-meta text-sm">
+                <strong className="today-item-title text-body">Giáo trình PDF</strong>
+                <small className="today-meta text-label">
                   Chưa mở giáo trình PDF gần đây.
                 </small>
               </div>
@@ -167,8 +167,8 @@ export function ContinueList({
 
         <li className="today-next-row" data-testid="dashboard-osce-card">
           <div className="today-item-copy">
-            <strong className="today-item-title text-sm">OSCE</strong>
-            <small className="today-meta text-sm" title={osceTarget?.title}>
+            <strong className="today-item-title text-body">OSCE</strong>
+            <small className="today-meta text-label" title={osceTarget?.title}>
               {osceMeta}
             </small>
           </div>

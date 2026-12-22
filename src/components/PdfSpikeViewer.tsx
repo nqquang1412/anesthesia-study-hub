@@ -126,13 +126,7 @@ export function PdfSpikeViewer({
         </div>
 
         {isLoading && (
-          <div
-            className="font-mono absolute right-2 top-2 rounded px-2 py-1 text-xs font-medium"
-            style={{
-              backgroundColor: 'rgba(12, 14, 18, 0.78)',
-              color: '#F1F5F9',
-            }}
-          >
+          <div className="lib-render-badge num absolute right-2 top-2 rounded px-2 py-1 font-medium">
             Đang dựng trang {safePage + 1}...
           </div>
         )}

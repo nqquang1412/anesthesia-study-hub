@@ -314,7 +314,8 @@
   min-width: var(--control-min);
   padding: 0 var(--space-8);
   justify-content: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .study-strike-chip[aria-pressed="true"] {
@@ -360,9 +361,9 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 500;
   position: relative;
   flex-shrink: 0;
@@ -724,7 +725,8 @@
 .study-tip-heading {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--control-label);
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   font-weight: 600;
 }
 

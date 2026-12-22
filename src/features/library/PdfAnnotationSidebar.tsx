@@ -73,7 +73,7 @@ export function PdfAnnotationSidebar({
   const fields = (
     <div className="annotation-fields contents">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2 text-xs font-medium">
+        <div className="flex min-w-0 items-center gap-2 text-label font-medium">
           <Highlighter size={14} className="lib-text-accent" aria-hidden="true" />
           <span>
             {highlightDraft.mode === 'create'
@@ -93,7 +93,7 @@ export function PdfAnnotationSidebar({
         </button>
       </div>
 
-      <p className="reading-copy lib-surface-card lib-text-secondary line-clamp-2 rounded-md border px-2.5 py-1.5 text-xs">
+      <p className="reading-copy lib-surface-card lib-text-secondary line-clamp-2 rounded-md border px-2.5 py-1.5 text-label">
         {highlightDraft.quotedText}
       </p>
 
@@ -108,7 +108,7 @@ export function PdfAnnotationSidebar({
               data-hl-color={option.key}
               aria-pressed={selected}
               onClick={() => onSelectColor(option.key)}
-              className="ash-btn lib-hl-color-btn min-h-touch px-2.5 text-xs"
+              className="ash-btn lib-hl-color-btn min-h-touch px-2.5 text-label"
               data-variant="secondary"
             >
               <span
@@ -131,7 +131,7 @@ export function PdfAnnotationSidebar({
         onCompositionEnd={() => onSetComposingState(false)}
         placeholder="Ghi chú lề lâm sàng (tiếng Việt Telex/VNI an toàn)..."
         aria-label="Ghi chú lề"
-        className="lib-input w-full rounded-lg border p-2.5 text-xs outline-none"
+        className="lib-input w-full rounded-lg border p-2.5 text-label outline-none"
       />
 
       {/* Term Tags + Suggestions */}
@@ -142,7 +142,7 @@ export function PdfAnnotationSidebar({
               key={tag}
               type="button"
               onClick={() => onToggleTag(tag)}
-              className="ash-btn pdf-tag-selected min-h-touch px-2 text-xs"
+              className="ash-btn pdf-tag-selected min-h-touch px-2 text-label"
               data-variant="secondary"
               data-size="sm"
               title="Bấm để gỡ thẻ thuật ngữ"
@@ -161,7 +161,7 @@ export function PdfAnnotationSidebar({
                 key={sug}
                 type="button"
                 onClick={() => onToggleTag(sug)}
-                className="ash-btn pdf-tag-suggested min-h-touch border-dashed px-2 text-xs"
+                className="ash-btn pdf-tag-suggested min-h-touch border-dashed px-2 text-label"
                 data-variant="secondary"
                 data-size="sm"
                 title="Gợi ý thuật ngữ từ trích đoạn"
@@ -196,7 +196,7 @@ export function PdfAnnotationSidebar({
             }}
             placeholder="Thêm thẻ thuật ngữ (ví dụ: Đường thở khó)..."
             aria-label="Thêm thẻ thuật ngữ"
-            className="lib-input min-h-touch min-w-0 flex-1 rounded-lg border px-2.5 text-xs outline-none"
+            className="lib-input min-h-touch min-w-0 flex-1 rounded-lg border px-2.5 text-label outline-none"
           />
           <button
             type="button"

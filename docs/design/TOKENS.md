@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 212 token theo giao diện
+## 210 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -46,7 +46,6 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--btn-primary-fg` | Nút chính | `#FFFFFF` | `#0F1B36` | `#0F1B36` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--btn-primary-fg-dark` | Nút chính | `#0F1B36` | `#0F1B36` | `#0F1B36` | — | `src/styles/tokens/primitives.css` |
 | `--btn-primary-fg-light` | Nút chính | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
-| `--control-badge` | Kích thước điều khiển | `0.6875rem` | `0.6875rem` | `0.6875rem` | — | `src/styles/tokens/primitives.css` |
 | `--control-compact` | Kích thước điều khiển | `32px` | `32px` | `32px` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
 | `--control-gap` | Kích thước điều khiển | `8px` | `8px` | `8px` | `gap-(--control-gap)` | `src/styles/tokens/primitives.css` |
 | `--control-label` | Kích thước điều khiển | `0.8125rem` | `0.8125rem` | `0.8125rem` | — | `src/styles/tokens/primitives.css` |
@@ -191,7 +190,6 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--text-secondary-light` | Màu chữ | `#44516A` | `#44516A` | `#44516A` | — | `src/styles/tokens/primitives.css` |
 | `--text-title` | Kiểu chữ | `1.0625rem` | `1.0625rem` | `1.0625rem` | `text-title` | `src/styles/tokens/scales.css` |
 | `--text-title--line-height` | Kiểu chữ | `1.5rem` | `1.5rem` | `1.5rem` | `text-title` | `src/styles/tokens/scales.css` |
-| `--today-heading-lg` | Biến giao diện | — | — | — | — | `src/features/dashboard/dashboard.css` |
 | `--type-body` | Kiểu chữ | `0.9375rem` | `0.9375rem` | `0.9375rem` | `text-body` | `src/styles/tokens/scales.css` |
 | `--type-body-lh` | Kiểu chữ | `1.5rem` | `1.5rem` | `1.5rem` | `text-body` | `src/styles/tokens/scales.css` |
 | `--type-caption` | Kiểu chữ | `0.75rem` | `0.75rem` | `0.75rem` | `text-caption` | `src/styles/tokens/scales.css` |
@@ -289,7 +287,6 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `#0F1216` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `#E6DEC8` |
 | `--safe-foot` | `:root[data-ime-open] .ash-shell` | `8px` |
-| `--today-heading-lg` | `@media (width >= 1024px) > .today-heading` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` |
 
 ## Biến do IME và viewport cấp khi chạy
 

@@ -57,7 +57,7 @@ dialog.cmd-dialog::backdrop {
 .cmd-row-sub { color: var(--text-muted); }
 .cmd-empty { color: var(--text-secondary); }
 .cmd-row .keycap { max-width: 35%; white-space: normal; overflow-wrap: break-word; }
-.cmd-search input { font-size: 1rem; color: var(--text-primary); }
+.cmd-search input { font-size: var(--type-reading); line-height: var(--type-reading-lh); color: var(--text-primary); }
 .cmd-search input::placeholder,
 .settings-input::placeholder { color: var(--text-muted); opacity: 1; }
 .cmd-row.is-active {

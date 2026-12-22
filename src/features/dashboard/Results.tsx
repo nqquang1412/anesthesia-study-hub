@@ -70,14 +70,14 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
     <div className="today-results">
       <div className="today-panel">
         <section className="today-results-col" aria-label="Độ chính xác">
-          <h2 className="today-panel-heading text-xl">Độ chính xác</h2>
+          <h2 className="today-panel-heading text-headline">Độ chính xác</h2>
           {metrics.map(({ id, testId, title, figure, detail, delta, positive }) => (
             <div key={id} className="today-rate">
-              <strong className="today-item-title text-sm">{title}</strong>
-              <b className="today-rate-figure text-2xl" data-testid={testId}>
+              <strong className="today-item-title text-body">{title}</strong>
+              <b className="today-rate-figure text-headline" data-testid={testId}>
                 {figure}
               </b>
-              <small className="today-meta text-sm">
+              <small className="today-meta text-label">
                 <span>{detail}</span>
                 {delta !== null && (
                   <span
@@ -93,14 +93,14 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
         </section>
 
         <section className="today-results-col" aria-label="Cần xem lại">
-          <h2 className="today-panel-heading text-xl">Cần xem lại</h2>
-          <p className="today-meta text-sm">
+          <h2 className="today-panel-heading text-headline">Cần xem lại</h2>
+          <p className="today-meta text-label">
             Học phần có tỷ lệ đúng thấp nhất trong những phần đã làm từ {MIN_ATTEMPTS_FOR_WEAK_LIST} lượt.
           </p>
           {weakModules.length > 0 ? (
             weakModules.map((mod) => (
               <div key={mod.externalId} className="today-rate">
-                <strong className="today-item-title text-sm">{mod.name}</strong>
+                <strong className="today-item-title text-body">{mod.name}</strong>
                 <button
                   type="button"
                   className="ash-btn today-rate-action min-h-touch"
@@ -113,7 +113,7 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
                 >
                   Luyện
                 </button>
-                <small className="today-meta text-sm">
+                <small className="today-meta text-label">
                   {formatAccuracyVi({
                     correct: mod.attemptsCorrect,
                     total: mod.attemptsTotal,
@@ -124,7 +124,7 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
               </div>
             ))
           ) : (
-            <p className="today-meta today-empty-note text-sm">
+            <p className="today-meta today-empty-note text-label">
               Chưa có học phần nào đạt {MIN_ATTEMPTS_FOR_WEAK_LIST} lượt trả lời để xếp hạng.
             </p>
           )}

@@ -87,7 +87,8 @@
   background: transparent;
   color: var(--text-secondary-dark);
   padding: var(--space-6) var(--space-14);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;

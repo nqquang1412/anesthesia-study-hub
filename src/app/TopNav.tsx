@@ -430,7 +430,7 @@ export function TopNav({
       inert={!desktop ? true : undefined}
     >
       <div ref={barRef} className="top-nav-bar min-h-touch">
-        <span ref={brandRef} className="top-nav-brand text-xl">ASH</span>
+        <span ref={brandRef} className="top-nav-brand text-headline">ASH</span>
 
         <nav ref={linksRef} className="top-nav-links" aria-label="Điều hướng chính">
           {primaryItems.map((item, idx) => {

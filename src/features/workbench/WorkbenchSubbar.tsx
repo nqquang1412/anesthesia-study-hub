@@ -585,7 +585,7 @@ export function WorkbenchSubbar({
       </strong>
 
       {isInProgressExam ? (
-        <span className="study-exam-clock font-mono tabular-nums" role="timer" aria-live="off">
+        <span className="study-exam-clock num" role="timer" aria-live="off">
           <Clock size={14} aria-hidden="true" />
           <span>
             <span className={`study-clock-prefix${isWideMenu && examTitleHasMode ? ' sr-only' : ''}`}>
@@ -704,7 +704,7 @@ export function WorkbenchSubbar({
           >
             <ChevronLeft size={16} aria-hidden="true" />
           </button>
-          <span className="font-mono tabular-nums text-xs study-preview-counter">
+          <span className="num text-label study-preview-counter">
             {activePreviewIdx >= 0
               ? `${activePreviewIdx + 1} / ${previewQuestions.length}`
               : previewDetail?.externalId ?? 'Duyệt nhanh'}
@@ -939,7 +939,7 @@ export function WorkbenchSubbar({
 
         {canStrikeOptions && strikeOptionChoices.length > 0 && (
           <div className="study-strike-group" role="group" aria-label="Gạch bỏ phương án">
-            <span className="study-strike-label text-xs">
+            <span className="study-strike-label text-label">
               <Strikethrough size={14} aria-hidden="true" />
               <span>Gạch bỏ phương án</span>
             </span>

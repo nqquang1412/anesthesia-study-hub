@@ -89,7 +89,7 @@ export function StudyMediaList({
           }}
         >
           <header className="study-lightbox-head">
-            <span className="text-sm font-medium">
+            <span className="text-body font-medium">
               {zoomed.caption || `Hình minh họa ${externalId}`}
             </span>
             <button

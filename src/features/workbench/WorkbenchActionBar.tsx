@@ -218,7 +218,7 @@ export function WorkbenchActionBar({
                     />
                   )}
                 {isStrictExam ? (
-                  <span className="strict-exam-notice study-dock-hint text-xs">
+                  <span className="strict-exam-notice study-dock-hint text-label">
                     Phòng thi nghiêm ngặt, khóa manh mối, tra cứu và chia đôi PDF
                   </span>
                 ) : (
@@ -226,7 +226,7 @@ export function WorkbenchActionBar({
                   !activeItem.isLocked &&
                   !activeItem.isSubmitted &&
                   currentSession.status === 'inProgress' && (
-                    <span className="touch-hide-hint study-dock-hint text-xs">
+                    <span className="touch-hide-hint study-dock-hint text-label">
                       {pickHint}, chuột phải gạch bỏ
                       {currentSession.mode === 'tutor' && ', Enter kiểm tra'}
                     </span>
@@ -327,7 +327,7 @@ export function WorkbenchActionBar({
         ) : (
           <>
             <div className="study-dock-lead">
-              <span className={`study-dock-hint text-xs${previewChecked ? '' : ' touch-hide-hint'}`}>
+              <span className={`study-dock-hint text-label${previewChecked ? '' : ' touch-hide-hint'}`}>
                 {previewChecked
                   ? 'Duyệt nhanh QBank, không tính điểm FSRS'
                   : count > 0 && `${pickHint}, chuột phải gạch bỏ, Enter kiểm tra`}

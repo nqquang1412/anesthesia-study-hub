@@ -284,17 +284,17 @@ export function WorkbenchSplitRightPane({
                 onClose={onCloseSplitPane}
               />
             ) : (
-              <div className="study-empty-box text-xs">
+              <div className="study-empty-box text-label">
                 Bấm vào thuật ngữ gạch chân trong đề bài hoặc lời giải để tra cứu dẫn chứng từ highlight và thẻ ghi nhớ của bạn.
               </div>
             )
           ) : evidenceTarget ? (
             evidenceBookError ? (
-              <div className="study-alert text-xs" role="alert">
+              <div className="study-alert text-label" role="alert">
                 {evidenceBookError}
               </div>
             ) : isLoadingEvidenceBook || !resolvedDesktopBook ? (
-              <div className="study-empty-box text-xs">
+              <div className="study-empty-box text-label">
                 Đang mở sách giáo khoa PDF...
               </div>
             ) : (
@@ -315,7 +315,7 @@ export function WorkbenchSplitRightPane({
               </div>
             )
           ) : (
-            <div className="study-empty-box flex flex-col items-start gap-3 text-xs">
+            <div className="study-empty-box flex flex-col items-start gap-3 text-label">
               {books.length === 0 ? (
                 <>
                   <span>

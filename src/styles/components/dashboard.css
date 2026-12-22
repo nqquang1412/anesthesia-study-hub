@@ -1,8 +1,8 @@
 /* Shared Panel, Chart, Forecast & Study Setup Layout */
 .dash-title {
   margin: 0;
-  font-size: 28px;
-  line-height: 36px;
+  font-size: var(--type-display);
+  line-height: var(--type-display-lh);
   font-weight: 500;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -29,13 +29,15 @@
 
 .panel-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .panel-sub {
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -53,7 +55,14 @@
 }
 
 .heat-grid { display: flex; gap: var(--space-8); align-items: stretch; margin: auto 0; }
-.heat-weekdays { display: grid; color: var(--text-muted); font: 11px/18px var(--font-mono); }
+.heat-weekdays {
+  display: grid;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-caption);
+  line-height: 18px;
+}
 .heat-grid svg { height: 126px; flex: 1; min-width: 0; cursor: crosshair; }
 .dash-forecast { border-top: 1px solid var(--border); padding-top: var(--space-12); margin-top: auto; }
 
@@ -62,7 +71,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-14);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -87,7 +97,8 @@
   flex: none;
   padding: var(--space-6) var(--space-14);
   gap: var(--space-12);
-  font-size: 13px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   color: var(--text-primary);
   background: var(--bg-card);
   border-inline-start: 3px solid var(--accent);
@@ -104,7 +115,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-8);
-  font-size: 13px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   overflow-wrap: anywhere;
 }
 .forecast-goal { margin-block: var(--space-10); }
@@ -126,7 +138,8 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  font-size: 11px;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }

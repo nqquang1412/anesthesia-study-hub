@@ -57,6 +57,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  b,
+  strong {
+    font-weight: 600;
+  }
+
   button {
     cursor: pointer;
   }

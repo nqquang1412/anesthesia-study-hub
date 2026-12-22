@@ -12,7 +12,7 @@ dialog.ash-confirm {
   overscroll-behavior: contain;
 }
 dialog.ash-confirm::backdrop { background: var(--scrim); }
-.ash-confirm h2 { font-size: 1.2rem; font-weight: 600; }
+.ash-confirm h2 { font-size: var(--type-title); line-height: var(--type-title-lh); font-weight: 600; }
 .ash-confirm p { margin-block: 0.875rem; white-space: pre-line; line-height: 1.55; }
 .ash-confirm [role=timer] { font-variant-numeric: tabular-nums; }
 .ash-confirm > div { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: flex-end; }

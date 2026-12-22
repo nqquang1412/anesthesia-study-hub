@@ -90,7 +90,7 @@ function renderCardPreview(card: FlashcardRecord) {
   if (card.cardType === 'cloze' && card.clozeTemplate) {
     return parseClozeSegments(card.clozeTemplate).map((seg, idx) =>
       seg.kind === 'blank' ? (
-        <span key={idx} className="cloze-blank mx-0.5 py-0 text-xs">
+        <span key={idx} className="cloze-blank mx-0.5 py-0 text-label">
           {seg.answer}
         </span>
       ) : (
@@ -170,7 +170,7 @@ function StudyCoreSection({
     <section className="study-core" aria-label="Điểm cốt lõi và nguồn tham khảo">
       {hasCoreText && splitPoint && (
         <div className="study-core-block">
-          <h2 className="study-core-heading text-lg">Điểm cốt lõi</h2>
+          <h2 className="study-core-heading text-title">Điểm cốt lõi</h2>
           <p className="study-core-copy reading-copy">
             <ClinicalText
               text={splitPoint.mainText}
@@ -187,9 +187,9 @@ function StudyCoreSection({
       {hasTip && attendingTip && (
         <div className="study-tip">
           {hasCoreText ? (
-            <h3 className="study-tip-heading text-sm font-semibold">Mẹo người hướng dẫn</h3>
+            <h3 className="study-tip-heading text-body font-semibold">Mẹo người hướng dẫn</h3>
           ) : (
-            <h2 className="study-tip-heading text-sm font-semibold">Mẹo người hướng dẫn</h2>
+            <h2 className="study-tip-heading text-body font-semibold">Mẹo người hướng dẫn</h2>
           )}
           <p className="study-tip-copy reading-copy">{attendingTip}</p>
         </div>
@@ -211,7 +211,7 @@ function StudyCoreSection({
 
       {hasCitations && (
         <div className="study-citations">
-          <span className="study-citations-heading text-xs font-medium">
+          <span className="study-citations-heading text-label font-medium">
             {citationSources.length > 1
               ? `Nguồn tham khảo (${citationSources.length})`
               : 'Nguồn tham khảo'}
@@ -241,7 +241,7 @@ function StudyCoreSection({
             );
           })}
           {citationStatus && (
-            <p className="study-citation-status text-xs" role="status">
+            <p className="study-citation-status text-label" role="status">
               {citationStatus}
             </p>
           )}
@@ -255,7 +255,7 @@ function StudyCoreSection({
               type="button"
               data-testid="explain-create-card-btn"
               onClick={onOpenCreateCard}
-              className="ash-btn text-xs"
+              className="ash-btn text-label"
               data-variant="secondary"
             >
               <Layers size={14} aria-hidden="true" />
@@ -268,11 +268,11 @@ function StudyCoreSection({
               data-testid="explain-linked-cards-toggle"
               aria-expanded={showLinkedCards}
               onClick={() => setShowLinkedCards((prev) => !prev)}
-              className={`ash-btn text-xs${showLinkedCards ? ' is-active' : ''}`}
+              className={`ash-btn text-label${showLinkedCards ? ' is-active' : ''}`}
               data-variant="ghost"
             >
               <Layers size={13} aria-hidden="true" />
-              <span className="font-mono tabular-nums">Đã có {linkedCards.length} thẻ</span>
+              <span className="num">Đã có {linkedCards.length} thẻ</span>
             </button>
           )}
         </div>
@@ -283,13 +283,13 @@ function StudyCoreSection({
           {linkedCards.map((card) => (
             <div key={card.id} className="study-linked-card-row">
               <div className="min-w-0 flex-1">
-                <div className="study-linked-card-meta text-xs">
+                <div className="study-linked-card-meta text-label">
                   <span className="study-linked-card-kind font-medium">
                     {card.cardType === 'cloze' ? 'Cloze' : 'Cơ bản'}
                   </span>
                   <span className="truncate">{card.deckName}</span>
                 </div>
-                <p className="study-linked-card-preview reading-copy text-xs">
+                <p className="study-linked-card-preview reading-copy text-label">
                   {renderCardPreview(card)}
                 </p>
               </div>
@@ -297,7 +297,7 @@ function StudyCoreSection({
                 <button
                   type="button"
                   onClick={() => onOpenLinkedCard(card.id)}
-                  className="ash-btn shrink-0 text-xs"
+                  className="ash-btn shrink-0 text-label"
                   data-variant="ghost"
                 >
                   <ExternalLink size={12} aria-hidden="true" />
@@ -560,7 +560,7 @@ export function WorkbenchQuestionPane({
           tabIndex={-1}
           role="status"
           data-testid="study-verdict"
-          className={`study-verdict text-xl ${verdictTone}`}
+          className={`study-verdict text-headline ${verdictTone}`}
         >
           {isGood ? (
             <Check size={20} className="shrink-0" aria-hidden="true" />
@@ -572,7 +572,7 @@ export function WorkbenchQuestionPane({
           <span>{verdictText}</span>
         </p>
         {previousText && (
-          <p className="study-again text-sm" data-testid="study-previous-attempt">
+          <p className="study-again text-label" data-testid="study-previous-attempt">
             {previousText}
           </p>
         )}
@@ -630,7 +630,7 @@ export function WorkbenchQuestionPane({
               className={`option-btn ${cls}`}
             >
               <span className="option-badge">{letter}</span>
-              <span className="option-text text-base">{opt.optionText}</span>
+              <span className="option-text text-reading">{opt.optionText}</span>
             </button>
           </div>
         );
@@ -654,18 +654,18 @@ export function WorkbenchQuestionPane({
             <span className="option-badge">{letter}</span>
             <span className="option-body">
               {isRight && (
-                <span className="option-tag is-correct text-sm">
+                <span className="option-tag is-correct text-label">
                   <Check size={14} aria-hidden="true" />
                   <span>{isPicked ? 'Bạn chọn đúng' : 'Đáp án đúng'}</span>
                 </span>
               )}
               {isPickedWrong && (
-                <span className="option-tag is-wrong text-sm">
+                <span className="option-tag is-wrong text-label">
                   <X size={14} aria-hidden="true" />
                   <span>Bạn đã chọn</span>
                 </span>
               )}
-              <span className="option-text text-base">{opt.optionText}</span>
+              <span className="option-text text-reading">{opt.optionText}</span>
             </span>
           </button>
           {hasRationale && opt.rationale && (
@@ -707,7 +707,7 @@ export function WorkbenchQuestionPane({
         >
           <div className="desk-content ash-paper-surface" data-split-open={isSideBySideSplit || undefined}>
             {sessionError && (
-              <div role="alert" className="study-alert text-xs">
+              <div role="alert" className="study-alert text-label">
                 {sessionError}
               </div>
             )}
@@ -736,8 +736,8 @@ export function WorkbenchQuestionPane({
             {viewMode === 'session' && currentSession && activeItem ? (
               currentSession.status === 'paused' ? (
                 <div className="study-state-card">
-                  <h2 className="m-0 text-base font-semibold">Phiên Gia sư đang tạm dừng</h2>
-                  <p className="study-state-sub text-xs">
+                  <h2 className="m-0 text-title font-semibold">Phiên Gia sư đang tạm dừng</h2>
+                  <p className="study-state-sub text-label">
                     Đồng hồ tập trung đang tạm nghỉ. Bấm Tiếp tục để làm tiếp câu #{activeItem.itemOrdinal}.
                   </p>
                   <button
@@ -753,7 +753,7 @@ export function WorkbenchQuestionPane({
                 </div>
               ) : activeItem.isLocked ? (
                 <div className="study-state-card">
-                  <div className="study-lock-title text-base font-semibold">
+                  <div className="study-lock-title text-title font-semibold">
                     <Lock size={16} className="study-lock-icon" aria-hidden="true" />
                     <span>
                       {activeItem.caseContext
@@ -762,9 +762,9 @@ export function WorkbenchQuestionPane({
                     </span>
                   </div>
                   {activeItem.caseContext && (
-                    <p className="study-state-sub text-xs">{activeItem.caseContext.scenarioBase}</p>
+                    <p className="study-state-sub text-label">{activeItem.caseContext.scenarioBase}</p>
                   )}
-                  <p className="m-0 text-sm">Hoàn thành bước trước để mở bước này</p>
+                  <p className="m-0 text-body">Hoàn thành bước trước để mở bước này</p>
                   <button
                     type="button"
                     disabled={!openStep || isSessionBusy}
@@ -785,7 +785,7 @@ export function WorkbenchQuestionPane({
                   <section className="study-stem-col" aria-label="Câu hỏi">
                     {activeItem.caseContext && (
                       <div className="study-case-card">
-                        <div className="study-case-head text-xs font-medium">
+                        <div className="study-case-head text-label font-medium">
                           <span className="study-case-badge">
                             Ca lâm sàng {activeItem.caseContext.caseExternalId}, Bước{' '}
                             {activeItem.caseContext.stepOrdinal}/{activeItem.caseContext.totalSteps}
@@ -807,12 +807,12 @@ export function WorkbenchQuestionPane({
                         <p
                           hidden={folded}
                           id="case-scenario"
-                          className="study-case-base reading-copy text-sm"
+                          className="study-case-base reading-copy text-body"
                         >
                           {activeItem.caseContext.scenarioBase}
                         </p>
                         {activeItem.caseContext.stepNewInfo && (
-                          <p className="study-case-new reading-copy text-xs font-medium">
+                          <p className="study-case-new reading-copy text-label font-medium">
                             {activeItem.caseContext.stepNewInfo}
                           </p>
                         )}
@@ -824,7 +824,7 @@ export function WorkbenchQuestionPane({
                     <h1
                       ref={stemHeadingRef}
                       tabIndex={-1}
-                      className={`study-stem reading-copy ${isLongStem(activeItem.stem) ? 'stem-measure is-long text-base' : 'text-2xl'}`}
+                      className={`study-stem reading-copy ${isLongStem(activeItem.stem) ? 'stem-measure is-long text-reading' : 'text-headline'}`}
                     >
                       <ClinicalText
                         text={activeItem.stem}
@@ -906,19 +906,19 @@ export function WorkbenchQuestionPane({
               )
             ) : viewMode === 'quickPreview' ? (
               previewError ? (
-                <div className="study-alert text-xs" role="alert">
+                <div className="study-alert text-label" role="alert">
                   {previewError}
                 </div>
               ) : isLoadingPreview && !previewDetail ? (
-                <div className="study-empty-box text-sm">Đang nạp nội dung câu hỏi QBank...</div>
+                <div className="study-empty-box text-body">Đang nạp nội dung câu hỏi QBank...</div>
               ) : previewDetail ? (
                 <div className="study-desk" data-split-open={isSideBySideSplit || undefined}>
                   <section className="study-stem-col" aria-label="Câu hỏi">
-                    <div className="study-preview-meta text-xs">
+                    <div className="study-preview-meta text-label">
                       <span>
                         {previewDetail.moduleName}, {previewDetail.lessonName}
                       </span>
-                      <span className="font-mono tabular-nums">
+                      <span className="num">
                         {previewDetail.externalId}, Độ khó {previewDetail.difficulty}
                       </span>
                     </div>
@@ -926,7 +926,7 @@ export function WorkbenchQuestionPane({
                     <h1
                       ref={stemHeadingRef}
                       tabIndex={-1}
-                      className={`study-stem reading-copy ${isLongStem(previewDetail.stem) ? 'stem-measure is-long text-base' : 'text-2xl'}`}
+                      className={`study-stem reading-copy ${isLongStem(previewDetail.stem) ? 'stem-measure is-long text-reading' : 'text-headline'}`}
                     >
                       <ClinicalText
                         text={previewDetail.stem}
@@ -1005,7 +1005,7 @@ export function WorkbenchQuestionPane({
                   )}
                 </div>
               ) : (
-                <div className="study-empty-box text-sm">
+                <div className="study-empty-box text-body">
                   Chưa có câu hỏi để duyệt nhanh. Hãy nhập gói GMHS v1 trong Cài đặt.
                 </div>
               )

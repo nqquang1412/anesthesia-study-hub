@@ -6,7 +6,8 @@
   min-height: var(--control-min);
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-8);
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
@@ -84,7 +85,8 @@ details[open] > .submitted-summary-bar {
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
-  font-size: 0.75rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 500;
   color: var(--text-secondary);
   margin-inline-start: auto;
@@ -102,8 +104,8 @@ details[open] > .submitted-summary-bar {
   background: var(--warn-soft);
   border-radius: var(--radius-8);
   padding: var(--space-10) var(--space-14);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   color: var(--text-primary);
 }
 
@@ -118,8 +120,8 @@ details[open] > .submitted-summary-bar {
   border: 1px solid var(--border-strong);
   background: var(--bg-card);
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   transition: border-color var(--motion-control) var(--ease-standard), background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
 }
 

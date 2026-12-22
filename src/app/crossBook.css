@@ -9,7 +9,8 @@ dialog.cmd-dialog.cb-expanded {
   gap: var(--control-gap);
   padding: var(--space-7) var(--space-14);
   border-bottom: 1px solid var(--border);
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .cb-controls { flex-wrap: wrap; }
 .cb-scope-group {
@@ -34,7 +35,7 @@ dialog.cmd-dialog.cb-expanded {
   max-width: 50%;
   text-overflow: ellipsis;
 }
-.cb-status { justify-content: space-between; color: var(--text-secondary); font-size: 0.75rem; padding-block: var(--space-4); }
+.cb-status { justify-content: space-between; color: var(--text-secondary); padding-block: var(--space-4); }
 .cb-status button { flex: none; }
 dialog.cmd-dialog > .cb-body {
   display: flex;
@@ -42,7 +43,8 @@ dialog.cmd-dialog > .cb-body {
   min-height: 0;
   max-height: 34vh;
   overflow: hidden;
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
 .cb-list, .cb-page { overflow: auto; overscroll-behavior: contain; flex: 1; min-width: 0; padding: var(--space-8); }
@@ -57,7 +59,8 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
   width: fit-content;
   margin-block: var(--space-4);
   font-weight: 600;
-  font-size: 0.75rem;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -80,7 +83,6 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
   .cb-controls, .cb-status, .cb-heading { padding: var(--space-4) var(--space-8); gap: var(--space-6); }
   .cb-controls select, .cb-hit { min-height: var(--control-min); min-width: var(--control-min); }
   .cb-scope-group { width: 100%; }
-  .cb-heading strong { font-size: 0.75rem; }
   .cb-heading button { flex-shrink: 0; }
 }
 

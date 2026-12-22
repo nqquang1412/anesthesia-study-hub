@@ -86,7 +86,8 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 500;
   transition: background-color var(--motion-control) var(--ease-standard), border-color var(--motion-control) var(--ease-standard);
 }

@@ -6,8 +6,8 @@
   flex-direction: column;
   color: var(--text-primary);
   background: var(--bg-page);
-  font-size: 0.875rem;
-  line-height: 1.55;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   overflow-wrap: anywhere;
 }
 .rs-root * {
@@ -29,7 +29,8 @@
   padding: var(--space-5) var(--space-14);
   background: var(--bg-card);
   border-bottom: 1px solid var(--border);
-  font-size: 0.75rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 500;
 }
 .rs-banner svg {
@@ -162,7 +163,8 @@
   background: transparent;
   color: var(--text-muted);
   font-weight: 500;
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   padding: var(--space-8) var(--space-10);
   min-height: max(40px, var(--control-min));
   min-width: 0;
@@ -252,7 +254,8 @@
   width: auto;
   min-height: var(--control-compact);
   padding: var(--space-2) var(--space-8);
-  font-size: var(--control-badge);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   background: var(--bg-recessed);
 }
 .rs-menu button.rs-entry {
@@ -285,21 +288,26 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-4) var(--space-8);
-  font-size: 0.8125rem;
-  line-height: 1.3;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .rs-entry-code {
   flex: none;
-  font: 0.72rem var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-muted);
 }
 .rs-entry-meta {
-  font-size: 0.71875rem;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-muted);
 }
 .rs-conflict-pill {
   flex: none;
-  font-size: 0.72rem;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   font-weight: 600;
   color: var(--warn);
 }
@@ -336,19 +344,21 @@
   white-space: pre-wrap;
 }
 .rs-root small {
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .rs-root p {
   margin: var(--space-8) 0;
 }
 .rs-root h2 {
-  font-size: clamp(1.3125rem, 2vw, 1.5rem);
+  font-size: var(--type-headline);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: var(--type-headline-lh);
   margin: var(--space-14) 0 var(--space-6);
 }
 .rs-root h3 {
-  font-size: 1.0625rem;
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
   font-weight: 600;
   margin: var(--space-10) 0;
 }
@@ -394,7 +404,8 @@
 }
 .rs-article-heading h2 {
   margin: var(--space-2) 0 var(--space-4);
-  font-size: clamp(1.125rem, 1.8vw, 1.375rem);
+  font-size: var(--type-headline);
+  line-height: var(--type-headline-lh);
 }
 .rs-article-source {
   display: block;
@@ -442,7 +453,8 @@
 .rs-step-head h3 {
   margin: 0;
   flex: 1 1 200px;
-  font-size: 0.875rem;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -456,7 +468,10 @@
   word-break: normal;
   padding: var(--space-2) var(--space-6);
   border-radius: var(--radius-4);
-  font: 700 0.72rem/1.2 var(--font-mono);
+  font-family: var(--font-sans);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   background: var(--accent-soft);
   color: var(--accent-on-soft);
@@ -476,14 +491,15 @@
 .rs-step-bullets li {
   padding: 0;
   border-bottom: 0;
-  font-size: 0.84375rem;
-  line-height: 1.48;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   color: var(--text-primary);
 }
 .rs-reading .ash-paper-surface p.rs-step-next,
 .rs-step-next {
   margin: var(--space-8) 0 0;
-  font-size: 0.75rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   color: var(--text-muted);
 }
 .rs-decision-grid {
@@ -501,7 +517,8 @@
   padding: var(--space-8) var(--space-10);
 }
 .rs-decision-label {
-  font-size: 0.78125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 600;
   color: var(--accent);
 }
@@ -529,8 +546,9 @@
 .rs-branch-col-tag {
   min-width: 0;
   overflow-wrap: break-word;
-  font-size: 0.71875rem;
-  font-weight: 700;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--warn);
@@ -540,7 +558,8 @@
 }
 .rs-branch-col h3 {
   margin: 0 0 var(--space-6);
-  font-size: 0.875rem;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
 }
 @container article (max-width: 520px) {
   .rs-branch-grid,
@@ -565,7 +584,8 @@
   border-radius: var(--radius-8);
   border: 1px solid var(--border);
   background: var(--bg-card);
-  font-size: 0.78125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .rs-rubric-desc {
   color: var(--text-secondary);
@@ -580,7 +600,10 @@
   gap: var(--space-8);
 }
 .rs-rubric-progress {
-  font: 700 0.78125rem/1 var(--font-mono);
+  font-family: var(--font-sans);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
@@ -594,7 +617,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-8);
   overflow: hidden;
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .rs-reading .rs-rubric-table tr.rs-node {
   padding: 0;
@@ -605,7 +629,8 @@
 .rs-rubric-table th {
   text-align: left;
   padding: var(--space-8) var(--space-10);
-  font-size: 0.71875rem;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   font-weight: 600;
   color: var(--text-muted);
   background: var(--bg-raised);
@@ -630,7 +655,8 @@
   margin-right: var(--space-4);
   padding: var(--space-2) var(--space-6);
   border-radius: var(--radius-4);
-  font-size: 0.6875rem;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   font-weight: 600;
   background: var(--warn-soft);
   color: var(--warn);
@@ -815,7 +841,10 @@
   margin-top: 0;
 }
 .rs-recall .rs-row button {
-  font: 600 0.875rem/1.5 var(--font-sans);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
 }
 .rs-calculator {
   display: grid;
@@ -833,7 +862,8 @@
 }
 .rs-result output {
   display: block;
-  font-size: 1.5rem;
+  font-size: var(--type-headline);
+  line-height: var(--type-headline-lh);
   font-weight: 600;
   margin-block: var(--space-4);
 }

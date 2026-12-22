@@ -1,9 +1,9 @@
-.pill-tab { font-size: .6875rem; line-height: 1.2; }
+.pill-tab { line-height: 1.2; }
 @media (width < 375px) {
   .workbench-subbar[data-compact] .tutor-progress { display: block; }
 }
 .mobile-review .review-exit { flex: none; min-height: 48px; }
-.mobile-review .review-manage { min-height: 48px; align-self: start; font-size: .8125rem; }
+.mobile-review .review-manage { min-height: 48px; align-self: start; font-size: var(--type-label); line-height: var(--type-label-lh); }
 .mobile-review > .oc-review {
   grid-template-rows: minmax(0, 1fr) auto;
   align-items: stretch;

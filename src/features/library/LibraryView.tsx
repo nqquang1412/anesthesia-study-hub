@@ -589,9 +589,9 @@ function LibraryContent({
 
   const returnBar = returnToQuestion && onReturnToQuestion ? (
     <div data-testid="library-return-to-question-bar" role="region" aria-label="Quay lại câu hỏi QBank"
-      className="lib-status-bar mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs">
+      className="lib-status-bar mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-label">
       <button type="button" data-testid="library-return-to-question-btn"
-        className="ash-btn min-h-touch shrink-0 px-3 text-xs"
+        className="ash-btn min-h-touch shrink-0 px-3 text-label"
         data-variant="primary"
         onClick={() => leaveSection(onReturnToQuestion)}>
         <ArrowLeft size={14} aria-hidden="true" />
@@ -626,12 +626,12 @@ function LibraryContent({
   const importedId = importNotice?.bookId;
   const importBanner = importNotice && (
     <div role="status"
-      className="lib-status-bar flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs">
+      className="lib-status-bar flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-label">
       <span className="min-w-0 flex-1 wrap-anywhere">{importNotice.message}</span>
       {importedId && (viewMode === 'shelf' || selectedBookId !== importedId) && (
         <button type="button" data-testid="library-open-imported-book"
           data-open-imported-book={importedId}
-          className="ash-btn min-h-touch px-3 text-xs"
+          className="ash-btn min-h-touch px-3 text-label"
           data-variant="primary"
           disabled={!books.some(book => book.id === importedId)}
           onClick={() => openBook({ source: 'import', bookId: importedId })}>
@@ -642,7 +642,7 @@ function LibraryContent({
         <button type="button" data-testid="library-post-import-sync-btn"
           disabled={isSyncingAfterImport}
           onClick={() => void handleSyncAfterImport()}
-          className="ash-btn min-h-touch px-3 text-xs"
+          className="ash-btn min-h-touch px-3 text-label"
           data-variant="secondary">
           {isSyncingAfterImport ? 'Đang đồng bộ...' : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
         </button>
@@ -744,7 +744,7 @@ function LibraryContent({
       <div className="library-layout" data-pinned={canPin && desktopSidebarOpen || undefined}>
         <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú">
           <div className="toc-sheet-head flex items-center justify-between gap-2 pb-1">
-            <span className="lib-text-primary text-xs font-semibold">
+            <span className="lib-text-primary text-label font-semibold">
               Mục lục &amp; ghi chú
             </span>
             <button
@@ -840,10 +840,10 @@ function LibraryContent({
             <div className="lib-surface-card-strong flex h-full min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center">
               <BookOpen size={28} className="lib-text-muted" aria-hidden="true" />
               <div className="flex flex-col gap-1">
-                <p className="lib-text-primary text-sm font-medium">
+                <p className="lib-text-primary text-body font-medium">
                   {isLoadingBooks ? 'Đang tải tủ sách PDF...' : 'Chưa có sách PDF đang mở'}
                 </p>
-                <p className="lib-text-muted text-xs">
+                <p className="lib-text-muted text-label">
                   Nhập sách giáo khoa gây mê hồi sức định dạng PDF để đọc đa trang, đánh dấu 5 màu và lập chỉ mục thuật ngữ.
                 </p>
               </div>

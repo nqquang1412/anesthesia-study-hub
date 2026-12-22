@@ -572,7 +572,7 @@ export function CommandPalette({
           onKeyDown={handleKeyDown}
           placeholder="Tìm sách, câu hỏi, thẻ ghi nhớ, OSCE hoặc sổ tay"
           aria-labelledby="cmdDialogTitle"
-          className="min-h-touch min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className="min-h-touch min-w-0 flex-1 bg-transparent text-reading outline-none"
         />
         <span id="cmdDialogTitle" className="sr-only">
           Bảng lệnh tìm nhanh
@@ -617,7 +617,7 @@ export function CommandPalette({
             ? 'Kết quả đã thay đổi. Hãy chọn lại.'
             : count.toLocaleString('vi-VN') + ' kết quả'}
         </span>
-        <span className="hidden tabular-nums font-mono md:inline">
+        <span className="hidden num md:inline">
           {isComposing ? 'Đang gõ IME' : hasTarget ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
         </span>
       </div>
@@ -663,10 +663,10 @@ export function CommandPalette({
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <div className="cmd-row-title text-sm font-medium">
+                    <div className="cmd-row-title text-body font-medium">
                       {item.title}
                     </div>
-                    <div className="cmd-row-sub truncate text-xs">
+                    <div className="cmd-row-sub truncate text-label">
                       {item.group}
                       {item.originBadge ? ` · ${item.originBadge}` : ''}
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
@@ -679,7 +679,7 @@ export function CommandPalette({
           })}
         </div>
         {items.length === 0 && !pdf.hits.length && !busy && !error && !isComposing && (
-          <div className="cmd-empty flex flex-col items-center gap-4 px-4 py-8 text-center text-sm">
+          <div className="cmd-empty flex flex-col items-center gap-4 px-4 py-8 text-center text-body">
             <p className="m-0">
               {learningItemCount === 0 && books.length === 0
                 ? 'Kho học liệu đang trống. Thêm bộ câu hỏi hoặc sách PDF để bắt đầu tìm kiếm'

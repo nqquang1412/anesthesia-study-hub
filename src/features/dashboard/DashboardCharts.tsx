@@ -101,7 +101,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
     <div className="today-trend-wrap">
       <div className="panel-head">
         <div>
-          <h2 className="panel-title text-xl">Xu hướng 30 ngày gần nhất</h2>
+          <h2 className="panel-title text-headline">Xu hướng 30 ngày gần nhất</h2>
           <div className={single ? 'trend-single' : 'panel-sub'} aria-live="polite" aria-atomic="true">
             {preview ? (
               <>
@@ -180,7 +180,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
                 strokeWidth="1"
                 strokeDasharray={tick === 50 ? '4 4' : undefined}
               />
-              <text x={0} y={y + 4} fill="var(--text-muted)" fontSize="10" fontFamily="var(--font-mono)">
+              <text x={0} y={y + 4} fill="var(--text-muted)" fontSize="12" fontFamily="var(--font-sans)" className="num">
                 {tick}%
               </text>
             </g>
@@ -240,8 +240,9 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
               x={padX}
               y={height - 1}
               fill="var(--text-muted)"
-              fontSize="10"
-              fontFamily="var(--font-mono)"
+              fontSize="12"
+              fontFamily="var(--font-sans)"
+              className="num"
             >
               {points[0].labelDm}
             </text>
@@ -250,8 +251,9 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
               y={height - 1}
               textAnchor="end"
               fill="var(--text-muted)"
-              fontSize="10"
-              fontFamily="var(--font-mono)"
+              fontSize="12"
+              fontFamily="var(--font-sans)"
+              className="num"
             >
               {points[points.length - 1].labelDm}
             </text>
@@ -297,7 +299,7 @@ export function ActivityHeatmapChart({
   return (
     <section className="chart-panel dash-heatmap">
       <div className="panel-head">
-        <h2 className="panel-title text-xl">Nhịp học tập</h2>
+        <h2 className="panel-title text-headline">Nhịp học tập</h2>
         <div className="ash-seg-group dash-seg-group" role="group" aria-label="Khoảng thời gian heatmap">
           {([12, 26] as const).map((weeks) => (
             <button
@@ -430,7 +432,7 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
     <div className="dash-forecast">
       <div className="panel-head dash-forecast-head">
         <div className="dash-forecast-meta">
-          <h2 className="panel-title text-xl">Dự báo FSRS 7 ngày</h2>
+          <h2 className="panel-title text-headline">Dự báo FSRS 7 ngày</h2>
           <span className="panel-sub">
             {buckets.length ? `${formatIntVi(total)} mục` : 'Chưa có dữ liệu dự báo'}
             {draft === null && goal !== null ? `, Mục tiêu ${formatIntVi(goal)} mục/ngày` : ''}

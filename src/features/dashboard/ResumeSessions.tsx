@@ -49,7 +49,7 @@ function TutorTopic({ session }: { session: ActiveSessionCard }) {
     return () => { cancelled = true; };
   }, [session.id, session.currentItemOrdinal]);
 
-  return topic ? <p className="dash-session-topic text-xs">Chuyên đề câu {session.currentItemOrdinal}, {topic}</p> : null;
+  return topic ? <p className="dash-session-topic text-label">Chuyên đề câu {session.currentItemOrdinal}, {topic}</p> : null;
 }
 
 interface ResumeSessionsProps {
@@ -103,17 +103,17 @@ export function ResumeSessions({
     return (
       <div className="resumable-card" key={session.id}>
         <div className="today-item-copy">
-          <p className="today-item-title line-clamp-2 text-sm font-semibold" title={title}>
+          <p className="today-item-title line-clamp-2 text-body font-semibold" title={title}>
             {prefix}{title}
           </p>
           {showTopic && (
             <TutorTopic key={`${session.updatedAtUtc}/${session.currentItemOrdinal}`} session={session} />
           )}
           <div className="today-session-meta-row">
-            <p className="panel-sub today-meta text-sm">{summaryText}</p>
+            <p className="panel-sub today-meta text-label">{summaryText}</p>
             {isPrimary && recent.length > 1 && (
               <button
-                className="dash-more-sessions today-more-link min-h-touch md:min-h-0 text-sm"
+                className="dash-more-sessions today-more-link min-h-touch md:min-h-0 text-label"
                 type="button"
                 aria-expanded={expanded}
                 aria-controls={expanded ? 'dash-other-sessions' : undefined}
