@@ -75,7 +75,6 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
     initialSessionOrdinal?: number | null;
     initialLaunchPreset?: WorkbenchLaunchPreset | null;
     onFocusedModeChange?: (v: boolean) => void;
-    onSplitViewChange?: (v: boolean) => void;
     onReturnContextChange?: (ctx: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext) => void;
   }) => (
@@ -96,12 +95,6 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
       </button>
       <button type="button" onClick={() => props.onFocusedModeChange?.(false)}>
         mock-exam-focus-off
-      </button>
-      <button type="button" onClick={() => props.onSplitViewChange?.(true)}>
-        mock-split-on
-      </button>
-      <button type="button" onClick={() => props.onSplitViewChange?.(false)}>
-        mock-split-off
       </button>
       <button data-testid="mock-jump-library-session" onClick={() => props.onJumpToLibrary?.('book-1', 4, 'hl-1', {
         kind: 'session', sessionId: 'sess-77', itemOrdinal: 3, externalId: 'QB-303',
@@ -335,34 +328,13 @@ describe('CSS của AppShell', () => {
   });
 
   it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
-    const hints = cssSection(keyboardHintsCss, 'max-width: 800px', 'max-width: 480px');
-    expect(hints).toMatch(/\.fsrs-dock-prefix[\s\S]*attr\(data-rating-label\)[\s\S]*attr\(aria-keyshortcuts\)/);
+    expect(keyboardHintsCss).toMatch(/\.top-nav \.keycap[\s\S]*\.fsrs-dock-prefix[\s\S]*attr\(data-rating-label\)[\s\S]*attr\(aria-keyshortcuts\)/);
     const imeShell = cssSection(tokensCss, ':root[data-ime-open] .ash-shell', ':root[data-ime-open] .rs-root');
     expect(imeShell).toMatch(/position: fixed[\s\S]*--safe-foot: 8px[\s\S]*\.floating-pill\s*\{\s*display: none;\s*\}[\s\S]*\.main-stage\s*\{\s*scroll-padding-block: 8px;/);
   });
 });
 
 describe('AppShell', () => {
-  it.each(['dark', 'light'] as const)('tên nút và chú giải chứa giao diện đang hiển thị (%s)', async theme => {
-    await act(async () => root!.render(
-      <AppShell activeSection="dashboard" onSelectSection={vi.fn()} theme={theme} onToggleTheme={vi.fn()}
-        serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
-        <div />
-      </AppShell>,
-    ));
-    const toggle = () => container!.querySelector<HTMLButtonElement>('.sb-footer button')!;
-    const search = container!.querySelector<HTMLButtonElement>('.sb-search')!;
-    expect(search.getAttribute('aria-label')).toContain(search.textContent);
-    const current = theme === 'dark' ? 'Tối' : 'Sáng';
-    const action = 'Chuyển sang giao diện ' + (theme === 'dark' ? 'Sáng' : 'Tối');
-    expect(toggle().textContent).toBe(current);
-    expect(toggle().getAttribute('aria-label')).toContain(toggle().textContent);
-    expect(toggle().title).toBe(`Giao diện ${current}. ${action}`);
-    await clickButton('[aria-label="Thu gọn thanh bên"]');
-    expect(toggle().title).toBe(`Giao diện ${current}. ${action}`);
-    expect(toggle().getAttribute('aria-label')).toBe(toggle().title);
-  });
-
   it('Android gửi surfaceTone theo bề mặt khi đổi giao diện, mở Reader và đóng lớp phủ', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
     vi.mocked(isTauri).mockReturnValue(true);
@@ -408,7 +380,7 @@ describe('AppShell', () => {
       </AppShell>,
     ));
     const main = container!.querySelector('main')!;
-    const search = container!.querySelector<HTMLButtonElement>('.sb-search')!;
+    const search = container!.querySelector<HTMLButtonElement>('.top-nav-search')!;
     const hints = () => document.documentElement.dataset.kbd;
     const press = (init: KeyboardEventInit = {}) => document.activeElement!.dispatchEvent(
       new KeyboardEvent('keydown', { key: '1', bubbles: true, ...init }),
@@ -458,171 +430,11 @@ describe('AppShell', () => {
     expect(document.documentElement.dataset.kbd).toBe('0');
   });
 
-  it('Thêm mở OSCE và Cài đặt, Back trả focus, xoay ngang vẫn giữ phiên học', async () => {
-    const go = vi.fn();
-    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
-    const width = window.innerWidth;
-    const show = async (focus: boolean) => act(async () => {
-      root!.render(
-        <AppShell activeSection="workbench" onSelectSection={go} theme="light" onToggleTheme={vi.fn()}
-          serifReading={false} onToggleSerif={vi.fn()} hideMobileChrome={focus}
-          onOpenCommandPalette={vi.fn()} breadcrumbTitle="Học">
-          <div>Phiên đang học</div>
-        </AppShell>,
-      );
-    });
-    try {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
-      await show(false);
-      const more = container!.querySelector<HTMLButtonElement>('.pill-tab[aria-haspopup]')!;
-      more.focus();
-      await act(async () => more.click());
-      const dialog = container!.querySelector<HTMLDialogElement>('.mobile-destinations')!;
-      expect(document.activeElement?.textContent).toBe('OSCE & Sổ tay');
-      await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
-      expect(document.activeElement).toBe(more);
-      for (const [index, id] of ['resources', 'settings'].entries()) {
-        await act(async () => more.click());
-        await act(async () => container!.querySelectorAll<HTMLButtonElement>('.mobile-destinations > div button')[index].click());
-        expect(go).toHaveBeenLastCalledWith(id);
-        expect(document.activeElement).toBe(container!.querySelector('main'));
-      }
-      await show(true);
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 915 });
-      await act(async () => { window.dispatchEvent(new Event('resize')); });
-      expect(container!.querySelector('.ash-shell[data-desktop]')).toBeNull();
-      expect(more.closest('[inert]')).toBeTruthy();
-    } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width, writable: true });
-      ua.mockRestore();
-    }
-  });
-
-  it('renders_four_tabs_and_more_with_48px_targets_and_supports_chrome_hide_and_serif', async () => {
-    const onSelectSection = vi.fn();
-
-    await act(async () => {
-      root!.render(
-        <AppShell
-          activeSection="library"
-          onSelectSection={onSelectSection}
-          theme="light"
-          onToggleTheme={vi.fn()}
-          serifReading={true}
-          onToggleSerif={vi.fn()}
-          hideMobileChrome={true}
-          onOpenCommandPalette={vi.fn()}
-          breadcrumbTitle="Thư viện PDF"
-          breadcrumbSub="Miller's"
-        >
-          <div data-testid="stage-child">Nội dung</div>
-        </AppShell>,
-      );
-    });
-
-    const shell = container!.querySelector('.ash-shell');
-    expect(shell).not.toBeNull();
-    expect(shell?.getAttribute('data-theme')).toBe('light');
-    expect(shell?.classList.contains('reading-serif')).toBe(true);
-
-    const mobilePill = container!.querySelector('nav.floating-pill');
-    expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
-    expect(mobilePill?.getAttribute('aria-hidden')).toBe('true');
-    expect(mobilePill?.hasAttribute('inert')).toBe(true);
-
-    const pillButtons = Array.from(mobilePill!.querySelectorAll('button.pill-tab'));
-    expect(pillButtons.map((b) => b.textContent?.trim())).toEqual([
-      'Tổng quan',
-      'Học',
-      'Thư viện',
-      'Thẻ',
-      'Thêm',
-    ]);
-    for (const btn of pillButtons) {
-      expect(btn.classList.contains('min-h-12')).toBe(true);
-    }
-    expect(pillButtons[2].getAttribute('aria-current')).toBe('page');
-
-    await act(async () => {
-      (pillButtons[1] as HTMLButtonElement).click();
-    });
-    expect(onSelectSection).toHaveBeenCalledWith('workbench');
-
-    await act(async () => {
-      (pillButtons[3] as HTMLButtonElement).click();
-    });
-    expect(onSelectSection).toHaveBeenCalledWith('flashcards');
-
-    const mobileSettingsBtn = container!.querySelector(
-      'header.mobile-topbar button[aria-label="Cài đặt"]',
-    ) as HTMLButtonElement;
-    expect(mobileSettingsBtn).not.toBeNull();
-    expect(mobileSettingsBtn.classList.contains('min-h-12')).toBe(true);
-    expect(mobileSettingsBtn.classList.contains('min-w-12')).toBe(true);
-    await act(async () => {
-      mobileSettingsBtn.click();
-    });
-    expect(onSelectSection).toHaveBeenCalledWith('settings');
-  });
-
-  it('mở 6 tab chạm ở tablet dọc 752px, icon rail ở Android ngang 1200px và giữ 4+Thêm ở phone 390px', async () => {
-    const go = vi.fn();
-    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
-    const oldWidth = window.innerWidth;
-    const renderShell = async () => act(async () => {
-      root!.render(
-        <AppShell activeSection="dashboard" onSelectSection={go} theme="dark" onToggleTheme={vi.fn()}
-          serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
-          <div>Nội dung</div>
-        </AppShell>,
-      );
-    });
-    const resize = (w: number) => act(async () => {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w, writable: true });
-      window.dispatchEvent(new Event('resize'));
-    });
-
-    try {
-      await resize(752);
-      await renderShell();
-      const shell = container!.querySelector('.ash-shell') as HTMLElement;
-      expect(shell.dataset.desktop).toBeUndefined();
-      const pill = container!.querySelector('nav.floating-pill')!;
-      expect(pill.getAttribute('data-tablet-tabs')).toBe('6');
-      const tabs = Array.from(pill.querySelectorAll<HTMLButtonElement>('button.pill-tab'));
-      expect(tabs.map((b) => b.textContent?.trim())).toEqual([
-        'Tổng quan', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE', 'Cài đặt',
-      ]);
-      for (const tab of tabs) {
-        expect(tab.classList.contains('min-h-12')).toBe(true);
-      }
-      expect(pill.querySelector('.pill-tab[aria-haspopup]')).toBeNull();
-      expect(container!.querySelector('header.mobile-topbar button[aria-label="Cài đặt"]')).toBeNull();
-
-      await resize(1200);
-      expect(shell.dataset.desktop).toBe('true');
-      expect(shell.classList.contains('is-collapsed')).toBe(true);
-      const expandBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Mở rộng thanh bên"]')!;
-      expect(expandBtn).not.toBeNull();
-      await act(async () => { expandBtn.click(); });
-      expect(shell.classList.contains('is-collapsed')).toBe(false);
-
-      await resize(390);
-      expect(shell.dataset.desktop).toBeUndefined();
-      const phoneTabs = Array.from(container!.querySelectorAll<HTMLButtonElement>('nav.floating-pill button.pill-tab'));
-      expect(phoneTabs.map((b) => b.textContent?.trim())).toEqual(['Tổng quan', 'Học', 'Thư viện', 'Thẻ', 'Thêm']);
-      expect(container!.querySelector('header.mobile-topbar button[aria-label="Cài đặt"]')).not.toBeNull();
-    } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
-      ua.mockRestore();
-    }
-  });
-
   it('giữ data-android-touch và vùng safe-area ở Android Ngang nhưng không tác động Windows Desktop', async () => {
     expect(tokensCss).toContain('.ash-shell[data-desktop][data-android-touch]');
-    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\]\s*\{[\s\S]*grid-template-rows:\s*calc\(48px \+ var\(--safe-head\)\) minmax\(0, 1fr\) var\(--safe-foot\)/);
+    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\]\s*\{[\s\S]*grid-template-rows:\s*minmax\(calc\(var\(--control-touch\) \+ var\(--safe-head\)\), auto\) minmax\(0, 1fr\) var\(--safe-foot\)/);
     expect(tokensCss).toContain('--space-12: 12px;');
-    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\] \.sidebar\s*\{[\s\S]*padding-top:\s*calc\(var\(--safe-head\) \+ var\(--space-12\)\);[\s\S]*padding-bottom:\s*calc\(var\(--safe-foot\) \+ var\(--space-12\)\);/);
+    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\] \.top-nav\s*\{[\s\S]*padding-top:\s*var\(--safe-head\);/);
 
     const oldWidth = window.innerWidth;
     const oldPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform');
@@ -638,7 +450,7 @@ describe('AppShell', () => {
       await act(async () => {
         root!.render(
           <AppShell activeSection="dashboard" onSelectSection={vi.fn()} theme="dark" onToggleTheme={vi.fn()}
-            serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
+            serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Hôm nay">
             <div>Nội dung</div>
           </AppShell>,
         );
@@ -651,7 +463,7 @@ describe('AppShell', () => {
       expect(shell.dataset.androidTouch).toBe('true');
       expect(shell.dataset.desktop).toBe('true');
       expect(document.documentElement.dataset.kbd).toBe('0');
-      const keycap = container!.querySelector<HTMLElement>('.top-crumb .keycap')!;
+      const keycap = container!.querySelector<HTMLElement>('.top-nav .keycap')!;
       const style = document.createElement('style');
       style.textContent = keyboardHintsCss;
       container!.append(style);
@@ -678,148 +490,20 @@ describe('AppShell', () => {
       await act(async () => {
         root!.render(
           <AppShell activeSection="dashboard" onSelectSection={vi.fn()} theme="dark" onToggleTheme={vi.fn()}
-            serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
+            serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Hôm nay">
             <div>Windows</div>
           </AppShell>,
         );
       });
       expect(shell.dataset.desktop).toBe('true');
       expect(shell.dataset.androidTouch).toBeUndefined();
-      expect(container!.querySelector('.top-crumb .keycap')?.textContent).toBe('Ctrl+K');
+      expect(container!.querySelector('.top-nav .keycap')?.textContent).toBe('Ctrl+K');
     } finally {
       if (oldPlatform) Object.defineProperty(navigator, 'platform', oldPlatform);
       else Reflect.deleteProperty(navigator, 'platform');
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
       ua.mockRestore();
     }
-  });
-
-  it('auto_collapses_sidebar_during_split_view_and_restores_prior_state', async () => {
-    await act(async () => {
-      root!.render(
-        <AppShell
-          activeSection="workbench"
-          onSelectSection={vi.fn()}
-          theme="dark"
-          onToggleTheme={vi.fn()}
-          serifReading={false}
-          onToggleSerif={vi.fn()}
-          autoCollapseSidebar={false}
-          onOpenCommandPalette={vi.fn()}
-          breadcrumbTitle="Bàn học Lâm sàng"
-        >
-          <div>Nội dung</div>
-        </AppShell>,
-      );
-    });
-
-    const shell = container!.querySelector('.ash-shell') as HTMLElement;
-    expect(shell.classList.contains('is-collapsed')).toBe(false);
-
-    const oldWidth = window.innerWidth;
-    const oldPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform');
-    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' });
-    const resize = (width: number) => act(async () => {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width, writable: true });
-      window.dispatchEvent(new Event('resize'));
-    });
-    try {
-      await resize(700);
-      expect(shell.dataset.desktop).toBe('true');
-      expect(shell.classList.contains('is-collapsed')).toBe(true);
-      expect(shell.querySelectorAll('.sb-nav button')).toHaveLength(6);
-      await resize(2048);
-      expect(shell.classList.contains('is-collapsed')).toBe(false);
-    } finally {
-      if (oldPlatform) Object.defineProperty(navigator, 'platform', oldPlatform);
-      else Reflect.deleteProperty(navigator, 'platform');
-      await resize(oldWidth);
-    }
-
-    // Split View opens -> sidebar auto-collapses
-    await act(async () => {
-      root!.render(
-        <AppShell
-          activeSection="workbench"
-          onSelectSection={vi.fn()}
-          theme="dark"
-          onToggleTheme={vi.fn()}
-          serifReading={false}
-          onToggleSerif={vi.fn()}
-          autoCollapseSidebar={true}
-          onOpenCommandPalette={vi.fn()}
-          breadcrumbTitle="Bàn học Lâm sàng"
-        >
-          <div>Nội dung</div>
-        </AppShell>,
-      );
-    });
-    expect(shell.classList.contains('is-collapsed')).toBe(true);
-
-    // Split View closes -> restores prior expanded state
-    await act(async () => {
-      root!.render(
-        <AppShell
-          activeSection="workbench"
-          onSelectSection={vi.fn()}
-          theme="dark"
-          onToggleTheme={vi.fn()}
-          serifReading={false}
-          onToggleSerif={vi.fn()}
-          autoCollapseSidebar={false}
-          onOpenCommandPalette={vi.fn()}
-          breadcrumbTitle="Bàn học Lâm sàng"
-        >
-          <div>Nội dung</div>
-        </AppShell>,
-      );
-    });
-    expect(shell.classList.contains('is-collapsed')).toBe(false);
-
-    // User manually collapses sidebar, then Split View opens & closes -> remains collapsed
-    const collapseBtn = container!.querySelector('button[aria-label="Thu gọn thanh bên"]') as HTMLButtonElement;
-    await act(async () => {
-      collapseBtn.click();
-    });
-    expect(shell.classList.contains('is-collapsed')).toBe(true);
-
-    await act(async () => {
-      root!.render(
-        <AppShell
-          activeSection="workbench"
-          onSelectSection={vi.fn()}
-          theme="dark"
-          onToggleTheme={vi.fn()}
-          serifReading={false}
-          onToggleSerif={vi.fn()}
-          autoCollapseSidebar={true}
-          onOpenCommandPalette={vi.fn()}
-          breadcrumbTitle="Bàn học Lâm sàng"
-        >
-          <div>Nội dung</div>
-        </AppShell>,
-      );
-    });
-    expect(shell.classList.contains('is-collapsed')).toBe(true);
-
-    await act(async () => {
-      root!.render(
-        <AppShell
-          activeSection="workbench"
-          onSelectSection={vi.fn()}
-          theme="dark"
-          onToggleTheme={vi.fn()}
-          serifReading={false}
-          onToggleSerif={vi.fn()}
-          autoCollapseSidebar={false}
-          onOpenCommandPalette={vi.fn()}
-          breadcrumbTitle="Bàn học Lâm sàng"
-        >
-          <div>Nội dung</div>
-        </AppShell>,
-      );
-    });
-    expect(shell.classList.contains('is-collapsed')).toBe(true);
   });
 
   it('applies_light_theme_tokens_to_ash_shell_even_when_meta_color_scheme_is_dark', async () => {
@@ -947,7 +631,7 @@ describe('AppShell', () => {
 describe('CommandPalette', () => {
   it.each(['Điều hướng', 'Escape', 'Chế độ'])('sau %s chỉ chuyển tiêu điểm vào nội dung khi điều hướng', async action => {
     await act(async () => root!.render(<App />));
-    const trigger = container!.querySelector<HTMLButtonElement>('.sb-nav button')!;
+    const trigger = container!.querySelector<HTMLButtonElement>('header.top-nav nav button')!;
     trigger.focus();
     await act(async () => {
       trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
@@ -1036,7 +720,7 @@ describe('CommandPalette', () => {
     await act(async () => { vi.advanceTimersByTime(150); });
     await press(input, 'ArrowDown');
     const target = selected(input);
-    expect(target.textContent).toContain('Luyện câu hỏi');
+    expect(target.textContent).toContain('OSCE & Sổ tay');
     const scroll = vi.fn();
     Object.defineProperty(target, 'scrollIntoView', { value: scroll });
     if (order === 'cùng lúc') {
@@ -1053,7 +737,7 @@ describe('CommandPalette', () => {
     await press(input, 'Enter', { keyCode: 229 });
     expect(onClose).not.toHaveBeenCalled();
     await press(input, 'Enter');
-    expect(onSelectSection.mock.calls).toEqual([['workbench']]);
+    expect(onSelectSection.mock.calls).toEqual([['resources']]);
     expect(onOpenBook).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -1076,7 +760,7 @@ describe('CommandPalette', () => {
     await act(async () => { vi.advanceTimersByTime(150); });
     await press(input, 'ArrowDown');
     const row = selected(input);
-    expect(row.textContent).toContain('Luyện câu hỏi');
+    expect(row.textContent).toContain('OSCE & Sổ tay');
     const close = container!.querySelector<HTMLButtonElement>('[aria-label="Đóng bảng lệnh nhanh"]')!;
     if (focus === 'hàng đã chọn') {
       // Shift+Tab từ ô tìm: vòng Tab của hộp thoại đưa tiêu điểm đến hàng đã chọn.
@@ -1089,7 +773,7 @@ describe('CommandPalette', () => {
     const scroll = vi.fn();
     Object.defineProperty(row, 'scrollIntoView', { value: scroll });
     await act(async () => { books(); fts(); });
-    expect(container!.querySelectorAll('.cmd-row')).toHaveLength(25);
+    expect(container!.querySelectorAll('.cmd-row')).toHaveLength(24);
     expect(selected(input)).toBe(row);
     expect(document.activeElement).toBe(focused);
     if (focus === 'hàng đã chọn') {
@@ -1153,7 +837,7 @@ describe('CommandPalette', () => {
     await typeQuery(input, 'serif');
     expect(selected(input).textContent).toContain('Chuyển sang chữ có chân');
     await clickButton('[aria-label="Xóa truy vấn"]');
-    expect(selected(input).textContent).toContain('Tổng quan học tập');
+    expect(selected(input).textContent).toContain('Hôm nay');
   });
 
   it.each(['co chan', 'khong chan', 'sans', 'serif'])('tìm phông bằng “%s” nhưng hiển thị tiếng Việt', async (query) => {
@@ -1253,7 +937,7 @@ describe('CommandPalette', () => {
     const initialOptions = Array.from(container!.querySelectorAll('button[role="option"]')).map(
       (btn) => btn.textContent ?? '',
     );
-    expect(initialOptions.some((txt) => txt.includes('Tổng quan học tập'))).toBe(true);
+    expect(initialOptions.some((txt) => txt.includes('Hôm nay'))).toBe(true);
     expect(initialOptions.some((txt) => txt.includes('Luyện câu hỏi'))).toBe(true);
     expect(initialOptions.some((txt) => txt.includes('Thẻ ghi nhớ'))).toBe(true);
     expect(initialOptions.some((txt) => txt.toLowerCase().includes('qbank preview'))).toBe(false);
@@ -1858,7 +1542,7 @@ describe('App integration smoke', () => {
     expect(wb.getAttribute('data-session-id')).toBe(kind === 'session' ? 'sess-77' : '');
     expect(wb.getAttribute('data-session-ordinal')).toBe(kind === 'session' ? '3' : '');
     expect(wb.getAttribute('data-question-id')).toBe(kind === 'preview' ? '88' : '');
-    await clickButton('aside.sidebar button[aria-label="Thư viện PDF"]');
+    await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
     expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
   });
 
@@ -1868,12 +1552,12 @@ describe('App integration smoke', () => {
     await clickButton('[data-testid="mock-jump-library-session"]');
     await clickButton('[data-testid="mock-dismiss-return"]');
     expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
-    await clickButton('aside.sidebar button[aria-label="Bàn học"]');
+    await clickButton('header.top-nav button[aria-label="Bàn học"]');
     await clickButton('[data-testid="mock-jump-library-session"]');
-    await clickButton('aside.sidebar button[aria-label="Thẻ ghi nhớ"]');
-    await clickButton('aside.sidebar button[aria-label="Thư viện PDF"]');
+    await clickButton('header.top-nav button[aria-label="Thẻ ghi nhớ"]');
+    await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
     expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
-    await clickButton('aside.sidebar button[aria-label="Bàn học"]');
+    await clickButton('header.top-nav button[aria-label="Bàn học"]');
     const focus = [...container!.querySelectorAll('button')].find(b => b.textContent === 'mock-exam-focus-on')!;
     await act(async () => focus.click());
     await clickButton('[data-testid="mock-jump-library-session"]');
@@ -1893,7 +1577,7 @@ describe('App integration smoke', () => {
       return { items, total: items.length, drafts: [], pending: 0, packErrors: [] };
     });
     try {
-      await clickButton('.sidebar [aria-label="OSCE & Sổ tay"]');
+      await clickButton('header.top-nav [aria-label="OSCE & Sổ tay"]');
       await clickButton('.rs-tabs button:last-child');
       await act(async () => { await vi.advanceTimersByTimeAsync(100); });
       expect(container!.querySelector('.rs-entry')?.textContent).toContain('Mục thử');
@@ -1935,7 +1619,7 @@ describe('App integration smoke', () => {
     const preview = () => container!.querySelector('#settings-panel-general .reading-copy');
     const selected = () => container!.querySelector(fonts + ' [aria-pressed="true"]')?.textContent;
     await act(async () => { root!.render(<App />); });
-    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('header.top-nav [aria-label="Cài đặt"]');
     expect(preview()?.textContent).toContain('trang sách');
     expect(preview()?.closest('.reading-serif')).not.toBeNull();
     expect(selected()).toBe('Có chân');
@@ -1955,10 +1639,11 @@ describe('App integration smoke', () => {
     expect(preview()?.closest('.reading-serif')).not.toBeNull();
     expect(localStorage.getItem('ash-reading-serif')).toBe('true');
     await act(async () => { root!.render(<App key="reload" />); });
-    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('header.top-nav [aria-label="Cài đặt"]');
     expect(selected()).toBe('Có chân');
     expect(preview()?.closest('[data-surface-mode="uniform"]')).not.toBeNull();
-    expect(container!.querySelector('.sb-footer')?.textContent).toContain('Có chân');
+    await clickButton('.top-nav-display-btn');
+    expect(container!.querySelector('#top-nav-display-popover [aria-label="Phông chữ đọc"] [aria-pressed="true"]')?.textContent).toContain('Có chân');
   });
 
   it('Android giữ theme mới trong phiên và báo lỗi khi IPC ghi thất bại', async () => {
@@ -1992,7 +1677,7 @@ describe('App integration smoke', () => {
     const shell = container!.querySelector<HTMLElement>('.ash-shell')!;
     expect(shell.dataset.surfaceMode).toBe('hybrid');
     expect(invoke).toHaveBeenCalledWith('set_system_bar_theme', { theme: 'dark' });
-    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('header.top-nav [aria-label="Cài đặt"]');
     expect(container!.querySelector('#settings-panel-general .settings-group')).not.toBeNull();
     expect(container!.querySelector('#settings-panel-general .ash-paper-surface')).toBeNull();
     await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:last-child');
@@ -2041,7 +1726,7 @@ describe('App integration smoke', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(deny);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
     await act(async () => { root!.render(<App />); });
-    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('header.top-nav [aria-label="Cài đặt"]');
     await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:last-child');
     expect(document.documentElement.dataset.surfaceMode).toBe('uniform');
     expect(document.documentElement.dataset.theme).toBe('dark');
@@ -2082,7 +1767,7 @@ describe('App integration smoke', () => {
   ] as const)('hiển thị đúng trạng thái %s khi chưa có phiên Drive', async (syncStatus, label) => {
     mockedApi.syncGetStatus.mockResolvedValue({ ...offlineStatus, oauthConfigured: true, syncStatus });
     await act(async () => { root!.render(<App />); });
-    expect(container!.querySelector('.top-crumb [role="status"]')?.textContent).toBe(label);
+    expect(container!.querySelector('.top-nav [role="status"]')?.textContent).toBe(label);
   });
 
   it('không hiện kết quả cũ khi rời tab Đồng bộ trước khi truy vấn đầu tiên kết thúc', async () => {
@@ -2091,7 +1776,7 @@ describe('App integration smoke', () => {
     await act(async () => { root!.render(<App />); });
     const pill = () => container!.querySelector('.sync-status-pill')?.textContent;
     expect(pill()).toBe('Đang kiểm tra Drive…');
-    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('header.top-nav [aria-label="Cài đặt"]');
     await clickButton('#settings-tab-sync');
     expect(pill()).toBeUndefined();
     await clickButton('#settings-tab-general');
@@ -2103,20 +1788,20 @@ describe('App integration smoke', () => {
   it('không báo Drive sẵn sàng khi thiết bị thiếu cấu hình OAuth', async () => {
     mockedApi.syncGetStatus.mockResolvedValue({ ...offlineStatus, syncStatus: 'ready', hasSealedToken: true });
     await act(async () => { root!.render(<App />); });
-    expect(container!.querySelector('.top-crumb [role="status"]')?.textContent).toBe('Ngoại tuyến');
+    expect(container!.querySelector('.top-nav [role="status"]')?.textContent).toBe('Ngoại tuyến');
   });
 
   it('không suy đoán trạng thái khi không đọc được thông tin Drive', async () => {
     mockedApi.syncGetStatus.mockRejectedValueOnce(new Error('Không đọc được trạng thái'));
     await act(async () => { root!.render(<App />); });
-    expect(container!.querySelector('.top-crumb [role="status"]')?.textContent).toBe('Chưa rõ trạng thái Drive');
+    expect(container!.querySelector('.top-nav [role="status"]')?.textContent).toBe('Chưa rõ trạng thái Drive');
   });
 
   it('hiển thị trạng thái Drive khi trở về từ bảng đồng bộ', async () => {
     await act(async () => { root!.render(<App />); });
-    const header = container!.querySelector('.top-crumb')!;
+    const header = container!.querySelector('.top-nav')!;
     expect(header.textContent).toContain('Ngoại tuyến');
-    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('header.top-nav [aria-label="Cài đặt"]');
     await clickButton('#settings-tab-sync');
     expect(header.querySelector('.sync-status-pill')).toBeNull();
     mockedApi.syncGetStatus.mockResolvedValue({
@@ -2135,10 +1820,8 @@ describe('App integration smoke', () => {
       root!.render(<App />);
     });
 
-    const shell = container!.querySelector('.ash-shell') as HTMLElement;
     expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
     expect(container!.querySelector('[data-testid="mock-workbench"]')).toBeNull();
-    expect(shell.classList.contains('is-collapsed')).toBe(false);
 
     // Launch Due MCQ from Dashboard Hero CTA -> opens Workbench with autoStart dueSrs preset
     const mcqDueBtn = container!.querySelector(
@@ -2156,7 +1839,7 @@ describe('App integration smoke', () => {
     expect(workbenchAfterDue?.getAttribute('data-preset-mode')).toBe('tutor');
 
     // Return to Dashboard and click Phiên nhanh 5 câu -> launches quickMode autoStart preset
-    await clickButton('aside.sidebar button[aria-label="Tổng quan"]');
+    await clickButton('header.top-nav button[aria-label="Hôm nay"]');
     await clickButton('[data-testid="dash-quick-study-5"]');
     const workbenchAfterQuick = container!.querySelector('[data-testid="mock-workbench"]');
     expect(workbenchAfterQuick?.getAttribute('data-preset-auto')).toBe('true');
@@ -2164,23 +1847,6 @@ describe('App integration smoke', () => {
     expect(workbenchAfterQuick?.getAttribute('data-preset-pool')).toBe('dueSrs');
     expect(workbenchAfterQuick?.getAttribute('data-preset-limit')).toBe('5');
     expect(workbenchAfterQuick?.getAttribute('data-preset-mode')).toBe('tutor');
-
-    // Split View collapses desktop rail and restores it when closed
-    const splitOnBtn = Array.from(container!.querySelectorAll('button')).find(
-      (b) => b.textContent === 'mock-split-on',
-    ) as HTMLButtonElement;
-    await act(async () => {
-      splitOnBtn.click();
-    });
-    expect(shell.classList.contains('is-collapsed')).toBe(true);
-
-    const splitOffBtn = Array.from(container!.querySelectorAll('button')).find(
-      (b) => b.textContent === 'mock-split-off',
-    ) as HTMLButtonElement;
-    await act(async () => {
-      splitOffBtn.click();
-    });
-    expect(shell.classList.contains('is-collapsed')).toBe(false);
 
     // Strict Exam focus hides mobile chrome and locks non-active navigation (desktop + mobile)
     const examOnBtn = Array.from(container!.querySelectorAll('button')).find(
@@ -2193,13 +1859,13 @@ describe('App integration smoke', () => {
     expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
 
     const desktopLibBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Thư viện PDF"]',
+      'header.top-nav button[aria-label="Thư viện PDF"]',
     ) as HTMLButtonElement;
     const desktopCardsBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Thẻ ghi nhớ"]',
+      'header.top-nav button[aria-label="Thẻ ghi nhớ"]',
     ) as HTMLButtonElement;
     const desktopSettingsBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Cài đặt"]',
+      'header.top-nav button[aria-label="Cài đặt"]',
     ) as HTMLButtonElement;
     expect(desktopLibBtn.disabled).toBe(true);
     expect(desktopCardsBtn.disabled).toBe(true);
@@ -2241,7 +1907,7 @@ describe('App integration smoke', () => {
 
     // Switch back to Dashboard and navigate to Flashcards via Dashboard Cloze CTA
     const dashboardBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Tổng quan"]',
+      'header.top-nav button[aria-label="Hôm nay"]',
     ) as HTMLButtonElement;
     await act(async () => {
       dashboardBtn.click();
@@ -2294,7 +1960,7 @@ describe('App integration smoke', () => {
     ).toBe('42');
 
     const libraryNavBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Thư viện PDF"]',
+      'header.top-nav button[aria-label="Thư viện PDF"]',
     ) as HTMLButtonElement;
     await act(async () => {
       libraryNavBtn.click();
@@ -2302,7 +1968,7 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('[data-testid="mock-library"]')).not.toBeNull();
 
     const workbenchNavBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Bàn học"]',
+      'header.top-nav button[aria-label="Bàn học"]',
     ) as HTMLButtonElement;
     await act(async () => {
       workbenchNavBtn.click();
@@ -2327,7 +1993,7 @@ describe('App integration smoke', () => {
       libraryNavBtn.click();
     });
     const flashcardsNavBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Thẻ ghi nhớ"]',
+      'header.top-nav button[aria-label="Thẻ ghi nhớ"]',
     ) as HTMLButtonElement;
     await act(async () => {
       flashcardsNavBtn.click();
@@ -2380,7 +2046,7 @@ describe('App integration smoke', () => {
     });
 
     const workbenchNavBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Bàn học"]',
+      'header.top-nav button[aria-label="Bàn học"]',
     ) as HTMLButtonElement;
     await act(async () => {
       workbenchNavBtn.click();
@@ -2417,13 +2083,13 @@ describe('App integration smoke', () => {
 
     // All CommandPalette triggers, desktop/mobile nav away from Workbench, and Ctrl+K hotkey must be locked during Strict Exam
     const desktopLibBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Thư viện PDF"]',
+      'header.top-nav button[aria-label="Thư viện PDF"]',
     ) as HTMLButtonElement;
     const desktopSettingsBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Cài đặt"]',
+      'header.top-nav button[aria-label="Cài đặt"]',
     ) as HTMLButtonElement;
     expect(openBtn.disabled).toBe(true);
-    expect(container!.querySelector('.sidebar .sb-search')).toBeNull();
+    expect(container!.querySelector('aside.sidebar')).toBeNull();
     expect(mobilePaletteBtn.disabled).toBe(true);
     expect(mobileSettingsBtn.disabled).toBe(true);
     expect(desktopLibBtn.disabled).toBe(true);
@@ -2496,7 +2162,7 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('.ash-view-stage')).not.toBeNull();
     expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
 
-    const items = [...container!.querySelectorAll<HTMLButtonElement>('.sb-nav button')];
+    const items = [...container!.querySelectorAll<HTMLButtonElement>('header.top-nav nav button, header.top-nav .top-nav-settings')];
     expect(items).toHaveLength(6);
     for (const i of [6, 5, 4, 3, 2, 1]) {
       items[0].focus();
@@ -3073,7 +2739,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       const bannerEl = container!.querySelector('.rs-banner');
       const returnBtn = container!.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]');
       expect(bannerEl?.textContent).toContain('Phục vụ học tập, không thay thế phác đồ lâm sàng');
-      expect(returnBtn?.textContent).toContain('Quay lại Tổng quan');
+      expect(returnBtn?.textContent).toContain('Quay lại Hôm nay');
       expect(returnBtn?.className).toContain('min-h-[48px]');
       // .rs-banner đứng trước nút quay lại trong DOM
       expect(Boolean(bannerEl!.compareDocumentPosition(returnBtn!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
@@ -3309,8 +2975,8 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       expect(container!.querySelector('[data-testid="resources-return-btn"]')).not.toBeNull();
 
       // Switch manually via sidebar to Library, then back to Resources -> no stale Quay lại Tổng quan!
-      await clickButton('aside.sidebar button[aria-label="Thư viện PDF"]');
-      await clickButton('aside.sidebar button[aria-label="OSCE & Sổ tay"]');
+      await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
+      await clickButton('header.top-nav button[aria-label="OSCE & Sổ tay"]');
       expect(container!.querySelector('[data-testid="resources-return-btn"]')).toBeNull();
 
       // 2. Open Editor (Tạo trạm) on Resources, type draft, then open another resource from CommandPalette

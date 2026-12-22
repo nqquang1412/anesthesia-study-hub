@@ -180,7 +180,7 @@
   color: var(--text-secondary);
 }
 
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .settings-tab {
     min-height: var(--control-min);
     padding: var(--space-8) 0 var(--space-12);
@@ -194,7 +194,7 @@
 
 }
 
-@media (max-width: 767.98px) {
+@media (width < 768px) {
   .settings-wrap {
     padding: var(--space-20) var(--space-16) calc(96px + env(safe-area-inset-bottom, 0px));
     gap: var(--space-20);

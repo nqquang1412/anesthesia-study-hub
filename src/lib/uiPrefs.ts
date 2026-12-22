@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { setSingleKeyShortcuts } from './keyboard';
 import type { SurfaceMode } from '../app/AppShell';
+import { viewportWidth } from '../app/layout';
 import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from '../features/library/pdfReadingTone';
 import type { OsceViewMode } from '../features/resources/Editor';
 import { loadCustomStudyPresets, type StudyPreset } from '../features/workbench/studyPresets';
@@ -153,7 +154,7 @@ export function useUiPrefs() {
     const meta = document.querySelector('meta[name="color-scheme"]')?.getAttribute('content');
     return {
       colorScheme: !native && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark',
-      surfaceMode: local.surfaceMode ?? (window.innerWidth < 768 ? 'uniform' : 'hybrid'),
+      surfaceMode: local.surfaceMode ?? (viewportWidth() < 768 ? 'uniform' : 'hybrid'),
       readingSerif: local.readingSerif ?? false,
       singleKeyShortcuts: local.singleKeyShortcuts ?? true,
       dailyReviewGoal: local.dailyReviewGoal ?? null,

@@ -120,13 +120,15 @@ export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
     opened = true;
     step = 'đặt ZIP nội bộ và đối chiếu SHA-256';
     await stageBackup(a,run,pause);
-    step = 'về Tổng quan';
+    step = 'về Hôm nay';
     await goHome(a,c,pause);
-    // RM-01 tháo dialog của topbar khi khôi phục, làm mất cả banner kết quả.
-    // Qua Thêm để giữ nguyên trang Cài đặt và kiểm đủ 7 tệp như trước.
-    tap(await wait('Thêm', nodes => button(nodes,/^Thêm$/)));
-    tap(await wait('Cài đặt trong Thêm', nodes =>
-      button(nodes.filter(n => n.parent === 'Thêm mục điều hướng'),/^Cài đặt$/)));
+    // Ưu tiên Thêm ở bản cũ (giữ nguyên trang Cài đặt); bản #192 bỏ Thêm nên mở trực tiếp Cài đặt.
+    const navEntry = await wait('Cài đặt hoặc Thêm', nodes => button(nodes, /^Thêm$/) ?? button(nodes, /^Cài đặt$/));
+    tap(navEntry);
+    if (/^Thêm$/.test(navEntry.label)) {
+      tap(await wait('Cài đặt trong Thêm', nodes =>
+        button(nodes.filter(n => n.parent === 'Thêm mục điều hướng'), /^Cài đặt$/)));
+    }
     for (const rx of [/^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
       tap(await wait(rx.source, nodes => button(nodes, rx), true));
     }
@@ -225,18 +227,21 @@ async function deviceSeedFlow(
     step = 'mở w4qa';
     if (!a.active()) await a.start();
     opened = true;
-    step = 'về Tổng quan';
+    step = 'về Hôm nay';
     await goHome(a, c, pause);
 
     const navNodes = await a.dump();
     const directSettings = button(navNodes.filter(n => n.parent !== 'Thanh tiêu đề di động'), /^Cài đặt$/);
+    const moreBtn = button(navNodes, /^Thêm$/);
     if (directSettings) {
       tap(directSettings);
       await pause(650);
-    } else {
-      tap(await wait('Thêm', nodes => button(nodes, /^Thêm$/)));
+    } else if (moreBtn) {
+      tap(moreBtn);
       tap(await wait('Cài đặt trong Thêm', nodes =>
         button(nodes.filter(n => n.parent === 'Thêm mục điều hướng'), /^Cài đặt$/)));
+    } else {
+      tap(await wait('Cài đặt', nodes => button(nodes, /^Cài đặt$/)));
     }
     for (const rx of [/^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
       tap(await wait(rx.source, nodes => button(nodes, rx), true));

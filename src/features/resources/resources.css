@@ -894,7 +894,7 @@
   box-shadow: none;
 }
 
-@media (max-width: 767.98px), (any-pointer: coarse) {
+@media (width < 768px), (any-pointer: coarse) {
   .rs-root :is(button, select, input:not([type=checkbox], [type=radio], [type=range], [type=file])).rs-compact-ctl,
   .rs-root button.rs-filter-chip,
   .rs-root .rs-clear-filter-btn,

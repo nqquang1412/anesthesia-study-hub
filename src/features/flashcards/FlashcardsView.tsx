@@ -1,5 +1,6 @@
 import { useBackLayer } from '../../app/backStack';
 import { useDraftBack } from '../../app/ConfirmDialog';
+import { viewportWidth } from '../../app/layout';
 import {
   BookOpen,
   Clock,
@@ -74,7 +75,7 @@ function queryIsDesktop(): boolean {
       return mql.matches;
     }
   }
-  return window.innerWidth >= 768;
+  return viewportWidth() >= 768;
 }
 
 // Thẻ vuốt và thẻ ảnh dùng cùng thứ tự FSRS, nhưng chỉ thẻ vuốt ghép
