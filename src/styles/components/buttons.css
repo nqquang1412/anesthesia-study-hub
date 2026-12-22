@@ -314,3 +314,39 @@
     }
   }
 }
+
+/* Quy tắc kích thước tập trung cho họ .ash-btn / .ash-seg / .ash-chip (ngoài @layer với
+   :where() đặc hiệu 0,0,0: thắng .min-h-touch / .min-w-12 của @layer utilities trên PC chuột
+   thuần theo --control-min = 36px và --control-compact = 32px, tự nâng 48px khi < 768px hoặc
+   any-pointer: coarse, đồng thời nhường cho quy tắc ngữ cảnh ngoài @layer như .oc-review button). */
+:where(.ash-btn, .ash-seg, .ash-chip) {
+  min-height: var(--control-min);
+  height: auto;
+}
+:where(.ash-btn, .ash-seg, .ash-chip):where(.min-w-12, .min-w-touch) {
+  min-width: var(--control-min);
+}
+:where(.ash-btn[data-size="sm"], .ash-chip[data-size="sm"]) {
+  min-height: var(--control-compact);
+}
+:where(.ash-btn[data-size="sm"], .ash-chip[data-size="sm"]):where(.min-w-12, .min-w-touch) {
+  min-width: var(--control-compact);
+}
+:where(.ash-btn[data-size="lg"]) {
+  min-height: max(2.75rem, var(--control-min));
+}
+:where(.ash-btn[data-size="icon"]) {
+  min-width: var(--control-min);
+  min-height: var(--control-min);
+}
+
+/* JetBrains Mono chỉ nhúng 400 và 500 (fonts.css); giữ độ đậm 500 trên họ điều khiển .font-mono để tránh faux-bold. */
+:is(.ash-btn, .ash-seg, .ash-chip).font-mono:is(
+  [data-variant="primary"],
+  [data-variant="danger"],
+  [aria-pressed="true"],
+  [aria-selected="true"],
+  .is-active
+) {
+  font-weight: 500;
+}

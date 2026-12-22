@@ -739,7 +739,6 @@ export function PdfPageCanvas({
             if (!firstRect) {
               return null;
             }
-            const colorMeta = resolveHighlightColorOption(hl.colorKey);
             const isActive = hl.id === activeHighlightId;
             return (
               <button
@@ -753,19 +752,16 @@ export function PdfPageCanvas({
                 }}
                 aria-label={`Mở highlight: ${hl.quotedText.slice(0, 48)}`}
                 title={hl.noteText || hl.quotedText}
-                className="pointer-events-auto absolute right-0 flex min-h-12 min-w-12 items-center justify-end border-0 bg-transparent p-0 md:min-h-6 md:min-w-5"
+                className="pointer-events-auto absolute right-0 flex min-h-touch min-w-12 items-center justify-end border-0 bg-transparent p-0 md:min-h-6 md:min-w-5"
                 style={{
                   top: `${Math.min(95, Math.max(1, firstRect.y * 100))}%`,
                 }}
               >
                 <span
                   aria-hidden="true"
-                  className="block h-5 w-2.5 rounded-sm border transition-transform"
-                  style={{
-                    backgroundColor: colorMeta.swatchVar,
-                    borderColor: isActive ? 'var(--text-primary)' : 'rgba(0, 0, 0, 0.25)',
-                    transform: isActive ? 'scale(1.15)' : undefined,
-                  }}
+                  data-hl-color={hl.colorKey}
+                  data-active={isActive ? 'true' : undefined}
+                  className="pdf-hl-pin-bar lib-hl-swatch block h-5 w-2.5 rounded-sm border transition-transform"
                 />
               </button>
             );
@@ -817,9 +813,10 @@ export function PdfPageCanvas({
               onTextSelectionRef.current?.(pageIndex, payload.quotedText, payload.rects);
             }
           }}
-          className={`primary-btn pointer-events-auto absolute z-(--z-modal) min-h-12 min-w-12 px-3.5 text-xs font-medium shadow-md ${
+          className={`ash-btn pointer-events-auto absolute z-(--z-modal) min-h-touch min-w-12 px-3.5 text-xs ${
             (pendingTouchSelection.rects[0]?.y ?? 0.5) < 0.25 ? 'bottom-2 left-2' : 'top-2 left-2'
           }`}
+          data-variant="primary"
         >
           <Highlighter size={14} aria-hidden="true" />
           <span>Tạo highlight</span>
@@ -827,13 +824,7 @@ export function PdfPageCanvas({
       )}
 
       {isImageLoading && !hasCommittedPage && (
-        <div
-          className="font-mono tabular-nums pointer-events-none absolute right-2 top-2 z-(--z-popover) rounded px-2 py-0.5 text-[11px] font-medium"
-          style={{
-            backgroundColor: 'var(--bg-page-dark)',
-            color: 'var(--text-primary-dark)',
-          }}
-        >
+        <div className="lib-render-badge font-mono tabular-nums pointer-events-none absolute right-2 top-2 z-(--z-popover) rounded px-2 py-0.5 font-medium">
           Đang dựng {pageIndex + 1}...
         </div>
       )}

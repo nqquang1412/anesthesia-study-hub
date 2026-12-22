@@ -115,8 +115,9 @@ export function PdfBottomScrubber({
           disabled={visiblePage <= 0}
           onClick={() => onChangePage(visiblePage - 1)}
           aria-label="Trang trước"
-          className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl px-2 text-xs font-medium disabled:opacity-40 md:min-h-9 md:min-w-9"
-          style={{ color: 'var(--text-primary)' }}
+          className="ash-btn lib-text-primary min-h-touch min-w-12 shrink-0 px-2 text-xs"
+          data-variant="ghost"
+          data-size="icon"
         >
           <ChevronLeft size={17} aria-hidden="true" />
         </button>
@@ -176,17 +177,9 @@ export function PdfBottomScrubber({
             }}
             aria-label="Nhảy tới số trang hoặc nhãn trang in"
             title="Nhập số trang PDF hoặc nhãn trang in (ví dụ: iv, 42)"
-            className="font-mono tabular-nums min-h-12 w-14 rounded-lg border px-1.5 text-center text-xs outline-none md:min-h-8"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-input)',
-              color: 'var(--text-primary)',
-            }}
+            className="lib-input font-mono tabular-nums min-h-touch w-14 rounded-lg border px-1.5 text-center text-xs outline-none"
           />
-          <span
-            className="pdf-page-count font-mono tabular-nums text-xs"
-            style={{ color: 'var(--text-muted)' }}
-          >
+          <span className="pdf-page-count lib-text-muted font-mono tabular-nums text-xs">
             / {pageCount}
             {printedSuffix && <span className="pdf-scrubber-printed-label">{printedSuffix}</span>}
           </span>
@@ -197,8 +190,9 @@ export function PdfBottomScrubber({
           disabled={visiblePage >= pageCount - 1}
           onClick={() => onChangePage(visiblePage + 1)}
           aria-label="Trang sau"
-          className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-xl px-2 text-xs font-medium disabled:opacity-40 md:min-h-9 md:min-w-9"
-          style={{ color: 'var(--text-primary)' }}
+          className="ash-btn lib-text-primary min-h-touch min-w-12 shrink-0 px-2 text-xs"
+          data-variant="ghost"
+          data-size="icon"
         >
           <ChevronRight size={17} aria-hidden="true" />
         </button>
@@ -209,7 +203,7 @@ export function PdfBottomScrubber({
           <div className="pdf-whisper-track">
             <div className="pdf-whisper-fill" style={{ width: `${progressPct}%` }} />
           </div>
-          <span className="font-mono tabular-nums text-[11px]">
+          <span className="lib-badge-text font-mono tabular-nums">
             {visiblePage + 1} / {pageCount}
             {printedSuffix}
           </span>

@@ -329,7 +329,7 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     await act(async () => root!.render(<LibraryView initialBookId={book.id} returnToQuestion={context} onReturnToQuestion={back} />));
     const btn = container!.querySelector('[data-testid="library-return-to-question-btn"]')!;
     expect(btn.textContent).toBe('Về câu #3');
-    expect(btn.className).toContain('min-h-12');
+    expect(btn.className).toContain('min-h-touch');
     await click('[data-testid="library-back-to-shelf-btn"]');
     expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
     expect(container!.querySelector('[data-testid="library-return-to-question-btn"]')?.textContent).toBe('Về câu #3');
@@ -573,7 +573,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
       `[data-testid="bookshelf-more-${book.id}"]`,
     ) as HTMLButtonElement;
     expect(moreBtn).not.toBeNull();
-    expect(moreBtn.className).toContain('min-h-12');
+    expect(moreBtn.className).toContain('min-h-touch');
     await act(async () => {
       moreBtn.click();
     });
@@ -589,7 +589,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     ) as HTMLButtonElement;
     expect(confirmDelBtn.parentElement?.className).toContain('flex-wrap');
 
-    // Tủ >= 2 sách: hiển thị ô tìm kiếm responsive min-w-0 + sm:min-w-[210px]
+    // Tủ >= 2 sách: hiển thị ô tìm kiếm responsive min-w-0 + md:min-w-[210px] (mốc chuẩn 768px)
     mockedApi.libraryListBooks.mockResolvedValueOnce([book, book2]);
     await act(async () => {
       root!.render(<LibraryView key="two-books" />);
@@ -599,7 +599,8 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     ) as HTMLInputElement;
     const searchLabel = searchInput.closest('label') as HTMLLabelElement;
     expect(searchLabel.className).toContain('min-w-0');
-    expect(searchLabel.className).toContain('sm:min-w-[210px]');
+    expect(searchLabel.className).toContain('md:min-w-[210px]');
+    expect(searchLabel.className).not.toContain('sm:');
   });
 });
 
@@ -961,7 +962,7 @@ describe('LibraryView · trở về tủ sách', () => {
 
     const clozeBtn = container!.querySelector('[data-testid="sidebar-hl-cloze-hl-lib-1"]') as HTMLButtonElement;
     expect(clozeBtn.closest('button')).toBe(clozeBtn); // Not nested inside another button
-    expect(clozeBtn.className).toContain('min-h-12');
+    expect(clozeBtn.className).toContain('min-h-touch');
 
     await act(async () => {
       clozeBtn.click();
@@ -1233,5 +1234,76 @@ describe('LibraryView · Windows multi-PDF import', () => {
       expect(text).toContain(expectedSub);
       expect(text).not.toContain(errCode);
     }
+  });
+
+  it('RM-16d1 · Tủ sách và thanh bên dùng .ash-btn/.ash-seg, 0 lớp nút cũ, 0 disabled:opacity-*, 0 sm: và 0 md:min-h-* đè chạm', async () => {
+    const assertCleanSurface = (scope: ParentNode, label: string) => {
+      const elements = Array.from(scope.querySelectorAll<HTMLElement>('*'));
+      for (const el of elements) {
+        const cls = el.getAttribute('class') ?? '';
+        expect(cls, `${label} còn lớp nút cũ`).not.toMatch(/\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/);
+        expect(cls, `${label} còn disabled:opacity-*`).not.toMatch(/\bdisabled:opacity-/);
+        expect(cls, `${label} còn sm: ngoài mốc chuẩn`).not.toMatch(/(?:^|\s)sm:/);
+      }
+      const controls = Array.from(scope.querySelectorAll<HTMLElement>('button, input, select, textarea'));
+      expect(controls.length, `${label} thiếu điều khiển`).toBeGreaterThan(0);
+      for (const el of controls) {
+        if (
+          el.hasAttribute('data-highlight-pin') ||
+          el.getAttribute('data-testid') === 'pdf-search-input' ||
+          el.getAttribute('data-testid') === 'pdf-peek-original-btn'
+        ) continue;
+        const cls = el.getAttribute('class') ?? '';
+        expect(cls, `${label} · ${el.tagName}.${cls} còn md:min-h-* / md:h-* đè chạm`)
+          .not.toMatch(/(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/);
+        if (/\bmin-w-(?:12|touch)\b/.test(cls)) {
+          expect(cls, `${label} · ${el.tagName}.${cls} còn md:min-w-0 đè chạm`)
+            .not.toMatch(/(?:^|\s)(?:sm|md|lg|xl|2xl):min-w-0(?=\s|$)/);
+        }
+      }
+    };
+
+    const book1 = makeBook('11111111-1111-4111-8111-111111111111', 'Miller 10e');
+    const book2 = makeBook('22222222-2222-4222-8222-222222222222', 'Barash 9e');
+    mockedApi.libraryListBooks.mockResolvedValue([book1, book2]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+
+    // Tủ sách (2 sách + mở menu thẻ + mở biểu mẫu sửa)
+    const shelf = container!.querySelector('[data-testid="library-bookshelf"]')!;
+    expect(shelf.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+    assertCleanSurface(shelf, 'Tủ sách mặc định');
+
+    await act(async () => {
+      shelf.querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${book1.id}"]`)!.click();
+    });
+    const editMenuBtn = shelf.querySelector<HTMLButtonElement>(`button[aria-label="Sửa thông tin ${book1.title}"]`);
+    const deleteMenuBtn = shelf.querySelector<HTMLButtonElement>(`button[aria-label="Xóa sách ${book1.title}"]`);
+    expect(editMenuBtn?.classList.contains('shelf-text-primary')).toBe(true);
+    expect(editMenuBtn?.getAttribute('data-size')).toBe('sm');
+    expect(deleteMenuBtn?.classList.contains('shelf-menu-danger')).toBe(true);
+    expect(deleteMenuBtn?.getAttribute('data-size')).toBe('sm');
+    assertCleanSurface(shelf, 'Tủ sách menu thẻ');
+
+    await act(async () => {
+      editMenuBtn!.click();
+    });
+    assertCleanSurface(shelf, 'Tủ sách sửa thông tin');
+
+    // Reader + thanh bên mục lục 3 tab dùng .ash-seg-group/.ash-seg
+    await act(async () => {
+      root!.render(<LibraryView key="reader-ds" initialBookId={book1.id} initialViewMode="reader" />);
+    });
+    const tablist = container!.querySelector<HTMLElement>('.reader-toc [role="tablist"]');
+    expect(tablist?.classList.contains('ash-seg-group')).toBe(true);
+    const tabs = Array.from(tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) {
+      expect(tab.classList.contains('ash-seg')).toBe(true);
+      expect(tab.classList.contains('min-h-touch')).toBe(true);
+    }
+    assertCleanSurface(container!, 'Reader + thanh bên');
   });
 });

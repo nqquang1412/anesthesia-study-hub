@@ -188,6 +188,9 @@
 }
 
 .setup-session-score {
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
   font-size: var(--control-badge);
   background: var(--bg-recessed);
   color: var(--text-secondary);

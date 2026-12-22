@@ -589,10 +589,10 @@ function LibraryContent({
 
   const returnBar = returnToQuestion && onReturnToQuestion ? (
     <div data-testid="library-return-to-question-bar" role="region" aria-label="Quay lại câu hỏi QBank"
-      className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs"
-      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+      className="lib-status-bar mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs">
       <button type="button" data-testid="library-return-to-question-btn"
-        className="primary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
+        className="ash-btn min-h-touch shrink-0 px-3 text-xs"
+        data-variant="primary"
         onClick={() => leaveSection(onReturnToQuestion)}>
         <ArrowLeft size={14} aria-hidden="true" />
         <span>{returnToQuestion.kind === 'session' ? `Về câu #${returnToQuestion.itemOrdinal}`
@@ -601,7 +601,9 @@ function LibraryContent({
       <span className="min-w-0 flex-1">Đang tra cứu từ QBank{ returnToQuestion.kind === 'session' && returnToQuestion.externalId
         ? ` · ${returnToQuestion.externalId}` : ''}</span>
       {onDismissReturnToQuestion && <button type="button" data-testid="library-dismiss-return-btn"
-        className="ghost-btn min-h-12 min-w-12 shrink-0 p-0 md:min-h-8 md:min-w-8"
+        className="ash-btn min-h-touch min-w-12 shrink-0 p-0"
+        data-variant="ghost"
+        data-size="icon"
         aria-label="Ẩn thanh quay về câu hỏi" title="Ẩn thanh quay về câu hỏi" onClick={onDismissReturnToQuestion}>
         <X size={15} aria-hidden="true" />
       </button>}
@@ -624,13 +626,13 @@ function LibraryContent({
   const importedId = importNotice?.bookId;
   const importBanner = importNotice && (
     <div role="status"
-      className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs"
-      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+      className="lib-status-bar flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs">
       <span className="min-w-0 flex-1 wrap-anywhere">{importNotice.message}</span>
       {importedId && (viewMode === 'shelf' || selectedBookId !== importedId) && (
         <button type="button" data-testid="library-open-imported-book"
           data-open-imported-book={importedId}
-          className="primary-btn min-h-12 px-3 text-xs md:min-h-8"
+          className="ash-btn min-h-touch px-3 text-xs"
+          data-variant="primary"
           disabled={!books.some(book => book.id === importedId)}
           onClick={() => openBook({ source: 'import', bookId: importedId })}>
           Mở sách
@@ -640,12 +642,15 @@ function LibraryContent({
         <button type="button" data-testid="library-post-import-sync-btn"
           disabled={isSyncingAfterImport}
           onClick={() => void handleSyncAfterImport()}
-          className="secondary-btn min-h-12 px-3 text-xs md:min-h-8">
+          className="ash-btn min-h-touch px-3 text-xs"
+          data-variant="secondary">
           {isSyncingAfterImport ? 'Đang đồng bộ...' : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
         </button>
       )}
       <button type="button" aria-label="Đóng thông báo nhập PDF"
-        className="ghost-btn min-h-12 min-w-12 md:min-h-8 md:min-w-8"
+        className="ash-btn min-h-touch min-w-12"
+        data-variant="ghost"
+        data-size="icon"
         onClick={() => setImportNotice(null)}>
         <X size={15} aria-hidden="true" />
       </button>
@@ -681,7 +686,7 @@ function LibraryContent({
   const tiny = libraryWidth < 304;
   const shelfButton = (
     <button type="button" data-testid="library-back-to-shelf-btn"
-      onClick={handleReturnToShelf} className="ghost-btn"
+      onClick={handleReturnToShelf} className="ash-btn" data-variant="ghost"
       title="Về tủ sách" aria-label="Về tủ sách">
       <ArrowLeft size={16} aria-hidden="true" /><span>Tủ sách</span>
     </button>
@@ -739,14 +744,16 @@ function LibraryContent({
       <div className="library-layout" data-pinned={canPin && desktopSidebarOpen || undefined}>
         <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú">
           <div className="toc-sheet-head flex items-center justify-between gap-2 pb-1">
-            <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <span className="lib-text-primary text-xs font-semibold">
               Mục lục &amp; ghi chú
             </span>
             <button
               type="button"
               data-initial-focus
               aria-label="Đóng mục lục"
-              className="ghost-btn min-h-12 min-w-12 md:min-h-8 md:min-w-8"
+              className="ash-btn min-h-touch min-w-12"
+              data-variant="ghost"
+              data-size="icon"
               onClick={closeDrawer}
             >
               <X size={16} aria-hidden="true" />
@@ -766,7 +773,7 @@ function LibraryContent({
                   toolbarLeftSlot={
                     <div className="reader-library-nav">
                       {!tiny && shelfButton}
-                      <button type="button" className="ghost-btn" title="Mục lục và ghi chú"
+                      <button type="button" className="ash-btn" data-variant="ghost" title="Mục lục và ghi chú"
                         onClick={() => {
                           if (!canPin) setMobileDrawerOpen(true);
                           else if (desktopSidebarOpen) leaveSidebar(() => setDesktopSidebarOpen(false));
@@ -781,7 +788,7 @@ function LibraryContent({
                   extraAction={<>
                     {tiny && shelfButton}
                     {touchHost && (
-                      <button className="ghost-btn" type="button" onClick={handlePageTap}>
+                      <button className="ash-btn" data-variant="ghost" type="button" onClick={handlePageTap}>
                         <Maximize2 size={16} aria-hidden="true" />
                         <span>Ẩn thanh công cụ</span>
                       </button>
@@ -809,7 +816,7 @@ function LibraryContent({
                 />
               </div>
               {inlineClozeSeed && inlineClozeSeed.bookId === selectedBook.id && (
-                <div className="mt-2 shrink-0 overflow-hidden rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+                <div className="lib-divider mt-2 shrink-0 overflow-hidden rounded-xl border">
                   <InlineClozeDrawer
                     seed={inlineClozeSeed}
                     compact={true}
@@ -830,19 +837,13 @@ function LibraryContent({
               )}
             </div>
           ) : (
-            <div
-              className="flex h-full min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center"
-              style={{
-                borderColor: 'var(--border-strong)',
-                backgroundColor: 'var(--bg-card)',
-              }}
-            >
-              <BookOpen size={28} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+            <div className="lib-surface-card-strong flex h-full min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center">
+              <BookOpen size={28} className="lib-text-muted" aria-hidden="true" />
               <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                <p className="lib-text-primary text-sm font-medium">
                   {isLoadingBooks ? 'Đang tải tủ sách PDF...' : 'Chưa có sách PDF đang mở'}
                 </p>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <p className="lib-text-muted text-xs">
                   Nhập sách giáo khoa gây mê hồi sức định dạng PDF để đọc đa trang, đánh dấu 5 màu và lập chỉ mục thuật ngữ.
                 </p>
               </div>
@@ -851,7 +852,8 @@ function LibraryContent({
                   type="button"
                   disabled={isImporting}
                   onClick={() => void handleImportPdf()}
-                  className="primary-btn"
+                  className="ash-btn min-h-touch"
+                  data-variant="primary"
                 >
                   Nhập giáo trình PDF
                 </button>

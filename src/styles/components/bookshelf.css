@@ -27,6 +27,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -42,6 +44,8 @@
   flex-direction: column;
   gap: var(--space-10);
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   text-align: left;
   background: transparent;
   border: 0;
@@ -148,7 +152,7 @@
   top: calc(100% + 6px);
   right: 0;
   z-index: var(--z-panel);
-  min-width: 156px;
+  min-width: min(80vw, 11.5rem);
   padding: var(--space-6);
   border-radius: var(--radius-12);
   border: 1px solid var(--border-strong);
@@ -165,13 +169,26 @@
   width: 100%;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-4) var(--radius-10) var(--radius-10) var(--radius-4);
+  overflow: hidden;
   background: transparent;
   text-align: left;
   cursor: pointer;
 }
 .book-add-slot:disabled {
-  opacity: 0.6;
-  cursor: default;
+  opacity: 1;
+  cursor: not-allowed;
+  color: var(--disabled-fg);
+}
+.book-add-slot:disabled .book-add-slot-box {
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+}
+.book-add-slot:disabled :is(.shelf-text-primary, .shelf-text-muted, .book-add-plus) {
+  color: var(--disabled-fg);
+}
+.book-add-slot:disabled .book-add-plus {
+  border-color: var(--disabled-border);
 }
 .book-add-slot-box {
   width: 100%;
@@ -225,5 +242,86 @@
 @media (prefers-reduced-motion: reduce) {
   .book-cover-trigger:hover .book-cover-frame {
     transform: none;
+  }
+}
+
+.library-shelf .ash-btn {
+  overflow-wrap: break-word;
+}
+.shelf-text-primary { color: var(--text-primary); }
+.shelf-text-secondary { color: var(--text-secondary); }
+.shelf-text-muted { color: var(--text-muted); }
+.shelf-text-accent { color: var(--accent); }
+.shelf-badge-text { font-size: var(--control-badge); }
+.shelf-status-banner {
+  border-color: var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+.shelf-status-banner[data-error="true"] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.shelf-meta-form {
+  border-color: var(--border-strong);
+  background: var(--bg-card);
+  box-shadow: var(--inset-top);
+}
+.shelf-empty-card {
+  border-color: var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+}
+.shelf-empty-card[data-strong="true"] {
+  border-color: var(--border-strong);
+}
+.book-museum-caption {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.book-museum-caption .shelf-badge-text {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.book-museum-caption .shelf-badge-text > .truncate {
+  min-width: 0;
+  max-width: 100%;
+}
+.book-museum-caption [role="progressbar"] {
+  background: var(--bg-recessed);
+}
+.shelf-progress-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.shelf-progress-label[data-state="recent"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.shelf-progress-label[data-state="read"] {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.shelf-progress-label[data-state="unread"] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.shelf-menu-item {
+  justify-content: flex-start;
+  text-align: left;
+}
+.book-card-popover .ash-btn.shelf-text-primary:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+}
+.ash-btn.shelf-menu-danger:not(:disabled, [aria-disabled="true"]) {
+  color: var(--danger);
+}
+@media (hover: hover) {
+  .book-card-popover .ash-btn.shelf-menu-danger:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--danger-soft);
+    color: var(--danger);
   }
 }

@@ -277,30 +277,23 @@ export function LibraryBookshelf({
       {/* Swiss Unboxed Header + Search + Import */}
       <div className="shelf-topbar flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2.5">
-          <h1
-            className="m-0 text-[1.0625rem] font-semibold tracking-tight"
-            style={{ color: 'var(--text-primary)' }}
-          >
+          <h1 className="shelf-text-primary m-0 text-lg font-semibold tracking-tight">
             {books.length > 0 ? 'Tủ sách của bạn' : 'Tủ sách PDF'}
           </h1>
-          <span
-            className="font-mono tabular-nums text-xs"
-            style={{ color: 'var(--text-muted)' }}
-          >
+          <span className="shelf-text-muted font-mono tabular-nums text-xs">
             {books.length > 0
               ? `${books.length} cuốn · ${totalPages.toLocaleString('vi-VN')} trang`
               : 'Giáo trình gây mê hồi sức ngoại tuyến'}
           </span>
         </div>
 
-        <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
+        <div className="flex w-full flex-col flex-wrap items-stretch gap-2 md:w-auto md:flex-row md:items-center">
           {books.length > 0 && (books.length >= 2 || searchQuery.length > 0) && (
-            <label className="relative flex min-w-0 flex-1 items-center sm:min-w-[210px]">
+            <label className="relative flex min-w-0 flex-1 items-center md:min-w-[210px]">
               <Search
                 size={13}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2.5"
-                style={{ color: 'var(--text-muted)' }}
+                className="shelf-text-muted pointer-events-none absolute left-2.5"
               />
               <input
                 ref={searchRef}
@@ -315,7 +308,7 @@ export function LibraryBookshelf({
                 }}
                 placeholder="Tìm tên sách, tác giả..."
                 aria-label="Tìm sách trong tủ sách"
-                className="field-input min-h-12 pl-8 text-xs md:min-h-9"
+                className="field-input min-h-touch pl-8 text-xs"
               />
             </label>
           )}
@@ -326,7 +319,8 @@ export function LibraryBookshelf({
               type="button"
               disabled={isImporting}
               onClick={onImportPdf}
-              className="primary-btn min-h-12 px-4 md:min-h-9 md:text-xs"
+              className="ash-btn min-h-touch px-4 text-xs"
+              data-variant="primary"
             >
               <FilePlus2 size={14} aria-hidden="true" />
               <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
@@ -339,12 +333,8 @@ export function LibraryBookshelf({
       {(errorMessage || statusMessage) && (
         <div
           role={errorMessage ? 'alert' : 'status'}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
-          style={{
-            borderColor: errorMessage ? 'var(--danger)' : 'var(--border)',
-            backgroundColor: errorMessage ? 'var(--danger-soft)' : 'var(--bg-card)',
-            color: errorMessage ? 'var(--danger)' : 'var(--text-secondary)',
-          }}
+          data-error={errorMessage ? 'true' : undefined}
+          className="shelf-status-banner flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
         >
           <span className="min-w-0 flex-1">{errorMessage ?? statusMessage}</span>
         </div>
@@ -355,21 +345,19 @@ export function LibraryBookshelf({
         <form
           inert={deletingEditedBook}
           onSubmit={(e) => void handleSaveMetadata(e)}
-          className="flex flex-col gap-3 rounded-xl border p-4"
-          style={{
-            borderColor: 'var(--border-strong)',
-            backgroundColor: 'var(--bg-card)',
-          }}
+          className="shelf-meta-form flex flex-col gap-3 rounded-xl border p-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <span className="shelf-text-primary text-xs font-semibold">
               Cập nhật thông tin sách & nhãn trích dẫn
             </span>
             <button
               type="button"
               onClick={dismissMetadata}
               aria-label="Đóng biểu mẫu sửa sách"
-              className="ghost-btn min-h-12 min-w-12 md:h-8 md:min-h-8 md:min-w-8"
+              className="ash-btn min-h-touch min-w-12"
+              data-variant="ghost"
+              data-size="icon"
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -377,7 +365,7 @@ export function LibraryBookshelf({
 
           <div className="grid gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>Tên sách</span>
+              <span className="shelf-text-secondary">Tên sách</span>
               <input
                 type="text"
                 value={metaTitle}
@@ -389,11 +377,11 @@ export function LibraryBookshelf({
                   composingRef.current = false;
                 }}
                 aria-label="Tên sách"
-                className="field-input min-h-12 md:min-h-8"
+                className="field-input min-h-touch"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>Tác giả</span>
+              <span className="shelf-text-secondary">Tác giả</span>
               <input
                 type="text"
                 value={metaAuthors}
@@ -405,11 +393,11 @@ export function LibraryBookshelf({
                   composingRef.current = false;
                 }}
                 aria-label="Tác giả"
-                className="field-input min-h-12 md:min-h-8"
+                className="field-input min-h-touch"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>Biệt danh trích dẫn (cách dấu phẩy)</span>
+              <span className="shelf-text-secondary">Biệt danh trích dẫn (cách dấu phẩy)</span>
               <input
                 type="text"
                 value={metaAliases}
@@ -421,33 +409,37 @@ export function LibraryBookshelf({
                   composingRef.current = false;
                 }}
                 aria-label="Biệt danh trích dẫn"
-                className="field-input min-h-12 md:min-h-8"
+                className="field-input min-h-touch"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>Bù số trang in</span>
+              <span className="shelf-text-secondary">Bù số trang in</span>
               <input
                 type="number"
                 value={metaOffset}
                 onChange={(e) => setMetaOffset(e.target.value)}
                 aria-label="Bù số trang in"
-                className="field-input font-mono tabular-nums min-h-12 md:min-h-8"
+                className="field-input font-mono tabular-nums min-h-touch"
               />
             </label>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <button
               type="button"
               onClick={dismissMetadata}
-              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+              className="ash-btn min-h-touch"
+              data-variant="ghost"
+              data-size="sm"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSavingMeta}
-              className="primary-btn min-h-12 md:h-8 md:min-h-8 md:text-xs"
+              className="ash-btn min-h-touch text-xs"
+              data-variant="primary"
+              data-size="sm"
             >
               {isSavingMeta ? 'Đang lưu...' : 'Lưu thông tin'}
             </button>
@@ -457,30 +449,20 @@ export function LibraryBookshelf({
 
       {/* Gallery Body */}
       {isLoading && books.length === 0 ? (
-        <div
-          className="rounded-xl border border-dashed p-8 text-center text-sm"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--bg-card)',
-            color: 'var(--text-muted)',
-          }}
-        >
+        <div className="shelf-empty-card rounded-xl border border-dashed p-8 text-center text-sm">
           Đang tải tủ sách PDF...
         </div>
       ) : books.length === 0 ? (
         <div
-          className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-10 text-center"
-          style={{
-            borderColor: 'var(--border-strong)',
-            backgroundColor: 'var(--bg-card)',
-          }}
+          data-strong="true"
+          className="shelf-empty-card flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-10 text-center"
         >
-          <BookOpen size={30} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+          <BookOpen size={30} className="shelf-text-muted" aria-hidden="true" />
           <div className="flex flex-col gap-1">
-            <p className="m-0 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+            <p className="shelf-text-primary m-0 text-sm font-medium">
               Tủ sách chưa có giáo trình PDF nào
             </p>
-            <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="shelf-text-muted m-0 text-xs">
               Thêm giáo trình để đọc, đánh dấu đoạn quan trọng và tạo thẻ ghi nhớ
             </p>
           </div>
@@ -489,24 +471,19 @@ export function LibraryBookshelf({
             type="button"
             disabled={isImporting}
             onClick={onImportPdf}
-            className="primary-btn min-h-12 px-4 md:min-h-9"
+            className="ash-btn min-h-touch px-4"
+            data-variant="primary"
           >
             {isImporting ? 'Đang thêm sách...' : 'Nhập giáo trình PDF'}
           </button>
         </div>
       ) : filteredBooks.length === 0 ? (
-        <div
-          className="rounded-xl border p-8 text-center text-xs"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--bg-card)',
-            color: 'var(--text-muted)',
-          }}
-        >
+        <div className="shelf-empty-card rounded-xl border p-8 text-center text-xs">
           <p className="m-0" role="status">Không tìm thấy sách nào khớp "{searchQuery}".</p>
           <button
             type="button"
-            className="secondary-btn mt-3 min-h-12 px-4"
+            className="ash-btn mt-3 min-h-touch px-4"
+            data-variant="secondary"
             onClick={() => {
               setSearchQuery('');
               searchRef.current?.focus();
@@ -584,11 +561,11 @@ export function LibraryBookshelf({
                         />
                       ) : (
                         <div className="book-cover-fallback">
-                          <BookOpen size={22} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                          <BookOpen size={22} className="shelf-text-accent" aria-hidden="true" />
                           <span className="line-clamp-3 text-xs font-semibold leading-snug">
                             {book.title}
                           </span>{' '}
-                          <span className="line-clamp-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          <span className="shelf-badge-text shelf-text-muted line-clamp-1">
                             {book.authors || 'Giáo trình PDF'}
                           </span>
                         </div>
@@ -606,8 +583,7 @@ export function LibraryBookshelf({
                     <div className="book-museum-caption flex min-w-0 flex-col gap-1.5 px-0.5 text-left">
                       <span
                         title={`${accessibleTitle} · ${book.authors || 'Chưa rõ tác giả'}`}
-                        className="line-clamp-2 text-[.84375rem] font-semibold leading-snug"
-                        style={{ color: 'var(--text-primary)' }}
+                        className="shelf-text-primary line-clamp-2 text-sm font-semibold leading-snug"
                       >
                         {book.title}
                       </span>
@@ -616,7 +592,6 @@ export function LibraryBookshelf({
 
                       <div
                         className="h-1 w-full overflow-hidden rounded-full"
-                        style={{ backgroundColor: 'var(--bg-recessed)' }}
                         role="progressbar"
                         aria-label="Tiến độ đọc"
                         aria-valuenow={progressPct}
@@ -632,19 +607,18 @@ export function LibraryBookshelf({
                       </div>
 
                       <div
-                        className="flex items-center justify-between gap-2 font-mono tabular-nums text-[11px]"
+                        className="shelf-badge-text shelf-text-muted flex items-center justify-between gap-2 font-mono tabular-nums"
                         title={`${book.pageCount.toLocaleString('vi-VN')} trang · ${formatMiB(book.fileSizeBytes)}`}
-                        style={{ color: 'var(--text-muted)' }}
                       >
                         <span
-                          style={{
-                            color: hasReadPage && isRecentActive
-                              ? 'var(--accent)'
+                          className="shelf-progress-label"
+                          data-state={
+                            hasReadPage && isRecentActive
+                              ? 'recent'
                               : hasReadPage
-                                ? 'var(--text-secondary)'
-                                : 'var(--text-muted)',
-                            fontWeight: hasReadPage ? 600 : 400,
-                          }}
+                                ? 'read'
+                                : 'unread'
+                          }
                         >
                           {progressLabel}
                         </span>{' '}
@@ -672,7 +646,7 @@ export function LibraryBookshelf({
                           setOpenMenuBookId(book.id);
                         }
                       }}
-                      className="book-cover-more-btn min-h-12 min-w-12 md:min-h-9 md:min-w-9"
+                      className="book-cover-more-btn min-h-touch min-w-12"
                     >
                       <MoreHorizontal size={15} aria-hidden="true" />
                     </button>
@@ -689,8 +663,9 @@ export function LibraryBookshelf({
                           disabled={isDeletingBook || isSavingMeta}
                           onClick={() => void startEdit(book)}
                           aria-label={`Sửa thông tin ${accessibleTitle}`}
-                          className="inline-flex min-h-12 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-[var(--bg-raised)] md:min-h-8"
-                          style={{ color: 'var(--text-primary)' }}
+                          className="ash-btn shelf-menu-item shelf-text-primary min-h-touch w-full px-2.5 text-xs"
+                          data-variant="ghost"
+                          data-size="sm"
                         >
                           <Pencil size={12} aria-hidden="true" />
                           <span>Sửa thông tin</span>
@@ -704,12 +679,9 @@ export function LibraryBookshelf({
                               data-library-confirm-delete
                               disabled={isDeletingBook || isSavingMeta}
                               onClick={() => void handleConfirmDelete(book.id)}
-                              className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-2 text-xs font-medium md:min-h-8"
-                              style={{
-                                backgroundColor: 'var(--danger-soft)',
-                                borderColor: 'var(--danger)',
-                                color: 'var(--danger)',
-                              }}
+                              className="ash-btn min-h-touch flex-1 px-2 text-xs"
+                              data-variant="danger"
+                              data-size="sm"
                             >
                               <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
                             </button>
@@ -720,12 +692,9 @@ export function LibraryBookshelf({
                                 setConfirmDeleteId(null);
                                 setOpenMenuBookId(null);
                               }}
-                              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 text-xs md:min-h-8 md:min-w-0"
-                              style={{
-                                backgroundColor: 'var(--bg-recessed)',
-                                borderColor: 'var(--border)',
-                                color: 'var(--text-muted)',
-                              }}
+                              className="ash-btn min-h-touch min-w-12 px-2 text-xs"
+                              data-variant="secondary"
+                              data-size="sm"
                             >
                               Hủy
                             </button>
@@ -739,8 +708,9 @@ export function LibraryBookshelf({
                               setOpenMenuBookId(null);
                             }}
                             aria-label={`Xóa sách ${accessibleTitle}`}
-                            className="inline-flex min-h-12 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-[var(--danger-soft)] md:min-h-8"
-                            style={{ color: 'var(--danger)' }}
+                            className="ash-btn shelf-menu-item shelf-menu-danger min-h-touch w-full px-2.5 text-xs"
+                            data-variant="ghost"
+                            data-size="sm"
                           >
                             <Trash2 size={12} aria-hidden="true" />
                             <span>Xóa sách</span>
@@ -765,10 +735,10 @@ export function LibraryBookshelf({
                   <span className="book-add-plus" aria-hidden="true">
                     <Plus size={18} />
                   </span>
-                  <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                  <span className="shelf-text-primary text-xs font-medium">
                     {isImporting ? 'Đang nhập...' : 'Thêm giáo trình'}
                   </span>
-                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="shelf-badge-text shelf-text-muted">
                     Nhập tệp PDF ngoại tuyến
                   </span>
                 </div>
