@@ -8,6 +8,7 @@ interface Confirmation {
   message: string;
   accept: string;
   cancel?: string;
+  variant?: 'danger' | 'primary';
   trigger?: HTMLElement | null;
   fallbackFocus?: () => HTMLElement | null;
   clock?: () => string;
@@ -87,16 +88,16 @@ export function useConfirm() {
     const actions = document.createElement('div');
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    // Giữ tạm secondary-btn làm mốc selector cho bộ test/harness ngoài phạm vi tới bước dọn cuối RM-16d.
-    cancel.className = 'ash-btn min-h-touch secondary-btn';
+    cancel.className = 'ash-btn min-h-touch';
     cancel.dataset.variant = 'secondary';
+    cancel.dataset.confirm = 'cancel';
     cancel.textContent = options.cancel ?? 'Hủy';
     cancel.autofocus = true;
     const accept = document.createElement('button');
     accept.type = 'button';
-    // Giữ tạm primary-btn làm mốc selector cho rm08-win.mjs và các tệp test tới bước dọn cuối RM-16d.
-    accept.className = 'ash-btn min-h-touch primary-btn';
-    accept.dataset.variant = 'danger';
+    accept.className = 'ash-btn min-h-touch';
+    accept.dataset.variant = options.variant ?? 'danger';
+    accept.dataset.confirm = 'accept';
     accept.textContent = options.accept;
     actions.append(cancel, accept);
     dialog.append(title, message);

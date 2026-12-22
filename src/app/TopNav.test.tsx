@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { parse } from 'postcss';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -963,13 +964,24 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       ua.mockRestore();
     }
 
-    // Kiểm tra hợp đồng CSS RM-16d3: không ngắt giữa từ (break-word), cô lập lớp cũ bằng :not([data-variant]),
-    // hàng tùy chọn Hiển thị tự xuống dòng bằng flex-wrap ở cỡ chữ 200%.
-    expect(tokensCss).toMatch(/\.ash-btn\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
-    expect(tokensCss).toMatch(/\.ash-seg\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
-    expect(tokensCss).toContain('.primary-btn:not([data-variant])');
-    expect(tokensCss).toContain('.secondary-btn:not([data-variant])');
-    expect(tokensCss).toMatch(/\.top-nav-display-row\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap;/);
-    expect(tokensCss).toMatch(/\.top-nav-display-opt\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+    // Kiểm tra hợp đồng CSS RM-16d3 bằng AST PostCSS trên đúng từng rule (không dùng regex xuyên ngoặc):
+    // .ash-btn/.ash-seg/.top-nav-display-opt dùng overflow-wrap: break-word, và hàng Hiển thị thẳng cột 50/50 ở 100% + tự wrap ở 200%.
+    const sheet = parse(tokensCss);
+    const declsOf = (selector: string) => {
+      const map = new Map<string, string>();
+      sheet.walkRules(rule => {
+        if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+        if (rule.selectors.some(sel => sel.trim() === selector)) {
+          rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+        }
+      });
+      return map;
+    };
+    expect(declsOf('.ash-btn').get('overflow-wrap')).toBe('break-word');
+    expect(declsOf('.ash-seg').get('overflow-wrap')).toBe('break-word');
+    expect(declsOf('.top-nav-display-row').get('display')).toBe('flex');
+    expect(declsOf('.top-nav-display-row').get('flex-wrap')).toBe('wrap');
+    expect(declsOf('.top-nav-display-opt').get('overflow-wrap')).toBe('break-word');
+    expect(declsOf('.top-nav-display-opt').get('flex')).toBe('1 1 calc(50% - var(--space-6) / 2)');
   });
 });

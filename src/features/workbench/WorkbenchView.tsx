@@ -588,6 +588,7 @@ export function WorkbenchView({
       message: 'Bạn có thể mở lại phiên từ Bàn học.',
       accept: 'Về thiết lập',
       cancel: 'Ở lại',
+      variant: 'primary',
     }).then((ok) => {
       if (
         ok &&

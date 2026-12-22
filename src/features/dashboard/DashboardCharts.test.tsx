@@ -1,3 +1,4 @@
+import { parse } from 'postcss';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -116,13 +117,27 @@ describe('DashboardCharts · RM-16d3', () => {
     }
   });
 
-  it('CSS biểu đồ và dialog dùng chung không còn .primary-btn cục bộ và hỗ trợ wrap không ngắt giữa từ', () => {
-    expect(tokensCss).toMatch(/\.dash-seg-group\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap;/);
-    expect(tokensCss).toMatch(/\.dash-seg-group\s+\.ash-seg\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+  it('CSS biểu đồ và dialog dùng chung không còn lớp nút cũ cục bộ và khai báo đúng wrap không ngắt giữa từ trên từng rule', () => {
+    const declsOf = (css: string, selector: string) => {
+      const sheet = parse(css);
+      const map = new Map<string, string>();
+      sheet.walkRules(rule => {
+        if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+        if (rule.selectors.some(sel => sel.trim() === selector)) {
+          rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+        }
+      });
+      return map;
+    };
+
+    expect(declsOf(tokensCss, '.dash-seg-group').get('display')).toBe('flex');
+    expect(declsOf(tokensCss, '.dash-seg-group').get('flex-wrap')).toBe('wrap');
+    expect(declsOf(tokensCss, '.dash-seg-group .ash-seg').get('overflow-wrap')).toBe('break-word');
 
     expect(confirmCss).not.toMatch(/\.(?:primary|secondary|ghost|icon|segmented)-btn\b/);
     expect(crossBookCss).not.toMatch(/\.(?:primary|secondary|ghost|icon|segmented)-btn\b/);
-    expect(crossBookCss).toMatch(/\.cb-scope-group\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap;/);
-    expect(crossBookCss).toMatch(/\.cb-scope-group\s+\.ash-seg\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+    expect(declsOf(crossBookCss, '.cb-scope-group').get('display')).toBe('flex');
+    expect(declsOf(crossBookCss, '.cb-scope-group').get('flex-wrap')).toBe('wrap');
+    expect(declsOf(crossBookCss, '.cb-scope-group .ash-seg').get('overflow-wrap')).toBe('break-word');
   });
 });

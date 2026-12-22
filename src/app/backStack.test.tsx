@@ -142,7 +142,7 @@ it('bridge boolean đồng bộ, dialog gốc → nháp → xác nhận → ở 
   expect(document.activeElement).toBe(input);
   expect(input.value).toBe('Đường thở');
   await back();
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
   expect(host.querySelector('textarea')).toBeNull();
   expect(dialog.open).toBe(true);
   expect(document.activeElement).toBe(edit);

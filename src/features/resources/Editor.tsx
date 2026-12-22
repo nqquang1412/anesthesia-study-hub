@@ -685,6 +685,7 @@ export function Editor({
           message: 'Bản nháp sẽ được giữ trên máy để bạn sửa tiếp.',
           accept: 'Lưu và rời',
           cancel: 'Sửa tiếp',
+          variant: 'primary',
         }))
       )
         return;

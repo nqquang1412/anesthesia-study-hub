@@ -1078,6 +1078,7 @@ export function useWorkbenchSession({
               'Các câu chưa nộp sẽ không được chấm. Bạn có thể quay lại và tạm dừng để học tiếp sau.'),
           accept: abandon ? 'Bỏ hẳn phiên nháp' : exam ? 'Xác nhận nộp bài' : 'Kết thúc phiên',
           cancel: abandon ? 'Giữ phiên nháp' : 'Quay lại làm tiếp',
+          variant: abandon ? 'danger' : 'primary',
           clock: exam ? () => 'Còn lại ' + formatCountdownMs(remaining() ?? 0) : undefined,
         });
         if (!approved || stale()) return;

@@ -632,9 +632,9 @@ export function CommandPalette({
           }}>Thử lại</button>
         </div>
       )}
-      <div className="cmd-list" id="cmd-results" role="listbox" aria-label="Kết quả tìm nhanh">
-        {items.length > 0 ? (
-          items.map((item, idx) => {
+      <div className="cmd-list">
+        <div id="cmd-results" role="listbox" aria-label="Kết quả tìm nhanh" className="cmd-results-list">
+          {items.map((item, idx) => {
             const isSelected = idx === activeIndex;
             const Icon = item.icon;
             return (
@@ -676,8 +676,9 @@ export function CommandPalette({
                 <span className="keycap shrink-0">{item.meta}</span>
               </button>
             );
-          })
-        ) : pdf.hits.length || busy || error || isComposing ? null : (
+          })}
+        </div>
+        {items.length === 0 && !pdf.hits.length && !busy && !error && !isComposing && (
           <div className="cmd-empty flex flex-col items-center gap-4 px-4 py-8 text-center text-sm">
             <p className="m-0">
               {learningItemCount === 0 && books.length === 0

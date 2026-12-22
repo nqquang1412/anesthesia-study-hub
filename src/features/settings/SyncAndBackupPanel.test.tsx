@@ -324,10 +324,10 @@ describe('SyncAndBackupPanel', () => {
     const reset = container!.querySelector<HTMLButtonElement>('[data-testid="sync-reset-from-drive-btn"]')!;
     await act(async () => reset.click());
     expect(document.querySelector('.ash-confirm')?.textContent).toContain('chưa gửi');
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="cancel"]')!.click());
     expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
     await act(async () => reset.click());
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
     expect(onDataChanged).toHaveBeenCalledTimes(1);
     expect(onDataChanged).toHaveBeenCalledWith('driveReset');
@@ -770,7 +770,7 @@ it('không reset khi không đọc được outbox hoặc số thay đổi trong
   await act(async () => reset.click());
   expect(document.querySelector('.ash-confirm')?.textContent).toContain('0 thay đổi chưa gửi');
   mockedApi.syncGetStatus.mockResolvedValueOnce({ ...status, pendingOutboxCount: 2 });
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
   expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
   expect(container!.textContent).toContain('Trạng thái đồng bộ đã thay đổi');
 });

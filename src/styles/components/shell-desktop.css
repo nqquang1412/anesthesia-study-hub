@@ -263,9 +263,9 @@
 }
 
 .top-nav-display-opt {
-  flex: 1 1 auto;
+  flex: 1 1 calc(50% - var(--space-6) / 2);
   max-width: 100%;
-  padding-inline: var(--space-10);
+  padding-inline: var(--space-8);
   overflow-wrap: break-word;
 }
 

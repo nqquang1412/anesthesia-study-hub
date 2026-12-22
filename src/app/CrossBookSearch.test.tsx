@@ -204,3 +204,32 @@ it('RM-16d3 · CrossBookSearch dùng .ash-seg-group/.ash-seg, .ash-btn và tối
     expect(cls).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
   }
 });
+
+it('RM-16d3 · nút Thử lại trong thanh trạng thái CrossBookSearch dùng .ash-btn (không lớp cũ/disabled:opacity)', async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    const a = args as { requestId: number };
+    if (cmd === 'library_pdf_index_status') {
+      return { generation: 'err', books: [{ bookId: 'a', pageCount: 100, indexedPageCount: 25, empty: 0, errors: 2 }], missing: ['a'], blocked: [] };
+    }
+    if (cmd === 'library_search_pdf_pages') {
+      return { generation: 'err', partial: true, requestId: a.requestId, replace: true, hits: [], nextCursor: null };
+    }
+    if (cmd === 'library_retry_pdf_index') return null;
+    throw Error('Unexpected request');
+  });
+
+  await act(async () => render(false));
+  await act(async () => render(true));
+  input = host.querySelector('input')!;
+  await type('propofol');
+  await wait();
+  await act(async () => button('.cb-controls button:last-of-type').click());
+
+  const retryBtn = host.querySelector<HTMLButtonElement>('.cb-status button')!;
+  expect(retryBtn).not.toBeNull();
+  expect(retryBtn.textContent?.trim()).toBe('Thử lại');
+  expect(retryBtn.classList.contains('ash-btn')).toBe(true);
+  expect(retryBtn.dataset.variant).toBe('secondary');
+  expect(retryBtn.dataset.size).toBe('sm');
+  expect(retryBtn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
+});

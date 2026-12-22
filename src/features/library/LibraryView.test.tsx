@@ -290,7 +290,7 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
       expect(field.value).toBe('Nháp đang sửa');
       expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(1);
       await click(action);
-      await click('.ash-confirm .primary-btn');
+      await click('.ash-confirm [data-confirm="accept"]');
     }
     expect(document.querySelector('.ash-confirm')).toBeNull();
     expect(mockedApi.libraryOpenBook).toHaveBeenLastCalledWith(added[0].id);
@@ -311,12 +311,12 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     await leave();
     expect(document.querySelectorAll('.ash-confirm[open]')).toHaveLength(1);
     expect(returnToQuestion).not.toHaveBeenCalled();
-    await click('.ash-confirm .secondary-btn');
+    await click('.ash-confirm [data-confirm="cancel"]');
     if (label === 'Nhãn dấu trang') await click(open);
     expect(field.isConnected).toBe(true);
     expect(field.value).toBe('Nháp đang sửa');
     await leave();
-    await click('.ash-confirm .primary-btn');
+    await click('.ash-confirm [data-confirm="accept"]');
     expect(document.querySelector('.ash-confirm')).toBeNull();
     if (exit === 'library-return-to-question-btn') expect(returnToQuestion).toHaveBeenCalledTimes(1);
     else expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeTruthy();
@@ -368,10 +368,10 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     await click('[data-testid="library-return-to-question-btn"]');
     expect(document.querySelectorAll('dialog.ash-confirm[open]')).toHaveLength(1);
     expect(back).not.toHaveBeenCalled();
-    await click('dialog.ash-confirm .secondary-btn');
+    await click('dialog.ash-confirm [data-confirm="cancel"]');
     expect(edit.value).toBe('Nháp chưa lưu');
     await click('[data-testid="library-return-to-question-btn"]');
-    await click('dialog.ash-confirm .primary-btn');
+    await click('dialog.ash-confirm [data-confirm="accept"]');
     expect(back).toHaveBeenCalledTimes(1);
     expect(document.querySelector('dialog.ash-confirm')).toBeNull();
     expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
@@ -670,10 +670,10 @@ describe('LibraryView · trở về tủ sách', () => {
     });
     await click(cover(tenth.id));
     expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
-    await click(document.querySelector('.ash-confirm .secondary-btn')!);
+    await click(document.querySelector('.ash-confirm [data-confirm="cancel"]')!);
     expect(field.value).toBe('Nháp');
     await click(cover(tenth.id));
-    await click(document.querySelector('.ash-confirm .primary-btn')!);
+    await click(document.querySelector('.ash-confirm [data-confirm="accept"]')!);
     expect(mockedApi.libraryOpenBook).toHaveBeenCalledExactlyOnceWith(tenth.id);
     await back();
     expect(shelf().querySelector('form')).toBeNull();

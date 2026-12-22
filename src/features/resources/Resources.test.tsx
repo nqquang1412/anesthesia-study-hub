@@ -68,7 +68,7 @@ it('Back trong luyện OSCE đóng nguồn, hỏi, giữ bước khi hủy và t
   expect(container.textContent).toContain('Bước hiện tại · 2');
   expect(mock).not.toHaveBeenCalled();
   await back();
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
   expect(mock).toHaveBeenCalledWith('osce_pause', { request: expect.objectContaining({ action: 'pause' }) });
   expect(leave).toHaveBeenCalledOnce();
   expect(close).not.toHaveBeenCalled();
@@ -485,7 +485,7 @@ it('bọc Quay lại trong requestLeave để hỏi xác nhận khi đang có l�
   const confirmDlg = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
   expect(confirmDlg).not.toBeNull();
   await act(async () => {
-    confirmDlg.querySelector<HTMLButtonElement>('.secondary-btn')!.click();
+    confirmDlg.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!.click();
   });
   expect(onReturn).not.toHaveBeenCalled();
 
@@ -495,7 +495,7 @@ it('bọc Quay lại trong requestLeave để hỏi xác nhận khi đang có l�
   });
   const confirmDlg2 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
   await act(async () => {
-    confirmDlg2.querySelector<HTMLButtonElement>('.primary-btn')!.click();
+    confirmDlg2.querySelector<HTMLButtonElement>('[data-confirm="accept"]')!.click();
   });
   expect(mock).toHaveBeenCalledWith('osce_pause', expect.anything());
   expect(onReturn).toHaveBeenCalledTimes(1);
@@ -552,7 +552,7 @@ it('hiển thị hộp thoại xác nhận và gọi resume khi osce_pause từ 
 
   // Xác nhận rời trước khi osce_pause resolve -> chờ osce_pause resolve rồi gọi resume()
   await act(async () => {
-    confirmDlg.querySelector<HTMLButtonElement>('.primary-btn')!.click();
+    confirmDlg.querySelector<HTMLButtonElement>('[data-confirm="accept"]')!.click();
   });
   expect(resume).not.toHaveBeenCalled();
 
@@ -719,7 +719,7 @@ it('gọi onDataChanged khi đổi lịch ôn, sửa lưu hoặc xóa mục OSCE
   // 3. Xóa mục OSCE -> gọi onDataChanged.
   await act(async () => button('Xóa mục').click());
   await act(async () =>
-    document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(),
+    document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click(),
   );
   expect(mock).toHaveBeenCalledWith('resource_delete', {
     request: expect.objectContaining({ itemId: 'osce-personal-1' }),
@@ -790,7 +790,7 @@ it('Practice gọi onDataChanged ngay khi hoàn thành trạm (done), chấm m�
     root.render(<Practice key="abandon-run" initial={pausedRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
   );
   await act(async () => button('Bỏ lượt').click());
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
   expect(mock).toHaveBeenCalledWith('osce_finish', expect.any(Object));
   expect(onDataChanged).toHaveBeenCalledTimes(3);
   expect(close).toHaveBeenCalledTimes(1);
@@ -906,7 +906,7 @@ it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) 
       button('Xóa nháp').click();
     });
     act(() => {
-      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click();
     });
     expect(mock).not.toHaveBeenCalledWith('resource_discard', expect.any(Object));
 
@@ -960,7 +960,7 @@ it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) 
     });
     const guard2 = await beginStoreRestore();
     act(() => {
-      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click();
     });
     await act(async () => {
       guard2.commit();

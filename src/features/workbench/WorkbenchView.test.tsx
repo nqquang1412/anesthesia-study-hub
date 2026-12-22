@@ -670,7 +670,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     chrome(true);
     await back();
     expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
-    await click('.ash-confirm .primary-btn');
+    await click('.ash-confirm [data-confirm="accept"]');
     chrome(false);
     const setup = find('[data-testid="study-setup-panel"]')!;
     expect(setup).toBeTruthy();
@@ -891,7 +891,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     expect(find('[role="menu"]')).toBeTruthy();
     await back();
     await requestDelete();
-    await click('.ash-confirm .primary-btn');
+    await click('.ash-confirm [data-confirm="accept"]');
     expect(mockedApi.libraryDeleteBook).toHaveBeenCalledExactlyOnceWith(BOOK_MILLER.id);
     await back();
     expect(find('[aria-label="Tên sách"]')).toBe(input);
@@ -932,7 +932,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     expect(find('[aria-label="Tên sách"]')).toBe(input);
     expect(input.value).toBe('Tên đang sửa');
     await click(edit);
-    await click('.ash-confirm .primary-btn');
+    await click('.ash-confirm [data-confirm="accept"]');
     expect((find('[aria-label="Tên sách"]') as HTMLInputElement).value).toBe(other.title);
   });
 
@@ -956,7 +956,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     expect(input.value).toBe('Tên đang sửa');
     await click('.floating-pill button:first-child');
     expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
-    await click('.ash-confirm .primary-btn');
+    await click('.ash-confirm [data-confirm="accept"]');
     expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
     expect(find(title)).toBeNull();
   });
@@ -3362,7 +3362,7 @@ describe('WorkbenchView', () => {
     await act(async () => {
       setupBtn.click();
     });
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
 
     const examModeBtn = container!.querySelector<HTMLInputElement>('input[name="study-mode"][value="exam"]')!;
     await act(async () => {
@@ -3408,7 +3408,7 @@ describe('WorkbenchView', () => {
       finishExamBtn.click();
     });
     expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
 
     expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledTimes(1);
     const focusMap = mockedApi.studyFinishOrAbandonSession.mock.calls[0][2] as Record<
@@ -3649,7 +3649,7 @@ describe('WorkbenchView', () => {
       finishBtn.click();
     });
     expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
 
     expect(container!.querySelector('.exam-results header button')?.textContent).toContain('Về Thiết lập');
     expect(container!.textContent).toContain('Kết quả Thi thử');
@@ -4234,10 +4234,10 @@ describe('WorkbenchView', () => {
       await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key:'4' })); });
       expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
       await click(button('Bỏ phiên nháp'));
-      await click(document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!);
+      await click(document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="cancel"]')!);
       expect(mockedApi.practiceApply).not.toHaveBeenCalledWith('practice:one', {type:'abandon'});
       await click(button('Bỏ phiên nháp'));
-      await click(document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!);
+      await click(document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!);
       expect(mockedApi.practiceApply).toHaveBeenLastCalledWith('practice:one', {type:'abandon'});
       expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
     });
@@ -7096,11 +7096,12 @@ describe('WorkbenchView', () => {
       });
       const confirmDlg1 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
       expect(confirmDlg1).not.toBeNull();
+      expect(confirmDlg1.querySelector<HTMLButtonElement>('[data-confirm="accept"]')?.dataset.variant).toBe('primary');
       await resizeTo(390);
       // Không kéo focus ra khỏi dialog.ash-confirm khi đang mở
       expect(confirmDlg1.contains(document.activeElement)).toBe(true);
       await act(async () => {
-        confirmDlg1.querySelector<HTMLButtonElement>('button.secondary-btn')!.click();
+        confirmDlg1.querySelector<HTMLButtonElement>('button[data-confirm="cancel"]')!.click();
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -7120,7 +7121,7 @@ describe('WorkbenchView', () => {
       expect(confirmDlg2).not.toBeNull();
       await resizeTo(752);
       await act(async () => {
-        confirmDlg2.querySelector<HTMLButtonElement>('button.secondary-btn')!.click();
+        confirmDlg2.querySelector<HTMLButtonElement>('button[data-confirm="cancel"]')!.click();
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -7436,9 +7437,10 @@ describe('WorkbenchView', () => {
     });
     const confirmDlg1 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
     expect(confirmDlg1).not.toBeNull();
+    expect(confirmDlg1.querySelector<HTMLButtonElement>('[data-confirm="accept"]')?.dataset.variant).toBe('primary');
     const guardFinishCommit = await beginStoreRestore(500);
     await act(async () => {
-      confirmDlg1.querySelector<HTMLButtonElement>('button.primary-btn')!.click();
+      confirmDlg1.querySelector<HTMLButtonElement>('button[data-confirm="accept"]')!.click();
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -7467,7 +7469,7 @@ describe('WorkbenchView', () => {
     expect(confirmDlg2).not.toBeNull();
     const guardFinishAbort = await beginStoreRestore(500);
     await act(async () => {
-      confirmDlg2.querySelector<HTMLButtonElement>('button.primary-btn')!.click();
+      confirmDlg2.querySelector<HTMLButtonElement>('button[data-confirm="accept"]')!.click();
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -7720,7 +7722,7 @@ describe('WorkbenchView', () => {
     await act(async () => {
       finishBtn.click();
     });
-    const confirmAccept = document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!;
+    const confirmAccept = document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!;
     await act(async () => {
       confirmAccept.click();
     });

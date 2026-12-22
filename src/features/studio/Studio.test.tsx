@@ -205,10 +205,10 @@ it('Esc ở ô nhập và cancel gốc giữ sheet Điểm yếu, chỉ gỡ Clo
   dialog.querySelector<HTMLButtonElement>('[aria-label="Đóng khung tạo thẻ"]')!.focus();
   await cancel();
   expect(document.querySelectorAll('.ash-confirm[open]')).toHaveLength(1);
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="cancel"]')!.click());
   expect(dialog.querySelector('textarea')?.value).toBe('Nháp Cloze');
   await cancel();
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
   expect(dialog.querySelector('textarea')).toBeNull();
   expect(dialog.open).toBe(true);
   expect(document.activeElement?.textContent).toBe('Tạo Cloze');

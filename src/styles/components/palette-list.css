@@ -29,6 +29,9 @@ dialog.cmd-dialog::backdrop {
 .cmd-list {
   overflow-y: auto;
   padding: var(--space-8);
+}
+
+.cmd-results-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
