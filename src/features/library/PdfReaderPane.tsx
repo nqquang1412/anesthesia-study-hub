@@ -600,7 +600,7 @@ export function PdfReaderPane({
                 data-variant="ghost"
                 data-size="icon"
               >
-                <X size={14} aria-hidden="true" />
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -776,7 +776,7 @@ export function PdfReaderPane({
               className="ash-btn pdf-scrubber-nav-back min-h-touch min-w-12 rounded-full px-3 text-label"
               data-variant="secondary"
             >
-              <Undo2 size={14} aria-hidden="true" />
+              <Undo2 size={16} aria-hidden="true" />
               <span className="num">{portraitBackLabel.text}</span>
             </button>
           )}

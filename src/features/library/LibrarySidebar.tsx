@@ -31,6 +31,7 @@ import {
   type LibraryHighlight,
   type PdfTocItem,
 } from '../../lib/tauriApi';
+import { formatBytesVi } from '../../lib/restoreErrors';
 import { resolveHighlightColorOption } from './PdfPageCanvas';
 import { resolveActiveTocPath } from './pdfReadingTone';
 
@@ -65,13 +66,6 @@ export interface LibrarySidebarProps {
   onJumpToPage: (pageIndex: number, highlightId?: string | null) => void;
   onRenameBookmark: (bookmarkId: string, label: string) => Promise<boolean | void>;
   onDeleteBookmark: (bookmarkId: string) => Promise<boolean | void>;
-}
-
-function formatMiB(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return '0,0 MiB';
-  }
-  return `${(bytes / (1024 * 1024)).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MiB`;
 }
 
 function foldTocSearch(text: string): string {
@@ -431,9 +425,9 @@ export function LibrarySidebar({
                 data-size="icon"
               >
                 {isExpanded ? (
-                  <ChevronDown size={13} aria-hidden="true" />
+                  <ChevronDown size={12} aria-hidden="true" />
                 ) : (
-                  <ChevronRight size={13} aria-hidden="true" />
+                  <ChevronRight size={12} aria-hidden="true" />
                 )}
               </button>
             ) : (
@@ -504,7 +498,7 @@ export function LibrarySidebar({
             {authorDisplay}
           </span>
           <span className="lib-badge-text lib-text-muted num">
-            {book.pageCount.toLocaleString('vi-VN')} trang · {formatMiB(book.fileSizeBytes)}
+            {book.pageCount.toLocaleString('vi-VN')} trang · {formatBytesVi(book.fileSizeBytes)}
           </span>
         </button>
 
@@ -614,7 +608,7 @@ export function LibrarySidebar({
                 {selectedBook.title}
               </span>
               <span className="lib-badge-text lib-text-muted num">
-                {selectedBook.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(selectedBook.fileSizeBytes)}
+                {selectedBook.pageCount.toLocaleString('vi-VN')} tr. · {formatBytesVi(selectedBook.fileSizeBytes)}
               </span>
             </div>
 
@@ -627,7 +621,7 @@ export function LibrarySidebar({
                 data-variant="secondary"
                 data-size="sm"
               >
-                <ArrowLeft size={11} aria-hidden="true" />
+                <ArrowLeft size={12} aria-hidden="true" />
                 <span>Kệ sách ({books.length})</span>
               </button>
 
@@ -650,7 +644,7 @@ export function LibrarySidebar({
                 data-variant="secondary"
                 data-size="icon"
               >
-                <MoreHorizontal size={15} aria-hidden="true" />
+                <MoreHorizontal size={16} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -735,7 +729,7 @@ export function LibrarySidebar({
               data-size="sm"
             >
               <span>Thu gọn danh sách ({books.length} sách)</span>
-              <ChevronDown size={13} className="rotate-180" aria-hidden="true" />
+              <ChevronDown size={12} className="rotate-180" aria-hidden="true" />
             </button>
           )}
           <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-0.5">
@@ -760,7 +754,7 @@ export function LibrarySidebar({
               data-variant="ghost"
               data-size="icon"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
 
@@ -848,7 +842,7 @@ export function LibrarySidebar({
           onClick={() => changeTab('toc')}
           className="ash-seg min-h-touch"
         >
-          <ListTree size={13} aria-hidden="true" />
+          <ListTree size={12} aria-hidden="true" />
           <span>Mục lục</span>
         </button>
 
@@ -859,7 +853,7 @@ export function LibrarySidebar({
           onClick={() => changeTab('bookmarks')}
           className="ash-seg min-h-touch"
         >
-          <Bookmark size={13} aria-hidden="true" />
+          <Bookmark size={12} aria-hidden="true" />
           <span className="tabular-nums">Dấu ({bookmarks.length})</span>
         </button>
 
@@ -870,7 +864,7 @@ export function LibrarySidebar({
           onClick={() => changeTab('highlights')}
           className="ash-seg min-h-touch"
         >
-          <Highlighter size={13} aria-hidden="true" />
+          <Highlighter size={12} aria-hidden="true" />
           <span className="tabular-nums">Ghi chú ({highlights.length})</span>
         </button>
       </div>
@@ -969,7 +963,7 @@ export function LibrarySidebar({
                         data-variant="secondary"
                         data-size="icon"
                       >
-                        <Check size={13} aria-hidden="true" />
+                        <Check size={12} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -1009,7 +1003,7 @@ export function LibrarySidebar({
                       data-variant="ghost"
                       data-size="sm"
                     >
-                      <Pencil size={11} aria-hidden="true" />
+                      <Pencil size={12} aria-hidden="true" />
                       <span>Đổi tên</span>
                     </button>
                     <button
@@ -1022,7 +1016,7 @@ export function LibrarySidebar({
                       data-variant="ghost"
                       data-size="sm"
                     >
-                      <Trash2 size={11} aria-hidden="true" />
+                      <Trash2 size={12} aria-hidden="true" />
                       <span>Xóa</span>
                     </button>
                   </div>

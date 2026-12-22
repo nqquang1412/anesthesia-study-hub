@@ -58,7 +58,7 @@ export function MissedItems({
                 data-variant="secondary"
                 data-size="sm"
               >
-                <BookOpen size={13} aria-hidden="true" />
+                <BookOpen size={12} aria-hidden="true" />
                 <span>Xem giải thích / PDF</span>
               </button>
               <button
@@ -70,7 +70,7 @@ export function MissedItems({
                 data-variant="secondary"
                 data-size="sm"
               >
-                <Layers size={13} aria-hidden="true" />
+                <Layers size={12} aria-hidden="true" />
                 <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
               </button>
             </div>
@@ -168,7 +168,7 @@ export function SubmittedSessionSummary({
             </span>
             <span className="submitted-summary-trigger">
               <span>Xem {missedItems.length} câu sai / bỏ trống &amp; ôn lại</span>
-              <ChevronDown size={15} className="explain-tier-chevron shrink-0" aria-hidden="true" />
+              <ChevronDown size={16} className="explain-tier-chevron shrink-0" aria-hidden="true" />
             </span>
           </summary>
 
@@ -187,7 +187,7 @@ export function SubmittedSessionSummary({
                   className="ash-btn min-h-touch text-label"
                   data-variant="secondary"
                 >
-                  <RotateCcw size={14} aria-hidden="true" />
+                  <RotateCcw size={16} aria-hidden="true" />
                   <span>Ôn cấp tốc câu sai (Không cập nhật FSRS)</span>
                 </button>
                 <button
@@ -198,7 +198,7 @@ export function SubmittedSessionSummary({
                   className="ash-btn min-h-touch text-label"
                   data-variant="secondary"
                 >
-                  <Play size={14} aria-hidden="true" />
+                  <Play size={16} aria-hidden="true" />
                   <span>Tạo phiên Tutor sửa sai (Cập nhật FSRS)</span>
                 </button>
               </div>

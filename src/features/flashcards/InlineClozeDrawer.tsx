@@ -413,7 +413,7 @@ export function InlineClozeDrawer({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Layers size={14} className="fc-icon-accent" aria-hidden="true" />
+          <Layers size={16} className="fc-icon-accent" aria-hidden="true" />
           <span className="fc-text-primary truncate text-label font-medium">
             {headerContext}
           </span>
@@ -439,7 +439,7 @@ export function InlineClozeDrawer({
             data-variant="ghost"
             data-size="icon"
           >
-            <X size={14} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -672,7 +672,7 @@ export function InlineClozeDrawer({
         <span className={`text-label ${savedCard ? 'fc-text-ok' : 'fc-text-muted'}`}>
           {savedCard ? (
             <span className="inline-flex items-center gap-1.5">
-              <Check size={13} aria-hidden="true" />
+              <Check size={12} aria-hidden="true" />
               <span>Đã lưu vào {savedCard.deckName}</span>
             </span>
           ) : (

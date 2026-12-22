@@ -74,7 +74,7 @@ export function PdfAnnotationSidebar({
     <div className="annotation-fields contents">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-label font-medium">
-          <Highlighter size={14} className="lib-text-accent" aria-hidden="true" />
+          <Highlighter size={16} className="lib-text-accent" aria-hidden="true" />
           <span>
             {highlightDraft.mode === 'create'
               ? `Đánh dấu đoạn trích (trang ${highlightDraft.pageIndex + 1})`
@@ -89,7 +89,7 @@ export function PdfAnnotationSidebar({
           data-variant="ghost"
           data-size="icon"
         >
-          <X size={14} aria-hidden="true" />
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
 
@@ -204,7 +204,7 @@ export function PdfAnnotationSidebar({
             className="ash-btn min-h-touch"
             data-variant="ghost"
           >
-            <Plus size={13} aria-hidden="true" />
+            <Plus size={12} aria-hidden="true" />
             <span>Thêm thẻ</span>
           </button>
         </div>
@@ -228,7 +228,7 @@ export function PdfAnnotationSidebar({
             className="ash-btn lib-danger-btn min-h-touch"
             data-variant="ghost"
           >
-            <Trash2 size={13} aria-hidden="true" />
+            <Trash2 size={12} aria-hidden="true" />
             <span>Xóa highlight</span>
           </button>
         ) : (

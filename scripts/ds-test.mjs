@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import test from 'node:test';
+import ts from 'typescript';
 import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
@@ -1479,4 +1480,95 @@ test('RM-19 · khóa duration <= 5, easing <= 3, 0 literal ms ngoài token, 0 tr
     const r = await changed(css, s => s + '\n' + snippet);
     rejects(r, 'chuyển động bố cục');
   }
+});
+
+test('RM-28 · khóa 3 cỡ token icon lucide-react, 1 strokeWidth, 0 marker <summary>, <Play> đúng ngữ nghĩa và 0 .toFixed( UI', async () => {
+  const realFiles = readSources();
+  const scales = realFiles.get('src/styles/tokens/scales.css') ?? '';
+  const base = realFiles.get('src/styles/components/base.css') ?? '';
+  assert.match(scales, /--icon-sm:\s*12px;/);
+  assert.match(scales, /--icon-md:\s*16px;/);
+  assert.match(scales, /--icon-lg:\s*20px;/);
+  assert.match(base, /summary\s*\{[^}]*list-style:\s*none;/);
+  assert.match(base, /summary::marker,\s*summary::-webkit-details-marker\s*\{[^}]*display:\s*none;/);
+  assert.match(base, /svg\.lucide\[width="12"\]\s*\{[^}]*var\(--icon-sm\)/);
+  assert.match(base, /svg\.lucide\[width="16"\]\s*\{[^}]*var\(--icon-md\)/);
+  assert.match(base, /svg\.lucide\[width="20"\]\s*\{[^}]*var\(--icon-lg\)/);
+
+  const sizes = new Set();
+  const strokeOverrides = [];
+  const missingSize = [];
+  const badSummary = [];
+  const badPlay = [];
+  const uiToFixed = [];
+  const formatBytesDefs = [];
+  const formatMiBDefs = [];
+  const allowedInternalToFixed = new Set([
+    'src/features/dashboard/DashboardCharts.tsx',
+    'src/features/library/PdfPageCanvas.tsx',
+  ]);
+
+  for (const [file, code] of realFiles) {
+    if (file.endsWith('.css')) {
+      assert.doesNotMatch(code, /stroke-width\s*:/, `Không được đặt stroke-width cứng trên CSS icon: ${file}`);
+      continue;
+    }
+    if (file === 'src/features/library/pdfReadingTone.ts') {
+      assert.doesNotMatch(code, /Warm Archival Ivory/);
+    }
+    if (/\bfunction\s+formatBytesVi\b/.test(code)) formatBytesDefs.push(file);
+    if (/\bfunction\s+formatMiB\b/.test(code)) formatMiBDefs.push(file);
+
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+    const lucideIcons = new Set();
+    for (const st of sf.statements) {
+      if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier) && st.moduleSpecifier.text === 'lucide-react') {
+        const nb = st.importClause?.namedBindings;
+        if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) lucideIcons.add(el.name.text);
+      }
+    }
+
+    function walk(node) {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'toFixed') {
+        const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        const lineText = code.split(/\r?\n/)[line - 1] ?? '';
+        const isInternalSvgOrCss = allowedInternalToFixed.has(file) &&
+          (/(?:p\.[xy]|padY \+ plotH|seg\[|scaleX)/.test(lineText));
+        if (!isInternalSvgOrCss) uiToFixed.push(`${file}:${line}`);
+      }
+      if (ts.isJsxElement(node) && node.openingElement.tagName.getText(sf) === 'summary') {
+        const hasChevron = node.getText(sf).includes('<ChevronDown');
+        if (!hasChevron) badSummary.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`);
+      }
+      if (lucideIcons.size > 0 && (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node))) {
+        const tag = node.tagName.getText(sf);
+        const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        if (tag === 'Play' && !file.startsWith('src/features/workbench/')) {
+          badPlay.push(`${file}:${line}`);
+        }
+        const isLocalWrapper = tag === 'SourceIcon' || tag === 'SectionIcon';
+        if (lucideIcons.has(tag) || (!isLocalWrapper && /(?:^|[A-Z])Icon$/.test(tag))) {
+          let sz = null;
+          for (const attr of node.attributes.properties) {
+            if (!ts.isJsxAttribute(attr)) continue;
+            if (attr.name.text === 'size') sz = attr.initializer?.getText(sf);
+            if (attr.name.text === 'strokeWidth') strokeOverrides.push(`${file}:${line} <${tag}>`);
+          }
+          if (sz == null) missingSize.push(`${file}:${line} <${tag}>`);
+          else sizes.add(sz);
+        }
+      }
+      ts.forEachChild(node, walk);
+    }
+    walk(sf);
+  }
+
+  assert.deepEqual([...sizes].sort(), ['{12}', '{16}', '{20}']);
+  assert.deepEqual(strokeOverrides, []);
+  assert.deepEqual(missingSize, []);
+  assert.deepEqual(badSummary, []);
+  assert.deepEqual(badPlay, []);
+  assert.deepEqual(uiToFixed, []);
+  assert.deepEqual(formatBytesDefs, ['src/lib/restoreErrors.ts']);
+  assert.deepEqual(formatMiBDefs, []);
 });

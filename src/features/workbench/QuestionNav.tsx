@@ -72,8 +72,8 @@ export function QuestionNav({
           >
             <span>{item.itemOrdinal}</span>
             <span className="q-nav-marks" aria-hidden="true">
-              <Icon size={14} strokeWidth={2.75} />
-              {item.isFlagged && <Flag size={14} fill="currentColor" className="q-nav-flag" />}
+              <Icon size={16} />
+              {item.isFlagged && <Flag size={16} fill="currentColor" className="q-nav-flag" />}
             </span>
           </button>
         );

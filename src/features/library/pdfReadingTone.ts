@@ -27,7 +27,7 @@ export const PDF_READING_TONE_OPTIONS: readonly PdfReadingToneOption[] = [
     value: 'sepia',
     shortLabel: 'Giấy ấm',
     label: 'Giấy ấm',
-    hint: 'Sắc giấy Warm Archival Ivory dịu mắt khi đọc lâu.',
+    hint: 'Sắc giấy ngà ấm dịu mắt khi đọc lâu.',
     swatchBg: '#F4ECD8',
     swatchFg: '#241E17',
   },

@@ -508,7 +508,10 @@ describe('SyncAndBackupPanel', () => {
     expect(container!.querySelector('[data-testid="sync-status-badge"]')?.textContent).toContain(
       'Cần đăng nhập lại',
     );
-    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('http_401');
+    const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('Phiên đăng nhập Google Drive');
+    expect(alertText).toContain('Hãy đăng nhập lại');
+    expect(alertText).not.toContain('http_401');
     expect(container!.querySelector('[data-testid="sync-google-signin-btn"]')).not.toBeNull();
     expect(container!.querySelector('[data-testid="sync-google-signout-btn"]')).not.toBeNull();
   });

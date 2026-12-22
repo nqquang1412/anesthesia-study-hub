@@ -1,19 +1,29 @@
+const bytesIntVi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+const bytesOneDigitVi = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const bytesTwoDigitsVi = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export function formatBytesVi(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return '0 B';
   }
   if (bytes < 1024) {
-    return `${bytes} B`;
+    return `${bytesIntVi.format(Math.trunc(bytes))} B`;
   }
-  const kb = bytes / 1024;
-  if (kb < 1024) {
-    return `${kb.toFixed(1)} KB`;
+  const kib = bytes / 1024;
+  if (kib < 1024) {
+    return `${bytesOneDigitVi.format(kib)} KiB`;
   }
-  const mb = kb / 1024;
-  if (mb < 1024) {
-    return `${mb.toFixed(1)} MB`;
+  const mib = kib / 1024;
+  if (mib < 1024) {
+    return `${bytesOneDigitVi.format(mib)} MiB`;
   }
-  return `${(mb / 1024).toFixed(2)} GB`;
+  return `${bytesTwoDigitsVi.format(mib / 1024)} GiB`;
 }
 
 export function extractErrorRawString(err: unknown): string {
@@ -59,6 +69,25 @@ export const RESTORE_ERROR_CODES = Object.keys(restoreMessages) as (keyof typeof
 // Kiểm tra đường dẫn và hộp thoại chọn tệp diễn ra trước cả nhập lẫn khôi phục.
 const fileAccessError = /^(io error|cannot inspect file|resolve path failed|empty or invalid file path|UNC paths|parent path|symlinked parent|target must be|Android path|(?:pdf engine error: )?PDF file not found)/i;
 const filePickerError = /^(Win32 GetOpenFileNameW failed|join pick_\w+_dialog failed|Không mở được hộp thoại|file dialog|picker)/i;
+const vietnameseDiacriticRe = /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì-íò-õù-úýĂăĐđĨĩŨũƠơƯưẠ-ỹ]/;
+const rawTechnicalLeakRe = new RegExp(
+  [
+    '^(?:plugin invoke failed|join |backup_|restore_|preflight[_ ]|rescue_|io error|database error|storage error|json error|pdf engine error|invalid |failed to |cannot |unable to |error:|err:|os error|sqlite|rusqlite|serde|panic|thread )',
+    '[a-zA-Z]:\\\\|\\\\\\\\',
+    '(?:file|https?):\\/\\/',
+    '(?:^|[\\s:(])(?:\\.\\.?\\/|\\/[a-zA-Z0-9._-]+)',
+    '[a-zA-Z0-9._-]+\\/[a-zA-Z0-9._-]+\\.[a-zA-Z0-9]+',
+    '(?:^|[\\s:(])[a-z][a-z0-9._-]*\\/[a-z][a-z0-9._-]*',
+    '\\b[a-z]+_[a-z0-9_]+\\b',
+    '\\b(?:SQLite|SQLITE_[A-Z]+|rusqlite|tauri|tokio|reqwest|Errno|ENOENT|EACCES|EBUSY|TypeError|ReferenceError|SyntaxError)\\b',
+    '%PDF',
+  ].join('|'),
+  'i',
+);
+
+function isSafeVietnameseMessage(raw: string): boolean {
+  return Boolean(raw) && vietnameseDiacriticRe.test(raw) && !rawTechnicalLeakRe.test(raw);
+}
 
 export function parseRestoreErrorCode(err: unknown): string {
   const raw = extractErrorRawString(err).trim();
@@ -82,8 +111,23 @@ export function formatRestoreErrorVi(err: unknown, opts?: { startupContext?: boo
   if (!Object.hasOwn(restoreMessages, code)) {
     if (fileAccessError.test(raw)) return importMessages.path;
     if (filePickerError.test(raw)) return importMessages.open_dialog;
-    // Hàm này cũng nhận thông báo từ đồng bộ và trình đọc PDF đã được định dạng.
-    if (raw && !/^(?:join )?(?:backup_|restore_|preflight[_ ]|rescue_)/i.test(raw)) return raw;
+    if (/^(?:http_401|auth_required|oauth_error)\b|Google Drive sign-in or re-authorization is required|Google OAuth failed/i.test(raw)) {
+      return 'Phiên đăng nhập Google Drive đã hết hạn hoặc không hợp lệ. Hãy đăng nhập lại rồi thử lại.';
+    }
+    if (/^oauth_not_configured\b|Google OAuth client is not configured/i.test(raw)) {
+      return 'Ứng dụng chưa được cấu hình đăng nhập Google Drive. Hãy xem hướng dẫn cấu hình hoặc dùng gói đồng bộ ngoại tuyến.';
+    }
+    if (/^oauth_cancelled\b|Google sign-in was cancelled/i.test(raw)) {
+      return 'Đã hủy đăng nhập Google Drive. Hãy bấm đăng nhập lại nếu muốn tiếp tục.';
+    }
+    if (/^paused_after_restore\b|sync is paused after backup restore/i.test(raw)) {
+      return 'Đồng bộ đang tạm dừng sau khi khôi phục. Hãy xác nhận tiếp tục đồng bộ rồi thử lại.';
+    }
+    if (/^(?:database error|storage error)|SQLITE_/i.test(raw)) return importMessages.storage;
+    if (/failed to bind PDFium|PDFium worker closed/i.test(raw)) return importMessages.pdf_unavailable;
+    if (/^(?:pdf engine error|PDFium render failed)/i.test(raw)) return importMessages.pdf_engine;
+    // Chỉ cho qua thông báo tiếng Việt đã định dạng sẵn từ đồng bộ và trình đọc PDF; chặn mọi chuỗi kỹ thuật tiếng Anh hoặc đường dẫn thô.
+    if (isSafeVietnameseMessage(raw)) return raw;
     return 'Không thể hoàn tất thao tác. Hãy kiểm tra tệp đã chọn rồi thử lại.';
   }
   const [, first, second] = raw.slice(raw.indexOf(code)).split(':');

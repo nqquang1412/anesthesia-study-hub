@@ -233,7 +233,7 @@ function StudyCoreSection({
                 }}
                 className="citation-card-btn"
               >
-                <BookOpen size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <BookOpen size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 break-words">
                   {isRowResolving ? 'Đang định vị PDF...' : src}
                 </span>
@@ -258,7 +258,7 @@ function StudyCoreSection({
               className="ash-btn text-label"
               data-variant="secondary"
             >
-              <Layers size={14} aria-hidden="true" />
+              <Layers size={16} aria-hidden="true" />
               <span>{isWrongVerdict ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
             </button>
           )}
@@ -271,7 +271,7 @@ function StudyCoreSection({
               className={`ash-btn text-label${showLinkedCards ? ' is-active' : ''}`}
               data-variant="ghost"
             >
-              <Layers size={13} aria-hidden="true" />
+              <Layers size={12} aria-hidden="true" />
               <span className="num">Đã có {linkedCards.length} thẻ</span>
             </button>
           )}
@@ -565,7 +565,7 @@ export function WorkbenchQuestionPane({
           {isGood ? (
             <Check size={20} className="shrink-0" aria-hidden="true" />
           ) : isBlank ? (
-            <Circle size={18} className="shrink-0" aria-hidden="true" />
+            <Circle size={20} className="shrink-0" aria-hidden="true" />
           ) : (
             <X size={20} className="shrink-0" aria-hidden="true" />
           )}
@@ -655,13 +655,13 @@ export function WorkbenchQuestionPane({
             <span className="option-body">
               {isRight && (
                 <span className="option-tag is-correct text-label">
-                  <Check size={14} aria-hidden="true" />
+                  <Check size={16} aria-hidden="true" />
                   <span>{isPicked ? 'Bạn chọn đúng' : 'Đáp án đúng'}</span>
                 </span>
               )}
               {isPickedWrong && (
                 <span className="option-tag is-wrong text-label">
-                  <X size={14} aria-hidden="true" />
+                  <X size={16} aria-hidden="true" />
                   <span>Bạn đã chọn</span>
                 </span>
               )}
@@ -747,7 +747,7 @@ export function WorkbenchQuestionPane({
                     className="ash-btn"
                     data-variant="primary"
                   >
-                    <Play size={14} aria-hidden="true" />
+                    <Play size={16} aria-hidden="true" />
                     <span>Tiếp tục phiên Gia sư</span>
                   </button>
                 </div>
@@ -772,7 +772,7 @@ export function WorkbenchQuestionPane({
                     className="ash-btn"
                     data-variant="primary"
                   >
-                    <ArrowLeft size={14} aria-hidden="true" />
+                    <ArrowLeft size={16} aria-hidden="true" />
                     <span>Về bước đang mở</span>
                   </button>
                 </div>

@@ -161,7 +161,7 @@ export function WorkbenchActionBar({
                   className="ash-btn study-step-prev"
                   data-variant="secondary"
                 >
-                  <ChevronLeft size={15} aria-hidden="true" />
+                  <ChevronLeft size={16} aria-hidden="true" />
                   <span className="study-step-prev-label">Câu trước</span>
                 </button>
                 {activeItem.itemOrdinal < currentSession.totalItems ? (
@@ -173,7 +173,7 @@ export function WorkbenchActionBar({
                     data-variant="primary"
                   >
                     <span className="next-label">Câu tiếp</span>
-                    <ChevronRight size={15} aria-hidden="true" />
+                    <ChevronRight size={16} aria-hidden="true" />
                   </button>
                 ) : currentSession.status === 'inProgress' ? (
                   <button
@@ -192,7 +192,7 @@ export function WorkbenchActionBar({
                     className="ash-btn study-step-next"
                     data-variant="secondary"
                   >
-                    <ArrowLeft size={15} aria-hidden="true" />
+                    <ArrowLeft size={16} aria-hidden="true" />
                     <span>Về Thiết lập</span>
                   </button>
                 )}
@@ -243,7 +243,7 @@ export function WorkbenchActionBar({
                   className="ash-btn study-step-prev"
                   data-variant="secondary"
                 >
-                  <ChevronLeft size={15} aria-hidden="true" />
+                  <ChevronLeft size={16} aria-hidden="true" />
                   <span className="study-step-prev-label">Câu trước</span>
                 </button>
 
@@ -290,7 +290,7 @@ export function WorkbenchActionBar({
                           data-variant="secondary"
                         >
                           <span className="next-label">Câu tiếp</span>
-                          <ChevronRight size={15} aria-hidden="true" />
+                          <ChevronRight size={16} aria-hidden="true" />
                         </button>
                       )}
                     </>
@@ -308,7 +308,7 @@ export function WorkbenchActionBar({
                     data-variant="primary"
                     >
                       <span className="next-label">Câu tiếp</span>
-                      <ChevronRight size={15} aria-hidden="true" />
+                      <ChevronRight size={16} aria-hidden="true" />
                     </button>
                   ) : (
                     <button
@@ -346,7 +346,7 @@ export function WorkbenchActionBar({
                 className="ash-btn study-step-prev"
                   data-variant="secondary"
               >
-                <ChevronLeft size={15} aria-hidden="true" />
+                <ChevronLeft size={16} aria-hidden="true" />
                 <span className="study-step-prev-label">Câu trước</span>
               </button>
               {!previewChecked ? (
@@ -373,7 +373,7 @@ export function WorkbenchActionBar({
                     data-variant="primary"
                 >
                   <span className="next-label">Câu tiếp</span>
-                  <ChevronRight size={15} aria-hidden="true" />
+                  <ChevronRight size={16} aria-hidden="true" />
                 </button>
               )}
             </div>

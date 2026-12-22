@@ -119,7 +119,7 @@ export function PdfBottomScrubber({
           data-variant="ghost"
           data-size="icon"
         >
-          <ChevronLeft size={17} aria-hidden="true" />
+          <ChevronLeft size={16} aria-hidden="true" />
         </button>
 
         <input
@@ -194,7 +194,7 @@ export function PdfBottomScrubber({
           data-variant="ghost"
           data-size="icon"
         >
-          <ChevronRight size={17} aria-hidden="true" />
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
 

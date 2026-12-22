@@ -227,7 +227,7 @@ function Preview({ model, books }: Props) {
   return <section className="cb-preview" aria-label="Xem trước trang PDF">
     <div className="cb-heading">
       <button type="button" className="ash-btn cb-back" data-variant="ghost" data-size="icon" aria-label="Về danh sách" onClick={model.back}>
-        <ArrowLeft size={18} aria-hidden="true" />
+        <ArrowLeft size={20} aria-hidden="true" />
       </button>
       <div className="min-w-0 flex-1"><strong className="block truncate">{book?.title}</strong>{pageTitle(current, book)}</div>
       <button type="button" className="ash-btn cb-open-btn" data-variant="primary" disabled={model.opening || model.busy} onClick={model.open}>Mở trang</button>
@@ -273,7 +273,7 @@ export function CrossBookPanel({ model: m, books }: Props) {
       </span>
       {issue || (m.problem && m.problem !== message('preparing') && m.problem !== message('query_limit')) ?
         <button type="button" className="ash-btn" data-variant="secondary" data-size="sm" onClick={m.retry} disabled={m.retrying}>Thử lại</button> :
-        <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Làm mới" title="Làm mới" onClick={m.reload}><RefreshCw size={15} aria-hidden="true" /></button>}
+        <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Làm mới" title="Làm mới" onClick={m.reload}><RefreshCw size={16} aria-hidden="true" /></button>}
     </div>}
     </div>
     {(m.expanded || shown.length > 0) && <div className={'cb-body ' + (m.detail ? 'cb-detail' : '')}>
@@ -285,7 +285,7 @@ export function CrossBookPanel({ model: m, books }: Props) {
             const book = books.find(b => b.id === h.bookId);
             return <button type="button" className="cb-hit" id={'cb-result-' + i} role="option" key={key(h)} aria-selected={m.expanded && h === m.current} onClick={() => m.choose(h)}>
               <strong className={i > 0 && shown[i-1].bookId === h.bookId ? 'sr-only' : undefined}>
-                <BookOpen size={14} aria-hidden="true" />{[book?.title, editions.get(h.bookId)].filter(Boolean).join(' · ')}
+                <BookOpen size={16} aria-hidden="true" />{[book?.title, editions.get(h.bookId)].filter(Boolean).join(' · ')}
               </strong>
               <span className="cb-label">{pageTitle(h,book)}</span>{' '}
               <span className="cb-excerpt">{h.parts.map((p,j) => p.matched ? <mark key={j}>{p.text}</mark> : p.text)}</span>

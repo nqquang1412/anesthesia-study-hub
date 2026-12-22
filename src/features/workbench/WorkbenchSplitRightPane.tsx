@@ -173,7 +173,7 @@ export function WorkbenchSplitRightPane({
               data-variant="secondary"
               data-size="sm"
             >
-              <BookOpen size={13} aria-hidden="true" />
+              <BookOpen size={12} aria-hidden="true" />
               <span className="tabular-nums truncate">
                 {evidenceTarget
                   ? `${evidenceTarget.bookTitle ?? 'Sách PDF'}, tr. ${(currentPage ?? 0) + 1}`
@@ -231,7 +231,7 @@ export function WorkbenchSplitRightPane({
                 data-variant="secondary"
                 data-size="sm"
               >
-                <ArrowLeftRight size={13} aria-hidden="true" />
+                <ArrowLeftRight size={12} aria-hidden="true" />
               </button>
             )}
             {rightTab === 'pdf' && evidenceTarget && hasJumpToLibrary && (
@@ -250,7 +250,7 @@ export function WorkbenchSplitRightPane({
                 aria-label="Mở trong Thư viện"
                 title="Mở toàn màn hình trong Thư viện PDF"
               >
-                <ExternalLink size={13} aria-hidden="true" />
+                <ExternalLink size={12} aria-hidden="true" />
                 <span className="split-library-label">Thư viện</span>
               </button>
             )}
@@ -263,7 +263,7 @@ export function WorkbenchSplitRightPane({
               data-variant="secondary"
               data-size="sm"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -329,7 +329,7 @@ export function WorkbenchSplitRightPane({
                       data-variant="secondary"
                       data-size="sm"
                     >
-                      <BookOpen size={13} aria-hidden="true" />
+                      <BookOpen size={12} aria-hidden="true" />
                       <span>Mở Thư viện nhập PDF</span>
                     </button>
                   )}
@@ -347,7 +347,7 @@ export function WorkbenchSplitRightPane({
                       data-variant="secondary"
                       data-size="sm"
                       >
-                        <BookOpen size={13} aria-hidden="true" />
+                        <BookOpen size={12} aria-hidden="true" />
                         <span className="truncate max-w-52">{b.title}</span>
                       </button>
                     ))}

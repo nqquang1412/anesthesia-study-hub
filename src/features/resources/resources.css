@@ -124,6 +124,11 @@
   padding-block: var(--space-10);
   cursor: pointer;
 }
+.rs-root details:not(.rs-note-details) > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
 .rs-check input {
   width: 20px;
   height: 20px;
@@ -332,6 +337,12 @@
 }
 .rs-note-details > summary::-webkit-details-marker {
   display: none;
+}
+.rs-note-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex-shrink: 0;
 }
 .rs-note-details > fieldset {
   margin: 0 0 var(--space-12);

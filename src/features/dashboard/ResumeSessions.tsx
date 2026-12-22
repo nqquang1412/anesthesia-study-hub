@@ -126,7 +126,7 @@ export function ResumeSessions({
                 onClick={() => setExpanded(!expanded)}
               >
                 <span>Và {formatIntVi(recent.length - 1)} phiên khác</span>
-                <ChevronDown size={14} aria-hidden="true" />
+                <ChevronDown size={16} aria-hidden="true" />
               </button>
             )}
           </div>

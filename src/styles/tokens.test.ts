@@ -1,12 +1,14 @@
 import { parse } from 'postcss';
 import { compile } from 'tailwindcss';
 import { expect, it } from 'vitest';
+import { PDF_READING_TONE_OPTIONS } from '../features/library/pdfReadingTone';
 import { cssSection, readSourceCss, tokensCss } from './testCss';
 
 const dashboardHeroCss = readSourceCss('src/features/dashboard/dashboard.css');
 const todayAnalyticsCss = readSourceCss('src/features/dashboard/todayAnalytics.css');
 const todayResponsiveCss = readSourceCss('src/features/dashboard/todayResponsive.css');
 const clozeReviewCss = readSourceCss('src/features/flashcards/clozeReview.css');
+const examResultsCss = readSourceCss('src/features/workbench/examResults.css');
 
 const sheet = parse(tokensCss);
 
@@ -745,4 +747,27 @@ it('RM-19 · gom <= 5 thời lượng, <= 3 easing, phản hồi :active khác :
   // 5) Nút secondary trên Hôm nay và mục Xóa sách trên Tủ sách có :active tách khỏi :hover ngoài @layer.
   expect(dashboardHeroCss).toMatch(/\.today-page\s+\.ash-btn\[data-variant="secondary"\]:active:not\(:disabled,\s*\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--surface-active\)/s);
   expect(tokensCss).toMatch(/\.book-card-popover\s+\.ash-btn\.shelf-menu-danger:active:not\(:disabled,\s*\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--surface-active\)/s);
+});
+
+it('RM-28 · định nghĩa đủ 3 token icon --icon-{sm,md,lg}, ẩn marker <summary>, giảm chuyển động chevron và bỏ Warm Archival Ivory', () => {
+  expect(tokensCss).toContain('--icon-sm: 12px;');
+  expect(tokensCss).toContain('--icon-md: 16px;');
+  expect(tokensCss).toContain('--icon-lg: 20px;');
+
+  const disabled = new Set<string>();
+  sheet.walkAtRules('media', rule => {
+    if (rule.params !== '(prefers-reduced-motion: reduce)') return;
+    rule.walkDecls('transition', d => {
+      if (d.value !== 'none' || d.parent?.type !== 'rule') return;
+      for (const selector of d.parent.selectors) disabled.add(selector.trim());
+    });
+  });
+  expect(disabled.has('.ash-summary-chevron')).toBe(true);
+  expect(tokensCss).toMatch(/summary::marker,\s*summary::-webkit-details-marker\s*\{[^}]*display:\s*none;/);
+  expect(examResultsCss).toContain('.exam-legend svg { width: var(--icon-md); height: var(--icon-md); }');
+  expect(examResultsCss).not.toContain('stroke-width');
+  for (const option of PDF_READING_TONE_OPTIONS) {
+    expect(option.label).not.toContain('Warm Archival Ivory');
+    expect(option.hint).not.toContain('Warm Archival Ivory');
+  }
 });

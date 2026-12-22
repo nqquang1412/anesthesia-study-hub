@@ -146,6 +146,7 @@ it('nhập bằng số, giữ đáp án sau khi xóa rồi hoàn tác, lưu đú
   await load();
   expect(button('Cắt lại')).toBeUndefined();
   await type(field('x'), '23.12345');
+  expect(field('x').value).toBe('23.1');
   await click('Xóa vùng');
   await click('Hoàn tác');
   expect(host.querySelector('textarea')!.value).toBe('Tên vùng');

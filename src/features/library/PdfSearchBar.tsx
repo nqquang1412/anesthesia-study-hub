@@ -51,7 +51,7 @@ export function PdfSearchBar({
   return (
     <div className="pdf-search-bar flex flex-col gap-2 border-b px-4 py-2">
       <form onSubmit={onSubmit} className="flex flex-wrap items-center gap-2">
-        <Search size={14} className="lib-text-muted" aria-hidden="true" />
+        <Search size={16} className="lib-text-muted" aria-hidden="true" />
         <input
           ref={searchInputRef}
           data-testid="pdf-search-input"
@@ -90,7 +90,7 @@ export function PdfSearchBar({
             data-variant="secondary"
             data-size="icon"
           >
-            <ChevronUp size={15} aria-hidden="true" />
+            <ChevronUp size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -101,7 +101,7 @@ export function PdfSearchBar({
             data-variant="secondary"
             data-size="icon"
           >
-            <ChevronDown size={15} aria-hidden="true" />
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -111,7 +111,7 @@ export function PdfSearchBar({
             data-variant="ghost"
             data-size="icon"
           >
-            <X size={15} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       </form>

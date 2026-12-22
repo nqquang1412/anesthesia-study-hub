@@ -184,7 +184,7 @@ export function PdfReaderToolbar({
       className="ash-btn min-h-touch min-w-12 px-2 text-label"
       data-variant="secondary"
     >
-      <Undo2 size={14} aria-hidden="true" />
+      <Undo2 size={16} aria-hidden="true" />
       <span className="num">{backLabel.text}</span>
     </button>
   );
@@ -203,7 +203,7 @@ export function PdfReaderToolbar({
         data-variant="secondary"
         data-size="icon"
       >
-        <ZoomOut size={15} aria-hidden="true" />
+        <ZoomOut size={16} aria-hidden="true" />
       </button>
 
       <select
@@ -249,7 +249,7 @@ export function PdfReaderToolbar({
         data-variant="secondary"
         data-size="icon"
       >
-        <ZoomIn size={15} aria-hidden="true" />
+        <ZoomIn size={16} aria-hidden="true" />
       </button>
 
       {!(ZOOM_PRESETS as readonly number[]).includes(scalePermille) && (
@@ -296,7 +296,7 @@ export function PdfReaderToolbar({
       }`}
       data-variant="ghost"
     >
-      <ToneIcon size={14} aria-hidden="true" />
+      <ToneIcon size={16} aria-hidden="true" />
       <span className="pdf-tone-label">{activeToneOption.shortLabel} ·</span>{' '}
       <span className="pdf-tone-zoom-badge num">
         {fitLabel}
@@ -319,7 +319,7 @@ export function PdfReaderToolbar({
       className="ash-btn pdf-hud-pill min-h-touch min-w-12 px-2 text-label"
       data-variant="ghost"
     >
-      {peekOriginal ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+      {peekOriginal ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
       <span className="hidden lg:inline">Màu gốc</span>
     </button>
   );
@@ -339,7 +339,7 @@ export function PdfReaderToolbar({
       data-variant="ghost"
       data-size="icon"
     >
-      <Bookmark size={15} aria-hidden="true" />
+      <Bookmark size={16} aria-hidden="true" />
     </button>
   );
   const search = (
@@ -353,7 +353,7 @@ export function PdfReaderToolbar({
       className="ash-btn pdf-hud-pill min-h-touch min-w-12 px-2.5 text-label"
       data-variant="ghost"
     >
-      <Search size={15} aria-hidden="true" />
+      <Search size={16} aria-hidden="true" />
       {small ? 'Tìm trong sách' : null}
     </button>
   );
@@ -451,12 +451,12 @@ export function PdfReaderToolbar({
               <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Thu nhỏ trang"
                 disabled={scalePermille <= MIN_SCALE_PERMILLE}
                 onClick={() => onChangeScale(clampScale(scalePermille - SCALE_STEP_PERMILLE))}>
-                <ZoomOut size={18} aria-hidden="true" />
+                <ZoomOut size={20} aria-hidden="true" />
               </button>
               <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Phóng to trang"
                 disabled={scalePermille >= MAX_SCALE_PERMILLE}
                 onClick={() => onChangeScale(clampScale(scalePermille + SCALE_STEP_PERMILLE))}>
-                <ZoomIn size={18} aria-hidden="true" />
+                <ZoomIn size={20} aria-hidden="true" />
               </button>
             </>
           ) : !standalone && !small ? zoom : null}
@@ -466,7 +466,7 @@ export function PdfReaderToolbar({
           {standalone && bookmarkBtn}
           <button type="button" className="ash-btn pdf-hud-pill" data-variant="ghost" onClick={() => { setDisplayOpen(false); setMore(true); }}
             aria-haspopup="dialog" aria-expanded={more} aria-label="Thêm công cụ PDF" title="Thêm công cụ PDF">
-            <Ellipsis size={18} aria-hidden="true" /><span>Thêm</span>
+            <Ellipsis size={20} aria-hidden="true" /><span>Thêm</span>
           </button>
         </div>
       </div>
@@ -549,7 +549,7 @@ export function PdfReaderToolbar({
               className="pdf-peek-original-btn inline-flex min-h-touch w-full items-center justify-between gap-2 rounded-xl border px-3 text-label font-medium md:min-h-10"
             >
               <span className="inline-flex items-center gap-2">
-                {peekOriginal ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                {peekOriginal ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                 <span>Xem màu gốc hình siêu âm</span>
               </span>
               <span className="lib-badge-text num">{peekOriginal ? 'ĐANG BẬT' : 'Tắt'}</span>
@@ -644,7 +644,7 @@ export function PdfReaderToolbar({
                     }}
                     className="ash-seg min-h-touch text-label"
                   >
-                    <OptionIcon size={13} aria-hidden="true" />
+                    <OptionIcon size={12} aria-hidden="true" />
                     <span>{option.shortLabel}</span>
                   </button>
                 );
@@ -671,7 +671,7 @@ export function PdfReaderToolbar({
               onTogglePeekOriginal();
             }}
           >
-            {peekOriginal ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+            {peekOriginal ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
             <span>{peekOriginal ? 'Quay lại nền đọc dịu mắt' : 'Xem màu gốc tạm thời'}</span>
           </button>
         )}
@@ -692,7 +692,7 @@ export function PdfReaderToolbar({
               className="ash-btn min-h-touch min-w-12 px-2 text-label"
               data-variant="secondary"
             >
-              <Undo2 size={14} aria-hidden="true" /> Hoàn tác
+              <Undo2 size={16} aria-hidden="true" /> Hoàn tác
             </button>
 
             {(!standalone || portraitCompact) && (
@@ -705,7 +705,7 @@ export function PdfReaderToolbar({
                 className="ash-btn min-h-touch min-w-12 px-2.5 text-label"
                 data-variant="secondary"
               >
-                <Bookmark size={14} aria-hidden="true" />
+                <Bookmark size={16} aria-hidden="true" />
                 <span>{currentPageBookmark ? 'Đã đánh dấu' : 'Dấu trang'}</span>
               </button>
             )}
@@ -721,7 +721,7 @@ export function PdfReaderToolbar({
           onSubmit={onSaveBookmark}
           className="pdf-bookmark-form lib-divider flex flex-wrap items-center gap-2 border-b px-4 py-2"
         >
-          <Bookmark size={14} className="lib-text-accent" aria-hidden="true" />
+          <Bookmark size={16} className="lib-text-accent" aria-hidden="true" />
           <input
             type="text"
             value={bookmarkLabelInput}
@@ -759,7 +759,7 @@ export function PdfReaderToolbar({
             data-variant="ghost"
             data-size="icon"
           >
-            <X size={14} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         </form>
       )}

@@ -61,6 +61,12 @@ impl Page {
 fn weak(good: i64, n: i64) -> bool {
     n >= 5 && good * 10 < n * 7
 }
+fn weak_topic_reason(good: i64, n: i64) -> String {
+    format!(
+        "Chuyên đề yếu · {good}/{n} câu đúng ({}%)",
+        good * 100 / n
+    )
+}
 fn slow(correct: bool, time: i64) -> bool {
     correct && time >= 90_000
 }
@@ -185,10 +191,7 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
         let mut score = 0;
         let has = |k: &str| f.groups.is_empty() || f.groups.iter().any(|g| g == k);
         if weak(good, n) && has("weak") {
-            reasons.push(format!(
-                "Chuyên đề yếu · {good}/{n} câu đúng ({}%)",
-                good * 100 / n
-            ));
+            reasons.push(weak_topic_reason(good, n));
             score = 1_000_000 - 100_000 * good / n;
         }
         if slow(correct, time) && has("slow") {
@@ -301,5 +304,148 @@ mod tests {
         .finish(50);
         assert_eq!(page.total, 51);
         assert_eq!(page.rows[0].id, "050");
+    }
+    #[test]
+    fn weak_topic_reason_contract_issue_159() {
+        assert_eq!(weak_topic_reason(1, 9), "Chuyên đề yếu · 1/9 câu đúng (11%)");
+        assert_eq!(weak_topic_reason(0, 5), "Chuyên đề yếu · 0/5 câu đúng (0%)");
+        assert_eq!(weak_topic_reason(2, 3), "Chuyên đề yếu · 2/3 câu đúng (66%)");
+
+        let mut c = crate::db::open_in_memory_database().unwrap();
+        let hex = "0".repeat(64);
+        {
+            let tx = c.transaction().unwrap();
+            tx.execute(
+                "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                 VALUES (1, 't', 'C', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_releases (
+                    id, source_id, catalog_version, package_version, declared_scope,
+                    source_exported_at, source_archive_sha256, content_sha256,
+                    taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                    is_published, publication_requirement
+                 ) VALUES (
+                    1, 1, 1, '1.0.0', 'active-only',
+                    '2026-01-01T00:00:00Z', ?1, ?1, ?1, ?1,
+                    '2026-01-01T00:00:00Z', '{}', 0, 1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_modules (
+                    release_id, external_id, code, name, is_system_seed, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 1, 'Đường thở', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_lessons (
+                    release_id, module_external_id, external_id, name, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 'L1', 'Bài 1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO study_sessions (
+                    id, mode, status, title, filter_snapshot_json, keep_case_order,
+                    total_items, current_item_ordinal, started_epoch_ms, last_observed_epoch_ms,
+                    submitted_epoch_ms, submission_reason, answered_count, correct_count,
+                    incorrect_count, unanswered_count, created_at_utc, updated_at_utc
+                 ) VALUES (
+                    's-weak', 'tutor', 'submitted', 'T', '{}', 0, 9, 9, 1000, 2000, 2000,
+                    'completed', 9, 1, 8, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                 )",
+                [],
+            )
+            .unwrap();
+            for q in 1..=9_i64 {
+                tx.execute(
+                    "INSERT INTO questions (id, source_id, external_id) VALUES (?1, 1, ?2)",
+                    params![q, format!("Q{q}")],
+                )
+                .unwrap();
+                tx.execute(
+                    "INSERT INTO question_revisions (
+                        id, question_id, source_id, origin_release_id, revision_number,
+                        origin_kind, predecessor_id, case_revision_id,
+                        module_external_id, lesson_external_id, difficulty,
+                        stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                     ) VALUES (
+                        ?1, ?1, 1, 1, 1, 'original_import', NULL, NULL,
+                        'M1', 'L1', 3, ?2, 'Tip', 'Key', 'Ref', ?3
+                     )",
+                    params![q, format!("Stem {q}"), &hex],
+                )
+                .unwrap();
+                for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                    tx.execute(
+                        "INSERT INTO answer_options (
+                            revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                         ) VALUES (?1, ?2, ?3, 'Opt', ?4, 'Rat')",
+                        params![q, ord, lbl, i64::from(ord == 1)],
+                    )
+                    .unwrap();
+                }
+                tx.execute(
+                    "INSERT INTO qbank_release_questions (
+                        release_id, source_id, question_id, revision_id, source_ordinal,
+                        source_record_sha256, source_revision_external_id, live_revision_external_id,
+                        academic_lifecycle, source_created_at, source_updated_at
+                     ) VALUES (
+                        1, 1, ?1, ?1, ?1, ?2, ?3, ?3, 'official',
+                        '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                     )",
+                    params![q, &hex, format!("rev-{q}")],
+                )
+                .unwrap();
+                let is_correct = i64::from(q == 1);
+                let selected = if q == 1 { 1 } else { 2 };
+                tx.execute(
+                    "INSERT INTO study_session_items (
+                        id, session_id, mode, item_ordinal, question_id, question_revision_id,
+                        draft_option_ordinal, is_flagged, is_submitted, updated_at_utc
+                     ) VALUES (?1, 's-weak', 'tutor', ?1, ?1, ?1, ?2, 0, 1, '2026-01-01T00:00:00Z')",
+                    params![q, selected],
+                )
+                .unwrap();
+                tx.execute(
+                    "INSERT INTO answer_attempts (
+                        id, session_id, session_item_id, mode, question_id, question_revision_id,
+                        selected_option_ordinal, correct_option_ordinal, is_correct, is_unanswered,
+                        active_focus_ms, was_flagged, scoring_rule_version,
+                        submitted_epoch_ms, submitted_at_utc
+                     ) VALUES (
+                        ?1, 's-weak', ?1, 'tutor', ?1, ?1, ?2, 1, ?3, 0, 3000, 0, 1, ?4,
+                        '2026-01-01T00:00:00Z'
+                     )",
+                    params![q, selected, is_correct, 25 * DAY + q * 1000],
+                )
+                .unwrap();
+            }
+            tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+                .unwrap();
+            for q in 1..=9_i64 {
+                tx.execute(
+                    "INSERT INTO question_heads (
+                        question_id, active_revision_id, upstream_revision_id, availability
+                     ) VALUES (?1, ?1, ?1, 'active')",
+                    [q],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let page = report(&mut c, Filter::default(), 30 * DAY).unwrap();
+        assert_eq!(page.total, 9);
+        assert!(page
+            .rows
+            .iter()
+            .all(|row| row.reasons == vec!["Chuyên đề yếu · 1/9 câu đúng (11%)".to_string()]));
     }
 }

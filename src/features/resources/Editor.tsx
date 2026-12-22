@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm } from '../../app/ConfirmDialog';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
@@ -1106,7 +1107,10 @@ export function Editor({
       )}
       {d.baseRevisionId && (
         <details>
-          <summary>So sánh với bản đã mở</summary>
+          <summary>
+            <span>So sánh với bản đã mở</span>
+            <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+          </summary>
           {[initial.payload, b].map((body, i) => (
             <article key={i}>
               <h3>

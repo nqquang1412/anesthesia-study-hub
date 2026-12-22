@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
@@ -544,7 +545,10 @@ export function Practice({
                     <p role="status">{run.answer}</p>
                     {run.source && (
                       <details>
-                        <summary>Xem nguồn</summary>
+                        <summary>
+                          <span>Xem nguồn</span>
+                          <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+                        </summary>
                         <Citation s={run.source} />
                       </details>
                     )}

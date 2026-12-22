@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatImportErrorVi, formatRestoreErrorVi, RESTORE_ERROR_CODES } from './restoreErrors';
+import { formatBytesVi, formatImportErrorVi, formatRestoreErrorVi, RESTORE_ERROR_CODES } from './restoreErrors';
 
 function checkMessage(message: string) {
   expect(message).toMatch(/Hãy [^.!]+/);
@@ -56,13 +56,13 @@ it('chỉ chèn phiên bản và số dung lượng hợp lệ từ lỗi khôi 
     formatRestoreErrorVi('Win32 GetOpenFileNameW failed (CommDlgExtendedError=0x0001)'),
     formatRestoreErrorVi('cannot inspect file private/path'),
   ];
-  for (const message of messages) checkMessage(message.replace(/\d+(?:\.\d+)? (?:[KMG]?B)/g, ''));
+  for (const message of messages) checkMessage(message.replace(/\d+(?:[.,]\d+)? (?:[KMG]i?B|B)/g, ''));
   expect(messages).toMatchInlineSnapshot(`
     [
       "Bản sao lưu dùng cấu trúc dữ liệu phiên bản 2 mới hơn. Hãy cập nhật ứng dụng hoặc chọn bản tương thích.",
       "Kho hiện tại dùng cấu trúc dữ liệu phiên bản 2 chưa được hỗ trợ. Ứng dụng đã khóa ghi để bảo vệ dữ liệu. Hãy cập nhật ứng dụng hoặc dùng chế độ cứu hộ với bản sao lưu tương thích.",
       "Kho hiện tại dùng cấu trúc dữ liệu chưa được hỗ trợ. Ứng dụng đã khóa ghi để bảo vệ dữ liệu. Hãy cập nhật ứng dụng hoặc dùng chế độ cứu hộ với bản sao lưu tương thích.",
-      "Cần ít nhất 1.0 KB, hiện còn 512 B. Hãy giải phóng dung lượng rồi thử lại.",
+      "Cần ít nhất 1,0 KiB, hiện còn 512 B. Hãy giải phóng dung lượng rồi thử lại.",
       "Thiết bị không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.",
       "Kho dữ liệu đang bị khóa ở chế độ Cứu hộ. Hãy chọn bản sao lưu đã xác minh hoặc tệp ZIP sao lưu toàn kho để khôi phục.",
       "Không thể hoàn nguyên kho dữ liệu. Ứng dụng đã khóa ghi và chuyển sang chế độ Cứu hộ. Hãy giữ nguyên thư mục cứu hộ và liên hệ hỗ trợ.",
@@ -340,4 +340,59 @@ it('ánh xạ từng lỗi nhập GMHS, PDF và gói đi kèm sang tiếng Việ
       ],
     }
   `);
+});
+
+it('formatBytesVi xuất chuẩn IEC vi-VN (B/KiB/MiB/GiB) với dấu phẩy thập phân', () => {
+  expect(formatBytesVi(0)).toBe('0 B');
+  expect(formatBytesVi(-10)).toBe('0 B');
+  expect(formatBytesVi(Number.NaN)).toBe('0 B');
+  expect(formatBytesVi(512)).toBe('512 B');
+  expect(formatBytesVi(1000)).toBe('1.000 B');
+  expect(formatBytesVi(1024)).toBe('1,0 KiB');
+  expect(formatBytesVi(646_656)).toBe('631,5 KiB');
+  expect(formatBytesVi(1024 * 1024)).toBe('1,0 MiB');
+  expect(formatBytesVi(1_572_864)).toBe('1,5 MiB');
+  expect(formatBytesVi(1024 ** 3)).toBe('1,00 GiB');
+  expect(formatBytesVi(1.25 * 1024 ** 3)).toBe('1,25 GiB');
+});
+
+it('formatRestoreErrorVi giữ thông báo tiếng Việt hợp lệ (dương) và chặn lỗi thô tiếng Anh/đường dẫn (âm)', () => {
+  const validVietnamese = [
+    'Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại.',
+    'Còn học liệu chưa gửi. Hãy đồng bộ trước khi tải lại.',
+    'Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.',
+    'Phiên tải lên đã hết hạn. Hãy tải lại sách.',
+    'Lỗi mạng',
+    'Không mở được trang PDF này. Hãy mở lại sách.',
+  ];
+  for (const msg of validVietnamese) {
+    expect(formatRestoreErrorVi(msg)).toBe(msg);
+  }
+
+  const rawTechnical = [
+    'http_401',
+    'auth_required',
+    'oauth_not_configured',
+    'Google sign-in was cancelled',
+    'sync is paused after backup restore until confirmed by user',
+    'Google OAuth failed: invalid_grant',
+    'HTTP request failed (status=503): Service Unavailable',
+    'SQLITE_BUSY: database is locked',
+    'TypeError: Failed to fetch',
+    'plugin invoke failed: internal detail',
+    'Lỗi mở C:\\Users\\me\\secret.sqlite',
+    'Lỗi đọc /var/data/private/file.pdf',
+    'Lỗi đồng bộ: snake_case_code',
+    'unknown: private/path',
+    '',
+  ];
+  for (const raw of rawTechnical) {
+    const out = formatRestoreErrorVi(raw);
+    checkMessage(out);
+    expect(out).not.toContain('http_401');
+    expect(out).not.toContain('SQLITE_BUSY');
+    expect(out).not.toContain('secret.sqlite');
+    expect(out).not.toContain('private/path');
+    expect(out).not.toContain('snake_case_code');
+  }
 });

@@ -16,7 +16,7 @@ export function formatDeltaVi(delta: number | null | undefined): string | null {
   }
   const normalized = Math.abs(delta) < 0.05 ? 0 : delta;
   const sign = normalized > 0 ? '+' : '';
-  return `${sign}${normalized.toFixed(1).replace('.', ',')}%`;
+  return `${sign}${formatPercentVi(normalized)}`;
 }
 
 type TrendMetricMode = 'accuracy' | 'retention';

@@ -77,7 +77,7 @@ export function BuiltinQBankRow({ busy, onImport, onAvailabilityChange }: Props)
           aria-describedby="builtin-qbank-hint"
           onClick={onImport}
         >
-          <Database size={16} strokeWidth={1.5} aria-hidden="true" />
+          <Database size={16} aria-hidden="true" />
           <span>Nạp {count} câu</span>
         </button>
       )}

@@ -594,7 +594,7 @@ function LibraryContent({
         className="ash-btn min-h-touch shrink-0 px-3 text-label"
         data-variant="primary"
         onClick={() => leaveSection(onReturnToQuestion)}>
-        <ArrowLeft size={14} aria-hidden="true" />
+        <ArrowLeft size={16} aria-hidden="true" />
         <span>{returnToQuestion.kind === 'session' ? `Về câu #${returnToQuestion.itemOrdinal}`
           : returnToQuestion.externalId ? `Về ${returnToQuestion.externalId}` : 'Về câu hỏi'}</span>
       </button>
@@ -605,7 +605,7 @@ function LibraryContent({
         data-variant="ghost"
         data-size="icon"
         aria-label="Ẩn thanh quay về câu hỏi" title="Ẩn thanh quay về câu hỏi" onClick={onDismissReturnToQuestion}>
-        <X size={15} aria-hidden="true" />
+        <X size={16} aria-hidden="true" />
       </button>}
     </div>
   ) : null;
@@ -652,7 +652,7 @@ function LibraryContent({
         data-variant="ghost"
         data-size="icon"
         onClick={() => setImportNotice(null)}>
-        <X size={15} aria-hidden="true" />
+        <X size={16} aria-hidden="true" />
       </button>
     </div>
   );
@@ -838,7 +838,7 @@ function LibraryContent({
             </div>
           ) : (
             <div className="lib-surface-card-strong flex h-full min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center">
-              <BookOpen size={28} className="lib-text-muted" aria-hidden="true" />
+              <BookOpen size={20} className="lib-text-muted" aria-hidden="true" />
               <div className="flex flex-col gap-1">
                 <p className="lib-text-primary text-body font-medium">
                   {isLoadingBooks ? 'Đang tải tủ sách PDF...' : 'Chưa có sách PDF đang mở'}

@@ -455,7 +455,7 @@ export function TopNav({
                 aria-label={accessibleName}
                 aria-current={isActive ? 'page' : undefined}
               >
-                <Icon size={18} className="top-nav-ico" aria-hidden="true" />
+                <Icon size={20} className="top-nav-ico" aria-hidden="true" />
                 <span className="top-nav-label">{item.navLabel}</span>
                 {badgeDisplay && (
                   <span className="top-nav-badge" aria-hidden="true">
@@ -488,7 +488,7 @@ export function TopNav({
             aria-label="Mở bảng lệnh nhanh · Ctrl+K"
           >
             <span className="top-nav-search-box">
-              <Search size={15} aria-hidden="true" />
+              <Search size={16} aria-hidden="true" />
               <span className="keycap">Ctrl+K</span>
             </span>
           </button>
@@ -540,7 +540,7 @@ export function TopNav({
                         if (theme !== 'light') onToggleTheme();
                       }}
                     >
-                      <Sun size={15} aria-hidden="true" />
+                      <Sun size={16} aria-hidden="true" />
                       <span>Sáng</span>
                     </button>
                     <button
@@ -552,7 +552,7 @@ export function TopNav({
                         if (theme !== 'dark') onToggleTheme();
                       }}
                     >
-                      <Moon size={15} aria-hidden="true" />
+                      <Moon size={16} aria-hidden="true" />
                       <span>Tối</span>
                     </button>
                   </div>
@@ -570,7 +570,7 @@ export function TopNav({
                         if (serifReading) onToggleSerif();
                       }}
                     >
-                      <Type size={15} aria-hidden="true" />
+                      <Type size={16} aria-hidden="true" />
                       <span>Không chân</span>
                     </button>
                     <button
@@ -582,7 +582,7 @@ export function TopNav({
                         if (!serifReading) onToggleSerif();
                       }}
                     >
-                      <Type size={15} aria-hidden="true" />
+                      <Type size={16} aria-hidden="true" />
                       <span>Có chân</span>
                     </button>
                   </div>
@@ -606,7 +606,7 @@ export function TopNav({
               title={settingsLocked ? LOCKED_TOOLTIP : `${settingsItem.label} (Alt+${settingsIndex + 1})`}
               className="top-nav-settings min-h-touch disabled:cursor-not-allowed"
             >
-              <Settings size={18} aria-hidden="true" />
+              <Settings size={20} aria-hidden="true" />
             </button>
           )}
         </div>

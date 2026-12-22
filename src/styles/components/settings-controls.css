@@ -121,6 +121,8 @@
 .settings-details summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
   min-height: var(--control-min);
   padding: var(--space-12) var(--space-20);
   font-size: var(--type-label);

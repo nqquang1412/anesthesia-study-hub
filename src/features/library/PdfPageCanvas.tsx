@@ -818,7 +818,7 @@ export function PdfPageCanvas({
           }`}
           data-variant="primary"
         >
-          <Highlighter size={14} aria-hidden="true" />
+          <Highlighter size={16} aria-hidden="true" />
           <span>Tạo highlight</span>
         </button>
       )}

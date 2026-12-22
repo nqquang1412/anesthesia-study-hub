@@ -52,6 +52,11 @@
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
+  /* Thang kích thước biểu tượng 3 bậc cho lucide-react (1 nét mặc định). */
+  --icon-sm: 12px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+
   /* Thang chữ 9 vai trò (rem đi đôi line-height, theo spec 05-A / PO06; trong trần <= 9). */
   --type-caption: 0.75rem;
   --type-caption-lh: 1rem;

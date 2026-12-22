@@ -4,7 +4,7 @@ import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
 import {
   banner,
   create,
@@ -435,13 +435,16 @@ function Article({
             }}
           >
             <span>Ghi chú cá nhân</span>
-            <small>
-              {note.saved
-                ? 'Đã lưu'
-                : note.text.trim()
-                  ? 'Có ghi chú'
-                  : 'Trống · chạm để ghi chú'}
-            </small>
+            <span className="rs-note-meta">
+              <small>
+                {note.saved
+                  ? 'Đã lưu'
+                  : note.text.trim()
+                    ? 'Có ghi chú'
+                    : 'Trống · chạm để ghi chú'}
+              </small>
+              <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+            </span>
           </summary>
           <fieldset>
             <legend className="sr-only">Ghi chú cá nhân</legend>
@@ -491,7 +494,10 @@ function Article({
         </details>
         {d.history.length > 0 && (
           <details>
-            <summary>Lịch sử trên máy</summary>
+            <summary>
+              <span>Lịch sử trên máy</span>
+              <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+            </summary>
             {d.history.map((x) => (
               <button
                 type="button"
@@ -1009,7 +1015,7 @@ export function Resources({
   return (
     <div className="rs-root">
       <div className="rs-banner">
-        <ShieldCheck size={18} aria-hidden="true" />
+        <ShieldCheck size={20} aria-hidden="true" />
         <span>{banner}</span>
       </div>
       {normalizedReturnLabel && onReturnToContext && (
@@ -1067,7 +1073,7 @@ export function Resources({
               data-size="sm"
               onClick={() => startEditing(create(osce ? 'osce' : 'formula'))}
             >
-              <Plus size={14} aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               {osce ? 'Tạo trạm' : 'Thêm mục'}
             </button>
           </div>
@@ -1090,7 +1096,7 @@ export function Resources({
                 </button>
               )}
               <div className="rs-search-box">
-                <Search size={14} aria-hidden="true" className="rs-search-icon" />
+                <Search size={16} aria-hidden="true" className="rs-search-icon" />
                 <input
                   ref={searchField}
                   type="search"
@@ -1228,7 +1234,7 @@ export function Resources({
                               {metaParts.join(' · ')}
                             </small>
                           </div>
-                          <ChevronRight size={14} aria-hidden="true" className="rs-entry-chev" />
+                          <ChevronRight size={16} aria-hidden="true" className="rs-entry-chev" />
                         </button>
                       );
                     });
@@ -1338,7 +1344,7 @@ export function Resources({
               />
             ) : (
               <section className="rs-intro rs-panel">
-                {osce ? <GitBranch size={34} /> : <BookOpen size={34} />}
+                {osce ? <GitBranch size={20} /> : <BookOpen size={20} />}
                 <h2>{name}</h2>
                 <p>
                   {osce

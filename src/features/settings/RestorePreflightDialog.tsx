@@ -150,7 +150,7 @@ export function RestorePreflightDialog({
             className="preflight-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             data-tone={preflight.liveStoreUnavailable ? 'danger' : 'warn'}
           >
-            <ShieldAlert size={20} strokeWidth={1.6} aria-hidden="true" />
+            <ShieldAlert size={20} aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-title font-semibold">
@@ -171,7 +171,7 @@ export function RestorePreflightDialog({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
             <span className="inline-flex min-w-0 items-center gap-1.5">
-              <FileArchive size={15} aria-hidden="true" />
+              <FileArchive size={16} aria-hidden="true" />
               <span>
                 {preflight.sourceKind === 'internalBackup' ? 'Bản sao lưu nội bộ: ' : 'Tệp ZIP ngoài: '}
                 {preflight.displayName ?? preflight.sourceFileName ?? 'Bản sao lưu'}
@@ -238,7 +238,7 @@ export function RestorePreflightDialog({
             data-tone="warn"
           >
             <div className="preflight-callout-title flex items-center gap-1.5 font-semibold">
-              <AlertTriangle size={15} aria-hidden="true" />
+              <AlertTriangle size={16} aria-hidden="true" />
               <span>Dữ liệu chưa đồng bộ hoặc đang soạn thảo sẽ bị ghi đè</span>
             </div>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 num">
@@ -267,7 +267,7 @@ export function RestorePreflightDialog({
             data-tone="warn"
           >
             <div className="preflight-callout-title flex items-center gap-1.5 font-semibold">
-              <AlertTriangle size={15} aria-hidden="true" />
+              <AlertTriangle size={16} aria-hidden="true" />
               <span>Tác động lên giáo trình PDF trên thiết bị</span>
             </div>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 num">
@@ -300,14 +300,14 @@ export function RestorePreflightDialog({
           className="preflight-box mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-label"
         >
           <div className="inline-flex items-center gap-2">
-            <HardDrive size={15} aria-hidden="true" />
+            <HardDrive size={16} aria-hidden="true" />
             <span className="num">
               Cần dung lượng trống: <strong>{formatBytesVi(preflight.requiredDiskBytes)}</strong> · Hiện có:{' '}
               <strong>{formatBytesVi(preflight.availableDiskBytes)}</strong>
             </span>
           </div>
           <span className="preflight-muted inline-flex items-center gap-1">
-            <CheckCircle2 size={14} aria-hidden="true" />
+            <CheckCircle2 size={16} aria-hidden="true" />
             {preflight.rescueCopyRequired
               ? 'Sẽ sao chép bảo tồn hiện trường trước cứu hộ'
               : preflight.isLiveStoreEmpty
@@ -350,7 +350,7 @@ export function RestorePreflightDialog({
                     className="ash-btn min-h-touch"
                     data-variant="secondary"
                   >
-                    <RefreshCw size={15} aria-hidden="true" />
+                    <RefreshCw size={16} aria-hidden="true" />
                     <span>{rechecking ? 'Đang kiểm tra lại…' : 'Kiểm tra lại bản sao lưu này'}</span>
                   </button>
                 ) : (
@@ -363,7 +363,7 @@ export function RestorePreflightDialog({
                       className="ash-btn min-h-touch"
                       data-variant="secondary"
                     >
-                      <RefreshCw size={15} aria-hidden="true" />
+                      <RefreshCw size={16} aria-hidden="true" />
                       <span>{rechecking ? 'Đang chọn lại…' : 'Chọn lại tệp ZIP để kiểm tra'}</span>
                     </button>
                   )
