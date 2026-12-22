@@ -41,12 +41,13 @@ impl StartupTheme {
     }
 }
 
-pub(crate) fn startup_theme(root: &Path) -> StartupTheme {
+pub(crate) fn startup_theme(root: &Path) -> Option<StartupTheme> {
     match read(root) {
+        Ok(dto) if !dto.exists => None,
         Ok(dto) if !dto.corrupt && dto.file.prefs.color_scheme.as_deref() == Some("light") => {
-            StartupTheme::Light
+            Some(StartupTheme::Light)
         }
-        _ => StartupTheme::Dark,
+        _ => Some(StartupTheme::Dark),
     }
 }
 
@@ -587,18 +588,21 @@ mod tests {
     fn startup_theme_and_initialization_script_match_po06_surfaces_and_allowlist() {
         let dir = tempfile::tempdir().unwrap();
         let assert_dark = || {
-            let theme = startup_theme(dir.path());
+            let theme = startup_theme(dir.path()).expect("expected dark startup theme");
             assert_eq!(theme, StartupTheme::Dark);
             assert_eq!(theme.background_color(), STARTUP_BG_DARK);
             assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_DARK);
         };
         let assert_light = || {
-            let theme = startup_theme(dir.path());
+            let theme = startup_theme(dir.path()).expect("expected light startup theme");
             assert_eq!(theme, StartupTheme::Light);
             assert_eq!(theme.background_color(), STARTUP_BG_LIGHT);
             assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_LIGHT);
         };
-        // Thiếu tệp → dark mặc định.
+        // Thiếu tệp → không truyền giá trị khởi động để giữ đường nâng cấp cũ (localStorage/SharedPreferences).
+        assert_eq!(startup_theme(dir.path()), None);
+        // Có tệp hợp lệ nhưng chưa có colorScheme → dark mặc định.
+        fs::write(dir.path().join(FILE_NAME), r#"{"version":1}"#).unwrap();
         assert_dark();
         // Lưu sáng → light (#FBFCFD) + script tĩnh cho phép.
         set(dir.path(), json!({"colorScheme":"light"})).unwrap();
@@ -618,6 +622,10 @@ mod tests {
             fs::write(dir.path().join(FILE_NAME), bad).unwrap();
             assert_dark();
         }
+        // Lỗi I/O (thư mục trùng tên tệp) → rơi về dark an toàn.
+        fs::remove_file(dir.path().join(FILE_NAME)).unwrap();
+        fs::create_dir(dir.path().join(FILE_NAME)).unwrap();
+        assert_dark();
     }
 
     #[cfg(windows)]

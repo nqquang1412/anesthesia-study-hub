@@ -1,3 +1,4 @@
+import indexHtml from '../../index.html?raw';
 import { invoke } from '@tauri-apps/api/core';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -63,7 +64,9 @@ afterEach(async () => {
   await act(async () => root.unmount());
   expect(listeners.size).toBe(0);
   delete (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__;
+  document.documentElement.removeAttribute('data-theme');
   vi.restoreAllMocks();
+  sessionStorage.clear();
   localStorage.clear();
 });
 
@@ -548,4 +551,116 @@ it('Android ưu tiên __ASH_STARTUP_THEME__=dark từ Rust khi tệp hỏng, k�
   await mount();
   expect(prefs.colorScheme).toBe('dark');
   expect(prefs.notice).toContain('bị hỏng');
+});
+
+it('nâng cấp từ bản cũ chọn Ivory chưa có ui-prefs.json: thoát sớm trước khi ghi rồi mở lại vẫn giữ Ivory ở mọi bước', async () => {
+  localStorage.setItem('ash-color-scheme', 'light');
+  // Rust không bơm __ASH_STARTUP_THEME__ khi tệp ui-prefs.json thiếu.
+  delete (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__;
+
+  // Lần mở 1: di trú chưa kịp ghi thì thoát sớm.
+  ipc.mockResolvedValueOnce({ ...file, exists: false }).mockReturnValueOnce(new Promise(() => {}));
+  await mount();
+  expect(prefs.colorScheme).toBe('light');
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: {}, initial: { colorScheme: 'light' }, sequence });
+  await act(async () => { root.render(null); });
+  expect(localStorage.getItem('ash-color-scheme')).toBe('light');
+
+  // Lần mở 2: vẫn chưa có ui-prefs.json, mở lên vẫn Ivory ngay lập tức và hoàn tất di trú.
+  ipc.mockResolvedValueOnce({ ...file, exists: false }).mockResolvedValueOnce({ ...file, colorScheme: 'light' });
+  await mount(1);
+  expect(prefs.colorScheme).toBe('light');
+  expect(localStorage.getItem('ash-color-scheme')).toBe('light');
+});
+
+it.each([
+  ['light', 'dark'],
+  ['dark', 'light'],
+] as const)('đổi giao diện %s -> %s rồi tải lại trang: giá trị trong phiên thắng __ASH_STARTUP_THEME__ cũ và không sống qua lần mở sau', async (initial, next) => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__ = initial;
+  ipc.mockResolvedValueOnce({ ...file, colorScheme: initial }).mockResolvedValueOnce({ ...file, colorScheme: next });
+  await mount();
+  expect(prefs.colorScheme).toBe(initial);
+  await act(async () => prefs.save({ colorScheme: next }));
+  expect(prefs.colorScheme).toBe(next);
+  expect(sessionStorage.getItem('ash-session-theme')).toBe(next);
+
+  // Mô phỏng F5/reload: WebView chạy lại __ASH_STARTUP_THEME__ cũ, sessionStorage phải thắng ngay trước khi GET xong.
+  let resolveReload!: (value: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { resolveReload = done; }));
+  await mount(1);
+  expect(prefs.ready).toBe(false);
+  expect(prefs.colorScheme).toBe(next);
+  await act(async () => resolveReload({ ...file, colorScheme: next }));
+  expect(prefs.colorScheme).toBe(next);
+
+  // Lần mở app sau: sessionStorage sạch, giá trị từ cửa sổ mới quyết định.
+  sessionStorage.clear();
+  (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__ = initial;
+  ipc.mockResolvedValueOnce({ ...file, colorScheme: initial });
+  await mount(2);
+  expect(prefs.colorScheme).toBe(initial);
+});
+
+it('đoạn script khởi động trong index.html ưu tiên đúng sessionStorage -> __ASH_STARTUP_THEME__ -> localStorage và chặn giá trị lạ', () => {
+  const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
+  expect(match?.[1]).toBeTruthy();
+  const inlineScript = match![1];
+
+  const run = (opts: {
+    session?: string | null;
+    injected?: unknown;
+    local?: string | null;
+    blockSession?: boolean;
+    blockLocal?: boolean;
+  }) => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    let meta = document.querySelector('meta[name="color-scheme"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'color-scheme');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', 'dark');
+    if (opts.session != null) sessionStorage.setItem('ash-session-theme', opts.session);
+    if (opts.local != null) localStorage.setItem('ash-color-scheme', opts.local);
+    if (opts.injected === undefined) {
+      delete (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__;
+    } else {
+      (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__ = opts.injected;
+    }
+    if (opts.blockSession || opts.blockLocal) {
+      const orig = Storage.prototype.getItem;
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+        if (opts.blockSession && this === sessionStorage) throw Error('session blocked');
+        if (opts.blockLocal && this === localStorage) throw Error('local blocked');
+        return orig.call(this, key);
+      });
+    }
+    new Function(inlineScript)();
+    return {
+      meta: meta.getAttribute('content'),
+      dataTheme: document.documentElement.getAttribute('data-theme'),
+    };
+  };
+
+  // Đổi giao diện trong phiên rồi tải lại (hai chiều): sessionStorage thắng __ASH_STARTUP_THEME__ cũ.
+  expect(run({ session: 'dark', injected: 'light', local: 'light' })).toEqual({ meta: 'dark', dataTheme: 'dark' });
+  expect(run({ session: 'light', injected: 'dark', local: 'dark' })).toEqual({ meta: 'light', dataTheme: 'light' });
+  // Lần mở bình thường: __ASH_STARTUP_THEME__ thắng localStorage cũ (kể cả tệp hỏng ép dark).
+  expect(run({ injected: 'light', local: 'dark' })).toEqual({ meta: 'light', dataTheme: 'light' });
+  expect(run({ injected: 'dark', local: 'light' })).toEqual({ meta: 'dark', dataTheme: 'dark' });
+  // Tệp thiếu (không bơm __ASH_STARTUP_THEME__): giữ localStorage của bản cũ hoặc mặc định dark.
+  expect(run({ local: 'light' })).toEqual({ meta: 'light', dataTheme: 'light' });
+  expect(run({})).toEqual({ meta: 'dark', dataTheme: null });
+  // Giá trị lạ bị loại ở từng tầng và rơi sang tầng hợp lệ tiếp theo (hoặc mặc định dark).
+  expect(run({ session: 'sepia', injected: 'light', local: 'dark' })).toEqual({ meta: 'light', dataTheme: 'light' });
+  expect(run({ session: 'bad', injected: 'light";alert(1)', local: 'light' })).toEqual({ meta: 'light', dataTheme: 'light' });
+  expect(run({ session: 'system', injected: 123, local: 'ivory' })).toEqual({ meta: 'dark', dataTheme: null });
+  // WebView chặn sessionStorage/localStorage vẫn đọc được __ASH_STARTUP_THEME__.
+  expect(run({ injected: 'light', blockSession: true, blockLocal: true })).toEqual({ meta: 'light', dataTheme: 'light' });
 });

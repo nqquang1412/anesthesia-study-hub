@@ -16,11 +16,10 @@ import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
 import app.anesthesiastudyhub.bridge.SystemBarHost
 import app.anesthesiastudyhub.bridge.applySystemBarTone
-import app.anesthesiastudyhub.bridge.readStartupThemeFromPrefsFile
+import app.anesthesiastudyhub.bridge.normalizeDisplayTheme
 import app.anesthesiastudyhub.bridge.syncApplicationNightMode
 import app.anesthesiastudyhub.bridge.systemBarBackgroundColor
 import app.tauri.plugin.PluginManager
-import java.io.File
 
 class MainActivity : TauriActivity(), SystemBarHost {
   private lateinit var requests: ActivityRequests
@@ -33,13 +32,13 @@ class MainActivity : TauriActivity(), SystemBarHost {
     var createdBefore = false
   }
 
-  private fun startupThemeFromPrefs(): String =
-    readStartupThemeFromPrefsFile(File(filesDir, "ash_data/ui-prefs.json"))
+  private fun cachedDisplayTheme(): String =
+    normalizeDisplayTheme(getSharedPreferences("ash-display", MODE_PRIVATE).getString("theme", "dark"))
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     currentWebView = webView
-    val initialTone = surfaceTone ?: startupThemeFromPrefs()
+    val initialTone = surfaceTone ?: cachedDisplayTheme()
     webView.setBackgroundColor(systemBarBackgroundColor(initialTone))
     // Insets và đáy WebView phải cùng hệ tọa độ cửa sổ. IME đã bao gồm thanh
     // điều hướng, không cộng thêm systemBars hay trừ lại phần đã resize.
@@ -126,19 +125,19 @@ class MainActivity : TauriActivity(), SystemBarHost {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) {
       refreshInsets?.invoke()
-      applySystemBarTone(surfaceTone ?: startupThemeFromPrefs())
+      applySystemBarTone(surfaceTone ?: cachedDisplayTheme())
     }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    applySystemBarTone(surfaceTone ?: startupThemeFromPrefs())
+    applySystemBarTone(surfaceTone ?: cachedDisplayTheme())
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    val initialTheme = startupThemeFromPrefs()
+    val initialTheme = cachedDisplayTheme()
     syncApplicationNightMode(initialTheme)
     applySystemBarTone(initialTheme)
     requests = ViewModelProvider(this)[ActivityRequests::class.java]

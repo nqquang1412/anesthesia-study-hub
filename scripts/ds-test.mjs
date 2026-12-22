@@ -916,8 +916,11 @@ test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm �
   );
   assert.ok((await measure(controlClobbersPdf)).issues.some(d => d.rule === 'tương phản viền' && d.value.includes('control-states.css')));
 
-  // Kiểm âm 8 (Minor 1 #199): --bg-sidebar phải nằm trong vòng kiểm tương phản chữ, viền ô nhập và đồ họa Monitor.
+  // Kiểm âm 8 (Minor 1 #199 · bắt M1): --bg-sidebar phải nằm trong vòng kiểm chính (chữ nền đặc, --border-input và --monitor-*).
   const lowSidebarContrast = new Map(realFiles);
   lowSidebarContrast.set(primitive, lowSidebarContrast.get(primitive).replace('--bg-sidebar-dark: #0C1016;', '--bg-sidebar-dark: #4B5563;'));
-  assert.ok((await measure(lowSidebarContrast)).issues.some(d => d.rule === 'tương phản chữ' && d.value.includes('--bg-sidebar')));
+  const sidebarIssues = (await measure(lowSidebarContrast)).issues;
+  assert.ok(sidebarIssues.some(d => d.rule === 'tương phản chữ' && d.prop === '--text-muted' && d.value.includes('/ --bg-sidebar')), 'phải bắt lỗi chữ nền đặc trên --bg-sidebar');
+  assert.ok(sidebarIssues.some(d => d.rule === 'tương phản viền' && d.prop === '--border-input' && d.value.includes('/ --bg-sidebar')), 'phải bắt lỗi --border-input trên --bg-sidebar');
+  assert.ok(sidebarIssues.some(d => d.rule === 'tương phản đồ họa' && d.prop === '--monitor-ecg' && d.value.includes('/ --bg-sidebar')), 'phải bắt lỗi --monitor-* trên --bg-sidebar');
 });

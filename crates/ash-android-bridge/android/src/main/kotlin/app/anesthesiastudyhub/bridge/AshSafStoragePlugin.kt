@@ -103,6 +103,12 @@ internal fun systemBarTone(theme: String?, surfaceTone: String?): String? {
 const val SYSTEM_BAR_BG_LIGHT: Int = 0xFFFBFCFD.toInt()
 const val SYSTEM_BAR_BG_DARK: Int = 0xFF10151C.toInt()
 
+fun normalizeDisplayTheme(raw: String?): String =
+    if (raw == "light") "light" else "dark"
+
+fun applicationNightModeForTheme(theme: String?): Int =
+    if (theme == "light") UiModeManager.MODE_NIGHT_NO else UiModeManager.MODE_NIGHT_YES
+
 fun systemBarBackgroundColor(surfaceTone: String?): Int =
     if (surfaceTone == "light") SYSTEM_BAR_BG_LIGHT else SYSTEM_BAR_BG_DARK
 

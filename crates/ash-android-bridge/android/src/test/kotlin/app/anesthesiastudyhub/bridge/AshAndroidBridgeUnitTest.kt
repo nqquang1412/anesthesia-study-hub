@@ -19,61 +19,16 @@ class AshAndroidBridgeUnitTest {
         assertEquals(0xFFFBFCFD.toInt(), systemBarBackgroundColor("light"))
         assertEquals(0xFF10151C.toInt(), systemBarBackgroundColor("dark"))
         assertEquals(0xFF10151C.toInt(), systemBarBackgroundColor(null))
+        assertEquals("light", normalizeDisplayTheme("light"))
+        assertEquals("dark", normalizeDisplayTheme("dark"))
+        assertEquals("dark", normalizeDisplayTheme(null))
+        assertEquals("dark", normalizeDisplayTheme(""))
+        assertEquals("dark", normalizeDisplayTheme("system"))
+        assertEquals("dark", normalizeDisplayTheme("LIGHT"))
         assertEquals(UiModeManager.MODE_NIGHT_NO, applicationNightModeForTheme("light"))
         assertEquals(UiModeManager.MODE_NIGHT_YES, applicationNightModeForTheme("dark"))
         assertEquals(UiModeManager.MODE_NIGHT_YES, applicationNightModeForTheme(null))
         assertEquals(UiModeManager.MODE_NIGHT_YES, applicationNightModeForTheme("system"))
-    }
-
-    @Test
-    fun uiPrefsStartup_matchesRustParityForValidMissingAndCorruptFiles() {
-        assertEquals("light", parseStartupThemeFromPrefsJson("""{"version":1,"colorScheme":"light"}"""))
-        assertEquals(
-            "light",
-            parseStartupThemeFromPrefsJson(
-                """{"version":1,"colorScheme":"light","surfaceMode":"hybrid","readingSerif":true,"singleKeyShortcuts":false,"dailyReviewGoal":20,"pdfReadingTone":"sepia","osceViewMode":"rubric","other":"ignored","customStudyPresets":[{"id":"p1","category":"custom","name":"Mẫu 1","subtitle":"","badge":"5c","mode":"tutor","pool":"dueSrs","moduleExternalIds":["M1"],"lessonExternalIds":null,"difficulties":[1,5],"questionLimit":null,"examMinutes":30,"keepCaseOrder":true,"shuffle":false}]}""",
-            ),
-        )
-        assertEquals("dark", parseStartupThemeFromPrefsJson("""{"version":1,"colorScheme":"dark"}"""))
-        assertEquals("dark", parseStartupThemeFromPrefsJson("""{"version":1,"surfaceMode":"hybrid"}"""))
-
-        for (corrupt in listOf(
-            "",
-            "{",
-            "{}",
-            """{"version":2,"colorScheme":"light"}""",
-            """{"version":1.0,"colorScheme":"light"}""",
-            """{"version":1,"colorScheme":"system"}""",
-            """{"version":1,"colorScheme":null}""",
-            """{"version":1,"colorScheme":"light","surfaceMode":"bad"}""",
-            """{"version":1,"colorScheme":"light","readingSerif":"true"}""",
-            """{"version":1,"colorScheme":"light","singleKeyShortcuts":null}""",
-            """{"version":1,"colorScheme":"light","dailyReviewGoal":0}""",
-            """{"version":1,"colorScheme":"light","dailyReviewGoal":null}""",
-            """{"version":1,"colorScheme":"light","dailyReviewGoal":2.5}""",
-            """{"version":1,"colorScheme":"light","pdfReadingTone":"black"}""",
-            """{"version":1,"colorScheme":"light","osceViewMode":"invalid"}""",
-            """{"version":1,"colorScheme":"light","customStudyPresets":[{}]}""",
-            """{"version":1,"colorScheme":"light","customStudyPresets":[{"id":"p1","category":"custom","name":"A","subtitle":"","badge":"1","mode":"tutor","pool":"all","moduleExternalIds":[],"difficulties":[1],"questionLimit":0,"examMinutes":15,"keepCaseOrder":false,"shuffle":false}]}""",
-            """{"version":1,"colorScheme":"light","customStudyPresets":[{"id":"p1","category":"custom","name":"A","subtitle":"","badge":"1","mode":"tutor","pool":"all","moduleExternalIds":[],"difficulties":[1],"examMinutes":15,"keepCaseOrder":false,"shuffle":false,"answers":[]}]}""",
-            """{"version":1,"colorScheme":"light"} trailing""",
-        )) {
-            assertEquals("expected dark fallback for $corrupt", "dark", parseStartupThemeFromPrefsJson(corrupt))
-        }
-
-        val tmpDir = java.nio.file.Files.createTempDirectory("ash_ui_prefs_startup").toFile()
-        try {
-            val prefsFile = java.io.File(tmpDir, "ui-prefs.json")
-            assertEquals("dark", readStartupThemeFromPrefsFile(prefsFile))
-            prefsFile.writeText("""{"version":1,"colorScheme":"light"}""")
-            assertEquals("light", readStartupThemeFromPrefsFile(prefsFile))
-            prefsFile.writeText("{")
-            assertEquals("dark", readStartupThemeFromPrefsFile(prefsFile))
-            prefsFile.writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x00))
-            assertEquals("dark", readStartupThemeFromPrefsFile(prefsFile))
-        } finally {
-            tmpDir.deleteRecursively()
-        }
     }
 
     @Test
