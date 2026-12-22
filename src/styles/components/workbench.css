@@ -27,6 +27,7 @@
 }
 
 .study-sbar-inner {
+  position: relative;
   width: min(82rem, 100%);
   margin-inline: auto;
   min-height: 3.5rem;

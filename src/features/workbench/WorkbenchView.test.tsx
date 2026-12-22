@@ -5497,8 +5497,11 @@ describe('WorkbenchView', () => {
       root!.render(<WorkbenchView initialSessionId={examState.session.id} />);
     });
 
-    // Đồng hồ Thi thử luôn hiện
-    expect(container!.querySelector('.study-exam-clock')?.textContent).toContain('20:00');
+    // Đồng hồ Thi thử luôn hiện và giữ đủ tên "Thi thử" (kể cả khi thu gọn tiền tố ở màn hẹp)
+    const examClock = container!.querySelector('.study-exam-clock');
+    expect(examClock?.textContent).toContain('Thi thử');
+    expect(examClock?.textContent).toContain('20:00');
+    expect(examClock?.querySelector('.study-clock-prefix')?.textContent).toContain('Thi thử');
     // Kiểm tra chữ toàn trang không chứa bất kỳ chuỗi nhạy cảm nào
     const text = container!.textContent ?? '';
     expect(text).not.toMatch(
@@ -6794,5 +6797,92 @@ describe('WorkbenchView', () => {
       root!.render(<WorkbenchView key="leak-preview" selectedQuestionId={777} />);
     });
     await assertZeroLeak('Duyệt nhanh chưa kiểm tra');
+  });
+
+  it('Major-1 (99848ca) & tên đồng hồ (#197) · thứ tự DOM/Tab thanh trên khớp thứ tự nhìn ở cả hai phía 36rem, đổi bề rộng không mất focus và không dựng lại đồng hồ hay menu Thêm', async () => {
+    setViewportWidth(1280);
+    const examState: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-sbar-order',
+        mode: 'exam',
+        status: 'inProgress',
+        remainingMs: 1_200_000,
+      },
+      activeItem: makeTutorItem(false, 1),
+      navItems: makeTutorState(false, 1).navItems,
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-sbar-order" />);
+    });
+
+    const sbarInner = container!.querySelector<HTMLElement>('.study-sbar-inner')!;
+    const orderClasses = () =>
+      Array.from(sbarInner.children)
+        .filter((el) => el.tagName !== 'DIALOG')
+        .map((el) =>
+          el.classList.contains('study-where')
+            ? 'where'
+            : el.classList.contains('study-nav-center')
+              ? 'nav'
+              : el.classList.contains('study-flag-btn')
+                ? 'flag'
+                : 'tools',
+        );
+
+    // 1. Màn >= 36rem (1280px): thứ tự DOM khớp trái→phải [where, nav, flag, tools]
+    expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+    const clockEl = container!.querySelector<HTMLElement>('.study-exam-clock')!;
+    const moreDialogEl = container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
+    const qpickEl = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
+    const triggerEl = container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
+    expect(clockEl.textContent).toContain('Thi thử');
+    expect(clockEl.textContent).toContain('20:00');
+
+    // 2. Focus ở bộ chọn câu -> xoay sang màn < 36rem (390px): DOM đổi sang [where, tools, nav, flag], giữ nguyên focus & không dựng lại đồng hồ / dialog Thêm
+    qpickEl.focus();
+    expect(document.activeElement).toBe(qpickEl);
+    setViewportWidth(390);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
+    expect(document.activeElement).toBe(qpickEl);
+    expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+    expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+    expect(clockEl.textContent).toContain('Thi thử');
+    expect(clockEl.querySelector('.study-clock-prefix')?.textContent).toContain('Thi thử');
+
+    // 3. Mở menu Thêm ở 390px rồi xoay lên 752px (>= 36rem, vẫn < 50rem modal): menu Thêm vẫn mở, không dựng lại đồng hồ hay dialog
+    await act(async () => {
+      triggerEl.click();
+    });
+    expect(moreDialogEl.open).toBe(true);
+    setViewportWidth(752);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+    expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+    expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+    expect(moreDialogEl.open).toBe(true);
+
+    // 4. Đóng menu Thêm, focus nút Thêm rồi xoay 390px ↔ 752px: focus không rơi về body
+    await act(async () => {
+      moreDialogEl.querySelector<HTMLButtonElement>('[aria-label="Đóng thao tác học"]')!.click();
+    });
+    expect(moreDialogEl.open).toBe(false);
+    setViewportWidth(390);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    triggerEl.focus();
+    setViewportWidth(752);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+    expect(document.activeElement).toBe(triggerEl);
   });
 });
