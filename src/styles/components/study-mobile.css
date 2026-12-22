@@ -1,15 +1,7 @@
 @media (width < 768px) {
   .setup-pool-btn,
-  .setup-module-row,
-  .setup-seg-btn {
-    min-height: 48px;
-  }
-
-  .setup-seg-btn {
-    white-space: normal;
-    text-align: center;
-    line-height: 1.2;
-    padding: var(--space-6) var(--space-8);
+  .setup-module-row {
+    min-height: var(--control-min);
   }
 
   .workbench-subbar {

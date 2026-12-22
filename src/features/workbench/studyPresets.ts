@@ -15,7 +15,7 @@ export function studyModeLabel(mode: StudyMode): string {
   return mode === 'exam' ? 'Thi thử' : 'Gia sư';
 }
 
-// Chỉ dùng cho huy hiệu và mô tả tự sinh. Giữ nguyên tên người dùng và mẫu đã lưu.
+// Chỉ dùng cho mô tả tự sinh. Giữ nguyên tên người dùng và mẫu đã lưu.
 export function presetDisplayText(text: string): string {
   return text
     .replace(/^Tutor(?= · |$)/, 'Gia sư')
@@ -29,7 +29,6 @@ export interface StudyPreset {
   category: StudyPresetCategory;
   name: string;
   subtitle: string;
-  badge: string;
   mode: StudyMode;
   pool: QuestionPoolFilter;
   moduleExternalIds: string[];
@@ -45,7 +44,7 @@ export const CUSTOM_STUDY_PRESETS_STORAGE_KEY = 'ash.study.customPresets.v1';
 
 const advancedKey = 'ash.study.customPresets.v2';
 
-type PresetSettings = Omit<StudyPreset, 'category' | 'badge' | 'subtitle' | 'name'>;
+type PresetSettings = Omit<StudyPreset, 'category' | 'subtitle' | 'name'>;
 
 function difficultyLabel(levels: number[]): string {
   if (!levels.length) return 'Mọi độ khó';
@@ -237,7 +236,6 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = builtinSettings.map
   category: preset.mode,
   name: preset.mode === 'exam' ? `${preset.examMinutes} phút · ${difficultyLabel(preset.difficulties)}` : preset.name,
   subtitle: presetParameters(preset),
-  badge: studyModeLabel(preset.mode),
 }));
 
 /**
@@ -298,7 +296,6 @@ function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
     category: 'custom',
     name: obj.name.trim(),
     subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : '',
-    badge: typeof obj.badge === 'string' && obj.badge ? obj.badge : studyModeLabel(obj.mode),
     mode: obj.mode,
     pool: obj.pool,
     moduleExternalIds,
