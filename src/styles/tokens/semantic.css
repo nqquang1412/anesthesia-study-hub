@@ -42,7 +42,7 @@
   --inset-top: var(--shadow-1);
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Inter", ui-monospace, monospace;
-  --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
+  --font-serif: "Literata", "Georgia", "Cambria", "Times New Roman", serif;
 
   /* Trạng thái điều khiển và hai alias còn dùng trong PdfSpikeViewer. */
   --focus-ring: var(--focus-ring-dark);

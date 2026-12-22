@@ -331,7 +331,7 @@ describe('CSS của AppShell', () => {
   it('giữ phạm vi quét Tailwind và đủ các khai báo font cục bộ', () => {
     expect(tokensCss).toContain('@import "tailwindcss" source("../")');
     expect(tokensCss).toContain('@source "../../index.html"');
-    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(10);
+    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(16);
   });
 
   it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
@@ -1116,13 +1116,49 @@ describe('AppShell', () => {
 
       // Xác nhận gỡ opacity-80 khỏi .pdf-tone-zoom-badge trong PdfReaderToolbar.tsx.
       const builtinFs = 'fs';
-      const { readFileSync } = (await import(/* @vite-ignore */ `node:${builtinFs}`)) as {
+      const { readFileSync, existsSync } = (await import(/* @vite-ignore */ `node:${builtinFs}`)) as {
         readFileSync: (path: string, encoding: string) => string;
+        existsSync: (path: string) => boolean;
       };
       const toolbarSrc = readFileSync('src/features/library/PdfReaderToolbar.tsx', 'utf8');
       const zoomBadgeTag = toolbarSrc.match(/<span[^>]*pdf-tone-zoom-badge[^>]*>/)?.[0] ?? '';
       expect(zoomBadgeTag).toContain('pdf-tone-zoom-badge');
       expect(zoomBadgeTag).not.toMatch(/\bopacity-/);
+
+      // Xác nhận đóng gói ngoại tuyến phông Literata (400/500/600, latin + vietnamese, kèm OFL) và chuỗi dự phòng serif.
+      expect(darkComputed.getPropertyValue('--font-serif').trim())
+        .toBe('"Literata", "Georgia", "Cambria", "Times New Roman", serif');
+      const literataFaces = [...tokensCss.matchAll(/@font-face\s*\{[^}]*font-family:\s*"Literata"[^}]*\}/g)].map((m) => m[0]);
+      expect(literataFaces).toHaveLength(6);
+      for (const face of literataFaces) {
+        expect(face).toContain('font-style: normal');
+        expect(face).not.toMatch(/italic/i);
+      }
+      for (const subset of ['latin', 'vietnamese']) {
+        for (const weight of [400, 500, 600]) {
+          const rel = `src/assets/fonts/literata-${subset}-${weight}-normal.woff2`;
+          expect(existsSync(rel), rel).toBe(true);
+        }
+      }
+      expect(existsSync('src/assets/fonts/OFL-Literata.txt')).toBe(true);
+      expect(readFileSync('src/assets/fonts/OFL-Literata.txt', 'utf8')).toContain('SIL OPEN FONT LICENSE Version 1.1');
+      // Kiểm unicode-range Literata phủ đủ dấu tổ hợp tiếng Việt, ±, µ và không nhận vơ ₂/≥ để rơi về Georgia/Cambria.
+      const inLiterataRange = (cp: number) => literataFaces.some((face) => {
+        const range = face.match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
+        return range.split(',').some((seg) => {
+          const m = seg.trim().match(/^U\+([\da-f]+)(?:-([\da-f]+))?$/i);
+          if (!m) return false;
+          const lo = Number.parseInt(m[1], 16);
+          const hi = m[2] ? Number.parseInt(m[2], 16) : lo;
+          return cp >= lo && cp <= hi;
+        });
+      });
+      for (const cp of [0x0103, 0x0111, 0x01A1, 0x01B0, 0x1EC7, 0x1EF1, 0x0300, 0x0301, 0x0303, 0x0309, 0x0323, 0x00B1, 0x00B5]) {
+        expect(inLiterataRange(cp), `U+${cp.toString(16).toUpperCase()}`).toBe(true);
+      }
+      for (const cp of [0x2082, 0x2265]) {
+        expect(inLiterataRange(cp), `U+${cp.toString(16).toUpperCase()} phải rơi về phông dự phòng`).toBe(false);
+      }
 
       // Kiểm âm: hạ chữ < 4,5:1, hạ --border-input < 3,0:1 (hoặc trùng --border), hoặc dùng --coral/--monitor-* làm màu chữ đều phải thất bại.
       expect(validateSurfaceContract({ ...hybridPaper, accentOnSoft: '#7390D4' }, tokensCss))
