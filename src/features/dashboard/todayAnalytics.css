@@ -148,15 +148,15 @@
 }
 
 .today-m-mastered {
-  fill: var(--ok);
+  fill: var(--monitor-ecg);
 }
 
 .today-m-learning {
-  fill: var(--info);
+  fill: var(--monitor-spo2);
 }
 
 .today-m-review {
-  fill: var(--warn);
+  fill: var(--monitor-capno);
 }
 
 .today-m-unseen {
@@ -164,15 +164,15 @@
 }
 
 .today-dot-mastered {
-  background: var(--ok);
+  background: var(--monitor-ecg);
 }
 
 .today-dot-learning {
-  background: var(--info);
+  background: var(--monitor-spo2);
 }
 
 .today-dot-review {
-  background: var(--warn);
+  background: var(--monitor-capno);
 }
 
 .today-dot-unseen {

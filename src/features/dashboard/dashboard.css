@@ -131,8 +131,8 @@
   margin-left: 0;
 }
 
-.today-exam-hint {
-  margin-top: var(--space-10);
+.today-meta.today-exam-hint {
+  margin-top: var(--space-14);
   max-width: 34ch;
   line-height: 1.5;
 }
@@ -340,7 +340,7 @@
 .today-fit-choice[aria-pressed='true'] {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--text-primary);
+  color: var(--accent-on-soft);
   font-weight: 600;
 }
 

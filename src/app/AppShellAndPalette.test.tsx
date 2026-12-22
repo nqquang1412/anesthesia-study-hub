@@ -3693,9 +3693,9 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       resumableSessions: [],
       queue: {
         ...baseSnap.queue,
-        qbankDueCount: 10,
+        qbankDueCount: 128,
         flashcardDueCount: 6,
-        totalDueCount: 16,
+        totalDueCount: 134,
         qbankTotalCount: 500,
       },
       mastery: { ...baseSnap.mastery, totalActive: 500 },
@@ -3765,9 +3765,25 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
         btn.querySelector('.top-nav-label')?.textContent,
         btn.querySelector('.top-nav-badge')?.textContent ?? null,
       ]);
-    expect(badgeTexts()).toContainEqual(['Bàn học', '10']);
+    expect(badgeTexts()).toContainEqual(['Bàn học', '99+']);
     expect(badgeTexts()).toContainEqual(['Thẻ ghi nhớ', '6']);
     expect(badgeTexts()).toContainEqual(['OSCE', '2']);
+    expect(
+      container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label="Bàn học, 128 đến hạn"]'),
+    ).not.toBeNull();
+    // Thanh dưới di động cũng nhận đúng huy hiệu ở góc biểu tượng (.pill-tab-icon) và rút gọn "99+".
+    expect(
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Bàn học, 128 đến hạn"] .pill-tab-icon .pill-tab-badge')
+        ?.textContent,
+    ).toBe('99+');
+    expect(
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Thẻ ghi nhớ, 6 đến hạn"] .pill-tab-icon .pill-tab-badge')
+        ?.textContent,
+    ).toBe('6');
+    expect(
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE & Sổ tay, 2 đến hạn"] .pill-tab-icon .pill-tab-badge')
+        ?.textContent,
+    ).toBe('2');
 
     // Chọn 20 phút ở nhịp nhanh 1s/câu -> khóa trần 60 câu (Major-2) khi truyền sang WorkbenchView.
     await act(async () => {
@@ -3791,12 +3807,13 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(badgeTexts()).toContainEqual(['Thẻ ghi nhớ', null]);
     expect(badgeTexts()).toContainEqual(['OSCE', null]);
 
-    // Quay về Hôm nay với phiên Thi thử đang làm -> ẩn toàn bộ navBadges.
+    // Quay về Hôm nay với phiên Thi thử đang làm -> ẩn toàn bộ navBadges trên cả thanh trên và thanh dưới.
     await act(async () => {
       Array.from(container!.querySelectorAll<HTMLButtonElement>('.top-nav-link')).find((b) =>
         b.textContent?.includes('Hôm nay'),
       )!.click();
     });
     expect(container!.querySelectorAll('.top-nav-badge')).toHaveLength(0);
+    expect(container!.querySelectorAll('.pill-tab-badge')).toHaveLength(0);
   });
 });

@@ -52,7 +52,7 @@
 
 .today-input,
 .today-select {
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-8);
   background: var(--bg-page);
   color: var(--text-primary);
@@ -112,7 +112,7 @@
 
 .today-modlist-btn[aria-current='true'] {
   background: var(--accent-soft);
-  color: var(--text-primary);
+  color: var(--accent-on-soft);
   font-weight: 600;
 }
 
@@ -127,7 +127,7 @@
   margin-bottom: var(--space-16);
   background: var(--bg-page);
   color: var(--text-primary);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-8);
   padding: 0 var(--space-12);
 }
@@ -153,7 +153,7 @@
 }
 
 .today-due {
-  color: var(--warn);
+  color: var(--due);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -209,7 +209,7 @@
 }
 
 .today-table td.today-col-num.today-due {
-  color: var(--warn);
+  color: var(--due);
 }
 
 .today-col-prog {

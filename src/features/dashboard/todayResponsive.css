@@ -54,8 +54,9 @@
     flex: 1 1 auto;
   }
 
-  .today-exam-hint {
+  .today-meta.today-exam-hint {
     grid-column: 1 / -1;
+    margin-top: 0;
   }
 
   .today-art {

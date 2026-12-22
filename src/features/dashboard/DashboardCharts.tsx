@@ -95,7 +95,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
     return out;
   }, [validPoints, points.length]);
 
-  const strokeColor = mode === 'accuracy' ? 'var(--accent)' : 'var(--ok)';
+  const strokeColor = mode === 'accuracy' ? 'var(--accent)' : 'var(--monitor-ecg)';
 
   return (
     <div className="today-trend-wrap">
