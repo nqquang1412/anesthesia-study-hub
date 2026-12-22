@@ -153,3 +153,83 @@ it('ở bề rộng lẻ 1023.5px (innerWidth làm tròn 1024) chỉ hiện mộ
   expect(host.querySelector('.cb-preview')).toBeTruthy();
   vi.unstubAllGlobals();
 });
+
+it('RM-16d3 · CrossBookSearch dùng .ash-seg-group/.ash-seg, .ash-btn và tối đa 1 nút primary', async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    const a = args as { requestId: number; target: typeof hit & { requestId: number } };
+    if (cmd === 'library_pdf_index_status') return status;
+    if (cmd === 'library_resolve_pdf_hit') return { ...a.target, rects: [] };
+    if (cmd === 'library_search_pdf_pages') {
+      return { generation: 'first', partial: false, requestId: a.requestId, replace: true, hits: [hit], nextCursor: { offset: 1 } };
+    }
+    throw Error('Unexpected request');
+  });
+
+  await type('te tuy song');
+  await wait();
+  await act(async () => button('.cb-controls button:last-of-type').click());
+
+  const scopeGroup = host.querySelector('.cb-controls .ash-seg-group.cb-scope-group');
+  expect(scopeGroup).not.toBeNull();
+  const segBtns = [...scopeGroup!.querySelectorAll<HTMLButtonElement>('button.ash-seg')];
+  expect(segBtns).toHaveLength(2);
+  expect(segBtns.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+
+  const refreshBtn = host.querySelector<HTMLButtonElement>('.cb-status button[aria-label="Làm mới"]')!;
+  expect(refreshBtn.classList.contains('ash-btn')).toBe(true);
+  expect(refreshBtn.dataset.size).toBe('icon');
+
+  const moreBtn = host.querySelector<HTMLButtonElement>('.cb-more')!;
+  expect(moreBtn.classList.contains('ash-btn')).toBe(true);
+  expect(moreBtn.dataset.variant).toBe('secondary');
+  // #cb-results (role="listbox") chỉ chứa role="option", nút Xem thêm nằm ngoài listbox (WCAG 1.3.1).
+  const listbox = host.querySelector('#cb-results[role="listbox"]')!;
+  expect(listbox.contains(moreBtn)).toBe(false);
+  expect([...listbox.children].every(el => el.getAttribute('role') === 'option')).toBe(true);
+
+  // Mở khung xem trước để kiểm tra .cb-back, .cb-page focusable (WCAG 2.1.1) và nút primary duy nhất "Mở trang".
+  await act(async () => button('.cb-hit').click());
+  const backBtn = host.querySelector<HTMLButtonElement>('.cb-back')!;
+  const openBtn = host.querySelector<HTMLButtonElement>('.cb-open-btn')!;
+  expect(host.querySelector('.cb-page')?.getAttribute('tabindex')).toBe('0');
+  expect(backBtn.classList.contains('ash-btn')).toBe(true);
+  expect(backBtn.dataset.size).toBe('icon');
+  expect(openBtn.classList.contains('ash-btn')).toBe(true);
+  expect(openBtn.dataset.variant).toBe('primary');
+
+  // Tối đa 1 nút primary trong dialog và 0 lớp nút cũ / disabled:opacity-* / md:min-h-*.
+  expect(host.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+  for (const el of host.querySelectorAll<HTMLElement>('button, select, input')) {
+    const cls = el.getAttribute('class') ?? '';
+    expect(cls).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
+  }
+});
+
+it('RM-16d3 · nút Thử lại trong thanh trạng thái CrossBookSearch dùng .ash-btn (không lớp cũ/disabled:opacity)', async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    const a = args as { requestId: number };
+    if (cmd === 'library_pdf_index_status') {
+      return { generation: 'err', books: [{ bookId: 'a', pageCount: 100, indexedPageCount: 25, empty: 0, errors: 2 }], missing: ['a'], blocked: [] };
+    }
+    if (cmd === 'library_search_pdf_pages') {
+      return { generation: 'err', partial: true, requestId: a.requestId, replace: true, hits: [], nextCursor: null };
+    }
+    if (cmd === 'library_retry_pdf_index') return null;
+    throw Error('Unexpected request');
+  });
+
+  await act(async () => render(false));
+  await act(async () => render(true));
+  input = host.querySelector('input')!;
+  await type('propofol');
+  await wait();
+  await act(async () => button('.cb-controls button:last-of-type').click());
+
+  const retryBtn = host.querySelector<HTMLButtonElement>('.cb-status button')!;
+  expect(retryBtn).not.toBeNull();
+  expect(retryBtn.textContent?.trim()).toBe('Thử lại');
+  expect(retryBtn.classList.contains('ash-btn')).toBe(true);
+  expect(retryBtn.dataset.variant).toBe('secondary');
+  expect(retryBtn.dataset.size).toBe('sm');
+  expect(retryBtn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
+});

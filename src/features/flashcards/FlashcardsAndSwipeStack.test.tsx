@@ -631,7 +631,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(field.value).toBe('Gõ dở');
     expect(document.activeElement).toBe(field);
     await back();
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
     expect(container!.querySelector('dialog[open]')).toBeNull();
     expect(document.activeElement).toBe(create);
     expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();

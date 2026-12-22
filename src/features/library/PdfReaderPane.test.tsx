@@ -1949,7 +1949,7 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(document.activeElement).toBe(noteArea);
     expect(noteArea.value).toBe('Ghi chú dở');
     await back();
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
     expect(noteArea.isConnected).toBe(false);
     expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
   });

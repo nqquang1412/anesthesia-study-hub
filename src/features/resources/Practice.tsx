@@ -329,6 +329,7 @@ export function Practice({
         message: 'Bạn có thể tiếp tục từ bước hiện tại khi quay lại trạm.',
         accept: 'Tạm dừng và rời',
         cancel: 'Ở lại',
+        variant: 'primary',
       }).then(async (ok) => {
         if (!ok) return;
         while (inflightRef.current) {

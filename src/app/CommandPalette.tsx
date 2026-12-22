@@ -544,11 +544,8 @@ export function CommandPalette({
         pressedOutsideRef.current = false;
       }}
     >
-      <div
-        className="cmd-search flex items-center gap-2 border-b px-3 py-2"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <Search size={16} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+      <div className="cmd-search flex items-center gap-2 border-b px-3 py-2">
+        <Search size={16} className="cmd-search-icon" aria-hidden="true" />
         <input
           ref={inputRef}
           id="cmdSearchInput"
@@ -575,8 +572,7 @@ export function CommandPalette({
           onKeyDown={handleKeyDown}
           placeholder="Tìm sách, câu hỏi, thẻ ghi nhớ, OSCE hoặc sổ tay"
           aria-labelledby="cmdDialogTitle"
-          className="min-h-12 min-w-0 flex-1 bg-transparent text-sm outline-none"
-          style={{ color: 'var(--text-primary)' }}
+          className="min-h-touch min-w-0 flex-1 bg-transparent text-sm outline-none"
         />
         <span id="cmdDialogTitle" className="sr-only">
           Bảng lệnh tìm nhanh
@@ -584,7 +580,9 @@ export function CommandPalette({
         {query && (
           <button
             type="button"
-            className="icon-btn"
+            className="ash-btn"
+            data-variant="ghost"
+            data-size="icon"
             aria-label="Xóa truy vấn"
             title="Xóa truy vấn"
             onClick={() => {
@@ -603,7 +601,9 @@ export function CommandPalette({
         <button
           type="button"
           onClick={onClose}
-          className="icon-btn"
+          className="ash-btn"
+          data-variant="ghost"
+          data-size="icon"
           title="Đóng bảng lệnh nhanh"
           aria-label="Đóng bảng lệnh nhanh"
         >
@@ -626,15 +626,15 @@ export function CommandPalette({
       {error && (
         <div className="cmd-error">
           <span role="alert">{error}</span>
-          <button type="button" className="secondary-btn" onClick={() => {
+          <button type="button" className="ash-btn" data-variant="secondary" onClick={() => {
             setRetry(n => n + 1);
             inputRef.current?.focus();
           }}>Thử lại</button>
         </div>
       )}
-      <div className="cmd-list" id="cmd-results" role="listbox" aria-label="Kết quả tìm nhanh">
-        {items.length > 0 ? (
-          items.map((item, idx) => {
+      <div className="cmd-list">
+        <div id="cmd-results" role="listbox" aria-label="Kết quả tìm nhanh" className="cmd-results-list">
+          {items.map((item, idx) => {
             const isSelected = idx === activeIndex;
             const Icon = item.icon;
             return (
@@ -663,16 +663,10 @@ export function CommandPalette({
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <div
-                      className="text-sm font-medium"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
+                    <div className="cmd-row-title text-sm font-medium">
                       {item.title}
                     </div>
-                    <div
-                      className="truncate text-xs"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
+                    <div className="cmd-row-sub truncate text-xs">
                       {item.group}
                       {item.originBadge ? ` · ${item.originBadge}` : ''}
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
@@ -682,16 +676,17 @@ export function CommandPalette({
                 <span className="keycap shrink-0">{item.meta}</span>
               </button>
             );
-          })
-        ) : pdf.hits.length || busy || error || isComposing ? null : (
-          <div className="flex flex-col items-center gap-4 px-4 py-8 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
+          })}
+        </div>
+        {items.length === 0 && !pdf.hits.length && !busy && !error && !isComposing && (
+          <div className="cmd-empty flex flex-col items-center gap-4 px-4 py-8 text-center text-sm">
             <p className="m-0">
               {learningItemCount === 0 && books.length === 0
                 ? 'Kho học liệu đang trống. Thêm bộ câu hỏi hoặc sách PDF để bắt đầu tìm kiếm'
                 : 'Không tìm thấy học liệu phù hợp. Thử tên chủ đề hoặc từ khóa khác'}
             </p>
             {learningItemCount === 0 && books.length === 0 && onOpenContentSettings && (
-              <button type="button" className="primary-btn" onClick={() => {
+              <button type="button" className="ash-btn" data-variant="primary" onClick={() => {
                 focusAfterNavigation.current = true;
                 onClose();
                 onOpenContentSettings();

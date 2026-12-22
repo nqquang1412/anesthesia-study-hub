@@ -774,7 +774,7 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     // Ca 1: Hủy hộp thoại xác nhận -> không tăng thế hệ, không gọi syncResetFromDrive, nháp vẫn gửi bình thường.
     const gen0 = getStoreGeneration();
     await act(async () => { resetBtn().click(); });
-    await act(async () => { document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="cancel"]')!.click(); });
     expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
     expect(onDataChanged).not.toHaveBeenCalled();
     expect(getStoreGeneration()).toBe(gen0);
@@ -796,7 +796,7 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
 
     await act(async () => { resetBtn().click(); });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click();
       await flushMicrotasks(8);
     });
     expect(isStoreRestoring()).toBe(true);
@@ -832,7 +832,7 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
 
     await act(async () => { resetBtn().click(); });
     mockedApi.syncGetStatus.mockResolvedValueOnce({ ...pausedStatus, pendingOutboxCount: 2 });
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click(); });
     await flushMicrotasks(8);
     expect(isStoreRestoring()).toBe(true);
 
@@ -859,7 +859,7 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     await flushMicrotasks();
 
     await act(async () => { resetBtn().click(); });
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click(); });
     await flushMicrotasks(8);
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
 
@@ -886,7 +886,7 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     const resetUnmountDef = deferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
     mockedApi.syncResetFromDrive.mockReturnValueOnce(resetUnmountDef.promise);
     await act(async () => { resetBtn().click(); });
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click(); });
     await flushMicrotasks(10);
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(3);
 
@@ -921,7 +921,7 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     await flushMicrotasks();
 
     await act(async () => { resetBtn().click(); });
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click(); });
     await flushMicrotasks(8);
     expect(isStoreRestoring()).toBe(true);
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(3);

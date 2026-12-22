@@ -118,11 +118,11 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           </div>
         </div>
 
-        <div className="segmented" role="group" aria-label="Chọn chỉ số xu hướng">
+        <div className="ash-seg-group dash-seg-group" role="group" aria-label="Chọn chỉ số xu hướng">
           <button
             type="button"
             aria-pressed={mode === 'accuracy'}
-            className={`segmented-btn ${mode === 'accuracy' ? 'is-active' : ''}`}
+            className="ash-seg"
             onClick={() => changeMode('accuracy')}
           >
             Chính xác QBank
@@ -130,7 +130,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           <button
             type="button"
             aria-pressed={mode === 'retention'}
-            className={`segmented-btn ${mode === 'retention' ? 'is-active' : ''}`}
+            className="ash-seg"
             onClick={() => changeMode('retention')}
           >
             Giữ nhớ FSRS
@@ -298,13 +298,13 @@ export function ActivityHeatmapChart({
     <section className="chart-panel dash-heatmap">
       <div className="panel-head">
         <h2 className="panel-title text-xl">Nhịp học tập</h2>
-        <div className="segmented" role="group" aria-label="Khoảng thời gian heatmap">
+        <div className="ash-seg-group dash-seg-group" role="group" aria-label="Khoảng thời gian heatmap">
           {([12, 26] as const).map((weeks) => (
             <button
               type="button"
               key={weeks}
               aria-pressed={weeksWindow === weeks}
-              className={`segmented-btn ${weeksWindow === weeks ? 'is-active' : ''}`}
+              className="ash-seg"
               onClick={() => {
                 setWeeksWindow(weeks);
                 setPicked('');
@@ -438,7 +438,8 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
         </div>
         {draft === null && (
           <button
-            className="secondary-btn dash-goal-btn"
+            className="ash-btn dash-goal-btn"
+            data-variant="secondary"
             type="button"
             onClick={() => setDraft(goal?.toString() ?? '')}
           >
@@ -459,9 +460,9 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
               setError('');
             }} />
           </label>
-          <button className="secondary-btn font-semibold" type="submit">Lưu</button>
-          <button className="secondary-btn" type="button" onClick={() => { setDraft(null); setError(''); }}>Hủy</button>
-          {goal !== null && <button className="secondary-btn" type="button" onClick={() => save(null)}>Bỏ mục tiêu</button>}
+          <button className="ash-btn font-semibold" data-variant="secondary" type="submit">Lưu</button>
+          <button className="ash-btn" data-variant="ghost" type="button" onClick={() => { setDraft(null); setError(''); }}>Hủy</button>
+          {goal !== null && <button className="ash-btn" data-variant="ghost" type="button" onClick={() => save(null)}>Bỏ mục tiêu</button>}
           <span className="panel-sub">Chỉ lưu trên thiết bị này. Cảnh báo khi số mục dự báo vượt mục tiêu.</span>
           {error && <span role="alert">{error}</span>}
         </form>

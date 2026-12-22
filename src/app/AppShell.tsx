@@ -301,7 +301,9 @@ export function AppShell({
             onClick={() => onOpenTopbarSettings
               ? onOpenTopbarSettings()
               : navigate('settings')}
-            className="mobile-topbar-btn inline-flex min-h-touch min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
+            className="ash-btn mobile-topbar-btn min-h-touch min-w-12"
+            data-variant="secondary"
+            data-size="icon"
             aria-label="Cài đặt"
             title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Cài đặt'}
             aria-current={activeSection === 'settings' ? 'page' : undefined}
@@ -313,7 +315,9 @@ export function AppShell({
             disabled={commandPaletteLocked}
             aria-disabled={commandPaletteLocked || undefined}
             onClick={onOpenCommandPalette}
-            className="mobile-topbar-btn inline-flex min-h-touch min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
+            className="ash-btn mobile-topbar-btn min-h-touch min-w-12"
+            data-variant="secondary"
+            data-size="icon"
             aria-label="Tìm nhanh"
             title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Tìm nhanh (Ctrl+K)'}
             aria-keyshortcuts={commandPaletteLocked ? undefined : 'Control+k'}
@@ -368,18 +372,11 @@ export function AppShell({
     </div>
     {settingsOverlay && (
       <dialog ref={settingsDialog} aria-modal="true" aria-labelledby="settings-title"
-        className="settings-overlay fixed inset-x-0 m-0 w-full max-w-none max-h-none overflow-y-auto overscroll-contain border-0 p-0"
-        style={{
-          top: 'var(--visible-top, 0px)', height: 'var(--visible-height, 100dvh)',
-          background: 'var(--bg-page)', color: 'var(--text-primary)',
-          paddingBottom: 'max(var(--dock-inset, 0px), 20px)',
-        }}>
-        <header className="sticky top-0 z-(--z-overlay) flex items-center justify-between gap-2 border-b px-4"
-          style={{ background: 'var(--bg-page)', borderColor: 'var(--border)',
-            paddingTop: 'max(var(--status-inset), 32px)' }}>
+        className="settings-overlay fixed inset-x-0 m-0 w-full max-w-none max-h-none overflow-y-auto overscroll-contain border-0 p-0">
+        <header className="settings-overlay-head sticky top-0 z-(--z-overlay) flex items-center justify-between gap-2 border-b px-4">
           <h1 id="settings-title" className="m-0 text-base font-semibold">Cài đặt</h1>
           <button type="button" data-initial-focus aria-label="Đóng Cài đặt"
-            className="ghost-btn min-h-touch min-w-12 justify-center" onClick={settingsOverlay.onClose}>
+            className="ash-btn min-h-touch min-w-12" data-variant="ghost" data-size="icon" onClick={settingsOverlay.onClose}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
@@ -387,9 +384,7 @@ export function AppShell({
       </dialog>
     )}
     {restoreNotice && !covered && (
-      <div role="status" className="pointer-events-none fixed inset-x-3 z-(--z-front) mx-auto w-fit rounded-lg border px-4 py-3 text-sm shadow-md"
-        style={{ top: 'calc(var(--visible-top, 0px) + var(--dialog-top))', background: 'var(--bg-card)',
-          borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}>
+      <div role="status" className="restore-notice-toast pointer-events-none fixed inset-x-3 z-(--z-front) mx-auto w-fit rounded-lg border px-4 py-3 text-sm shadow-md">
         {restoreNotice === 'driveReset'
           ? 'Đã tải lại dữ liệu từ Google Drive.'
           : 'Đã khôi phục dữ liệu từ bản sao lưu.'}

@@ -8,6 +8,7 @@ interface Confirmation {
   message: string;
   accept: string;
   cancel?: string;
+  variant?: 'danger' | 'primary';
   trigger?: HTMLElement | null;
   fallbackFocus?: () => HTMLElement | null;
   clock?: () => string;
@@ -87,12 +88,16 @@ export function useConfirm() {
     const actions = document.createElement('div');
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.className = 'secondary-btn';
+    cancel.className = 'ash-btn min-h-touch';
+    cancel.dataset.variant = 'secondary';
+    cancel.dataset.confirm = 'cancel';
     cancel.textContent = options.cancel ?? 'Hủy';
     cancel.autofocus = true;
     const accept = document.createElement('button');
     accept.type = 'button';
-    accept.className = 'primary-btn';
+    accept.className = 'ash-btn min-h-touch';
+    accept.dataset.variant = options.variant ?? 'danger';
+    accept.dataset.confirm = 'accept';
     accept.textContent = options.accept;
     actions.append(cancel, accept);
     dialog.append(title, message);

@@ -9,6 +9,8 @@ dialog.cmd-dialog::backdrop {
   overscroll-behavior: contain;
 }
 
+.cmd-search { border-color: var(--border); }
+.cmd-search-icon { color: var(--text-muted); flex-shrink: 0; }
 .cmd-search input::-webkit-search-cancel-button { display: none; }
 .cmd-meta, .cmd-error {
   display: flex;
@@ -21,12 +23,15 @@ dialog.cmd-dialog::backdrop {
   color: var(--text-secondary);
   padding: var(--space-8) var(--space-16);
   font-size: var(--control-label);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .cmd-error { color: var(--danger); }
 .cmd-list {
   overflow-y: auto;
   padding: var(--space-8);
+}
+
+.cmd-results-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -35,7 +40,7 @@ dialog.cmd-dialog::backdrop {
 .cmd-row {
   width: 100%;
   flex: none;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   min-height: var(--control-touch);
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-8);
@@ -48,8 +53,11 @@ dialog.cmd-dialog::backdrop {
   transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard);
 }
 
-.cmd-row .keycap { max-width: 35%; white-space: normal; }
-.cmd-search input { font-size: 1rem; }
+.cmd-row-title { color: var(--text-primary); }
+.cmd-row-sub { color: var(--text-muted); }
+.cmd-empty { color: var(--text-secondary); }
+.cmd-row .keycap { max-width: 35%; white-space: normal; overflow-wrap: break-word; }
+.cmd-search input { font-size: 1rem; color: var(--text-primary); }
 .cmd-search input::placeholder,
 .settings-input::placeholder { color: var(--text-muted); opacity: 1; }
 .cmd-row.is-active {

@@ -533,7 +533,8 @@ export function TopNav({
                   <div className="top-nav-display-row">
                     <button
                       type="button"
-                      className="ghost-btn top-nav-display-opt min-h-touch"
+                      className="ash-btn top-nav-display-opt min-h-touch"
+                      data-variant="secondary"
                       aria-pressed={theme === 'light'}
                       onClick={() => {
                         if (theme !== 'light') onToggleTheme();
@@ -544,7 +545,8 @@ export function TopNav({
                     </button>
                     <button
                       type="button"
-                      className="ghost-btn top-nav-display-opt min-h-touch"
+                      className="ash-btn top-nav-display-opt min-h-touch"
+                      data-variant="secondary"
                       aria-pressed={theme === 'dark'}
                       onClick={() => {
                         if (theme !== 'dark') onToggleTheme();
@@ -561,7 +563,8 @@ export function TopNav({
                   <div className="top-nav-display-row">
                     <button
                       type="button"
-                      className="ghost-btn top-nav-display-opt min-h-touch"
+                      className="ash-btn top-nav-display-opt min-h-touch"
+                      data-variant="secondary"
                       aria-pressed={!serifReading}
                       onClick={() => {
                         if (serifReading) onToggleSerif();
@@ -572,7 +575,8 @@ export function TopNav({
                     </button>
                     <button
                       type="button"
-                      className="ghost-btn top-nav-display-opt min-h-touch"
+                      className="ash-btn top-nav-display-opt min-h-touch"
+                      data-variant="secondary"
                       aria-pressed={serifReading}
                       onClick={() => {
                         if (!serifReading) onToggleSerif();

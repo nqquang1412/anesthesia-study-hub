@@ -226,11 +226,13 @@ function Preview({ model, books }: Props) {
   const book = books.find(b => b.id === current.bookId);
   return <section className="cb-preview" aria-label="Xem trước trang PDF">
     <div className="cb-heading">
-      <button className="cb-back" aria-label="Về danh sách" onClick={model.back}><ArrowLeft size={18} /></button>
+      <button type="button" className="ash-btn cb-back" data-variant="ghost" data-size="icon" aria-label="Về danh sách" onClick={model.back}>
+        <ArrowLeft size={18} aria-hidden="true" />
+      </button>
       <div className="min-w-0 flex-1"><strong className="block truncate">{book?.title}</strong>{pageTitle(current, book)}</div>
-      <button className="primary-btn" disabled={model.opening || model.busy} onClick={model.open}>Mở trang</button>
+      <button type="button" className="ash-btn cb-open-btn" data-variant="primary" disabled={model.opening || model.busy} onClick={model.open}>Mở trang</button>
     </div>
-    <div ref={scroll} className="cb-page">
+    <div ref={scroll} className="cb-page" tabIndex={0}>
       {failed ? <p>Chưa thể xem trước. Bạn vẫn có thể mở trang trong Thư viện.</p> : image ?
         <div className="relative">
           <img alt={pageTitle(current, book)} src={image.url} onError={() => setFailed(true)} onLoad={e => {
@@ -253,8 +255,10 @@ export function CrossBookPanel({ model: m, books }: Props) {
   return <>
     <div className="cb-toolbar">
     <div className="cb-controls">
-      <button aria-pressed={!m.expanded} onClick={() => { m.setExpanded(false); m.filter(''); }}>Tất cả</button>
-      <button aria-pressed={m.expanded} onClick={() => m.setExpanded(true)}>Trong giáo trình</button>
+      <div className="ash-seg-group cb-scope-group" role="group" aria-label="Phạm vi tìm kiếm">
+        <button type="button" className="ash-seg" aria-pressed={!m.expanded} onClick={() => { m.setExpanded(false); m.filter(''); }}>Tất cả</button>
+        <button type="button" className="ash-seg" aria-pressed={m.expanded} onClick={() => m.setExpanded(true)}>Trong giáo trình</button>
+      </div>
       {m.expanded && <select aria-label="Lọc giáo trình" value={m.bookId} onChange={e => m.filter(e.target.value)}>
         <option value="">Tất cả sách</option>{books.map(b => <option key={b.id} value={b.id}>{[b.title, editions.get(b.id)].filter(Boolean).join(' · ')}</option>)}
       </select>}
@@ -268,25 +272,27 @@ export function CrossBookPanel({ model: m, books }: Props) {
         {!!status?.missing.length && ' · Thiếu hoặc sai tệp PDF của ' + status.missing.length + ' sách'}
       </span>
       {issue || (m.problem && m.problem !== message('preparing') && m.problem !== message('query_limit')) ?
-        <button onClick={m.retry} disabled={m.retrying}>Thử lại</button> :
-        <button aria-label="Làm mới" title="Làm mới" onClick={m.reload}><RefreshCw size={15} /></button>}
+        <button type="button" className="ash-btn" data-variant="secondary" data-size="sm" onClick={m.retry} disabled={m.retrying}>Thử lại</button> :
+        <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Làm mới" title="Làm mới" onClick={m.reload}><RefreshCw size={15} aria-hidden="true" /></button>}
     </div>}
     </div>
     {(m.expanded || shown.length > 0) && <div className={'cb-body ' + (m.detail ? 'cb-detail' : '')}>
-      <div className="cb-list" id="cb-results" role="listbox" aria-label="Trang giáo trình">
+      <div className="cb-list">
         {m.expanded && !m.busy && results && !shown.length && <p role="status">{
           !books.length ? 'Thư viện chưa có giáo trình.' : results.partial ? 'Chưa tìm thấy trong phần đã lập chỉ mục.' : 'Không tìm thấy cụm từ trong giáo trình.'}</p>}
-        {shown.map((h,i) => {
-          const book = books.find(b => b.id === h.bookId);
-          return <button className="cb-hit" id={'cb-result-' + i} role="option" key={key(h)} aria-selected={m.expanded && h === m.current} onClick={() => m.choose(h)}>
-            <strong className={i > 0 && shown[i-1].bookId === h.bookId ? 'sr-only' : undefined}>
-              <BookOpen size={14} />{[book?.title, editions.get(h.bookId)].filter(Boolean).join(' · ')}
-            </strong>
-            <span className="cb-label">{pageTitle(h,book)}</span>{' '}
-            <span className="cb-excerpt">{h.parts.map((p,j) => p.matched ? <mark key={j}>{p.text}</mark> : p.text)}</span>
-          </button>;
-        })}
-        {m.expanded && results?.nextCursor && <button className="cb-more" disabled={m.busy} onClick={m.loadMore}>Xem thêm</button>}
+        <div id="cb-results" role="listbox" aria-label="Trang giáo trình">
+          {shown.map((h,i) => {
+            const book = books.find(b => b.id === h.bookId);
+            return <button type="button" className="cb-hit" id={'cb-result-' + i} role="option" key={key(h)} aria-selected={m.expanded && h === m.current} onClick={() => m.choose(h)}>
+              <strong className={i > 0 && shown[i-1].bookId === h.bookId ? 'sr-only' : undefined}>
+                <BookOpen size={14} aria-hidden="true" />{[book?.title, editions.get(h.bookId)].filter(Boolean).join(' · ')}
+              </strong>
+              <span className="cb-label">{pageTitle(h,book)}</span>{' '}
+              <span className="cb-excerpt">{h.parts.map((p,j) => p.matched ? <mark key={j}>{p.text}</mark> : p.text)}</span>
+            </button>;
+          })}
+        </div>
+        {m.expanded && results?.nextCursor && <button type="button" className="ash-btn cb-more" data-variant="secondary" disabled={m.busy} onClick={m.loadMore}>Xem thêm</button>}
       </div>
       {m.expanded && m.current && (wide || m.detail) && <Preview key={key(m.current) + '/' + results?.requestId} model={m} books={books} />}
     </div>}
