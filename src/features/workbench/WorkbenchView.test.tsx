@@ -6805,7 +6805,7 @@ describe('WorkbenchView', () => {
     await assertZeroLeak('Duyệt nhanh chưa kiểm tra');
   });
 
-  it('Major-1 (99848ca) & tên đồng hồ (#197) · thứ tự DOM/Tab thanh trên khớp thứ tự nhìn ở cả hai phía 36rem, đổi bề rộng không mất focus và không dựng lại đồng hồ hay menu Thêm', async () => {
+  it('Major-1 (99848ca & e456882) & tên đồng hồ (#197) · ngưỡng JS khớp CSS (575/577, rootFontPx!=16), không dựng lại đồng hồ/Đánh dấu/Thêm, chuyển focus khi ẩn & không giật focus', async () => {
     setViewportWidth(1280);
     const examState: StudySessionStateDto = {
       session: {
@@ -6837,59 +6837,205 @@ describe('WorkbenchView', () => {
                 : 'tools',
         );
 
-    // 1. Màn >= 36rem (1280px): thứ tự DOM khớp trái→phải [where, nav, flag, tools]
-    expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
-    const clockEl = container!.querySelector<HTMLElement>('.study-exam-clock')!;
-    const moreDialogEl = container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
-    const qpickEl = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
-    const triggerEl = container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
-    expect(clockEl.textContent).toContain('Thi thử');
-    expect(clockEl.textContent).toContain('20:00');
+    const resizeTo = async (w: number) => {
+      setViewportWidth(w);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
 
-    // 2. Focus ở bộ chọn câu -> xoay sang màn < 36rem (390px): DOM đổi sang [where, tools, nav, flag], giữ nguyên focus & không dựng lại đồng hồ / dialog Thêm
-    qpickEl.focus();
-    expect(document.activeElement).toBe(qpickEl);
-    setViewportWidth(390);
-    await act(async () => {
-      window.dispatchEvent(new Event('resize'));
-    });
-    expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
-    expect(document.activeElement).toBe(qpickEl);
-    expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
-    expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
-    expect(clockEl.textContent).toContain('Thi thử');
-    expect(clockEl.querySelector('.study-clock-prefix')?.textContent).toContain('Thi thử');
+    try {
+      // 1. Ngưỡng JS == CSS tại rootFontPx = 16 (36rem = 576px, 50rem = 800px)
+      document.documentElement.style.fontSize = '16px';
+      await resizeTo(577);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      const clockEl = container!.querySelector<HTMLElement>('.study-exam-clock')!;
+      const flagEl = container!.querySelector<HTMLButtonElement>('.study-flag-btn')!;
+      const moreDialogEl = container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
+      const qpickEl = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
+      const triggerEl = container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
+      expect(clockEl.textContent).toContain('Thi thử');
+      expect(clockEl.textContent).toContain('20:00');
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
 
-    // 3. Mở menu Thêm ở 390px rồi xoay lên 752px (>= 36rem, vẫn < 50rem modal): menu Thêm vẫn mở, không dựng lại đồng hồ hay dialog
-    await act(async () => {
-      triggerEl.click();
-    });
-    expect(moreDialogEl.open).toBe(true);
-    setViewportWidth(752);
-    await act(async () => {
-      window.dispatchEvent(new Event('resize'));
-    });
-    expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
-    expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
-    expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
-    expect(moreDialogEl.open).toBe(true);
+      // Giữ focus trên nút Đánh dấu & không dựng lại đồng hồ / Đánh dấu / dialog Thêm khi qua 577 ↔ 575
+      flagEl.focus();
+      expect(document.activeElement).toBe(flagEl);
+      await resizeTo(575);
+      expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
+      expect(container!.querySelector('.study-flag-btn')).toBe(flagEl);
+      expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+      expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+      expect(document.activeElement).toBe(flagEl);
+      expect(clockEl.querySelector('.study-clock-prefix')?.textContent).toContain('Thi thử');
 
-    // 4. Đóng menu Thêm, focus nút Thêm rồi xoay 390px ↔ 752px: focus không rơi về body
+      await resizeTo(577);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      expect(container!.querySelector('.study-flag-btn')).toBe(flagEl);
+      expect(document.activeElement).toBe(flagEl);
+
+      // Ngưỡng 50rem tại rootFontPx = 16 (799px vs 801px)
+      await resizeTo(799);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(801);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(true);
+
+      // 2. Ngưỡng JS == CSS khi rootFontPx != 16 (20px -> 36rem = 720px, 50rem = 1000px)
+      document.documentElement.style.fontSize = '20px';
+      await resizeTo(719);
+      expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(721);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(999);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(1001);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(true);
+
+      // Khôi phục rootFontPx = 16 và kiểm focus bộ chọn câu + menu Thêm giữ nguyên khi qua 36rem (vẫn < 50rem)
+      document.documentElement.style.fontSize = '16px';
+      await resizeTo(752);
+      qpickEl.focus();
+      await resizeTo(390);
+      expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
+      expect(document.activeElement).toBe(qpickEl);
+      expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+      expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+
+      await act(async () => {
+        triggerEl.click();
+      });
+      expect(moreDialogEl.open).toBe(true);
+      await resizeTo(752);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+      expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+      expect(moreDialogEl.open).toBe(true);
+      await act(async () => {
+        moreDialogEl.querySelector<HTMLButtonElement>('[aria-label="Đóng thao tác học"]')!.click();
+      });
+      expect(moreDialogEl.open).toBe(false);
+
+      // Người dùng đã rời thanh trên (click vùng đọc -> activeElement = body) -> xoay qua 36rem KHÔNG kéo focus ngược về thanh trên
+      flagEl.focus();
+      flagEl.blur();
+      expect(document.activeElement).toBe(document.body);
+      await resizeTo(390);
+      expect(document.activeElement).toBe(document.body);
+      await resizeTo(752);
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
+
+  it('Major-1 (e456882) · chuyển focus sang nút thay thế khi ẩn qua 36rem/50rem và ConfirmDialog trả focus về nút hiển thị', async () => {
+    document.documentElement.style.fontSize = '16px';
+    setViewportWidth(1024);
+    const tutorState = makeTutorState(false, 1);
+    tutorState.session.id = 'sess-focus-swap';
+    mockedApi.studyGetSessionState.mockResolvedValue(tutorState);
     await act(async () => {
-      moreDialogEl.querySelector<HTMLButtonElement>('[aria-label="Đóng thao tác học"]')!.click();
+      root!.render(<WorkbenchView initialSessionId="sess-focus-swap" />);
     });
-    expect(moreDialogEl.open).toBe(false);
-    setViewportWidth(390);
-    await act(async () => {
-      window.dispatchEvent(new Event('resize'));
-    });
-    triggerEl.focus();
-    setViewportWidth(752);
-    await act(async () => {
-      window.dispatchEvent(new Event('resize'));
-    });
-    expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
-    expect(document.activeElement).toBe(triggerEl);
+
+    const resizeTo = async (w: number) => {
+      setViewportWidth(w);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      // (a1) Qua 50rem: .study-qs-btn ↔ select.study-qpick
+      const currentQsBtn = () => container!.querySelector<HTMLButtonElement>('.study-qs-btn[aria-current="step"]')!;
+      const qpickEl = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
+      currentQsBtn().focus();
+      expect(document.activeElement).toBe(currentQsBtn());
+      await resizeTo(752);
+      expect(document.activeElement).toBe(qpickEl);
+      await resizeTo(1024);
+      expect(document.activeElement).toBe(currentQsBtn());
+
+      // (a2) Qua 36rem: .study-finish-tutor (>= 36rem -> < 36rem) chuyển sang .study-tools-trigger
+      await resizeTo(752);
+      const finishBarBtn = container!.querySelector<HTMLButtonElement>('.study-finish-tutor')!;
+      const triggerBtn = container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
+      expect(finishBarBtn.hidden).toBe(false);
+      finishBarBtn.focus();
+      expect(document.activeElement).toBe(finishBarBtn);
+      await resizeTo(390);
+      expect(finishBarBtn.hidden).toBe(true);
+      expect(document.activeElement).toBe(triggerBtn);
+
+      // (a3) Đang mở modal Thêm ở 390px, focus .study-menu-finish -> xoay sang 752px (vẫn modal): giữ focus bên trong modal, không rơi về body
+      await act(async () => {
+        triggerBtn.click();
+      });
+      const moreDialog = container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
+      const menuFinishBtn = moreDialog.querySelector<HTMLButtonElement>('.study-menu-finish')!;
+      expect(moreDialog.open).toBe(true);
+      expect(menuFinishBtn.hidden).toBe(false);
+      menuFinishBtn.focus();
+      expect(document.activeElement).toBe(menuFinishBtn);
+      await resizeTo(752);
+      expect(menuFinishBtn.hidden).toBe(true);
+      expect(moreDialog.open).toBe(true);
+      expect(moreDialog.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(menuFinishBtn);
+
+      // Xoay về 390px rồi nhảy lên 1024px (popover, không khóa nền) khi focus .study-menu-finish -> chuyển sang .study-finish-tutor
+      await resizeTo(390);
+      menuFinishBtn.focus();
+      await resizeTo(1024);
+      expect(document.activeElement).toBe(finishBarBtn);
+      await act(async () => {
+        moreDialog.querySelector<HTMLButtonElement>('[aria-label="Đóng thao tác học"]')!.click();
+      });
+
+      // (b) ConfirmDialog mở từ .study-finish-tutor ở 752px -> xoay xuống 390px (ẩn nút mở) -> Hủy trả focus về .study-tools-trigger
+      await resizeTo(752);
+      finishBarBtn.focus();
+      await act(async () => {
+        finishBarBtn.click();
+      });
+      const confirmDlg1 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+      expect(confirmDlg1).not.toBeNull();
+      await resizeTo(390);
+      // Không kéo focus ra khỏi dialog.ash-confirm khi đang mở
+      expect(confirmDlg1.contains(document.activeElement)).toBe(true);
+      await act(async () => {
+        confirmDlg1.querySelector<HTMLButtonElement>('button.secondary-btn')!.click();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(document.querySelector('dialog.ash-confirm[open]')).toBeNull();
+      expect(finishBarBtn.hidden).toBe(true);
+      expect(document.activeElement).toBe(triggerBtn);
+
+      // ConfirmDialog mở từ .study-menu-finish ở 390px -> xoay lên 752px -> Hủy trả focus về .study-finish-tutor đang hiện
+      await act(async () => {
+        triggerBtn.click();
+      });
+      menuFinishBtn.focus();
+      await act(async () => {
+        menuFinishBtn.click();
+      });
+      const confirmDlg2 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+      expect(confirmDlg2).not.toBeNull();
+      await resizeTo(752);
+      await act(async () => {
+        confirmDlg2.querySelector<HTMLButtonElement>('button.secondary-btn')!.click();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(document.querySelector('dialog.ash-confirm[open]')).toBeNull();
+      expect(finishBarBtn.hidden).toBe(false);
+      expect(document.activeElement).toBe(finishBarBtn);
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
   });
 
   it('Khôi phục kho + lưu mức nhớ FSRS (#192 + #197) · chặn ghi vào kho mới & không kẹt bận khi commit, gửi tiếp khi abort', async () => {

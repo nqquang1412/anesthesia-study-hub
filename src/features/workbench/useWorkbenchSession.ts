@@ -1002,6 +1002,27 @@ export function useWorkbenchSession({
         const summary = snapshot ? submissionSummary(snapshot) : '';
         const approved = await confirm({
           signal: controller.signal, trigger,
+          fallbackFocus: () => {
+            if (
+              trigger?.classList.contains('study-finish-tutor') ||
+              trigger?.classList.contains('study-menu-finish')
+            ) {
+              const finishBtn = document.querySelector<HTMLElement>('.study-finish-tutor');
+              if (
+                finishBtn &&
+                !finishBtn.hidden &&
+                !finishBtn.matches(':disabled') &&
+                getComputedStyle(finishBtn).display !== 'none'
+              ) {
+                return finishBtn;
+              }
+              const toolsBtn = document.querySelector<HTMLElement>('.study-tools-trigger');
+              if (toolsBtn && !toolsBtn.hidden && !toolsBtn.matches(':disabled')) {
+                return toolsBtn;
+              }
+            }
+            return document.querySelector<HTMLElement>('h1.study-stem[tabindex], main');
+          },
           title: abandon ? 'Bỏ phiên nháp?' : exam ? 'Nộp bài thi?' : 'Kết thúc phiên Gia sư?',
           message: abandon
             ? 'Bạn sẽ mất toàn bộ ' + currentSession.totalItems + ' câu của phiên nháp này. Lịch ôn không thay đổi.'

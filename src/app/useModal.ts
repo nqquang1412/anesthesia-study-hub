@@ -52,8 +52,15 @@ function showDialog(dialog: HTMLDialogElement, initial?: HTMLElement | null, onB
     dialog.removeAttribute('data-back-layer');
     dialog.removeEventListener('keydown', keepTabInside);
     closeDialog(dialog);
-    if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.closest('[inert]') &&
-        (document.activeElement === document.body || dialog.contains(document.activeElement))) {
+    if (
+      trigger instanceof HTMLElement &&
+      trigger.isConnected &&
+      !trigger.matches(':disabled') &&
+      !trigger.closest('[inert], [hidden], dialog:not([open])') &&
+      getComputedStyle(trigger).display !== 'none' &&
+      getComputedStyle(trigger).visibility !== 'hidden' &&
+      (document.activeElement === document.body || dialog.contains(document.activeElement))
+    ) {
       trigger.focus();
     }
   };

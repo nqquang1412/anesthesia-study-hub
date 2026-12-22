@@ -151,6 +151,75 @@ function revealCurrentItem(button: HTMLButtonElement | null) {
   button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
+function readRootFontPx(): number {
+  return typeof document !== 'undefined' && typeof getComputedStyle === 'function'
+    ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    : 16;
+}
+
+function isHiddenByCss(el: HTMLElement): boolean {
+  if (!el.isConnected || el.closest('[hidden], dialog:not([open])')) return true;
+  for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+    const style = getComputedStyle(cur);
+    if (style.display === 'none' || style.visibility === 'hidden') return true;
+  }
+  return false;
+}
+
+function hasExternalOpenDialog(subbar: HTMLElement | null): boolean {
+  return Array.from(document.querySelectorAll('dialog[open]')).some(
+    (d) => !subbar?.contains(d),
+  );
+}
+
+function resolveSubbarFocusTarget(
+  focused: HTMLElement,
+  subbar: HTMLElement,
+  moreDialog: HTMLDialogElement | null,
+  isNarrowSubbar: boolean,
+  isWideMenu: boolean,
+  isModalMore: boolean,
+): HTMLElement | null {
+  const menuOpen = Boolean(moreDialog?.open);
+  if (focused.classList.contains('study-finish-tutor') && isNarrowSubbar) {
+    if (menuOpen) {
+      return (
+        moreDialog?.querySelector<HTMLElement>('.study-menu-finish:not(:disabled)') ??
+        moreDialog?.querySelector<HTMLElement>('[data-initial-focus]') ??
+        null
+      );
+    }
+    return subbar.querySelector<HTMLElement>('.study-tools-trigger:not(:disabled)');
+  }
+  if (focused.classList.contains('study-menu-finish') && !isNarrowSubbar) {
+    if (menuOpen && isModalMore) {
+      return moreDialog?.querySelector<HTMLElement>('[data-initial-focus]') ?? null;
+    }
+    return (
+      subbar.querySelector<HTMLElement>('.study-finish-tutor:not(:disabled)') ??
+      subbar.querySelector<HTMLElement>('.study-tools-trigger:not(:disabled)')
+    );
+  }
+  if (focused.closest('.study-qs') && !isWideMenu) {
+    return subbar.querySelector<HTMLElement>('select.study-qpick:not(:disabled)');
+  }
+  if (focused.closest('.study-qpick-wrap') && isWideMenu) {
+    return subbar.querySelector<HTMLElement>(
+      '.study-qs-btn[aria-current="step"]:not(:disabled), .study-qs-btn:not(:disabled)',
+    );
+  }
+  if (
+    focused.isConnected &&
+    subbar.contains(focused) &&
+    !focused.matches(':disabled') &&
+    !isHiddenByCss(focused) &&
+    (document.activeElement === document.body || document.activeElement === null)
+  ) {
+    return focused;
+  }
+  return null;
+}
+
 export function WorkbenchSubbar({
   viewMode,
   isStrictExam,
@@ -193,16 +262,14 @@ export function WorkbenchSubbar({
   const [moreOpen, setMoreOpen] = useState(false);
   const [navCenterWidth, setNavCenterWidth] = useState(0);
   const [subbarWidth, setSubbarWidth] = useState(0);
+  const [measuredRootFontPx, setMeasuredRootFontPx] = useState(readRootFontPx);
   const subbarRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const navCenterRef = useRef<HTMLDivElement | null>(null);
-  const lastFocusedInSubbarRef = useRef<HTMLElement | null>(null);
+  const hiddenOnBlurRef = useRef<HTMLElement | null>(null);
   const closeMore = useCallback(() => setMoreOpen(false), []);
 
-  const rootFontPx =
-    typeof document !== 'undefined' && typeof getComputedStyle === 'function'
-      ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-      : 16;
+  const rootFontPx = readRootFontPx() || measuredRootFontPx;
   const effectiveStageWidth = subbarWidth > 0 ? subbarWidth : windowWidth;
   const isWideMenu = effectiveStageWidth >= 50 * rootFontPx;
   const isNarrowSubbar = effectiveStageWidth < 36 * rootFontPx;
@@ -210,21 +277,18 @@ export function WorkbenchSubbar({
   const isPopoverMore = moreOpen && isWideMenu;
   const moreDialogRef = useModal(isModalMore);
 
-  const prevNarrowSubbarRef = useRef(isNarrowSubbar);
-  useLayoutEffect(() => {
-    if (prevNarrowSubbarRef.current === isNarrowSubbar) return;
-    prevNarrowSubbarRef.current = isNarrowSubbar;
-    const target = lastFocusedInSubbarRef.current;
-    if (
-      target &&
-      target.isConnected &&
-      subbarRef.current?.contains(target) &&
-      document.activeElement !== target &&
-      (document.activeElement === document.body || document.activeElement === null)
-    ) {
-      target.focus({ preventScroll: true });
-    }
-  }, [isNarrowSubbar]);
+  const prevThresholdsRef = useRef({ isNarrowSubbar, isWideMenu });
+  const activeBeforeFlipRef = useRef<HTMLElement | null>(null);
+  if (
+    prevThresholdsRef.current.isNarrowSubbar !== isNarrowSubbar ||
+    prevThresholdsRef.current.isWideMenu !== isWideMenu
+  ) {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    activeBeforeFlipRef.current =
+      active instanceof HTMLElement && subbarRef.current?.contains(active)
+        ? active
+        : null;
+  }
 
   useBackLayer(isPopoverMore, () => {
     setMoreOpen(false);
@@ -256,6 +320,28 @@ export function WorkbenchSubbar({
       }
     };
   }, [isPopoverMore, moreDialogRef]);
+
+  useLayoutEffect(() => {
+    const prev = prevThresholdsRef.current;
+    if (prev.isNarrowSubbar === isNarrowSubbar && prev.isWideMenu === isWideMenu) return;
+    prevThresholdsRef.current = { isNarrowSubbar, isWideMenu };
+    const focused = activeBeforeFlipRef.current ?? hiddenOnBlurRef.current;
+    activeBeforeFlipRef.current = null;
+    hiddenOnBlurRef.current = null;
+    const subbar = subbarRef.current;
+    if (!focused || !subbar || hasExternalOpenDialog(subbar)) return;
+    const next = resolveSubbarFocusTarget(
+      focused,
+      subbar,
+      moreDialogRef.current,
+      isNarrowSubbar,
+      isWideMenu,
+      isModalMore,
+    );
+    if (next && document.activeElement !== next) {
+      next.focus({ preventScroll: true });
+    }
+  }, [isNarrowSubbar, isWideMenu, isModalMore, moreDialogRef]);
 
   useEffect(() => {
     if (!isPopoverMore) return;
@@ -289,21 +375,25 @@ export function WorkbenchSubbar({
   useLayoutEffect(() => {
     const navEl = navCenterRef.current;
     const barEl = subbarRef.current;
+    const stageEl = barEl?.closest<HTMLElement>('[data-study-shell]') ?? barEl;
     const measure = () => {
       if (navEl) {
         const w = Math.floor(navEl.clientWidth);
         setNavCenterWidth((prev) => (prev === w ? prev : w));
       }
-      if (barEl) {
-        const bw = Math.floor(barEl.clientWidth);
+      if (stageEl) {
+        const rectW = stageEl.getBoundingClientRect().width;
+        const bw = rectW > 0 ? rectW : stageEl.clientWidth;
         setSubbarWidth((prev) => (prev === bw ? prev : bw));
       }
+      const nextFontPx = readRootFontPx();
+      setMeasuredRootFontPx((prev) => (prev === nextFontPx ? prev : nextFontPx));
     };
     measure();
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(measure);
       if (navEl) observer.observe(navEl);
-      if (barEl) observer.observe(barEl);
+      if (stageEl) observer.observe(stageEl);
       window.addEventListener('resize', measure);
       return () => {
         observer.disconnect();
@@ -641,6 +731,7 @@ export function WorkbenchSubbar({
       {canFinish && (
         <button
           type="button"
+          hidden={!isStrictExam && isNarrowSubbar}
           disabled={isSessionBusy}
           onClick={onFinishSession}
           className={isStrictExam ? 'secondary-btn study-finish-exam min-h-touch' : 'quiet-btn study-finish-tutor min-h-touch'}
@@ -831,6 +922,7 @@ export function WorkbenchSubbar({
         {!isStrictExam && canFinish && (
           <button
             type="button"
+            hidden={!isNarrowSubbar}
             disabled={isSessionBusy}
             onClick={() => {
               closeMore();
@@ -857,16 +949,16 @@ export function WorkbenchSubbar({
     <div
       ref={subbarRef}
       className="workbench-subbar study-sbar"
-      onFocusCapture={(event) => {
-        if (event.target instanceof HTMLElement) {
-          lastFocusedInSubbarRef.current = event.target;
-        }
-      }}
       onBlurCapture={(event) => {
-        const next = event.relatedTarget as Node | null;
-        if (next && subbarRef.current && !subbarRef.current.contains(next)) {
-          lastFocusedInSubbarRef.current = null;
-        }
+        const target = event.target;
+        if (event.relatedTarget !== null || !(target instanceof HTMLElement)) return;
+        if (!isHiddenByCss(target) || hasExternalOpenDialog(subbarRef.current)) return;
+        hiddenOnBlurRef.current = target;
+        window.requestAnimationFrame(() => {
+          if (hiddenOnBlurRef.current === target) {
+            hiddenOnBlurRef.current = null;
+          }
+        });
       }}
     >
       <div className="study-sbar-inner">

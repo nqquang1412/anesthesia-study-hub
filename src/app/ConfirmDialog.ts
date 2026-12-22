@@ -9,8 +9,44 @@ interface Confirmation {
   accept: string;
   cancel?: string;
   trigger?: HTMLElement | null;
+  fallbackFocus?: () => HTMLElement | null;
   clock?: () => string;
   signal?: AbortSignal;
+}
+
+function isFocusableControl(el: HTMLElement | null): el is HTMLElement {
+  if (!el || !el.isConnected || el.matches(':disabled')) return false;
+  if (el.closest('[inert], [hidden], dialog:not([open])')) return false;
+  for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+    const style = getComputedStyle(cur);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+  }
+  if (document.body.getClientRects().length > 0 && el.getClientRects().length === 0) {
+    return false;
+  }
+  return true;
+}
+
+function focusReturnTarget(
+  trigger: HTMLElement,
+  fallbackFocus?: () => HTMLElement | null,
+): boolean {
+  if (document.querySelector('dialog.ash-confirm[open]')) return false;
+  const candidates: Array<HTMLElement | null> = [
+    trigger,
+    fallbackFocus?.() ?? null,
+    document.querySelector<HTMLElement>('main h1[tabindex], main [tabindex="-1"], main, [role="main"]'),
+  ];
+  for (const candidate of candidates) {
+    if (!isFocusableControl(candidate)) continue;
+    const isMainFallback = candidate.tagName === 'MAIN' || candidate.getAttribute('role') === 'main';
+    if (isMainFallback && candidate.tabIndex < 0 && !candidate.hasAttribute('tabindex')) {
+      candidate.setAttribute('tabindex', '-1');
+    }
+    candidate.focus({ preventScroll: true });
+    if (document.activeElement === candidate) return true;
+  }
+  return false;
 }
 
 // Hộp native luôn nằm trên lớp đang thao tác, kể cả khi có dialog khác.
@@ -31,6 +67,7 @@ export function useConfirm() {
       return;
     }
     const trigger = options.trigger ?? document.activeElement;
+    const activeBeforeOpen = document.activeElement;
     const dialog = document.createElement('dialog');
     dialog.className = 'ash-confirm';
     dialog.setAttribute('aria-labelledby', 'ash-confirm-title');
@@ -76,19 +113,32 @@ export function useConfirm() {
       resolve(value);
       if (!value && mounted.current && trigger instanceof HTMLElement) {
         const restore = () => {
-          if (trigger.isConnected && !document.querySelector('.ash-confirm[open]')) trigger.focus();
+          focusReturnTarget(trigger, options.fallbackFocus);
         };
-        if (!trigger.matches(':disabled')) {
+        if (!trigger.isConnected) {
+          restore();
+        } else if (!trigger.matches(':disabled')) {
           restore();
         } else {
           // React chỉ mở khóa nút sau khi promise xác nhận đã trả về.
+          const shouldRestore = () =>
+            document.activeElement === document.body ||
+            document.activeElement === null ||
+            document.activeElement === activeBeforeOpen;
           const observer = new MutationObserver(() => {
             if (trigger.matches(':disabled')) return;
             observer.disconnect();
-            if (mounted.current && document.activeElement === document.body) restore();
+            if (mounted.current && shouldRestore()) {
+              restore();
+            }
           });
           observer.observe(trigger, { attributes: true, attributeFilter: ['disabled'] });
-          window.setTimeout(() => observer.disconnect(), 1500);
+          window.setTimeout(() => {
+            observer.disconnect();
+            if (mounted.current && shouldRestore()) {
+              restore();
+            }
+          }, 1500);
         }
       }
     };
