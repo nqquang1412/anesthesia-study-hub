@@ -1,6 +1,7 @@
 import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
@@ -630,10 +631,11 @@ export function Resources({
   }
   // Phiên ghi thuộc màn hình, không thuộc Article có thể bị tháo khi đổi mục.
   async function saveNote(previous: Detail, note?: PersonalNote) {
+    const gen = getStoreGeneration();
     const key = noteKey(previous);
     if (noteStates.get(key) === 'pending' || (note && noteStates.get(key) === 'retry')) return;
     function state(value?: NoteState) {
-      if (!live.current) return;
+      if (!live.current || !isStoreGenerationCurrent(gen)) return;
       setNoteStates((old) => {
         const next = new Map(old);
         if (value) next.set(key, value);
@@ -644,17 +646,26 @@ export function Resources({
     state('pending');
     if (note) {
       try {
-        await request('resource_note', {
-          itemId: previous.itemId,
-          revisionId: previous.heads[0].revisionId,
-          baseRevisionId: previous.notes[0]?.revisionId ?? null,
-          payload: note,
-        });
+        const res = await runStoreWrite(
+          gen,
+          () =>
+            request('resource_note', {
+              itemId: previous.itemId,
+              revisionId: previous.heads[0].revisionId,
+              baseRevisionId: previous.notes[0]?.revisionId ?? null,
+              payload: note,
+            }),
+          () => live.current,
+        );
+        if (!res.executed) {
+          state();
+          return;
+        }
       } catch (e) {
         state({ error: message(e) });
         return;
       }
-      if (!live.current) return;
+      if (!live.current || !isStoreGenerationCurrent(gen)) return;
       if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
     }
     try {

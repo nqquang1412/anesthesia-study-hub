@@ -10,16 +10,10 @@
 }
 .ash-shell:not([data-desktop]) .floating-pill { margin-bottom: var(--safe-foot); }
 .ash-shell[data-desktop][data-android-touch] {
-  grid-template-rows: calc(48px + var(--safe-head)) minmax(0, 1fr) var(--safe-foot);
+  grid-template-rows: minmax(calc(var(--control-touch) + var(--safe-head)), auto) minmax(0, 1fr) var(--safe-foot);
 }
-.ash-shell[data-desktop][data-android-touch] .top-crumb {
-  height: auto;
-  min-height: calc(48px + var(--safe-head));
+.ash-shell[data-desktop][data-android-touch] .top-nav {
   padding-top: var(--safe-head);
-}
-.ash-shell[data-desktop][data-android-touch] .sidebar {
-  padding-top: calc(var(--safe-head) + var(--space-12));
-  padding-bottom: calc(var(--safe-foot) + var(--space-12));
 }
 .ash-shell[data-desktop][data-android-touch] .main-stage {
   padding-bottom: 0;

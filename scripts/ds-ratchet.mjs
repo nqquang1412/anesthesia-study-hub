@@ -212,7 +212,11 @@ export async function trustedLock() {
     const saved = JSON.parse(git('show', `${base}:${debtFile}`));
     if (saved.version === lockVersion) return saved;
     if (saved.version === 2) {
-      const rebuilt = snapshot(await measure(readGitSources(base)), saved.started, 2);
+      const rebuilt = snapshot(
+        await measure(readGitSources(base), { includeStandardContainer: true, includeStandardMedia: true }),
+        saved.started,
+        2,
+      );
       if (!sameSiteShape(saved.sites, rebuilt.sites)) throw Error('Mốc nền phiên bản 2 không khớp mã nguồn Git');
       return { ...saved, version: 2, sites: rebuilt.sites };
     }

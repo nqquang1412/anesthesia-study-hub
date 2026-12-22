@@ -107,7 +107,7 @@ for (const [file, snippet, rule] of [
   [css, '.new { margin: auto 0 -4px; }', 'spacing'],
   [tsx, 'const cls = "data-[open]:[padding:0_16px]";', 'spacing'],
   [tsx, 'const cls = "md:p-[var(--space-4)_16px]";', 'spacing-mixed'],
-  [css, '@media (width >= 768px) { .x { display: grid; } }', '@media'],
+  [css, '@media (width >= 820px) { .x { display: grid; } }', '@media'],
   [css, '@container test (width < 32rem) { .x { display: grid; } }', '@container'],
   [tsx, 'const cls = "min-h-12";', 'min-height-48'],
   [dialog, 'const fifth = <div style={{ background: "var(--bg-surface)" }} />;', 'var() thiếu'],
@@ -666,9 +666,12 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
   for (const nextMedia of ['@media (width < 768px)', '@media (width < 600px)']) {
     const moved = await changed(css, s => s.replace('@media (max-width: 767px)', nextMedia));
     assert.deepEqual(check(moved, snapshot(moved), lockV2), [], `v2->v3 ${nextMedia}`);
-    assert.ok(check(moved, snapshot(moved), lock).some(d => d.rule === '@media'), `v3->v3 ${nextMedia} (@media)`);
     assert.ok(check(moved, snapshot(moved), lock).some(d => d.rule === 'stylelint'), `v3->v3 ${nextMedia} (stylelint)`);
   }
+  const movedNonStd = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (max-width: 600px)'));
+  assert.deepEqual(check(movedNonStd, snapshot(movedNonStd), lockV2), [], 'v2->v3 non-std @media');
+  assert.ok(check(movedNonStd, snapshot(movedNonStd), lock).some(d => d.rule === '@media'), 'v3->v3 non-std @media');
+  assert.ok(check(movedNonStd, snapshot(movedNonStd), lock).some(d => d.rule === 'stylelint'), 'v3->v3 non-std stylelint');
 
   // Ghép điều kiện phi-width: v2→v3 giữ chiều và giữ nguyên điều kiện chiều cao; đổi chiều cao bị chặn ở cả v2→v3 và v3→v3.
   const compoundBefore = await changed(css, s => s.replace(
@@ -680,13 +683,12 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
     '@media (width < 768px), (max-height: 540px)',
   ));
   assert.deepEqual(check(compoundAfter, snapshot(compoundAfter), snapshot(compoundBefore, ['RM-15'], 2)), []);
-  assert.ok(check(compoundAfter, snapshot(compoundAfter), snapshot(compoundBefore)).some(d => d.rule === '@media'));
+  assert.ok(check(compoundAfter, snapshot(compoundAfter), snapshot(compoundBefore)).some(d => d.rule === 'stylelint'));
   const heightChanged = await changed(css, s => s.replace(
     '@media (max-width: 767px)',
     '@media (width < 768px), (max-height: 500px)',
   ));
   for (const prev of [snapshot(compoundBefore, ['RM-15'], 2), snapshot(compoundBefore)]) {
-    assert.ok(check(heightChanged, snapshot(heightChanged), prev).some(d => d.rule === '@media'));
     assert.ok(check(heightChanged, snapshot(heightChanged), prev).some(d => d.rule === 'stylelint'));
   }
 
@@ -698,12 +700,17 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
     assert.ok(check(minToMax, snapshot(minToMax), prev).some(d => d.rule === 'stylelint'));
   }
 
-  // 3. Đổi chiều >= thành <: chặn ở cả v2→v3 và v3→v3.
+  // 3. Đổi chiều >= thành <: chặn ở cả v2→v3 và v3→v3 (cả thang chuẩn lẫn mốc ngoài thang).
   const geBase = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (width >= 768px)'));
   const geToLt = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (width < 768px)'));
   for (const prev of [snapshot(geBase, ['RM-15'], 2), snapshot(geBase)]) {
-    assert.ok(check(geToLt, snapshot(geToLt), prev).some(d => d.rule === '@media'));
     assert.ok(check(geToLt, snapshot(geToLt), prev).some(d => d.rule === 'stylelint'));
+  }
+  const geOddBase = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (width >= 820px)'));
+  const geOddToLt = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (width < 820px)'));
+  for (const prev of [snapshot(geOddBase, ['RM-15'], 2), snapshot(geOddBase)]) {
+    assert.ok(check(geOddToLt, snapshot(geOddToLt), prev).some(d => d.rule === '@media'));
+    assert.ok(check(geOddToLt, snapshot(geOddToLt), prev).some(d => d.rule === 'stylelint'));
   }
 
   // 4. Đổi < 768px thành max-width: 768px: v3→v3 chặn tuyệt đối (v2→v3 chủ đích gộp biên trên cũ/mới khi nâng cấp).
@@ -723,8 +730,11 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
 
   // 6. Dời khối kèm nợ sang mốc khác (< 768px → < 600px): v3→v3 chặn tuyệt đối (v2→v3 chủ đích cho phép đổi mốc cùng chiều).
   const movedBlock = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (width < 600px)'));
-  assert.ok(check(movedBlock, snapshot(movedBlock), snapshot(ltBase)).some(d => d.rule === '@media'));
   assert.ok(check(movedBlock, snapshot(movedBlock), snapshot(ltBase)).some(d => d.rule === 'stylelint'));
+  const movedOddBase = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (width < 820px)'));
+  const movedOddNext = await changed(css, s => s.replace('@media (max-width: 767px)', '@media (width < 620px)'));
+  assert.ok(check(movedOddNext, snapshot(movedOddNext), snapshot(movedOddBase)).some(d => d.rule === '@media'));
+  assert.ok(check(movedOddNext, snapshot(movedOddNext), snapshot(movedOddBase)).some(d => d.rule === 'stylelint'));
 
   // 7. Chuyển nợ giữa hai @media trùng selector: v3→v3 chặn tuyệt đối; v2→v3 chặn khi khác chiều (cùng chiều trùng selector là giới hạn chủ đích khi nâng v2→v3).
   const twoBlocksBefore = await changed(css, s => s.replace(
@@ -761,18 +771,15 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
     '@media (max-width: 767px) { .old { font-size: 13px; } }',
     '@media (width < 768px) { .old { font-size: 13px; } }\n@media (width < 600px) { .old { font-size: 13px; } }',
   ));
-  assert.ok(check(doubled, snapshot(doubled), lockV2).some(d => d.rule === '@media'));
   assert.ok(check(doubled, snapshot(doubled), lockV2).some(d => d.rule === 'stylelint'));
-  rejects(doubled, '@media');
   rejects(doubled, 'stylelint');
 
   const changedSelector = await changed(css, s => s.replace(
     '@media (max-width: 767px) { .old { font-size: 13px; } }',
     '@media (width < 768px) { .renamed { font-size: 13px; } }',
   ));
-  assert.ok(check(changedSelector, snapshot(changedSelector), lockV2).some(d => d.rule === '@media'));
   assert.ok(check(changedSelector, snapshot(changedSelector), lockV2).some(d => d.rule === 'stylelint'));
-  rejects(changedSelector, '@media');
+  rejects(changedSelector, 'stylelint');
 
   const changedValue = await changed(css, s => s.replace(
     '@media (max-width: 767px) { .old { font-size: 13px; } }',
@@ -797,6 +804,228 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
   const movedContainer = await changed(css, s => s.replace('@container (360px < width <= 500px)', '@container (360px < width <= 520px)'));
   assert.ok(check(movedContainer, snapshot(movedContainer), lockV2).some(d => d.rule === '@container'));
   rejects(movedContainer, '@container');
+});
+
+test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (6 mốc px) · bảng 70+ ca', async () => {
+  // Nền v3 chuẩn có đủ 6 mốc @media và 3 mốc @container trong trần, kèm selector chết để thử xóa.
+  const baseCss = s => s.replace('@media (max-width: 767px) { .old { font-size: 13px; } }', `
+    @media (width < 375px) { .s375 { display: block; } }
+    @media (width < 480px) { .s480 { display: block; } }
+    @media (width < 600px) { .s600 { display: block; } }
+    @media (width < 768px), (any-pointer: coarse) { .dead { padding-inline: var(--space-4); } .live { display: flex; } }
+    @media (width >= 900px) { .s900 { display: block; } }
+    @media (width >= 1024px) { .s1024 { display: block; } }
+    @container seed (width < 17rem) { .c17 { display: block; } }
+    @container seed (width < 36rem) { .c36 { display: block; } }
+    @container seed (width < 50rem) { .c50 { display: block; } }
+  `);
+  const stdBase = await changed(css, baseCss);
+  const stdLock = snapshot(stdBase);
+  assert.equal(stdBase.counts.media, 6);
+  assert.equal(stdBase.counts.container, original.counts.container + 3);
+  assert.equal(stdBase.debts.filter(d => d.rule === '@media').length, 0);
+  assert.equal(stdBase.debts.filter(d => d.rule === '@container' && d.value.includes('rem')).length, 0);
+
+  // 1. Các ca hợp lệ trong danh sách cho phép (15 ca).
+  const allowedCases = [
+    '@media (width < 375px) { .ok { display: grid; } }',
+    '@media (width < 480px) { .ok { display: grid; } }',
+    '@media (width < 600px) { .ok { display: grid; } }',
+    '@media (width < 768px) { .ok { display: grid; } }',
+    '@media (width >= 900px) { .ok { display: grid; } }',
+    '@media (width >= 1024px) { .ok { display: grid; } }',
+    '@media (600px <= width < 1024px) { .ok { display: grid; } }',
+    '@media (375px <= width < 768px) { .ok { display: grid; } }',
+    '@media (width < 768px), (any-pointer: coarse) { .ok { display: grid; } }',
+    '@media (width >= 768px) and (pointer: fine) and (hover: hover) { .ok { display: grid; } }',
+    '@media (width < 900px) and (any-hover: none) and (orientation: landscape) { .ok { display: grid; } }',
+    '@media (width < 1024px) and (prefers-reduced-motion: reduce) { .ok { display: grid; } }',
+    '@container (width < 17rem) { .ok { display: flex; } }',
+    '@container nav (width >= 36rem) { .ok { display: flex; } }',
+    '@container topnav (17rem <= width < 50rem) { .ok { display: flex; } }',
+    '@media (width < 768px) { @container nav (width < 36rem) { .ok { display: flex; } } }',
+  ];
+  for (const snippet of allowedCases) {
+    const next = await changed(css, s => baseCss(s) + '\n' + snippet);
+    assert.deepEqual(check(next, snapshot(next), stdLock), [], `allowed: ${snippet}`);
+  }
+
+  // 2. Xóa selector chết trong @media chuẩn thì đạt; đổi < 768px thành <= 768px bị chặn.
+  const deletedDead = await changed(css, s => baseCss(s).replace('.dead { padding-inline: var(--space-4); } ', ''));
+  assert.deepEqual(check(deletedDead, snapshot(deletedDead), stdLock), []);
+  const widened = await changed(css, s => baseCss(s).replace('@media (width < 768px), (any-pointer: coarse)', '@media (width <= 768px), (any-pointer: coarse)'));
+  assert.ok(check(widened, snapshot(widened), stdLock).some(d => d.rule === '@media'));
+
+  // 3. Bảng 70+ ca phá (Blocker 1 @container, Blocker 2 @media tổ hợp/chú thích/hoa/style(), tổ tiên lạ, Tailwind tùy ý).
+  const rejectedCases = [
+    // --- @container: toán tử cấm, mốc lạ, đơn vị lạ, inline-size, khoảng ngược, phủ định, tổ hợp, chữ hoa, chú thích, style(), tổ tiên lạ ---
+    [css, '@container (width <= 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (17rem <= width <= 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (17rem < width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (width > 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (width = 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (width: 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (50rem <= width < 17rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (36rem <= width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (50rem >= width >= 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (36rem > width) { .bad { display: flex; } }', '@container'],
+    [css, '@container (max-width: 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (min-width: 17rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (inline-size < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (min-inline-size: 17rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (max-inline-size: 50rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (17rem <= inline-size < 50rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width < 49rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width < 800px) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width < 36em) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width < 36REM) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width < 036rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (17rem <= width < 49rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container not (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (not (width < 36rem)) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width >= 17rem) and (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width < 17rem) or (width >= 50rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav (width < 36rem) and (height < 20rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container TopNav (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@CONTAINER (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (WIDTH < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (width/*c*/</*c*/36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container topnav style(--x: 1) and (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container style(--w: 820px) { .bad { display: flex; } }', '@container'],
+    [css, '@container (width < 40rem) { @container nav (width < 36rem) { .bad { display: flex; } } }', '@container'],
+    [css, '@media (width < 820px) { @container nav (width < 36rem) { .bad { display: flex; } } }', '@container'],
+    // Minor-3 & Minor-4: khoảng trắng Unicode NBSP (\u00a0) và toàn bộ tên container cấm (kể cả từ khóa CSS-wide).
+    [css, '@container (width <\u00a036rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container \u00a0(width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container nav\u00a0(width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container and (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container or (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container none (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container style (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container initial (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container inherit (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container unset (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container revert (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container revert-layer (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container default (width < 36rem) { .bad { display: flex; } }', '@container'],
+    [css, '@container (width < calc(36rem)) { .bad { display: flex; } }', 'width chưa phân giải'],
+    // --- @container Tailwind tùy ý ---
+    [tsx, 'const tc1 = <div className="@[36rem]:flex" />;', '@container'],
+    [tsx, 'const tc2 = <div className="@max-[36rem]:flex" />;', '@container'],
+    [tsx, 'const tc3 = <div className="not-@[36rem]:flex" />;', '@container'],
+    [tsx, 'const tc4 = <div className="[@container(width<36rem)]:flex" />;', '@container'],
+    [tsx, 'const tc5 = <div className="@[49rem]:flex" />;', '@container'],
+    [tsx, 'const tc6 = <div className="@max-[800px]:block" />;', '@container'],
+    [tsx, 'const tc7 = <div className="[@container(17rem<=inline-size<49rem)]:flex" />;', '@container'],
+    [tsx, 'const tc8 = <div className="[@container_nav_(min-inline-size:800px)]:flex" />;', '@container'],
+    // --- @media: mốc lạ, toán tử cấm, đơn vị lạ, inline-size, tổ hợp cấm, chữ hoa, chú thích, không phân giải, tổ tiên lạ ---
+    [css, '@media (width < 820px) { .bad { display: block; } }', '@media'],
+    [css, '@media (600px <= width < 820px) { .bad { display: block; } }', '@media'],
+    [css, '@media (max-width: 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (min-width: 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width: 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width <= 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width > 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width = 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (600px <= width <= 1024px) { .bad { display: block; } }', '@media'],
+    [css, '@media (600px < width < 1024px) { .bad { display: block; } }', '@media'],
+    [css, '@media (768px <= width < 600px) { .bad { display: block; } }', '@media'],
+    [css, '@media (768px <= width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (768px > width) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 48rem) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 48em) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 50vw) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 768PX) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 0768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (inline-size < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (min-inline-size: 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (360px <= inline-size < 800px) { .bad { display: block; } }', '@media'],
+    [css, '@media only screen and (width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media screen and (width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 480px) or (width >= 900px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width >= 600px) and (width < 900px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 768px), print { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 768px), (height < 500px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width >= 768px) and (min-height: 600px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 768px) and (not (hover: hover)) { .bad { display: block; } }', '@media'],
+    [css, '@media not (width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media not screen and (width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@MEDIA (width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (WIDTH < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width/*c*/</*c*/768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 768px) { @media (width < 820px) { .bad { display: block; } } }', '@media'],
+    [css, '@media (width < 820px) { @media (width < 768px) { .bad { display: block; } } }', '@media'],
+    [css, '@container (width < 40rem) { @media (width < 768px) { .bad { display: block; } } }', '@media'],
+    [css, '@media (width <\u00a0768px) { .bad { display: block; } }', '@media'],
+    [css, '@media \u00a0(width < 768px) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < 768px)\u00a0and\u00a0(pointer: fine) { .bad { display: block; } }', '@media'],
+    [css, '@media (width < calc(768px)) { .bad { display: block; } }', 'width chưa phân giải'],
+    [css, '@media (width < min(768px, 100vw)) { .bad { display: block; } }', 'width chưa phân giải'],
+    [css, '@media (width < var(--space-4)) { .bad { display: block; } }', 'width chưa phân giải'],
+    [css, '@media (width) { .bad { display: block; } }', 'width chưa phân giải'],
+    [css, '@media (width < 768px { .bad { display: block; } }', 'width chưa phân giải'],
+    [css, '@media (width < 768px)) { .bad { display: block; } }', 'width chưa phân giải'],
+    [css, '@media width < 768px { .bad { display: block; } }', 'width chưa phân giải'],
+    [css, '@media ((width < 768px) and foo(width < 820px)) { .bad { display: block; } }', 'width chưa phân giải'],
+    // --- @media Tailwind tùy ý ---
+    [tsx, 'const tm1 = <div className="max-[768px]:block" />;', '@media'],
+    [tsx, 'const tm2 = <div className="min-[768px]:block" />;', '@media'],
+    [tsx, 'const tm3 = <div className="max-[820px]:block" />;', '@media'],
+    [tsx, 'const tm4 = <div className="[@media(width<768px)]:block" />;', '@media'],
+    [tsx, 'const tm5 = <div className="[@media(max-inline-size:800px)]:flex" />;', '@media'],
+    [tsx, 'const tm6 = <div className="[@media(360px<=inline-size<800px)]:flex" />;', '@media'],
+    [tsx, 'const tm7 = <div className="max-[var(--space-4)]:block" />;', 'width chưa phân giải'],
+  ];
+  assert.ok(rejectedCases.length >= 70, `expected >=70 adversarial cases, got ${rejectedCases.length}`);
+  for (const [file, snippet, expectedRule] of rejectedCases) {
+    const files = fixture();
+    files.set(css, baseCss(files.get(css)));
+    files.set(file, files.get(file) + '\n' + snippet);
+    const bad = await measure(files);
+    const issues = check(bad, snapshot(bad), stdLock);
+    assert.ok(issues.some(d => d.rule === expectedRule), `${snippet} -> ${JSON.stringify(issues)}`);
+  }
+
+  // Tổ tiên @container style(...) phải làm cả khối @container/@media chuẩn lồng bên trong rơi về nợ (giết đột biến hasContainerStyle).
+  const styleAncestorContainer = await changed(css, s => baseCss(s) + '\n@container style(--x: 1) { @container nav (width < 36rem) { .bad { display: flex; } } }');
+  const styleContainerDebts = styleAncestorContainer.debts.filter(d => d.rule === '@container' && (d.value.includes('style(--x: 1)') || d.value.includes('36rem')));
+  assert.equal(styleContainerDebts.length, 2, JSON.stringify(styleContainerDebts));
+  const styleAncestorMedia = await changed(css, s => baseCss(s) + '\n@container style(--x: 1) { @media (width < 768px) { .bad { display: block; } } }');
+  assert.ok(check(styleAncestorMedia, snapshot(styleAncestorMedia), stdLock).some(d => d.rule === '@media'));
+
+  // Hai đầu của @media khoảng inline-size đều được đếm vào trần media.
+  const mediaRange = await changed(css, s => s + '\n@media (360px <= inline-size < 800px) { .x { display: flex; } }');
+  assert.deepEqual(mediaRange.records.media.map(d => d.value).slice(-2), ['360px', '800px']);
+
+  // 4. Khai báo nợ (hex, spacing, stylelint, style) bên trong @media/@container chuẩn vẫn bị chặn.
+  const dirtyInside = await changed(css, s => baseCss(s) + `
+    @media (width < 768px) { .dm { color: #abcdef; padding: 13px; } }
+    @container nav (width < 50rem) { .dc { color: #123456; padding: 11px; } }
+  `);
+  const dirtyIssues = check(dirtyInside, snapshot(dirtyInside), stdLock);
+  assert.equal(dirtyIssues.filter(d => d.rule === 'hex').length, 2);
+  assert.equal(dirtyIssues.filter(d => d.rule === 'spacing').length, 2);
+  assert.equal(dirtyIssues.filter(d => d.rule === 'stylelint').length, 2);
+  const dirtyStyle = await changed(tsx, s => s + '\nconst badInline = <div style={{ color: "var(--ink)" }} />;');
+  assert.ok(check(dirtyStyle, snapshot(dirtyStyle), lock).some(d => d.rule === 'style'));
+
+  // 5. Trần 6 mốc @media và trần 24 mốc @container giữ nguyên.
+  const over6 = await changed(css, s => baseCss(s) + '\n@media (width < 820px) { .seventh { display: block; } }');
+  assert.equal(over6.counts.media, 7);
+  assert.ok(check(over6, snapshot(over6), stdLock).some(d => d.rule === 'media'));
+
+  const over24 = Array.from({ length: 20 }, (_, i) => `@container c${i} (inline-size < ${410 + i}px) { .c${i} { display: block; } }`).join('\n');
+  const capped24 = await changed(css, s => baseCss(s) + '\n' + over24);
+  assert.equal(capped24.counts.container, 25);
+  assert.ok(check(capped24, snapshot(capped24), stdLock).some(d => d.rule === 'container'));
+
+  // 6. Nền v2 dựng lại với includeStandardContainer & includeStandardMedia khớp sameSiteShape.
+  const v2Files = fixture();
+  v2Files.set(css, baseCss(v2Files.get(css)));
+  const rebuiltV2 = snapshot(await measure(v2Files, { includeStandardContainer: true, includeStandardMedia: true }), ['RM-15'], 2);
+  assert.equal(rebuiltV2.sites[css]['@media'].length, 6);
+  assert.equal(rebuiltV2.sites[css]['@container'].length, 4);
+  assert.deepEqual(check(stdBase, stdLock, rebuiltV2), []);
 });
 
 test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm âm hạ tương phản hoặc dùng màu đồ họa làm chữ', async () => {

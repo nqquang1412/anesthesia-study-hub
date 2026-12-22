@@ -461,8 +461,8 @@ async function reopen(a, c, title) {
 // Dùng cùng dạng XML rút gọn với navigationXml. Chỉ giữ nhãn cố định của báo cáo,
 // không lưu dump gốc, tên phiên, nội dung câu hỏi, thông báo hệ thống hoặc nhãn tài khoản.
 const safeLabels = new Set(['Kết quả Thi thử','Về Thiết lập','Theo chuyên đề','Yếu nhất:', 'Yếu nhất',
-  'Thiết lập phiên học','Bàn học','Học','Thêm','Tổng quan','Cài đặt','Chung','Sáng','Tối','Thuần tối','Giấy ngà',
-  'Thanh tiêu đề di động','Điều hướng di động','Mẫu đề','Bộ lọc','Cách chọn câu hỏi','Chế độ làm bài',
+  'Thiết lập phiên học','Bàn học','Học','Thêm','ASH','Hôm nay','Tổng quan','Cài đặt','Hiển thị','Chung','Sáng','Tối','Thuần tối','Giấy ngà',
+  'Thanh tiêu đề di động','Thanh điều hướng chính','Điều hướng di động','Mẫu đề','Bộ lọc','Cách chọn câu hỏi','Chế độ làm bài',
   'Gia sư','Thi thử','Độ khó','Số câu tùy chỉnh','Tên phiên học (tùy chọn)','Tóm tắt phiên học',
   'Thời lượng bài thi (phút)','Số phút thi thử','Bắt đầu thi thử','Bắt đầu phiên Gia sư','Chỉnh bộ lọc',
   'Luyện nháp','Nộp bài thi','Xác nhận nộp bài','Câu tiếp theo','Xem lại','Khớp 4 câu','Dự kiến 4 câu',
