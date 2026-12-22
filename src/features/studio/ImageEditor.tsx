@@ -202,7 +202,12 @@ function EditorSession({ book, id, page = 0, close }: Props) {
       }
       close(true);
     } catch (e) {
-      if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
+      if (!live.current) return;
+      if (!isStoreGenerationCurrent(mountGen)) {
+        saving.current = false;
+        setBusy(false);
+        return;
+      }
       setError(/stale|đã thay đổi/.test(String(e))
         ? 'Nguồn hoặc nhóm thẻ đã thay đổi. Hãy mở lại để kiểm tra trước khi lưu.'
         : 'Không lưu được nhóm thẻ. ' + String(e));

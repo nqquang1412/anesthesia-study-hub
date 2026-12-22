@@ -4,7 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { LibraryBook } from '../../lib/tauriApi';
 import { ImageCreator, ImageEditor } from './ImageEditor';
-import { __resetStoreGenerationForTest, beginStoreRestore } from '../../lib/storeGeneration';
+import {
+  __resetStoreGenerationForTest,
+  beginStoreRestore,
+  invalidateStoreGeneration,
+} from '../../lib/storeGeneration';
 import { begin, commit, dragRect, full, hitRegion, recrop, relativePoint, step } from './imageGeometry';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -290,6 +294,39 @@ it('ImageCreator gọi onSaved khi lưu thẻ ảnh và đi qua cổng runStoreW
     });
     expect(ipc).not.toHaveBeenCalled();
     expect(onSaved).toHaveBeenCalledTimes(1);
+  } finally {
+    __resetStoreGenerationForTest();
+  }
+});
+
+it('nhánh catch khi thế hệ kho đổi vẫn nhả saving và busy để người dùng đóng hộp thoại', async () => {
+  let rejectSave!: (reason?: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; }));
+  try {
+    await editor();
+    await load();
+    await click('Dùng vùng cắt');
+    await load();
+    await click('Thêm vùng');
+    await type(host.querySelector('textarea')!, 'Đáp án gặp lỗi sau đổi thế hệ');
+    await click('Lưu 1 thẻ');
+    act(() => {
+      button('Xác nhận lưu').click();
+    });
+    expect(ipc).toHaveBeenCalledWith('studio_save_image', expect.any(Object));
+    expect(button('Đóng').disabled).toBe(true);
+
+    invalidateStoreGeneration();
+    await act(async () => {
+      rejectSave(new Error('store_replaced'));
+      await Promise.resolve();
+    });
+
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(button('Đóng').disabled).toBe(false);
+    // Kiểm chứng saving.current đã được nhả: cancel() thoát lớp xác nhận lưu (không bị kẹt return sớm).
+    await click('Đóng');
+    expect(host.querySelector('textarea')).not.toBeNull();
   } finally {
     __resetStoreGenerationForTest();
   }
