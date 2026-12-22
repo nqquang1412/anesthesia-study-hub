@@ -230,5 +230,4 @@
   .evidence-sheet:not(.is-open) { visibility: hidden; transition: transform var(--motion-sheet) var(--ease-standard), visibility 0s var(--motion-sheet); }
   .evidence-sheet { height: min(86dvh, calc(100dvh - env(safe-area-inset-top, 0px))); }
   .evidence-sheet h2 { overflow-wrap: anywhere; }
-  .library-shelf .secondary-btn { white-space: normal; height: auto; max-width: 100%; }
 }

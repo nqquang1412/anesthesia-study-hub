@@ -92,7 +92,7 @@ async function submit(page, plan, stage) {
   const minutes = page.locator('.setup-launch input[aria-label="Số phút thi thử"]');
   await minutes.fill('1');
   await page.locator('.setup-launch-summary strong').filter({ hasText: /Lưu kết quả · 1 phút$/ }).waitFor();
-  await page.locator('.setup-launch > button:is(.primary-btn, .ash-btn[data-variant="primary"]):enabled').filter({ hasText: 'Bắt đầu thi thử' }).click();
+  await page.locator('.setup-launch > button.ash-btn[data-variant="primary"]:enabled').filter({ hasText: 'Bắt đầu thi thử' }).click();
   await page.locator('.workbench-action-bar.is-strict-exam').waitFor();
   const seen = new Set();
   const answers = [];
@@ -117,7 +117,7 @@ async function submit(page, plan, stage) {
   }
   stage('Nộp bài và chờ Kết quả Thi thử');
   await page.locator('.workbench-subbar button:has(span:text-is("Nộp bài thi"))').click();
-  await page.locator('dialog.ash-confirm[open] button:is([data-confirm="accept"], .primary-btn):text-is("Xác nhận nộp bài")').click();
+  await page.locator('dialog.ash-confirm[open] button[data-confirm="accept"]:text-is("Xác nhận nộp bài")').click();
   await page.locator(results).waitFor();
   await page.locator('dialog.ash-confirm[open]').waitFor({ state: 'hidden' });
   return answers;

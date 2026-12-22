@@ -188,10 +188,9 @@ it('họ .ash-btn/.ash-seg/.ash-chip, --radius-card, 1 bán kính pill và --dis
     expect(selectors.has(required), `Thiếu selector ${required}`).toBe(true);
   }
 
-  // Giữ nguyên lớp nút cũ cho RM-16b/d; xóa sạch lớp settings cũ, .preset-badge và .setup-seg-*.
-  for (const legacy of ['.primary-btn', '.secondary-btn', '.ghost-btn', '.icon-btn', '.segmented-btn']) {
-    expect(tokensCss).toContain(legacy);
-  }
+  // Đã thu hồi sạch lớp nút/segmented cũ, lớp settings cũ, .preset-badge và .setup-seg-*.
+  expect(tokensCss).not.toMatch(/\.(?:primary|secondary|ghost|icon|segmented)-btn\b/);
+  expect(tokensCss).not.toMatch(/\.segmented\b/);
   expect(tokensCss).not.toMatch(/\.settings-btn-(?:primary|secondary|ghost)\b/);
   expect(tokensCss).not.toMatch(/\.settings-seg-btn\b/);
   expect(tokensCss).not.toMatch(/\.preset-badge\b/);
