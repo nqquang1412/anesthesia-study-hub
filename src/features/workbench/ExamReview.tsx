@@ -53,11 +53,12 @@ export function ExamReviewBar({
 }
 
 export function ExamReviewActions({
-  state, groups, filter, busy, onResults, onJump, onRate, saving,
+  state, groups, filter, busy, onResults, onJump, onRate, saving, compactFsrs = false,
 }: ReviewProps & {
   onJump: (ordinal: number) => void;
   onRate: (code: SrsRatingCode) => void;
   saving: boolean;
+  compactFsrs?: boolean;
 }) {
   const { activeItem } = state;
   const items = groups[filter];
@@ -65,27 +66,30 @@ export function ExamReviewActions({
   const previous = items[index - 1];
   const next = items[index + 1];
   return (
-    <footer className="workbench-action-bar">
-      <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 md:flex-1">
-        <WorkbenchFsrsBar isStrictExam={false} srs={activeItem.srs}
-          isOverridingSrs={saving} onOverrideSrsRating={onRate} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" disabled={busy || !previous}
-          onClick={() => onJump(previous.itemOrdinal)}>
-          <ChevronLeft size={16} aria-hidden="true" /> Trước
-        </button>
-        <span role="status" className="num text-label">{index + 1}/{items.length} câu</span>
-        {next ? (
-          <button type="button" className="ash-btn min-h-touch" data-variant="primary" disabled={busy}
-            onClick={() => onJump(next.itemOrdinal)}>
-            Câu tiếp theo <ChevronRight size={16} aria-hidden="true" />
+    <footer className="workbench-action-bar study-dock">
+      <div className="study-dock-inner">
+        <div className="study-dock-lead">
+          <WorkbenchFsrsBar isStrictExam={false} srs={activeItem.srs}
+            isOverridingSrs={saving} compact={compactFsrs} onOverrideSrsRating={onRate} />
+        </div>
+        <div className="study-steps">
+          <button type="button" aria-label="Câu trước" className="ash-btn study-step-prev min-h-touch" data-variant="ghost" disabled={busy || !previous}
+            onClick={() => onJump(previous.itemOrdinal)}>
+            <ChevronLeft size={16} aria-hidden="true" />
+            <span className="study-step-prev-label">Trước</span>
           </button>
-        ) : (
-          <button type="button" className="ash-btn min-h-touch" data-variant="secondary" disabled={busy} onClick={onResults}>
-            Về kết quả
-          </button>
-        )}
+          <span role="status" className="num text-label">{index + 1}/{items.length} câu</span>
+          {next ? (
+            <button type="button" className="ash-btn study-step-next min-h-touch" data-variant="primary" disabled={busy}
+              onClick={() => onJump(next.itemOrdinal)}>
+              Câu tiếp theo <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="button" className="ash-btn study-step-next min-h-touch" data-variant="secondary" disabled={busy} onClick={onResults}>
+              Về kết quả
+            </button>
+          )}
+        </div>
       </div>
     </footer>
   );

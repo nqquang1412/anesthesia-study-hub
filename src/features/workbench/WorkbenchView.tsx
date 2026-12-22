@@ -1022,6 +1022,7 @@ export function WorkbenchView({
       {reviewProps ? (
         <ExamReviewActions
           {...reviewProps}
+          compactFsrs={hostWidth > 0 ? hostWidth < 576 : !supportsSplit}
           onJump={jump}
           saving={session.isOverridingSrs}
           onRate={(code) => void handleOverrideSrsRating(code)}
