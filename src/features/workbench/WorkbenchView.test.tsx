@@ -7224,4 +7224,170 @@ describe('WorkbenchView', () => {
     expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledWith('sess-restore-draft', 1, 2, null);
     expect(checkBtn().disabled).toBe(false);
   });
+
+  it('Khôi phục kho + khóa bước ca nhiều bước & nộp bài thi (M4 · #192 + #197) · commit chặn ghi sang kho mới & nhả bận, abort vẫn gửi đủ', async () => {
+    setViewportWidth(1280);
+    const step1 = makeTutorItem(false, 1);
+    step1.draftOptionOrdinal = 1;
+    step1.caseContext = {
+      caseRevisionId: 904,
+      caseExternalId: 'CASE-M4',
+      scenarioBase: 'Ca nhiều bước kiểm tra khôi phục kho.',
+      stepOrdinal: 1,
+      totalSteps: 2,
+      stepNewInfo: null,
+      previousStepItemOrdinal: null,
+    };
+    const examStep1: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-restore-exam-m4',
+        mode: 'exam',
+        status: 'inProgress',
+        totalItems: 2,
+        remainingMs: 600_000,
+      },
+      activeItem: step1,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], draftOptionOrdinal: 1, hasDraft: true, caseStepOrdinal: 1, caseTotalSteps: 2 },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: true },
+      ],
+    };
+    const examStep2Unlocked: StudySessionStateDto = {
+      ...examStep1,
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: false,
+        caseContext: { ...step1.caseContext, stepOrdinal: 2, previousStepItemOrdinal: 1 },
+      },
+      navItems: [
+        { ...examStep1.navItems[0], isSubmitted: true },
+        { ...examStep1.navItems[1], isLocked: false },
+      ],
+    };
+    const examSubmitted: StudySessionStateDto = {
+      ...examStep2Unlocked,
+      session: {
+        ...examStep2Unlocked.session,
+        status: 'submitted',
+        scorePercent: 50,
+        correctCount: 1,
+        answeredCount: 1,
+        unansweredCount: 1,
+        remainingMs: 0,
+      },
+      activeItem: { ...makeTutorItem(true, 1), isSubmitted: true },
+      navItems: [
+        { ...examStep2Unlocked.navItems[0], isSubmitted: true, isCorrect: true, isUnanswered: false },
+        { ...examStep2Unlocked.navItems[1], isSubmitted: true, isCorrect: false, isUnanswered: true },
+      ],
+    };
+
+    mockedApi.studyGetSessionState.mockResolvedValue(examStep1);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-restore-exam-m4" />);
+    });
+
+    const lockBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Khóa bước'),
+      )!;
+    const finishBtn = () => container!.querySelector<HTMLButtonElement>('.study-finish-exam')!;
+
+    // 1) Khóa bước khi đang khôi phục -> tạm giữ; commit -> KHÔNG ghi vào kho mới & nhả bận
+    const guardLockCommit = await beginStoreRestore(500);
+    await act(async () => {
+      lockBtn().click();
+      lockBtn().click();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(lockBtn().disabled).toBe(true);
+
+    await act(async () => {
+      guardLockCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(lockBtn().disabled).toBe(false);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+
+    // 2) Khóa bước khi đang khôi phục -> abort -> gửi đúng 1 lần, sang bước 2 và nhả bận
+    mockedApi.studyLockExamCaseStep.mockResolvedValueOnce(examStep2Unlocked);
+    const guardLockAbort = await beginStoreRestore(500);
+    await act(async () => {
+      lockBtn().click();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(lockBtn().disabled).toBe(true);
+
+    await act(async () => {
+      guardLockAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledWith('sess-restore-exam-m4', 1, 1);
+    expect(container!.textContent).toContain('Bước 2/2');
+    expect(finishBtn().disabled).toBe(false);
+
+    // 3) Nộp bài thi khi đang khôi phục -> xác nhận trong hộp thoại -> tạm giữ; commit -> KHÔNG ghi vào kho mới & nhả bận
+    mockedApi.studyGetSessionState.mockResolvedValue(examStep2Unlocked);
+    await act(async () => {
+      finishBtn().click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const confirmDlg1 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+    expect(confirmDlg1).not.toBeNull();
+    const guardFinishCommit = await beginStoreRestore(500);
+    await act(async () => {
+      confirmDlg1.querySelector<HTMLButtonElement>('button.primary-btn')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    expect(finishBtn().disabled).toBe(true);
+
+    await act(async () => {
+      guardFinishCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    expect(finishBtn().disabled).toBe(false);
+    expect(container!.querySelector('.exam-results')).toBeNull();
+
+    // 4) Nộp bài thi khi đang khôi phục -> abort -> gửi đúng 1 lần và mở màn kết quả .exam-results
+    mockedApi.studyFinishOrAbandonSession.mockResolvedValueOnce(examSubmitted);
+    await act(async () => {
+      finishBtn().click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const confirmDlg2 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+    expect(confirmDlg2).not.toBeNull();
+    const guardFinishAbort = await beginStoreRestore(500);
+    await act(async () => {
+      confirmDlg2.querySelector<HTMLButtonElement>('button.primary-btn')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+
+    await act(async () => {
+      guardFinishAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledWith('sess-restore-exam-m4', false, expect.any(Object));
+    expect(container!.querySelector('.exam-results')).not.toBeNull();
+  });
 });
