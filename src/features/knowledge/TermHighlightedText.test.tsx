@@ -1,8 +1,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type MatchedTermSpan } from '../../lib/tauriApi';
+import { type MatchedTermSpan, type TermEvidenceItem } from '../../lib/tauriApi';
 import { TermHighlightedText } from './TermHighlightedText';
+import { TermInspectorCard } from './TermInspectorCard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -164,5 +165,57 @@ describe('TermHighlightedText', () => {
       termButtons[0].click();
     });
     expect(onSelectTerm).toHaveBeenCalledWith('đường thở khó');
+  });
+
+  it('RM-16d2 · TermInspectorCard dùng .ash-btn min-h-touch, 0 lớp nút cũ, 0 md:min-h-* và 0 nút primary cạnh tranh', async () => {
+    const items: TermEvidenceItem[] = [
+      {
+        sourceKind: 'highlightTag',
+        sourceId: 'hl-1',
+        bookId: 'book-1',
+        bookTitle: 'Miller',
+        pageIndex: 12,
+        highlightId: 'hl-1',
+        quoteText: 'Liều nạp Dantrolene 2,5 mg/kg.',
+        noteText: 'Tiêm tĩnh mạch nhanh.',
+        extraContext: null,
+        updatedMs: 1000,
+      },
+      {
+        sourceKind: 'bookmark',
+        sourceId: 'bm-1',
+        bookId: 'book-1',
+        bookTitle: 'Miller',
+        pageIndex: 14,
+        highlightId: null,
+        quoteText: 'Chuẩn bị dung dịch pha.',
+        noteText: '',
+        extraContext: null,
+        updatedMs: 2000,
+      },
+    ];
+
+    await act(async () => {
+      root!.render(
+        <TermInspectorCard
+          term="Dantrolene"
+          items={items}
+          onOpenEvidence={vi.fn()}
+          onOpenInLibrary={vi.fn()}
+          onCreateFlashcardFromTerm={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+    });
+
+    expect(container!.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn')).toHaveLength(0);
+    expect(container!.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(0);
+    const buttons = Array.from(container!.querySelectorAll<HTMLButtonElement>('button'));
+    expect(buttons.length).toBeGreaterThanOrEqual(7);
+    for (const btn of buttons) {
+      expect(btn.className).toContain('ash-btn');
+      expect(btn.className).toContain('min-h-touch');
+      expect(btn.className).not.toMatch(/min-h-12|\bmd:(?:min-)?h-|disabled:opacity-/);
+    }
   });
 });

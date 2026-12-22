@@ -44,7 +44,19 @@
 .rs-row > select {
   flex: 1 1 110px;
 }
-.rs-root button,
+.rs-root :is(.ash-btn, .ash-seg, .ash-chip, button) {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.rs-root .ash-chip {
+  width: max-content;
+  max-width: 100%;
+}
+.rs-return-bar {
+  border-color: var(--border);
+  background: var(--bg-page);
+}
+.rs-root button:not(.ash-btn, .ash-seg, .ash-chip),
 .rs-root select,
 .rs-root textarea,
 .rs-root input:not([type='checkbox'], [type='radio']) {
@@ -58,36 +70,31 @@
   padding: var(--space-4) var(--space-12);
   font: inherit;
 }
-.rs-root button {
+.rs-root button:not(.ash-btn, .ash-seg, .ash-chip) {
   border-color: var(--border-strong);
 }
 .rs-root :is(select, textarea, input:not([type='checkbox'], [type='radio'])) {
   border-color: var(--border-input);
 }
-.rs-root button,
+.rs-root button:not(.ash-btn, .ash-seg, .ash-chip),
 .rs-root summary {
   cursor: pointer;
   justify-content: center;
   font-weight: 600;
   white-space: normal;
 }
-.rs-root button:disabled {
+.rs-root button:not(.ash-btn, .ash-seg, .ash-chip):disabled {
   cursor: default;
   color: var(--disabled-fg);
 }
-.rs-root button:hover:not(:disabled),
-.rs-root button[aria-pressed='true'],
-.rs-root button[aria-current='true'] {
+.rs-root button:not(.ash-btn, .ash-seg, .ash-chip):hover:not(:disabled),
+.rs-root button:not(.ash-btn, .ash-seg, .ash-chip)[aria-pressed='true'],
+.rs-root button:not(.ash-btn, .ash-seg, .ash-chip)[aria-current='true'] {
   border-color: var(--accent);
   box-shadow: inset 0 -2px var(--accent);
 }
-.rs-root button.rs-primary {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-  border-color: var(--btn-primary-bg);
-}
 .rs-root :focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .rs-root label:not(.rs-check) {
@@ -122,25 +129,27 @@
   flex: none;
   accent-color: var(--btn-primary-bg);
 }
-.rs-root :is(button, select, input).rs-compact-ctl {
-  min-height: 36px;
+.rs-root :is(select, input).rs-compact-ctl {
+  min-height: var(--control-compact);
   min-width: 0;
   padding: var(--space-4) var(--space-10);
-  font-size: 0.78125rem;
+  font-size: var(--control-label);
 }
 .rs-tabs-bar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: 0 var(--space-14);
+  padding: var(--space-4) var(--space-14);
   border-bottom: 1px solid var(--border);
   background: var(--bg-page);
 }
 .rs-tabs {
   flex: 1 1 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--space-6);
   min-width: 0;
@@ -228,28 +237,12 @@
   flex-wrap: wrap;
   gap: var(--space-4);
 }
-.rs-root button.rs-filter-chip {
-  min-height: 28px;
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-pill);
-  font-size: 0.71875rem;
-  font-weight: 500;
-  background: transparent;
-  color: var(--text-secondary);
-  border-color: var(--border);
-}
-.rs-root button.rs-filter-chip[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--text-primary);
-  border-color: var(--accent);
-  box-shadow: none;
-}
 .rs-clear-filter-btn {
   align-self: flex-start;
-  min-height: 28px;
 }
 .rs-menu-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
@@ -257,9 +250,9 @@
 }
 .rs-root select.rs-filter-select {
   width: auto;
-  min-height: 28px;
+  min-height: var(--control-compact);
   padding: var(--space-2) var(--space-8);
-  font-size: 0.71875rem;
+  font-size: var(--control-badge);
   background: var(--bg-recessed);
 }
 .rs-menu button.rs-entry {
@@ -379,29 +372,13 @@
 .rs-article-kicker {
   color: var(--text-muted);
 }
-.rs-view-seg {
+.rs-view-seg.ash-seg-group {
   display: inline-flex;
-  padding: var(--space-3);
-  border-radius: var(--radius-10);
-  background: var(--bg-recessed);
-  border: 1px solid var(--border);
-  gap: var(--space-2);
+  flex-wrap: wrap;
 }
-.rs-root .rs-view-seg button.rs-compact-ctl {
-  min-height: 30px;
-  border: 0;
-  border-radius: var(--radius-7);
-  background: transparent;
-  color: var(--text-secondary);
-  font-weight: 500;
-  padding: var(--space-3) var(--space-10);
-  box-shadow: none;
-}
-.rs-root .rs-view-seg button.rs-compact-ctl[aria-pressed='true'] {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--border-strong);
+.rs-view-seg .ash-seg {
+  flex: 1 1 auto;
+  min-height: var(--control-compact);
 }
 .rs-article-header {
   display: flex;
@@ -511,15 +488,13 @@
   gap: var(--space-8);
   margin-top: var(--space-8);
 }
-.rs-root button.rs-decision-chip {
+.rs-root .ash-btn.rs-decision-chip {
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
   text-align: left;
   gap: var(--space-2);
   padding: var(--space-8) var(--space-10);
-  background: var(--bg-card);
-  border-color: var(--border-strong);
 }
 .rs-decision-label {
   font-size: 0.78125rem;
@@ -593,6 +568,7 @@
 }
 .rs-rubric-stats {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
 }
@@ -676,6 +652,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-7);
+  min-height: var(--control-min);
   margin-bottom: var(--space-5);
   cursor: pointer;
   color: var(--text-primary);
@@ -899,37 +876,16 @@
   }
 }
 
-.rs-root button.rs-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  box-shadow: none;
-}
-
 @media (width < 768px), (any-pointer: coarse) {
-  .rs-root :is(button, select, input:not([type=checkbox], [type=radio], [type=range], [type=file])).rs-compact-ctl,
-  .rs-root button.rs-filter-chip,
-  .rs-root .rs-clear-filter-btn,
-  .rs-root select.rs-filter-select,
-  .rs-root .rs-view-seg button.rs-compact-ctl {
-    min-height: var(--control-touch);
-    min-width: var(--control-touch);
-  }
   .rs-filter-chips {
     flex: none;
     flex-wrap: nowrap;
     align-items: center;
-    min-height: calc(var(--control-touch) + 4px);
     overflow-x: auto;
     scrollbar-width: none;
     padding-block: var(--space-2);
   }
-  .rs-root button.rs-filter-chip {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    padding: 0 var(--space-12);
-  }
   .rs-rubric-check {
-    min-height: var(--control-touch);
     padding: var(--space-6) var(--space-4);
     align-items: center;
     margin-bottom: 0;

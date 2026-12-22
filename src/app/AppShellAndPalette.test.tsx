@@ -3906,7 +3906,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       const returnBtn = container!.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]');
       expect(bannerEl?.textContent).toContain('Phục vụ học tập, không thay thế phác đồ lâm sàng');
       expect(returnBtn?.textContent).toContain('Quay lại Hôm nay');
-      expect(returnBtn?.className).toContain('min-h-[48px]');
+      expect(returnBtn?.className).toContain('min-h-touch');
       // .rs-banner đứng trước nút quay lại trong DOM
       expect(Boolean(bannerEl!.compareDocumentPosition(returnBtn!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
 

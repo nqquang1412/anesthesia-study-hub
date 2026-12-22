@@ -386,7 +386,8 @@ it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial {
   const returnBtn = container.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!;
   expect(bannerEl.textContent).toBe(banner);
   expect(returnBtn.textContent).toContain('Quay lại Thư viện PDF');
-  expect(returnBtn.className).toContain('min-h-[48px]');
+  expect(returnBtn.className).toContain('min-h-touch');
+  expect(returnBtn.className).toContain('ash-btn');
   expect(Boolean(bannerEl.compareDocumentPosition(returnBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   expect(container.querySelector('.rs-tabs button:first-child')?.getAttribute('aria-pressed')).toBe('true');
 
@@ -971,4 +972,63 @@ it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) 
   } finally {
     __resetStoreGenerationForTest();
   }
+});
+
+it('RM-16d2 · Tài liệu/OSCE dùng .ash-btn/.ash-seg/.ash-chip, 0 .rs-primary/lớp cũ và <= 1 nút primary mỗi màn', async () => {
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_list') {
+      return {
+        items: [
+          {
+            itemId: 'osce-1',
+            kind: 'osce',
+            title: 'Trạm phản vệ',
+            builtin: true,
+            saved: false,
+            due: Date.now() - 1000,
+            conflict: false,
+          },
+        ],
+        total: 1,
+        drafts: [],
+        pending: 0,
+        packErrors: [],
+        active: 'run-open-1',
+      };
+    }
+    if (op === 'resource_get') {
+      return {
+        itemId: 'osce-1',
+        heads: [
+          {
+            revisionId: 'r1',
+            updated: 1700000000000,
+            deleted: false,
+            payload: {
+              kind: 'osce',
+              title: 'Trạm phản vệ',
+              tags: 'anaphylaxis',
+              scope: 'Giả định',
+              sources: [{ sourceId: 's1', title: 'AAGBI', version: '2021', section: '', page: '', quote: '' }],
+              nodes: [{ id: 'n1', kind: 'end', prompt: 'Bước 1', answer: 'Gọi hỗ trợ. Tiêm Adrenaline.', source: 's1', edges: [] }],
+            },
+          },
+        ],
+        notes: [],
+        history: [],
+        due: Date.now() - 1000,
+      };
+    }
+    return undefined;
+  });
+
+  await act(async () => root.render(<Resources initial="osce-1" openBook={vi.fn()} exit={vi.fn()} />));
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 120));
+  });
+
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('[data-testid="osce-view-mode-toggle"].ash-seg-group .ash-seg')).toHaveLength(2);
+  expect(container.querySelectorAll('.rs-filter-chips .ash-chip').length).toBeGreaterThanOrEqual(4);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
 });

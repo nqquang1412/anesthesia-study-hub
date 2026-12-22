@@ -18,6 +18,7 @@ import { useDraftDismiss } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { hasValidClozeMarkup, wrapSelectionAsCloze } from './cloze';
 import { ClozeContentText, safeBuildFlashcardMediaUrl } from './SwipeableClozeStack';
+import './clozeReview.css';
 
 export const MAX_FLASHCARD_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -338,13 +339,10 @@ export function FlashcardEditorModal({
       onKeyDown={handleDialogKeyDown}
       onPaste={handlePaste}
     >
-      <div
-        className="flex items-center justify-between gap-2 border-b px-4 py-3"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <div className="flex items-center gap-2">
-          <Layers size={16} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-          <h2 className="m-0 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+      <div className="fc-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Layers size={16} className="fc-icon-accent" aria-hidden="true" />
+          <h2 className="fc-text-primary m-0 text-sm font-medium">
             {editingCard ? 'Chỉnh sửa thẻ ghi nhớ' : 'Tạo thẻ ghi nhớ mới'}
           </h2>
         </div>
@@ -353,7 +351,9 @@ export function FlashcardEditorModal({
           type="button"
           onClick={dismiss}
           aria-label="Đóng hộp thoại thẻ"
-          className="icon-btn"
+          className="ash-btn min-h-touch shrink-0"
+          data-variant="ghost"
+          data-size="icon"
           data-initial-focus
         >
           <X size={18} aria-hidden="true" />
@@ -362,7 +362,7 @@ export function FlashcardEditorModal({
 
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Loại thẻ">
+          <div className="ash-seg-group fc-seg-wrap" role="group" aria-label="Loại thẻ">
             <button
               type="button"
               onClick={() => {
@@ -370,7 +370,7 @@ export function FlashcardEditorModal({
                 setErrorMessage(null);
               }}
               aria-pressed={cardType === 'cloze'}
-              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'cloze' ? 'is-active' : ''}`}
+              className="ash-seg min-h-touch"
             >
               <span>Ẩn từ (Cloze)</span>
             </button>
@@ -381,19 +381,19 @@ export function FlashcardEditorModal({
                 setErrorMessage(null);
               }}
               aria-pressed={cardType === 'basic'}
-              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'basic' ? 'is-active' : ''}`}
+              className="ash-seg min-h-touch"
             >
               <span>Thẻ cơ bản</span>
             </button>
           </div>
 
-          <label className="flex items-center gap-2 text-xs">
-            <span style={{ color: 'var(--text-muted)' }}>Bộ thẻ</span>
+          <label className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="fc-text-muted">Bộ thẻ</span>
             <select
               aria-label="Chọn bộ thẻ"
               value={deckId}
               onChange={(e) => setDeckId(e.target.value)}
-              className="field-input min-h-12 w-auto max-w-[220px] py-1 md:min-h-8"
+              className="field-input min-h-touch w-auto max-w-[220px] py-1"
             >
               {decks.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -407,7 +407,7 @@ export function FlashcardEditorModal({
         {cardType === 'basic' ? (
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs">
-              <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <span className="fc-text-secondary font-medium">
                 Mặt trước
               </span>
               <textarea
@@ -430,7 +430,7 @@ export function FlashcardEditorModal({
             </label>
 
             <label className="flex flex-col gap-1 text-xs">
-              <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <span className="fc-text-secondary font-medium">
                 Mặt sau
               </span>
               <textarea
@@ -454,14 +454,16 @@ export function FlashcardEditorModal({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="fc-text-secondary text-xs font-medium">
                 Nội dung Cloze
               </span>
               <button
                 type="button"
                 onClick={handleWrapSelection}
-                className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                className="ash-btn min-h-touch shrink-0"
+                data-variant="secondary"
+                data-size="sm"
               >
                 <span>Ẩn cụm từ đã chọn</span>
               </button>
@@ -487,14 +489,7 @@ export function FlashcardEditorModal({
             />
 
             {clozeTemplate.trim().length > 0 && (
-              <div
-                className="rounded-lg border px-3 py-2 text-xs leading-6"
-                style={{
-                  borderColor: 'var(--border)',
-                  backgroundColor: 'var(--bg-page)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
+              <div className="fc-page-preview rounded-lg border px-3 py-2 text-xs leading-6">
                 <ClozeContentText template={clozeTemplate} revealed={true} />
               </div>
             )}
@@ -502,7 +497,7 @@ export function FlashcardEditorModal({
         )}
 
         <label className="flex flex-col gap-1 text-xs">
-          <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+          <span className="fc-text-secondary font-medium">
             Ghi chú bổ sung
           </span>
           <input
@@ -517,26 +512,22 @@ export function FlashcardEditorModal({
               composingRef.current = false;
             }}
             placeholder="Mẹo nhớ lâm sàng, chống chỉ định (tùy chọn)..."
-            className="field-input min-h-12 md:min-h-8"
+            className="field-input min-h-touch"
           />
         </label>
 
-        <div
-          className="flex flex-col gap-3 rounded-xl border p-3"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--bg-page)',
-          }}
-        >
+        <div className="fc-page-box flex flex-col gap-3 rounded-xl border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <span className="fc-text-secondary text-xs font-medium">
               Ảnh đính kèm (tối đa 5 MiB)
             </span>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="ghost-btn"
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
+                data-size="sm"
                 disabled={isAttachingImage || isSaving}
                 onClick={() => {
                   if (fallback) fallbackRef.current?.click();
@@ -557,7 +548,9 @@ export function FlashcardEditorModal({
               {isAndroid && (
                 <button
                   type="button"
-                  className="ghost-btn"
+                  className="ash-btn min-h-touch"
+                  data-variant="secondary"
+                  data-size="sm"
                   disabled={isAttachingImage || isSaving}
                   onClick={() => void attachImage('camera')}
                 >
@@ -572,17 +565,13 @@ export function FlashcardEditorModal({
             {isAttachingImage ? 'Đang thêm ảnh…' : imageNotice || 'Bạn cũng có thể dán ảnh vào thẻ.'}
           </span>
           {imageRefs.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="fc-media-grid">
               {imageRefs.map((ref, index) => {
                 const mediaUrl = safeBuildFlashcardMediaUrl(ref.sha256);
                 return (
                   <div
                     key={ref.sha256}
-                    className="flex flex-col gap-1.5 rounded-lg border p-2"
-                    style={{
-                      borderColor: 'var(--border)',
-                      backgroundColor: 'var(--bg-card)',
-                    }}
+                    className="fc-card-surface flex flex-col gap-1.5 rounded-lg border p-2"
                   >
                     {mediaUrl ? (
                       <img
@@ -591,10 +580,7 @@ export function FlashcardEditorModal({
                         className="h-24 w-full rounded object-contain"
                       />
                     ) : (
-                      <div
-                        className="flex h-24 items-center justify-center text-xs"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <div className="fc-text-muted flex h-24 items-center justify-center text-xs">
                         Mã ảnh không hợp lệ
                       </div>
                     )}
@@ -605,7 +591,9 @@ export function FlashcardEditorModal({
                         setImageNotice('Đã gỡ ảnh khỏi thẻ.');
                         setImageRefs(prev => prev.filter(item => item.sha256 !== ref.sha256));
                       }}
-                      className="ghost-btn min-h-12 justify-center text-xs md:h-7 md:min-h-7"
+                      className="ash-btn min-h-touch justify-center"
+                      data-variant="ghost"
+                      data-size="sm"
                     >
                       <Trash2 size={12} aria-hidden="true" />
                       <span>Xóa ảnh</span>
@@ -618,32 +606,27 @@ export function FlashcardEditorModal({
         </div>
 
         {errorMessage && (
-          <p
-            role="alert"
-            className="m-0 rounded-lg border px-3 py-2 text-xs"
-            style={{
-              borderColor: 'var(--danger)',
-              backgroundColor: 'var(--danger-soft)',
-              color: 'var(--danger)',
-            }}
-          >
+          <p role="alert" className="fc-alert m-0 rounded-lg border px-3 py-2 text-xs">
             {errorMessage}
           </p>
         )}
       </div>
 
-      <div
-        className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <button type="button" onClick={dismiss} className="ghost-btn min-h-12 px-4 md:h-9 md:min-h-9">
+      <div className="fc-border flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
+        <button
+          type="button"
+          onClick={dismiss}
+          className="ash-btn min-h-touch"
+          data-variant="ghost"
+        >
           <span>Hủy</span>
         </button>
         <button
           type="button"
           disabled={isSaving || isAttachingImage}
           onClick={() => void handleSave()}
-          className="primary-btn min-h-12 px-4 disabled:opacity-50 md:h-9 md:min-h-9"
+          className="ash-btn min-h-touch"
+          data-variant="primary"
         >
           <span>{isSaving ? 'Đang lưu...' : 'Lưu thẻ'}</span>
         </button>

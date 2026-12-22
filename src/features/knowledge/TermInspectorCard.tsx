@@ -1,5 +1,6 @@
 import { BookOpen, Bookmark, ExternalLink, Highlighter, Layers, X } from 'lucide-react';
 import { type TermEvidenceItem, type TermSourceKind } from '../../lib/tauriApi';
+import './knowledge.css';
 
 export interface TermInspectorCardProps {
   term: string;
@@ -49,12 +50,12 @@ function getSourceMeta(kind: TermSourceKind): {
 function SourceIcon({ kind }: { kind: TermSourceKind }) {
   switch (kind) {
     case 'highlightTag':
-      return <Highlighter size={13} style={{ color: 'var(--accent)' }} aria-hidden="true" />;
+      return <Highlighter size={13} className="term-inspector-icon-highlight" aria-hidden="true" />;
     case 'clozeAnswer':
     case 'basicCardFront':
-      return <Layers size={13} style={{ color: 'var(--info)' }} aria-hidden="true" />;
+      return <Layers size={13} className="term-inspector-icon-card" aria-hidden="true" />;
     case 'bookmark':
-      return <Bookmark size={13} style={{ color: 'var(--warn)' }} aria-hidden="true" />;
+      return <Bookmark size={13} className="term-inspector-icon-bookmark" aria-hidden="true" />;
   }
 }
 
@@ -71,33 +72,19 @@ export function TermInspectorCard({
 }: TermInspectorCardProps) {
   return (
     <div
-      className="flex min-w-0 flex-col gap-3 rounded-xl border"
-      style={{
-        padding: compact ? '14px' : '18px',
-        backgroundColor: 'var(--bg-card)',
-        borderColor: compact ? 'var(--info)' : 'var(--border)',
-      }}
+      className={`term-inspector flex min-w-0 flex-col gap-3 rounded-xl border${compact ? ' is-compact' : ''}`}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3
-              className="truncate text-sm font-semibold"
-              style={{ color: 'var(--text-primary)' }}
-            >
+            <h3 className="term-inspector-title text-sm font-semibold">
               {term}
             </h3>
-            <span
-              className="keycap"
-              style={{ color: 'var(--info)', borderColor: 'var(--info)' }}
-            >
+            <span className="keycap term-inspector-badge">
               Kho cá nhân
             </span>
           </div>
-          <p
-            className="font-mono tabular-nums mt-0.5 text-xs"
-            style={{ color: 'var(--text-muted)' }}
-          >
+          <p className="term-inspector-muted font-mono tabular-nums mt-0.5 text-xs">
             {isLoading ? 'Đang tra cứu...' : `${items.length} dẫn chứng nguyên văn`}
           </p>
         </div>
@@ -107,12 +94,9 @@ export function TermInspectorCard({
             type="button"
             onClick={onClose}
             aria-label="Đóng bảng thuật ngữ"
-            className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg border md:min-h-8 md:min-w-8"
-            style={{
-              backgroundColor: 'var(--bg-raised)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-muted)',
-            }}
+            className="ash-btn min-h-touch shrink-0"
+            data-variant="ghost"
+            data-size="icon"
           >
             <X size={15} aria-hidden="true" />
           </button>
@@ -120,36 +104,25 @@ export function TermInspectorCard({
       </div>
 
       {errorMessage && (
-        <div
-          className="rounded-lg border px-3 py-2 text-xs"
-          style={{
-            borderColor: 'var(--danger)',
-            backgroundColor: 'var(--danger-soft)',
-            color: 'var(--danger)',
-          }}
-        >
+        <div className="term-inspector-alert rounded-lg border px-3 py-2 text-xs">
           {errorMessage}
         </div>
       )}
 
       {isLoading ? (
-        <div
-          className="rounded-lg border border-dashed p-3 text-xs"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-        >
+        <div className="term-inspector-placeholder rounded-lg border border-dashed p-3 text-xs">
           Đang tra cứu dẫn chứng từ highlight, thẻ ghi nhớ và dấu trang...
         </div>
       ) : items.length === 0 ? (
-        <div
-          className="flex flex-col items-start gap-2.5 rounded-lg border border-dashed p-3 text-xs"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-        >
+        <div className="term-inspector-placeholder flex flex-col items-start gap-2.5 rounded-lg border border-dashed p-3 text-xs">
           <span>Chưa có dẫn chứng cá nhân cho thuật ngữ này trong highlight, thẻ ghi nhớ hoặc dấu trang.</span>
           {onCreateFlashcardFromTerm && (
             <button
               type="button"
               onClick={() => onCreateFlashcardFromTerm(term)}
-              className="secondary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+              className="ash-btn min-h-touch"
+              data-variant="secondary"
+              data-size="sm"
             >
               <Layers size={13} aria-hidden="true" />
               <span>Tạo Flashcard</span>
@@ -166,26 +139,16 @@ export function TermInspectorCard({
             return (
               <article
                 key={`${item.sourceKind}:${item.sourceId}`}
-                className="flex flex-col gap-2 rounded-lg border p-3"
-                style={{
-                  borderColor: 'var(--border)',
-                  backgroundColor: 'var(--bg-page)',
-                }}
+                className="term-inspector-item flex flex-col gap-2 rounded-lg border p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="inline-flex items-center gap-1.5 text-xs font-medium"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
+                  <span className="term-inspector-secondary inline-flex items-center gap-1.5 text-xs font-medium">
                     <SourceIcon kind={item.sourceKind} />
                     <span>{meta.label}</span>
                   </span>
 
                   {(item.bookTitle || item.pageIndex !== null) && (
-                    <span
-                      className="font-mono tabular-nums truncate text-[11px]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
+                    <span className="term-inspector-micro font-mono tabular-nums truncate">
                       {item.bookTitle ?? 'Sách PDF'}
                       {item.pageIndex !== null ? ` · tr. ${item.pageIndex + 1}` : ''}
                     </span>
@@ -193,40 +156,28 @@ export function TermInspectorCard({
                 </div>
 
                 {item.extraContext && (
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="term-inspector-micro">
                     Bộ thẻ: {item.extraContext}
                   </div>
                 )}
 
                 {item.quoteText && (
                   <div className="flex flex-col gap-1">
-                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span className="term-inspector-micro">
                       {meta.quoteLabel}
                     </span>
-                    <p
-                      className="reading-copy m-0 text-xs"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
+                    <p className="term-inspector-primary reading-copy m-0 text-xs">
                       {item.quoteText}
                     </p>
                   </div>
                 )}
 
                 {item.noteText && (
-                  <div
-                    className="flex flex-col gap-0.5 rounded-md border-l-2 px-2.5 py-1.5"
-                    style={{
-                      borderColor: 'var(--accent)',
-                      backgroundColor: 'var(--bg-recessed)',
-                    }}
-                  >
-                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="term-inspector-note flex flex-col gap-0.5 rounded-md border-l-2 px-2.5 py-1.5">
+                    <span className="term-inspector-micro">
                       {meta.noteLabel}
                     </span>
-                    <p
-                      className="m-0 text-xs"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
+                    <p className="term-inspector-secondary m-0 text-xs">
                       {item.noteText}
                     </p>
                   </div>
@@ -240,7 +191,9 @@ export function TermInspectorCard({
                         onClick={() =>
                           onOpenEvidence(item.bookId!, item.pageIndex!, item.highlightId)
                         }
-                        className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
+                        data-size="sm"
                       >
                         <BookOpen size={13} aria-hidden="true" />
                         <span className="tabular-nums">
@@ -255,7 +208,9 @@ export function TermInspectorCard({
                         onClick={() =>
                           onOpenInLibrary(item.bookId!, item.pageIndex!, item.highlightId)
                         }
-                        className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                        className="ash-btn min-h-touch"
+                        data-variant="ghost"
+                        data-size="sm"
                       >
                         <ExternalLink size={13} aria-hidden="true" />
                         <span>Mở trong Thư viện</span>
@@ -266,7 +221,9 @@ export function TermInspectorCard({
                       <button
                         type="button"
                         onClick={() => onCreateFlashcardFromTerm(term, item)}
-                        className="secondary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
+                        data-size="sm"
                       >
                         <Layers size={13} aria-hidden="true" />
                         <span>Tạo Flashcard</span>

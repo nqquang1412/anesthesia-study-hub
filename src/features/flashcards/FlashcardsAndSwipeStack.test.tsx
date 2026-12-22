@@ -1397,7 +1397,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     const rateButtons = Array.from(container!.querySelectorAll('.mobile-rate-btn')) as HTMLButtonElement[];
     expect(rateButtons).toHaveLength(4);
     for (const btn of rateButtons) {
-      expect(btn.className).toContain('min-h-12');
+      expect(btn.className).toContain('min-h-touch');
       expect(btn.className).toContain('min-w-12');
     }
     expect(rateButtons[0].textContent).toContain('Lại');
@@ -1838,5 +1838,46 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     } finally {
       uaSpy.mockRestore();
     }
+  });
+
+  it('RM-16d2 · chuẩn hóa .ash-btn/.ash-seg/.ash-chip, 0 lớp nút cũ, 0 md:min-h-* đè min-h-touch và <= 1 nút primary', async () => {
+    setViewportDesktop(true);
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+
+    const assertNoLegacy = (scope: ParentNode) => {
+      expect(scope.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn')).toHaveLength(0);
+      const buttons = Array.from(scope.querySelectorAll<HTMLButtonElement>('button'));
+      for (const btn of buttons) {
+        expect(btn.className).not.toMatch(/disabled:opacity-|min-h-12|min-h-\[48px\]|\bmd:(?:min-)?h-/);
+      }
+      const visiblePrimary = Array.from(
+        scope.querySelectorAll<HTMLButtonElement>('.ash-btn[data-variant="primary"]'),
+      ).filter((btn) => !btn.closest('.hidden') && !btn.closest('dialog:not([open])'));
+      expect(visiblePrimary.length).toBeLessThanOrEqual(1);
+    };
+
+    expect(container!.querySelectorAll('.flashcards-mode-switch .ash-seg')).toHaveLength(2);
+    assertNoLegacy(container!);
+
+    const browseBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Quản lý thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      browseBtn.click();
+    });
+    assertNoLegacy(container!);
+
+    const createBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo thẻ mới'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      createBtn.click();
+    });
+    const dialog = container!.querySelector<HTMLDialogElement>('[data-testid="flashcard-editor-dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.querySelectorAll('.ash-seg-group .ash-seg')).toHaveLength(2);
+    assertNoLegacy(dialog);
   });
 });
