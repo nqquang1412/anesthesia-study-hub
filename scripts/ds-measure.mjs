@@ -11,21 +11,13 @@ const spacing = /^(?:margin|padding)(?:-|$)|^(?:row-|column-)?gap$/;
 const radius = /^border(?:-[a-z-]+)?-radius$/;
 const motion = /^(?:transition|animation)(?:-(?:duration|timing-function))?$/;
 const globalValues = /^(?:inherit|initial|unset|revert|revert-layer|none)$/;
-const rangeFeature = '(?:width|inline-size)';
 const dimToken = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
 const dimension = new RegExp(`(?<![\\w.-])-?${dimToken}(?![\\w-])`, 'gi');
-const standardCondition = new RegExp(
-  `^(?:` +
-  `(?:min-|max-)?${rangeFeature}\\s*:\\s*(${dimToken})` +
-  `|${rangeFeature}\\s*(?:<=|>=|<|>|=)\\s*(${dimToken})` +
-  `|(${dimToken})\\s*(?:<=|>=|<|>|=)\\s*${rangeFeature}` +
-  `|(${dimToken})\\s*<=?\\s*${rangeFeature}\\s*<=?\\s*(${dimToken})` +
-  `|(${dimToken})\\s*>=?\\s*${rangeFeature}\\s*>=?\\s*(${dimToken})` +
-  `)$`,
-  'i',
-);
-const standardMediaSingle = /^width\s*(?:<|>=)\s*(\d+px)$/;
-const standardMediaRange = /^(\d+px)\s*<=\s*width\s*<\s*(\d+px)$/;
+const standardWidthSingle = /^width\s*(?:<|>=)\s*(\d+(?:px|rem))$/;
+const standardWidthRange = /^(\d+(?:px|rem))\s*<=\s*width\s*<\s*(\d+(?:px|rem))$/;
+const containerParamsRe = /^(?:([a-z][a-z0-9_-]*)\s+)?\(\s*([^()]+?)\s*\)$/;
+const forbiddenContainerNames = new Set(['not', 'and', 'or', 'none', 'style']);
+const allowedMediaFeature = /^(?:pointer|any-pointer|hover|any-hover|orientation|prefers-[a-z-]+)(?:\s*:\s*[a-z0-9-]+)?$/;
 
 // Tách cách đếm D2 khỏi dấu vết nợ. Vẫn xét mọi nhánh fallback của var/env.
 function resetSpacing(value) {
@@ -172,25 +164,71 @@ function leafConditions(rawText) {
   return { out, outside, unbalanced };
 }
 
-function isStandardMediaCondition(condition) {
-  const single = condition.match(standardMediaSingle);
-  if (single) return mediaScale.has(single[1]);
-  const range = condition.match(standardMediaRange);
+function isStandardWidthExpr(expr, scale) {
+  const single = expr.match(standardWidthSingle);
+  if (single) return scale.has(single[1]);
+  const range = expr.match(standardWidthRange);
   if (!range) return false;
-  return mediaScale.has(range[1]) && mediaScale.has(range[2]) &&
-    Number.parseInt(range[1], 10) < Number.parseInt(range[2], 10);
+  return scale.has(range[1]) && scale.has(range[2]) &&
+    Number.parseFloat(range[1]) < Number.parseFloat(range[2]);
 }
 
-function isStandardMediaParams(params) {
-  const { out, outside, unbalanced } = leafConditions(params);
-  if (unbalanced || widthFeature.test(outside)) return false;
-  const conditions = out.filter(c => widthFeature.test(c.text));
-  if (!conditions.length) return true;
-  return conditions.every(c => !c.negated && !/\b[a-z-]+\s*\(/i.test(c.text) && isStandardMediaCondition(c.text));
+function isStandardAtRule(prop, rawName, rawParams) {
+  if (typeof rawName !== 'string' || typeof rawParams !== 'string') return false;
+  if (rawName !== prop.slice(1)) return false;
+  if (rawParams.includes('/*') || rawParams.includes('*/')) return false;
+  if (rawParams !== rawParams.toLowerCase()) return false;
+  const trimmed = rawParams.trim();
+  if (!trimmed) return false;
+
+  if (prop === '@container') {
+    const match = trimmed.match(containerParamsRe);
+    if (!match) return false;
+    const [, name, inner] = match;
+    if (name && forbiddenContainerNames.has(name)) return false;
+    return isStandardWidthExpr(inner.trim(), containerScale);
+  }
+
+  if (prop === '@media') {
+    const branches = trimmed.split(',');
+    let widthBranches = 0;
+    for (const rawBranch of branches) {
+      const branch = rawBranch.trim();
+      if (!branch) return false;
+      const clauses = branch.split(/\s+and\s+/);
+      let branchWidthCount = 0;
+      for (const rawClause of clauses) {
+        const match = rawClause.trim().match(/^\(\s*([^()]+?)\s*\)$/);
+        if (!match) return false;
+        const inner = match[1].trim();
+        if (isStandardWidthExpr(inner, mediaScale)) {
+          branchWidthCount++;
+          if (branchWidthCount > 1) return false;
+        } else if (!allowedMediaFeature.test(inner)) {
+          return false;
+        }
+      }
+      if (branchWidthCount === 1) widthBranches++;
+    }
+    return widthBranches >= 1;
+  }
+
+  return false;
+}
+
+function hasNonStandardWidthAncestor(site) {
+  for (const anc of site.ancestorWidths ?? []) {
+    const hasWidth = widthFeature.test(anc.rawParams);
+    const hasContainerStyle = anc.prop === '@container' && /\bstyle\s*\(/i.test(anc.rawParams);
+    if (!hasWidth && !hasContainerStyle) continue;
+    if (!isStandardAtRule(anc.prop, anc.rawName, anc.rawParams)) return true;
+  }
+  return false;
 }
 
 function widthValues(site, record, issues) {
   const rule = site.prop.slice(1);
+  const containerStyle = site.prop === '@container' && /\bstyle\s*\(/i.test(site.value);
   const { out, outside, unbalanced } = leafConditions(site.value);
   const outsideCheck = site.prop === '@container'
     ? outside.replace(/^\s*[\w-]+\s+(?=\(|not\b)/i, '')
@@ -201,28 +239,23 @@ function widthValues(site, record, issues) {
     issues.push({ ...site, rule: 'width chưa phân giải' });
     return { hasWidth: true, standard: false };
   }
-  if (!conditions.length) return { hasWidth: false, standard: false };
-  let standard = site.prop === '@container' || (site.prop === '@media' && site.kind === 'css');
-  if (site.prop === '@media' && site.ancestorMedia?.some(p => !isStandardMediaParams(p))) {
-    standard = false;
+  if (!conditions.length) {
+    return containerStyle ? { hasWidth: true, standard: false } : { hasWidth: false, standard: false };
   }
-  for (const { text: condition, negated } of conditions) {
+  let unresolved = false;
+  for (const { text: condition } of conditions) {
     const hasFn = /\b[a-z-]+\s*\(/i.test(condition);
     const values = condition.match(dimension) ?? [];
     if (hasFn || !values.length) {
       issues.push({ ...site, rule: 'width chưa phân giải' });
-      standard = false;
+      unresolved = true;
     } else {
       for (const value of values) record(rule, site, value);
     }
-    if (standard && site.prop === '@container') {
-      const m = condition.match(standardCondition);
-      const dims = m ? m.slice(1).filter(Boolean) : [];
-      if (!dims.length || dims.some(v => !containerScale.has(v))) standard = false;
-    } else if (standard && site.prop === '@media') {
-      if (negated || !isStandardMediaCondition(condition)) standard = false;
-    }
   }
+  const standard = !unresolved && !containerStyle && site.kind === 'css' &&
+    isStandardAtRule(site.prop, site.rawName, site.rawParams) &&
+    !hasNonStandardWidthAncestor(site);
   return { hasWidth: true, standard };
 }
 

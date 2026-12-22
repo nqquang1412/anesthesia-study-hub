@@ -85,18 +85,27 @@ async function css(file, code, out) {
     out.text.push(site);
   });
   root.walkAtRules(rule => {
-    const prop = '@' + rule.name.toLowerCase();
-    const site = { file, line: rule.source.start.line, context: cssContext(rule), prop, value: compact(rule.params), kind: 'css' };
+    const rawName = rule.name;
+    const prop = '@' + rawName.toLowerCase();
+    const rawParams = rule.params;
+    const site = { file, line: rule.source.start.line, context: cssContext(rule), prop, value: compact(rawParams), kind: 'css' };
     if (prop === '@media' || prop === '@container') {
       const selectors = (rule.nodes ?? []).filter(n => n.type === 'rule').map(n => compact(n.selector));
       const ancestors = [];
       for (let p = rule.parent; p && p.type !== 'root'; p = p.parent) {
-        if (p.type === 'atrule' && p.name.toLowerCase() === 'media') ancestors.push(compact(p.params));
+        if (p.type === 'atrule') {
+          const pLower = p.name.toLowerCase();
+          if (pLower === 'media' || pLower === 'container') {
+            ancestors.push({ prop: '@' + pLower, rawName: p.name, rawParams: p.params });
+          }
+        }
       }
       out.widths.push({
         ...site,
+        rawName,
+        rawParams,
         context: site.context + ' ' + selectors.sort().join('|'),
-        ...(ancestors.length ? { ancestorMedia: ancestors } : {}),
+        ...(ancestors.length ? { ancestorWidths: ancestors } : {}),
       });
     }
     if (prop === '@apply' || prop === '@source' || prop === '@utility') out.classes.push(site);
