@@ -7,7 +7,7 @@ import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
 import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
-import { deck, imeFile, imeNames, productFile } from './ds-source.mjs';
+import { deck, imeFile, imeNames, productFile, readSources } from './ds-source.mjs';
 
 const original = await measure(fixture());
 const lock = snapshot(original);
@@ -1002,4 +1002,122 @@ test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (
   assert.equal(rebuiltV2.sites[css]['@media'].length, 6);
   assert.equal(rebuiltV2.sites[css]['@container'].length, 4);
   assert.deepEqual(check(stdBase, stdLock, rebuiltV2), []);
+});
+
+test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm âm hạ tương phản hoặc dùng màu đồ họa làm chữ', async () => {
+  const realFiles = readSources();
+  const realMeasured = await measure(realFiles);
+  assert.deepEqual(
+    realMeasured.issues.filter(d => ['tương phản chữ', 'tương phản viền', 'màu đồ họa làm chữ'].includes(d.rule)),
+    [],
+  );
+
+  // Kiểm âm 1: hạ chữ trên --accent-soft xuống dưới 4,5:1 phải trượt.
+  const lowSoft = new Map(realFiles);
+  lowSoft.set(primitive, lowSoft.get(primitive).replace('--accent-light-hover: #173A87;', '--accent-light-hover: #7390D4;'));
+  const lowSoftResult = await measure(lowSoft);
+  assert.ok(lowSoftResult.issues.some(d => d.rule === 'tương phản chữ' && d.prop === '--accent-on-soft'), JSON.stringify(lowSoftResult.issues));
+
+  // Kiểm âm 2: hạ --border-input xuống dưới 3,0:1 (kể cả mốc PO06 #7F8DA3 = 2,93:1 trên giấy #F3EFE6) hoặc gộp trùng --border phải trượt.
+  const lowBorderLight = new Map(realFiles);
+  lowBorderLight.set(primitive, lowBorderLight.get(primitive).replace('--border-input-light: #7A889E;', '--border-input-light: #7F8DA3;'));
+  const lowBorderLightResult = await measure(lowBorderLight);
+  assert.ok(lowBorderLightResult.issues.some(d => d.rule === 'tương phản viền' && d.prop === '--border-input'));
+
+  const sameBorder = new Map(realFiles);
+  sameBorder.set('src/styles/tokens/semantic.css', sameBorder.get('src/styles/tokens/semantic.css').replace('--border-input: var(--border-input-dark);', '--border-input: var(--border);'));
+  const sameBorderResult = await measure(sameBorder);
+  assert.ok(sameBorderResult.issues.some(d => d.rule === 'tương phản viền' && d.value.includes('trùng --border')));
+
+  // Kiểm âm 3: gắn lại opacity-80 cho .pdf-tone-zoom-badge phải trượt.
+  const dimZoom = new Map(realFiles);
+  dimZoom.set(
+    'src/features/library/PdfReaderToolbar.tsx',
+    dimZoom.get('src/features/library/PdfReaderToolbar.tsx').replace('className="pdf-tone-zoom-badge font-mono tabular-nums"', 'className="pdf-tone-zoom-badge font-mono tabular-nums opacity-80"'),
+  );
+  const dimZoomResult = await measure(dimZoom);
+  assert.ok(dimZoomResult.issues.some(d => d.rule === 'tương phản chữ' && d.value.includes('.pdf-tone-zoom-badge')));
+
+  // Kiểm âm 4: dùng --coral hoặc --monitor-* làm màu chữ qua CSS, inline style hoặc Tailwind utility đều bị chặn dù đổi cả mốc nợ.
+  const graphicCases = [
+    [css, '.bad { color: var(--coral); }'],
+    [css, '.bad { color: var(--monitor-ecg); }'],
+    [css, '.bad { color: var(--monitor-capno); }'],
+    [css, '.bad { color: var(--monitor-spo2); }'],
+    [css, '.bad { color: var(--monitor-alert); }'],
+    [tsx, "const bad = <span style={{ color: 'var(--coral)' }} />;"],
+    [tsx, "const bad = <span style={{ color: 'var(--monitor-alert)' }} />;"],
+    [tsx, 'const bad = <span className="text-[var(--coral)]" />;'],
+    [tsx, 'const bad = <span className="text-(--monitor-ecg)" />;'],
+    [tsx, 'const bad = <span className="hover:text-(color:--monitor-spo2)" />;'],
+    [tsx, 'const bad = <span className="[color:var(--coral)]" />;'],
+  ];
+  for (const [file, snippet] of graphicCases) {
+    const files = fixture();
+    files.set(primitive, files.get(primitive).replace('--ink:', '--coral: #D9534F; --monitor-ecg: #4CA87A; --monitor-capno: #E09F3E; --monitor-spo2: #4AA3DF; --monitor-alert: #D9534F; --ink:'));
+    files.set(file, files.get(file) + '\n' + snippet);
+    const res = await measure(files);
+    rejects(res, 'màu đồ họa làm chữ');
+  }
+
+  // Kiểm âm 5 (M4 · 3a): bất kỳ input/select/textarea/hộp kiểm nào đổi viền thường khỏi --border-input đều bị chặn.
+  for (const [targetFile, from, to] of [
+    ['src/styles/components/study-setup.css', 'border: 1px solid var(--border-input);', 'border: 1px solid var(--border-strong);'],
+    ['src/styles/components/flashcards.css', 'border: 1px solid var(--border-input);', 'border: 1px solid var(--border-strong);'],
+    ['src/features/resources/resources.css', 'border-color: var(--border-input);', 'border-color: var(--border-strong);'],
+    ['src/features/library/PdfSearchBar.tsx', "borderColor: 'var(--border-input)'", "borderColor: 'var(--border-strong)'"],
+    ['src/features/library/PdfSearchBar.tsx', "            borderColor: 'var(--border-input)',\n", ''],
+  ]) {
+    const mutated = new Map(realFiles);
+    const prev = mutated.get(targetFile);
+    assert.ok(prev.includes(from), `${targetFile} thiếu ${from}`);
+    mutated.set(targetFile, prev.replace(from, to));
+    const res = await measure(mutated);
+    assert.ok(res.issues.some(d => d.rule === 'viền ô nhập'), `${targetFile} phải bị chặn khi bỏ --border-input`);
+  }
+
+  // Kiểm âm 6 (M6 · 3b & 3c): trộn alpha 1 lớp/2 lớp *-soft < 4,5:1, nền rgba cứng ở PdfReaderToolbar, hoặc --monitor-* < 3:1 trên nền sáng đều bị chặn.
+  const lowAlphaOk = new Map(realFiles);
+  lowAlphaOk.set(primitive, lowAlphaOk.get(primitive).replace('--ok-dark: #67C796;', '--ok-dark: #4CA87A;'));
+  assert.ok((await measure(lowAlphaOk)).issues.some(d => d.rule === 'tương phản chữ' && d.prop === '--ok'));
+
+  const lowAlphaInfo = new Map(realFiles);
+  lowAlphaInfo.set(primitive, lowAlphaInfo.get(primitive).replace('--info-dark: #75BDF0;', '--info-dark: #4AA3DF;'));
+  assert.ok((await measure(lowAlphaInfo)).issues.some(d => d.rule === 'tương phản chữ' && d.prop === '--info'));
+
+  const hardRgbaPeek = new Map(realFiles);
+  hardRgbaPeek.set(
+    'src/features/library/PdfReaderToolbar.tsx',
+    hardRgbaPeek.get('src/features/library/PdfReaderToolbar.tsx').replace(
+      "backgroundColor: peekOriginal ? 'var(--ok-soft)' : 'var(--bg-recessed)'",
+      "backgroundColor: peekOriginal ? 'rgba(76, 168, 122, 0.45)' : 'var(--bg-recessed)'",
+    ),
+  );
+  assert.ok((await measure(hardRgbaPeek)).issues.some(d => d.rule === 'tương phản chữ' && d.value.includes('rgba(76, 168, 122, 0.45)')));
+
+  const lowLightMonitor = new Map(realFiles);
+  lowLightMonitor.set(primitive, lowLightMonitor.get(primitive).replace('--monitor-capno-light: #A8610D;', '--monitor-capno-light: #E09F3E;'));
+  assert.ok((await measure(lowLightMonitor)).issues.some(d => d.rule === 'tương phản đồ họa' && d.prop === '--monitor-capno'));
+
+  // Kiểm âm 7 (M7 · 3d): viền focus liên kết trang PDF quay về --focus-ring, mất lớp halo hoặc bị control-states.css ghi đè đều bị chặn.
+  const pdfUsesUiRing = new Map(realFiles);
+  pdfUsesUiRing.set(
+    'src/styles/components/reader-page.css',
+    pdfUsesUiRing.get('src/styles/components/reader-page.css').replace('outline: 2px solid var(--pdf-link-focus-ink);', 'outline: 2px solid var(--focus-ring);'),
+  );
+  assert.ok((await measure(pdfUsesUiRing)).issues.some(d => d.rule === 'tương phản viền' && d.value.includes('.pdf-link-hotspot')));
+
+  const pdfDropsHalo = new Map(realFiles);
+  pdfDropsHalo.set(
+    'src/styles/components/reader-page.css',
+    pdfDropsHalo.get('src/styles/components/reader-page.css').replace('box-shadow: 0 0 0 2px var(--pdf-link-focus-halo);', ''),
+  );
+  assert.ok((await measure(pdfDropsHalo)).issues.some(d => d.rule === 'tương phản viền' && d.value.includes('night')));
+
+  const controlClobbersPdf = new Map(realFiles);
+  controlClobbersPdf.set(
+    'src/styles/components/control-states.css',
+    controlClobbersPdf.get('src/styles/components/control-states.css').replace(':not(.pdf-link-hotspot):focus-visible', ':focus-visible'),
+  );
+  assert.ok((await measure(controlClobbersPdf)).issues.some(d => d.rule === 'tương phản viền' && d.value.includes('control-states.css')));
 });

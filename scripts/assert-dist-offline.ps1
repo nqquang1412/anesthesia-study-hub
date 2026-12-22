@@ -71,5 +71,16 @@ function Assert-DistOfflineOnly {
     if ($woffCount -le 0) {
         throw "Expected bundled offline .woff2 fonts in $DistDir, found $woffCount"
     }
-    Write-Host "DIST_OFFLINE_PASS=True files=$($distFiles.Count) woff2=$woffCount totalBytes=$totalBytes"
+    $licensesDir = Join-Path $DistDir 'licenses'
+    foreach ($licName in @('OFL-Inter.txt', 'OFL-JetBrains-Mono.txt', 'OFL-Literata.txt')) {
+        $licPath = Join-Path $licensesDir $licName
+        if (-not (Test-Path -LiteralPath $licPath)) {
+            throw "Missing bundled font OFL license in ${DistDir}: licenses/$licName"
+        }
+        $licText = Get-Content -LiteralPath $licPath -Raw -Encoding UTF8
+        if ($licText -notmatch 'SIL OPEN FONT LICENSE Version 1\.1') {
+            throw "Invalid SIL OFL 1.1 license text at $licPath"
+        }
+    }
+    Write-Host "DIST_OFFLINE_PASS=True files=$($distFiles.Count) woff2=$woffCount licenses=3 totalBytes=$totalBytes"
 }

@@ -35,7 +35,7 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 .split-head button[aria-pressed] svg { flex: none; }
 .split-head .split-library-label { display: none; }
 .split-size { width: 5rem; min-width: 48px; min-height: var(--control-min); font-size: .75rem;
-  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-8); }
+  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-input); border-radius: var(--radius-8); }
 .split-body[data-tab="pdf"] { padding: 0; }
 @container (max-width: 500px) {
   .split-head { flex-wrap: wrap; }

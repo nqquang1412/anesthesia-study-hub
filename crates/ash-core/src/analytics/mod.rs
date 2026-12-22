@@ -2,7 +2,7 @@ pub mod dashboard;
 
 pub use dashboard::{
     AccuracyMetric, ActiveSessionCard, AnalyticsError, DailyTrendPoint, DashboardSnapshot,
-    ForecastDayBucket, HeatmapDayCell, MasteryBreakdown, ModuleCompetencyRow,
+    ForecastDayBucket, HeatmapDayCell, LessonCompetencyRow, MasteryBreakdown, ModuleCompetencyRow,
     OsceDashboardSummaryDto, OsceDueTargetDto, QueueSummary, RecentBookCard, RetentionMetric,
-    query_dashboard_snapshot,
+    TutorPace, query_dashboard_snapshot,
 };

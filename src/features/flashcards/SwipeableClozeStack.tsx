@@ -313,7 +313,7 @@ export function SwipeableClozeStack({
               className="rounded-md px-2 py-0.5 font-medium"
               style={{
                 backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent)',
+                color: 'var(--accent-on-soft)',
               }}
             >
               {card.deckName}

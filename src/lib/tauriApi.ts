@@ -250,6 +250,24 @@ export interface ModuleCompetencyRow {
   accuracyPercent: number | null;
 }
 
+export interface LessonCompetencyRow {
+  externalId: string;
+  moduleExternalId: string;
+  name: string;
+  orderIndex: number;
+  totalQuestions: number;
+  mastered: number;
+  learning: number;
+  needsReview: number;
+  unseen: number;
+  dueSrsCount: number;
+}
+
+export interface TutorPace {
+  medianFocusMs: number;
+  sampleSize: number;
+}
+
 export interface DailyTrendPoint {
   dateYmd: string;
   labelDm: string;
@@ -318,6 +336,8 @@ export interface DashboardSnapshot {
   fsrsRetention30d: RetentionMetric;
   mastery: MasteryBreakdown;
   modules: ModuleCompetencyRow[];
+  lessons: LessonCompetencyRow[];
+  tutorPace: TutorPace | null;
   trend30d: DailyTrendPoint[];
   heatmap26w: HeatmapDayCell[];
   currentStreakDays: number;
@@ -864,6 +884,13 @@ export interface StudySessionItemNavDto {
   caseTotalSteps: number | null;
 }
 
+export interface PreviousAttemptDto {
+  selectedOptionOrdinal: number | null;
+  isCorrect: boolean;
+  submittedEpochMs: number;
+  mode: StudyMode;
+}
+
 export interface StudySessionItemDetailDto {
   sessionItemId: number;
   itemOrdinal: number;
@@ -895,6 +922,7 @@ export interface StudySessionItemDetailDto {
   referenceSource: string | null;
   caseContext: ClinicalCaseStepContext | null;
   srs: StudySessionSrsStateDto | null;
+  previousAttempt: PreviousAttemptDto | null;
 }
 
 export interface StudySessionSummaryDto {

@@ -159,7 +159,7 @@
 
 .split-head > :first-child { flex: 1; }
 .split-head button { min-width: 0; white-space: nowrap; }
-.split-head button[aria-pressed="true"] { border-color: var(--terracotta); }
+.split-head button[aria-pressed="true"] { border-color: var(--accent); }
 .split-head button span { overflow: hidden; text-overflow: ellipsis; }
 
 .split-head {

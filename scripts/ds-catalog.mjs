@@ -18,7 +18,7 @@ const roles = [
   [/^--(?:mark-|reader-|pdf-)/, 'Đọc và đánh dấu'], [/^--(?:mask-|oc-)/, 'Che ảnh'],
   [/^--deck-/, 'Màu bộ thẻ'], [/^--scrim/, 'Màn che'],
   [/^--(?:focus-|disabled-|active-)/, 'Trạng thái điều khiển'],
-  [/^--(?:danger|info|ok|warn)/, 'Trạng thái phản hồi'],
+  [/^--(?:danger|due|info|ok|warn)/, 'Trạng thái phản hồi'],
 ];
 const code = value => '`' + value.replaceAll('|', '\\|').replaceAll('`', "'") + '`';
 const table = (columns, rows) => [

@@ -17,13 +17,15 @@ dialog.cmd-dialog.cb-expanded {
   min-width: var(--control-min);
   padding: var(--space-4) var(--space-10);
   border-radius: var(--control-radius);
-  border: 1px solid var(--border-strong);
+  border-width: 1px;
+  border-style: solid;
   background: var(--bg-raised);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.cb-controls select { margin-left: auto; max-width: 50%; text-overflow: ellipsis; }
+.cb-controls button, .cb-more, .cb-status button, .cb-back { border-color: var(--border-strong); }
+.cb-controls select { margin-left: auto; max-width: 50%; text-overflow: ellipsis; border-color: var(--border-input); }
 .cb-controls button[aria-pressed=true] { color: var(--btn-primary-fg); background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
 .cb-status { justify-content: space-between; color: var(--text-secondary); font-size: 0.75rem; padding-block: var(--space-4); }
 .cb-status button { flex: none; }
@@ -40,7 +42,7 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
 .cb-list > p, .cb-page > p { color: var(--text-secondary); margin: var(--space-8); }
 .cb-hit { display: block; text-align: left; width: 100%; border-radius: var(--control-radius); border: 1px solid transparent; padding: var(--space-10) var(--space-12); }
 .cb-hit:hover, .cb-hit[aria-selected=true] { background: var(--bg-raised); }
-.cb-hit[aria-selected=true] { border-color: var(--terracotta); box-shadow: inset 3px 0 var(--terracotta); }
+.cb-hit[aria-selected=true] { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 .cb-hit strong { display: flex; align-items: center; gap: var(--space-6); margin-bottom: var(--space-4); overflow-wrap: anywhere; }
 .cb-hit svg { flex-shrink: 0; }
 .cb-label {
@@ -76,7 +78,7 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
 
 }
 
-.cb-controls button[aria-pressed=true]:hover { background: var(--terracotta-ink); }
+.cb-controls button[aria-pressed=true]:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 
 .cb-toolbar {
   flex: none;

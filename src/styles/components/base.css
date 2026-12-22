@@ -6,8 +6,9 @@
 
 @media (prefers-contrast: more) {
   :where(:root),
-  [data-theme] {
-    --btn-primary-bg: var(--terracotta-ink);
+  [data-theme],
+  [data-surface-mode="hybrid"] .ash-paper-surface {
+    --btn-primary-bg: var(--accent-hover);
   }
 }
 
