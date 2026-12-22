@@ -22,6 +22,15 @@ const SYNC_LABELS: Record<SyncStatusKind | 'loading' | 'unknown', string> = {
 };
 
 const LOCKED_TOOLTIP = 'Đang trong chế độ Thi nghiêm ngặt — nộp bài hoặc thoát phiên để chuyển mục';
+const ACTION_REQUIRED_STATUSES = new Set<keyof typeof SYNC_LABELS>([
+  'authRequired',
+  'error',
+  'pausedAfterRestore',
+]);
+
+export function navAccessibleName(label: string, badgeText?: string): string {
+  return badgeText ? `${label}, ${badgeText} đến hạn` : label;
+}
 
 function SyncStatusPill() {
   const [status, setStatus] = useState<keyof typeof SYNC_LABELS>('loading');
@@ -46,9 +55,18 @@ function SyncStatusPill() {
     };
   }, []);
 
+  const label = SYNC_LABELS[status];
+  const urgent = ACTION_REQUIRED_STATUSES.has(status);
   return (
-    <span className="sync-status-pill" data-status={status} role="status">
-      {SYNC_LABELS[status]}
+    <span
+      className="sync-status-pill"
+      data-status={status}
+      data-urgent={urgent ? 'true' : undefined}
+      role="status"
+      aria-label={label}
+      title={label}
+    >
+      <span className="sync-status-text">{label}</span>
     </span>
   );
 }
@@ -131,7 +149,7 @@ export function TopNav({
       inert={!desktop ? true : undefined}
     >
       <div className="top-nav-bar min-h-touch">
-        <span className="top-nav-brand">ASH</span>
+        <span className="top-nav-brand text-xl">ASH</span>
 
         <nav className="top-nav-links" aria-label="Điều hướng chính">
           {primaryItems.map((item, idx) => {
@@ -141,6 +159,7 @@ export function TopNav({
             const badgeCount = navBadges?.[item.id];
             const badgeText =
               badgeCount !== undefined && badgeCount > 0 ? String(badgeCount) : item.badge;
+            const accessibleName = navAccessibleName(item.label, badgeText);
             return (
               <button
                 key={item.id}
@@ -153,8 +172,8 @@ export function TopNav({
                 }}
                 aria-keyshortcuts={isNavLocked ? undefined : `Alt+${idx + 1}`}
                 className="top-nav-link min-h-touch disabled:cursor-not-allowed"
-                title={isNavLocked ? LOCKED_TOOLTIP : `${item.label} (Alt+${idx + 1})`}
-                aria-label={item.label}
+                title={isNavLocked ? LOCKED_TOOLTIP : `${accessibleName} (Alt+${idx + 1})`}
+                aria-label={accessibleName}
                 aria-current={isActive ? 'page' : undefined}
               >
                 <Icon size={18} className="top-nav-ico" aria-hidden="true" />
@@ -195,7 +214,7 @@ export function TopNav({
             <button
               ref={displayButtonRef}
               type="button"
-              className="ghost-btn top-nav-display-btn min-h-touch"
+              className="top-nav-display-btn min-h-touch"
               aria-label="Hiển thị"
               aria-haspopup="dialog"
               aria-expanded={displayOpen}
@@ -286,7 +305,7 @@ export function TopNav({
               aria-label={settingsItem.label}
               aria-current={settingsActive ? 'page' : undefined}
               title={settingsLocked ? LOCKED_TOOLTIP : `${settingsItem.label} (Alt+${settingsIndex + 1})`}
-              className="ghost-btn top-nav-settings min-h-touch disabled:cursor-not-allowed"
+              className="top-nav-settings min-h-touch disabled:cursor-not-allowed"
             >
               <Settings size={18} aria-hidden="true" />
             </button>

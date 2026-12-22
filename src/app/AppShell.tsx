@@ -2,7 +2,7 @@ import { useModal } from './useModal';
 import { useImeSafeFocus } from './useImeSafeFocus';
 import { BackLayersInert } from './backStack';
 import { desktopHost, useViewportWidth } from './layout';
-import { TopNav } from './TopNav';
+import { TopNav, navAccessibleName } from './TopNav';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { SettingsView, type SettingsViewProps } from '../features/settings/SettingsView';
 import {
@@ -272,15 +272,21 @@ export function AppShell({
         inert={hideMobileChrome ? true : undefined}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 pl-1">
-          <SectionIcon section={activeSection} size={16} />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium">{breadcrumbTitle}</div>
-            {breadcrumbSub && (
-              <div className="mobile-topbar-sub truncate text-xs">
-                {breadcrumbSub}
+          {activeSection === 'dashboard' ? (
+            <span className="mobile-topbar-brand text-xl">ASH</span>
+          ) : (
+            <>
+              <SectionIcon section={activeSection} size={16} />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{breadcrumbTitle}</div>
+                {breadcrumbSub && (
+                  <div className="mobile-topbar-sub truncate text-xs">
+                    {breadcrumbSub}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -324,22 +330,31 @@ export function AppShell({
         aria-hidden={hideMobileChrome || undefined}
         inert={hideMobileChrome ? true : undefined}
       >
-        {PRIMARY_NAV_ITEMS.slice(0, 5).map(({ id, icon: Icon, label, mobileLabel }, index) => (
-          <button
-            key={id}
-            type="button"
-            disabled={commandPaletteLocked && activeSection !== id}
-            onClick={() => navigate(id)}
-            title={commandPaletteLocked ? label : `${label} (Alt+${index + 1})`}
-            aria-label={label}
-            aria-keyshortcuts={commandPaletteLocked ? undefined : `Alt+${index + 1}`}
-            className="pill-tab min-h-touch disabled:cursor-not-allowed disabled:opacity-45"
-            aria-current={activeSection === id ? 'page' : undefined}
-          >
-            <Icon size={18} aria-hidden="true" />
-            <span>{mobileLabel}</span>
-          </button>
-        ))}
+        {PRIMARY_NAV_ITEMS.slice(0, 5).map(({ id, icon: Icon, label, mobileLabel, badge }, index) => {
+          const badgeCount = navBadges?.[id];
+          const badgeText =
+            badgeCount !== undefined && badgeCount > 0 ? String(badgeCount) : badge;
+          const accessibleName = navAccessibleName(label, badgeText);
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={commandPaletteLocked && activeSection !== id}
+              onClick={() => navigate(id)}
+              title={commandPaletteLocked ? label : `${accessibleName} (Alt+${index + 1})`}
+              aria-label={accessibleName}
+              aria-keyshortcuts={commandPaletteLocked ? undefined : `Alt+${index + 1}`}
+              className="pill-tab min-h-touch disabled:cursor-not-allowed disabled:opacity-45"
+              aria-current={activeSection === id ? 'page' : undefined}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span className="pill-tab-label">
+                <span>{mobileLabel}</span>
+                {badgeText && <span className="pill-tab-badge">{badgeText}</span>}
+              </span>
+            </button>
+          );
+        })}
       </nav>
     </div>
     {settingsOverlay && (

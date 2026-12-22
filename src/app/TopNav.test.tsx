@@ -102,7 +102,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       onSelectSection: onSelect,
       breadcrumbTitle: 'OSCE & Sổ tay',
       breadcrumbSub: "Miller's Anesthesia, 9th ed.",
-      navBadges: { workbench: 12, flashcards: 5 },
+      navBadges: { workbench: 12, library: 3, flashcards: 5 },
     });
 
     expect(container!.querySelector('aside.sidebar, .sb-nav, .sb-row, .sb-active-indicator, .top-crumb')).toBeNull();
@@ -121,27 +121,48 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     ]);
     expect(navLinks.map(b => b.getAttribute('aria-label'))).toEqual([
       'Hôm nay',
-      'Bàn học',
-      'Thư viện PDF',
-      'Thẻ ghi nhớ',
+      'Bàn học, 12 đến hạn',
+      'Thư viện PDF, 3 đến hạn',
+      'Thẻ ghi nhớ, 5 đến hạn',
       'OSCE & Sổ tay',
     ]);
+    // Kiểm nhãn nhìn thấy nằm đúng thứ tự trong aria-label khi có badge > 0 (kể cả Thư viện PDF).
+    for (const btn of navLinks) {
+      const visibleLabel = btn.querySelector('.top-nav-label')!.textContent!;
+      const visibleBadge = btn.querySelector('.top-nav-badge')?.textContent;
+      const ariaName = btn.getAttribute('aria-label')!;
+      const labelIdx = ariaName.indexOf(visibleLabel);
+      expect(labelIdx).toBeGreaterThanOrEqual(0);
+      if (visibleBadge) {
+        expect(ariaName.indexOf(visibleBadge, labelIdx + visibleLabel.length)).toBeGreaterThan(labelIdx);
+      }
+    }
     expect(navLinks.map(b => b.getAttribute('aria-keyshortcuts'))).toEqual([
       'Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5',
     ]);
     expect(navLinks[4].getAttribute('aria-current')).toBe('page');
     expect(navLinks[1].querySelector('.top-nav-badge')?.textContent).toBe('12');
+    expect(navLinks[2].querySelector('.top-nav-badge')?.textContent).toBe('3');
     expect(navLinks[3].querySelector('.top-nav-badge')?.textContent).toBe('5');
     for (const btn of navLinks) expect(btn.classList.contains('min-h-touch')).toBe(true);
 
     expect(header.querySelector('.top-nav-sub')?.textContent).toBe("Miller's Anesthesia, 9th ed.");
 
     const search = header.querySelector<HTMLButtonElement>('.top-nav-search')!;
+    expect(search.textContent).toContain('Ctrl+K');
+    expect(search.getAttribute('aria-label')).toContain('Ctrl+K');
     expect(search.getAttribute('aria-label')).toContain(search.textContent);
     expect(search.getAttribute('aria-keyshortcuts')).toBe('Control+k');
-    expect(header.querySelector('.sync-status-pill')?.textContent).toBe('Ngoại tuyến');
+    const syncPill = header.querySelector<HTMLElement>('.sync-status-pill')!;
+    expect(syncPill.textContent).toBe('Ngoại tuyến');
+    expect(syncPill.getAttribute('aria-label')).toBe('Ngoại tuyến');
+    expect(syncPill.title).toBe('Ngoại tuyến');
+    expect(syncPill.dataset.urgent).toBeUndefined();
 
+    const displayBtn = header.querySelector<HTMLButtonElement>('.top-nav-display-btn')!;
     const settingsBtn = header.querySelector<HTMLButtonElement>('.top-nav-settings')!;
+    expect(displayBtn.classList.contains('ghost-btn')).toBe(false);
+    expect(settingsBtn.classList.contains('ghost-btn')).toBe(false);
     expect(settingsBtn.getAttribute('aria-label')).toBe('Cài đặt');
     expect(settingsBtn.getAttribute('aria-keyshortcuts')).toBe('Alt+6');
     expect(settingsBtn.classList.contains('min-h-touch')).toBe(true);
@@ -267,10 +288,34 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(tokensCss).toContain('@container topnav (width < 50rem)');
     expect(tokensCss).toContain('@container topnav (width < 36rem)');
     expect(tokensCss).toContain('@container topnav (width < 17rem)');
+    expect(tokensCss).toMatch(/\.top-nav-link\s*\{[\s\S]*padding-inline:\s*var\(--space-12\);[\s\S]*font-size:\s*var\(--reading-size\);/);
+    expect(tokensCss).toMatch(/\.top-nav-display-btn,\s*\.top-nav-settings\s*\{[\s\S]*border:\s*0;[\s\S]*background:\s*transparent;/);
+    expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill:not\(\[data-urgent="true"\]\)/);
     expect(tokensCss).toMatch(/\.top-nav-link\[aria-current="page"\]::after[\s\S]*height:\s*3px;[\s\S]*background:\s*var\(--accent\);/);
   });
 
-  it('điện thoại và tablet dọc dùng thanh dưới 5 đích (không còn Thêm/6 thẻ) và giữ Cài đặt ở mobile-topbar mọi bề rộng', async () => {
+  it.each([
+    ['authRequired', 'Drive cần đăng nhập', true],
+    ['error', 'Lỗi đồng bộ Drive', true],
+    ['pausedAfterRestore', 'Drive tạm dừng', true],
+    ['ready', 'Google Drive', false],
+    ['disabled', 'Ngoại tuyến', false],
+  ] as const)('SyncStatusPill gắn tên truy cập đầy đủ và đánh dấu urgent đúng trạng thái (%s)', async (syncStatus, expectedLabel, urgent) => {
+    mockedApi.syncGetStatus.mockResolvedValueOnce({
+      ...offlineStatus,
+      syncStatus,
+      oauthConfigured: syncStatus !== 'disabled',
+      hasSealedToken: syncStatus === 'ready',
+    });
+    await renderShell();
+    const pill = container!.querySelector<HTMLElement>('.top-nav .sync-status-pill')!;
+    expect(pill.getAttribute('aria-label')).toBe(expectedLabel);
+    expect(pill.title).toBe(expectedLabel);
+    expect(pill.querySelector('.sync-status-text')?.textContent).toBe(expectedLabel);
+    expect(pill.dataset.urgent).toBe(urgent ? 'true' : undefined);
+  });
+
+  it('điện thoại và tablet dọc dùng thanh dưới 5 đích (có badge > 0), thanh trên hiện ASH ở Hôm nay và giữ tên màn khác', async () => {
     const onSelect = vi.fn();
     const onOpenSettings = vi.fn();
     const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
@@ -283,19 +328,43 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     try {
       for (const w of [320, 390, 752, 767]) {
         await resize(w);
-        await renderShell({ activeSection: 'dashboard', onSelectSection: onSelect, onOpenTopbarSettings: onOpenSettings });
+        await renderShell({
+          activeSection: 'dashboard',
+          onSelectSection: onSelect,
+          onOpenTopbarSettings: onOpenSettings,
+          navBadges: { workbench: 10, library: 3, flashcards: 5 },
+        });
         const shell = container!.querySelector<HTMLElement>('.ash-shell')!;
         expect(shell.dataset.desktop).toBeUndefined();
+
+        // Ở màn Hôm nay: thanh trên hiện chữ ASH thay vì lặp "Hôm nay".
+        const mobileTopbar = container!.querySelector<HTMLElement>('header.mobile-topbar')!;
+        expect(mobileTopbar.querySelector('.mobile-topbar-brand')?.textContent).toBe('ASH');
+        expect(mobileTopbar.textContent).not.toContain('Hôm nay');
+
         const pill = container!.querySelector<HTMLElement>('nav.floating-pill')!;
         expect(pill.hasAttribute('data-tablet-tabs')).toBe(false);
         const tabs = [...pill.querySelectorAll<HTMLButtonElement>('button.pill-tab')];
-        expect(tabs.map(b => b.textContent?.trim())).toEqual(['Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE']);
-        expect(tabs.map(b => b.getAttribute('aria-label'))).toEqual([
-          'Hôm nay', 'Bàn học', 'Thư viện PDF', 'Thẻ ghi nhớ', 'OSCE & Sổ tay',
+        expect(tabs.map(b => b.querySelector('.pill-tab-label > span:first-child')?.textContent)).toEqual([
+          'Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE',
         ]);
+        expect(tabs.map(b => b.getAttribute('aria-label'))).toEqual([
+          'Hôm nay', 'Bàn học, 10 đến hạn', 'Thư viện PDF, 3 đến hạn', 'Thẻ ghi nhớ, 5 đến hạn', 'OSCE & Sổ tay',
+        ]);
+        expect(tabs[1].querySelector('.pill-tab-badge')?.textContent).toBe('10');
+        expect(tabs[2].querySelector('.pill-tab-badge')?.textContent).toBe('3');
+        expect(tabs[3].querySelector('.pill-tab-badge')?.textContent).toBe('5');
+        for (const tab of tabs) {
+          const vis = tab.querySelector('.pill-tab-label > span:first-child')!.textContent!;
+          const badge = tab.querySelector('.pill-tab-badge')?.textContent;
+          const aria = tab.getAttribute('aria-label')!;
+          const idx = aria.indexOf(vis);
+          expect(idx).toBeGreaterThanOrEqual(0);
+          if (badge) expect(aria.indexOf(badge, idx + vis.length)).toBeGreaterThan(idx);
+          expect(tab.classList.contains('min-h-touch')).toBe(true);
+        }
         expect(pill.querySelector('[aria-haspopup]')).toBeNull();
         expect(container!.querySelector('.mobile-destinations')).toBeNull();
-        for (const tab of tabs) expect(tab.classList.contains('min-h-touch')).toBe(true);
 
         const settingsBtn = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Cài đặt"]')!;
         expect(settingsBtn).not.toBeNull();
@@ -303,7 +372,16 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         expect(settingsBtn.getAttribute('aria-haspopup')).toBe('dialog');
       }
 
+      // Các màn khác vẫn giữ tên màn ở mobile-topbar.
+      await resize(390);
+      await renderShell({ activeSection: 'library', breadcrumbTitle: 'Thư viện PDF', breadcrumbSub: "Miller's" });
+      const libTopbar = container!.querySelector<HTMLElement>('header.mobile-topbar')!;
+      expect(libTopbar.querySelector('.mobile-topbar-brand')).toBeNull();
+      expect(libTopbar.textContent).toContain('Thư viện PDF');
+      expect(libTopbar.textContent).toContain("Miller's");
+
       // Bấm OSCE trực tiếp trên thanh dưới trả tiêu điểm về main.
+      await renderShell({ activeSection: 'dashboard', onSelectSection: onSelect });
       const osceTab = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE & Sổ tay"]')!;
       osceTab.focus();
       await act(async () => osceTab.click());

@@ -69,6 +69,14 @@
   right: 0;
 }
 
+.mobile-topbar-brand {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  user-select: none;
+}
+
 .mobile-topbar-sub {
   color: var(--text-muted);
 }

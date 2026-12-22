@@ -4,6 +4,7 @@ import { find } from './measure.mjs';
 const nav = 'Điều hướng di động';
 const bar = 'Thanh tiêu đề di động';
 export const homeLabel = /^(?:Hôm nay|Tổng quan)$/;
+export const homeTitleLabel = /^(?:ASH|Hôm nay|Tổng quan)$/;
 const maxSteps = 7;
 const highlight = /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/;
 const closeNote = /^Đóng khung ghi chú highlight$/;
@@ -13,14 +14,14 @@ const button = (nodes, rx, parent) => nodes.find(n => n.visible && n.clickable &
 
 export function dashboard(nodes) {
   const title = nodes.find(n => n.visible && n.cls === 'TextView' && n.parent === bar);
-  if (title) return homeLabel.test(title.label);
+  if (title) return homeTitleLabel.test(title.label);
   return nodes.some(n => n.visible && n.cls !== 'Button' && n.parent !== nav &&
     /^(Hôm nay|Tổng quan học tập|Hàng đợi ôn tập FSRS hôm nay)$/.test(n.label));
 }
 
 // Chỉ lưu trường cấu trúc và nhãn điều hướng cố định của gói đã lọc trong parse().
 function navigationXml(nodes) {
-  const safe = /^(Hôm nay|Tổng quan|Tổng quan học tập|Hàng đợi ôn tập FSRS hôm nay|Cài đặt|Đóng Cài đặt|Điều hướng di động|Thanh điều hướng chính|Thanh tiêu đề di động|Hiển thị|Thêm|Thêm mục điều hướng|Đóng điều hướng|Về tủ sách|Về kho thẻ|Thiết lập|Đóng khung ghi chú highlight|Hủy|Lưu và rời|Bỏ thay đổi|Rời phiên Gia sư\?|Ở lại|Về thiết lập|Đã khôi phục 7 tệp\.?)$/;
+  const safe = /^(ASH|Hôm nay|Tổng quan|Tổng quan học tập|Hàng đợi ôn tập FSRS hôm nay|Cài đặt|Đóng Cài đặt|Điều hướng di động|Thanh điều hướng chính|Thanh tiêu đề di động|Hiển thị|Thêm|Thêm mục điều hướng|Đóng điều hướng|Về tủ sách|Về kho thẻ|Thiết lập|Đóng khung ghi chú highlight|Hủy|Lưu và rời|Bỏ thay đổi|Rời phiên Gia sư\?|Ở lại|Về thiết lập|Đã khôi phục 7 tệp\.?)$/;
   const label = s => safe.test(s) ? s : '[ẩn]';
   return ['<hierarchy>', ...nodes.map(n => {
     const cls = /^\w+$/.test(n.cls) ? n.cls : 'View';
