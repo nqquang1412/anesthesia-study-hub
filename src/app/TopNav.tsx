@@ -198,13 +198,15 @@ export function TopNav({
               setDisplayOpen(false);
               onOpenCommandPalette();
             }}
-            className="ghost-btn top-nav-search min-h-touch disabled:cursor-not-allowed"
+            className="top-nav-search min-h-touch disabled:cursor-not-allowed"
             title="Tìm nhanh (Ctrl+K)"
             aria-keyshortcuts="Control+k"
             aria-label="Mở bảng lệnh nhanh · Ctrl+K"
           >
-            <Search size={15} aria-hidden="true" />
-            <span className="keycap">Ctrl+K</span>
+            <span className="top-nav-search-box">
+              <Search size={15} aria-hidden="true" />
+              <span className="keycap">Ctrl+K</span>
+            </span>
           </button>
 
           {/* Tab Đồng bộ hiển thị trạng thái trực tiếp. Đọc lại khi rời tab. */}

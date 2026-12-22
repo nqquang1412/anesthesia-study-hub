@@ -4,8 +4,6 @@
     --control-min: var(--control-touch);
     --control-compact: var(--control-touch);
   }
-  .ash-shell.is-collapsed .sidebar { padding-inline: var(--space-1); }
-  .ash-shell.is-collapsed .sb-row { width: var(--control-touch); }
   :is(.ash-shell, dialog) :is(button, select, summary,
     input:not([type=checkbox], [type=radio], [type=range], [type=file])
   ):not(.pdf-link-hotspot, .term-link, .oc-mask) {

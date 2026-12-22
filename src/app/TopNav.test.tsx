@@ -149,6 +149,9 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(header.querySelector('.top-nav-sub')?.textContent).toBe("Miller's Anesthesia, 9th ed.");
 
     const search = header.querySelector<HTMLButtonElement>('.top-nav-search')!;
+    expect(search.classList.contains('min-h-touch')).toBe(true);
+    expect(search.classList.contains('ghost-btn')).toBe(false);
+    expect(search.querySelector('.top-nav-search-box')).not.toBeNull();
     expect(search.textContent).toContain('Ctrl+K');
     expect(search.getAttribute('aria-label')).toContain('Ctrl+K');
     expect(search.getAttribute('aria-label')).toContain(search.textContent);
@@ -290,8 +293,11 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(tokensCss).toContain('@container topnav (width < 17rem)');
     expect(tokensCss).toMatch(/\.top-nav-link\s*\{[\s\S]*padding-inline:\s*var\(--space-12\);[\s\S]*font-size:\s*var\(--reading-size\);/);
     expect(tokensCss).toMatch(/\.top-nav-display-btn,\s*\.top-nav-settings\s*\{[\s\S]*border:\s*0;[\s\S]*background:\s*transparent;/);
+    expect(tokensCss).toMatch(/\.top-nav-search-box\s*\{[\s\S]*min-height:\s*var\(--space-32\);[\s\S]*border:\s*1px solid var\(--border\);/);
+    expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill\s*\{[\s\S]*min-height:\s*var\(--space-32\);/);
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill:not\(\[data-urgent="true"\]\)/);
     expect(tokensCss).toMatch(/\.top-nav-link\[aria-current="page"\]::after[\s\S]*height:\s*3px;[\s\S]*background:\s*var\(--accent\);/);
+    expect(tokensCss).not.toMatch(/\.sidebar\b|\.sb-row\b/);
   });
 
   it.each([
