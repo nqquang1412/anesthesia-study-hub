@@ -12,6 +12,9 @@ const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
 const { readFileSync } = await loadBuiltin('fs');
 const studioCss: string = readFileSync('src/features/studio/studio.css', 'utf8');
 const imageCss: string = readFileSync('src/features/studio/image.css', 'utf8');
+const filterChipsCss: string = readFileSync('src/styles/components/filter-chips.css', 'utf8');
+const dashboardCss: string = readFileSync('src/features/dashboard/dashboard.css', 'utf8');
+const todayResponsiveCss: string = readFileSync('src/features/dashboard/todayResponsive.css', 'utf8');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -232,5 +235,72 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     expect(studioCss).toContain('.exam-insights select');
     expect(studioCss).toContain('.exam-insights p');
     expect(studioCss).not.toContain('.segmented-btn');
+  });
+
+  it('font_scale 2.0 · chip trong dải cuộn ngang Studio và nút Đóng trình sửa ảnh không co/gãy từ, giữ .ash-chip toàn cục xuống dòng (#208)', () => {
+    const collectDecls = (css: string, selectorMatch: (sel: string) => boolean) => {
+      const decls = new Map<string, string>();
+      parse(css).walkRules(rule => {
+        if (!rule.selectors.some(selectorMatch)) return;
+        rule.walkDecls(d => { decls.set(d.prop, d.value.trim()); });
+      });
+      return decls;
+    };
+
+    // 1. Chip trong dải cuộn ngang Studio (.studio-report .ash-filter-chips > .ash-chip) không co và không gãy giữa từ.
+    const studioChipDecls = collectDecls(
+      studioCss,
+      sel => sel.trim() === '.studio-report .ash-filter-chips > .ash-chip',
+    );
+    const chipFlex = studioChipDecls.get('flex') ?? '';
+    const chipShrink = studioChipDecls.get('flex-shrink') ?? '';
+    expect(
+      chipFlex === '0 0 auto' || chipFlex === 'none' || chipShrink === '0',
+      `Thiếu khóa không co trên .studio-report .ash-filter-chips > .ash-chip (flex=${chipFlex}, flex-shrink=${chipShrink})`,
+    ).toBe(true);
+    expect(studioChipDecls.get('white-space')).toBe('nowrap');
+    expect(studioChipDecls.get('overflow-wrap')).toBe('normal');
+    expect(studioChipDecls.get('max-width')).toBe('none');
+
+    // 2. .today-acts chỉ áp dụng con trực tiếp (> button), không rò flex: 1 1 auto / white-space vào dialog Điểm yếu.
+    for (const [name, css] of [['dashboard.css', dashboardCss], ['todayResponsive.css', todayResponsiveCss]] as const) {
+      const leaked: string[] = [];
+      let hasDirectChild = false;
+      parse(css).walkRules(rule => {
+        for (const sel of rule.selectors) {
+          const trimmed = sel.trim();
+          if (/\.today-acts\s+button\b/.test(trimmed)) leaked.push(trimmed);
+          if (/\.today-acts\s*>\s*button\b/.test(trimmed)) hasDirectChild = true;
+        }
+      });
+      expect(leaked, `${name} vẫn rò selector hậu duệ .today-acts button vào dialog Studio`).toEqual([]);
+      expect(hasDirectChild, `${name} thiếu selector con trực tiếp .today-acts > button`).toBe(true);
+    }
+
+    // 3. Nút Đóng trên đầu trình sửa ảnh không bị co hoặc gãy giữa từ; tiêu đề h2 cho phép co (min-width: 0).
+    const editorHeaderBtn = collectDecls(
+      imageCss,
+      sel => sel.trim() === '.oc-editor .studio-pane > header > button',
+    );
+    const btnFlex = editorHeaderBtn.get('flex') ?? '';
+    const btnShrink = editorHeaderBtn.get('flex-shrink') ?? '';
+    expect(
+      btnShrink === '0' || btnFlex === '0 0 auto' || btnFlex === 'none',
+      `Nút đầu trình sửa ảnh thiếu flex-shrink: 0 (flex=${btnFlex}, flex-shrink=${btnShrink})`,
+    ).toBe(true);
+    expect(editorHeaderBtn.get('white-space')).toBe('nowrap');
+    expect(editorHeaderBtn.get('overflow-wrap')).toBe('normal');
+
+    const editorHeaderH2 = collectDecls(
+      imageCss,
+      sel => sel.trim() === '.oc-editor .studio-pane > header h2',
+    );
+    expect(editorHeaderH2.get('min-width')).toBe('0');
+
+    // 4. Không làm hỏng .ash-chip toàn cục (#208): vẫn giữ max-width: 100%, white-space: normal, không có nowrap.
+    const globalChipDecls = collectDecls(filterChipsCss, sel => sel.trim() === '.ash-chip');
+    expect(globalChipDecls.get('max-width')).toBe('100%');
+    expect(globalChipDecls.get('white-space')).toBe('normal');
+    expect(filterChipsCss).not.toMatch(/white-space\s*:\s*nowrap/);
   });
 });

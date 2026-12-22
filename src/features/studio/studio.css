@@ -209,6 +209,12 @@ dialog.exam-insights {
   flex-wrap: nowrap;
   overflow-x: auto;
 }
+.studio-report .ash-filter-chips > .ash-chip {
+  flex: 0 0 auto;
+  max-width: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .studio-report > footer {
   margin-top: auto;
   max-height: 40%;
