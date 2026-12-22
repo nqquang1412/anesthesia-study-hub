@@ -3700,9 +3700,9 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
     await act(async () => { root!.render(<SettingsView initialTab="content" />); });
     if (platform === 'windows') {
       mockedApi.qbankPickGmhsZipWindows.mockResolvedValueOnce('D:\\Test.zip');
-      await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-ghost');
+      await clickButton('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="ghost"]');
     }
-    return container!.querySelector<HTMLButtonElement>('[aria-label="Nhập bộ đề GMHS"] .settings-btn-primary')!;
+    return container!.querySelector<HTMLButtonElement>('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="primary"]')!;
   }
 
   for (const platform of ['windows', 'android'] as const) {
@@ -4731,8 +4731,8 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       svgAssetCount: 0,
       srsCardsReset: 0,
     });
-    await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-ghost');
-    await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-primary');
+    await clickButton('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="ghost"]');
+    await clickButton('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="primary"]');
     expect(badgeMap()).toMatchObject({ 'Bàn học': '18', 'Thẻ ghi nhớ': '5', OSCE: '1' });
 
     // Major-2: Nhập gói đồng bộ ZIP (cause=undefined) ở Cài đặt phải làm mới navBadges.
@@ -4805,7 +4805,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
 
     await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
     await clickButton('#settings-tab-content');
-    await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-primary');
+    await clickButton('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="primary"]');
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
 
     // Hôm nay và huy hiệu đã cập nhật sang 13/11, tab Kết quả và scrollTop=160 được giữ nguyên.

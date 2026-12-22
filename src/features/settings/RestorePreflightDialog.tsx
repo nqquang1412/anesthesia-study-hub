@@ -137,11 +137,6 @@ export function RestorePreflightDialog({
       }}
       onKeyDown={handleDialogKeyDown}
       className="overlay-fullscreen restore-preflight m-auto w-[min(42rem,calc(100vw-2rem))] gap-3 rounded-2xl border p-3 md:gap-5 md:p-5"
-      style={{
-        background: 'var(--bg-card)',
-        color: 'var(--text-primary)',
-        borderColor: 'var(--border)',
-      }}
     >
       {/* Android WebView có thể ẩn nội dung con khỏi TalkBack nếu vùng cuộn vừa có tên vừa nhận focus.
           Ngoài Android, cho phép Tab đến vùng cuộn cả khi kho trống và không có checkbox ghi đè. */}
@@ -152,11 +147,8 @@ export function RestorePreflightDialog({
       >
         <div className="flex items-start gap-3">
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            style={{
-              background: preflight.liveStoreUnavailable ? 'var(--danger-soft)' : 'var(--warn-soft)',
-              color: preflight.liveStoreUnavailable ? 'var(--danger)' : 'var(--warn)',
-            }}
+            className="preflight-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            data-tone={preflight.liveStoreUnavailable ? 'danger' : 'warn'}
           >
             <ShieldAlert size={20} strokeWidth={1.6} aria-hidden="true" />
           </div>
@@ -166,7 +158,7 @@ export function RestorePreflightDialog({
                 ? 'Xác nhận cứu hộ toàn kho từ bản sao lưu'
                 : 'Kiểm tra & xác nhận khôi phục dữ liệu'}
             </h2>
-            <p id={descId} className="mt-1 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <p id={descId} className="preflight-muted mt-1 text-sm leading-relaxed">
               Đối chiếu dữ liệu giữa kho hiện tại và bản sao lưu trước khi thay thế. Không có thay đổi nào được ghi cho tới khi bạn xác nhận.
             </p>
           </div>
@@ -175,29 +167,28 @@ export function RestorePreflightDialog({
         {/* Thông tin nguồn ZIP */}
         <div
           data-testid="restore-preflight-meta"
-          className="mt-4 rounded-xl border p-3 text-xs leading-relaxed"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg-recessed)' }}
+          className="preflight-box mt-4 rounded-xl border p-3 text-xs leading-relaxed"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
-            <span className="inline-flex min-w-0 items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+            <span className="inline-flex min-w-0 items-center gap-1.5">
               <FileArchive size={15} aria-hidden="true" />
               <span>
                 {preflight.sourceKind === 'internalBackup' ? 'Bản sao lưu nội bộ: ' : 'Tệp ZIP ngoài: '}
                 {preflight.displayName ?? preflight.sourceFileName ?? 'Bản sao lưu'}
               </span>
             </span>
-            <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            <span className="preflight-muted tabular-nums">
               {formatBytesVi(preflight.archiveBytes)} · {formatUtcDisplayVi(preflight.createdAtUtc)}
             </span>
           </div>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <div className="preflight-muted mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
             <span>SHA-256: {preflight.archiveSha256.slice(0, 12)}…</span>
             <span>Schema v{preflight.schemaVersion}</span>
             <span>{formatVi(preflight.fileCount)} tệp ({formatVi(preflight.pdfFileCount)} PDF, {formatVi(preflight.mediaFileCount)} media)</span>
           </div>
         </div>
 
-        <div className="mt-4 rounded-xl border text-xs tabular-nums" style={{ borderColor: 'var(--border)' }}>
+        <div className="preflight-table-wrap mt-4 rounded-xl border text-xs tabular-nums">
           {compact ? (
             <dl data-testid="restore-preflight-comparison" className="divide-y divide-(--border)">
               {comparison.map(([label, current, backup]) => (
@@ -211,7 +202,7 @@ export function RestorePreflightDialog({
           ) : (
             <table data-testid="restore-preflight-comparison" className="w-full border-collapse text-left">
               <thead>
-                <tr style={{ background: 'var(--bg-recessed)', color: 'var(--text-secondary)' }}>
+                <tr>
                   <th className="px-3 py-2 font-semibold">Thành phần</th>
                   <th className="px-3 py-2 font-semibold">Kho trên máy hiện tại</th>
                   <th className="px-3 py-2 font-semibold">Trong bản sao lưu</th>
@@ -235,14 +226,10 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-outbox-warning"
             role="note"
-            className="mt-3 rounded-xl border p-3 text-xs leading-relaxed"
-            style={{
-              borderColor: 'var(--warn)',
-              background: 'var(--warn-soft)',
-              color: 'var(--text-primary)',
-            }}
+            className="preflight-callout mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+            data-tone="warn"
           >
-            <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--warn)' }}>
+            <div className="preflight-callout-title flex items-center gap-1.5 font-semibold">
               <AlertTriangle size={15} aria-hidden="true" />
               <span>Dữ liệu chưa đồng bộ hoặc đang soạn thảo sẽ bị ghi đè</span>
             </div>
@@ -268,14 +255,10 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-pdf-alerts"
             role="alert"
-            className="mt-3 rounded-xl border p-3 text-xs leading-relaxed"
-            style={{
-              borderColor: 'var(--warn)',
-              background: 'var(--warn-soft)',
-              color: 'var(--text-primary)',
-            }}
+            className="preflight-callout mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+            data-tone="warn"
           >
-            <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--warn)' }}>
+            <div className="preflight-callout-title flex items-center gap-1.5 font-semibold">
               <AlertTriangle size={15} aria-hidden="true" />
               <span>Tác động lên giáo trình PDF trên thiết bị</span>
             </div>
@@ -306,8 +289,7 @@ export function RestorePreflightDialog({
         {/* Thông tin dung lượng & bảo hiểm */}
         <div
           data-testid="restore-preflight-disk-info"
-          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg-recessed)' }}
+          className="preflight-box mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs"
         >
           <div className="inline-flex items-center gap-2">
             <HardDrive size={15} aria-hidden="true" />
@@ -316,7 +298,7 @@ export function RestorePreflightDialog({
               <strong>{formatBytesVi(preflight.availableDiskBytes)}</strong>
             </span>
           </div>
-          <span className="inline-flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+          <span className="preflight-muted inline-flex items-center gap-1">
             <CheckCircle2 size={14} aria-hidden="true" />
             {preflight.rescueCopyRequired
               ? 'Sẽ sao chép bảo tồn hiện trường trước cứu hộ'
@@ -332,12 +314,8 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-disk-error"
             role="alert"
-            className="mt-3 rounded-xl border p-3 text-xs font-medium leading-relaxed"
-            style={{
-              borderColor: 'var(--danger)',
-              background: 'var(--danger-soft)',
-              color: 'var(--danger)',
-            }}
+            className="preflight-callout mt-3 rounded-xl border p-3 text-xs font-medium leading-relaxed"
+            data-tone="danger"
           >
             Không đủ dung lượng đĩa trống tối thiểu để khôi phục an toàn (kèm phần dự phòng và bản bảo hiểm). Vui lòng giải phóng bộ nhớ rồi thử lại.
           </div>
@@ -347,12 +325,8 @@ export function RestorePreflightDialog({
           <div
             data-testid="restore-preflight-error"
             role="alert"
-            className="mt-3 rounded-xl border p-3 text-xs leading-relaxed"
-            style={{
-              borderColor: 'var(--danger)',
-              background: 'var(--danger-soft)',
-              color: 'var(--danger)',
-            }}
+            className="preflight-callout mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+            data-tone="danger"
           >
             <div>{confirmError}</div>
             {recheckRequired && (
@@ -365,7 +339,8 @@ export function RestorePreflightDialog({
                     data-testid="restore-preflight-recheck-btn"
                     disabled={isBusy}
                     onClick={() => onRecheckInternal(preflight.sourceFileName!)}
-                    className="settings-btn-secondary min-h-[48px]"
+                    className="ash-btn min-h-touch"
+                    data-variant="secondary"
                   >
                     <RefreshCw size={15} aria-hidden="true" />
                     <span>{rechecking ? 'Đang kiểm tra lại…' : 'Kiểm tra lại bản sao lưu này'}</span>
@@ -377,7 +352,8 @@ export function RestorePreflightDialog({
                       data-testid="restore-preflight-repick-btn"
                       disabled={isBusy}
                       onClick={onRepickExternal}
-                      className="settings-btn-secondary min-h-[48px]"
+                      className="ash-btn min-h-touch"
+                      data-variant="secondary"
                     >
                       <RefreshCw size={15} aria-hidden="true" />
                       <span>{rechecking ? 'Đang chọn lại…' : 'Chọn lại tệp ZIP để kiểm tra'}</span>
@@ -392,8 +368,7 @@ export function RestorePreflightDialog({
         {/* Checkbox xác nhận ghi đè bắt buộc (`G3-3A`) */}
         {preflight.requiresOverwriteAck && (
           <label
-            className="mt-4 flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed"
-            style={{ borderColor: 'var(--border)', background: 'var(--bg-recessed)' }}
+            className="preflight-box mt-4 flex min-h-touch cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed"
           >
             <input
               type="checkbox"
@@ -418,7 +393,8 @@ export function RestorePreflightDialog({
           type="button"
           data-testid="restore-preflight-cancel-btn"
           onClick={onCancel}
-          className="settings-btn-secondary min-h-[48px]"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
         >
           Giữ dữ liệu hiện tại
         </button>
@@ -427,7 +403,8 @@ export function RestorePreflightDialog({
           data-testid="restore-preflight-confirm-btn"
           disabled={!canConfirm}
           onClick={() => onConfirm(preflight.requiresOverwriteAck ? ackChecked : false)}
-          className="settings-btn-primary min-h-[48px]"
+          className="ash-btn min-h-touch"
+          data-variant="primary"
         >
           {confirming ? 'Đang khôi phục…' : 'Xác nhận khôi phục'}
         </button>

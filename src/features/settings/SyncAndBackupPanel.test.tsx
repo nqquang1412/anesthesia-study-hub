@@ -857,14 +857,14 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     expect(missingOnDrive.textContent).not.toContain('Barash Metadata Only');
     const uploadMissingBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-missing-btn"]')!;
     expect(uploadMissingBtn.textContent).toContain('Tải lên tất cả sách thiếu (1)');
-    expect(uploadMissingBtn.className).toContain('min-h-[48px]');
+    expect(uploadMissingBtn.className).toContain('min-h-touch');
 
     const missingLocally = container!.querySelector('[data-testid="drive-missing-locally"]')!;
     expect(missingLocally.textContent).toContain('Barash.pdf');
     expect(missingLocally.textContent).toContain('Morgan.pdf');
     const downloadMissingBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-download-missing-btn"]')!;
     expect(downloadMissingBtn.textContent).toContain('Tải về tất cả sách thiếu (2)');
-    expect(downloadMissingBtn.className).toContain('min-h-[48px]');
+    expect(downloadMissingBtn.className).toContain('min-h-touch');
 
     const syncedBooks = container!.querySelector('[data-testid="drive-synced-books"]')!;
     expect(syncedBooks.textContent).toContain('Stoelting.pdf');
@@ -1335,7 +1335,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     const intBtn = container!.querySelector<HTMLButtonElement>(
       '[data-testid="backup-restore-internal-ash_backup_auto_20261210T010000_000Z.zip"]',
     )!;
-    expect(intBtn.className).toContain('min-h-[48px]');
+    expect(intBtn.className).toContain('min-h-touch');
     await act(async () => intBtn.click());
     expect(mockedApi.backupPreflightInternal).toHaveBeenCalledWith(
       'ash_backup_auto_20261210T010000_000Z.zip',

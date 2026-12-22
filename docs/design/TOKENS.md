@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 192 token theo giao diện
+## 194 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -64,6 +64,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--dialog-limit` | Giới hạn hộp thoại | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `max-h-[calc(var(--dialog-limit)/2)]` | `src/styles/components/dialogs.css` |
 | `--dialog-top` | Giới hạn hộp thoại | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | — | `src/styles/tokens/components.css` |
 | `--disabled-bg` | Trạng thái điều khiển | `#EEF2F8` | `#141B24` | `#141B24` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--disabled-border` | Trạng thái điều khiển | `#D9E0EA` | `#2C3746` | `#2C3746` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--disabled-fg` | Trạng thái điều khiển | `#5B6880` | `#9AA8BD` | `#9AA8BD` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--dock-inset` | Vùng an toàn | `env(safe-area-inset-bottom, 0px)` | `env(safe-area-inset-bottom, 0px)` | `env(safe-area-inset-bottom, 0px)` | — | `src/styles/tokens/primitives.css` |
 | `--due` | Trạng thái phản hồi | `#8A4A10` | `#F0B56C` | `#F0B56C` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -134,9 +135,10 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--radius-7` | Bo góc | `7px` | `7px` | `7px` | — | `src/styles/tokens/scales.css` |
 | `--radius-8` | Bo góc | `8px` | `8px` | `8px` | — | `src/styles/tokens/scales.css` |
 | `--radius-9` | Bo góc | `9px` | `9px` | `9px` | — | `src/styles/tokens/scales.css` |
+| `--radius-card` | Bo góc | `12px` | `12px` | `12px` | — | `src/styles/tokens/primitives.css` |
 | `--radius-circle` | Bo góc | `50%` | `50%` | `50%` | — | `src/styles/tokens/scales.css` |
 | `--radius-pill` | Bo góc | `999px` | `999px` | `999px` | — | `src/styles/tokens/scales.css` |
-| `--radius-round` | Bo góc | `9999px` | `9999px` | `9999px` | — | `src/styles/tokens/scales.css` |
+| `--radius-round` | Bo góc | `999px` | `999px` | `999px` | — | `src/styles/tokens/scales.css` |
 | `--reader-backdrop` | Đọc và đánh dấu | `#EEF2F8` | `#EEF2F8` | `#141B24` | — | `src/styles/components/reader-immersive.css` |
 | `--reading-size` | Kiểu chữ | `1rem` | `1rem` | `1rem` | — | `src/styles/tokens/primitives.css` |
 | `--safe-foot` | Vùng an toàn | `max(env(safe-area-inset-bottom, 0px), 20px)` | `max(env(safe-area-inset-bottom, 0px), 20px)` | `max(env(safe-area-inset-bottom, 0px), 20px)` | — | `src/styles/components/ime.css`<br>`src/styles/components/shell-insets.css` |
@@ -231,6 +233,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--danger` | `#A32C29` | `#A32C29` |
 | `--danger-soft` | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.10)` |
 | `--disabled-bg` | `var(--bg-recessed)` | `#EEF2F8` |
+| `--disabled-border` | `var(--border)` | `#D9E0EA` |
 | `--disabled-fg` | `var(--text-muted)` | `#5B6880` |
 | `--due` | `var(--due-light)` | `#8A4A10` |
 | `--focus-ring` | `var(--focus-ring-light)` | `#C2571A` |
@@ -287,12 +290,14 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | --- | --- | --- | --- | --- | --- |
 | `--accent-on-soft` | `--accent-soft` | 8,97:1 | 8,81:1 | 8,81:1 | 8,97:1 |
 | `--bg-page` | `--text-primary` | 15,55:1 | 16,31:1 | 16,31:1 | 15,55:1 |
+| `--btn-primary-fg` | `--accent-hover` | 10,54:1 | 11,48:1 | 11,48:1 | 10,54:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--btn-primary-fg` | `--due` | 6,85:1 | 9,37:1 | 9,37:1 | 6,85:1 |
 | `--danger` | `--bg-card` | 7,12:1 | 6,97:1 | 6,97:1 | 7,12:1 |
 | `--danger` | `--bg-raised` | 6,51:1 | 6,57:1 | 6,57:1 | 6,51:1 |
 | `--danger` | `--danger-soft` | — | — | — | — |
 | `--danger-action-fg` | `--danger-action` | 5,92:1 | 5,92:1 | 5,92:1 | 5,92:1 |
+| `--danger-action-fg` | `--danger-hover` | 7,42:1 | 7,42:1 | 7,42:1 | 7,42:1 |
 | `--disabled-fg` | `--bg-recessed` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
 | `--disabled-fg` | `--disabled-bg` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
