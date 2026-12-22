@@ -88,8 +88,16 @@ async function css(file, code, out) {
     const prop = '@' + rule.name.toLowerCase();
     const site = { file, line: rule.source.start.line, context: cssContext(rule), prop, value: compact(rule.params), kind: 'css' };
     if (prop === '@media' || prop === '@container') {
-      const selectors = rule.nodes.filter(n => n.type === 'rule').map(n => compact(n.selector));
-      out.widths.push({ ...site, context: site.context + ' ' + selectors.sort().join('|') });
+      const selectors = (rule.nodes ?? []).filter(n => n.type === 'rule').map(n => compact(n.selector));
+      const ancestors = [];
+      for (let p = rule.parent; p && p.type !== 'root'; p = p.parent) {
+        if (p.type === 'atrule' && p.name.toLowerCase() === 'media') ancestors.push(compact(p.params));
+      }
+      out.widths.push({
+        ...site,
+        context: site.context + ' ' + selectors.sort().join('|'),
+        ...(ancestors.length ? { ancestorMedia: ancestors } : {}),
+      });
     }
     if (prop === '@apply' || prop === '@source' || prop === '@utility') out.classes.push(site);
     out.text.push(site);

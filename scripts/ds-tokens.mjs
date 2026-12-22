@@ -765,7 +765,7 @@ function utilities(input, use) {
         const match = variant.match(/^(?:not-)?(?:(@)(?:(?:min|max)-)?|(?:min|max)-)\[([^\]]+)\](?:\/[\w-]+)?$/i);
         if (match) {
           const rawWidth = decodeTwValue(match[2]).trim();
-          if (/^(?:(?:\d*\.)?\d+[a-z%]+|(?:calc|min|max|clamp)\(.+\))$/i.test(rawWidth)) {
+          if (/^(?:(?:\d*\.)?\d+[a-z%]+|(?:calc|min|max|clamp|var)\(.+\))$/i.test(rawWidth)) {
             input.widths.push({ ...item, prop: match[1] ? '@container' : '@media', value: `(width: ${rawWidth})` });
           }
           continue;
