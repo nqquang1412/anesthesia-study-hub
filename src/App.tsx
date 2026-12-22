@@ -56,10 +56,10 @@ export function App() {
     isTauri() ? 'checking' : 'ready',
   );
   const [storeLockError, setStoreLockError] = useState<string | null>(null);
+  const storeLockErrorRef = useRef<string | null>(storeLockError);
+  storeLockErrorRef.current = storeLockError;
   const [activeSection, setSection] = useState<AppSection>('dashboard');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsOpenRef = useRef(settingsOpen);
-  settingsOpenRef.current = settingsOpen;
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const setActiveSection = useCallback((section: AppSection) => {
     setSettingsOpen(false);
@@ -731,17 +731,18 @@ export function App() {
   );
 
   const handleSettingsDataChanged = useCallback(
-    (cause?: 'restore' | 'qbank', activeExamSessionId?: string | null) => {
+    (cause?: 'restore' | 'driveReset' | 'qbank', activeExamSessionId?: string | null) => {
       if (cause === 'qbank') {
         setQbankRevision(revision => revision + 1);
         return;
       }
-      if (cause !== 'restore') {
+      if (cause !== 'restore' && cause !== 'driveReset') {
         return;
       }
       invalidateStoreGeneration();
       clearAllDrafts();
       activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
+      const wasLocked = storeLockErrorRef.current !== null;
       setStoreLockError(null);
       setSessionActive(false);
       setReviewFocus(false);
@@ -769,7 +770,7 @@ export function App() {
         setIsExamFocused(false);
         setInitialSessionId(null);
         setInitialSessionOrdinal(null);
-        if (!settingsOpenRef.current) {
+        if (wasLocked) {
           setActiveSection('settings');
         }
       }

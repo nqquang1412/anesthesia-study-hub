@@ -18,7 +18,9 @@ vi.mock('./tauriApi', () => ({
     libraryListBookmarks: vi.fn(),
     libraryGetPageMetricsWindow: vi.fn(),
     librarySaveReadingPosition: vi.fn(),
+    libraryListBooks: vi.fn(),
     syncGetStatus: vi.fn(),
+    syncResetFromDrive: vi.fn(),
     backupListVerified: vi.fn(),
     backupRunDailyAutoCheck: vi.fn(),
     backupPreflightZipDialog: vi.fn(),
@@ -34,13 +36,15 @@ import {
   beginStoreRestore,
   getInFlightStoreWriteCount,
   getStoreGeneration,
+  invalidateStoreGeneration,
   isStoreRestoring,
   runStoreWrite,
 } from './storeGeneration';
 import { clearAllDrafts, flushDrafts, writeDraft } from '../features/workbench/sessionDrafts';
 import { Editor } from '../features/resources/Editor';
 import { Practice } from '../features/resources/Practice';
-import { create, type Draft, type Run } from '../features/resources/model';
+import { Resources } from '../features/resources/Resources';
+import { create, type Catalog, type Detail, type Draft, type Run } from '../features/resources/model';
 import { usePdfViewportScroll } from '../features/library/usePdfViewportScroll';
 import { SyncAndBackupPanel } from '../features/settings/SyncAndBackupPanel';
 
@@ -70,6 +74,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   __resetStoreGenerationForTest();
   clearAllDrafts();
+  mockedApi.libraryListBooks.mockResolvedValue([]);
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -606,5 +611,325 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     await w4;
     expect(fn4).not.toHaveBeenCalled();
     expect(onDataChanged).toHaveBeenCalledWith('restore', null);
+  });
+
+  it('Resources.saveNote: chờ ghi đang bay, tạm giữ khi đang khôi phục/tải lại, gửi tiếp khi abort, hủy khi commit và chặn bấm sau invalidate', async () => {
+    vi.useFakeTimers();
+    const makeCatalog = (): Catalog => ({
+      items: [{
+        itemId: 'A', title: 'Trạm A', source: 'QA', version: '1', kind: 'osce',
+        builtin: false, saved: false, conflict: false, due: null, last: null,
+      }],
+      total: 1, drafts: [], pending: 0, packErrors: [],
+    });
+    const makeDetail = (noteRev = 'n1', text = 'Gốc A'): Detail => {
+      const payload = create('osce').payload;
+      payload.title = 'Trạm A';
+      return {
+        itemId: 'A', due: null, history: [],
+        heads: [{ revisionId: 'b1', deleted: false, updated: 1, payload }],
+        notes: [{ revisionId: noteRev, deleted: false, updated: 1, payload: { text, saved: false } }],
+      };
+    };
+
+    let readHandler: () => Detail | Promise<Detail> = () => makeDetail('n1', 'Gốc A');
+    let noteHandler: () => Promise<unknown> = () => Promise.resolve({ itemId: 'A', revisionId: 'n2' });
+    mockedInvoke.mockImplementation((op) => {
+      if (op === 'resource_list') return Promise.resolve(makeCatalog());
+      if (op === 'resource_get') return Promise.resolve(readHandler());
+      if (op === 'resource_note') return noteHandler();
+      return Promise.resolve(undefined);
+    });
+
+    const mountResources = async () => {
+      await act(async () => {
+        root!.render(<Resources initial="A" openBook={vi.fn()} exit={vi.fn()} />);
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      await flushMicrotasks(8);
+    };
+    const noteBox = () => container!.querySelector<HTMLTextAreaElement>('[aria-label="Ghi chú cá nhân"]')!;
+    const saveBtn = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent === 'Lưu ghi chú',
+    )!;
+    const setNote = async (val: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(noteBox(), val);
+        noteBox().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const noteCalls = () => mockedInvoke.mock.calls.filter(([op]) => op === 'resource_note');
+
+    // 1) Ca đang bay: beginStoreRestore phải chờ resource_note hoàn tất; refresh về trễ sau commit không ghi đè state.
+    await mountResources();
+    const inFlightNote = deferred<{ itemId: string; revisionId: string }>();
+    const lateRefresh = deferred<Detail>();
+    noteHandler = () => inFlightNote.promise;
+    readHandler = () => lateRefresh.promise;
+
+    await setNote('Ghi chú đang bay');
+    await act(async () => { saveBtn().click(); });
+    expect(noteCalls()).toHaveLength(1);
+
+    let restoreReady = false;
+    const restoreP = beginStoreRestore(500).then((g) => {
+      restoreReady = true;
+      return g;
+    });
+    await flushMicrotasks();
+    expect(restoreReady).toBe(false);
+
+    await act(async () => {
+      inFlightNote.resolve({ itemId: 'A', revisionId: 'n2' });
+      await flushMicrotasks(8);
+    });
+    const guard1 = await restoreP;
+    expect(restoreReady).toBe(true);
+    guard1.commit();
+
+    // resource_get (refresh) trả về muộn sau khi đã commit -> bị bỏ qua, không ghi đè UI hay chuyển lỗi.
+    await act(async () => {
+      lateRefresh.resolve(makeDetail('n2', 'Bản cũ về trễ'));
+      await flushMicrotasks(8);
+    });
+    expect(noteBox().value).toBe('Ghi chú đang bay');
+
+    // 2) Ca tạm giữ -> abort (lỗi/hủy): giữ nguyên nháp và gửi resource_note + tải lại phiên bản mới.
+    await act(async () => { root!.unmount(); });
+    root = createRoot(container!);
+    mockedInvoke.mockClear();
+    readHandler = () => makeDetail('n1', 'Gốc A');
+    noteHandler = () => Promise.resolve({ itemId: 'A', revisionId: 'n2' });
+    await mountResources();
+
+    const guardAbort = await beginStoreRestore(500);
+    await setNote('Nháp giữ khi hủy');
+    readHandler = () => makeDetail('n2', 'Nháp giữ khi hủy');
+    await act(async () => { saveBtn().click(); });
+    await flushMicrotasks(8);
+    expect(noteCalls()).toHaveLength(0);
+
+    await act(async () => {
+      guardAbort.abort();
+      await flushMicrotasks(10);
+    });
+    expect(noteCalls()).toHaveLength(1);
+    expect(JSON.stringify(noteCalls()[0][1])).toContain('Nháp giữ khi hủy');
+    expect(noteBox().value).toBe('Nháp giữ khi hủy');
+    expect(noteBox().disabled).toBe(false);
+
+    // 3) Ca tạm giữ -> commit (thành công): hủy resource_note của kho cũ, 0 lệnh ghi được gửi.
+    mockedInvoke.mockClear();
+    const guardCommit = await beginStoreRestore(500);
+    await setNote('Nháp kho cũ bị bỏ');
+    await act(async () => { saveBtn().click(); });
+    await flushMicrotasks(8);
+    expect(noteCalls()).toHaveLength(0);
+
+    await act(async () => {
+      guardCommit.commit();
+      await flushMicrotasks(10);
+    });
+    expect(noteCalls()).toHaveLength(0);
+
+    // 4) Ca bấm lưu sau khi invalidateStoreGeneration() đã tăng thế hệ trước lúc unmount -> bị chặn ngay.
+    await act(async () => { root!.unmount(); });
+    root = createRoot(container!);
+    mockedInvoke.mockClear();
+    readHandler = () => makeDetail('n1', 'Gốc A');
+    await mountResources();
+    await setNote('Ghi sau invalidate');
+    invalidateStoreGeneration();
+    await act(async () => {
+      saveBtn().click();
+      await flushMicrotasks(8);
+    });
+    expect(noteCalls()).toHaveLength(0);
+  });
+
+  it('SyncAndBackupPanel.syncResetFromDrive dùng chung beginStoreRestore: hủy, lỗi, lệch outbox, thành công và unmount giữa chừng', async () => {
+    const pausedStatus = {
+      deviceId: 'dev-drive-1', syncStatus: 'pausedAfterRestore' as const, driveFolderId: 'drv-1',
+      driveFolderName: 'AnesthesiaStudyHub_Sync', accountLabel: 'bs@example.org',
+      pendingOutboxCount: 1, appliedEventsCount: 4, lastSuccessfulSyncMs: null,
+      lastErrorCode: null, oauthConfigured: true, hasSealedToken: true,
+    };
+    const applyReport = {
+      envelopesProcessed: 2, eventsApplied: 14, eventsSkipped: 0, eventsDeferred: 0,
+      blobsImported: 1, fsrsCardsReplayed: 3, sessionsImported: 1,
+    };
+    mockedApi.syncGetStatus.mockResolvedValue(pausedStatus);
+    mockedApi.backupListVerified.mockResolvedValue([]);
+    mockedApi.libraryListBooks.mockResolvedValue([]);
+    mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
+      platform: 'android', dataRoot: '', booksDir: '', maxCacheBytes: 1024, maxOpenDocs: 2,
+    });
+
+    const onDataChanged = vi.fn();
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel onDataChanged={onDataChanged} />);
+    });
+    const resetBtn = () => container!.querySelector<HTMLButtonElement>('[data-testid="sync-reset-from-drive-btn"]')!;
+
+    // Ca 1: Hủy hộp thoại xác nhận -> không tăng thế hệ, không gọi syncResetFromDrive, nháp vẫn gửi bình thường.
+    const gen0 = getStoreGeneration();
+    await act(async () => { resetBtn().click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!.click(); });
+    expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+    expect(onDataChanged).not.toHaveBeenCalled();
+    expect(getStoreGeneration()).toBe(gen0);
+    expect(isStoreRestoring()).toBe(false);
+    const fnCancel = vi.fn(async () => {});
+    await writeDraft('drive-cancel', '1:opt', fnCancel);
+    expect(fnCancel).toHaveBeenCalledTimes(1);
+
+    // Ca 2: Lỗi syncResetFromDrive -> chờ p1 xong mới gọi, tạm giữ fn2, lỗi thì abort và gửi tiếp fn2 không mất nháp.
+    const resetErrDef = deferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
+    mockedApi.syncResetFromDrive.mockReturnValueOnce(resetErrDef.promise);
+    const p1 = deferred<void>();
+    const fn1 = vi.fn(() => p1.promise);
+    const fn2 = vi.fn(async () => {});
+    const w1 = writeDraft('drive-err', '1:opt', fn1);
+    const w2 = writeDraft('drive-err', '1:flag', fn2);
+    await flushMicrotasks();
+    expect(fn1).toHaveBeenCalledTimes(1);
+
+    await act(async () => { resetBtn().click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flushMicrotasks(8);
+    expect(isStoreRestoring()).toBe(true);
+    expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+
+    p1.resolve();
+    await w1;
+    await flushMicrotasks(10);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
+    expect(fn2).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resetErrDef.reject(new Error('Mất kết nối Drive'));
+      await flushMicrotasks(10);
+    });
+    await w2;
+    expect(isStoreRestoring()).toBe(false);
+    expect(getStoreGeneration()).toBe(gen0);
+    expect(fn2).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).not.toHaveBeenCalled();
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối Drive');
+
+    // Ca 3: Outbox đổi sau khi drain pOutbox -> từ chối trước syncResetFromDrive, abort nhả cổng và giữ đủ nháp fnOutbox2.
+    const pOutbox = deferred<void>();
+    const fnOutbox1 = vi.fn(() => pOutbox.promise);
+    const fnOutbox2 = vi.fn(async () => {});
+    const wOutbox1 = writeDraft('drive-outbox', '1:opt', fnOutbox1);
+    const wOutbox2 = writeDraft('drive-outbox', '1:flag', fnOutbox2);
+    await flushMicrotasks();
+
+    await act(async () => { resetBtn().click(); });
+    mockedApi.syncGetStatus.mockResolvedValueOnce({ ...pausedStatus, pendingOutboxCount: 2 });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flushMicrotasks(8);
+    expect(isStoreRestoring()).toBe(true);
+
+    await act(async () => {
+      pOutbox.resolve();
+      await wOutbox1;
+      await flushMicrotasks(10);
+    });
+    await wOutbox2;
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
+    expect(isStoreRestoring()).toBe(false);
+    expect(getStoreGeneration()).toBe(gen0);
+    expect(fnOutbox2).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).not.toHaveBeenCalled();
+
+    // Ca 4: Thành công -> chờ p3, tạm giữ fn4, commit tăng thế hệ, bỏ fn4 hoàn toàn và gọi onDataChanged('driveReset').
+    const resetOkDef = deferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
+    mockedApi.syncResetFromDrive.mockReturnValueOnce(resetOkDef.promise);
+    const p3 = deferred<void>();
+    const fn3 = vi.fn(() => p3.promise);
+    const fn4 = vi.fn(async () => {});
+    const w3 = writeDraft('drive-ok', '2:opt', fn3);
+    const w4 = writeDraft('drive-ok', '2:flag', fn4);
+    await flushMicrotasks();
+
+    await act(async () => { resetBtn().click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flushMicrotasks(8);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
+
+    p3.resolve();
+    await w3;
+    await flushMicrotasks(10);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(2);
+    expect(fn4).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resetOkDef.resolve(applyReport);
+      await flushMicrotasks(10);
+    });
+    await w4;
+    expect(isStoreRestoring()).toBe(false);
+    expect(getStoreGeneration()).toBe(gen0 + 1);
+    expect(fn4).not.toHaveBeenCalled();
+    expect(onDataChanged).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).toHaveBeenCalledWith('driveReset');
+
+    // Ca 5: Unmount giữa chừng khi syncResetFromDrive đang bay -> khi xong vẫn commit, bỏ lệnh cũ và báo onDataChanged('driveReset').
+    onDataChanged.mockClear();
+    const genBeforeUnmount = getStoreGeneration();
+    const resetUnmountDef = deferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
+    mockedApi.syncResetFromDrive.mockReturnValueOnce(resetUnmountDef.promise);
+    await act(async () => { resetBtn().click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flushMicrotasks(10);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(3);
+
+    const fnDuringUnmount = vi.fn(async () => {});
+    const wDuringUnmount = writeDraft('drive-unmount', '3:opt', fnDuringUnmount);
+    await flushMicrotasks();
+    expect(fnDuringUnmount).not.toHaveBeenCalled();
+
+    await act(async () => { root!.unmount(); });
+    root = createRoot(container!);
+
+    await act(async () => {
+      resetUnmountDef.resolve(applyReport);
+      await flushMicrotasks(10);
+    });
+    await wDuringUnmount;
+    expect(isStoreRestoring()).toBe(false);
+    expect(getStoreGeneration()).toBe(genBeforeUnmount + 1);
+    expect(fnDuringUnmount).not.toHaveBeenCalled();
+    expect(onDataChanged).toHaveBeenCalledWith('driveReset');
+
+    // Ca 6: Unmount khi đang chờ drain (trước lúc gọi syncResetFromDrive) -> abort nhả cổng, không gọi syncResetFromDrive.
+    onDataChanged.mockClear();
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel onDataChanged={onDataChanged} />);
+    });
+    const pDrain = deferred<void>();
+    const fnDrain1 = vi.fn(() => pDrain.promise);
+    const fnDrain2 = vi.fn(async () => {});
+    const wDrain1 = writeDraft('drive-drain-unmount', '4:opt', fnDrain1);
+    const wDrain2 = writeDraft('drive-drain-unmount', '4:flag', fnDrain2);
+    await flushMicrotasks();
+
+    await act(async () => { resetBtn().click(); });
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flushMicrotasks(8);
+    expect(isStoreRestoring()).toBe(true);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(3);
+
+    await act(async () => { root!.unmount(); });
+    root = null;
+    pDrain.resolve();
+    await wDrain1;
+    await wDrain2;
+    await flushMicrotasks(10);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(3);
+    expect(isStoreRestoring()).toBe(false);
+    expect(fnDrain2).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).not.toHaveBeenCalled();
   });
 });

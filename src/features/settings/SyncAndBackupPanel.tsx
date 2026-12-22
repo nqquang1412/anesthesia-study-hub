@@ -43,7 +43,7 @@ export interface SyncAndBackupPanelProps {
   platform?: string;
   rescueMode?: boolean;
   rescueNotice?: string | null;
-  onDataChanged?: (cause?: 'restore', activeExamSessionId?: string | null) => void;
+  onDataChanged?: (cause?: 'restore' | 'driveReset', activeExamSessionId?: string | null) => void;
   onRecoveryRequired?: (errorMessage: string) => void;
 }
 
@@ -510,22 +510,33 @@ export function SyncAndBackupPanel({
           message: `Có ${pending} thay đổi chưa gửi. Tải lại có thể làm mất các thay đổi cục bộ này. Hãy sao lưu trước khi tiếp tục.`,
           accept: 'Tải lại từ Drive', cancel: 'Giữ dữ liệu trên máy', trigger,
         })) return;
-        const after = await ashApi.syncGetStatus();
         if (unmountedRef.current) return;
-        if (after.pendingOutboxCount !== pending || after.syncStatus !== before.syncStatus ||
-            after.deviceId !== before.deviceId || after.driveFolderId !== before.driveFolderId ||
-            after.accountLabel !== before.accountLabel || !after.hasSealedToken) {
-          throw new Error('Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.');
+        const restoreGuard = await beginStoreRestore();
+        let committed = false;
+        try {
+          if (unmountedRef.current) return;
+          const after = await ashApi.syncGetStatus();
+          if (unmountedRef.current) return;
+          if (after.pendingOutboxCount !== pending || after.syncStatus !== before.syncStatus ||
+              after.deviceId !== before.deviceId || after.driveFolderId !== before.driveFolderId ||
+              after.accountLabel !== before.accountLabel || !after.hasSealedToken) {
+            throw new Error('Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.');
+          }
+          const report = await ashApi.syncResetFromDrive();
+          committed = true;
+          restoreGuard.commit();
+          if (!unmountedRef.current) {
+            setLastReport(report);
+            setStatusMessage(`Đã tải lại ${formatVi(report.eventsApplied)} sự kiện từ Google Drive`);
+          }
+          onDataChanged?.('driveReset');
+        } finally {
+          if (!committed) restoreGuard.abort();
         }
-        const report = await ashApi.syncResetFromDrive();
-        if (unmountedRef.current) {
-          return;
-        }
-        setLastReport(report);
-        setStatusMessage(`Đã tải lại ${formatVi(report.eventsApplied)} sự kiện từ Google Drive`);
-        onDataChanged?.();
       } finally {
-        await refreshPanelState({ clearError: false });
+        if (!unmountedRef.current) {
+          await refreshPanelState({ clearError: false });
+        }
       }
     });
 

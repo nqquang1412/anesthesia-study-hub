@@ -59,6 +59,7 @@ vi.mock('../lib/tauriApi', () => ({
 
 import { makeAppSmokeSnapshot } from './appSmokeFixture';
 import { clearDrafts, flushDrafts, writeDraft } from '../features/workbench/sessionDrafts';
+import { __resetStoreGenerationForTest, getStoreGeneration } from '../lib/storeGeneration';
 import { create } from '../features/resources/model';
 import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -286,6 +287,7 @@ afterEach(async () => {
   vi.mocked(isTauri).mockReturnValue(false);
   mockedApi.studyListSessions.mockResolvedValue([]);
   mockedApi.practiceGetSession.mockResolvedValue(null);
+  __resetStoreGenerationForTest();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -3081,6 +3083,159 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     } finally {
       clearDrafts('keep-draft-session');
     }
+  });
+
+  it('tải lại từ Drive trên mobile 390px đi qua beginStoreRestore: hủy/lỗi giữ nháp & màn nền, thành công dựng lại màn nền và báo đúng nguồn Drive', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    const pausedDriveStatus: SyncDeviceStatusDto = {
+      ...offlineStatus,
+      syncStatus: 'pausedAfterRestore',
+      oauthConfigured: true,
+      hasSealedToken: true,
+      accountLabel: 'bs.noitru@example.org',
+      pendingOutboxCount: 1,
+    };
+    const driveReport = {
+      envelopesProcessed: 2,
+      eventsApplied: 14,
+      eventsSkipped: 0,
+      eventsDeferred: 0,
+      blobsImported: 1,
+      fsrsCardsReplayed: 4,
+      sessionsImported: 1,
+    };
+    const emptySnap = {
+      ...makeAppSmokeSnapshot(),
+      queue: { ...makeAppSmokeSnapshot().queue, qbankDueCount: 0, flashcardDueCount: 0, totalDueCount: 0 },
+    };
+    const syncedSnap = makeAppSmokeSnapshot(); // totalDueCount: 17
+    const makeDeferred = <T,>() => {
+      let resolve!: (value: T | PromiseLike<T>) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+      return { promise, resolve, reject };
+    };
+    const flush = async (n = 8) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+
+    mockedApi.syncGetStatus.mockResolvedValue(pausedDriveStatus);
+    mockedApi.dashboardGetSnapshot
+      .mockResolvedValueOnce(emptySnap)
+      .mockResolvedValueOnce(syncedSnap)
+      .mockResolvedValueOnce(syncedSnap);
+
+    await act(async () => root!.render(<App />));
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).toContain('Chưa có mục đến hạn');
+    const dashBefore = container!.querySelector('[data-testid="dashboard-view"]')!;
+    const gen0 = getStoreGeneration();
+
+    // 1) Ca hủy: không gọi syncResetFromDrive, không dựng lại màn nền, không đổi thế hệ, không mất nháp.
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[data-testid="sync-reset-from-drive-btn"]');
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!.click());
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).toBe(dashBefore);
+    expect(getStoreGeneration()).toBe(gen0);
+    expect(container!.textContent).not.toContain('Đã tải lại dữ liệu từ Google Drive.');
+
+    // 2) Ca lỗi với promise điều khiển được: chờ ghi đang bay, tạm giữ ghi mới, lỗi thì ghi tiếp và giữ nguyên màn nền.
+    const errReset = makeDeferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
+    mockedApi.syncResetFromDrive.mockReturnValueOnce(errReset.promise);
+    const p1 = makeDeferred<void>();
+    const fn2 = vi.fn(async () => {});
+    const w1 = writeDraft('app-drive-err', '1:opt', () => p1.promise);
+    const w2 = writeDraft('app-drive-err', '1:flag', fn2);
+    await flush();
+
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[data-testid="sync-reset-from-drive-btn"]');
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flush();
+    expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+
+    p1.resolve();
+    await w1;
+    await flush(10);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
+    expect(fn2).not.toHaveBeenCalled();
+
+    await act(async () => {
+      errReset.reject(new Error('Drive lỗi tạm thời'));
+      await flush(10);
+    });
+    await w2;
+    expect(fn2).toHaveBeenCalledTimes(1);
+    expect(getStoreGeneration()).toBe(gen0);
+    expect(container!.textContent).toContain('Drive lỗi tạm thời');
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).toBe(dashBefore);
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).not.toContain('Đã tải lại dữ liệu từ Google Drive.');
+
+    // 3) Ca thành công với promise điều khiển được: chờ ghi đang bay, bỏ ghi cũ, dựng lại màn nền và báo đúng nguồn Drive.
+    const okReset = makeDeferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
+    mockedApi.syncResetFromDrive.mockReturnValueOnce(okReset.promise);
+    const p3 = makeDeferred<void>();
+    const fn4 = vi.fn(async () => {});
+    const w3 = writeDraft('app-drive-ok', '2:opt', () => p3.promise);
+    const w4 = writeDraft('app-drive-ok', '2:flag', fn4);
+    await flush();
+
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    const overlayBefore = container!.querySelector<HTMLDialogElement>('dialog.settings-overlay[open]')!;
+    await clickButton('#settings-tab-sync');
+    await clickButton('[data-testid="sync-reset-from-drive-btn"]');
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flush();
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
+
+    p3.resolve();
+    await w3;
+    await flush(10);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(2);
+    expect(fn4).not.toHaveBeenCalled();
+
+    await act(async () => {
+      okReset.resolve(driveReport);
+      await flush(10);
+    });
+    await w4;
+    expect(fn4).not.toHaveBeenCalled();
+    expect(getStoreGeneration()).toBeGreaterThan(gen0);
+    expect(container!.querySelector('dialog.settings-overlay[open]')).toBe(overlayBefore);
+    expect(container!.textContent).toContain('Đã tải lại 14 sự kiện từ Google Drive');
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(2);
+    const dashAfter = container!.querySelector('[data-testid="dashboard-view"]')!;
+    expect(dashAfter).not.toBe(dashBefore);
+
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(container!.textContent).toContain('17 mục cần ôn');
+    expect(container!.textContent).toContain('Đã tải lại dữ liệu từ Google Drive.');
+    expect(container!.textContent).not.toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+
+    // 4) Đóng hộp Cài đặt khi syncResetFromDrive đang bay -> khi xong vẫn dựng lại màn nền và hiện thông báo.
+    const unmountReset = makeDeferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
+    mockedApi.syncResetFromDrive.mockReturnValueOnce(unmountReset.promise);
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[data-testid="sync-reset-from-drive-btn"]');
+    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
+    await flush(10);
+    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(3);
+
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    const dashBeforeLate = container!.querySelector('[data-testid="dashboard-view"]')!;
+    await act(async () => {
+      unmountReset.resolve(driveReport);
+      await flush(10);
+    });
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(3);
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBe(dashBeforeLate);
+    expect(container!.textContent).toContain('Đã tải lại dữ liệu từ Google Drive.');
   });
 });
 

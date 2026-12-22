@@ -116,9 +116,11 @@ function useKeyboardHints() {
   }, []);
 }
 
-// Khi khôi phục thành công, App chuyển màn và gỡ cả cây Cài đặt trong dialog.
+type RestoreNoticeKind = 'restore' | 'driveReset';
+
+// Khi khôi phục hoặc tải lại từ Drive thành công, App dựng lại các màn nền.
 // Chỉ báo kết quả từ callback đã xác nhận, không suy đoán từ thao tác đóng.
-function withRestoreNotice(content: ReactNode, notify: () => void): ReactNode {
+function withRestoreNotice(content: ReactNode, notify: (kind: RestoreNoticeKind) => void): ReactNode {
   return Children.map(content, child => {
     if (isValidElement<{ children: ReactNode }>(child) && child.type === Fragment) {
       return cloneElement(child, {}, withRestoreNotice(child.props.children, notify));
@@ -126,7 +128,7 @@ function withRestoreNotice(content: ReactNode, notify: () => void): ReactNode {
     if (!isValidElement<SettingsViewProps>(child) || child.type !== SettingsView) return child;
     return cloneElement(child, {
       onDataChanged(cause, sessionId) {
-        if (cause === 'restore') notify();
+        if (cause === 'restore' || cause === 'driveReset') notify(cause);
         child.props.onDataChanged?.(cause, sessionId);
       },
     });
@@ -199,10 +201,10 @@ export function AppShell({
   const desktop = !focus && (!touchHost || width >= 768);
   const narrowWindows = !touchHost && width < 768;
   const covered = !!settingsOverlay;
-  const [restoreNotice, setRestoreNotice] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState<RestoreNoticeKind | null>(null);
   useEffect(() => {
     if (!restoreNotice) return;
-    const timer = window.setTimeout(() => setRestoreNotice(false), 8000);
+    const timer = window.setTimeout(() => setRestoreNotice(null), 8000);
     return () => window.clearTimeout(timer);
   }, [restoreNotice]);
   const settingsDialog = useModal(covered, settingsOverlay?.onClose);
@@ -381,14 +383,16 @@ export function AppShell({
             <X size={20} aria-hidden="true" />
           </button>
         </header>
-        {withRestoreNotice(settingsOverlay.content, () => setRestoreNotice(true))}
+        {withRestoreNotice(settingsOverlay.content, kind => setRestoreNotice(kind))}
       </dialog>
     )}
     {restoreNotice && !covered && (
       <div role="status" className="pointer-events-none fixed inset-x-3 z-(--z-front) mx-auto w-fit rounded-lg border px-4 py-3 text-sm shadow-md"
         style={{ top: 'calc(var(--visible-top, 0px) + var(--dialog-top))', background: 'var(--bg-card)',
           borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}>
-        Đã khôi phục dữ liệu từ bản sao lưu.
+        {restoreNotice === 'driveReset'
+          ? 'Đã tải lại dữ liệu từ Google Drive.'
+          : 'Đã khôi phục dữ liệu từ bản sao lưu.'}
       </div>
     )}
   </>);

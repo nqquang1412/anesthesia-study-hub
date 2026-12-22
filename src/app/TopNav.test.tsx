@@ -24,10 +24,13 @@ import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
 
 vi.mock('../features/settings/SettingsView', () => ({
-  SettingsView: (props: { onDataChanged?: (cause?: 'restore' | 'qbank') => void }) => (
+  SettingsView: (props: { onDataChanged?: (cause?: 'restore' | 'driveReset' | 'qbank') => void }) => (
     <div data-testid="mock-settings-view">
       <button type="button" data-testid="trigger-restore" onClick={() => props.onDataChanged?.('restore')}>
         Khôi phục thử
+      </button>
+      <button type="button" data-testid="trigger-drive-reset" onClick={() => props.onDataChanged?.('driveReset')}>
+        Tải lại Drive thử
       </button>
     </div>
   ),
@@ -615,6 +618,12 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       expect(shell.hasAttribute('inert')).toBe(false);
       expect(document.activeElement).toBe(container!.querySelector('header.mobile-topbar button[aria-label="Cài đặt"]'));
       expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+
+      await renderOverlay(true);
+      await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="trigger-drive-reset"]')!.click());
+      await renderOverlay(false);
+      expect(container!.textContent).toContain('Đã tải lại dữ liệu từ Google Drive.');
+      expect(container!.textContent).not.toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
 
       // Mở overlay ở 390px rồi xoay ngang lên 1200px (desktop=true, ẩn mobile-topbar) trước khi đóng -> phải trả focus về <main> thay vì nút Cài đặt bị ẩn.
       await resize(390);

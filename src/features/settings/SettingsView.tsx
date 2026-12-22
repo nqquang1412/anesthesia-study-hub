@@ -37,7 +37,7 @@ export interface SettingsViewProps {
   onTabChange?: (tab: SettingsTab) => void;
   rescueMode?: boolean;
   rescueNotice?: string | null;
-  onDataChanged?: (cause?: 'restore' | 'qbank', activeExamSessionId?: string | null) => void;
+  onDataChanged?: (cause?: 'restore' | 'driveReset' | 'qbank', activeExamSessionId?: string | null) => void;
   onRecoveryRequired?: (errorMessage: string) => void;
 }
 
@@ -736,19 +736,20 @@ export function SettingsView({
             rescueNotice={rescueNotice}
             onRecoveryRequired={onRecoveryRequired}
             onDataChanged={(cause, activeExamSessionId) => {
-              if (unmountedRef.current) return;
-              if (cause === 'restore') {
-                // Kết quả nhập thuộc kho cũ, không áp dụng cho bản vừa khôi phục.
-                setImportSummary(null);
-                setImportMs(null);
-                setImportError(null);
-                setImportStatus('Sẵn sàng');
-              }
-              if (!rescueMode || cause === 'restore') {
-                refreshQBankStats();
-                refreshKnowledgeStats();
-                refreshMetrics();
-                refreshSummaryCounts();
+              if (!unmountedRef.current) {
+                if (cause === 'restore') {
+                  // Kết quả nhập thuộc kho cũ, không áp dụng cho bản vừa khôi phục.
+                  setImportSummary(null);
+                  setImportMs(null);
+                  setImportError(null);
+                  setImportStatus('Sẵn sàng');
+                }
+                if (!rescueMode || cause === 'restore') {
+                  refreshQBankStats();
+                  refreshKnowledgeStats();
+                  refreshMetrics();
+                  refreshSummaryCounts();
+                }
               }
               onDataChanged?.(cause, activeExamSessionId);
             }}
