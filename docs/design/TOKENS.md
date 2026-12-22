@@ -275,10 +275,12 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--accent-on-soft` | `--accent-soft` | 8,97:1 | 8,81:1 | 8,81:1 | 8,97:1 |
 | `--bg-page` | `--text-primary` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
+| `--btn-primary-fg` | `--due` | 6,85:1 | 9,37:1 | 9,37:1 | 6,85:1 |
 | `--danger` | `--bg-card` | 6,77:1 | 6,78:1 | 6,78:1 | 6,77:1 |
 | `--danger` | `--bg-raised` | 6,27:1 | 5,73:1 | 5,73:1 | 6,27:1 |
 | `--danger` | `--danger-soft` | — | — | — | — |
 | `--danger-action-fg` | `--danger-action` | 5,83:1 | 5,83:1 | 5,83:1 | 5,83:1 |
+| `--disabled-fg` | `--bg-recessed` | 5,56:1 | 7,58:1 | 7,58:1 | 5,56:1 |
 | `--disabled-fg` | `--disabled-bg` | 5,56:1 | 7,58:1 | 7,58:1 | 5,56:1 |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
 | `--ok` | `--bg-card` | 6,73:1 | 7,74:1 | 7,74:1 | 6,73:1 |

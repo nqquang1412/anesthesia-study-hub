@@ -316,16 +316,44 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(tokensCss).toMatch(/\.ash-shell\s*\.pill-tab:disabled\s*\{[\s\S]*background-color:\s*transparent;[\s\S]*color:\s*var\(--disabled-fg\);/);
     expect(tokensCss).toMatch(/\.top-nav-display-btn,\s*\.top-nav-settings\s*\{[\s\S]*min-width:\s*40px;[\s\S]*border:\s*0;[\s\S]*background:\s*transparent;/);
     expect(tokensCss).toMatch(/\.top-nav-display-popover\s*\{[\s\S]*width:\s*min\(17rem,\s*calc\(100cqi - var\(--space-16\)\)\);/);
-    expect(tokensCss).toMatch(/\.top-nav-search-box\s*\{[\s\S]*min-height:\s*var\(--space-32\);[\s\S]*border:\s*1px solid var\(--border\);/);
+    expect(tokensCss).toMatch(/\.top-nav-search-box\s*\{[\s\S]*min-height:\s*var\(--space-32\);[\s\S]*border:\s*1px solid var\(--border-input\);/);
+    expect(tokensCss).toMatch(/\.top-nav-display-opt\[aria-pressed="true"\]\s*\{[\s\S]*background:\s*var\(--accent-soft\);[\s\S]*color:\s*var\(--accent-on-soft\);/);
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill\s*\{[\s\S]*min-height:\s*var\(--space-32\);/);
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill:not\(\[data-urgent="true"\]\)/);
-    expect(tokensCss).toMatch(/\.top-nav-badge\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/);
-    expect(tokensCss).not.toMatch(/\.top-nav-badge\s*\{[^}]*--font-mono/);
-    expect(tokensCss).toMatch(/\.pill-tab-badge\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/);
-    expect(tokensCss).not.toMatch(/\.pill-tab-badge\s*\{[^}]*--font-mono/);
+    expect(tokensCss).toMatch(/\.top-nav-badge\s*\{[^}]*color:\s*var\(--due\);[^}]*font-variant-numeric:\s*tabular-nums;/);
+    expect(tokensCss).not.toMatch(/\.top-nav-badge\s*\{[^}]*(?:--accent|--font-mono)/);
+    expect(tokensCss).toMatch(/\.pill-tab-badge\s*\{[^}]*background:\s*var\(--due\);[^}]*color:\s*var\(--btn-primary-fg\);[^}]*font-size:\s*var\(--control-badge\);[^}]*font-variant-numeric:\s*tabular-nums;/);
+    expect(tokensCss).not.toMatch(/\.pill-tab-badge\s*\{[^}]*(?:--btn-primary-bg|--accent|--font-mono)/);
     expect(tokensCss).toMatch(/\.pill-tab-label\s*\{[^}]*white-space:\s*nowrap;/);
     expect(tokensCss).toMatch(/\.top-nav-link\[aria-current="page"\]::after[\s\S]*height:\s*3px;[\s\S]*background:\s*var\(--accent\);/);
     expect(tokensCss).not.toMatch(/\.sidebar\b|\.sb-row\b/);
+  });
+
+  it('huy hiệu --due đạt tương phản >= 4,5:1 trên thanh trên và thanh dưới ở cả ba giao diện, kể cả mục đang chọn', () => {
+    const lum = (hex: string) => {
+      const rgb = hex.replace('#', '').match(/../g)!.map(h => parseInt(h, 16) / 255);
+      const lin = rgb.map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    };
+    const ratio = (a: string, b: string) => {
+      const [lo, hi] = [lum(a), lum(b)].sort((x, y) => x - y);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const palettes = [
+      { name: 'ivory', due: '#8A4A10', onDue: '#FFFFFF', bgPage: '#FBF9F5', bgCard: '#FBF9F5', bgRaised: '#F4F0E9', activePill: '#FBF9F5' },
+      { name: 'hybrid', due: '#F0B56C', onDue: '#0F1B36', bgPage: '#161A20', bgCard: '#1D222B', bgRaised: '#282F3A', activePill: '#282F3A' },
+      { name: 'obsidian', due: '#F0B56C', onDue: '#0F1B36', bgPage: '#161A20', bgCard: '#1D222B', bgRaised: '#282F3A', activePill: '#282F3A' },
+    ];
+    for (const p of palettes) {
+      // Thanh trên (thường, đang chọn, hover): chữ --due trên --bg-page, --bg-card, --bg-raised
+      expect(ratio(p.due, p.bgPage), `${p.name} top-nav page`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(p.due, p.bgCard), `${p.name} top-nav card`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(p.due, p.bgRaised), `${p.name} top-nav hover`).toBeGreaterThanOrEqual(4.5);
+      // Thanh dưới (thường và đang chọn): chữ --btn-primary-fg trên nền --due >= 4,5:1; viên --due nổi trên --bg-card & --active-pill-bg >= 3,0:1
+      expect(ratio(p.onDue, p.due), `${p.name} pill-tab-badge text`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(p.due, p.bgCard), `${p.name} pill-tab-badge vs bar`).toBeGreaterThanOrEqual(3.0);
+      expect(ratio(p.due, p.activePill), `${p.name} pill-tab-badge vs active tab`).toBeGreaterThanOrEqual(3.0);
+    }
   });
 
   it('SyncStatusPill trạng thái unknown (lỗi IPC) gắn data-urgent=true để không bị ẩn khi hẹp', async () => {
