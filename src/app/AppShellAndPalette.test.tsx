@@ -953,6 +953,10 @@ describe('AppShell', () => {
           dangerFg: string;
           dangerBg: string;
           dangerHover: string;
+          pdfFocusInk: string;
+          pdfFocusHalo: string;
+          monitorTokens: Record<string, string>;
+          softStatus: Record<'--ok-soft' | '--warn-soft' | '--info-soft' | '--danger-soft', string>;
           textTokens: Record<string, string>;
         },
         cssText: string,
@@ -969,11 +973,46 @@ describe('AppShell', () => {
           if (ratioOver(palette.focusRing, bgHex) < 3.0) {
             violations.push(`--focus-ring trên ${bgName} < 3.0:1`);
           }
+          for (const [token, color] of Object.entries(palette.monitorTokens)) {
+            if (ratioOver(color, bgHex) < 3.0) {
+              violations.push(`${token} trên ${bgName} < 3.0:1`);
+            }
+          }
           for (const [token, color] of Object.entries(palette.textTokens)) {
             if (ratioOver(color, bgHex) < 4.5) {
               violations.push(`${token} trên ${bgName} < 4.5:1`);
             }
           }
+          for (const [fgToken, softToken] of [
+            ['--ok', '--ok-soft'],
+            ['--warn', '--warn-soft'],
+            ['--info', '--info-soft'],
+            ['--danger', '--danger-soft'],
+          ] as const) {
+            const soft1 = compositeHex(palette.softStatus[softToken], bgHex);
+            const soft2 = compositeHex(palette.softStatus[softToken], soft1);
+            if (ratioOver(palette.textTokens[fgToken], soft1) < 4.5) {
+              violations.push(`${fgToken} trên 1×${softToken} (${bgName}) < 4.5:1`);
+            }
+            if (ratioOver(palette.textTokens[fgToken], soft2) < 4.5) {
+              violations.push(`${fgToken} trên 2×${softToken} (${bgName}) < 4.5:1`);
+            }
+          }
+        }
+        for (const [tone, pageHex] of [['white', '#FFFFFF'], ['sepia', '#F4ECD8'], ['night', '#14171C']] as const) {
+          const hotspotHex = compositeHex('rgba(20, 184, 166, 0.14)', pageHex);
+          for (const [label, targetBg] of [[tone, pageHex], [`${tone}+hotspot`, hotspotHex]] as const) {
+            const bestRing = Math.max(
+              ratioOver(palette.pdfFocusInk, targetBg),
+              ratioOver(palette.pdfFocusHalo, targetBg),
+            );
+            if (bestRing < 3.0) {
+              violations.push(`viền focus PDF trên ${label} < 3.0:1`);
+            }
+          }
+        }
+        if (ratioOver(palette.pdfFocusInk, palette.pdfFocusHalo) < 3.0) {
+          violations.push('hai lớp viền focus PDF < 3.0:1');
         }
         for (const [label, color] of [
           ['--accent-on-soft', palette.accentOnSoft],
@@ -1023,6 +1062,17 @@ describe('AppShell', () => {
           dangerFg: get('--danger-action-fg'),
           dangerBg: get('--danger-action'),
           dangerHover: get('--danger-hover'),
+          pdfFocusInk: get('--pdf-link-focus-ink'),
+          pdfFocusHalo: get('--pdf-link-focus-halo'),
+          monitorTokens: Object.fromEntries(
+            ['--monitor-ecg', '--monitor-capno', '--monitor-spo2', '--monitor-alert'].map((token) => [token, get(token)]),
+          ),
+          softStatus: {
+            '--ok-soft': get('--ok-soft'),
+            '--warn-soft': get('--warn-soft'),
+            '--info-soft': get('--info-soft'),
+            '--danger-soft': get('--danger-soft'),
+          },
           textTokens: Object.fromEntries(
             ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--accent-hover', '--accent-on-soft', '--due', '--ok', '--warn', '--info', '--danger']
               .map((token) => [token, get(token)]),
@@ -1160,9 +1210,17 @@ describe('AppShell', () => {
         expect(inLiterataRange(cp), `U+${cp.toString(16).toUpperCase()} phải rơi về phông dự phòng`).toBe(false);
       }
 
-      // Kiểm âm: hạ chữ < 4,5:1, hạ --border-input < 3,0:1 (hoặc trùng --border), hoặc dùng --coral/--monitor-* làm màu chữ đều phải thất bại.
+      // Kiểm âm: hạ chữ < 4,5:1, hạ alpha *-soft, hạ --monitor-* sáng, hạ viền focus PDF, hạ --border-input < 3,0:1 (hoặc trùng --border), hoặc dùng --coral/--monitor-* làm màu chữ đều phải thất bại.
       expect(validateSurfaceContract({ ...hybridPaper, accentOnSoft: '#7390D4' }, tokensCss))
         .toContain('--accent-on-soft trên --accent-soft < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridChrome, textTokens: { ...hybridChrome.textTokens, '--ok': '#4CA87A' } }, tokensCss))
+        .toContain('--ok trên 1×--ok-soft (--bg-raised) < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridChrome, textTokens: { ...hybridChrome.textTokens, '--info': '#4AA3DF' } }, tokensCss))
+        .toContain('--info trên 1×--info-soft (--bg-raised) < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridPaper, monitorTokens: { ...hybridPaper.monitorTokens, '--monitor-capno': '#E09F3E' } }, tokensCss))
+        .toContain('--monitor-capno trên --bg-page < 3.0:1');
+      expect(validateSurfaceContract({ ...hybridChrome, pdfFocusInk: '#FFC48A', pdfFocusHalo: '#FFC48A' }, tokensCss))
+        .toContain('viền focus PDF trên white < 3.0:1');
       expect(validateSurfaceContract({ ...hybridPaper, borderInput: '#7F8DA3' }, tokensCss))
         .toContain('--border-input trên --bg-recessed < 3.0:1');
       expect(validateSurfaceContract({ ...hybridChrome, borderInput: 'rgba(237, 237, 237, 0.15)' }, tokensCss))
@@ -1173,6 +1231,10 @@ describe('AppShell', () => {
         .toContain('dùng --coral hoặc --monitor-* làm màu chữ');
       expect(validateSurfaceContract(hybridChrome, '.bad { color: var(--monitor-ecg); }'))
         .toContain('dùng --coral hoặc --monitor-* làm màu chữ');
+      // Kiểm viền focus PDF độc lập khỏi --focus-ring và không bị control-states.css ghi đè.
+      expect(tokensCss).toContain(':not(.pdf-link-hotspot):focus-visible');
+      expect(tokensCss).toMatch(/\.pdf-link-hotspot:focus-visible\s*\{[\s\S]*var\(--pdf-link-focus-ink\)[\s\S]*var\(--pdf-link-focus-halo\)/);
+      expect(tokensCss).toMatch(/\.setup-check-box\s*\{[\s\S]*border:\s*1px solid var\(--border-input\)/);
     } finally {
       styleEl.remove();
       meta.remove();

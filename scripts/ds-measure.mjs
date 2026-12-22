@@ -1,6 +1,6 @@
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
-import { parseSources, settings } from './ds-source.mjs';
+import { parseSources, settings, splitTopLevel } from './ds-source.mjs';
 import { namesIn, resolve, resolveForSite, themes, tokens, variant } from './ds-tokens.mjs';
 
 export const d2 = { media: 6, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
@@ -20,6 +20,24 @@ const contrastTextTokens = [
   '--ok', '--warn', '--info', '--danger',
 ];
 const contrastSoftTextTokens = ['--accent-on-soft', '--text-primary', '--text-secondary', '--text-muted'];
+const monitorGraphicTokens = ['--monitor-ecg', '--monitor-capno', '--monitor-spo2', '--monitor-alert'];
+const softStatusPairs = [
+  ['--ok', '--ok-soft'],
+  ['--warn', '--warn-soft'],
+  ['--info', '--info-soft'],
+  ['--danger', '--danger-soft'],
+  ['--text-primary', '--ok-soft'],
+  ['--text-primary', '--warn-soft'],
+  ['--text-primary', '--info-soft'],
+  ['--text-primary', '--danger-soft'],
+];
+const pdfPageTones = [
+  ['white', '#FFFFFF'],
+  ['sepia', '#F4ECD8'],
+  ['night', '#14171C'],
+];
+const inputCssTarget = /\b(?:input|select|textarea)\b|\.(?:field-input|field-textarea|settings-input|split-size|pdf-zoom-select|setup-check-box)\b/i;
+const inputStateGuard = /:(?:focus|focus-visible|focus-within|hover|active|disabled|checked|invalid|placeholder)\b|\[(?:disabled|aria-pressed\s*=\s*["']?true|aria-invalid\s*=\s*["']?true|aria-selected\s*=\s*["']?true|data-active\s*=\s*["']?true)/i;
 
 // Tách cách đếm D2 khỏi dấu vết nợ. Vẫn xét mọi nhánh fallback của var/env.
 function resetSpacing(value) {
@@ -150,21 +168,28 @@ function parseColor(raw) {
   return { r: Number.parseFloat(rgb[1]), g: Number.parseFloat(rgb[2]), b: Number.parseFloat(rgb[3]), a };
 }
 
-function contrastRatio(fgRaw, bgRaw) {
-  const fg = parseColor(fgRaw);
-  const bg = parseColor(bgRaw);
-  if (!fg || !bg || bg.a < 1) return null;
-  const over = {
+function compositeOver(fg, bg) {
+  return {
     r: fg.r * fg.a + bg.r * (1 - fg.a),
     g: fg.g * fg.a + bg.g * (1 - fg.a),
     b: fg.b * fg.a + bg.b * (1 - fg.a),
+    a: 1,
   };
+}
+
+function contrastParsed(fg, bg) {
+  if (!fg || !bg || bg.a < 1) return null;
+  const over = fg.a < 1 ? compositeOver(fg, bg) : fg;
   const lum = c => [c.r, c.g, c.b].reduce((sum, v, i) => {
     const n = v / 255;
     return sum + (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i];
   }, 0);
   const [low, high] = [lum(over), lum(bg)].sort((x, y) => x - y);
   return (high + 0.05) / (low + 0.05);
+}
+
+function contrastRatio(fgRaw, bgRaw) {
+  return contrastParsed(parseColor(fgRaw), parseColor(bgRaw));
 }
 
 function themeColor(defs, name, theme) {
@@ -174,6 +199,36 @@ function themeColor(defs, name, theme) {
     theme = 'Hybrid';
   }
   return resolve(defs, `var(${name})`, theme);
+}
+
+function checkInputBorders(input, data, issues) {
+  for (const site of data.decls) {
+    if (site.kind === 'css' && (site.prop === 'border' || site.prop === 'border-color')) {
+      if (/^(?:0|none|transparent)$/i.test(site.value)) continue;
+      const selector = site.scope?.selector ?? site.context;
+      const branches = splitTopLevel(selector, ',').map(s => s.trim()).filter(Boolean);
+      const targetsNormalInput = branches.some(br => inputCssTarget.test(br) && !inputStateGuard.test(br));
+      if (targetsNormalInput && !site.value.includes('var(--border-input)')) {
+        issues.push({ ...site, rule: 'viền ô nhập', value: `${site.context} → ${site.prop}: ${site.value}` });
+      }
+    }
+    if (site.kind === 'inline' && (site.prop === 'border-color' || site.prop === 'border')) {
+      const el = site.context.split(' > ').slice(-2, -1)[0] ?? '';
+      if (/^(?:input|select|textarea)\b/i.test(el) && !/\btype=(?:checkbox|radio|range|file|hidden)\b/i.test(el)) {
+        if (!site.value.includes('var(--border-input)')) {
+          issues.push({ ...site, rule: 'viền ô nhập', value: `${site.prop}: ${site.value}` });
+        }
+      }
+    }
+  }
+  for (const site of input.styles) {
+    const el = site.context.split(' > ').at(-1) ?? '';
+    if (!/^(?:input|select|textarea)\b/i.test(el) || /\btype=(?:checkbox|radio|range|file|hidden)\b/i.test(el)) continue;
+    const hasTwBorder = /\bborder\b/.test(el) && !/\bborder-0\b/.test(el) && !/\b(?:field-input|field-textarea|settings-input|pdf-zoom-select|split-size)\b/.test(el);
+    if ((/\bborder(?:Color)?\s*:/.test(site.value) || hasTwBorder) && !site.value.includes('--border-input')) {
+      issues.push({ ...site, rule: 'viền ô nhập', value: site.value });
+    }
+  }
 }
 
 function checkGraphicAndZoom(input, data, issues) {
@@ -208,7 +263,79 @@ function checkGraphicAndZoom(input, data, issues) {
   }
 }
 
-function checkContrast(data, issues) {
+function checkPdfLinkFocus(data, issues) {
+  const { defs } = data;
+  const focusDecls = data.decls.filter(d => d.kind === 'css' && /\.pdf-link-hotspot:focus-visible\b/.test(d.scope?.selector ?? d.context));
+  if (!focusDecls.length) return;
+  const loc = focusDecls[0];
+  const controlOverride = data.decls.find(d =>
+    d.kind === 'css' && d.file === 'src/styles/components/control-states.css' &&
+    d.prop === 'outline' && /:focus-visible\b/.test(d.scope?.selector ?? d.context) &&
+    !/not\([^)]*\.pdf-link-hotspot/.test(d.scope?.selector ?? d.context));
+  if (controlOverride) {
+    issues.push({
+      ...controlOverride,
+      rule: 'tương phản viền',
+      prop: 'outline',
+      value: 'control-states.css ghi đè viền focus của .pdf-link-hotspot bằng --focus-ring',
+    });
+  }
+  const outlineDecl = focusDecls.find(d => d.prop === 'outline' || d.prop === 'outline-color');
+  const shadowDecl = focusDecls.find(d => d.prop === 'box-shadow');
+  const bgDecl = focusDecls.find(d => d.prop === 'background' || d.prop === 'background-color');
+  const usedNames = [outlineDecl?.value ?? '', shadowDecl?.value ?? ''].flatMap(v => namesIn(v));
+  if (usedNames.includes('--focus-ring')) {
+    issues.push({ ...loc, rule: 'tương phản viền', prop: 'outline', value: '.pdf-link-hotspot:focus-visible không được phụ thuộc --focus-ring giao diện' });
+  }
+  const extractRingColors = (value, theme) => {
+    if (!value) return [];
+    const out = [];
+    for (const name of namesIn(value)) {
+      const c = parseColor(themeColor(defs, name, theme));
+      if (c) out.push(c);
+    }
+    for (const [lit] of value.matchAll(/#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})\b|rgba?\([^)]+\)/gi)) {
+      const c = parseColor(lit);
+      if (c) out.push(c);
+    }
+    return out;
+  };
+  const hotspotColor = parseColor(bgDecl?.value ?? '');
+  for (const theme of contrastContexts) {
+    const rings = [
+      ...extractRingColors(outlineDecl?.value, theme),
+      ...extractRingColors(shadowDecl?.value, theme),
+    ];
+    if (!rings.length) {
+      issues.push({ ...loc, rule: 'tương phản viền', prop: 'outline', value: `${theme} · .pdf-link-hotspot:focus-visible thiếu màu viền hợp lệ` });
+      continue;
+    }
+    if (rings.length >= 2) {
+      const pairContrast = contrastParsed(rings[0], rings[1]);
+      if (pairContrast == null || pairContrast < 3.0) {
+        issues.push({ ...loc, rule: 'tương phản viền', prop: 'outline', value: `${theme} · hai lớp viền focus PDF chỉ đạt ${pairContrast?.toFixed(2) ?? '0'}:1 < 3.0:1` });
+      }
+    }
+    for (const [toneName, pageHex] of pdfPageTones) {
+      const pageBg = parseColor(pageHex);
+      const bgs = [[toneName, pageBg]];
+      if (hotspotColor && hotspotColor.a > 0) bgs.push([`${toneName}+hotspot`, compositeOver(hotspotColor, pageBg)]);
+      for (const [bgLabel, bgColor] of bgs) {
+        const best = Math.max(...rings.map(r => contrastParsed(r, bgColor) ?? 0));
+        if (best < 3.0) {
+          issues.push({
+            ...loc,
+            rule: 'tương phản viền',
+            prop: 'outline',
+            value: `${theme} · .pdf-link-hotspot:focus-visible trên trang PDF ${bgLabel} = ${best.toFixed(2)}:1 < 3.0:1`,
+          });
+        }
+      }
+    }
+  }
+}
+
+function checkContrast(input, data, issues) {
   const { defs } = data;
   if (!defs.has('--bg-page') || !defs.has('--bg-card')) return;
   const siteOf = name => defs.get(name)?.[0] ?? { file: 'src/styles/tokens/semantic.css', line: 1 };
@@ -228,11 +355,44 @@ function checkContrast(data, issues) {
     }
   };
   const textTokens = defs.has('--due') ? [...contrastTextTokens, '--due'] : contrastTextTokens;
+  const surfaces = defs.has('--bg-sidebar') ? [...contrastSurfaces, '--bg-sidebar'] : contrastSurfaces;
   for (const theme of contrastContexts) {
     for (const bg of contrastSurfaces) {
       for (const fg of textTokens) requireRatio('tương phản chữ', theme, fg, bg, 4.5);
       requireRatio('tương phản viền', theme, '--border-input', bg, 3.0);
       if (defs.has('--focus-ring')) requireRatio('tương phản viền', theme, '--focus-ring', bg, 3.0);
+      for (const mon of monitorGraphicTokens) {
+        if (defs.has(mon)) requireRatio('tương phản đồ họa', theme, mon, bg, 3.0);
+      }
+    }
+    for (const bg of surfaces) {
+      const baseColor = parseColor(themeColor(defs, bg, theme));
+      if (!baseColor || baseColor.a < 1) continue;
+      for (const [fgName, softName] of softStatusPairs) {
+        if (!defs.has(fgName) || !defs.has(softName)) continue;
+        const fgColor = parseColor(themeColor(defs, fgName, theme));
+        const softColor = parseColor(themeColor(defs, softName, theme));
+        if (!fgColor || !softColor) {
+          const loc = siteOf(softName);
+          issues.push({ file: loc.file, line: loc.line, rule: 'tương phản chữ', prop: fgName, value: `${theme} · không phân giải ${fgName}/${softName}` });
+          continue;
+        }
+        const comp1 = compositeOver(softColor, baseColor);
+        const comp2 = compositeOver(softColor, comp1);
+        for (const [layers, comp] of [[1, comp1], [2, comp2]]) {
+          const ratio = contrastParsed(fgColor, comp);
+          if (ratio == null || ratio < 4.5) {
+            const loc = siteOf(fgName);
+            issues.push({
+              file: loc.file,
+              line: loc.line,
+              rule: 'tương phản chữ',
+              prop: fgName,
+              value: `${theme} · ${fgName} trên ${layers}×${softName} (${bg}) = ${ratio?.toFixed(2) ?? '0'}:1 < 4.5:1`,
+            });
+          }
+        }
+      }
     }
     if (defs.has('--border')) {
       const inputVal = themeColor(defs, '--border-input', theme);
@@ -261,6 +421,34 @@ function checkContrast(data, issues) {
       if (defs.has('--danger-hover')) requireRatio('tương phản chữ', theme, '--danger-action-fg', '--danger-hover', 4.5);
     }
   }
+  // Kiểm các nền rgba(...) cứng viết trực tiếp cùng màu chữ trạng thái trong inline style (như PdfReaderToolbar.tsx).
+  for (const site of input.styles) {
+    const bgMatches = [...site.value.matchAll(/background(?:Color)?\s*:[^,}]*?(rgba\([^)]+\))/gi)];
+    const fgMatches = [...site.value.matchAll(/\bcolor\s*:[^,}]*?var\(\s*(--(?:ok|warn|info|danger|accent))\b/gi)];
+    if (!bgMatches.length || !fgMatches.length) continue;
+    for (const [, rgbaRaw] of bgMatches) {
+      const alphaBg = parseColor(rgbaRaw);
+      if (!alphaBg) continue;
+      for (const [, fgToken] of fgMatches) {
+        for (const theme of contrastContexts) {
+          const fgColor = parseColor(themeColor(defs, fgToken, theme));
+          for (const bg of contrastSurfaces) {
+            const base = parseColor(themeColor(defs, bg, theme));
+            const ratio = fgColor && base ? contrastParsed(fgColor, compositeOver(alphaBg, base)) : null;
+            if (ratio == null || ratio < 4.5) {
+              issues.push({
+                ...site,
+                rule: 'tương phản chữ',
+                prop: fgToken,
+                value: `${theme} · ${fgToken} trên ${rgbaRaw} (${bg}) = ${ratio?.toFixed(2) ?? '0'}:1 < 4.5:1`,
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+  checkPdfLinkFocus(data, issues);
 }
 
 export async function measure(files) {
@@ -271,8 +459,9 @@ export async function measure(files) {
   const debt = (rule, site) => debts.push({ ...site, rule });
   const record = (rule, site, value) => records[rule].push({ ...site, rule, value });
   const exceptions = checkTokens(input, data, issues, debt);
+  checkInputBorders(input, data, issues);
   checkGraphicAndZoom(input, data, issues);
-  checkContrast(data, issues);
+  checkContrast(input, data, issues);
   const spaces = { literal: 0, mixed: 0, total: 0 };
   let radiusDeclarations = 0;
   for (const site of input.lint) debt('stylelint', site);
