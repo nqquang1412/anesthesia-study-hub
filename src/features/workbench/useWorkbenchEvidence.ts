@@ -76,7 +76,7 @@ export function useWorkbenchEvidence({
   const [splitPct, setSplitPct] = useState<number>(52);
   const [splitSwapped, setSplitSwapped] = useState<boolean>(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState<boolean>(false);
-  const [rightTab, setRightTab] = useState<'explanation' | 'pdf' | 'inspector'>('pdf');
+  const [rightTab, setRightTab] = useState<'pdf' | 'inspector'>('pdf');
   const splitOpenRef = useRef(splitOpen);
   splitOpenRef.current = splitOpen;
   const rightTabRef = useRef(rightTab);
@@ -103,47 +103,6 @@ export function useWorkbenchEvidence({
   const [inlineClozeSeed, setInlineClozeSeed] = useState<InlineClozeSeed | null>(null);
   const linkedCardsSeqRef = useRef(0);
   const [linkedCards, setLinkedCards] = useState<FlashcardRecord[]>([]);
-
-  const explanationContextKey =
-    viewMode === 'session' && currentSession && activeItem
-      ? `session:${currentSession.id}:${activeItem.itemOrdinal}:${activeItem.questionId}`
-      : viewMode === 'quickPreview' && previewDetail
-        ? `preview:${previewDetail.questionId}`
-        : 'none';
-
-  const [explanationTierState, setExplanationTierState] = useState<{
-    contextKey: string;
-    otherOpen?: boolean;
-    detailOpen?: boolean;
-  }>({ contextKey: explanationContextKey });
-
-  useEffect(() => {
-    setExplanationTierState((prev) =>
-      prev.contextKey === explanationContextKey ? prev : { contextKey: explanationContextKey },
-    );
-  }, [explanationContextKey]);
-
-  const activeExplanationTiers =
-    explanationTierState.contextKey === explanationContextKey
-      ? explanationTierState
-      : { contextKey: explanationContextKey };
-
-  const handleToggleExplanationTier = useCallback(
-    (expectedKey: string, tier: 'other' | 'detail', open: boolean) => {
-      if (expectedKey !== explanationContextKey) {
-        return;
-      }
-      setExplanationTierState((prev) => {
-        const base =
-          prev.contextKey === explanationContextKey ? prev : { contextKey: explanationContextKey };
-        if (tier === 'other' ? base.otherOpen === open : base.detailOpen === open) {
-          return prev;
-        }
-        return tier === 'other' ? { ...base, otherOpen: open } : { ...base, detailOpen: open };
-      });
-    },
-    [explanationContextKey],
-  );
 
   const revealedQuestionId = isStrictExam
     ? null
@@ -218,13 +177,6 @@ export function useWorkbenchEvidence({
     };
   }, [activeLibraryBookIdRef]);
 
-  useEffect(() => {
-    if (!isWideSplit && splitOpen && rightTab === 'explanation') {
-      setSplitOpen(false);
-      setRightTab('pdf');
-    }
-  }, [isWideSplit, splitOpen, rightTab]);
-
   useLayoutEffect(() => {
     const prev = prevIsDesktopLayoutRef.current;
     if (prev !== isDesktop && !prev && isDesktop && !isStrictExam && mobileSheetOpen && evidenceTarget) {
@@ -264,9 +216,6 @@ export function useWorkbenchEvidence({
         setSplitOpen(true);
       } else if (selectedTerm) {
         setRightTab('inspector');
-        setSplitOpen(true);
-      } else if (revealedQuestionId !== null && isWideSplit) {
-        setRightTab('explanation');
         setSplitOpen(true);
       }
       return;
@@ -512,22 +461,6 @@ export function useWorkbenchEvidence({
       return;
     }
     if (splitOpen) {
-      if (rightTab === 'explanation') {
-        if (evidenceTarget) {
-          setRightTab('pdf');
-          return;
-        }
-        const preferredBook =
-          (activeLibraryBookIdRef.current
-            ? books.find((b) => b.id === activeLibraryBookIdRef.current)
-            : null) ?? books[0] ?? null;
-        if (preferredBook) {
-          openEvidence(preferredBook.id, 0, null, preferredBook.title);
-        } else {
-          setRightTab('pdf');
-        }
-        return;
-      }
       handleCloseSplitPane();
       return;
     }
@@ -553,13 +486,34 @@ export function useWorkbenchEvidence({
     isStrictExam,
     isDesktop,
     splitOpen,
-    rightTab,
     handleCloseSplitPane,
     evidenceTarget,
     books,
     openEvidence,
     activeLibraryBookIdRef,
   ]);
+
+  const handleOpenTermInspector = useCallback(
+    (fallbackTerm?: string | null) => {
+      if (isStrictExam) {
+        return;
+      }
+      if (isDesktop) {
+        setRightTab('inspector');
+        setSplitOpen(true);
+        setMobileSheetOpen(false);
+        if (!selectedTerm && fallbackTerm) {
+          void handleSelectTerm(fallbackTerm);
+        }
+      } else {
+        const targetTerm = selectedTerm ?? fallbackTerm;
+        if (targetTerm) {
+          void handleSelectTerm(targetTerm);
+        }
+      }
+    },
+    [isStrictExam, isDesktop, selectedTerm, handleSelectTerm],
+  );
 
   const handleJumpToLibraryCleanly = useCallback(
     (bookId: string, pageIndex: number, highlightId?: string | null) => {
@@ -615,46 +569,51 @@ export function useWorkbenchEvidence({
     [isStrictExam, isDesktop, viewMode, activeItem, previewDetail],
   );
 
-  const handleOpenInlineClozeFromQuestion = useCallback(() => {
-    if (isStrictExam) {
-      return;
-    }
-    if (!isDesktop) {
-      setSelectedTerm(null);
-      setMobileSheetOpen(false);
-    }
+  const handleOpenInlineClozeFromQuestion = useCallback(
+    (cardType: 'cloze' | 'basic' = 'cloze') => {
+      if (isStrictExam) {
+        return;
+      }
+      if (!isDesktop) {
+        setSelectedTerm(null);
+        setMobileSheetOpen(false);
+      }
 
-    if (viewMode === 'session' && activeItem && !activeItem.isLocked) {
-      const reveal =
-        currentSession?.status === 'submitted' ||
-        (currentSession?.mode === 'tutor' && activeItem.isSubmitted);
-      setInlineClozeSeed(
-        buildInlineClozeSeed({
-          questionId: activeItem.questionId,
-          externalId: activeItem.externalId,
-          stem: activeItem.stem,
-          attendingTip: activeItem.attendingTip,
-          keyLearningPoint: activeItem.keyLearningPoint,
-          options: activeItem.options,
-          revealed: reveal,
-        }),
-      );
-      return;
-    }
-    if (viewMode === 'quickPreview' && previewDetail) {
-      setInlineClozeSeed(
-        buildInlineClozeSeed({
-          questionId: previewDetail.questionId,
-          externalId: previewDetail.externalId,
-          stem: previewDetail.stem,
-          attendingTip: previewDetail.attendingTip,
-          keyLearningPoint: previewDetail.keyLearningPoint,
-          options: previewDetail.options,
-          revealed: previewChecked,
-        }),
-      );
-    }
-  }, [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked]);
+      if (viewMode === 'session' && activeItem && !activeItem.isLocked) {
+        const reveal =
+          currentSession?.status === 'submitted' ||
+          (currentSession?.mode === 'tutor' && activeItem.isSubmitted);
+        setInlineClozeSeed({
+          ...buildInlineClozeSeed({
+            questionId: activeItem.questionId,
+            externalId: activeItem.externalId,
+            stem: activeItem.stem,
+            attendingTip: activeItem.attendingTip,
+            keyLearningPoint: activeItem.keyLearningPoint,
+            options: activeItem.options,
+            revealed: reveal,
+          }),
+          initialCardType: cardType,
+        });
+        return;
+      }
+      if (viewMode === 'quickPreview' && previewDetail) {
+        setInlineClozeSeed({
+          ...buildInlineClozeSeed({
+            questionId: previewDetail.questionId,
+            externalId: previewDetail.externalId,
+            stem: previewDetail.stem,
+            attendingTip: previewDetail.attendingTip,
+            keyLearningPoint: previewDetail.keyLearningPoint,
+            options: previewDetail.options,
+            revealed: previewChecked,
+          }),
+          initialCardType: cardType,
+        });
+      }
+    },
+    [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked],
+  );
 
   useEffect(() => {
     if (!isWideSplit || !splitOpen || isStrictExam) splitterCleanupRef.current?.();
@@ -709,7 +668,6 @@ export function useWorkbenchEvidence({
     setSelectedTerm(null);
     setInlineClozeSeed(null);
     setLinkedCards([]);
-    setExplanationTierState({ contextKey: 'none' });
   }, []);
 
   const resetBeforeSessionOpen = useCallback(() => {
@@ -718,10 +676,9 @@ export function useWorkbenchEvidence({
     setSplitOpen(false);
     setRightTab('pdf');
     setInlineClozeSeed(null);
-    setExplanationTierState({ contextKey: 'none' });
   }, []);
 
-  const syncAfterSessionStateApplied = useCallback((next: StudySessionStateDto) => {
+  const syncAfterSessionStateApplied = useCallback((_next: StudySessionStateDto) => {
     citationSeqRef.current++;
     termLookupSeqRef.current++;
     setResolvingCitationSource(null);
@@ -729,28 +686,6 @@ export function useWorkbenchEvidence({
     setSelectedTerm(null);
     setTermEvidence([]);
     setTermError(null);
-
-    const nextStrictExam =
-      next.session.mode === 'exam' && next.session.status === 'inProgress';
-    const nextRevealed =
-      !nextStrictExam &&
-      !next.activeItem.isLocked &&
-      (next.session.status === 'submitted' ||
-        (next.session.mode === 'tutor' && next.activeItem.isSubmitted));
-    if (nextRevealed && isDesktop && isWideSplit) {
-      if (!splitOpenRef.current || rightTabRef.current === 'explanation') {
-        setRightTab('explanation');
-        setSplitOpen(true);
-      }
-    } else if (!nextRevealed && splitOpenRef.current && rightTabRef.current === 'explanation') {
-      setSplitOpen(false);
-      setRightTab('pdf');
-    }
-  }, [isDesktop, isWideSplit]);
-
-  const openExplanationSplit = useCallback(() => {
-    setRightTab('explanation');
-    setSplitOpen(true);
   }, []);
 
   return {
@@ -782,16 +717,13 @@ export function useWorkbenchEvidence({
     inlineClozeSeed,
     setInlineClozeSeed,
     linkedCards,
-    explanationContextKey,
-    explanationTierOtherOpen: activeExplanationTiers.otherOpen,
-    explanationTierDetailOpen: activeExplanationTiers.detailOpen,
-    handleToggleExplanationTier,
     handleInlineCardSaved,
     handleSelectTerm,
     openEvidence,
     handleResolveCitation,
     handleCloseSplitPane,
     handleToggleSplitPane,
+    handleOpenTermInspector,
     handleJumpToLibraryCleanly,
     handleCreateClozeFromPdfHighlight,
     handleCreateFlashcardFromTerm,
@@ -801,6 +733,5 @@ export function useWorkbenchEvidence({
     resetForStrictExam,
     resetBeforeSessionOpen,
     syncAfterSessionStateApplied,
-    openExplanationSplit,
   };
 }

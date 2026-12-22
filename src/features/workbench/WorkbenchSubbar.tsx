@@ -1,38 +1,59 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useBackLayer } from '../../app/backStack';
+import { useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import { ExamInsights } from '../studio/ExamInsights';
 import {
   ArrowLeft,
+  Bookmark,
   BookOpen,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  CircleDot,
   Clock,
-  Columns2,
   Ellipsis,
-  X,
+  Flag,
   Layers,
-  PanelLeft,
+  Lock,
+  Minus,
   Pause,
+  Pencil,
   Play,
+  Sparkles,
+  Strikethrough,
+  Tag,
+  X,
 } from 'lucide-react';
 import type {
   QBankPreviewDetail,
   QBankPreviewListItem,
+  StudyMode,
+  StudySessionItemNavDto,
   StudySessionStateDto,
 } from '../../lib/tauriApi';
-import { type WorkbenchViewMode, formatCountdownMs } from './workbenchHelpers';
+import {
+  type QuestionNavStatus,
+  type WorkbenchViewMode,
+  computeNavWindow,
+  formatCountdownMs,
+  formatOptionLetter,
+  resolveQuestionNavStatus,
+} from './workbenchHelpers';
 
 export interface WorkbenchSubbarProps {
   viewMode: WorkbenchViewMode;
   isStrictExam: boolean;
   isDesktop: boolean;
-  compact: boolean;
-  wide: boolean;
   isSessionBusy: boolean;
-  navRailOpen: boolean;
   currentSession: StudySessionStateDto['session'] | null;
   activeItem: StudySessionStateDto['activeItem'] | null;
+  navItems: readonly StudySessionItemNavDto[];
+  selectedOptionOrdinal: number | null;
+  struckOptions: readonly number[];
   examRemainingMs: number | null;
   activePreviewIdx: number;
   previewQuestions: QBankPreviewListItem[];
@@ -40,77 +61,181 @@ export interface WorkbenchSubbarProps {
   hasCluesAvailable: boolean;
   showClues: boolean;
   splitOpen: boolean;
-  rightTab: 'explanation' | 'pdf' | 'inspector';
+  rightTab: 'pdf' | 'inspector';
   hasMobileBooks: boolean;
+  hasTermsAvailable: boolean;
+  linkedCardsCount: number;
+  canStrikeOptions: boolean;
+  strikeOptionChoices: readonly { ordinal: number; optionLabel?: string | null }[];
   onBackToSetup: () => void;
-  onToggleNavRail: () => void;
+  onJumpSessionOrdinal: (ordinal: number) => void;
   onSelectPreviewQuestion: (questionId: number) => void;
+  onToggleFlag: () => void;
   onToggleClues: () => void;
   onToggleSplitPane: () => void;
   onOpenMobilePdf: () => void;
+  onOpenTermInspector: () => void;
   onOpenInlineClozeFromQuestion: () => void;
+  onOpenCreateBasicCard: () => void;
+  onToggleOptionStrike: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
   onFinishSession: () => void;
 }
 
-function StudyTools({ compact, children }: { compact: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const ref = useModal(open && compact);
-  const controls = useRef<HTMLElement | null>(null);
-  const hadFocus = useRef(false);
-  const attachControls = useCallback((node: HTMLElement | null) => {
-    controls.current = node;
-    if (!node) return;
-    // Ghi nhận tiêu điểm trước khi React thay nhóm lệnh bằng nút mở hộp hoặc ngược lại.
-    return () => {
-      hadFocus.current = node.contains(document.activeElement);
-      controls.current = null;
-    };
-  }, []);
-  useLayoutEffect(() => {
-    const closingDialog = !compact && open;
-    if ((hadFocus.current || closingDialog) && document.activeElement === document.body) {
-      const target = compact ? controls.current : controls.current?.querySelector<HTMLButtonElement>('button:enabled');
-      target?.focus();
+function describeNavStatus(
+  status: QuestionNavStatus,
+  mode: StudyMode,
+  isStrictExam: boolean,
+): string {
+  if (isStrictExam) {
+    switch (status) {
+      case 'locked':
+        return 'Đã khóa';
+      case 'answered':
+        return 'Đã trả lời';
+      case 'draft':
+        return 'Đã trả lời (nháp)';
+      default:
+        return 'Chưa trả lời';
     }
-    hadFocus.current = false;
-    if (closingDialog) setOpen(false);
-  }, [compact, open]);
-  if (!compact) return <div className="contents" ref={attachControls}>{children}</div>;
-  return (
-    <>
-      <button ref={attachControls} type="button" className="ghost-btn study-tools-trigger"
-        aria-label="Thêm thao tác học" aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => setOpen(true)}>
-        <Ellipsis size={18} aria-hidden="true" />
-      </button>
-      <dialog ref={ref} className="study-tools" aria-label="Thao tác học"
-        onCancel={event => { event.preventDefault(); setOpen(false); }}>
-        <header>
-          <strong>Thao tác học</strong>
-          <button type="button" data-initial-focus className="ghost-btn"
-            aria-label="Đóng thao tác học" onClick={() => setOpen(false)}><X size={18} /></button>
-        </header>
-        <div onClick={event => {
-          if ((event.target as Element).closest('button:enabled')) setOpen(false);
-        }}>
-          {children}
-        </div>
-      </dialog>
-    </>
+  }
+  switch (status) {
+    case 'correct':
+      return 'Đúng';
+    case 'wrong':
+      return 'Sai';
+    case 'unanswered':
+      return 'Bỏ trống';
+    case 'answered':
+      return 'Đã trả lời';
+    case 'draft':
+      return mode === 'exam' ? 'Đã trả lời (nháp)' : 'Đang nháp';
+    case 'locked':
+      return 'Đã khóa';
+    default:
+      return 'Chưa trả lời';
+  }
+}
+
+function buildNavItemLabel(
+  item: StudySessionItemNavDto,
+  status: QuestionNavStatus,
+  mode: StudyMode,
+  isStrictExam: boolean,
+): string {
+  const desc = describeNavStatus(status, mode, isStrictExam);
+  const flagged = item.isFlagged ? ', Đã gắn cờ' : '';
+  return `Câu ${item.itemOrdinal}: ${desc}${flagged}`;
+}
+
+function renderNavStatusIcon(status: QuestionNavStatus) {
+  switch (status) {
+    case 'correct':
+      return <Check size={10} strokeWidth={2.5} />;
+    case 'wrong':
+      return <X size={10} strokeWidth={2.5} />;
+    case 'unanswered':
+      return <Circle size={9} strokeWidth={2.2} />;
+    case 'answered':
+      return <CircleDot size={10} strokeWidth={2.2} />;
+    case 'draft':
+      return <Pencil size={10} strokeWidth={2.2} />;
+    case 'locked':
+      return <Lock size={10} strokeWidth={2.2} />;
+    default:
+      return <Minus size={10} strokeWidth={2.2} />;
+  }
+}
+
+function revealCurrentItem(button: HTMLButtonElement | null) {
+  button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+function titleIncludesLabel(title: string, label: string): boolean {
+  const normTitle = title.trim().toLocaleLowerCase('vi');
+  const normLabel = label.trim().toLocaleLowerCase('vi');
+  return Boolean(normLabel) && normTitle.includes(normLabel);
+}
+
+function readRootFontPx(): number {
+  return typeof document !== 'undefined' && typeof getComputedStyle === 'function'
+    ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    : 16;
+}
+
+function isHiddenByCss(el: HTMLElement): boolean {
+  if (!el.isConnected || el.closest('[hidden], dialog:not([open])')) return true;
+  for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+    const style = getComputedStyle(cur);
+    if (style.display === 'none' || style.visibility === 'hidden') return true;
+  }
+  return false;
+}
+
+function hasExternalOpenDialog(subbar: HTMLElement | null): boolean {
+  return Array.from(document.querySelectorAll('dialog[open]')).some(
+    (d) => !subbar?.contains(d),
   );
+}
+
+function resolveSubbarFocusTarget(
+  focused: HTMLElement,
+  subbar: HTMLElement,
+  moreDialog: HTMLDialogElement | null,
+  isNarrowSubbar: boolean,
+  isWideMenu: boolean,
+  isModalMore: boolean,
+): HTMLElement | null {
+  const menuOpen = Boolean(moreDialog?.open);
+  if (focused.classList.contains('study-finish-tutor') && isNarrowSubbar) {
+    if (menuOpen) {
+      return (
+        moreDialog?.querySelector<HTMLElement>('.study-menu-finish:not(:disabled)') ??
+        moreDialog?.querySelector<HTMLElement>('[data-initial-focus]') ??
+        null
+      );
+    }
+    return subbar.querySelector<HTMLElement>('.study-tools-trigger:not(:disabled)');
+  }
+  if (focused.classList.contains('study-menu-finish') && !isNarrowSubbar) {
+    if (menuOpen && isModalMore) {
+      return moreDialog?.querySelector<HTMLElement>('[data-initial-focus]') ?? null;
+    }
+    return (
+      subbar.querySelector<HTMLElement>('.study-finish-tutor:not(:disabled)') ??
+      subbar.querySelector<HTMLElement>('.study-tools-trigger:not(:disabled)')
+    );
+  }
+  if (focused.closest('.study-qs') && !isWideMenu) {
+    return subbar.querySelector<HTMLElement>('select.study-qpick:not(:disabled)');
+  }
+  if (focused.closest('.study-qpick-wrap') && isWideMenu) {
+    return subbar.querySelector<HTMLElement>(
+      '.study-qs-btn[aria-current="step"]:not(:disabled), .study-qs-btn:not(:disabled)',
+    );
+  }
+  if (
+    focused.isConnected &&
+    subbar.contains(focused) &&
+    !focused.matches(':disabled') &&
+    !isHiddenByCss(focused) &&
+    (document.activeElement === document.body || document.activeElement === null)
+  ) {
+    return focused;
+  }
+  return null;
 }
 
 export function WorkbenchSubbar({
   viewMode,
   isStrictExam,
   isDesktop,
-  compact,
-  wide,
   isSessionBusy,
-  navRailOpen,
   currentSession,
   activeItem,
+  navItems,
+  selectedOptionOrdinal,
+  struckOptions,
   examRemainingMs,
   activePreviewIdx,
   previewQuestions,
@@ -120,228 +245,757 @@ export function WorkbenchSubbar({
   splitOpen,
   rightTab,
   hasMobileBooks,
+  hasTermsAvailable,
+  linkedCardsCount,
+  canStrikeOptions,
+  strikeOptionChoices,
   onBackToSetup,
-  onToggleNavRail,
+  onJumpSessionOrdinal,
   onSelectPreviewQuestion,
+  onToggleFlag,
   onToggleClues,
   onToggleSplitPane,
   onOpenMobilePdf,
+  onOpenTermInspector,
   onOpenInlineClozeFromQuestion,
+  onOpenCreateBasicCard,
+  onToggleOptionStrike,
   onPauseOrResumeTutor,
   onFinishSession,
 }: WorkbenchSubbarProps) {
   const shortcuts = useSingleKeyShortcuts();
-  return (
-    <div className="workbench-subbar" data-compact={compact || undefined}>
-      <div className="flex min-w-0 items-center gap-2">
-        {!isStrictExam && (
+  const windowWidth = useViewportWidth();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [navCenterWidth, setNavCenterWidth] = useState(0);
+  const [subbarWidth, setSubbarWidth] = useState(0);
+  const [measuredRootFontPx, setMeasuredRootFontPx] = useState(readRootFontPx);
+  const subbarRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const navCenterRef = useRef<HTMLDivElement | null>(null);
+  const hiddenOnBlurRef = useRef<HTMLElement | null>(null);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+
+  const rootFontPx = readRootFontPx() || measuredRootFontPx;
+  const effectiveStageWidth = subbarWidth > 0 ? subbarWidth : windowWidth;
+  const isWideMenu = effectiveStageWidth >= 50 * rootFontPx;
+  const isNarrowSubbar = effectiveStageWidth < 36 * rootFontPx;
+  const isModalMore = moreOpen && !isWideMenu;
+  const isPopoverMore = moreOpen && isWideMenu;
+  const moreDialogRef = useModal(isModalMore);
+
+  const prevThresholdsRef = useRef({ isNarrowSubbar, isWideMenu });
+  const activeBeforeFlipRef = useRef<HTMLElement | null>(null);
+  if (
+    prevThresholdsRef.current.isNarrowSubbar !== isNarrowSubbar ||
+    prevThresholdsRef.current.isWideMenu !== isWideMenu
+  ) {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    activeBeforeFlipRef.current =
+      active instanceof HTMLElement && subbarRef.current?.contains(active)
+        ? active
+        : null;
+  }
+
+  useBackLayer(isPopoverMore, () => {
+    setMoreOpen(false);
+    return 'handled';
+  });
+
+  useLayoutEffect(() => {
+    const dialog = moreDialogRef.current;
+    if (!dialog || !isPopoverMore) return;
+    const trigger = document.activeElement;
+    if (!dialog.open) {
+      if (typeof dialog.show === 'function') dialog.show();
+      else dialog.open = true;
+    }
+    dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true });
+    return () => {
+      if (dialog.open) {
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.open = false;
+      }
+      const returnTarget =
+        trigger instanceof HTMLElement && trigger.isConnected ? trigger : triggerRef.current;
+      if (
+        returnTarget instanceof HTMLElement &&
+        returnTarget.isConnected &&
+        (document.activeElement === document.body || dialog.contains(document.activeElement))
+      ) {
+        returnTarget.focus({ preventScroll: true });
+      }
+    };
+  }, [isPopoverMore, moreDialogRef]);
+
+  useLayoutEffect(() => {
+    const prev = prevThresholdsRef.current;
+    if (prev.isNarrowSubbar === isNarrowSubbar && prev.isWideMenu === isWideMenu) return;
+    prevThresholdsRef.current = { isNarrowSubbar, isWideMenu };
+    const focused = activeBeforeFlipRef.current ?? hiddenOnBlurRef.current;
+    activeBeforeFlipRef.current = null;
+    hiddenOnBlurRef.current = null;
+    const subbar = subbarRef.current;
+    if (!focused || !subbar || hasExternalOpenDialog(subbar)) return;
+    const next = resolveSubbarFocusTarget(
+      focused,
+      subbar,
+      moreDialogRef.current,
+      isNarrowSubbar,
+      isWideMenu,
+      isModalMore,
+    );
+    if (next && document.activeElement !== next) {
+      next.focus({ preventScroll: true });
+    }
+  }, [isNarrowSubbar, isWideMenu, isModalMore, moreDialogRef]);
+
+  useEffect(() => {
+    if (!isPopoverMore) return;
+    const handleOutside = (event: Event) => {
+      const target = event.target as Node | null;
+      if (
+        target &&
+        !triggerRef.current?.contains(target) &&
+        !moreDialogRef.current?.contains(target)
+      ) {
+        setMoreOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        event.stopPropagation();
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [isPopoverMore, moreDialogRef]);
+
+  useLayoutEffect(() => {
+    const navEl = navCenterRef.current;
+    const barEl = subbarRef.current;
+    const stageEl = barEl?.closest<HTMLElement>('[data-study-shell]') ?? barEl;
+    const measure = () => {
+      if (navEl) {
+        const w = Math.floor(navEl.clientWidth);
+        setNavCenterWidth((prev) => (prev === w ? prev : w));
+      }
+      if (stageEl) {
+        const rectW = stageEl.getBoundingClientRect().width;
+        const bw = rectW > 0 ? rectW : stageEl.clientWidth;
+        setSubbarWidth((prev) => (prev === bw ? prev : bw));
+      }
+      const nextFontPx = readRootFontPx();
+      setMeasuredRootFontPx((prev) => (prev === nextFontPx ? prev : nextFontPx));
+    };
+    measure();
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(measure);
+      if (navEl) observer.observe(navEl);
+      if (stageEl) observer.observe(stageEl);
+      window.addEventListener('resize', measure);
+      return () => {
+        observer.disconnect();
+        window.removeEventListener('resize', measure);
+      };
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [viewMode, navItems.length]);
+
+  useLayoutEffect(() => {
+    if (isStrictExam && !canStrikeOptions && moreOpen) {
+      setMoreOpen(false);
+    }
+  }, [isStrictExam, canStrikeOptions, moreOpen]);
+
+  const isLockedItem = viewMode === 'session' && Boolean(activeItem?.isLocked);
+  const canFlag =
+    viewMode === 'session' &&
+    currentSession?.status === 'inProgress' &&
+    Boolean(activeItem) &&
+    !activeItem?.isLocked &&
+    !activeItem?.isSubmitted;
+  const canOpenBook = !isStrictExam && !isLockedItem && (isDesktop || hasMobileBooks);
+  const canCreateCard =
+    !isStrictExam &&
+    !isSessionBusy &&
+    (viewMode === 'session' ? Boolean(activeItem) && !activeItem?.isLocked : Boolean(previewDetail));
+  const canPauseTutor =
+    !isStrictExam &&
+    viewMode === 'session' &&
+    currentSession?.mode === 'tutor' &&
+    (currentSession.status === 'inProgress' || currentSession.status === 'paused');
+  const canOpenTerms = !isStrictExam && !isLockedItem && (isDesktop || hasTermsAvailable);
+  const canFinish = viewMode === 'session' && currentSession?.status === 'inProgress';
+  const showExamInsights =
+    viewMode === 'session' &&
+    currentSession?.mode === 'exam' &&
+    currentSession.status === 'submitted' &&
+    !currentSession.id.startsWith('practice:') &&
+    Boolean(activeItem) &&
+    !activeItem?.isLocked;
+
+  const hasMoreMenuItems =
+    (!isStrictExam &&
+      (viewMode === 'quickPreview' ||
+        hasCluesAvailable ||
+        canCreateCard ||
+        canPauseTutor ||
+        canOpenTerms ||
+        canFinish)) ||
+    (canStrikeOptions && strikeOptionChoices.length > 0) ||
+    showExamInsights;
+
+  const currentIdx =
+    viewMode === 'session' && activeItem
+      ? Math.max(
+          0,
+          navItems.findIndex((item) => item.itemOrdinal === activeItem.itemOrdinal),
+        )
+      : 0;
+  const maxNavSlots = navCenterWidth > 0 ? Math.max(5, Math.floor((navCenterWidth + 2) / 34)) : 15;
+  const navEntries =
+    viewMode === 'session' && currentSession && activeItem
+      ? computeNavWindow(navItems.length, currentIdx, maxNavSlots)
+      : [];
+
+  const currentNavStatusLabel = (() => {
+    if (viewMode !== 'session' || !currentSession || !activeItem) return '';
+    const item = navItems[currentIdx];
+    if (!item) return `Câu ${activeItem.itemOrdinal}/${navItems.length}`;
+    const showResult =
+      !isStrictExam &&
+      (currentSession.status === 'submitted' ||
+        (currentSession.mode === 'tutor' && item.isSubmitted));
+    const status = resolveQuestionNavStatus(item, showResult, selectedOptionOrdinal !== null);
+    const safeStatus =
+      isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+        ? 'pending'
+        : status;
+    const desc = describeNavStatus(safeStatus, currentSession.mode, isStrictExam);
+    const flagged = item.isFlagged ? ', Đã gắn cờ' : '';
+    return `Câu ${activeItem.itemOrdinal}/${navItems.length}, ${desc}${flagged}`;
+  })();
+
+  const sessionTitle =
+    viewMode === 'session' && currentSession
+      ? currentSession.title
+      : previewDetail?.moduleName ?? 'Duyệt nhanh';
+
+  const sessionKindLabel =
+    viewMode === 'session' && currentSession
+      ? currentSession.mode === 'exam'
+        ? currentSession.status === 'submitted'
+          ? `Thi thử, Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
+          : 'Thi thử'
+        : currentSession.status === 'submitted'
+          ? currentSession.scorePercent === null
+            ? 'Gia sư, Chưa trả lời'
+            : `Gia sư, Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
+          : currentSession.id.startsWith('practice:cram:')
+            ? 'Ôn cấp tốc'
+            : currentSession.id.startsWith('practice:')
+              ? 'Luyện nháp'
+              : 'Gia sư'
+      : 'Duyệt nhanh';
+
+  const sessionMode = currentSession?.mode ?? null;
+  const sessionStatus = currentSession?.status ?? null;
+  const activeOrdinal = activeItem?.itemOrdinal ?? null;
+  const hasSelectedOption = selectedOptionOrdinal !== null;
+  const selectOptions = useMemo(() => {
+    if (viewMode !== 'session' || !sessionMode || !sessionStatus || activeOrdinal === null) {
+      return null;
+    }
+    return navItems.map((item) => {
+      const isCurrent = item.itemOrdinal === activeOrdinal;
+      const showResult =
+        !isStrictExam &&
+        (sessionStatus === 'submitted' || (sessionMode === 'tutor' && item.isSubmitted));
+      const status = resolveQuestionNavStatus(item, showResult, isCurrent && hasSelectedOption);
+      const safeStatus =
+        isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+          ? 'pending'
+          : status;
+      return (
+        <option key={item.sessionItemId} value={item.itemOrdinal}>
+          {buildNavItemLabel(item, safeStatus, sessionMode, isStrictExam)}
+        </option>
+      );
+    });
+  }, [
+    viewMode,
+    sessionMode,
+    sessionStatus,
+    activeOrdinal,
+    hasSelectedOption,
+    isStrictExam,
+    navItems,
+  ]);
+
+  const isInProgressExam =
+    viewMode === 'session' &&
+    currentSession?.mode === 'exam' &&
+    currentSession.status === 'inProgress';
+  const isSubmittedHeading = viewMode === 'session' && currentSession?.status === 'submitted';
+  const kindRedundantInTitle =
+    !isInProgressExam && !isSubmittedHeading && titleIncludesLabel(sessionTitle, sessionKindLabel);
+  const examTitleHasMode = isInProgressExam && titleIncludesLabel(sessionTitle, 'Thi thử');
+  const examTitleMatch =
+    isWideMenu && examTitleHasMode
+      ? sessionTitle.match(/^(\s*thi thử(?:\s*[·,–—:-]\s*)?)(.*)$/i)
+      : null;
+
+  const whereBlock = (
+    <div key="where" className="study-where">
+      {!isStrictExam && (
+        <button
+          type="button"
+          disabled={isSessionBusy}
+          aria-label="Thiết lập"
+          onClick={onBackToSetup}
+          className="quiet-btn study-back-btn min-h-touch"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span className="study-full">Thiết lập</span>
+        </button>
+      )}
+
+      <strong
+        className="study-full study-session-title truncate"
+        hidden={!isWideMenu}
+        title={sessionTitle}
+      >
+        {examTitleMatch ? (
+          <>
+            <span aria-hidden="true">{examTitleMatch[1]}</span>
+            {examTitleMatch[2]}
+          </>
+        ) : (
+          sessionTitle
+        )}
+      </strong>
+
+      {isInProgressExam ? (
+        <span className="study-exam-clock font-mono tabular-nums" role="timer" aria-live="off">
+          <Clock size={14} aria-hidden="true" />
+          <span>
+            <span className={`study-clock-prefix${isWideMenu && examTitleHasMode ? ' sr-only' : ''}`}>
+              Thi thử,{' '}
+            </span>
+            {formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}
+          </span>
+        </span>
+      ) : (
+        <span
+          hidden={isWideMenu && kindRedundantInTitle}
+          role={isSubmittedHeading ? 'heading' : undefined}
+          aria-level={isSubmittedHeading ? 2 : undefined}
+          tabIndex={isSubmittedHeading ? -1 : undefined}
+          className="study-kindname"
+        >
+          {sessionKindLabel}
+        </span>
+      )}
+    </div>
+  );
+
+  const navBlock = (
+    <div key="nav" ref={navCenterRef} className="study-nav-center">
+      {viewMode === 'session' && currentSession && activeItem ? (
+        <>
+          <nav className="study-qs" aria-label="Danh sách câu hỏi">
+            {navEntries.map((entry) => {
+              if (entry.kind === 'gap') {
+                const targetItem = navItems[entry.targetIndex];
+                return (
+                  <button
+                    key={`gap-${entry.direction}-${entry.targetIndex}`}
+                    type="button"
+                    disabled={isSessionBusy}
+                    className="study-qs-gap"
+                    aria-label={
+                      entry.direction === 'prev'
+                        ? `Tới nhóm câu trước (câu ${targetItem.itemOrdinal})`
+                        : `Tới nhóm câu sau (câu ${targetItem.itemOrdinal})`
+                    }
+                    onClick={() => onJumpSessionOrdinal(targetItem.itemOrdinal)}
+                  >
+                    …
+                  </button>
+                );
+              }
+              const item = navItems[entry.index];
+              const isCurrent = item.itemOrdinal === activeItem.itemOrdinal;
+              const showResult =
+                !isStrictExam &&
+                (currentSession.status === 'submitted' ||
+                  (currentSession.mode === 'tutor' && item.isSubmitted));
+              const status = resolveQuestionNavStatus(
+                item,
+                showResult,
+                isCurrent && selectedOptionOrdinal !== null,
+              );
+              const safeStatus = isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+                ? 'pending'
+                : status;
+              const label = buildNavItemLabel(item, safeStatus, currentSession.mode, isStrictExam);
+              return (
+                <button
+                  key={item.sessionItemId}
+                  ref={isCurrent ? revealCurrentItem : undefined}
+                  type="button"
+                  disabled={isSessionBusy}
+                  aria-label={label}
+                  aria-description={item.isLocked ? 'Xem điều kiện mở khóa' : undefined}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  title={label}
+                  onClick={() => onJumpSessionOrdinal(item.itemOrdinal)}
+                  className={`study-qs-btn is-${safeStatus}${item.isFlagged ? ' is-flagged' : ''}`}
+                >
+                  <span className="tabular-nums">{item.itemOrdinal}</span>
+                  <span className="study-qs-mark" aria-hidden="true">
+                    {renderNavStatusIcon(safeStatus)}
+                  </span>
+                  {item.isFlagged && (
+                    <Flag size={9} className="study-qs-flag" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="study-qpick-wrap min-h-touch">
+            <span className="study-qpick-compact tabular-nums" aria-hidden="true">
+              Câu {activeItem.itemOrdinal}/{navItems.length}
+            </span>
+            <ChevronDown size={14} className="study-qpick-caret" aria-hidden="true" />
+            <select
+              className="study-qpick"
+              aria-label={currentNavStatusLabel || 'Chuyển câu'}
+              value={activeItem.itemOrdinal}
+              disabled={isSessionBusy}
+              onChange={(event) => onJumpSessionOrdinal(Number(event.target.value))}
+            >
+              {selectOptions}
+            </select>
+          </div>
+        </>
+      ) : (
+        <div className="study-preview-nav">
           <button
             type="button"
-            disabled={isSessionBusy}
-            aria-label="Thiết lập"
-            onClick={onBackToSetup}
-            className="ghost-btn min-h-12 shrink-0 md:h-8 md:min-h-8"
+            disabled={activePreviewIdx <= 0}
+            onClick={() => {
+              if (activePreviewIdx > 0) {
+                onSelectPreviewQuestion(previewQuestions[activePreviewIdx - 1].questionId);
+              }
+            }}
+            aria-label="Câu hỏi trước"
+            className="quiet-btn min-h-touch"
           >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span className={compact ? 'sr-only' : undefined}>Thiết lập</span>
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <span className="font-mono tabular-nums text-xs study-preview-counter">
+            {activePreviewIdx >= 0
+              ? `${activePreviewIdx + 1} / ${previewQuestions.length}`
+              : previewDetail?.externalId ?? 'Duyệt nhanh'}
+          </span>
+          <button
+            type="button"
+            disabled={activePreviewIdx < 0 || activePreviewIdx >= previewQuestions.length - 1}
+            onClick={() => {
+              if (activePreviewIdx >= 0 && activePreviewIdx < previewQuestions.length - 1) {
+                onSelectPreviewQuestion(previewQuestions[activePreviewIdx + 1].questionId);
+              }
+            }}
+            aria-label="Câu hỏi tiếp theo"
+            className="quiet-btn min-h-touch"
+          >
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const flagBlock = canFlag && activeItem ? (
+    <button
+      key="flag"
+      type="button"
+      disabled={isSessionBusy}
+      aria-pressed={activeItem.isFlagged}
+      aria-label={activeItem.isFlagged ? 'Bỏ đánh dấu câu' : 'Đánh dấu câu'}
+      title={activeItem.isFlagged ? 'Bỏ đánh dấu' : 'Đánh dấu câu'}
+      onClick={onToggleFlag}
+      className={`quiet-btn study-flag-btn min-h-touch${activeItem.isFlagged ? ' is-flagged' : ''}`}
+    >
+      <Bookmark size={16} aria-hidden="true" />
+      <span className="study-tool-label">{activeItem.isFlagged ? 'Bỏ dấu' : 'Đánh dấu'}</span>
+    </button>
+  ) : null;
+
+  const toolsBlock = (
+    <div key="tools" className="study-tools-bar">
+      {canOpenBook && (
+        <button
+          type="button"
+          aria-pressed={isDesktop ? splitOpen && rightTab === 'pdf' : undefined}
+          aria-label="Mở sách PDF"
+          title={isDesktop ? 'Mở sách PDF (Ctrl+\\)' : 'Mở sách PDF'}
+          onClick={isDesktop ? onToggleSplitPane : onOpenMobilePdf}
+          className={`quiet-btn min-h-touch${isDesktop && splitOpen && rightTab === 'pdf' ? ' is-active' : ''}`}
+        >
+          <BookOpen size={16} aria-hidden="true" />
+          <span className="study-tool-label">Sách</span>
+        </button>
+      )}
+
+      {canFinish && (
+        <button
+          type="button"
+          hidden={!isStrictExam && isNarrowSubbar}
+          disabled={isSessionBusy}
+          onClick={onFinishSession}
+          className={isStrictExam ? 'secondary-btn study-finish-exam min-h-touch' : 'quiet-btn study-finish-tutor min-h-touch'}
+        >
+          <span>{isStrictExam ? 'Nộp bài thi' : 'Kết thúc'}</span>
+        </button>
+      )}
+
+      {hasMoreMenuItems && (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="quiet-btn study-tools-trigger min-h-touch"
+          aria-label="Thêm thao tác học"
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((prev) => !prev)}
+        >
+          <Ellipsis size={16} aria-hidden="true" />
+          <span className="study-tool-label">Thêm</span>
+        </button>
+      )}
+    </div>
+  );
+
+  const moreDialogBlock = hasMoreMenuItems ? (
+    <dialog
+      key="more-dialog"
+      ref={moreDialogRef}
+      className={`study-tools${isWideMenu ? ' is-popover' : ''}`}
+      aria-label="Thao tác học"
+      onCancel={(event) => {
+        event.preventDefault();
+        closeMore();
+      }}
+      onKeyDown={(event) => {
+        if (
+          isPopoverMore &&
+          event.key === 'Escape' &&
+          !event.nativeEvent.isComposing &&
+          event.keyCode !== 229
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMore();
+        }
+      }}
+      onClick={(event) => {
+        if (!isModalMore || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const outside =
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom;
+        if (outside) closeMore();
+      }}
+    >
+      <header>
+        <strong>Thêm</strong>
+        <button
+          type="button"
+          data-initial-focus
+          className="ghost-btn"
+          aria-label="Đóng thao tác học"
+          onClick={closeMore}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
+      <div>
+        {!isStrictExam && hasCluesAvailable && (
+          <button
+            type="button"
+            aria-pressed={showClues}
+            onClick={() => {
+              onToggleClues();
+              closeMore();
+            }}
+            className={`ghost-btn${showClues ? ' is-active' : ''}`}
+            title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
+          >
+            <Sparkles size={15} aria-hidden="true" />
+            <span>{showClues ? 'Ẩn manh mối' : 'Manh mối'}</span>
           </button>
         )}
 
-        {viewMode === 'session' && currentSession && activeItem ? (
-          <>
-            <button
-              type="button"
-              aria-expanded={navRailOpen}
-              aria-pressed={navRailOpen}
-              onClick={onToggleNavRail}
-              className={`ghost-btn font-mono tabular-nums min-h-12 shrink-0 md:h-8 md:min-h-8 ${navRailOpen ? 'is-active' : ''}`}
-              title="Ẩn/hiện danh sách câu hỏi"
-            >
-              <PanelLeft size={14} aria-hidden="true" />
-              <span>
-                Câu {activeItem.itemOrdinal}/{currentSession.totalItems}
-              </span>
-            </button>
-
-            <span className="question-meta hidden truncate text-xs sm:inline" style={{ color: 'var(--text-secondary)' }}>
-              {activeItem.moduleName} ·{' '}
-              <span className="font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
-                {activeItem.externalId}
-              </span>
-            </span>
-          </>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={activePreviewIdx <= 0}
-              onClick={() => {
-                if (activePreviewIdx > 0) {
-                  onSelectPreviewQuestion(previewQuestions[activePreviewIdx - 1].questionId);
-                }
-              }}
-              aria-label="Câu hỏi trước"
-              className="ghost-btn min-h-12 min-w-12 px-2 disabled:opacity-40 md:h-8 md:min-h-8 md:min-w-8"
-            >
-              <ChevronLeft size={14} aria-hidden="true" />
-            </button>
-            <span className="font-mono tabular-nums text-xs" style={{ color: 'var(--text-secondary)' }}>
-              {activePreviewIdx >= 0
-                ? `${activePreviewIdx + 1} / ${previewQuestions.length}`
-                : previewDetail?.externalId ?? 'Duyệt nhanh'}
-            </span>
-            <button
-              type="button"
-              disabled={activePreviewIdx < 0 || activePreviewIdx >= previewQuestions.length - 1}
-              onClick={() => {
-                if (activePreviewIdx >= 0 && activePreviewIdx < previewQuestions.length - 1) {
-                  onSelectPreviewQuestion(previewQuestions[activePreviewIdx + 1].questionId);
-                }
-              }}
-              aria-label="Câu hỏi tiếp theo"
-              className="ghost-btn min-h-12 min-w-12 px-2 disabled:opacity-40 md:h-8 md:min-h-8 md:min-w-8"
-            >
-              <ChevronRight size={14} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Center Mode / Exam Clock */}
-      {viewMode === 'session' && currentSession && (
-        <div className="flex shrink-0 items-center gap-2">
-          <span
-            role={currentSession.status === 'submitted' ? 'heading' : undefined}
-            aria-level={currentSession.status === 'submitted' ? 2 : undefined}
-            tabIndex={-1}
-            className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium"
-            style={{
-              borderColor: isStrictExam ? 'var(--warn)' : 'var(--border)',
-              backgroundColor: isStrictExam ? 'var(--warn-soft)' : 'var(--bg-card)',
-              color: isStrictExam ? 'var(--warn)' : 'var(--text-primary)',
+        {!isStrictExam && (
+          <button
+            type="button"
+            disabled={!canCreateCard}
+            onClick={() => {
+              closeMore();
+              onOpenInlineClozeFromQuestion();
             }}
+            className="ghost-btn"
+            title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
           >
-            {currentSession.mode === 'exam' ? (
+            <Layers size={15} aria-hidden="true" />
+            <span>Tạo Cloze</span>
+          </button>
+        )}
+
+        {!isStrictExam && (
+          <button
+            type="button"
+            disabled={!canCreateCard}
+            onClick={() => {
+              closeMore();
+              onOpenCreateBasicCard();
+            }}
+            className="ghost-btn"
+          >
+            <Layers size={15} aria-hidden="true" />
+            <span>
+              {linkedCardsCount > 0 ? `Tạo thẻ (đã có ${linkedCardsCount})` : 'Tạo thẻ'}
+            </span>
+          </button>
+        )}
+
+        {canPauseTutor && currentSession && (
+          <button
+            type="button"
+            disabled={isSessionBusy}
+            title={currentSession.status === 'paused' ? 'Tiếp tục' : 'Tạm dừng'}
+            onClick={() => {
+              closeMore();
+              onPauseOrResumeTutor();
+            }}
+            className="ghost-btn"
+          >
+            {currentSession.status === 'paused' ? (
               <>
-                <Clock size={13} aria-hidden="true" />
-                <span>
-                  {currentSession.status === 'submitted'
-                    ? `Thi thử · Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
-                    : `Thi thử · ${formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}`}
-                </span>
+                <Play size={15} aria-hidden="true" />
+                <span>Tiếp tục</span>
               </>
             ) : (
-              <span>
-                {currentSession.status === 'submitted'
-                  ? currentSession.scorePercent === null ? 'Gia sư · Chưa trả lời'
-                    : `Gia sư · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
-                  : <>Gia sư · <span className="tutor-progress">Đã làm {currentSession.answeredCount}/{currentSession.totalItems}</span></>}
-              </span>
+              <>
+                <Pause size={15} aria-hidden="true" />
+                <span>Tạm dừng</span>
+              </>
             )}
-          </span>
-        </div>
-      )}
+          </button>
+        )}
 
-      {/* Right Controls (honoring Strict Exam Isolation) */}
-      <div className="flex flex-wrap items-center gap-1 md:gap-1.5">
-        {viewMode === 'session' && currentSession?.mode === 'exam' &&
-          currentSession.status === 'submitted' && !currentSession.id.startsWith('practice:') &&
-          activeItem && !activeItem.isLocked && (
-            <ExamInsights key={currentSession.id} session={currentSession.id} item={activeItem.sessionItemId} />
-          )}
-        <StudyTools compact={compact && !isStrictExam} key={isStrictExam ? 'exam' : 'study'}>
-          {!isStrictExam && hasCluesAvailable && (
-            <button
-              type="button"
-              aria-pressed={showClues}
-              onClick={onToggleClues}
-              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${showClues ? 'is-active' : ''}`}
-              title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
-            >
-              <span
-                className="inline-block h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: showClues ? 'var(--accent)' : 'var(--text-muted)' }}
-                aria-hidden="true"
-              />
-              <span>Manh mối</span>
-            </button>
-          )}
+        {canOpenTerms && (
+          <button
+            type="button"
+            aria-pressed={splitOpen && rightTab === 'inspector'}
+            onClick={() => {
+              closeMore();
+              onOpenTermInspector();
+            }}
+            className={`ghost-btn${splitOpen && rightTab === 'inspector' ? ' is-active' : ''}`}
+          >
+            <Tag size={15} aria-hidden="true" />
+            <span>Thuật ngữ</span>
+          </button>
+        )}
 
-          {!isStrictExam && isDesktop && !(viewMode === 'session' && activeItem?.isLocked) && (
-            <button
-              type="button"
-              aria-pressed={splitOpen && rightTab === 'pdf'}
-              onClick={onToggleSplitPane}
-              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${splitOpen ? 'is-active' : ''}`}
-              title="Chia đôi / Sách PDF (Ctrl+\)"
-            >
-              <Columns2 size={14} aria-hidden="true" />
-              <span>{wide ? 'Chia đôi' : 'Mở nguồn'}</span>
-            </button>
-          )}
-
-          {!isStrictExam && !isDesktop && hasMobileBooks && !(viewMode === 'session' && activeItem?.isLocked) && (
-            <button
-              type="button"
-              onClick={onOpenMobilePdf}
-              className="ghost-btn min-h-12"
-            >
-              <BookOpen size={14} aria-hidden="true" />
-              <span>PDF</span>
-            </button>
-          )}
-
-          {!isStrictExam && (
-            <button
-              type="button"
-              disabled={isSessionBusy || (viewMode === 'session' ? !activeItem || activeItem.isLocked : !previewDetail)}
-              onClick={onOpenInlineClozeFromQuestion}
-              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
-              title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
-            >
-              <Layers size={14} aria-hidden="true" />
-              <span>Tạo Cloze</span>
-            </button>
-          )}
-
-          {viewMode === 'session' && currentSession && activeItem && (
-            <>
-              {currentSession.mode === 'tutor' &&
-                (currentSession.status === 'inProgress' || currentSession.status === 'paused') && (
+        {canStrikeOptions && strikeOptionChoices.length > 0 && (
+          <div className="study-strike-group" role="group" aria-label="Gạch bỏ phương án">
+            <span className="study-strike-label text-xs">
+              <Strikethrough size={14} aria-hidden="true" />
+              <span>Gạch bỏ phương án</span>
+            </span>
+            <div className="study-strike-row">
+              {strikeOptionChoices.map((opt, idx) => {
+                const letter = formatOptionLetter(opt, idx);
+                const isStruck = struckOptions.includes(opt.ordinal);
+                return (
                   <button
+                    key={opt.ordinal}
                     type="button"
-                    disabled={isSessionBusy}
-                    title={currentSession.status === 'paused' ? 'Tiếp tục' : 'Tạm dừng'}
-                    onClick={onPauseOrResumeTutor}
-                    className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                    aria-pressed={isStruck}
+                    aria-label={`${isStruck ? 'Bỏ gạch bỏ' : 'Gạch bỏ'} đáp án ${letter}`}
+                    onClick={() => onToggleOptionStrike(opt.ordinal)}
+                    className={`ghost-btn study-strike-chip${isStruck ? ' is-active' : ''}`}
                   >
-                    {currentSession.status === 'paused' ? (
-                      <>
-                        <Play size={14} aria-hidden="true" />
-                        <span>Tiếp tục</span>
-                      </>
-                    ) : (
-                      <>
-                        <Pause size={14} aria-hidden="true" />
-                        <span>Tạm dừng</span>
-                      </>
-                    )}
+                    {letter}
                   </button>
-                )}
+                );
+              })}
+            </div>
+          </div>
+        )}
 
-              {currentSession.status === 'inProgress' && (
-                <button
-                  type="button"
-                  disabled={isSessionBusy}
-                  onClick={onFinishSession}
-                  className="secondary-btn min-h-12 md:h-8 md:min-h-8"
-                >
-                  <span>{currentSession.mode === 'exam' ? 'Nộp bài thi' : 'Kết thúc'}</span>
-                </button>
-              )}
-            </>
-          )}
-        </StudyTools>
+        {!isStrictExam && canFinish && (
+          <button
+            type="button"
+            hidden={!isNarrowSubbar}
+            disabled={isSessionBusy}
+            onClick={() => {
+              closeMore();
+              onFinishSession();
+            }}
+            className="secondary-btn study-menu-finish"
+          >
+            <span>Kết thúc phiên</span>
+          </button>
+        )}
+
+        {showExamInsights && currentSession && activeItem && (
+          <ExamInsights
+            key={currentSession.id}
+            session={currentSession.id}
+            item={activeItem.sessionItemId}
+          />
+        )}
+      </div>
+    </dialog>
+  ) : null;
+
+  return (
+    <div
+      ref={subbarRef}
+      className="workbench-subbar study-sbar"
+      onBlurCapture={(event) => {
+        const target = event.target;
+        if (event.relatedTarget !== null || !(target instanceof HTMLElement)) return;
+        if (!isHiddenByCss(target) || hasExternalOpenDialog(subbarRef.current)) return;
+        hiddenOnBlurRef.current = target;
+        window.requestAnimationFrame(() => {
+          if (hiddenOnBlurRef.current === target) {
+            hiddenOnBlurRef.current = null;
+          }
+        });
+      }}
+    >
+      <div className="study-sbar-inner">
+        {isNarrowSubbar
+          ? [whereBlock, toolsBlock, navBlock, flagBlock, moreDialogBlock]
+          : [whereBlock, navBlock, flagBlock, toolsBlock, moreDialogBlock]}
       </div>
     </div>
   );

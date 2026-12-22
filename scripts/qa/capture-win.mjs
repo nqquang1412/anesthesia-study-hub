@@ -84,7 +84,9 @@ async function layout(theme, screen) {
   const choices = [...document.querySelectorAll('button.option-btn')];
   const state = screen === 'question' ? choices.length > 0 && choices.every(b => !b.disabled && b.ariaPressed !== 'true')
     : screen === 'explanation' ? choices.length > 0 && choices.every(b => b.disabled) &&
-      choices.some(b => b.ariaPressed === 'true') && !!document.querySelector('.explain-pane .rationale-card') : true;
+      choices.some(b => b.ariaPressed === 'true') &&
+      !!document.querySelector('.option-card.is-done .option-rationale') &&
+      !!document.querySelector('[data-testid="study-verdict"]') : true;
   return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollUnstable: same < 3, paletteLayout,
     ready: last !== null && mode === theme && state && document.visibilityState === 'visible' && document.fonts.status === 'loaded',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,

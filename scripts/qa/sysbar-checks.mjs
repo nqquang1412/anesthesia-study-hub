@@ -533,7 +533,7 @@ test('SYSBAR · chạy trọn luồng giả lập, kiểm lần đổi đầu, �
       if (rx.test('Thuần tối')) mode = 'obsidian';
       for (const [name,to] of Object.entries({ 'Cài đặt':'general','Sao lưu':'backup','Giữ dữ liệu hiện tại':'backup',
         'Điểm yếu':'studio','Đóng phân tích':'dashboard','Tìm nhanh':'palette','Bàn học':'setup',
-        'Nộp đáp án':'explanation','Thẻ':'front','Hiện đáp án':'back' })) {
+        'Kiểm tra':'explanation','Thẻ':'front','Hiện đáp án':'back' })) {
         if (rx.test(name)) screen = to;
       }
     };

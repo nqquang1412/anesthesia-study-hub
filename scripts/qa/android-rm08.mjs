@@ -396,7 +396,7 @@ async function exam(a, launch, report) {
     await press(a, launch, 850);
     for (let i = 1; i <= plan.length; i++) {
       report.stage = 'Đối chiếu câu ' + i;
-      const counter = new RegExp('^Câu ' + i + '/4$');
+      const counter = new RegExp('^Câu ' + i + '/4(?:$|, )');
       let ns = await waitNodes(live, nodes => has(nodes, counter) && !!button(nodes, /^Nộp bài thi$/),
         'Thiếu số thứ tự hoặc nút Nộp bài thi');
       const codes = ns.filter(n => n.visible && /^QA-Q\d+$/.test(n.label)).map(n => n.label);
@@ -419,7 +419,7 @@ async function exam(a, launch, report) {
         await press(a, found.n, 440);
       }
       report.answers.push({ id: q.id, outcome: q.outcome, by: codes.includes(q.id) ? 'id' : 'stem' });
-      if (i < plan.length) await a.tap(/^Câu tiếp theo$/, ns, 460);
+      if (i < plan.length) await a.tap(/^Câu tiếp$/, ns, 460);
       else await a.tap(/^Nộp bài thi$/, ns, 580);
     }
     report.stage = 'Xác nhận nộp bài';
@@ -465,7 +465,7 @@ const safeLabels = new Set(['Kết quả Thi thử','Về Thiết lập','Theo c
   'Thanh tiêu đề di động','Thanh điều hướng chính','Điều hướng di động','Mẫu đề','Bộ lọc','Cách chọn câu hỏi','Chế độ làm bài',
   'Gia sư','Thi thử','Độ khó','Số câu tùy chỉnh','Tên phiên học (tùy chọn)','Tóm tắt phiên học',
   'Thời lượng bài thi (phút)','Số phút thi thử','Bắt đầu thi thử','Bắt đầu phiên Gia sư','Chỉnh bộ lọc',
-  'Luyện nháp','Nộp bài thi','Xác nhận nộp bài','Câu tiếp theo','Xem lại','Khớp 4 câu','Dự kiến 4 câu',
+  'Luyện nháp','Nộp bài thi','Xác nhận nộp bài','Kiểm tra','Câu tiếp','Xem lại','Khớp 4 câu','Dự kiến 4 câu',
   '1','2','3','4','5', ...presets.map(String), ...[1,15,30].map(m => 'Lưu kết quả · ' + m + ' phút'),
   'Chuyên đề','Đúng / tổng','Đúng / tổng ↑','Trung bình mỗi câu', 'Danh sách câu', 'Đúng: 2 câu','Sai: 1 câu',
   'Bỏ trống: 1 câu','2/4','50%', ...rows.flat(), ...rows.flatMap(([name, score]) =>

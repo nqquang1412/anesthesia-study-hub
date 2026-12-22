@@ -98,10 +98,9 @@ async function submit(page, plan, stage) {
   const answers = [];
   for (let i = 1; i <= plan.size; i++) {
     stage('Đối chiếu và trả lời câu ' + i);
-    await page.locator('.workbench-subbar button[title="Ẩn/hiện danh sách câu hỏi"]')
-      .filter({ hasText: 'Câu ' + i + '/4' }).waitFor();
+    await page.locator(`.workbench-subbar .study-qs [aria-current="step"][aria-label^="Câu ${i}:"]`).waitFor();
     await page.locator('button.option-btn:enabled').first().waitFor();
-    const id = clean(await page.locator('.workbench-subbar .question-meta > span').textContent());
+    const id = clean(await page.locator('.study-desk[data-question-code]').getAttribute('data-question-code') ?? '');
     const q = need(plan.get(id), 'Mã câu');
     need(!seen.has(id) && !await page.locator('button.option-btn[aria-pressed=true]').count(), 'Trạng thái câu');
     seen.add(id);

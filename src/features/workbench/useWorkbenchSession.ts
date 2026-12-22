@@ -91,9 +91,11 @@ export function useWorkbenchSession({
   onAutoStartEmpty,
 }: UseWorkbenchSessionOptions) {
   const confirm = useConfirm();
-  const mountGen = useRef(getStoreGeneration()).current;
   const finishing = useRef<AbortController | null>(null);
   const submitting = useRef(false);
+  const busyRef = useRef(false);
+  const creatingRef = useRef(false);
+  const overridingSrsRef = useRef(false);
   const setupSeqRef = useRef(0);
   const sessionSeqRef = useRef(0);
   const overrideSeqRef = useRef(0);
@@ -163,12 +165,13 @@ export function useWorkbenchSession({
         ? `${currentSession.id}:${activeItem.itemOrdinal}`
         : null,
     initialMs: initialItemFocusMs,
-    tickIntervalMs: 1000,
+    tickIntervalMs: 0,
   });
   const { getActiveFocusMs } = stopwatch;
 
   const loadSetupData = useCallback(async (opts?: { preserveError?: boolean }) => {
     const seq = ++setupSeqRef.current;
+    const gen = getStoreGeneration();
     setupLoadedRef.current = true;
     setIsLoadingSetup(true);
     if (!opts?.preserveError) {
@@ -180,7 +183,7 @@ export function useWorkbenchSession({
         ashApi.studyListSessions(20),
         ashApi.libraryListBooks().catch(() => [] as LibraryBook[]),
       ]);
-      if (unmountedRef.current || setupSeqRef.current !== seq) {
+      if (unmountedRef.current || setupSeqRef.current !== seq || !isStoreGenerationCurrent(gen)) {
         return;
       }
       setCatalog(nextCatalog);
@@ -188,12 +191,13 @@ export function useWorkbenchSession({
       onBooksLoadedRef.current(nextBooks);
       if (nextCatalog.masteredCount !== undefined) {
         await pendingPractice;
+        if (unmountedRef.current || setupSeqRef.current !== seq || !isStoreGenerationCurrent(gen)) return;
         const open = await ashApi.practiceGetSession();
-        if (unmountedRef.current || setupSeqRef.current !== seq) return;
+        if (unmountedRef.current || setupSeqRef.current !== seq || !isStoreGenerationCurrent(gen)) return;
         setPractice(open ? practiceState(open).session : null);
       }
     } catch (err) {
-      if (!unmountedRef.current && setupSeqRef.current === seq && !opts?.preserveError) {
+      if (!unmountedRef.current && setupSeqRef.current === seq && isStoreGenerationCurrent(gen) && !opts?.preserveError) {
         setSetupError(err instanceof Error ? err.message : String(err));
       }
     } finally {
@@ -267,14 +271,25 @@ export function useWorkbenchSession({
     async (sessionId: string, itemOrdinal?: number | null, autoResumePaused = false) => {
       finishing.current?.abort();
       const seq = ++sessionSeqRef.current;
+      const gen = getStoreGeneration();
+      overrideSeqRef.current += 1;
+      overridingSrsRef.current = false;
+      creatingRef.current = false;
+      busyRef.current = true;
+      setIsCreatingSession(false);
+      setIsOverridingSrs(false);
       setIsSessionBusy(true);
       setSessionError(null);
+      const isStillCurrent = () => !unmountedRef.current && sessionSeqRef.current === seq;
       try {
         await flushDrafts(sessionId);
+        if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
+          return;
+        }
         let dto = isPractice(sessionId)
-          ? await changePractice(sessionId, itemOrdinal == null || autoResumePaused ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal })
+          ? await changePractice(sessionId, itemOrdinal == null || autoResumePaused ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal }, gen)
           : await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
-        if (unmountedRef.current || sessionSeqRef.current !== seq) {
+        if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
           return;
         }
         if (
@@ -283,28 +298,24 @@ export function useWorkbenchSession({
           dto.session.status === 'paused'
         ) {
           if (isPractice(sessionId)) {
-            dto = await changePractice(sessionId, { type: 'resume' }, mountGen);
+            dto = await changePractice(sessionId, { type: 'resume' }, gen);
           } else {
-            const resumed = await runStoreWrite(
-              mountGen,
-              () => ashApi.studyResumeTutorSession(sessionId),
-              () => !unmountedRef.current,
-            );
-            if (!resumed.executed) return;
-            dto = resumed.value;
+            const res = await runStoreWrite(gen, () => ashApi.studyResumeTutorSession(sessionId), isStillCurrent);
+            if (!res.executed) return;
+            dto = res.value;
           }
-          if (unmountedRef.current || sessionSeqRef.current !== seq || !isStoreGenerationCurrent(mountGen)) {
+          if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
             return;
           }
           if (!isPractice(sessionId) && itemOrdinal != null && dto.activeItem.itemOrdinal !== itemOrdinal) {
             dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal);
-            if (unmountedRef.current || sessionSeqRef.current !== seq || !isStoreGenerationCurrent(mountGen)) return;
+            if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
           }
         }
         if (isPractice(sessionId) && autoResumePaused && itemOrdinal != null
           && dto.activeItem.itemOrdinal !== itemOrdinal && dto.session.status !== 'paused') {
-          dto = await changePractice(sessionId, { type: 'openItem', itemOrdinal }, mountGen);
-          if (unmountedRef.current || sessionSeqRef.current !== seq || !isStoreGenerationCurrent(mountGen)) return;
+          dto = await changePractice(sessionId, { type: 'openItem', itemOrdinal }, gen);
+          if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
         }
         applySessionState(dto);
         onSessionViewEnteredRef.current();
@@ -312,12 +323,15 @@ export function useWorkbenchSession({
           onDataChangedRef.current?.();
         }
       } catch (err) {
-        if (!unmountedRef.current && sessionSeqRef.current === seq) {
+        if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (!unmountedRef.current && sessionSeqRef.current === seq) {
-          setIsSessionBusy(false);
+        if (sessionSeqRef.current === seq) {
+          busyRef.current = false;
+          if (!unmountedRef.current) {
+            setIsSessionBusy(false);
+          }
         }
       }
     },
@@ -369,7 +383,7 @@ export function useWorkbenchSession({
           observeExpiredFiredRef.current = false;
         }
       } catch (err) {
-        if (!unmountedRef.current && seq === sessionSeqRef.current) {
+        if (!unmountedRef.current && seq === sessionSeqRef.current && isStoreGenerationCurrent(gen)) {
           observeExpiredFiredRef.current = false;
           setSessionError(err instanceof Error ? err.message : String(err));
         }
@@ -398,7 +412,11 @@ export function useWorkbenchSession({
       }
       const elapsed = Math.max(0, Date.now() - anchor.capturedAtMs);
       const nextRem = Math.max(0, anchor.baseRemainingMs - elapsed);
-      setExamRemainingMs(nextRem);
+      setExamRemainingMs((prev) => {
+        if (prev === nextRem) return prev;
+        if (nextRem === 0 || prev === null) return nextRem;
+        return Math.ceil(prev / 1000) === Math.ceil(nextRem / 1000) ? prev : nextRem;
+      });
       if (nextRem === 0 && !observeInFlightRef.current && !submitting.current && !observeExpiredFiredRef.current) {
         observeExpiredFiredRef.current = true;
         void handleObserveExamClock(currentSession.id);
@@ -437,23 +455,33 @@ export function useWorkbenchSession({
     practiceOnly = false,
     expectedLimitForNotice: number | null = null,
   ) => {
-    if (isCreatingSession) {
+    if (creatingRef.current || isCreatingSession) {
       return;
     }
+    finishing.current?.abort();
+    const seq = ++sessionSeqRef.current;
+    const gen = getStoreGeneration();
+    overrideSeqRef.current += 1;
+    overridingSrsRef.current = false;
+    busyRef.current = false;
+    creatingRef.current = true;
+    setIsSessionBusy(false);
+    setIsOverridingSrs(false);
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
     lastSessionIdRef.current = null;
+    const isStillCurrent = () => !unmountedRef.current && sessionSeqRef.current === seq;
     try {
       const res = await runStoreWrite(
-        mountGen,
+        gen,
         async () =>
           practiceOnly
             ? practiceState(await ashApi.practiceCreateSession(input))
             : await ashApi.studyCreateSession(input),
-        () => !unmountedRef.current,
+        isStillCurrent,
       );
-      if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
+      if (!res.executed || !isStillCurrent() || !isStoreGenerationCurrent(gen)) {
         return;
       }
       const dto = res.value;
@@ -470,7 +498,7 @@ export function useWorkbenchSession({
         onAutoStartShortfallRef.current?.(dto.session.totalItems);
       }
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
         const msg = err instanceof Error ? err.message : String(err);
         if (
           expectedLimitForNotice !== null &&
@@ -482,8 +510,11 @@ export function useWorkbenchSession({
         setSetupError(msg);
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsCreatingSession(false);
+      if (sessionSeqRef.current === seq) {
+        creatingRef.current = false;
+        if (!unmountedRef.current) {
+          setIsCreatingSession(false);
+        }
       }
     }
   };
@@ -529,35 +560,46 @@ export function useWorkbenchSession({
 
   const handleStartCramMissed = useCallback(
     async (questionIds: number[]) => {
-      if (isStrictExam || isSessionBusy || isCreatingSession || questionIds.length === 0) {
+      if (isStrictExam || busyRef.current || isSessionBusy || creatingRef.current || isCreatingSession || questionIds.length === 0) {
         return;
       }
+      const seq = ++sessionSeqRef.current;
+      const gen = getStoreGeneration();
+      overrideSeqRef.current += 1;
+      overridingSrsRef.current = false;
+      creatingRef.current = true;
+      busyRef.current = true;
+      setIsOverridingSrs(false);
       setIsCreatingSession(true);
       setIsSessionBusy(true);
       setSessionError(null);
       focusMsByItemRef.current = {};
       lastSessionIdRef.current = null;
+      const isStillCurrent = () => !unmountedRef.current && sessionSeqRef.current === seq;
       try {
         const res = await runStoreWrite(
-          mountGen,
+          gen,
           async () => practiceState(await ashApi.practiceCramQuestions(questionIds)),
-          () => !unmountedRef.current,
+          isStillCurrent,
         );
-        if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) return;
-        const next = res.value;
+        if (!res.executed || !isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
         setShowClues(false);
         setStruckByItem({});
         onBeforeSessionOpenRef.current();
-        applySessionState(next);
+        applySessionState(res.value);
         onSessionViewEnteredRef.current();
       } catch (err) {
-        if (!unmountedRef.current) {
+        if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (!unmountedRef.current) {
-          setIsCreatingSession(false);
-          setIsSessionBusy(false);
+        if (sessionSeqRef.current === seq) {
+          creatingRef.current = false;
+          busyRef.current = false;
+          if (!unmountedRef.current) {
+            setIsCreatingSession(false);
+            setIsSessionBusy(false);
+          }
         }
       }
     },
@@ -566,17 +608,25 @@ export function useWorkbenchSession({
 
   const handleStartTutorMissed = useCallback(
     async (questionIds: number[]) => {
-      if (isStrictExam || isSessionBusy || isCreatingSession || questionIds.length === 0) {
+      if (isStrictExam || busyRef.current || isSessionBusy || creatingRef.current || isCreatingSession || questionIds.length === 0) {
         return;
       }
+      const seq = ++sessionSeqRef.current;
+      const gen = getStoreGeneration();
+      overrideSeqRef.current += 1;
+      overridingSrsRef.current = false;
+      creatingRef.current = true;
+      busyRef.current = true;
+      setIsOverridingSrs(false);
       setIsCreatingSession(true);
       setIsSessionBusy(true);
       setSessionError(null);
       focusMsByItemRef.current = {};
       lastSessionIdRef.current = null;
+      const isStillCurrent = () => !unmountedRef.current && sessionSeqRef.current === seq;
       try {
         const res = await runStoreWrite(
-          mountGen,
+          gen,
           () =>
             ashApi.studyCreateSession({
               mode: 'tutor',
@@ -584,23 +634,26 @@ export function useWorkbenchSession({
               questionIds,
               keepCaseOrder: false,
             }),
-          () => !unmountedRef.current,
+          isStillCurrent,
         );
-        if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) return;
-        const dto = res.value;
+        if (!res.executed || !isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
         setShowClues(false);
         setStruckByItem({});
         onBeforeSessionOpenRef.current();
-        applySessionState(dto);
+        applySessionState(res.value);
         onSessionViewEnteredRef.current();
       } catch (err) {
-        if (!unmountedRef.current) {
+        if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (!unmountedRef.current) {
-          setIsCreatingSession(false);
-          setIsSessionBusy(false);
+        if (sessionSeqRef.current === seq) {
+          creatingRef.current = false;
+          busyRef.current = false;
+          if (!unmountedRef.current) {
+            setIsCreatingSession(false);
+            setIsSessionBusy(false);
+          }
         }
       }
     },
@@ -608,34 +661,39 @@ export function useWorkbenchSession({
   );
 
   const handleResumeOrOpenSession = async (summary: StudySessionSummaryDto) => {
-    if (isCreatingSession) {
+    if (creatingRef.current || isCreatingSession) {
       return;
     }
+    finishing.current?.abort();
+    const seq = ++sessionSeqRef.current;
+    const gen = getStoreGeneration();
+    overrideSeqRef.current += 1;
+    overridingSrsRef.current = false;
+    busyRef.current = false;
+    creatingRef.current = true;
+    setIsSessionBusy(false);
+    setIsOverridingSrs(false);
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
     lastSessionIdRef.current = null;
+    const isStillCurrent = () => !unmountedRef.current && sessionSeqRef.current === seq;
     try {
       await flushDrafts(summary.id);
+      if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
+        return;
+      }
       let dto: StudySessionStateDto;
       if (isPractice(summary.id)) {
-        dto = await changePractice(
-          summary.id,
-          { type: summary.status === 'paused' ? 'resume' : 'observeClock' },
-          mountGen,
-        );
+        dto = await changePractice(summary.id, { type: summary.status === 'paused' ? 'resume' : 'observeClock' }, gen);
       } else if (summary.status === 'paused') {
-        const resumed = await runStoreWrite(
-          mountGen,
-          () => ashApi.studyResumeTutorSession(summary.id),
-          () => !unmountedRef.current,
-        );
-        if (!resumed.executed) return;
-        dto = resumed.value;
+        const res = await runStoreWrite(gen, () => ashApi.studyResumeTutorSession(summary.id), isStillCurrent);
+        if (!res.executed) return;
+        dto = res.value;
       } else {
         dto = await ashApi.studyGetSessionState(summary.id);
       }
-      if (unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
+      if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
         return;
       }
       setShowClues(false);
@@ -644,12 +702,15 @@ export function useWorkbenchSession({
       applySessionState(dto);
       onSessionViewEnteredRef.current();
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
         setSetupError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsCreatingSession(false);
+      if (sessionSeqRef.current === seq) {
+        creatingRef.current = false;
+        if (!unmountedRef.current) {
+          setIsCreatingSession(false);
+        }
       }
     }
   };
@@ -662,7 +723,7 @@ export function useWorkbenchSession({
 
   const handleJumpSessionOrdinal = useCallback(
     (nextOrdinal: number) => {
-      if (!currentSession || isSessionBusy) {
+      if (!currentSession || busyRef.current || isSessionBusy) {
         return;
       }
       captureCurrentItemFocus();
@@ -700,7 +761,7 @@ export function useWorkbenchSession({
   const handlePickSessionOption = useCallback(
     (optionOrdinal: number) => {
       if (
-        !currentSession || isSessionBusy || finishing.current ||
+        !currentSession || busyRef.current || isSessionBusy || finishing.current ||
         !activeItem ||
         activeItem.isLocked ||
         activeItem.isSubmitted ||
@@ -726,7 +787,7 @@ export function useWorkbenchSession({
 
   const handleToggleFlag = useCallback(() => {
     if (
-      !currentSession || isSessionBusy || finishing.current ||
+      !currentSession || busyRef.current || isSessionBusy || finishing.current ||
       !activeItem ||
       activeItem.isLocked ||
       activeItem.isSubmitted ||
@@ -759,47 +820,56 @@ export function useWorkbenchSession({
       activeItem.isLocked ||
       activeItem.isSubmitted ||
       selectedOptionOrdinal === null ||
+      busyRef.current ||
       isSessionBusy
     ) {
       return;
     }
 
+    const sid = currentSession.id;
+    const itemOrdinal = activeItem.itemOrdinal;
+    const picked = selectedOptionOrdinal;
+    const seq = ++sessionSeqRef.current;
+    const gen = getStoreGeneration();
     const focusMs = clampActiveFocusMs(getActiveFocusMs());
-    focusMsByItemRef.current[activeItem.itemOrdinal] = focusMs;
+    focusMsByItemRef.current[itemOrdinal] = focusMs;
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
+    const isStillCurrent = () =>
+      !unmountedRef.current &&
+      sessionSeqRef.current === seq &&
+      lastSessionIdRef.current === sid;
     try {
-      await flushDrafts(currentSession.id);
-      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id || !isStoreGenerationCurrent(mountGen)) return;
+      await flushDrafts(sid);
+      if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
       let next: StudySessionStateDto;
-      if (isPractice(currentSession.id)) {
-        next = await changePractice(
-          currentSession.id,
-          { type: 'submitTutor', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal },
-          mountGen,
-        );
+      if (isPractice(sid)) {
+        next = await changePractice(sid, { type: 'submitTutor', itemOrdinal, selectedOptionOrdinal: picked }, gen);
       } else {
         const res = await runStoreWrite(
-          mountGen,
-          () => ashApi.studySubmitTutorItem(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal, focusMs),
-          () => !unmountedRef.current && lastSessionIdRef.current === currentSession.id,
+          gen,
+          () => ashApi.studySubmitTutorItem(sid, itemOrdinal, picked, focusMs),
+          isStillCurrent,
         );
         if (!res.executed) return;
         next = res.value;
       }
-      if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
-        applySessionState(next);
-        if (!isPractice(currentSession.id)) {
-          onDataChangedRef.current?.();
-        }
+      if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
+      applySessionState(next);
+      if (!isPractice(sid)) {
+        onDataChangedRef.current?.();
       }
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
         setSessionError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSessionBusy(false);
+      if (sessionSeqRef.current === seq) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
       }
     }
   }, [
@@ -822,43 +892,52 @@ export function useWorkbenchSession({
       activeItem.isLocked ||
       activeItem.isSubmitted ||
       selectedOptionOrdinal === null ||
+      busyRef.current ||
       isSessionBusy
     ) {
       return;
     }
 
+    const sid = currentSession.id;
+    const itemOrdinal = activeItem.itemOrdinal;
+    const picked = selectedOptionOrdinal;
+    const seq = ++sessionSeqRef.current;
+    const gen = getStoreGeneration();
     captureCurrentItemFocus();
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
+    const isStillCurrent = () =>
+      !unmountedRef.current &&
+      sessionSeqRef.current === seq &&
+      lastSessionIdRef.current === sid;
     try {
-      await flushDrafts(currentSession.id);
-      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id || !isStoreGenerationCurrent(mountGen)) return;
+      await flushDrafts(sid);
+      if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
       let next: StudySessionStateDto;
-      if (isPractice(currentSession.id)) {
-        next = await changePractice(
-          currentSession.id,
-          { type: 'lockStep', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal },
-          mountGen,
-        );
+      if (isPractice(sid)) {
+        next = await changePractice(sid, { type: 'lockStep', itemOrdinal, selectedOptionOrdinal: picked }, gen);
       } else {
         const res = await runStoreWrite(
-          mountGen,
-          () => ashApi.studyLockExamCaseStep(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal),
-          () => !unmountedRef.current && lastSessionIdRef.current === currentSession.id,
+          gen,
+          () => ashApi.studyLockExamCaseStep(sid, itemOrdinal, picked),
+          isStillCurrent,
         );
         if (!res.executed) return;
         next = res.value;
       }
-      if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
-        applySessionState(next);
-      }
+      if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
+      applySessionState(next);
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
         setSessionError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSessionBusy(false);
+      if (sessionSeqRef.current === seq) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
       }
     }
   }, [
@@ -872,53 +951,59 @@ export function useWorkbenchSession({
   ]);
 
   const handlePauseOrResumeTutor = useCallback(async () => {
-    if (!currentSession || currentSession.mode !== 'tutor' || isSessionBusy) {
+    if (!currentSession || currentSession.mode !== 'tutor' || busyRef.current || isSessionBusy) {
       return;
     }
+    const sid = currentSession.id;
+    const prevStatus = currentSession.status;
+    const seq = ++sessionSeqRef.current;
+    const gen = getStoreGeneration();
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
+    const isStillCurrent = () =>
+      !unmountedRef.current &&
+      sessionSeqRef.current === seq &&
+      lastSessionIdRef.current === sid;
     try {
-      await flushDrafts(currentSession.id);
-      if (unmountedRef.current || !isStoreGenerationCurrent(mountGen)) return;
-      if (isPractice(currentSession.id)) {
-        const next = await changePractice(
-          currentSession.id,
-          { type: currentSession.status === 'paused' ? 'resume' : 'pause' },
-          mountGen,
-        );
-        if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) applySessionState(next);
-      } else if (currentSession.status === 'inProgress') {
-        const res = await runStoreWrite(
-          mountGen,
-          () => ashApi.studyPauseTutorSession(currentSession.id),
-          () => !unmountedRef.current,
-        );
-        if (res.executed && !unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
-          setSessionState((prev) => (prev ? { ...prev, session: res.value } : prev));
+      await flushDrafts(sid);
+      if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
+      if (isPractice(sid)) {
+        const next = await changePractice(sid, { type: prevStatus === 'paused' ? 'resume' : 'pause' }, gen);
+        if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
+          applySessionState(next);
         }
-      } else if (currentSession.status === 'paused') {
-        const res = await runStoreWrite(
-          mountGen,
-          () => ashApi.studyResumeTutorSession(currentSession.id),
-          () => !unmountedRef.current,
-        );
-        if (res.executed && !unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
-          applySessionState(res.value);
+      } else if (prevStatus === 'inProgress') {
+        const res = await runStoreWrite(gen, () => ashApi.studyPauseTutorSession(sid), isStillCurrent);
+        if (!res.executed) return;
+        const summary = res.value;
+        if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
+          setSessionState((prev) => (prev && prev.session.id === sid ? { ...prev, session: summary } : prev));
+        }
+      } else if (prevStatus === 'paused') {
+        const res = await runStoreWrite(gen, () => ashApi.studyResumeTutorSession(sid), isStillCurrent);
+        if (!res.executed) return;
+        const next = res.value;
+        if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
+          applySessionState(next);
         }
       }
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
         setSessionError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSessionBusy(false);
+      if (sessionSeqRef.current === seq) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
       }
     }
   }, [currentSession, isSessionBusy, applySessionState, unmountedRef]);
 
   const handleFinishSession = useCallback(async (abandon = false) => {
-    if (!currentSession || isSessionBusy || finishing.current || !activeItem) return;
+    if (!currentSession || busyRef.current || isSessionBusy || finishing.current || !activeItem) return;
     const { id, mode, status } = currentSession;
     const practice = isPractice(id);
     const dismiss = practice && status === 'submitted';
@@ -926,9 +1011,11 @@ export function useWorkbenchSession({
     const controller = new AbortController();
     finishing.current = controller;
     const seq = sessionSeqRef.current;
+    const gen = getStoreGeneration();
     const fingerprint = (value: StudySessionStateDto) => JSON.stringify(value.navItems.map(item =>
       [item.sessionItemId, item.draftOptionOrdinal, item.hasDraft, item.isSubmitted, item.isFlagged]));
     const stale = () => unmountedRef.current || seq !== sessionSeqRef.current ||
+      !isStoreGenerationCurrent(gen) ||
       lastSessionIdRef.current !== id || controller.signal.aborted;
     const trigger = document.activeElement as HTMLElement | null;
     const remaining = () => {
@@ -936,7 +1023,7 @@ export function useWorkbenchSession({
       return anchor ? Math.max(0, anchor.baseRemainingMs - Math.max(0, Date.now() - anchor.capturedAtMs)) : null;
     };
     const readCurrent = async () => {
-      const next = practice ? await changePractice(id, { type: 'observeClock' })
+      const next = practice ? await changePractice(id, { type: 'observeClock' }, gen)
         : await ashApi.studyGetSessionState(id, activeItem.itemOrdinal);
       if (stale()) return;
       if (next.session.id !== id || next.session.mode !== mode) throw new Error('Phiên đã thay đổi.');
@@ -950,6 +1037,7 @@ export function useWorkbenchSession({
       }
       return next;
     };
+    busyRef.current = true;
     setIsSessionBusy(true);
     setSessionError(null);
     try {
@@ -962,6 +1050,27 @@ export function useWorkbenchSession({
         const summary = snapshot ? submissionSummary(snapshot) : '';
         const approved = await confirm({
           signal: controller.signal, trigger,
+          fallbackFocus: () => {
+            if (
+              trigger?.classList.contains('study-finish-tutor') ||
+              trigger?.classList.contains('study-menu-finish')
+            ) {
+              const finishBtn = document.querySelector<HTMLElement>('.study-finish-tutor');
+              if (
+                finishBtn &&
+                !finishBtn.hidden &&
+                !finishBtn.matches(':disabled') &&
+                getComputedStyle(finishBtn).display !== 'none'
+              ) {
+                return finishBtn;
+              }
+              const toolsBtn = document.querySelector<HTMLElement>('.study-tools-trigger');
+              if (toolsBtn && !toolsBtn.hidden && !toolsBtn.matches(':disabled')) {
+                return toolsBtn;
+              }
+            }
+            return document.querySelector<HTMLElement>('h1.study-stem[tabindex], main');
+          },
           title: abandon ? 'Bỏ phiên nháp?' : exam ? 'Nộp bài thi?' : 'Kết thúc phiên Gia sư?',
           message: abandon
             ? 'Bạn sẽ mất toàn bộ ' + currentSession.totalItems + ' câu của phiên nháp này. Lịch ôn không thay đổi.'
@@ -981,7 +1090,7 @@ export function useWorkbenchSession({
       submitting.current = true;
       captureCurrentItemFocus();
       if (practice) {
-        const result = await practiceApply(id, { type: dismiss ? 'dismiss' : abandon ? 'abandon' : 'finish' });
+        const result = await practiceApply(id, { type: dismiss ? 'dismiss' : abandon ? 'abandon' : 'finish' }, gen);
         if (stale()) return;
         if (result) applySessionState(practiceState(result, id));
         else {
@@ -997,11 +1106,11 @@ export function useWorkbenchSession({
           ? Object.fromEntries(Object.entries(focusMsByItemRef.current).map(([ord, ms]) =>
               [ord, clampActiveFocusMs(ms)])) : null;
         const res = await runStoreWrite(
-          mountGen,
+          gen,
           () => ashApi.studyFinishOrAbandonSession(id, abandon, focusMap),
           () => !stale(),
         );
-        if (!res.executed || stale() || !isStoreGenerationCurrent(mountGen)) return;
+        if (!res.executed || stale()) return;
         const next = res.value;
         if (next.session.id === id) {
           applySessionState(next);
@@ -1012,45 +1121,82 @@ export function useWorkbenchSession({
       if (!stale()) setSessionError(err instanceof Error ? err.message : String(err));
     } finally {
       submitting.current = false;
-      finishing.current = null;
-      if (!unmountedRef.current && seq === sessionSeqRef.current) setIsSessionBusy(false);
+      if (finishing.current === controller) {
+        finishing.current = null;
+      }
+      if (seq === sessionSeqRef.current) {
+        busyRef.current = false;
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
+      }
     }
   }, [currentSession, activeItem, isSessionBusy, unmountedRef, confirm, captureCurrentItemFocus,
       applySessionState, loadSetupData, handleObserveExamClock]);
+
+  const invalidateSessionWork = useCallback(() => {
+    finishing.current?.abort();
+    sessionSeqRef.current += 1;
+    overrideSeqRef.current += 1;
+    busyRef.current = false;
+    creatingRef.current = false;
+    overridingSrsRef.current = false;
+    lastSessionIdRef.current = null;
+    if (!unmountedRef.current) {
+      setIsSessionBusy(false);
+      setIsCreatingSession(false);
+      setIsOverridingSrs(false);
+    }
+  }, [unmountedRef]);
 
   const handleOverrideSrsRating = useCallback(
     async (ratingCode: SrsRatingCode) => {
       if (
         isStrictExam ||
+        overridingSrsRef.current ||
         isOverridingSrs ||
+        busyRef.current ||
+        isSessionBusy ||
         !activeItem?.srs ||
         !activeItem.srs.lastLogId
       ) {
         return;
       }
 
+      const sid = currentSession?.id ?? null;
+      const sessSeq = sessionSeqRef.current;
       const logId = activeItem.srs.lastLogId;
       const itemOrdinal = activeItem.itemOrdinal;
-      const idempotencyKey = makeOverrideIdempotencyKey(
-        logId,
-        ratingCode,
-        ++overrideSeqRef.current,
-      );
+      const seq = ++overrideSeqRef.current;
+      const gen = getStoreGeneration();
+      const idempotencyKey = makeOverrideIdempotencyKey(logId, ratingCode, seq);
+      const isStillCurrent = () =>
+        !unmountedRef.current &&
+        overrideSeqRef.current === seq &&
+        sessionSeqRef.current === sessSeq &&
+        (sid === null || lastSessionIdRef.current === sid);
 
+      overridingSrsRef.current = true;
       setIsOverridingSrs(true);
       setSessionError(null);
       try {
         const res = await runStoreWrite(
-          mountGen,
+          gen,
           () => ashApi.srsOverrideReview(logId, ratingCode, idempotencyKey),
-          () => !unmountedRef.current,
+          isStillCurrent,
         );
-        if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
+        if (!res.executed || !isStillCurrent() || !isStoreGenerationCurrent(gen)) {
           return;
         }
         const outcome = res.value;
         setSessionState((prev) => {
-          if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prev.activeItem.srs) {
+          if (
+            !prev ||
+            (sid !== null && prev.session.id !== sid) ||
+            prev.activeItem.itemOrdinal !== itemOrdinal ||
+            !prev.activeItem.srs ||
+            prev.activeItem.srs.lastLogId !== logId
+          ) {
             return prev;
           }
           return {
@@ -1079,25 +1225,34 @@ export function useWorkbenchSession({
         });
         onDataChangedRef.current?.();
       } catch (err) {
-        if (!unmountedRef.current) {
+        if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
           setSessionError(err instanceof Error ? err.message : String(err));
           // RM-04: record the failure on the exact item/review so the rating bar can say the new
           // level was not saved (no optimistic claim, no inference from render timing).
           setSessionState((prev) => {
             const prevSrs = prev?.activeItem.srs;
-            if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prevSrs || prevSrs.lastLogId !== logId) {
+            if (
+              !prev ||
+              (sid !== null && prev.session.id !== sid) ||
+              prev.activeItem.itemOrdinal !== itemOrdinal ||
+              !prevSrs ||
+              prevSrs.lastLogId !== logId
+            ) {
               return prev;
             }
             return { ...prev, activeItem: { ...prev.activeItem, srs: { ...prevSrs, overrideFailedRating: ratingCode } } };
           });
         }
       } finally {
-        if (!unmountedRef.current) {
-          setIsOverridingSrs(false);
+        if (overrideSeqRef.current === seq) {
+          overridingSrsRef.current = false;
+          if (!unmountedRef.current) {
+            setIsOverridingSrs(false);
+          }
         }
       }
     },
-    [isStrictExam, isOverridingSrs, activeItem, unmountedRef],
+    [isStrictExam, isOverridingSrs, isSessionBusy, currentSession?.id, activeItem, unmountedRef],
   );
 
   const handleToggleSessionOptionStrike = useCallback(
@@ -1160,5 +1315,6 @@ export function useWorkbenchSession({
     handleFinishSession,
     handleOverrideSrsRating,
     handleToggleSessionOptionStrike,
+    invalidateSessionWork,
   };
 }

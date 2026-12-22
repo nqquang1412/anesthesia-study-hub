@@ -1,44 +1,3 @@
-.explanation-box {
-  width: 100%;
-  max-width: 68ch;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-12);
-  padding: var(--space-16) var(--space-20);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-14);
-}
-
-.explain-pane {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.explain-header-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-
-.explain-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-
-.explain-tier-details {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-10);
-  background: var(--bg-card);
-}
-
 .explain-tier-summary {
   display: flex;
   align-items: center;
@@ -83,11 +42,6 @@ details[open] > .explain-tier-summary .explain-tier-chevron {
   .explain-tier-chevron {
     transition: none;
   }
-}
-
-.explain-tier-body {
-  padding: var(--space-10) var(--space-12) var(--space-12);
-  border-top: 1px solid var(--border);
 }
 
 .submitted-summary-card {
@@ -144,42 +98,13 @@ details[open] > .submitted-summary-bar {
   border-top: 1px solid var(--border);
 }
 
-.explain-takeaway {
-  border-left: 3px solid var(--accent);
-  background: var(--bg-recessed);
-  border-radius: 0 var(--radius-8) var(--radius-8) 0;
-  padding: var(--space-12) var(--space-14);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
 .explain-discrepancy {
-  border-left: 3px solid var(--warn);
   background: var(--warn-soft);
-  border-radius: 0 var(--radius-8) var(--radius-8) 0;
+  border-radius: var(--radius-8);
   padding: var(--space-10) var(--space-14);
   font-size: 13px;
   line-height: 20px;
   color: var(--text-primary);
-}
-
-.rationale-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-10);
-  background: var(--bg-card);
-  padding: var(--space-12) var(--space-14);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.rationale-card.is-correct {
-  border-left: 3px solid var(--ok);
-}
-
-.rationale-card.is-picked-wrong {
-  border-left: 3px solid var(--monitor-alert);
 }
 
 .citation-card-btn {

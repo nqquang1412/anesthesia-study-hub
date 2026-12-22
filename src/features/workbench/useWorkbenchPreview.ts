@@ -10,26 +10,20 @@ export interface UseWorkbenchPreviewOptions {
   viewMode: WorkbenchViewMode;
   selectedQuestionId: number | null;
   isStrictExam: boolean;
-  isDesktop: boolean;
-  isWideSplit: boolean;
   unmountedRef: MutableRefObject<boolean>;
   onSelectQuestionIdRef: MutableRefObject<((questionId: number | null) => void) | undefined>;
   onEnterQuickPreview: () => void;
   onResetEvidenceForPreview: () => void;
-  onOpenExplanationSplit: () => void;
 }
 
 export function useWorkbenchPreview({
   viewMode,
   selectedQuestionId,
   isStrictExam,
-  isDesktop,
-  isWideSplit,
   unmountedRef,
   onSelectQuestionIdRef,
   onEnterQuickPreview,
   onResetEvidenceForPreview,
-  onOpenExplanationSplit,
 }: UseWorkbenchPreviewOptions) {
   const onEnterQuickPreviewRef = useRef(onEnterQuickPreview);
   onEnterQuickPreviewRef.current = onEnterQuickPreview;
@@ -129,10 +123,7 @@ export function useWorkbenchPreview({
   const handleCheckPreview = useCallback(() => {
     if (!previewDetail || previewChecked) return;
     setPreviewChecked(true);
-    if (isDesktop && isWideSplit) {
-      onOpenExplanationSplit();
-    }
-  }, [isDesktop, isWideSplit, onOpenExplanationSplit, previewDetail, previewChecked]);
+  }, [previewDetail, previewChecked]);
 
   const handleTogglePreviewOptionStrike = useCallback(
     (optionOrdinal: number) => {

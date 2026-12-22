@@ -2,7 +2,6 @@ import { StrictMode, act } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from '../../App';
 import { makeAppSmokeSnapshot } from '../../app/appSmokeFixture';
-import { __resetStoreGenerationForTest, beginStoreRestore } from '../../lib/storeGeneration';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,6 +93,8 @@ import { LibraryView } from '../library/LibraryView';
 import { WorkbenchView } from './WorkbenchView';
 import { BUILTIN_STUDY_PRESETS, CUSTOM_STUDY_PRESETS_STORAGE_KEY } from './studyPresets';
 import { UiPrefsContext } from '../../lib/uiPrefs';
+import { __resetStoreGenerationForTest, beginStoreRestore } from '../../lib/storeGeneration';
+import { clearAllDrafts, flushDrafts } from './sessionDrafts';
 
 const mockedApi = vi.mocked(ashApi);
 
@@ -410,6 +411,8 @@ let container: HTMLDivElement | null = null;
 let root: Root | null = null;
 
 beforeEach(() => {
+  __resetStoreGenerationForTest();
+  clearAllDrafts();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -546,6 +549,8 @@ afterEach(async () => {
   container?.remove();
   container = null;
   root = null;
+  clearAllDrafts();
+  __resetStoreGenerationForTest();
   vi.useRealTimers();
 });
 
@@ -968,8 +973,8 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
       )!;
       await act(async () => current.click());
     } else if (!desktop) {
-      const toggle = container!.querySelector<HTMLButtonElement>('[title="Ẩn/hiện danh sách câu hỏi"]')!;
-      await act(async () => toggle.click());
+      const toggle = container!.querySelector<HTMLButtonElement>('[title="Ẩn/hiện danh sách câu hỏi"]');
+      if (toggle) await act(async () => toggle.click());
     }
     return container!.querySelector<HTMLElement>('nav[aria-label="Danh sách câu hỏi"]')!;
   }
@@ -991,7 +996,7 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
 
     await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
     expectStatus(current, 'Câu 2: Đang nháp', 'pencil');
-    await act(async () => container!.querySelector<HTMLButtonElement>('[title="Gắn cờ"]')!.click());
+    await act(async () => container!.querySelector<HTMLButtonElement>('.study-flag-btn')!.click());
     expectStatus(current, 'Câu 2: Đang nháp, Đã gắn cờ', 'pencil');
     expect(current.querySelector('.lucide-flag')).not.toBeNull();
   });
@@ -1009,7 +1014,7 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
     ];
     const nav = await openNav(state, desktop);
     const [current, draft, answered, locked] = nav.querySelectorAll('button');
-    expect(container!.querySelector('.exam-results, .exam-filters, .exam-insights, .rate-btn, .explanation-box')).toBeNull();
+    expect(container!.querySelector('.exam-results, .exam-filters, .exam-insights, .rate-btn, .study-core, .study-verdict, .option-rationale')).toBeNull();
     expect(vi.mocked(invoke)).not.toHaveBeenCalledWith('studio_exam', expect.anything());
     expectStatus(current, 'Câu 1: Chưa trả lời', 'minus');
     expect(current.getAttribute('aria-current')).toBe('step');
@@ -1021,6 +1026,10 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
     await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
     expectStatus(current, 'Câu 1: Đã trả lời (nháp)', 'pencil');
     expect(nav.innerHTML).not.toMatch(/đúng|sai|bỏ trống|is-correct|is-wrong|is-unanswered|lucide-check|lucide-x/i);
+    const qpick = container!.querySelector<HTMLSelectElement>('select.study-qpick');
+    expect(qpick).not.toBeNull();
+    expect(qpick!.innerHTML).not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
+    expect(qpick!.getAttribute('aria-label') ?? '').not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
   });
 
   it.each([true, false])('xem lại Thi thử tách 8 câu sai và 2 câu bỏ trống (desktop=%s)', async desktop => {
@@ -1400,7 +1409,7 @@ describe('Kiểm tra trước khi nộp', () => {
       state.navItems[0].isFlagged = true;
     });
     await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
-    await act(async () => container!.querySelector<HTMLButtonElement>('[title="Gắn cờ"]')!.click());
+    await act(async () => container!.querySelector<HTMLButtonElement>('.study-flag-btn')!.click());
     await press('Nộp bài thi');
     expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.ash-confirm')).toBeNull();
@@ -1526,7 +1535,7 @@ async function keyAtFocus(key: string, init: KeyboardEventInit = {}) {
 describe('Đóng PDF của trích dẫn', () => {
   const sources = () => container!.querySelectorAll<HTMLButtonElement>('.citation-card-btn');
   const close = () => container!.querySelector<HTMLButtonElement>('.split-head [data-initial-focus]')!;
-  const pause = () => container!.querySelector<HTMLButtonElement>('[title="Tạm dừng"]')!;
+  const otherControl = () => container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
   async function open(width = 1440) {
     setViewportWidth(width);
     const state = makeTutorState(true);
@@ -1540,7 +1549,7 @@ describe('Đóng PDF của trích dẫn', () => {
 
   it.each([780, 1440])('trả đúng nút kể cả khi trùng tên và dựng lại lời giải (%i px)', async width => {
     const source = await open(width);
-    expect(source.isConnected).toBe(width === 780);
+    expect(source.isConnected).toBe(true);
     close().focus();
     await act(async () => close().click());
     expect(document.activeElement === sources()[2]).toBe(true);
@@ -1563,10 +1572,10 @@ describe('Đóng PDF của trích dẫn', () => {
 
   it('Ctrl+\\ không lấy tiêu điểm từ điều khiển khác', async () => {
     await open();
-    pause().focus();
+    otherControl().focus();
     await keyAtFocus('\\', { ctrlKey: true });
     expect(container!.querySelector('.split-pane')).toBeNull();
-    expect(document.activeElement === pause()).toBe(true);
+    expect(document.activeElement === otherControl()).toBe(true);
   });
 
   it.each(['đóng khung', 'chuyển câu', 'chuyển tiêu điểm'])('không mở lại sau khi %s lúc đang tra nguồn', async action => {
@@ -1576,19 +1585,29 @@ describe('Đóng PDF của trích dẫn', () => {
         bookId: BOOK_MILLER.id, bookTitle: BOOK_MILLER.title, pageIndex: 16, printedPage: '15', confidence: 'exact',
       });
     }));
-    await open();
+    setViewportWidth(1440);
+    const state = makeTutorState(true);
+    state.activeItem.referenceSource = 'Nguồn A; Nguồn B; Nguồn B';
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    if (action === 'đóng khung') {
+      await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Mở sách PDF"]')!.click());
+      mockedApi.libraryOpenBook.mockClear();
+    }
+    const source = sources()[2];
+    await act(async () => source.click());
     if (action === 'chuyển câu') {
       mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 2));
-      await act(async () => container!.querySelectorAll<HTMLButtonElement>('.q-nav-item')[1].click());
+      await act(async () => container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[1].click());
     } else if (action === 'đóng khung') {
       await act(async () => close().click());
     } else {
-      pause().focus();
+      otherControl().focus();
     }
     await act(async () => finish());
     expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
     expect(container!.querySelector('.citation-card-btn[aria-busy]')).toBeNull();
-    if (action === 'chuyển tiêu điểm') expect(document.activeElement === pause()).toBe(true);
+    if (action === 'chuyển tiêu điểm') expect(document.activeElement === otherControl()).toBe(true);
   });
 });
 
@@ -1617,7 +1636,6 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
     try {
       const { a } = await open(390, mode);
       const tools = () => container!.querySelector<HTMLButtonElement>('.study-tools-trigger');
-      expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(true);
       if (mode === 'tutor') {
         expect(tools()).not.toBeNull();
         expect(container!.querySelector('.study-tools')?.textContent).toContain('Kết thúc');
@@ -1633,25 +1651,18 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
           expect(span).toBeDefined();
           expect(span!.classList.contains('sr-only')).toBe(false);
         }
+        await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Đóng thao tác học"]')!.click());
       } else {
         expect(shortcut()).toBeNull();
-        expect(tools()).toBeNull();
         expect(container!.querySelector('.workbench-subbar')?.textContent).toContain('Nộp bài thi');
+        expect(container!.querySelector('.study-tools')?.textContent).not.toContain('Tạo Cloze');
+        expect(container!.querySelector('.study-tools')?.textContent).not.toContain('Tạm dừng');
       }
       setViewportWidth(1280);
       await resize();
-      expect(tools()).toBeNull();
       expect(shortcut()).toBeNull();
-      expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(false);
       if (mode === 'tutor') {
-        expect(document.activeElement).toBe(container!.querySelector('.workbench-subbar > div:last-child button:enabled'));
-        setViewportWidth(390);
-        await resize();
-        expect(container!.querySelector('.study-tools[open]')).toBeNull();
-        expect(document.activeElement).toBe(tools());
-        setViewportWidth(1280);
-        await resize();
-        expect(document.activeElement).toBe(container!.querySelector('.workbench-subbar > div:last-child button:enabled'));
+        expect(tools()).not.toBeNull();
         a.focus();
         setViewportWidth(390);
         await resize();
@@ -1687,7 +1698,7 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
     expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
-    expect(container!.querySelector('.explanation-box')).toBeNull();
+    expect(container!.querySelector('.study-core, .study-verdict, .option-rationale')).toBeNull();
   });
 
   it('theo kích thước khung ban đầu, không mất khi cuộn và ẩn khi đề vừa khung', async () => {
@@ -1779,7 +1790,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     expect(a.getAttribute('aria-keyshortcuts')).toBe('1');
     expect(a.title).toContain('(1)');
     expect(container!.querySelector('.workbench-action-bar [aria-keyshortcuts="Enter"]')?.getAttribute('title'))
-      .toBe('Nộp đáp án (Enter)');
+      .toBe('Kiểm tra (Enter)');
     if (start === 'sidebar cùng mục') {
       nav.focus();
       await act(async () => nav.click());
@@ -1879,7 +1890,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
       'sess-tutor-1', 1, 1, expect.any(Number),
     );
-    expect(document.activeElement === container).toBe(true);
+    expect(document.activeElement).toBe(container!.querySelector('[data-testid="study-verdict"]'));
     expect(pane.scrollTop).toBe(100 + delta);
     pane.scrollTop = 30;
     await act(async () => root!.render(<WorkbenchView initialSessionId="sess-tutor-1" />));
@@ -1903,7 +1914,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
 
   it('giữ Enter gốc trên nút gắn cờ, chỉ chuyển tiêu điểm khi chọn bằng phím số', async () => {
     const [, b] = await open();
-    const flag = container!.querySelector<HTMLButtonElement>('button[title="Gắn cờ"]')!;
+    const flag = container!.querySelector<HTMLButtonElement>('button.study-flag-btn')!;
     flag.focus();
     expect(await keyAtFocus('Enter')).toBe(false);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
@@ -2019,7 +2030,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(document.activeElement).toBe(container!.querySelector('main'));
     const [a] = options();
     expect(container!.querySelector('.workbench-action-bar [aria-keyshortcuts="Enter"]')?.getAttribute('title'))
-      .toBe('Kiểm tra đáp án (Enter)');
+      .toBe('Kiểm tra (Enter)');
     expect(await keyAtFocus('Enter')).toBe(false);
     expect(a.disabled).toBe(false);
     expect(await keyAtFocus('1')).toBe(true);
@@ -2060,53 +2071,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
 
-  it.each(['B dài', 'D ngắn', 'đã cuộn tay', 'đã kéo cột'] as const)(
-    'giữ đúng mốc sau hai nhịp chia cột và tự thu thanh bên: %s', async (scenario) => {
-      const detail = question(101);
-      detail.options.push(...[3, 4].map(ordinal => ({
-        ...detail.options[1], ordinal, optionLabel: 'ABCD'[ordinal - 1],
-      })));
-      mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce(detail);
-      await render(101);
-      const short = scenario === 'D ngắn';
-      const choice = options()[short ? 3 : 1];
-      const pane = choice.closest<HTMLElement>('.desk-pane')!;
-      const host = pane.parentElement!;
-      const resize = async (width: number) => {
-        Object.defineProperty(host, 'clientWidth', { configurable: true, value: width });
-        await act(async () => { window.dispatchEvent(new Event('resize')); });
-      };
-      await resize(1142);
-      pane.scrollTop = 451;
-      pane.getBoundingClientRect = () => new DOMRect(0, 93, 685, 813);
-      // Sau khi chọn, cột hẹp trước rồi mới nới ra khi thanh bên thu lại.
-      choice.getBoundingClientRect = () => {
-        const firstSplit = pane.style.width === '588px';
-        const y = !choice.disabled ? 550 : firstSplit ? (short ? 1440 : 644) : 576;
-        return new DOMRect(0, y - pane.scrollTop, 500, short ? 52 : firstSplit ? 1346 : 1046);
-      };
-      await act(async () => choice.click());
-      await key('Enter');
-      expect(pane.style.width).toBe('588px');
-      expect(choice.getBoundingClientRect().top).toBe(99);
-      if (scenario === 'đã cuộn tay') pane.scrollTop += 80;
-      const scroll = pane.scrollTop;
-      const focus = document.activeElement;
-      if (scenario === 'đã kéo cột') {
-        await act(async () => {
-          container!.querySelector('.splitter')!.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
-          );
-        });
-        expect(pane.style.width).not.toBe('588px');
-      }
-      await resize(1330);
-      if (scenario.startsWith('đã')) expect(pane.scrollTop).toBe(scroll);
-      else expect(choice.getBoundingClientRect().top).toBe(99);
-      expect(document.activeElement === focus).toBe(true);
-      expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
-    },
-  );
+  // Bỏ 4 ca "giữ đúng mốc sau hai nhịp chia cột và tự thu thanh bên": PO06 hiển thị lời giải tại chỗ, không tự mở khung chia đôi khi chấm.
 
   it('phím số chuyển tiêu điểm giữa các đáp án, Enter kiểm tra đúng lựa chọn', async () => {
     await render(101);
@@ -2414,7 +2379,7 @@ describe('WorkbenchView', () => {
     const vitalsBar = container!.querySelector('[aria-label="Dải sinh hiệu lâm sàng"]') as HTMLElement;
     expect(vitalsBar.closest('.desk-content.ash-paper-surface')).not.toBeNull();
     expect(vitalsBar.querySelector('svg, canvas')).toBeNull();
-    expect(container!.querySelector('.explain-pane, .is-correct, .is-wrong')).toBeNull();
+    expect(container!.querySelector('.study-core, .study-verdict, .option-rationale, .is-correct, .is-wrong')).toBeNull();
     expect(vitalsBar.textContent).toContain('118 /phút');
     expect(vitalsBar.textContent).toContain('92/58 mmHg');
     const scalarChips = Array.from(vitalsBar.querySelectorAll('.vital-chip'));
@@ -2464,7 +2429,7 @@ describe('WorkbenchView', () => {
     expect(rateButtons).toHaveLength(4);
     expect(rateButtons[2].classList.contains('is-advised')).toBe(true);
 
-    expect(container!.querySelector('.explain-pane.ash-paper-surface')).not.toBeNull();
+    expect(container!.querySelector('.desk-pane.ash-paper-surface .study-core')).not.toBeNull();
     // 1-tap FSRS override to Easy (4)
     await act(async () => {
       rateButtons[3].click();
@@ -2846,7 +2811,7 @@ describe('WorkbenchView', () => {
     expect(container!.querySelector('.fsrs-row')).toBeNull();
     expect(container!.querySelector('.bottom-sheet')).toBeNull();
 
-    expect(container!.querySelector('.explain-pane, .term-link, .is-correct, .is-wrong')).toBeNull();
+    expect(container!.querySelector('.study-core, .study-verdict, .option-rationale, .term-link, .is-correct, .is-wrong')).toBeNull();
     expect(container!.textContent).not.toContain('Sugammadex 16 mg/kg.');
     // Shortcuts Ctrl+\, H, C must stay locked during Exam
     await act(async () => {
@@ -2867,7 +2832,7 @@ describe('WorkbenchView', () => {
     expect(container!.textContent).toContain('Hoàn thành bước trước để mở bước này');
     expect(container!.querySelectorAll('.option-btn')).toHaveLength(0);
 
-    // Jump back to step 1, pick option 2, click "Khóa bước & sang bước tiếp"
+    // Jump back to step 1, pick option 2, click "Khóa bước và sang tiếp"
     const backBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Về bước đang mở'),
     ) as HTMLButtonElement;
@@ -2881,7 +2846,7 @@ describe('WorkbenchView', () => {
     });
 
     const lockStepBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Khóa bước & sang bước tiếp'),
+      b.textContent?.includes('Khóa bước và sang tiếp'),
     ) as HTMLButtonElement;
     expect(lockStepBtn).toBeDefined();
     await act(async () => {
@@ -3241,7 +3206,7 @@ describe('WorkbenchView', () => {
     });
     expect(container!.textContent).toContain('QB-301');
     expect(container!.textContent).toContain('Điều trị ngộ độc thuốc tê toàn thân.');
-    const check = [...container!.querySelectorAll('button')].find(b => b.textContent?.includes('Kiểm tra đáp án'))!;
+    const check = [...container!.querySelectorAll('button')].find(b => b.textContent?.includes('Kiểm tra'))!;
     await act(async () => check.click());
     await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click());
     const libraryButton = [...container!.querySelectorAll<HTMLButtonElement>('dialog.evidence-sheet button')]
@@ -3734,9 +3699,9 @@ describe('WorkbenchView', () => {
       startTutorBtn.click();
     });
 
-    // Unsubmitted question keeps right split pane closed and offers bottom Nộp đáp án
+    // Unsubmitted question keeps right split pane closed and offers bottom Kiểm tra
     expect(container!.querySelector('.split-pane')).toBeNull();
-    expect(container!.querySelector('.workbench-action-bar')?.textContent).toContain('Nộp đáp án');
+    expect(container!.querySelector('.workbench-action-bar')?.textContent).toContain('Kiểm tra');
 
     // Right-click option B toggles .is-struck; clicking it clears .is-struck
     const optButtons = Array.from(container!.querySelectorAll('.desk-pane button.option-btn')) as HTMLButtonElement[];
@@ -3755,34 +3720,32 @@ describe('WorkbenchView', () => {
     expect(optButtons[1].classList.contains('is-struck')).toBe(false);
     expect(optButtons[1].classList.contains('is-selected')).toBe(true);
 
-    // Pick option A and submit -> right pane auto-opens to Giải thích tab cleanly
+    // Pick option A and submit -> inline PO06 verdict, rationales A-D, Điểm cốt lõi, Lệch nguồn; split pane stays closed
     await act(async () => {
       optButtons[0].click();
     });
     const submitBtn = Array.from(
       container!.querySelectorAll('.workbench-action-bar button'),
-    ).find((b) => b.textContent?.includes('Nộp đáp án')) as HTMLButtonElement;
+    ).find((b) => b.textContent?.includes('Kiểm tra')) as HTMLButtonElement;
     await act(async () => {
       submitBtn.click();
     });
 
-    const splitPane = container!.querySelector('.split-pane') as HTMLElement;
-    expect(splitPane).not.toBeNull();
-    expect(splitPane.querySelector('.explain-takeaway')?.textContent).toContain('Điểm lâm sàng cốt lõi');
-    expect(splitPane.querySelector('.explain-discrepancy')?.textContent).toContain('Lệch nguồn:');
-    expect(splitPane.querySelectorAll('.rationale-card')).toHaveLength(4);
-    expect(splitPane.querySelector('button.citation-card-btn')).not.toBeNull();
-    // Left desk options stay compact without inline rationales
-    expect(container!.querySelector('.desk-pane .explanation-box')).toBeNull();
-    // Bottom dock shows FSRS-5 and Câu tiếp theo, and hides Nộp đáp án
+    expect(container!.querySelector('.split-pane')).toBeNull();
+    expect(container!.querySelector('[data-testid="study-verdict"]')?.textContent).toContain('Đúng rồi');
+    expect(container!.querySelector('.study-core')?.textContent).toContain('Điểm cốt lõi');
+    expect(container!.querySelector('.explain-discrepancy')?.textContent).toContain('Lệch nguồn:');
+    expect(container!.querySelectorAll('.option-rationale')).toHaveLength(4);
+    expect(container!.querySelector('button.citation-card-btn')).not.toBeNull();
+    // Bottom dock shows FSRS-5 and Câu tiếp, and hides Kiểm tra
     const actionBar = container!.querySelector('.workbench-action-bar') as HTMLElement;
     expect(actionBar.querySelectorAll('button.rate-btn')).toHaveLength(4);
-    expect(actionBar.textContent).toContain('Câu tiếp theo');
-    expect(actionBar.textContent).not.toContain('Nộp đáp án');
+    expect(actionBar.textContent).toContain('Câu tiếp');
+    expect(actionBar.textContent).not.toContain('Kiểm tra');
 
-    // Moving to unsubmitted item 2 auto-closes explanation split pane
+    // Moving to unsubmitted item 2 keeps split pane closed
     const nextBtn = Array.from(actionBar.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Câu tiếp theo'),
+      b.textContent?.includes('Câu tiếp'),
     ) as HTMLButtonElement;
     await act(async () => {
       nextBtn.click();
@@ -4742,7 +4705,9 @@ describe('WorkbenchView', () => {
       root!.render(<WorkbenchView selectedQuestionId={101} initialPreviewChecked={true} />);
     });
 
-    expect(container!.querySelector('.explanation-box')).not.toBeNull();
+    expect(container!.querySelector('.study-core')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="study-verdict"]')).not.toBeNull();
+    expect(container!.querySelectorAll('.option-rationale').length).toBeGreaterThan(0);
     expect(container!.textContent).toContain(TUTOR_KEY_POINT);
     expect(container!.querySelector('[data-testid="workbench-citation-btn"]')?.textContent).toContain(
       "Miller's Anesthesia",
@@ -4907,7 +4872,7 @@ describe('WorkbenchView', () => {
     });
     expect(mockedApi.practiceCramQuestions).toHaveBeenCalledWith([102, 103]);
     expect(container!.querySelector('.practice-notice')?.textContent).toContain(
-      'Ôn cấp tốc · Không cập nhật FSRS',
+      'Ôn cấp tốc, không cập nhật FSRS',
     );
 
     // Gia sư chỉ nhận câu sai, không kèm câu bỏ trống.
@@ -5142,7 +5107,7 @@ describe('WorkbenchView', () => {
     });
 
     expect(mockedApi.practiceCramQuestions).toHaveBeenCalledWith([101]);
-    expect(container!.querySelector('.practice-notice')?.textContent).toContain('Ôn cấp tốc · Không cập nhật FSRS');
+    expect(container!.querySelector('.practice-notice')?.textContent).toContain('Ôn cấp tốc, không cập nhật FSRS');
     expect(container!.querySelector('[data-testid="submitted-session-summary"]')).toBeNull();
   });
 
@@ -5219,15 +5184,15 @@ describe('WorkbenchView', () => {
       });
 
       const subbar = container!.querySelector('.workbench-subbar')!;
-      expect(subbar.hasAttribute('data-compact')).toBe(false);
-      expect(subbar.textContent).toContain('Chia đôi');
-      expect(container!.querySelector('.split-pane.is-docked')).not.toBeNull();
-      expect(container!.querySelector('.splitter')).not.toBeNull();
+      expect(subbar.textContent).toContain('Sách');
+      expect(container!.querySelector('.split-pane')).toBeNull();
 
-      // Mở trích dẫn PDF trên tablet ngang -> chuyển tab split-pane sang PDF và giữ đúng trang 5
+      // Mở trích dẫn PDF trên tablet ngang -> mở split-pane sang PDF và giữ đúng trang 5
       await act(async () => {
         container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click();
       });
+      expect(container!.querySelector('.split-pane.is-docked')).not.toBeNull();
+      expect(container!.querySelector('.splitter')).not.toBeNull();
       expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 5');
       expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
 
@@ -5243,7 +5208,6 @@ describe('WorkbenchView', () => {
       // Xoay ngang 1200px -> dọc 752px: đóng split-pane, mở evidence-sheet giữ nguyên Trang 7 không gọi libraryCloseBook
       mockedApi.libraryCloseBook.mockClear();
       await rotate(752);
-      expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(true);
       expect(container!.querySelector('.split-pane')).toBeNull();
       const sheet = container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open');
       expect(sheet).not.toBeNull();
@@ -5391,7 +5355,7 @@ describe('WorkbenchView', () => {
       });
       expect(container!.querySelector('.split-pane')).toBeNull();
       expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
-      expect(container!.querySelector('.workbench-subbar')?.textContent).not.toContain('Chia đôi');
+      expect(container!.querySelector('.workbench-subbar')?.textContent).not.toContain('Sách');
       expect(container!.querySelector('.workbench-subbar')?.textContent).not.toContain('Tạo Cloze');
     } finally {
       ua.mockRestore();
@@ -5399,74 +5363,36 @@ describe('WorkbenchView', () => {
     }
   });
 
-  it('phân tầng lời giải QBank (ASH-84-02): giữ nguyên nội dung khi mở, reset theo câu và tự mở khi thiếu tóm tắt', async () => {
+  // Bỏ ca "phân tầng lời giải QBank (ASH-84-02)": PO06 hiển thị đủ lý do A-D ngay trong từng phương án, Điểm cốt lõi tại chỗ và bỏ tab Giải thích riêng (<details> phân tầng không còn tồn tại).
+  it('PO06 (#197) · hiển thị lý do A–D tại chỗ, thuật ngữ bấm được trong lý do, Điểm cốt lõi, Lệch nguồn và danh sách thẻ liên kết', async () => {
     setViewportDesktop(true);
-    const wrongKeyPoint =
+    const keyPoint =
       'Chi tiết cơ chế kênh RyR1 và truyền Dantrolene [LệchNguồn] Cần đối chiếu liều khởi đầu theo Miller 9e.';
-    const wrongItem1 = {
+    const item = {
       ...makeTutorItem(true, 1),
       questionId: 701,
       selectedOptionOrdinal: 2,
       draftOptionOrdinal: 2,
       isCorrect: false,
-      keyLearningPoint: wrongKeyPoint,
+      options: makeTutorItem(true, 1).options.map((opt, idx) =>
+        idx === 0
+          ? { ...opt, rationale: 'Dantrolene ức chế kênh RyR1 trực tiếp.' }
+          : opt,
+      ),
+      keyLearningPoint: keyPoint,
       keyLearningTermSpans: [
         {
-          startUtf16: wrongKeyPoint.indexOf('Dantrolene'),
-          endUtf16: wrongKeyPoint.indexOf('Dantrolene') + 'Dantrolene'.length,
+          startUtf16: keyPoint.indexOf('Dantrolene'),
+          endUtf16: keyPoint.indexOf('Dantrolene') + 'Dantrolene'.length,
           matchedText: 'Dantrolene',
           canonicalTerm: 'dantrolene',
           evidenceCount: 1,
         },
       ],
     };
-    const nextItem2 = {
-      ...makeTutorItem(true, 2),
-      questionId: 702,
-      selectedOptionOrdinal: 2,
-      draftOptionOrdinal: 2,
-      isCorrect: false,
-      attendingTip: 'Câu 2 tóm tắt ngắn cho bác sĩ trực.',
-      keyLearningPoint: 'Giải thích chi tiết riêng của câu 2.',
-    };
-    const fallbackItem3: StudySessionItemDetailDto = {
-      ...makeTutorItem(true, 1),
-      questionId: 703,
-      selectedOptionOrdinal: 2,
-      draftOptionOrdinal: 2,
-      isCorrect: false,
-      attendingTip: null,
-      options: makeTutorItem(true, 1).options.map((opt) => ({ ...opt, rationale: null })),
-      keyLearningPoint:
-        'Văn bản chính bắt buộc tự mở khi thiếu attendingTip và rationale [LệchNguồn] Lưu ý nguồn tham khảo câu 3.',
-      keyLearningTermSpans: [],
-    };
-
-    const navBase = makeTutorState(true, 1).navItems;
-    const state1: StudySessionStateDto = {
-      ...makeTutorState(true, 1),
-      session: { ...makeTutorState(true, 1).session, id: 'sess-tier-89', totalItems: 3, currentItemOrdinal: 1 },
-      activeItem: wrongItem1,
-      navItems: [
-        { ...navBase[0], sessionItemId: 701, itemOrdinal: 1, questionId: 701, externalId: 'Q-701', isSubmitted: true, isCorrect: false },
-        { ...navBase[1], sessionItemId: 702, itemOrdinal: 2, questionId: 702, externalId: 'Q-702', isSubmitted: true, isCorrect: false },
-        { ...navBase[1], sessionItemId: 703, itemOrdinal: 3, questionId: 703, externalId: 'Q-703', isSubmitted: true, isCorrect: false },
-      ],
-    };
-    const state2: StudySessionStateDto = {
-      ...state1,
-      session: { ...state1.session, currentItemOrdinal: 2 },
-      activeItem: nextItem2,
-    };
-    const state3: StudySessionStateDto = {
-      ...state1,
-      session: { ...state1.session, currentItemOrdinal: 3 },
-      activeItem: fallbackItem3,
-    };
-
     mockedApi.flashcardListByQuestion.mockResolvedValue([
       {
-        id: 'card-tier-1',
+        id: 'card-po06-1',
         deckId: 'deck-default',
         deckName: 'Bộ thẻ mặc định',
         cardType: 'basic',
@@ -5488,153 +5414,486 @@ describe('WorkbenchView', () => {
         updatedMs: 1_750_000_000_000,
       },
     ]);
-    mockedApi.studyGetSessionState.mockImplementation(async (_id, ordinal) => {
-      if (ordinal === 2) return state2;
-      if (ordinal === 3) return state3;
-      return state1;
+    mockedApi.studyGetSessionState.mockResolvedValueOnce({
+      ...makeTutorState(true, 1),
+      activeItem: item,
     });
 
     await act(async () => {
-      root!.render(<WorkbenchView initialSessionId="sess-tier-89" />);
+      root!.render(<WorkbenchView initialSessionId="sess-po06-inline" />);
     });
 
-    const explainPane = container!.querySelector('.explain-pane') as HTMLElement;
-    expect(explainPane).not.toBeNull();
-    expect(explainPane.querySelector('.explain-header-row')).not.toBeNull();
-    expect(explainPane.querySelector('[data-testid="explain-create-card-btn"]')).not.toBeNull();
-
-    // Tầng 1: Điểm lâm sàng cốt lõi + Lệch nguồn nằm ngoài <details>, cùng đáp án đúng (A) & chọn sai (B)
-    const takeaway = explainPane.querySelector('.explain-takeaway');
-    const discrepancy = explainPane.querySelector('.explain-discrepancy');
-    expect(takeaway?.textContent).toContain('Điểm lâm sàng cốt lõi');
-    expect(takeaway?.closest('details')).toBeNull();
-    expect(discrepancy?.textContent).toContain('Cần đối chiếu liều khởi đầu theo Miller 9e.');
-    expect(discrepancy?.closest('details')).toBeNull();
-
-    const primaryCards = explainPane.querySelectorAll('[data-testid="explain-primary-options"] .rationale-card');
-    expect(primaryCards).toHaveLength(2);
-    expect(primaryCards[0].querySelector('.rationale-heading.is-compact')?.getAttribute('title')).toBe(
-      wrongItem1.options[0].optionText,
-    );
-    expect(primaryCards[1].querySelector('.rationale-heading.is-compact')?.getAttribute('title')).toBe(
-      wrongItem1.options[1].optionText,
-    );
-    expect(explainPane.querySelectorAll('.rationale-card')).toHaveLength(4);
-
-    // Tầng 2: phương án sai còn lại (C, D) & Giải thích chi tiết mặc định đóng
-    const otherDetails = explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!;
-    const detailToggle = explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!;
-    expect(otherDetails.open).toBe(false);
-    expect(otherDetails.querySelector('summary')?.textContent).toContain('C, D');
-    expect(otherDetails.querySelectorAll('.rationale-card')).toHaveLength(2);
-    expect(detailToggle.open).toBe(false);
-    expect(detailToggle.querySelector('summary')?.textContent).toContain('Có lệch nguồn');
-    expect(detailToggle.textContent).toContain('Chi tiết cơ chế kênh RyR1 và truyền Dantrolene');
-
-    // Chạm mở cả 2 <details>, sau đó kích hoạt re-render -> giữ nguyên trạng thái đã mở
+    // Không tự mở split pane, không có tab Giải thích riêng
+    expect(container!.querySelector('.split-pane')).toBeNull();
+    // Kết luận một dòng phân biệt đúng/sai bằng chữ + biểu tượng
+    const verdict = container!.querySelector('[data-testid="study-verdict"]')!;
+    expect(verdict.textContent).toContain('Chưa đúng, đáp án là A');
+    expect(verdict.querySelector('svg')).not.toBeNull();
+    // Lý do A-D ngay trong từng phương án; thuật ngữ trong lý do KHÔNG lồng trong <button>
+    const rationales = container!.querySelectorAll('.option-rationale');
+    expect(rationales).toHaveLength(4);
+    const termInRationale = rationales[0].querySelector<HTMLButtonElement>('button.term-link')!;
+    expect(termInRationale).not.toBeNull();
+    expect(termInRationale.closest('button.option-btn')).toBeNull();
     await act(async () => {
-      otherDetails.querySelector('summary')!.click();
-      detailToggle.querySelector('summary')!.click();
+      termInRationale.click();
     });
-    expect(otherDetails.open).toBe(true);
-    expect(detailToggle.open).toBe(true);
-
-    await act(async () => {
-      explainPane.querySelector<HTMLButtonElement>('[data-testid="explain-linked-cards-toggle"]')!.click();
-    });
-    expect(explainPane.querySelector('[data-testid="explain-linked-cards-list"]')).not.toBeNull();
-    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
-    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
-
-    // Chạm thuật ngữ ngay trong Giải thích chi tiết -> mở tab Thuật ngữ (unmount panel),
-    // quay lại tab Giải thích phải giữ nguyên trạng thái đã mở cả 2 tầng
-    const detailTermBtn = explainPane.querySelector<HTMLButtonElement>(
-      '[data-testid="explain-detail-toggle"] button.term-link',
-    )!;
-    expect(detailTermBtn).not.toBeNull();
-    await act(async () => {
-      detailTermBtn.click();
-    });
-    expect(container!.querySelector('.split-pane .explain-pane')).toBeNull();
     expect(mockedApi.knowledgeLookupTerm).toHaveBeenCalledWith('dantrolene');
-
-    const explainTabBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.split-head button')).find(
-      (btn) => btn.textContent?.trim() === 'Giải thích',
-    )!;
+    expect(container!.querySelector('.split-pane')).not.toBeNull();
+    expect(container!.querySelector('.split-head')?.textContent).not.toContain('Giải thích');
+    // Điểm cốt lõi, Mẹo người hướng dẫn, Lệch nguồn và thẻ liên kết ở dưới
+    const core = container!.querySelector('.study-core')!;
+    expect(core.textContent).toContain('Điểm cốt lõi');
+    expect(core.textContent).toContain('Mẹo người hướng dẫn');
+    expect(core.querySelector('.explain-discrepancy')?.textContent).toContain(
+      'Cần đối chiếu liều khởi đầu theo Miller 9e.',
+    );
     await act(async () => {
-      explainTabBtn.click();
+      core.querySelector<HTMLButtonElement>('[data-testid="explain-linked-cards-toggle"]')!.click();
     });
-    const remountedExplain = container!.querySelector('.split-pane .explain-pane') as HTMLElement;
-    expect(remountedExplain).not.toBeNull();
-    expect(remountedExplain.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
-    expect(remountedExplain.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+    expect(core.querySelector('[data-testid="explain-linked-cards-list"]')).not.toBeNull();
+  });
 
-    // Xoay xuống mobile (unmount SplitPane -> QuestionPane) vẫn giữ nguyên trạng thái mở, rồi quay lại desktop
-    setViewportDesktop(false);
-    await act(async () => {
-      window.dispatchEvent(new Event('resize'));
-    });
-    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
-    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+  it('PO06 (#197) · Thi thử không lộ đáp án hay kết quả qua chữ, aria, class, title và data-*', async () => {
     setViewportDesktop(true);
+    const baseItem = makeTutorItem(false, 1);
+    const poisonedItem: StudySessionItemDetailDto = {
+      ...baseItem,
+      isSubmitted: false,
+      isCorrect: false,
+      isUnanswered: true,
+      attendingTip: 'BI_MAT_ATTENDING_TIP',
+      keyLearningPoint: 'BI_MAT_KEY_LEARNING_POINT',
+      referenceSource: 'BI_MAT_REFERENCE_SOURCE',
+      keyInfoPhrases: ['EtCO2 tăng vọt'],
+      stemTermSpans: [
+        {
+          startUtf16: 0,
+          endUtf16: 4,
+          matchedText: 'Bệnh',
+          canonicalTerm: 'benh-bi-mat',
+          evidenceCount: 2,
+        },
+      ],
+      previousAttempt: {
+        submittedEpochMs: Date.now() - 86_400_000,
+        selectedOptionOrdinal: 2,
+        isCorrect: false,
+        mode: 'tutor',
+      },
+      options: baseItem.options.map((opt, idx) => ({
+        ...opt,
+        isCorrect: idx === 0,
+        rationale: `BI_MAT_RATIONALE_${idx + 1}`,
+      })),
+    };
+    const examState: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-po06-strict-leak',
+        mode: 'exam',
+        status: 'inProgress',
+        remainingMs: 1_200_000,
+      },
+      activeItem: poisonedItem,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], isCorrect: true, isUnanswered: false, hasDraft: true },
+        { ...makeTutorState(false, 1).navItems[1], isCorrect: false, isUnanswered: true },
+      ],
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+
     await act(async () => {
-      window.dispatchEvent(new Event('resize'));
+      root!.render(<WorkbenchView initialSessionId={examState.session.id} />);
     });
-    // Vì selectedTerm vẫn còn giá trị từ lần tra cứu trước, khi mở lại Split Pane cần chọn lại tab Giải thích
-    const explainTabAfterRotate = Array.from(container!.querySelectorAll<HTMLButtonElement>('.split-head button')).find(
-      (btn) => btn.textContent?.trim() === 'Giải thích',
+
+    // Đồng hồ Thi thử luôn hiện và giữ đủ tên "Thi thử" (kể cả khi thu gọn tiền tố ở màn hẹp)
+    const examClock = container!.querySelector('.study-exam-clock');
+    expect(examClock?.textContent).toContain('Thi thử');
+    expect(examClock?.textContent).toContain('20:00');
+    expect(examClock?.querySelector('.study-clock-prefix')?.textContent).toContain('Thi thử');
+    // Kiểm tra chữ toàn trang không chứa bất kỳ chuỗi nhạy cảm nào
+    const text = container!.textContent ?? '';
+    expect(text).not.toMatch(
+      /BI_MAT_ATTENDING_TIP|BI_MAT_KEY_LEARNING_POINT|BI_MAT_REFERENCE_SOURCE|BI_MAT_RATIONALE|Đúng rồi|Chưa đúng|Điểm cốt lõi|Lần trước|Bạn nhớ câu này/i,
     );
-    if (explainTabAfterRotate) {
-      await act(async () => {
-        explainTabAfterRotate.click();
-      });
+    // Quét mọi phần tử DOM về aria-*, class, title, data-*
+    const leakPattern = /is-correct|is-wrong|is-unanswered|is-good|is-bad|study-verdict|study-previous-attempt|study-core|option-rationale|BI_MAT|benh-bi-mat/i;
+    for (const el of container!.querySelectorAll('*')) {
+      for (const attr of Array.from(el.attributes)) {
+        if (
+          attr.name === 'class' ||
+          attr.name === 'title' ||
+          attr.name.startsWith('aria-') ||
+          attr.name.startsWith('data-')
+        ) {
+          expect(attr.value, `${el.tagName}[${attr.name}]="${attr.value}"`).not.toMatch(leakPattern);
+        }
+      }
     }
-    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
-    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+    expect(container!.querySelector('.study-qs svg.lucide-check, .study-qs svg.lucide-x')).toBeNull();
+    expect(container!.querySelector('.option-list svg.lucide-check, .option-list svg.lucide-x')).toBeNull();
+    expect(container!.querySelector('button.term-link')).toBeNull();
+    expect(container!.querySelector('.clue-mark')).toBeNull();
+    const examQpick = container!.querySelector<HTMLSelectElement>('select.study-qpick');
+    expect(examQpick).not.toBeNull();
+    expect(examQpick!.innerHTML).not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
+    expect(examQpick!.getAttribute('aria-label') ?? '').not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
+  });
 
-    // Chuyển sang câu 2 -> tự reset về đóng mặc định; quay lại câu 1 cũng giữ trạng thái reset sạch
-    const nextBtn = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
-      b.textContent?.includes('Câu tiếp theo'),
-    ) as HTMLButtonElement;
-    await act(async () => {
-      nextBtn.click();
-    });
-    const paneAfterNext = container!.querySelector('.explain-pane') as HTMLElement;
-    expect(paneAfterNext.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(false);
-    expect(paneAfterNext.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(false);
+  it('PO06 (#197) · previousAttempt hiển thị đủ 5 dạng câu và ẩn khi null', async () => {
+    setViewportDesktop(true);
+    const nowYear = new Date().getFullYear();
+    const sameYearDate = new Date(nowYear, 11, 3, 9, 0, 0).getTime();
+    const prevYearDate = new Date(nowYear - 1, 11, 3, 9, 0, 0).getTime();
 
-    const prevBtn = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find(
-      (b) => b.textContent?.trim() === 'Trước',
-    ) as HTMLButtonElement;
-    await act(async () => {
-      prevBtn.click();
-    });
-    const paneBackTo1 = container!.querySelector('.explain-pane') as HTMLElement;
-    expect(paneBackTo1.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(false);
-    expect(paneBackTo1.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(false);
+    const cases: Array<{
+      name: string;
+      prev: StudySessionItemDetailDto['previousAttempt'];
+      picked: number;
+      isCorrect: boolean;
+      expected: string | null;
+    }> = [
+      {
+        name: 'lặp lựa chọn sai cũ',
+        prev: { submittedEpochMs: sameYearDate, selectedOptionOrdinal: 2, isCorrect: false, mode: 'tutor' },
+        picked: 2,
+        isCorrect: false,
+        expected: 'Lần trước, 3/12, bạn cũng chọn B. Hãy đọc kỹ vì sao B chưa đúng.',
+      },
+      {
+        name: 'đã sửa được câu sai cũ',
+        prev: { submittedEpochMs: sameYearDate, selectedOptionOrdinal: 2, isCorrect: false, mode: 'tutor' },
+        picked: 1,
+        isCorrect: true,
+        expected: 'Lần trước, 3/12, bạn chọn B. Lần này bạn đã sửa được.',
+      },
+      {
+        name: 'trung tính cùng năm',
+        prev: { submittedEpochMs: sameYearDate, selectedOptionOrdinal: 1, isCorrect: true, mode: 'exam' },
+        picked: 1,
+        isCorrect: true,
+        expected: 'Lần trước, 3/12, bạn chọn A.',
+      },
+      {
+        name: 'lần trước bỏ trống',
+        prev: { submittedEpochMs: sameYearDate, selectedOptionOrdinal: null, isCorrect: false, mode: 'exam' },
+        picked: 1,
+        isCorrect: true,
+        expected: 'Lần trước, 3/12, bạn bỏ trống.',
+      },
+      {
+        name: 'khác năm ghi cả năm',
+        prev: { submittedEpochMs: prevYearDate, selectedOptionOrdinal: 2, isCorrect: true, mode: 'tutor' },
+        picked: 1,
+        isCorrect: true,
+        expected: `Lần trước, 3/12/${nowYear - 1}, bạn chọn B.`,
+      },
+      {
+        name: 'null không hiện',
+        prev: null,
+        picked: 1,
+        isCorrect: true,
+        expected: null,
+      },
+    ];
 
-    const nextBtnTo2 = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
-      b.textContent?.includes('Câu tiếp theo'),
-    ) as HTMLButtonElement;
+    for (const c of cases) {
+      const state = makeTutorState(true, 1);
+      state.activeItem = {
+        ...state.activeItem,
+        selectedOptionOrdinal: c.picked,
+        draftOptionOrdinal: c.picked,
+        isCorrect: c.isCorrect,
+        previousAttempt: c.prev,
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+      await act(async () => {
+        root!.render(<WorkbenchView key={`prev-${c.name}`} initialSessionId={`sess-prev-${c.name}`} />);
+      });
+      const el = container!.querySelector('[data-testid="study-previous-attempt"]');
+      if (c.expected === null) {
+        expect(el, c.name).toBeNull();
+      } else {
+        expect(el?.textContent, c.name).toBe(c.expected);
+      }
+    }
+  });
+
+  it('PO06 (#197) · xoay màn 1200 ↔ 752 ↔ 390 giữ nguyên lựa chọn, gạch bỏ, đánh dấu và trạng thái chấm', async () => {
+    setViewportWidth(1200);
+    const state = makeTutorState(false, 1);
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
     await act(async () => {
-      nextBtnTo2.click();
+      root!.render(<WorkbenchView initialSessionId="sess-po06-rotate" />);
     });
 
-    // Chuyển sang câu 3 (thiếu attendingTip & rationale) -> Giải thích chi tiết tự mở, optionText vẫn hiện và Lệch nguồn luôn rõ
-    const nextBtn2 = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
-      b.textContent?.includes('Câu tiếp theo'),
-    ) as HTMLButtonElement;
+    const opts = () => container!.querySelectorAll<HTMLButtonElement>('.option-btn');
     await act(async () => {
-      nextBtn2.click();
+      opts()[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    const pane3 = container!.querySelector('.explain-pane') as HTMLElement;
-    expect(pane3.querySelector('.explain-takeaway')).toBeNull();
-    expect(pane3.querySelector('.explain-discrepancy')?.closest('details')).toBeNull();
-    expect(pane3.querySelector('.explain-discrepancy')?.textContent).toContain('Lưu ý nguồn tham khảo câu 3.');
-    expect(pane3.querySelector('[data-testid="explain-primary-options"]')?.textContent).toContain(
-      fallbackItem3.options[0].optionText,
-    );
-    expect(pane3.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+    await act(async () => {
+      opts()[0].click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-flag-btn')!.click();
+    });
+    expect(opts()[0].classList.contains('is-selected')).toBe(true);
+    expect(opts()[1].classList.contains('is-struck')).toBe(true);
+    expect(container!.querySelector('.study-flag-btn')?.getAttribute('aria-pressed')).toBe('true');
+
+    for (const width of [752, 390, 1200]) {
+      setViewportWidth(width);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(opts()[0].classList.contains('is-selected')).toBe(true);
+      expect(opts()[1].classList.contains('is-struck')).toBe(true);
+      expect(container!.querySelector('.study-flag-btn')?.getAttribute('aria-pressed')).toBe('true');
+    }
+  });
+
+  it('PO06 (#197) · bộ gõ tiếng Việt IME (isComposing, keyCode 229, ô nhập) bỏ qua phím tắt 1-4, Enter, H, C', async () => {
+    setViewportDesktop(true);
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 1));
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-po06-ime" />);
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', isComposing: true, bubbles: true }));
+      const ev229 = new KeyboardEvent('keydown', { key: '2', bubbles: true });
+      Object.defineProperty(ev229, 'keyCode', { value: 229 });
+      window.dispatchEvent(ev229);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', isComposing: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', isComposing: true, bubbles: true }));
+    });
+
+    const opts = container!.querySelectorAll<HTMLButtonElement>('.option-btn');
+    expect(opts[0].getAttribute('aria-pressed')).toBe('false');
+    expect(opts[1].getAttribute('aria-pressed')).toBe('false');
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+  });
+
+  it('PO06 (#197) · ca lâm sàng nhiều bước: khóa bước sau, thu/mở bối cảnh và mở khóa khi bấm Khóa bước', async () => {
+    setViewportDesktop(true);
+    const step1 = makeTutorItem(false, 1);
+    step1.caseContext = {
+      caseRevisionId: 901,
+      caseExternalId: 'CASE-PO06-1',
+      scenarioBase: 'Bệnh nhân nam 28 tuổi gây mê Sevoflurane, EtCO2 tăng 85 mmHg.',
+      stepOrdinal: 1,
+      totalSteps: 2,
+      stepNewInfo: null,
+      previousStepItemOrdinal: null,
+    };
+    const step2Locked: StudySessionItemDetailDto = {
+      ...makeTutorItem(false, 2),
+      isLocked: true,
+      caseContext: {
+        caseRevisionId: 901,
+        caseExternalId: 'CASE-PO06-1',
+        scenarioBase: 'Bệnh nhân nam 28 tuổi gây mê Sevoflurane, EtCO2 tăng 85 mmHg.',
+        stepOrdinal: 2,
+        totalSteps: 2,
+        stepNewInfo: 'Sau 5 phút nhiệt độ lõi tăng lên 39,8°C.',
+        previousStepItemOrdinal: 1,
+      },
+    };
+    const step1LockedState: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 1).session, id: 'sess-po06-case', mode: 'exam', remainingMs: 900_000 },
+      activeItem: { ...step1, isSubmitted: true, draftOptionOrdinal: 1, selectedOptionOrdinal: 1 },
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], caseStepOrdinal: 1, caseTotalSteps: 2, isSubmitted: true, hasDraft: true },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: false },
+      ],
+    };
+    const initialState: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 1).session, id: 'sess-po06-case', mode: 'exam', remainingMs: 900_000 },
+      activeItem: step1,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], caseStepOrdinal: 1, caseTotalSteps: 2 },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: true },
+      ],
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(initialState);
+    mockedApi.studyLockExamCaseStep.mockResolvedValueOnce(step1LockedState);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-po06-case" />);
+    });
+
+    // Thu gọn / mở rộng bối cảnh bệnh án
+    const foldBtn = container!.querySelector<HTMLButtonElement>('[aria-controls="case-scenario"]')!;
+    const scenarioEl = container!.querySelector<HTMLElement>('#case-scenario')!;
+    expect(scenarioEl.hidden).toBe(false);
+    await act(async () => { foldBtn.click(); });
+    expect(scenarioEl.hidden).toBe(true);
+    await act(async () => { foldBtn.click(); });
+    expect(scenarioEl.hidden).toBe(false);
+
+    // Chọn bước 1 và Khóa bước -> mở khóa bước 2 nhưng không lộ đáp án Thi thử
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].click();
+    });
+    const lockBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find(
+      (b) => b.textContent?.includes('Khóa bước'),
+    )!;
+    await act(async () => { lockBtn.click(); });
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledWith('sess-po06-case', 1, 1);
+    expect(container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].disabled).toBe(true);
+    expect(container!.querySelector('[data-testid="study-verdict"]')).toBeNull();
+
+    // Khi mở câu bị khóa: hiện banner khóa và nút Về bước đang mở
+    mockedApi.studyGetSessionState.mockResolvedValueOnce({ ...initialState, activeItem: step2Locked });
+    await act(async () => {
+      root!.render(<WorkbenchView key="locked-case-view" initialSessionId="sess-po06-case-locked" />);
+    });
+    expect(container!.textContent).toContain('Bước 2/2 đang khóa');
+  });
+
+  it('PO06 (#197) · câu dài (> 260 ký tự) dùng cỡ chữ đọc thường, không để khung hình trống và mở ảnh phóng lớn', async () => {
+    setViewportDesktop(true);
+    const longStemText =
+      'Bệnh nhân nữ 64 tuổi tiền sử tăng huyết áp, đái tháo đường type 2, suy thận mạn giai đoạn 3b chuẩn bị phẫu thuật nội soi cắt túi mật dưới gây mê toàn thân. Sau khởi mê với Propofol, Fentanyl và Rocuronium 0,6 mg/kg, bệnh nhân xuất hiện tụt huyết áp 76/42 mmHg, nhịp tim 118 lần/phút và SpO2 giảm còn 91%. Xử trí ưu tiên đầu tiên là gì?';
+    expect(longStemText.length).toBeGreaterThan(260);
+
+    // 1. Câu dài không có hình -> có lớp is-long, không có .study-plate trống
+    const longItemNoMedia = { ...makeTutorItem(false, 1), stem: longStemText, media: [] };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce({
+      ...makeTutorState(false, 1),
+      activeItem: longItemNoMedia,
+    });
+    await act(async () => {
+      root!.render(<WorkbenchView key="long-no-media" initialSessionId="sess-po06-long" />);
+    });
+    const longHeading = container!.querySelector<HTMLHeadingElement>('h1.study-stem')!;
+    expect(longHeading.classList.contains('is-long')).toBe(true);
+    expect(longHeading.classList.contains('reading-copy')).toBe(true);
+    expect(container!.querySelector('.study-plate')).toBeNull();
+
+    // 2. Câu ngắn có hình -> cỡ tiêu đề text-2xl (không is-long), bấm ảnh mở hộp phóng lớn
+    const shortWithMedia = {
+      ...makeTutorItem(false, 1),
+      media: [
+        {
+          ordinal: 1,
+          assetSha256: SVG_SHA,
+          width: 640,
+          height: 360,
+          caption: 'Đường biểu diễn EtCO2',
+        },
+      ],
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce({
+      ...makeTutorState(false, 1),
+      activeItem: shortWithMedia,
+    });
+    await act(async () => {
+      root!.render(<WorkbenchView key="short-media" initialSessionId="sess-po06-short-media" />);
+    });
+    const shortHeading = container!.querySelector<HTMLHeadingElement>('h1.study-stem')!;
+    expect(shortHeading.classList.contains('is-long')).toBe(false);
+    expect(shortHeading.classList.contains('text-2xl')).toBe(true);
+    const mediaBtn = container!.querySelector<HTMLButtonElement>('.study-plate-zoom')!;
+    expect(mediaBtn).not.toBeNull();
+    await act(async () => { mediaBtn.click(); });
+    const lightbox = container!.querySelector<HTMLDialogElement>('dialog.study-lightbox');
+    expect(lightbox?.open).toBe(true);
+    expect(lightbox?.querySelector('img')?.getAttribute('src')).toContain('scale=2000');
+    await act(async () => {
+      lightbox!.querySelector<HTMLButtonElement>('[aria-label="Đóng hình phóng to"]')!.click();
+    });
+    expect(container!.querySelector('dialog.study-lightbox')).toBeNull();
+  });
+
+  it('PO06 (#197) · phiên dài 200 câu dùng dải cửa sổ trượt và giữ đủ 200 lựa chọn trong bộ chọn màn hẹp', async () => {
+    setViewportDesktop(true);
+    const baseNav = makeTutorState(false, 1).navItems[0];
+    const nav200 = Array.from({ length: 200 }, (_, i) => ({
+      ...baseNav,
+      sessionItemId: 1000 + i,
+      itemOrdinal: i + 1,
+      questionId: 1000 + i,
+      externalId: `Q-${i + 1}`,
+      isSubmitted: i < 50,
+      isCorrect: i < 50 ? i % 2 === 0 : null,
+      isUnanswered: false,
+    }));
+    const state200: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-po06-200',
+        totalItems: 200,
+        currentItemOrdinal: 100,
+      },
+      activeItem: { ...makeTutorItem(false, 100), sessionItemId: 1099, itemOrdinal: 100 },
+      navItems: nav200,
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state200);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-po06-200" />);
+    });
+
+    const stripButtons = container!.querySelectorAll<HTMLButtonElement>('.study-qs .study-qs-btn');
+    expect(stripButtons.length).toBeLessThanOrEqual(15);
+    expect(stripButtons.length).toBeGreaterThanOrEqual(11);
+    expect(container!.querySelector('.study-qs [aria-current="step"]')?.textContent).toContain('100');
+    expect(container!.querySelectorAll('.study-qs .study-qs-gap')).toHaveLength(2);
+    // Bộ chọn màn hẹp có đủ 200 câu và nhãn gọn "Câu 100/200" kèm trạng thái đầy đủ trong aria-label
+    const select = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
+    expect(select.options).toHaveLength(200);
+    expect(select.value).toBe('100');
+    expect(select.getAttribute('aria-label')).toContain('Câu 100/200');
+    expect(container!.querySelector('.study-qpick-compact')?.textContent).toBe('Câu 100/200');
+
+    // Nhảy về câu 1 bằng nút đầu dải -> tiêu điểm chuyển tới câu hỏi mới không cuộn giật
+    mockedApi.studyGetSessionState.mockResolvedValueOnce({
+      ...state200,
+      session: { ...state200.session, currentItemOrdinal: 1 },
+      activeItem: { ...makeTutorItem(false, 1), sessionItemId: 1000, itemOrdinal: 1 },
+    });
+    await act(async () => {
+      stripButtons[0].click();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-po06-200', 1);
+    expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+  });
+
+  it('PO06 (#197) · Kiểm tra chỉ bật khi thật sự đã chọn phương án, không dùng dấu chấm giữa trong màn học', async () => {
+    setViewportDesktop(true);
+    const unpickedState = makeTutorState(false, 1);
+    unpickedState.session.title = 'Cấp cứu Gây mê, Sốt cao ác tính';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(unpickedState);
+    await act(async () => {
+      root!.render(<WorkbenchView key="po06-pick-guard" initialSessionId="sess-po06-pick-guard" />);
+    });
+
+    const checkBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Kiểm tra'),
+      )!;
+    expect(container!.querySelectorAll('.option-btn.is-selected')).toHaveLength(0);
+    expect(checkBtn().disabled).toBe(true);
+    expect(container!.querySelector('[data-study-shell]')?.textContent).not.toContain('·');
+
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].click();
+    });
+    expect(container!.querySelectorAll('.option-btn.is-selected')).toHaveLength(1);
+    expect(checkBtn().disabled).toBe(false);
+
+    // Khôi phục draftOptionOrdinal sẵn có -> Kiểm tra phải bật ngay
+    const draftedState = makeTutorState(false, 1);
+    draftedState.session.title = 'Cấp cứu Gây mê, Sốt cao ác tính';
+    draftedState.activeItem = { ...draftedState.activeItem, draftOptionOrdinal: 2 };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(draftedState);
+    await act(async () => {
+      root!.render(<WorkbenchView key="po06-draft-ready" initialSessionId="sess-po06-draft-ready" />);
+    });
+    expect(container!.querySelectorAll('.option-btn.is-selected')).toHaveLength(1);
+    expect(checkBtn().disabled).toBe(false);
   });
 
   it('SubmittedSessionSummary (ASH-84-02): thu gọn Tổng kết 1 hàng mặc định đóng và mở danh sách câu sai khi chạm', async () => {
@@ -5688,6 +5947,1586 @@ describe('WorkbenchView', () => {
     await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
     expect(drawer.open).toBe(false);
     expect(document.activeElement).toBe(drawer.querySelector('summary'));
+  });
+
+  it('Major-1 (#197) · khóa đồng bộ chặn bấm đúp, bỏ qua phản hồi muộn khi đổi phiên và trả trạng thái bận khi IPC lỗi', async () => {
+    setViewportDesktop(true);
+    const tutorDraft = makeTutorState(false, 1);
+    tutorDraft.session.id = 'sess-race-tutor';
+    tutorDraft.activeItem = { ...tutorDraft.activeItem, draftOptionOrdinal: 1 };
+    const tutorGraded = makeTutorState(true, 1);
+    tutorGraded.session.id = 'sess-race-tutor';
+    tutorGraded.activeItem = {
+      ...tutorGraded.activeItem,
+      keyLearningPoint: 'SECRET_TUTOR_LATE_RESPONSE',
+    };
+    const examState: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-race-exam',
+        mode: 'exam',
+        status: 'inProgress',
+        remainingMs: 600_000,
+      },
+      activeItem: { ...makeTutorItem(false, 1), stem: 'Câu thi thử mới không được bị ghi đè.' },
+      navItems: makeTutorState(false, 1).navItems,
+    };
+
+    let resolveLateSubmit!: (v: StudySessionStateDto) => void;
+    const lateSubmitPromise = new Promise<StudySessionStateDto>((resolve) => {
+      resolveLateSubmit = resolve;
+    });
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorDraft);
+    mockedApi.studySubmitTutorItem.mockReturnValueOnce(lateSubmitPromise);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-race-tutor" initialSessionSeq={1} />);
+    });
+
+    // Bấm đúp "Kiểm tra" đồng bộ trước khi React render lại -> chỉ gửi 1 IPC
+    const checkBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find(
+      (b) => b.textContent?.includes('Kiểm tra'),
+    )!;
+    await act(async () => {
+      checkBtn.click();
+      checkBtn.click();
+    });
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledTimes(1);
+
+    // Đổi sang phiên Thi thử trong lúc Gia sư đang chờ phản hồi
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-race-exam" initialSessionSeq={2} />);
+    });
+    expect(container!.textContent).toContain('Câu thi thử mới không được bị ghi đè.');
+
+    // Phản hồi muộn từ Gia sư về -> phải bị bỏ qua, không ghi đè Thi thử và không kẹt bận
+    await act(async () => {
+      resolveLateSubmit(tutorGraded);
+      await Promise.resolve();
+    });
+    expect(container!.textContent).toContain('Câu thi thử mới không được bị ghi đè.');
+    expect(container!.textContent).not.toContain('SECRET_TUTOR_LATE_RESPONSE');
+    expect(container!.querySelector('[data-testid="study-verdict"]')).toBeNull();
+    // Thi thử vẫn hoạt động bình thường (không bị kẹt busy)
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].click();
+    });
+    expect(container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].classList.contains('is-selected')).toBe(true);
+
+    // Nhánh lỗi IPC: studySubmitTutorItem lỗi -> hiển thị lỗi và nhả khóa bận để thử lại thành công
+    const tutorRetry = makeTutorState(false, 1);
+    tutorRetry.session.id = 'sess-race-err';
+    tutorRetry.activeItem = { ...tutorRetry.activeItem, draftOptionOrdinal: 1 };
+    const tutorRetryDone = makeTutorState(true, 1);
+    tutorRetryDone.session.id = 'sess-race-err';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorRetry);
+    mockedApi.studySubmitTutorItem
+      .mockRejectedValueOnce(new Error('Lỗi chấm tạm thời'))
+      .mockResolvedValueOnce(tutorRetryDone);
+
+    await act(async () => {
+      root!.render(<WorkbenchView key="retry-err" initialSessionId="sess-race-err" initialSessionSeq={3} />);
+    });
+    const retryBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Kiểm tra'),
+      )!;
+    await act(async () => {
+      retryBtn().click();
+    });
+    expect(container!.textContent).toContain('Lỗi chấm tạm thời');
+    expect(retryBtn().disabled).toBe(false);
+    await act(async () => {
+      retryBtn().click();
+    });
+    expect(container!.querySelector('[data-testid="study-verdict"]')).not.toBeNull();
+
+    // Nhánh lỗi + bấm đúp cho studyPauseTutorSession -> chỉ gọi 1 lần mỗi lượt và thử lại được
+    let rejectPause!: (e: Error) => void;
+    mockedApi.studyPauseTutorSession
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, rej) => {
+            rejectPause = rej;
+          }),
+      )
+      .mockResolvedValueOnce({ ...tutorRetryDone.session, status: 'paused' });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!.click();
+    });
+    const pauseBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.study-tools button')).find((b) =>
+        b.textContent?.includes('Tạm dừng'),
+      )!;
+    await act(async () => {
+      pauseBtn().click();
+      pauseBtn().click();
+    });
+    expect(mockedApi.studyPauseTutorSession).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      rejectPause(new Error('Tạm dừng thất bại'));
+      await Promise.resolve();
+    });
+    expect(container!.textContent).toContain('Tạm dừng thất bại');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!.click();
+    });
+    await act(async () => {
+      pauseBtn().click();
+    });
+    expect(mockedApi.studyPauseTutorSession).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('Phiên Gia sư đang tạm dừng');
+
+    // Nhánh lỗi + bấm đúp cho studyLockExamCaseStep -> chỉ gọi 1 lần và nhả bận khi lỗi
+    const caseStep1 = makeTutorItem(false, 1);
+    caseStep1.draftOptionOrdinal = 1;
+    caseStep1.caseContext = {
+      caseRevisionId: 910,
+      caseExternalId: 'CASE-RACE',
+      scenarioBase: 'Ca thi thử khóa bước.',
+      stepOrdinal: 1,
+      totalSteps: 2,
+      stepNewInfo: null,
+      previousStepItemOrdinal: null,
+    };
+    const examCaseLockInit: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 1).session, id: 'sess-lock-err', mode: 'exam', remainingMs: 600_000 },
+      activeItem: caseStep1,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], caseStepOrdinal: 1, caseTotalSteps: 2 },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: true },
+      ],
+    };
+    const examCaseLocked: StudySessionStateDto = {
+      ...examCaseLockInit,
+      activeItem: { ...caseStep1, isSubmitted: true, selectedOptionOrdinal: 1 },
+    };
+    let rejectLock!: (e: Error) => void;
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examCaseLockInit);
+    mockedApi.studyLockExamCaseStep
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, rej) => {
+            rejectLock = rej;
+          }),
+      )
+      .mockResolvedValueOnce(examCaseLocked);
+    await act(async () => {
+      root!.render(<WorkbenchView key="lock-err" initialSessionId="sess-lock-err" initialSessionSeq={4} />);
+    });
+    const lockStepBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Khóa bước và sang tiếp'),
+      )!;
+    await act(async () => {
+      lockStepBtn().click();
+      lockStepBtn().click();
+    });
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      rejectLock(new Error('Khóa bước lỗi tạm thời'));
+      await Promise.resolve();
+    });
+    expect(container!.textContent).toContain('Khóa bước lỗi tạm thời');
+    expect(lockStepBtn().disabled).toBe(false);
+    await act(async () => {
+      lockStepBtn().click();
+    });
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledTimes(2);
+    expect(container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].disabled).toBe(true);
+  });
+
+  it('Major-2 & ca phá (7) (#197) · chặn bấm đúp FSRS 4→2, khóa nút khi đang lưu, bỏ qua phản hồi muộn và phục hồi khi lỗi', async () => {
+    setViewportDesktop(true);
+    const graded1 = makeTutorState(true, 1);
+    graded1.session.id = 'sess-fsrs-race';
+    const graded2 = makeTutorState(true, 2);
+    graded2.session.id = 'sess-fsrs-race';
+    graded2.activeItem = {
+      ...graded2.activeItem,
+      srs: { ...graded2.activeItem.srs!, lastLogId: 'log-q2', currentRating: 'good' },
+    };
+
+    const makeOutcome = (rating: 'hard' | 'easy', logId: string, days: number) => ({
+      card: {
+        cardId: 'qbank:1:MH-01',
+        cardKind: 'qbank' as const,
+        questionId: 1,
+        flashcardId: null,
+        pinnedRevisionId: 1,
+        schedulerVersion: 'fsrs-5',
+        state: 'review' as const,
+        stability: 8.4,
+        difficulty: 4.5,
+        elapsedDays: 0,
+        scheduledDays: days,
+        dueEpochMs: 1_750_000_000_000 + days * 86_400_000,
+        lastReviewEpochMs: 1_750_000_000_000,
+        reps: 2,
+        lapses: 0,
+        isSuspended: false,
+        createdMs: 1_749_999_000_000,
+        updatedMs: 1_750_000_005_000,
+      },
+      log: {
+        id: logId,
+        cardId: 'qbank:1:MH-01',
+        idempotencyKey: `override-${logId}`,
+        supersedesLogId: 'log-1',
+        attemptId: 1,
+        rating,
+        ratingSource: 'userOverride' as const,
+        stateBefore: 'learning' as const,
+        stateAfter: 'review' as const,
+        stabilityBefore: 2.5,
+        stabilityAfter: 8.4,
+        difficultyBefore: 5.0,
+        difficultyAfter: 4.5,
+        elapsedDays: 0,
+        scheduledDays: days,
+        reviewEpochMs: 1_750_000_000_000,
+        dueEpochMsAfter: 1_750_000_000_000 + days * 86_400_000,
+        activeFocusMs: 1200,
+        schedulerVersion: 'fsrs-5' as const,
+        sourceDeviceId: 'dev-1',
+        createdMs: 1_750_000_005_000,
+      },
+      idempotentReplay: false,
+      intervalPreviews: graded1.activeItem.srs!.intervalPreviews,
+      intervalPreviewsExact: true,
+    });
+
+    let resolveFirst!: (v: ReturnType<typeof makeOutcome>) => void;
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(graded1);
+    mockedApi.srsOverrideReview.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-fsrs-race" initialSessionSeq={1} />);
+    });
+
+    // Nhấn nhanh 4 rồi 2 trong cùng 1 tick -> chỉ gửi đúng 1 IPC cho phím 4
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledWith('log-1', 4, expect.any(String));
+
+    // Ca phá (7): khi đang chờ IPC, toàn bộ 4 nút FSRS phải disabled và bấm không gửi thêm IPC
+    const rateBtns = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button.rate-btn'));
+    expect(rateBtns()).toHaveLength(4);
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+    await act(async () => {
+      for (const b of rateBtns()) b.click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
+
+    // Chuyển sang câu 2 khi override của câu 1 chưa xong -> phản hồi muộn của câu 1 không được ghi đè câu 2
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(graded2);
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[1].click();
+    });
+    await act(async () => {
+      resolveFirst(makeOutcome('easy', 'log-late-q1', 99));
+      await Promise.resolve();
+    });
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    const fsrsStatus = () => container!.querySelector('.fsrs-status[role="status"]');
+    expect(fsrsStatus()?.textContent).not.toContain('99 ngày');
+
+    // Khi srsOverrideReview lỗi -> hiển thị trạng thái lỗi và nhả ref khóa để thử lại thành công
+    mockedApi.srsOverrideReview
+      .mockRejectedValueOnce(new Error('DB bận'))
+      .mockResolvedValueOnce(makeOutcome('hard', 'log-q2-retry', 14));
+    await act(async () => {
+      rateBtns()[1].click();
+    });
+    expect(fsrsStatus()?.getAttribute('data-state')).toBe('error');
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    await act(async () => {
+      rateBtns()[1].click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(3);
+    expect(fsrsStatus()?.textContent).toContain('Đã lưu: Khó, ôn lại sau 14 ngày');
+  });
+
+  it('Major-3 (#197) · thứ tự DOM trong bàn học là thân câu → phương án → điểm cốt lõi, không dùng display: contents', async () => {
+    setViewportDesktop(true);
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(true, 1));
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-dom-order" />);
+    });
+
+    const desk = container!.querySelector<HTMLElement>('.study-desk')!;
+    const stemCol = desk.querySelector<HTMLElement>(':scope > .study-stem-col')!;
+    const answerCol = desk.querySelector<HTMLElement>(':scope > .study-answer-col')!;
+    const core = desk.querySelector<HTMLElement>(':scope > .study-core')!;
+    expect(stemCol).not.toBeNull();
+    expect(answerCol).not.toBeNull();
+    expect(core).not.toBeNull();
+    expect(Boolean(stemCol.compareDocumentPosition(answerCol) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(answerCol.compareDocumentPosition(core) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  it('Major-4 (#197) · giữ focus & cuộn khi chuyển duyệt nhanh chậm, khi tiếp tục/mở khóa và khi chấm câu cuối Gia sư', async () => {
+    setViewportDesktop(true);
+    // 4a. Duyệt nhanh Q101 -> cuộn xuống 320 -> chuyển sang Q102 với IPC chậm -> cuộn về 0 và focus vào h1.study-stem
+    const rows = [101, 102].map((questionId) => ({
+      questionId,
+      externalId: `QP-${questionId}`,
+      moduleName: 'GMHS',
+      lessonName: 'Mẫu',
+      stemExcerpt: `Mẫu ${questionId}`,
+      referenceSource: 'Miller 9e',
+      hasSvg: false,
+    }));
+    const makePreview = (id: number) => ({
+      ...rows.find((r) => r.questionId === id)!,
+      revisionId: id,
+      difficulty: 1,
+      stem: `Đề duyệt nhanh ${id}`,
+      stemTermSpans: [],
+      options: [
+        { ordinal: 1, optionLabel: 'A', optionText: 'Phương án A', isCorrect: true, rationale: 'Lý do A' },
+        { ordinal: 2, optionLabel: 'B', optionText: 'Phương án B', isCorrect: false, rationale: 'Lý do B' },
+      ],
+      attendingTip: '',
+      keyLearningPoint: `Điểm cốt lõi ${id}`,
+      keyLearningTermSpans: [],
+      media: [],
+    });
+    let resolveQ102!: (v: ReturnType<typeof makePreview>) => void;
+    mockedApi.qbankListPreviewQuestions.mockResolvedValue(rows);
+    mockedApi.qbankGetPreviewQuestion
+      .mockResolvedValueOnce(makePreview(101))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveQ102 = resolve;
+          }),
+      );
+
+    await act(async () => {
+      root!.render(<WorkbenchView selectedQuestionId={101} />);
+    });
+    const pane = container!.querySelector<HTMLElement>('.desk-pane')!;
+    pane.scrollTop = 320;
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('button[aria-label="Câu hỏi tiếp theo"]')!.click();
+    });
+    // Đang tải Q102 -> sau khi tải xong phải cuộn về 0 và focus vào h1.study-stem
+    await act(async () => {
+      resolveQ102(makePreview(102));
+      await Promise.resolve();
+    });
+    expect(container!.querySelector<HTMLElement>('.desk-pane')!.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+
+    // 4b. Gia sư đang tạm dừng -> bấm "Tiếp tục học" -> focus chuyển tới h1.study-stem (không rơi về body)
+    const pausedState = makeTutorState(false, 1);
+    pausedState.session.id = 'sess-focus-resume';
+    pausedState.session.status = 'paused';
+    const resumedState = makeTutorState(false, 1);
+    resumedState.session.id = 'sess-focus-resume';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(pausedState);
+    mockedApi.studyResumeTutorSession
+      .mockResolvedValueOnce(pausedState) // autoResumePaused=true on initial mount returns still paused to test manual resume
+      .mockResolvedValueOnce(resumedState);
+    await act(async () => {
+      root!.render(<WorkbenchView key="focus-resume" initialSessionId="sess-focus-resume" />);
+    });
+    const resumeBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tiếp tục phiên Gia sư'),
+    )!;
+    resumeBtn.focus();
+    await act(async () => {
+      resumeBtn.click();
+    });
+    expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+
+    // 4c. Thi thử bước 2 đang khóa -> bấm "Về bước đang mở" -> focus chuyển tới h1.study-stem (không rơi về body)
+    const lockedExam: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 2).session, id: 'sess-focus-lock', mode: 'exam', remainingMs: 600_000 },
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: true,
+        caseContext: {
+          caseRevisionId: 91,
+          caseExternalId: 'CASE-LOCK',
+          scenarioBase: 'Ca lâm sàng',
+          stepOrdinal: 2,
+          totalSteps: 2,
+          stepNewInfo: null,
+          previousStepItemOrdinal: 1,
+        },
+      },
+      navItems: makeTutorState(false, 2).navItems,
+    };
+    const unlockedStep1: StudySessionStateDto = {
+      ...lockedExam,
+      activeItem: { ...makeTutorItem(false, 1), isLocked: false },
+    };
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(lockedExam)
+      .mockResolvedValueOnce(unlockedStep1);
+    await act(async () => {
+      root!.render(<WorkbenchView key="focus-lock" initialSessionId="sess-focus-lock" />);
+    });
+    const backStepBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Về bước đang mở'),
+    )!;
+    backStepBtn.focus();
+    await act(async () => {
+      backStepBtn.click();
+    });
+    expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+
+    // 4d. Chấm câu CUỐI của phiên Gia sư (status inProgress -> submitted) -> giữ focus tại dòng kết luận
+    const lastTutorInProgress: StudySessionStateDto = {
+      session: { ...makeTutorState(false, 1).session, id: 'sess-last-tutor', totalItems: 1 },
+      activeItem: { ...makeTutorItem(false, 1), draftOptionOrdinal: 1 },
+      navItems: [makeTutorState(false, 1).navItems[0]],
+    };
+    const lastTutorSubmitted: StudySessionStateDto = {
+      session: {
+        ...lastTutorInProgress.session,
+        status: 'submitted',
+        answeredCount: 1,
+        correctCount: 1,
+        scorePercent: 100,
+      },
+      activeItem: makeTutorItem(true, 1),
+      navItems: [{ ...lastTutorInProgress.navItems[0], isSubmitted: true, isCorrect: true }],
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(lastTutorInProgress);
+    mockedApi.studySubmitTutorItem.mockResolvedValueOnce(lastTutorSubmitted);
+    await act(async () => {
+      root!.render(<WorkbenchView key="last-tutor-verdict" initialSessionId="sess-last-tutor" />);
+    });
+    const submitLastBtn = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button'),
+    ).find((b) => b.textContent?.includes('Kiểm tra'))!;
+    await act(async () => {
+      submitLastBtn.click();
+    });
+    expect(document.activeElement).toBe(container!.querySelector('[data-testid="study-verdict"]'));
+  });
+
+  it('Major-5 & 5(b) (#197) · ca nhiều bước trong Thi thử giữ nút Câu tiếp song song với Khóa bước và sang tiếp', async () => {
+    setViewportDesktop(true);
+    const step1 = makeTutorItem(false, 1);
+    step1.caseContext = {
+      caseRevisionId: 902,
+      caseExternalId: 'CASE-M5',
+      scenarioBase: 'Ca nhiều bước thi thử.',
+      stepOrdinal: 1,
+      totalSteps: 2,
+      stepNewInfo: null,
+      previousStepItemOrdinal: null,
+    };
+    const examCaseStep1: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-m5-exam',
+        mode: 'exam',
+        totalItems: 2,
+        remainingMs: 600_000,
+      },
+      activeItem: step1,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], caseStepOrdinal: 1, caseTotalSteps: 2 },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: true },
+      ],
+    };
+    const examCaseStep2Locked: StudySessionStateDto = {
+      ...examCaseStep1,
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: true,
+        caseContext: { ...step1.caseContext, stepOrdinal: 2, previousStepItemOrdinal: 1 },
+      },
+    };
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(examCaseStep1)
+      .mockResolvedValueOnce(examCaseStep2Locked);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-m5-exam" />);
+    });
+
+    const barButtons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button'));
+    const lockBtn = barButtons.find((b) => b.textContent?.includes('Khóa bước'))!;
+    const nextBtn = barButtons.find((b) => b.textContent?.trim() === 'Câu tiếp')!;
+    expect(lockBtn.textContent).toBe('Khóa bước và sang tiếp');
+    expect(lockBtn.disabled).toBe(true);
+    expect(nextBtn).toBeDefined();
+    expect(nextBtn.disabled).toBe(false);
+
+    // Bấm Câu tiếp giữ đúng quy tắc khóa bước (nhảy sang câu 2 đang khóa, không tự khóa bước 1)
+    await act(async () => {
+      nextBtn.click();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-m5-exam', 2);
+    expect(container!.textContent).toContain('Bước 2/2 đang khóa');
+
+    // Ở câu cuối (2/2 đã mở khóa) thì không còn nút Câu tiếp
+    const examCaseStep2Last: StudySessionStateDto = {
+      ...examCaseStep1,
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: false,
+        caseContext: { ...step1.caseContext, stepOrdinal: 2, previousStepItemOrdinal: 1 },
+      },
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examCaseStep2Last);
+    await act(async () => {
+      root!.render(<WorkbenchView key="m5-last" initialSessionId="sess-m5-exam-last" />);
+    });
+    const lastBarButtons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button'));
+    expect(lastBarButtons.find((b) => b.textContent?.trim() === 'Câu tiếp')).toBeUndefined();
+    expect(lastBarButtons.find((b) => b.textContent === 'Khóa bước và sang tiếp')).toBeDefined();
+  });
+
+  it('Minor-7, 5(a) & ca phá (8) (#197) · menu Thêm neo bảng nhỏ ở >=50rem, Tạo Cloze/Tạo thẻ, gạch bỏ, h2 mẹo và đóng lightbox khi đổi câu', async () => {
+    setViewportWidth(1280);
+    const mediaQ1 = {
+      ...makeTutorItem(true, 1),
+      keyLearningPoint: '',
+      attendingTip: 'Luôn kiểm tra mạch đường thở trước.',
+      media: [{ ordinal: 1, assetSha256: SVG_SHA, width: 640, height: 360, caption: 'Hình câu 1' }],
+    };
+    const q2 = {
+      ...makeTutorItem(false, 2),
+      media: [{ ordinal: 1, assetSha256: SVG_SHA, width: 640, height: 360, caption: 'Hình câu 2' }],
+    };
+    const s1: StudySessionStateDto = { ...makeTutorState(true, 1), activeItem: mediaQ1 };
+    const s2: StudySessionStateDto = { ...makeTutorState(false, 2), activeItem: q2 };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(s1).mockResolvedValueOnce(s2);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-minor7" />);
+    });
+
+    // Khi không có Điểm cốt lõi, tiêu đề Mẹo người hướng dẫn là <h2> (không nhảy cấp h1 -> h3)
+    const tipHeading = container!.querySelector('.study-tip-heading')!;
+    expect(tipHeading.tagName).toBe('H2');
+
+    // Màn >= 50rem: menu Thêm mở dạng bảng nhỏ .is-popover (không modal), Escape đóng & trả focus, bấm ngoài đóng
+    const trigger = () => container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
+    const dialog = () => container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
+    trigger().focus();
+    await act(async () => {
+      trigger().click();
+    });
+    expect(dialog().open).toBe(true);
+    expect(dialog().classList.contains('is-popover')).toBe(true);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(dialog().open).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+
+    // Mở lại và bấm ngoài để đóng
+    await act(async () => {
+      trigger().click();
+    });
+    expect(dialog().open).toBe(true);
+    await act(async () => {
+      container!.querySelector('h1.study-stem')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(dialog().open).toBe(false);
+
+    // "Tạo thẻ" mở loại Thẻ cơ bản, "Tạo Cloze" mở loại Cloze
+    await act(async () => {
+      trigger().click();
+    });
+    const basicBtn = Array.from(dialog().querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Tạo thẻ',
+    )!;
+    await act(async () => {
+      basicBtn.click();
+    });
+    const drawerBasic = container!.querySelector('.inline-cloze-drawer')!;
+    expect(drawerBasic.textContent).toContain('Tạo thẻ cơ bản');
+    expect(
+      Array.from(drawerBasic.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.trim() === 'Thẻ cơ bản')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    await act(async () => {
+      trigger().click();
+    });
+    const clozeBtn = Array.from(dialog().querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Tạo Cloze',
+    )!;
+    await act(async () => {
+      clozeBtn.click();
+    });
+    const drawerCloze = container!.querySelector('.inline-cloze-drawer')!;
+    expect(drawerCloze.textContent).toContain('Tạo thẻ Cloze');
+    expect(
+      Array.from(drawerCloze.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.trim() === 'Cloze')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    // Mở ảnh phóng lớn ở câu 1 rồi nhảy sang câu 2 -> lightbox câu 1 phải tự đóng
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.study-plate-zoom')!.click();
+    });
+    expect(container!.querySelector<HTMLDialogElement>('dialog.study-lightbox')?.open).toBe(true);
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[1].click();
+    });
+    expect(container!.querySelector('dialog.study-lightbox')).toBeNull();
+
+    // Ca phá (8): gạch bỏ phương án B từ menu Thêm thật sự bật/tắt .is-struck trên phương án B
+    await act(async () => {
+      trigger().click();
+    });
+    const strikeB = () =>
+      container!.querySelector<HTMLButtonElement>('.study-strike-row button[aria-label*="B"]')!;
+    await act(async () => {
+      strikeB().click();
+    });
+    expect(container!.querySelectorAll('.option-btn')[1].classList.contains('is-struck')).toBe(true);
+    expect(strikeB().getAttribute('aria-pressed')).toBe('true');
+    await act(async () => {
+      strikeB().click();
+    });
+    expect(container!.querySelectorAll('.option-btn')[1].classList.contains('is-struck')).toBe(false);
+    expect(strikeB().getAttribute('aria-pressed')).toBe('false');
+
+    // Màn hẹp (< 50rem): menu Thêm dùng hộp thoại modal (không .is-popover)
+    setViewportWidth(390);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(dialog().classList.contains('is-popover')).toBe(false);
+  });
+
+  it('Ca phá (5) & (6) (#197) · chống lộ đáp án qua chữ, aria, title, data-*, hộp Thêm và Thuật ngữ trên 4 chế độ chưa chấm', async () => {
+    setViewportDesktop(true);
+    const secretTerm = 'dantrolene-bi-mat';
+    const leakTextRe =
+      /BI_MAT_CORE|BI_MAT_TIP|BI_MAT_SOURCE|BI_MAT_RAT_|dantrolene-bi-mat|Đúng rồi|Chưa đúng|Điểm cốt lõi|Lần trước/i;
+    const leakAttrRe =
+      /is-correct|is-wrong|is-unanswered|study-verdict|study-previous-attempt|study-core|option-rationale|BI_MAT|dantrolene-bi-mat/i;
+
+    const makePoisonedItem = (ordinal = 1, extra?: Partial<StudySessionItemDetailDto>): StudySessionItemDetailDto => {
+      const base = makeTutorItem(false, ordinal);
+      return {
+        ...base,
+        isSubmitted: false,
+        isCorrect: false,
+        isUnanswered: true,
+        keyLearningPoint: 'BI_MAT_CORE giải thích ẩn',
+        attendingTip: 'BI_MAT_TIP mẹo ẩn',
+        referenceSource: 'BI_MAT_SOURCE nguồn ẩn',
+        stemTermSpans: [],
+        keyLearningTermSpans: [
+          {
+            startUtf16: 0,
+            endUtf16: 10,
+            matchedText: 'BI_MAT_CORE',
+            canonicalTerm: secretTerm,
+            evidenceCount: 3,
+          },
+        ],
+        previousAttempt: {
+          submittedEpochMs: Date.now() - 86_400_000,
+          selectedOptionOrdinal: 1,
+          isCorrect: false,
+          mode: 'tutor',
+        },
+        options: base.options.map((opt, idx) => ({
+          ...opt,
+          isCorrect: idx === 0,
+          rationale: `BI_MAT_RAT_${idx + 1}`,
+        })),
+        ...extra,
+      };
+    };
+
+    const assertZeroLeak = async (label: string) => {
+      mockedApi.knowledgeLookupTerm.mockClear();
+      const scan = () => {
+        expect(container!.textContent ?? '', `${label}: text`).not.toMatch(leakTextRe);
+        for (const el of container!.querySelectorAll('*')) {
+          for (const attr of Array.from(el.attributes)) {
+            if (
+              attr.name === 'class' ||
+              attr.name === 'title' ||
+              attr.name.startsWith('aria-') ||
+              attr.name.startsWith('data-')
+            ) {
+              expect(attr.value, `${label}: ${el.tagName}[${attr.name}]="${attr.value}"`).not.toMatch(leakAttrRe);
+            }
+          }
+        }
+      };
+      scan();
+      // Kiểm tra select.study-qpick (option + aria-label) không lộ Đúng/Sai/Bỏ trống
+      const qpick = container!.querySelector<HTMLSelectElement>('select.study-qpick');
+      if (qpick) {
+        expect(qpick.innerHTML, `${label}: qpick options`).not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
+        expect(qpick.getAttribute('aria-label') ?? '', `${label}: qpick aria-label`).not.toMatch(
+          /(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i,
+        );
+      }
+      // Mở hộp Thêm và quét cả bên trong hộp Thêm + bấm Thuật ngữ (nếu hiện trên desktop) phải KHÔNG tra thuật ngữ ẩn
+      const moreTrigger = container!.querySelector<HTMLButtonElement>('.study-tools-trigger');
+      if (moreTrigger) {
+        await act(async () => {
+          moreTrigger.click();
+        });
+        scan();
+        const termBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.study-tools button')).find((b) =>
+          b.textContent?.includes('Thuật ngữ'),
+        );
+        if (termBtn) {
+          await act(async () => {
+            termBtn.click();
+          });
+          scan();
+        }
+      }
+      expect(mockedApi.knowledgeLookupTerm, `${label}: không được tra thuật ngữ ẩn`).not.toHaveBeenCalledWith(
+        secretTerm,
+      );
+      expect(mockedApi.knowledgeLookupTerm, `${label}: không được tra bất kỳ thuật ngữ nào khi thân câu không có thuật ngữ`).not.toHaveBeenCalled();
+    };
+
+    // 1. Gia sư chưa kiểm tra
+    const tutorUnchecked: StudySessionStateDto = {
+      ...makeTutorState(false, 1),
+      session: { ...makeTutorState(false, 1).session, id: 'sess-leak-tutor' },
+      activeItem: makePoisonedItem(1),
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorUnchecked);
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-tutor" initialSessionId="sess-leak-tutor" />);
+    });
+    await assertZeroLeak('Gia sư chưa kiểm tra');
+
+    // 2. Thi thử đang làm (DTO navItems cố tình bơm sẵn isSubmitted/isCorrect/isUnanswered)
+    const poisonedExamNav = [
+      { ...tutorUnchecked.navItems[0], isSubmitted: true, isCorrect: true, isUnanswered: false },
+      { ...tutorUnchecked.navItems[1], isSubmitted: true, isCorrect: false, isUnanswered: true, isFlagged: true },
+    ];
+    const examInProgress: StudySessionStateDto = {
+      ...tutorUnchecked,
+      session: { ...tutorUnchecked.session, id: 'sess-leak-exam', mode: 'exam', remainingMs: 600_000 },
+      activeItem: makePoisonedItem(1),
+      navItems: poisonedExamNav,
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examInProgress);
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-exam" initialSessionId="sess-leak-exam" />);
+    });
+    await assertZeroLeak('Thi thử');
+
+    // 3. Ca nhiều bước chưa khóa (bước 1 mở chưa khóa, navItems cố tình bơm điểm)
+    const examCaseUnlocked: StudySessionStateDto = {
+      ...examInProgress,
+      session: { ...examInProgress.session, id: 'sess-leak-case' },
+      activeItem: makePoisonedItem(1, {
+        caseContext: {
+          caseRevisionId: 95,
+          caseExternalId: 'CASE-LEAK',
+          scenarioBase: 'Bối cảnh bệnh án không lộ đáp án.',
+          stepOrdinal: 1,
+          totalSteps: 2,
+          stepNewInfo: null,
+          previousStepItemOrdinal: null,
+        },
+      }),
+      navItems: poisonedExamNav,
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examCaseUnlocked);
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-case" initialSessionId="sess-leak-case" />);
+    });
+    await assertZeroLeak('Ca nhiều bước chưa khóa');
+
+    // 4a. Luyện nháp (practice:) chưa chấm
+    const practiceState: StudySessionStateDto = {
+      ...tutorUnchecked,
+      session: { ...tutorUnchecked.session, id: 'practice:leak-1', mode: 'tutor' },
+      activeItem: makePoisonedItem(1),
+    };
+    mockedApi.practiceApply.mockResolvedValueOnce({ kind: 'practice', state: practiceState });
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-practice" initialSessionId="practice:leak-1" />);
+    });
+    await assertZeroLeak('Luyện nháp');
+
+    // 4b. Duyệt nhanh chưa kiểm tra (ca phá (6): fallbackTerm không được rơi vào keyLearningTermSpans khi previewChecked=false)
+    const previewRow = {
+      questionId: 777,
+      externalId: 'QP-LEAK-777',
+      moduleName: 'GMHS',
+      lessonName: 'Mẫu',
+      stemExcerpt: 'Câu hỏi duyệt nhanh',
+      referenceSource: 'BI_MAT_SOURCE',
+      hasSvg: false,
+    };
+    mockedApi.qbankListPreviewQuestions.mockResolvedValueOnce([previewRow]);
+    mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce({
+      ...previewRow,
+      revisionId: 777,
+      difficulty: 1,
+      stem: 'Thân câu hỏi duyệt nhanh chưa chấm.',
+      stemTermSpans: [],
+      options: [
+        { ordinal: 1, optionLabel: 'A', optionText: 'Phương án A', isCorrect: true, rationale: 'BI_MAT_RAT_1' },
+        { ordinal: 2, optionLabel: 'B', optionText: 'Phương án B', isCorrect: false, rationale: 'BI_MAT_RAT_2' },
+      ],
+      attendingTip: 'BI_MAT_TIP',
+      keyLearningPoint: 'BI_MAT_CORE',
+      keyLearningTermSpans: [
+        {
+          startUtf16: 0,
+          endUtf16: 11,
+          matchedText: 'BI_MAT_CORE',
+          canonicalTerm: secretTerm,
+          evidenceCount: 3,
+        },
+      ],
+      media: [],
+    });
+    await act(async () => {
+      root!.render(<WorkbenchView key="leak-preview" selectedQuestionId={777} />);
+    });
+    await assertZeroLeak('Duyệt nhanh chưa kiểm tra');
+  });
+
+  it('Major-1 (99848ca & e456882) & tên đồng hồ (#197) · ngưỡng JS khớp CSS (575/577, rootFontPx!=16), không dựng lại đồng hồ/Đánh dấu/Thêm, chuyển focus khi ẩn & không giật focus', async () => {
+    setViewportWidth(1280);
+    const examState: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-sbar-order',
+        mode: 'exam',
+        status: 'inProgress',
+        remainingMs: 1_200_000,
+      },
+      activeItem: makeTutorItem(false, 1),
+      navItems: makeTutorState(false, 1).navItems,
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-sbar-order" />);
+    });
+
+    const sbarInner = container!.querySelector<HTMLElement>('.study-sbar-inner')!;
+    const orderClasses = () =>
+      Array.from(sbarInner.children)
+        .filter((el) => el.tagName !== 'DIALOG')
+        .map((el) =>
+          el.classList.contains('study-where')
+            ? 'where'
+            : el.classList.contains('study-nav-center')
+              ? 'nav'
+              : el.classList.contains('study-flag-btn')
+                ? 'flag'
+                : 'tools',
+        );
+
+    const resizeTo = async (w: number) => {
+      setViewportWidth(w);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      // 1. Ngưỡng JS == CSS tại rootFontPx = 16 (36rem = 576px, 50rem = 800px)
+      document.documentElement.style.fontSize = '16px';
+      await resizeTo(577);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      const clockEl = container!.querySelector<HTMLElement>('.study-exam-clock')!;
+      const flagEl = container!.querySelector<HTMLButtonElement>('.study-flag-btn')!;
+      const moreDialogEl = container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
+      const qpickEl = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
+      const triggerEl = container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
+      expect(clockEl.textContent).toContain('Thi thử');
+      expect(clockEl.textContent).toContain('20:00');
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+
+      // Giữ focus trên nút Đánh dấu & không dựng lại đồng hồ / Đánh dấu / dialog Thêm khi qua 577 ↔ 575
+      flagEl.focus();
+      expect(document.activeElement).toBe(flagEl);
+      await resizeTo(575);
+      expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
+      expect(container!.querySelector('.study-flag-btn')).toBe(flagEl);
+      expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+      expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+      expect(document.activeElement).toBe(flagEl);
+      expect(clockEl.querySelector('.study-clock-prefix')?.textContent).toContain('Thi thử');
+
+      await resizeTo(577);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      expect(container!.querySelector('.study-flag-btn')).toBe(flagEl);
+      expect(document.activeElement).toBe(flagEl);
+
+      // Ngưỡng 50rem tại rootFontPx = 16 (799px vs 801px)
+      await resizeTo(799);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(801);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(true);
+
+      // 2. Ngưỡng JS == CSS khi rootFontPx != 16 (20px -> 36rem = 720px, 50rem = 1000px)
+      document.documentElement.style.fontSize = '20px';
+      await resizeTo(719);
+      expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(721);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(999);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(false);
+      await resizeTo(1001);
+      expect(moreDialogEl.classList.contains('is-popover')).toBe(true);
+
+      // Khôi phục rootFontPx = 16 và kiểm focus bộ chọn câu + menu Thêm giữ nguyên khi qua 36rem (vẫn < 50rem)
+      document.documentElement.style.fontSize = '16px';
+      await resizeTo(752);
+      qpickEl.focus();
+      await resizeTo(390);
+      expect(orderClasses()).toEqual(['where', 'tools', 'nav', 'flag']);
+      expect(document.activeElement).toBe(qpickEl);
+      expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+      expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+
+      await act(async () => {
+        triggerEl.click();
+      });
+      expect(moreDialogEl.open).toBe(true);
+      await resizeTo(752);
+      expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
+      expect(container!.querySelector('.study-exam-clock')).toBe(clockEl);
+      expect(container!.querySelector('dialog.study-tools')).toBe(moreDialogEl);
+      expect(moreDialogEl.open).toBe(true);
+      await act(async () => {
+        moreDialogEl.querySelector<HTMLButtonElement>('[aria-label="Đóng thao tác học"]')!.click();
+      });
+      expect(moreDialogEl.open).toBe(false);
+
+      // Người dùng đã rời thanh trên (click vùng đọc -> activeElement = body) -> xoay qua 36rem KHÔNG kéo focus ngược về thanh trên
+      flagEl.focus();
+      flagEl.blur();
+      expect(document.activeElement).toBe(document.body);
+      await resizeTo(390);
+      expect(document.activeElement).toBe(document.body);
+      await resizeTo(752);
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
+
+  it('Major-1 (e456882) · chuyển focus sang nút thay thế khi ẩn qua 36rem/50rem và ConfirmDialog trả focus về nút hiển thị', async () => {
+    document.documentElement.style.fontSize = '16px';
+    setViewportWidth(1024);
+    const tutorState = makeTutorState(false, 1);
+    tutorState.session.id = 'sess-focus-swap';
+    mockedApi.studyGetSessionState.mockResolvedValue(tutorState);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-focus-swap" />);
+    });
+
+    const resizeTo = async (w: number) => {
+      setViewportWidth(w);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      // (a1) Qua 50rem: .study-qs-btn ↔ select.study-qpick
+      const currentQsBtn = () => container!.querySelector<HTMLButtonElement>('.study-qs-btn[aria-current="step"]')!;
+      const qpickEl = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
+      currentQsBtn().focus();
+      expect(document.activeElement).toBe(currentQsBtn());
+      await resizeTo(752);
+      expect(document.activeElement).toBe(qpickEl);
+      await resizeTo(1024);
+      expect(document.activeElement).toBe(currentQsBtn());
+
+      // (a2) Qua 36rem: .study-finish-tutor (>= 36rem -> < 36rem) chuyển sang .study-tools-trigger
+      await resizeTo(752);
+      const finishBarBtn = container!.querySelector<HTMLButtonElement>('.study-finish-tutor')!;
+      const triggerBtn = container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;
+      expect(finishBarBtn.hidden).toBe(false);
+      finishBarBtn.focus();
+      expect(document.activeElement).toBe(finishBarBtn);
+      await resizeTo(390);
+      expect(finishBarBtn.hidden).toBe(true);
+      expect(document.activeElement).toBe(triggerBtn);
+
+      // (a3) Đang mở modal Thêm ở 390px, focus .study-menu-finish -> xoay sang 752px (vẫn modal): giữ focus bên trong modal, không rơi về body
+      await act(async () => {
+        triggerBtn.click();
+      });
+      const moreDialog = container!.querySelector<HTMLDialogElement>('dialog.study-tools')!;
+      const menuFinishBtn = moreDialog.querySelector<HTMLButtonElement>('.study-menu-finish')!;
+      expect(moreDialog.open).toBe(true);
+      expect(menuFinishBtn.hidden).toBe(false);
+      menuFinishBtn.focus();
+      expect(document.activeElement).toBe(menuFinishBtn);
+      await resizeTo(752);
+      expect(menuFinishBtn.hidden).toBe(true);
+      expect(moreDialog.open).toBe(true);
+      expect(moreDialog.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(menuFinishBtn);
+
+      // Xoay về 390px rồi nhảy lên 1024px (popover, không khóa nền) khi focus .study-menu-finish -> chuyển sang .study-finish-tutor
+      await resizeTo(390);
+      menuFinishBtn.focus();
+      await resizeTo(1024);
+      expect(document.activeElement).toBe(finishBarBtn);
+      await act(async () => {
+        moreDialog.querySelector<HTMLButtonElement>('[aria-label="Đóng thao tác học"]')!.click();
+      });
+
+      // (b) ConfirmDialog mở từ .study-finish-tutor ở 752px -> xoay xuống 390px (ẩn nút mở) -> Hủy trả focus về .study-tools-trigger
+      await resizeTo(752);
+      finishBarBtn.focus();
+      await act(async () => {
+        finishBarBtn.click();
+      });
+      const confirmDlg1 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+      expect(confirmDlg1).not.toBeNull();
+      await resizeTo(390);
+      // Không kéo focus ra khỏi dialog.ash-confirm khi đang mở
+      expect(confirmDlg1.contains(document.activeElement)).toBe(true);
+      await act(async () => {
+        confirmDlg1.querySelector<HTMLButtonElement>('button.secondary-btn')!.click();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(document.querySelector('dialog.ash-confirm[open]')).toBeNull();
+      expect(finishBarBtn.hidden).toBe(true);
+      expect(document.activeElement).toBe(triggerBtn);
+
+      // ConfirmDialog mở từ .study-menu-finish ở 390px -> xoay lên 752px -> Hủy trả focus về .study-finish-tutor đang hiện
+      await act(async () => {
+        triggerBtn.click();
+      });
+      menuFinishBtn.focus();
+      await act(async () => {
+        menuFinishBtn.click();
+      });
+      const confirmDlg2 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+      expect(confirmDlg2).not.toBeNull();
+      await resizeTo(752);
+      await act(async () => {
+        confirmDlg2.querySelector<HTMLButtonElement>('button.secondary-btn')!.click();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(document.querySelector('dialog.ash-confirm[open]')).toBeNull();
+      expect(finishBarBtn.hidden).toBe(false);
+      expect(document.activeElement).toBe(finishBarBtn);
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
+
+  it('Khôi phục kho + lưu mức nhớ FSRS (#192 + #197) · chặn ghi vào kho mới & không kẹt bận khi commit, gửi tiếp khi abort', async () => {
+    setViewportWidth(1280);
+    const graded = makeTutorState(true, 1);
+    graded.session.id = 'sess-restore-srs';
+    const makeOutcome = (rating: 'hard' | 'easy', id: string, days: number) => ({
+      card: {
+        cardId: graded.activeItem.srs!.cardId,
+        cardKind: 'qbank' as const,
+        questionId: 1,
+        flashcardId: null,
+        pinnedRevisionId: 1,
+        schedulerVersion: 'fsrs-5',
+        state: 'review' as const,
+        stability: 8.4,
+        difficulty: 4.5,
+        elapsedDays: 0,
+        scheduledDays: days,
+        dueEpochMs: 1_750_000_000_000 + days * 86_400_000,
+        lastReviewEpochMs: 1_750_000_005_000,
+        reps: 2,
+        lapses: 0,
+        isSuspended: false,
+        createdMs: 1_749_999_000_000,
+        updatedMs: 1_750_000_005_000,
+      },
+      log: {
+        id,
+        cardId: graded.activeItem.srs!.cardId,
+        idempotencyKey: `idem-${id}`,
+        supersedesLogId: graded.activeItem.srs!.lastLogId,
+        attemptId: 1,
+        rating,
+        ratingSource: 'userOverride' as const,
+        stateBefore: 'review' as const,
+        stateAfter: 'review' as const,
+        stabilityBefore: 2.5,
+        stabilityAfter: 5,
+        difficultyBefore: 5.0,
+        difficultyAfter: 5,
+        elapsedDays: 1,
+        scheduledDays: days,
+        reviewEpochMs: 1_750_000_005_000,
+        dueEpochMsAfter: 1_750_000_000_000 + days * 86_400_000,
+        activeFocusMs: 1200,
+        schedulerVersion: 'fsrs-5' as const,
+        sourceDeviceId: 'dev-1',
+        createdMs: 1_750_000_005_000,
+      },
+      idempotentReplay: false,
+      intervalPreviews: graded.activeItem.srs!.intervalPreviews,
+      intervalPreviewsExact: true,
+    });
+
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(graded);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-restore-srs" />);
+    });
+
+    const rateBtns = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button.rate-btn'));
+    expect(rateBtns()).toHaveLength(4);
+
+    // 1) Đang khôi phục -> bấm mức nhớ Dễ (và bấm đúp Khó) bị tạm giữ, không gọi IPC; commit -> hủy ghi vào kho mới, nhả bận, không lỗi
+    const guardCommit = await beginStoreRestore(500);
+    await act(async () => {
+      rateBtns()[3].click();
+      rateBtns()[1].click();
+    });
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+
+    await act(async () => {
+      guardCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    expect(container!.querySelector('.fsrs-status[data-state="error"]')).toBeNull();
+
+    // 2) Khôi phục bị hủy/lỗi (abort) -> bấm mức nhớ Khó lúc đang khôi phục sẽ được giữ tạm rồi gửi tiếp 1 lần khi abort
+    mockedApi.srsOverrideReview.mockResolvedValueOnce(makeOutcome('hard', 'log-abort-ok', 11));
+    const guardAbort = await beginStoreRestore(500);
+    await act(async () => {
+      rateBtns()[1].click();
+      rateBtns()[3].click();
+    });
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+
+    await act(async () => {
+      guardAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledWith('log-1', 2, expect.any(String));
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    expect(container!.querySelector('.fsrs-status[role="status"]')?.textContent).toContain('Đã lưu: Khó, ôn lại sau 11 ngày');
+
+    // 3) Lệnh srsOverrideReview đang bay trước khi khôi phục và trả về muộn sau commit -> không ghi đè UI, nhả bận
+    const lateOverride = deferred<ReturnType<typeof makeOutcome>>();
+    mockedApi.srsOverrideReview.mockReturnValueOnce(lateOverride.promise);
+    await act(async () => {
+      rateBtns()[3].click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(2);
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+
+    const guardLate = await beginStoreRestore(0);
+    guardLate.commit();
+    await act(async () => {
+      lateOverride.resolve(makeOutcome('easy', 'log-late-stale', 77));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    expect(container!.querySelector('.fsrs-status[role="status"]')?.textContent).not.toContain('77 ngày');
+  });
+
+  it('Khôi phục kho + lưu nháp đáp án/cờ (#192 + #197) · không ghi nháp cũ sang kho mới & không kẹt bận khi commit, gửi đủ khi abort', async () => {
+    setViewportWidth(1280);
+    const state = makeTutorState(false, 1);
+    state.session.id = 'sess-restore-draft';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-restore-draft" />);
+    });
+
+    // 1) Nháp 1 (chọn A) đang bay, nháp 2 (gắn cờ) xếp hàng sau nháp 1 -> beginStoreRestore chờ nháp 1 xong, giữ tạm nháp 2 -> commit chặn nháp 2 không ghi vào kho mới
+    const draft1 = deferred<void>();
+    mockedApi.studyUpdateItemDraft.mockImplementationOnce(() => draft1.promise);
+    mockedApi.studyUpdateItemDraft.mockResolvedValue(undefined);
+
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('button.option-btn')[0].click();
+      container!.querySelector<HTMLButtonElement>('.study-flag-btn')!.click();
+    });
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+
+    let guardCommit!: Awaited<ReturnType<typeof beginStoreRestore>>;
+    await act(async () => {
+      const restoreP = beginStoreRestore(500);
+      draft1.resolve();
+      guardCommit = await restoreP;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Trong lúc đang khôi phục, nháp 2 vẫn bị giữ chưa gọi IPC
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+
+    // Bấm "Kiểm tra" đúng lúc đang khôi phục rồi commit -> không gửi studySubmitTutorItem sang kho mới và không kẹt trạng thái bận
+    const checkBtn = () => container!.querySelector<HTMLButtonElement>('button.primary-btn')!;
+    await act(async () => {
+      checkBtn().click();
+    });
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+
+    await act(async () => {
+      guardCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(checkBtn().disabled).toBe(false);
+    await expect(flushDrafts('sess-restore-draft')).resolves.toBeUndefined();
+
+    // 2) Khôi phục bị hủy/lỗi (abort) -> nháp chọn B phát sinh lúc đang khôi phục được giữ tạm rồi gửi tiếp khi abort
+    mockedApi.studyUpdateItemDraft.mockClear();
+    const guardAbort = await beginStoreRestore(500);
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('button.option-btn')[1].click();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+
+    await act(async () => {
+      guardAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledWith('sess-restore-draft', 1, 2, null);
+    expect(checkBtn().disabled).toBe(false);
+  });
+
+  it('Khôi phục kho + khóa bước ca nhiều bước & nộp bài thi (M4 · #192 + #197) · commit chặn ghi sang kho mới & nhả bận, abort vẫn gửi đủ', async () => {
+    setViewportWidth(1280);
+    const step1 = makeTutorItem(false, 1);
+    step1.draftOptionOrdinal = 1;
+    step1.caseContext = {
+      caseRevisionId: 904,
+      caseExternalId: 'CASE-M4',
+      scenarioBase: 'Ca nhiều bước kiểm tra khôi phục kho.',
+      stepOrdinal: 1,
+      totalSteps: 2,
+      stepNewInfo: null,
+      previousStepItemOrdinal: null,
+    };
+    const examStep1: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-restore-exam-m4',
+        mode: 'exam',
+        status: 'inProgress',
+        totalItems: 2,
+        remainingMs: 600_000,
+      },
+      activeItem: step1,
+      navItems: [
+        { ...makeTutorState(false, 1).navItems[0], draftOptionOrdinal: 1, hasDraft: true, caseStepOrdinal: 1, caseTotalSteps: 2 },
+        { ...makeTutorState(false, 1).navItems[1], caseStepOrdinal: 2, caseTotalSteps: 2, isLocked: true },
+      ],
+    };
+    const examStep2Unlocked: StudySessionStateDto = {
+      ...examStep1,
+      activeItem: {
+        ...makeTutorItem(false, 2),
+        isLocked: false,
+        caseContext: { ...step1.caseContext, stepOrdinal: 2, previousStepItemOrdinal: 1 },
+      },
+      navItems: [
+        { ...examStep1.navItems[0], isSubmitted: true },
+        { ...examStep1.navItems[1], isLocked: false },
+      ],
+    };
+    const examSubmitted: StudySessionStateDto = {
+      ...examStep2Unlocked,
+      session: {
+        ...examStep2Unlocked.session,
+        status: 'submitted',
+        scorePercent: 50,
+        correctCount: 1,
+        answeredCount: 1,
+        unansweredCount: 1,
+        remainingMs: 0,
+      },
+      activeItem: { ...makeTutorItem(true, 1), isSubmitted: true },
+      navItems: [
+        { ...examStep2Unlocked.navItems[0], isSubmitted: true, isCorrect: true, isUnanswered: false },
+        { ...examStep2Unlocked.navItems[1], isSubmitted: true, isCorrect: false, isUnanswered: true },
+      ],
+    };
+
+    mockedApi.studyGetSessionState.mockResolvedValue(examStep1);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-restore-exam-m4" />);
+    });
+
+    const lockBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Khóa bước'),
+      )!;
+    const finishBtn = () => container!.querySelector<HTMLButtonElement>('.study-finish-exam')!;
+
+    // 1) Khóa bước khi đang khôi phục -> tạm giữ; commit -> KHÔNG ghi vào kho mới & nhả bận
+    const guardLockCommit = await beginStoreRestore(500);
+    await act(async () => {
+      lockBtn().click();
+      lockBtn().click();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(lockBtn().disabled).toBe(true);
+
+    await act(async () => {
+      guardLockCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(lockBtn().disabled).toBe(false);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+
+    // 2) Khóa bước khi đang khôi phục -> abort -> gửi đúng 1 lần, sang bước 2 và nhả bận
+    mockedApi.studyLockExamCaseStep.mockResolvedValueOnce(examStep2Unlocked);
+    const guardLockAbort = await beginStoreRestore(500);
+    await act(async () => {
+      lockBtn().click();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).not.toHaveBeenCalled();
+    expect(lockBtn().disabled).toBe(true);
+
+    await act(async () => {
+      guardLockAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledWith('sess-restore-exam-m4', 1, 1);
+    expect(container!.textContent).toContain('Bước 2/2');
+    expect(finishBtn().disabled).toBe(false);
+
+    // 3) Nộp bài thi khi đang khôi phục -> xác nhận trong hộp thoại -> tạm giữ; commit -> KHÔNG ghi vào kho mới & nhả bận
+    mockedApi.studyGetSessionState.mockResolvedValue(examStep2Unlocked);
+    await act(async () => {
+      finishBtn().click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const confirmDlg1 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+    expect(confirmDlg1).not.toBeNull();
+    const guardFinishCommit = await beginStoreRestore(500);
+    await act(async () => {
+      confirmDlg1.querySelector<HTMLButtonElement>('button.primary-btn')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    expect(finishBtn().disabled).toBe(true);
+
+    await act(async () => {
+      guardFinishCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    expect(finishBtn().disabled).toBe(false);
+    expect(container!.querySelector('.exam-results')).toBeNull();
+
+    // 4) Nộp bài thi khi đang khôi phục -> abort -> gửi đúng 1 lần và mở màn kết quả .exam-results
+    mockedApi.studyFinishOrAbandonSession.mockResolvedValueOnce(examSubmitted);
+    await act(async () => {
+      finishBtn().click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const confirmDlg2 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+    expect(confirmDlg2).not.toBeNull();
+    const guardFinishAbort = await beginStoreRestore(500);
+    await act(async () => {
+      confirmDlg2.querySelector<HTMLButtonElement>('button.primary-btn')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+
+    await act(async () => {
+      guardFinishAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledWith('sess-restore-exam-m4', false, expect.any(Object));
+    expect(container!.querySelector('.exam-results')).not.toBeNull();
+  });
+
+  it('Thanh trên (#197) · ẩn nhãn chế độ trùng tên phiên trên màn rộng và không lặp tên chế độ cho trình đọc màn hình', async () => {
+    document.documentElement.style.fontSize = '16px';
+    const resizeTo = async (w: number) => {
+      setViewportWidth(w);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      // 1) Gia sư có tên "Gia sư · 10 câu": màn rộng (>= 50rem) ẩn .study-kindname (không lặp visual/SR), màn < 50rem hiện lại .study-kindname
+      setViewportWidth(1280);
+      const tutorDup = makeTutorState(false, 1);
+      tutorDup.session.id = 'sess-subbar-dedup-tutor';
+      tutorDup.session.title = 'Gia sư · 10 câu';
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorDup);
+      await act(async () => {
+        root!.render(<WorkbenchView key="dedup-tutor" initialSessionId="sess-subbar-dedup-tutor" />);
+      });
+      const titleEl = () => container!.querySelector<HTMLElement>('.study-session-title')!;
+      const kindEl = () => container!.querySelector<HTMLElement>('.study-kindname')!;
+      expect(titleEl().hidden).toBe(false);
+      expect(titleEl().textContent).toBe('Gia sư · 10 câu');
+      expect(kindEl().hidden).toBe(true);
+
+      await resizeTo(752);
+      expect(titleEl().hidden).toBe(true);
+      expect(kindEl().hidden).toBe(false);
+      expect(kindEl().textContent).toBe('Gia sư');
+
+      // 2) Gia sư đặt tên riêng ("Đường thở khó") không chứa "Gia sư": vẫn hiện đủ cả tên phiên lẫn nhãn chế độ ở màn rộng
+      setViewportWidth(1280);
+      const tutorCustom = makeTutorState(false, 1);
+      tutorCustom.session.id = 'sess-subbar-custom-tutor';
+      tutorCustom.session.title = 'Đường thở khó';
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorCustom);
+      await act(async () => {
+        root!.render(<WorkbenchView key="custom-tutor" initialSessionId="sess-subbar-custom-tutor" />);
+      });
+      expect(titleEl().hidden).toBe(false);
+      expect(kindEl().hidden).toBe(false);
+      expect(kindEl().textContent).toBe('Gia sư');
+
+      // 3) Gia sư đã hoàn thành giữ nguyên heading "Gia sư, Hoàn thành (...%)" vì có thêm thông tin điểm
+      const tutorDone = makeTutorState(true, 1);
+      tutorDone.session.id = 'sess-subbar-done-tutor';
+      tutorDone.session.title = 'Gia sư · 10 câu';
+      tutorDone.session.status = 'submitted';
+      tutorDone.session.scorePercent = 80;
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorDone);
+      await act(async () => {
+        root!.render(<WorkbenchView key="done-tutor" initialSessionId="sess-subbar-done-tutor" />);
+      });
+      expect(kindEl().hidden).toBe(false);
+      expect(kindEl().getAttribute('role')).toBe('heading');
+      expect(kindEl().textContent).toContain('Hoàn thành (80%)');
+
+      // 4) Thi thử "Thi thử · 50 câu": màn rộng ẩn nhìn "Thi thử, " trên đồng hồ (.sr-only) và đặt aria-hidden cho phần "Thi thử · " ở tiêu đề -> trình đọc màn hình chỉ nghe "Thi thử" ở một nơi (tên đầy đủ đồng hồ)
+      const examDup: StudySessionStateDto = {
+        ...makeTutorState(false, 1),
+        session: {
+          ...makeTutorState(false, 1).session,
+          id: 'sess-subbar-dedup-exam',
+          title: 'Thi thử · 50 câu',
+          mode: 'exam',
+          status: 'inProgress',
+          remainingMs: 900_000,
+        },
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(examDup);
+      await act(async () => {
+        root!.render(<WorkbenchView key="dedup-exam" initialSessionId="sess-subbar-dedup-exam" />);
+      });
+      const examPrefix = () => container!.querySelector<HTMLElement>('.study-clock-prefix')!;
+      const examClock = () => container!.querySelector<HTMLElement>('.study-exam-clock')!;
+      expect(titleEl().hidden).toBe(false);
+      expect(titleEl().textContent).toBe('Thi thử · 50 câu');
+      expect(titleEl().querySelector('[aria-hidden="true"]')?.textContent).toBe('Thi thử · ');
+      expect(examPrefix().classList.contains('sr-only')).toBe(true);
+      expect(examClock().textContent).toContain('Thi thử');
+      expect(examClock().textContent).toContain('15:00');
+
+      // Thu xuống < 50rem: tiêu đề ẩn, đồng hồ hiện lại chữ "Thi thử, " bình thường
+      await resizeTo(752);
+      expect(titleEl().hidden).toBe(true);
+      expect(examPrefix().classList.contains('sr-only')).toBe(false);
+
+      // 5) Thi thử tên riêng ("Đề tổng hợp GMHS") ở 1280px: giữ nguyên chữ "Thi thử, " hiển thị cạnh đồng hồ
+      setViewportWidth(1280);
+      const examCustom: StudySessionStateDto = {
+        ...examDup,
+        session: { ...examDup.session, id: 'sess-subbar-custom-exam', title: 'Đề tổng hợp GMHS' },
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(examCustom);
+      await act(async () => {
+        root!.render(<WorkbenchView key="custom-exam" initialSessionId="sess-subbar-custom-exam" />);
+      });
+      expect(titleEl().querySelector('[aria-hidden="true"]')).toBeNull();
+      expect(examPrefix().classList.contains('sr-only')).toBe(false);
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
+
+  it('Khung Sách/Thuật ngữ (#197) · thanh tiêu đề xuống dòng theo nội dung khi phóng chữ, không ép chiều rộng cố định lên Thuật ngữ và ô bề rộng', async () => {
+    setViewportDesktop(true);
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 1));
+    await act(async () => {
+      root!.render(<WorkbenchView key="split-textzoom" initialSessionId="sess-split-textzoom" />);
+    });
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('button[aria-label="Mở sách PDF"]')!.click();
+    });
+
+    const head = container!.querySelector<HTMLElement>('.split-pane .split-head')!;
+    const tabs = head.querySelector<HTMLElement>('.split-tabs')!;
+    const controls = head.querySelector<HTMLElement>('.split-controls')!;
+    const bookTab = tabs.querySelector<HTMLButtonElement>('.split-book-tab')!;
+    const termTab = tabs.querySelector<HTMLButtonElement>('.split-term-tab')!;
+    const sizeSelect = controls.querySelector<HTMLSelectElement>('select.split-size')!;
+
+    expect(tabs).not.toBeNull();
+    expect(controls).not.toBeNull();
+    expect(bookTab).not.toBeNull();
+    expect(termTab.textContent).toBe('Thuật ngữ');
+    expect(termTab.title).toBe('Thuật ngữ');
+    // Không đặt max-w-36 cố định theo rem lên tab Thuật ngữ khi textZoom phóng chữ mà rem vẫn 16px
+    expect(termTab.className).not.toContain('max-w-36');
+    expect(sizeSelect).not.toBeNull();
+    expect(sizeSelect.options.length).toBeGreaterThan(0);
+    expect(sizeSelect.options[0].textContent).toMatch(/\d+ px/);
   });
 
   it('gọi onDataChanged ngay khi chấm câu Gia sư, ghi đè FSRS và vào Tổng kết; chặn ghi qua cổng thế hệ kho', async () => {
@@ -5767,7 +7606,7 @@ describe('WorkbenchView', () => {
       optionBtn.click();
     });
     const submitBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.includes('Nộp đáp án'),
+      (b) => b.textContent?.includes('Kiểm tra'),
     )!;
     await act(async () => {
       submitBtn.click();
@@ -5817,7 +7656,7 @@ describe('WorkbenchView', () => {
       });
       const guard = await beginStoreRestore();
       const gatedSubmit = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
-        (b) => b.textContent?.includes('Nộp đáp án'),
+        (b) => b.textContent?.includes('Kiểm tra'),
       )!;
       act(() => {
         gatedSubmit.click();

@@ -19,7 +19,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ash-view-stage,
-  .book-cover-frame {
+  .book-cover-frame,
+  .quiet-btn,
+  .study-qs-btn,
+  .q-nav-item,
+  .option-btn,
+  .rate-btn,
+  .citation-card-btn {
     animation: none !important;
     transition: none !important;
   }

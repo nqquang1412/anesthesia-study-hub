@@ -29,7 +29,7 @@ export function atScreen(theme, screen) {
     palette: 'dialog[open] #cmdSearchInput',
     setup: '[data-testid="study-setup-panel"]',
     question: 'button.option-btn:enabled[aria-pressed="false"]',
-    explanation: '.explain-pane .rationale-card',
+    explanation: '.option-card.is-done .option-rationale',
     shelf: '.library-shelf',
     reader: '[role="region"][aria-label^="Nội dung PDF:"]',
     front: '.swipe-front-card:not(.is-revealed), [data-testid="flashcard-reveal-btn"]',

@@ -6,6 +6,7 @@ import type { StudySessionStateDto } from '../../lib/tauriApi';
 import {
   WorkbenchFsrsBar,
   describeSavedRating,
+  describeSavedRatingCompact,
   formatDueDateTimeVi,
   formatDueDateVi,
 } from './WorkbenchFsrsBar';
@@ -64,13 +65,14 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     container.remove();
   });
 
-  function render(srs: Srs, isOverridingSrs = false, onOverride = vi.fn()) {
+  function render(srs: Srs, isOverridingSrs = false, onOverride = vi.fn(), compact = false) {
     act(() => {
       root.render(
         <WorkbenchFsrsBar
           isStrictExam={false}
           srs={srs}
           isOverridingSrs={isOverridingSrs}
+          compact={compact}
           onOverrideSrsRating={onOverride}
         />,
       );
@@ -81,13 +83,17 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
   const status = () => container.querySelector('[role="status"]') as HTMLElement;
   const buttons = () => Array.from(container.querySelectorAll('button.rate-btn')) as HTMLButtonElement[];
 
-  it('chỉ gợi ý 1–4 khi có lượt ôn cho phép chỉnh mức nhớ', () => {
+  it('chỉ gợi ý 1–4 khi có lượt ôn cho phép chỉnh mức nhớ và khoảng ngày không dùng font-mono', () => {
     render(makeSrs());
     buttons().forEach((button, index) => {
       const key = String(index + 1);
       expect(button.getAttribute('aria-keyshortcuts')).toBe(key);
       expect(button.title).toContain(`(${key})`);
-      expect(button.querySelector('.fsrs-key-prefix')?.textContent).toBe(key + ' · ');
+      expect(button.querySelector('.fsrs-key-prefix')?.textContent).toBe(key);
+      const intervalEl = button.querySelector('.rate-btn-interval');
+      expect(intervalEl).not.toBeNull();
+      expect(intervalEl!.classList.contains('font-mono')).toBe(false);
+      expect(intervalEl!.classList.contains('tabular-nums')).toBe(true);
     });
     render(makeSrs({ lastLogId: null }));
     expect(container.querySelector('.fsrs-key-prefix, [aria-keyshortcuts]')).toBeNull();
@@ -96,7 +102,7 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
   it('announces the persisted auto rating with exact interval and stored due date', () => {
     render(makeSrs());
     expect(status().textContent).toBe(
-      `Đã lưu (tự chấm): Tốt · ôn lại sau 49 ngày — ${formatDueDateVi(REVIEW_MS + 49 * DAY)}`,
+      `Đã lưu (tự chấm): Tốt, ôn lại sau 49 ngày — ${formatDueDateVi(REVIEW_MS + 49 * DAY)}`,
     );
     expect(status().getAttribute('aria-live')).toBe('polite');
     expect(status().textContent).toContain(ddmmyyyy(REVIEW_MS + 49 * DAY));
@@ -105,10 +111,15 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
 
   it('announces an override as saved only after the backend confirms it', () => {
     const srs = makeSrs();
-    render(srs, true);
+    const onOverride = render(srs, true);
     expect(status().textContent).toBe('Đang lưu mức mới…');
     expect(status().textContent).not.toContain('Đã lưu');
     expect(buttons().every((b) => b.disabled)).toBe(true);
+    // Ca phá (7): khi isOverridingSrs=true mọi nút đều bị khóa, bấm không gửi lệnh trùng
+    act(() => {
+      for (const b of buttons()) b.click();
+    });
+    expect(onOverride).not.toHaveBeenCalled();
 
     render(
       makeSrs({
@@ -120,7 +131,7 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
       }),
     );
     expect(status().textContent).toBe(
-      `Đã lưu: Dễ · ôn lại sau 82 ngày — ${formatDueDateVi(REVIEW_MS + 82 * DAY)}`,
+      `Đã lưu: Dễ, ôn lại sau 82 ngày — ${formatDueDateVi(REVIEW_MS + 82 * DAY)}`,
     );
   });
 
@@ -137,13 +148,13 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     expect(status().textContent).toBe('Đang lưu mức mới…');
     // A later success clears it (the hook sets overrideFailedRating: null).
     render(makeSrs({ lastLogId: 'log-3', currentRating: 'hard', ratingSource: 'userOverride', scheduledDays: 21, dueEpochMs: REVIEW_MS + 21 * DAY, overrideFailedRating: null }), false);
-    expect(status().textContent).toMatch(/^Đã lưu: Khó · ôn lại sau 21 ngày — /);
+    expect(status().textContent).toMatch(/^Đã lưu: Khó, ôn lại sau 21 ngày — /);
     expect(status().getAttribute('data-state')).toBe('idle');
   });
   it('hides interval numbers (02-B) and reports the card schedule when previews are not exact', () => {
     const due = REVIEW_MS + 60 * DAY;
     render(makeSrs({ intervalPreviewsExact: false, scheduledDays: 5, dueEpochMs: due }));
-    expect(buttons().map((b) => b.textContent)).toEqual(['1 · Lại', '2 · Khó', '3 · Tốt', '4 · Dễ']);
+    expect(buttons().map((b) => b.textContent)).toEqual(['1Lại', '2Khó', '3Tốt', '4Dễ']);
     expect(status().textContent).toBe(
       `Đã lưu Tốt cho lượt này. Thẻ đã có lượt ôn khác — lịch hiện tại: ôn lại sau 5 ngày — ${formatDueDateVi(due)}`,
     );
@@ -165,9 +176,26 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
       makeSrs({ currentRating: 'again', ratingSource: 'userOverride', scheduledDays: 0, dueEpochMs: due }),
       false,
     );
-    expect(text).toBe(`Đã lưu: Lại · ôn lại sau 10 phút — ${formatDueDateTimeVi(due)}`);
+    expect(text).toBe(`Đã lưu: Lại, ôn lại sau 10 phút — ${formatDueDateTimeVi(due)}`);
     expect(text).toContain('00:05');
     expect(text).toContain('19/12/2026');
+  });
+
+  it('compact mode formats single-line phone saved status (same year, different year, 10m)', () => {
+    const ref2026 = new Date(2026, 11, 22, 10, 0);
+    const dec26_2026 = new Date(2026, 11, 26, 10, 0).getTime();
+    const feb5_2027 = new Date(2027, 1, 5, 10, 0).getTime();
+    expect(
+      describeSavedRatingCompact(makeSrs({ scheduledDays: 4, dueEpochMs: dec26_2026 }), false, false, ref2026),
+    ).toBe('Đã lưu, ôn lại 26/12');
+    expect(
+      describeSavedRatingCompact(makeSrs({ scheduledDays: 45, dueEpochMs: feb5_2027 }), false, false, ref2026),
+    ).toBe('Đã lưu, ôn lại 5/2/2027');
+    expect(
+      describeSavedRatingCompact(makeSrs({ scheduledDays: 0, dueEpochMs: dec26_2026 }), false, false, ref2026),
+    ).toBe('Đã lưu, ôn lại sau 10 phút');
+    render(makeSrs({ scheduledDays: 0 }), false, vi.fn(), true);
+    expect(status().textContent).toBe('Đã lưu, ôn lại sau 10 phút');
   });
   it('does not show an unsaved advisor suggestion as selected', () => {
     render(makeSrs({ lastLogId: null, currentRating: null, ratingSource: null }));

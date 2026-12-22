@@ -7,6 +7,7 @@ import {
 
 type Write = () => Promise<void>;
 interface Queue {
+  gen: number;
   tail: Promise<void>;
   failed: Map<string, Write>;
   reported: boolean;
@@ -22,8 +23,9 @@ export function writeDraft(
   isStillValid?: () => boolean,
 ) {
   const gen = getStoreGeneration();
-  const queue: Queue = queues.get(id) ?? {
-    tail: Promise.resolve(), failed: new Map(), reported: false,
+  const existing = queues.get(id);
+  const queue: Queue = existing && existing.gen === gen ? existing : {
+    gen, tail: Promise.resolve(), failed: new Map(), reported: false,
   };
   queues.set(id, queue);
   const stillLive = () =>
@@ -51,6 +53,10 @@ export function writeDraft(
 export async function flushDrafts(id: string) {
   const queue = queues.get(id);
   if (!queue) return;
+  if (!isStoreGenerationCurrent(queue.gen)) {
+    queues.delete(id);
+    return;
+  }
   if (queue.reported) {
     for (const [field, write] of queue.failed) {
       void writeDraft(id, field, write).catch(() => {});
@@ -60,7 +66,11 @@ export async function flushDrafts(id: string) {
   do {
     pending = queue.tail;
     await pending;
-  } while (pending !== queue.tail);
+  } while (pending !== queue.tail && queues.get(id) === queue && isStoreGenerationCurrent(queue.gen));
+  if (queues.get(id) !== queue || !isStoreGenerationCurrent(queue.gen)) {
+    if (queues.get(id) === queue) queues.delete(id);
+    return;
+  }
   if (queue.failed.size) {
     queue.reported = true;
     throw new Error('Chưa lưu được đáp án hoặc cờ. Hãy thử lại để lưu trước khi tiếp tục.');

@@ -85,7 +85,7 @@
 
 .reading-serif .reading-copy { font-family: var(--font-serif); }
 
-.reading-copy:is(.stem-measure, .rs-recall, .settings-reading-preview), .explain-pane .reading-copy,
+.reading-copy:is(.stem-measure, .rs-recall, .settings-reading-preview, .study-core-copy, .study-tip-copy, .option-rationale),
 .rs-reading .ash-paper-surface :is(article, p) {
   font-size: var(--reading-size);
   line-height: 1.625;

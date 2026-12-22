@@ -790,7 +790,7 @@ test('V5 · đối chiếu nhãn trước mỗi lần bấm với hai lượt au
 test('V5 · trạng thái RM-04 phải khớp mức, ngày ôn cục bộ, khoảng ôn và nguồn', () => {
   const due = new Date(2027, 1, 4, 0, 5).getTime();
   const row = { rating: 3, source: 'user_override', minutes: 5 * 1440, due, logDue: due, days: 5, cardDays: 5 };
-  const text = 'Đã lưu: Tốt · ôn lại sau 5 ngày — Thứ Năm, 04/02/2027';
+  const text = 'Đã lưu: Tốt, ôn lại sau 5 ngày — Thứ Năm, 04/02/2027';
   const status = { state: 'idle', text };
   assert.equal(matchesStatus(status, row), true);
   for (const change of [null, { ...status, state: 'saving' }, { ...status, state: 'error' },
@@ -802,7 +802,7 @@ test('V5 · trạng thái RM-04 phải khớp mức, ngày ôn cục bộ, kho�
   assert.equal(matchesStatus(status, { ...row, logDue: due + 1 }), false);
   assert.equal(matchesStatus(status, { ...row, minutes: 1440 }), false);
   assert.equal(matchesStatus({ state: 'idle',
-    text: 'Đã lưu (tự chấm): Lại · ôn lại sau 10 phút — 00:05, Thứ Năm, 04/02/2027' },
+    text: 'Đã lưu (tự chấm): Lại, ôn lại sau 10 phút — 00:05, Thứ Năm, 04/02/2027' },
   { ...row, rating: 1, source: 'auto', minutes: 10, days: 0, cardDays: 0 }), true);
 });
 test('không tính giao nếu hai vùng tách theo trục x', () => {
@@ -852,12 +852,12 @@ function matrixHarness(t, missing) {
         if (name === 'Giấy ngà') mode = 'hybrid';
         if (name === 'Thuần tối') mode = 'obsidian';
         if (name === 'Bắt đầu phiên Gia sư' || name === 'button.option-btn:enabled') events.push(name);
-        if (name instanceof RegExp && name.test('Nộp đáp án (Enter)')) events.push('nộp');
+        if (name instanceof RegExp && name.test('Kiểm tra')) events.push('nộp');
       },
       waitFor() {
         if (mode === 'hybrid' && name === '.pdf-text-span' && missing === 'reader') throw new Missing('KHONG_LUU');
         if (name === 'button.option-btn:enabled' && missing === 'question') throw new Missing('Thiếu câu hỏi');
-        if (name === '.explain-pane .rationale-card') {
+        if (name === '.option-card.is-done .option-rationale') {
           if (mode === 'hybrid' && missing === 'explanation') throw new Missing('Thiếu lời giải');
           events.push('thấy lời giải');
         }
