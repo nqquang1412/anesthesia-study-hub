@@ -1,6 +1,6 @@
 /* Full-Bleed Immersive Reader & Floating Liquid Glass Control Layer (Android Tablet / Mobile) */
 .pdf-reader[data-immersive="true"] {
-  --reader-backdrop: var(--surface-paper-recessed, #F3EFE6);
+  --reader-backdrop: var(--surface-paper-recessed);
   border: 0;
   border-radius: 0;
 }
@@ -51,7 +51,7 @@
   gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-pill);
-  background: rgba(20, 24, 31, 0.88);
+  background: rgba(16, 21, 28, 0.88);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -63,11 +63,11 @@
   left: 14px;
   bottom: 76px;
   z-index: var(--z-panel);
-  background: rgba(20, 24, 31, 0.88);
+  background: rgba(16, 21, 28, 0.88);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #F4F6FA;
+  color: var(--text-primary-dark);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
   transition: opacity var(--motion-enter) var(--ease-standard), transform var(--motion-enter) var(--ease-standard);
 }
@@ -85,7 +85,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: #A9B2C0;
+  color: var(--text-secondary-dark);
   padding: var(--space-6) var(--space-14);
   font-size: 12px;
   font-weight: 600;
@@ -98,13 +98,13 @@
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-bar,
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-scrubber-nav-back {
-  background: rgba(251, 249, 245, 0.94);
-  border-color: rgba(31, 27, 22, 0.14);
-  color: #1F1B16;
-  box-shadow: 0 8px 20px rgba(31, 27, 22, 0.16);
+  background: rgba(251, 252, 253, 0.94);
+  border-color: var(--surface-paper-border);
+  color: var(--surface-paper-fg);
+  box-shadow: 0 8px 20px rgba(20, 33, 61, 0.14);
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-btn {
-  color: #4D453B;
+  color: var(--text-secondary-light);
 }
 .pdf-reader[data-immersive="true"] :is(.pdf-col-snap-bar, .pdf-scrubber-nav-back)[data-hud-hidden="true"] {
   opacity: 0;
@@ -128,16 +128,16 @@
 .pdf-reader[data-immersive="true"] .pdf-hud-top,
 .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
 .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
-  background: rgba(20, 24, 31, 0.86) !important;
+  background: rgba(16, 21, 28, 0.86) !important;
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
-  background: rgba(251, 249, 245, 0.92) !important;
-  border-color: rgba(31, 27, 22, 0.12);
-  box-shadow: 0 8px 22px rgba(31, 27, 22, 0.14);
+  background: rgba(251, 252, 253, 0.92) !important;
+  border-color: var(--surface-paper-border);
+  box-shadow: 0 8px 22px rgba(20, 33, 61, 0.12);
 }
 @media (prefers-reduced-transparency: reduce) {
   .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {

@@ -15,12 +15,7 @@
 @layer base {
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(237, 237, 237, 0.16) transparent;
-  }
-
-  [data-theme="light"] *,
-  [data-surface-mode="hybrid"] .ash-paper-surface * {
-    scrollbar-color: rgba(31, 27, 22, 0.18) transparent;
+    scrollbar-color: var(--border-strong) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -33,20 +28,24 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background: rgba(237, 237, 237, 0.16);
+    background: rgba(238, 242, 248, 0.18);
     border-radius: var(--radius-round);
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(237, 237, 237, 0.28);
+    background: rgba(238, 242, 248, 0.30);
   }
 
   [data-theme="light"] *::-webkit-scrollbar-thumb {
-    background: rgba(31, 27, 22, 0.18);
+    background: rgba(20, 33, 61, 0.18);
   }
 
   [data-theme="light"] *::-webkit-scrollbar-thumb:hover {
-    background: rgba(31, 27, 22, 0.30);
+    background: rgba(20, 33, 61, 0.30);
+  }
+
+  html {
+    background-color: var(--bg-page);
   }
 
   body {

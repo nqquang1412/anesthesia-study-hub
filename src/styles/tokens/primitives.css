@@ -1,9 +1,24 @@
 :where(:root),
 [data-theme] {
-  --surface-paper-bg: #FBF9F5;
-  --surface-paper-recessed: #F3EFE6;
-  --surface-paper-fg: #1F1B16;
-  --surface-paper-border: rgba(31, 27, 22, 0.14);
+  /* Tầng nền, chữ và viền theo bảng màu PO06 (sáng/mặt giấy và tối/khung Hybrid). */
+  --surface-paper-bg: #FBFCFD;
+  --surface-paper-card: #FFFFFF;
+  --surface-paper-raised: #F1F5FB;
+  --surface-paper-recessed: #EEF2F8;
+  --surface-paper-fg: #14213D;
+  --surface-paper-border: #D9E0EA;
+  --text-secondary-light: #44516A;
+  --text-muted-light: #5B6880;
+  /* Tối PO06: trang #10151C, thẻ #18202B, nổi/hover #1C2531; thanh bên #0C1016 và hốc lõm #141B24 suy cùng họ xanh đen. */
+  --bg-sidebar-dark: #0C1016;
+  --bg-page-dark: #10151C;
+  --bg-recessed-dark: #141B24;
+  --bg-card-dark: #18202B;
+  --bg-raised-dark: #1C2531;
+  --border-dark: #2C3746;
+  --text-primary-dark: #EEF2F8;
+  --text-secondary-dark: #BCC7D8;
+  --text-muted-dark: #9AA8BD;
   /* Màu nhấn xanh mực (PO06), vòng tiêu điểm đồng ấm và nhãn đến hạn. */
   --accent-light: #1F4AA8;
   --accent-light-hover: #173A87;
@@ -17,7 +32,7 @@
   --btn-primary-fg-dark: #0F1B36;
   --focus-ring-dark: #FFC48A;
   --due-dark: #F0B56C;
-  /* Viền ô nhập (>= 3,0:1 trên 4 nền thật; bản sáng chỉnh #7A889E từ PO06 #7F8DA3 để vượt 3,0:1 trên --bg-recessed/#F3EFE6). */
+  /* Viền ô nhập (>= 3,0:1 trên 4 nền thật; bản sáng chỉnh #7A889E từ PO06 #7F8DA3 để vượt 3,0:1 trên --bg-recessed/#EEF2F8). */
   --border-input-light: #7A889E;
   --border-input-dark: #74849B;
   --pdf-hl-teal-light: #0F766E;
@@ -46,7 +61,7 @@
   --pdf-link-focus-halo: #FFFFFF;
   --scrim: rgb(0 0 0 / 56%);
   --danger-action: #AD402B;
-  --danger-action-fg: #FFFDF9;
+  --danger-action-fg: #FFFFFF;
   --danger-hover: #953623;
   /* Chữ trạng thái trên nền tối đạt >= 4,5:1 kể cả khi trộn alpha 1 lớp và 2 lớp trên --bg-raised. */
   --ok-dark: #67C796;

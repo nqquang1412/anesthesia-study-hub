@@ -14,6 +14,42 @@ pub(crate) mod legacy;
 
 const FILE_NAME: &str = "ui-prefs.json";
 const VERSION: u8 = 1;
+pub(crate) const STARTUP_BG_LIGHT: tauri::window::Color = tauri::window::Color(0xFB, 0xFC, 0xFD, 255);
+pub(crate) const STARTUP_BG_DARK: tauri::window::Color = tauri::window::Color(0x10, 0x15, 0x1C, 255);
+pub(crate) const STARTUP_SCRIPT_LIGHT: &str = "window.__ASH_STARTUP_THEME__='light';";
+pub(crate) const STARTUP_SCRIPT_DARK: &str = "window.__ASH_STARTUP_THEME__='dark';";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StartupTheme {
+    Light,
+    Dark,
+}
+
+impl StartupTheme {
+    pub(crate) const fn background_color(self) -> tauri::window::Color {
+        match self {
+            Self::Light => STARTUP_BG_LIGHT,
+            Self::Dark => STARTUP_BG_DARK,
+        }
+    }
+
+    pub(crate) const fn initialization_script(self) -> &'static str {
+        match self {
+            Self::Light => STARTUP_SCRIPT_LIGHT,
+            Self::Dark => STARTUP_SCRIPT_DARK,
+        }
+    }
+}
+
+pub(crate) fn startup_theme(root: &Path) -> Option<StartupTheme> {
+    match read(root) {
+        Ok(dto) if !dto.exists => None,
+        Ok(dto) if !dto.corrupt && dto.file.prefs.color_scheme.as_deref() == Some("light") => {
+            Some(StartupTheme::Light)
+        }
+        _ => Some(StartupTheme::Dark),
+    }
+}
 
 // Một gốc dữ liệu cho mỗi tiến trình. Không ghi thứ tự IPC vào ui-prefs.json.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -546,6 +582,50 @@ mod tests {
         let result = set(dir.path(), json!({"colorScheme":"dark"}));
         assert_eq!(result.is_err(), cfg!(windows));
         assert_eq!(read(dir.path()).unwrap().corrupt, cfg!(windows));
+    }
+
+    #[test]
+    fn startup_theme_and_initialization_script_match_po06_surfaces_and_allowlist() {
+        let dir = tempfile::tempdir().unwrap();
+        let assert_dark = || {
+            let theme = startup_theme(dir.path()).expect("expected dark startup theme");
+            assert_eq!(theme, StartupTheme::Dark);
+            assert_eq!(theme.background_color(), STARTUP_BG_DARK);
+            assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_DARK);
+        };
+        let assert_light = || {
+            let theme = startup_theme(dir.path()).expect("expected light startup theme");
+            assert_eq!(theme, StartupTheme::Light);
+            assert_eq!(theme.background_color(), STARTUP_BG_LIGHT);
+            assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_LIGHT);
+        };
+        // Thiếu tệp → không truyền giá trị khởi động để giữ đường nâng cấp cũ (localStorage/SharedPreferences).
+        assert_eq!(startup_theme(dir.path()), None);
+        // Có tệp hợp lệ nhưng chưa có colorScheme → dark mặc định.
+        fs::write(dir.path().join(FILE_NAME), r#"{"version":1}"#).unwrap();
+        assert_dark();
+        // Lưu sáng → light (#FBFCFD) + script tĩnh cho phép.
+        set(dir.path(), json!({"colorScheme":"light"})).unwrap();
+        assert_light();
+        // Lưu tối → dark (#10151C).
+        set(dir.path(), json!({"colorScheme":"dark"})).unwrap();
+        assert_dark();
+        // Các biến thể tệp hỏng đều rơi về dark, không nội suy chuỗi từ tệp.
+        for bad in [
+            "{",
+            "{}",
+            r#"{"version":2,"colorScheme":"light"}"#,
+            r#"{"version":1,"colorScheme":"light';alert(1);//"}"#,
+            r#"{"version":1,"colorScheme":"light","surfaceMode":"bad"}"#,
+            r#"{"version":1,"colorScheme":"light","dailyReviewGoal":null}"#,
+        ] {
+            fs::write(dir.path().join(FILE_NAME), bad).unwrap();
+            assert_dark();
+        }
+        // Lỗi I/O (thư mục trùng tên tệp) → rơi về dark an toàn.
+        fs::remove_file(dir.path().join(FILE_NAME)).unwrap();
+        fs::create_dir(dir.path().join(FILE_NAME)).unwrap();
+        assert_dark();
     }
 
     #[cfg(windows)]

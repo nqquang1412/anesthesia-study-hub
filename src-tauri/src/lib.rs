@@ -214,9 +214,15 @@ fn restore_main_window(
     };
 
     // Chỉ gắn lại WebView. AppState và các worker vẫn thuộc lần setup đầu tiên.
-    tauri::WebviewWindowBuilder::from_config(app, main)?
-        .activity_id(activity_id)
-        .build()?;
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, main)?.activity_id(activity_id);
+    if let Some(startup) = commands::ui_prefs::startup_theme(
+        &app.state::<AppState>().storage_layout.root,
+    ) {
+        builder = builder
+            .background_color(startup.background_color())
+            .initialization_script(startup.initialization_script());
+    }
+    builder.build()?;
     Ok(())
 }
 
@@ -335,8 +341,20 @@ pub fn run() {
             #[cfg(windows)]
             legacy::start(app.handle(), webview_directory)?;
             #[cfg(not(windows))]
-            tauri::WebviewWindowBuilder::from_config(app.handle(), main_window_config(app.config())?)?
-                .build()?;
+            {
+                let mut builder = tauri::WebviewWindowBuilder::from_config(
+                    app.handle(),
+                    main_window_config(app.config())?,
+                )?;
+                if let Some(startup) = commands::ui_prefs::startup_theme(
+                    &app.state::<AppState>().storage_layout.root,
+                ) {
+                    builder = builder
+                        .background_color(startup.background_color())
+                        .initialization_script(startup.initialization_script());
+                }
+                builder.build()?;
+            }
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("ashpdf", |ctx, request, responder| {
