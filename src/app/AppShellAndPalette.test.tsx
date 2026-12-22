@@ -1277,8 +1277,16 @@ describe('AppShell', () => {
         }
       }
       expect(clinicalBytes).toBeLessThanOrEqual(40 * 1024);
-      expect(existsSync('src/assets/fonts/OFL-Literata.txt')).toBe(true);
-      expect(readFileSync('src/assets/fonts/OFL-Literata.txt', 'utf8')).toContain('SIL OPEN FONT LICENSE Version 1.1');
+      for (const [licFile, holder] of [
+        ['public/licenses/OFL-Inter.txt', 'Inter'],
+        ['public/licenses/OFL-JetBrains-Mono.txt', 'JetBrains Mono'],
+        ['public/licenses/OFL-Literata.txt', 'Literata'],
+      ] as const) {
+        expect(existsSync(licFile), licFile).toBe(true);
+        const licText = readFileSync(licFile, 'utf8');
+        expect(licText, licFile).toContain('SIL OPEN FONT LICENSE Version 1.1');
+        expect(licText, licFile).toContain(holder);
+      }
       // Kiểm unicode-range Literata phủ đủ dấu tổ hợp tiếng Việt và toàn bộ ký hiệu lâm sàng (SpO₂, EtCO₂, PaCO₂, ≤, ≥, ≈, ±, ×, →, µ).
       const inLiterataRange = (cp: number) => literataFaces.some((face) => {
         const range = face.match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
