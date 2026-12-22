@@ -336,4 +336,89 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     expect(closeBtn.className).toContain('ash-btn');
     expect(closeBtn.getAttribute('data-variant')).toBe('ghost');
   });
+
+  it('RM-17b · thang chữ 7 vai trò --type-*, lớp .num và 0 text-xs/mono chữ Việt/font-weight 700 trên Studio & Trình sửa ảnh', async () => {
+    const allowedTypeTokens = new Set([
+      'var(--type-caption)',
+      'var(--type-label)',
+      'var(--type-body)',
+      'var(--type-reading)',
+      'var(--type-title)',
+      'var(--type-headline)',
+      'var(--type-display)',
+    ]);
+    for (const [name, css] of [['studio.css', studioCss], ['image.css', imageCss]] as const) {
+      parse(css).walkDecls(decl => {
+        if (decl.prop === 'font-size') {
+          expect(allowedTypeTokens.has(decl.value.trim()), `${name}: cỡ chữ ngoài thang ${decl.value}`).toBe(true);
+        }
+        if (decl.prop === 'font') {
+          throw new Error(`${name}: không dùng shorthand font (${decl.value})`);
+        }
+        if (decl.prop === 'font-weight') {
+          expect(decl.value.trim(), `${name}: cấm font-weight 700/bold`).not.toMatch(/^(?:700|bold)$/i);
+        }
+        if (decl.prop === 'font-family') {
+          expect(decl.value, `${name}: cấm font-mono trong CSS Studio`).not.toMatch(/--font-mono|JetBrains Mono/i);
+        }
+      });
+    }
+    expect(imageCss).toMatch(/\.oc-prompt\s+strong\s*\{[^}]*font-weight:\s*600/);
+
+    ipc.mockImplementation(async (cmd) => {
+      if (cmd === 'studio_card_action') return null;
+      return {
+        total: 52,
+        topics: { T1: 'Đường thở' },
+        lessons: { L1: 'Bài 1' },
+        samples: 10,
+        underSampled: 0,
+        skipped: 1,
+        asOf: 100,
+        rows: [
+          {
+            id: '101',
+            questionId: 101,
+            topic: 'Đường thở',
+            lesson: 'Bài 1',
+            title: 'Câu 101',
+            reasons: ['Chuyên đề yếu · 1/9 câu đúng (11%)', 'Sai 3/3 lần'],
+            evidence: 'Chi tiết',
+          },
+        ],
+      };
+    });
+
+    await act(async () => root.render(<Studio resume={vi.fn()} onOpenQuestion={vi.fn()} isStrictExam={true} />));
+    await clickButton('Điểm yếu');
+    const dialog = host.querySelector('dialog[open]')!;
+
+    // 0 text-xs / text-[10px] / text-[11px] / font-mono / style trên Studio.tsx.
+    expect(dialog.querySelectorAll('[style]')).toHaveLength(0);
+    for (const el of dialog.querySelectorAll('[class]')) {
+      const cls = el.getAttribute('class') ?? '';
+      expect(cls).not.toMatch(/\b(?:text-xs|text-\[10px\]|text-\[11px\]|font-mono|font-bold)\b/);
+    }
+    expect(dialog.querySelector('.studio-summary')?.classList.contains('num')).toBe(true);
+    expect(dialog.querySelector('.studio-list article label > span')?.classList.contains('num')).toBe(true);
+    expect(dialog.querySelector('footer [role="status"]')?.classList.contains('num')).toBe(true);
+    expect(dialog.querySelector('.studio-cram-hint')?.className).toContain('text-caption');
+    for (const btn of dialog.querySelectorAll('.studio-row-actions button')) {
+      expect(btn.className).toContain('text-label');
+    }
+
+    // Trình sửa ảnh: áp .num cho tiêu đề trang, vùng, độ phân giải, tọa độ và nút thu phóng.
+    ipc.mockReset();
+    ipc.mockResolvedValueOnce([group, png]);
+    await act(async () => root.render(<ImageEditor id="grp-1" page={0} close={vi.fn()} />));
+    const img = host.querySelector('img')!;
+    Object.defineProperties(img, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+    await act(async () => { img.dispatchEvent(new Event('load')); });
+
+    const editorDialog = host.querySelector('dialog.oc-editor')!;
+    expect(editorDialog.querySelector('header h2')?.classList.contains('num')).toBe(true);
+    expect(editorDialog.querySelector('.oc-regions button')?.classList.contains('num')).toBe(true);
+    expect(editorDialog.querySelector('.oc-coords input')?.classList.contains('num')).toBe(true);
+    expect(editorDialog.querySelector('.oc-zoom [aria-label^="Vừa khung"]')?.classList.contains('num')).toBe(true);
+  });
 });
