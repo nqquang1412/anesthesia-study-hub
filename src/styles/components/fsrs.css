@@ -78,7 +78,7 @@
 .rate-btn {
   padding: var(--space-8);
   border-radius: var(--radius-8);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-input);
   background: var(--bg-card);
   color: var(--text-primary);
   display: flex;

@@ -63,7 +63,7 @@
   text-align: left;
   padding: var(--space-14) var(--space-16);
   border-radius: var(--radius-10);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-input);
   background: var(--bg-card);
   color: var(--text-primary);
   display: grid;
@@ -74,14 +74,14 @@
 }
 
 .option-btn:hover:not(:disabled, .is-selected) {
-  border-color: var(--text-muted);
+  border-color: var(--accent);
 }
 
 .option-badge {
   width: 2rem;
   height: 2rem;
   border-radius: var(--radius-circle);
-  border: 1.5px solid var(--border-strong);
+  border: 1.5px solid var(--border-input);
   background: transparent;
   color: var(--text-primary);
   font-family: var(--font-sans);
