@@ -1,16 +1,22 @@
-import { MIN_SPLIT, splitLayout } from './workbenchHelpers';
-import { describe, expect, it } from 'vitest';
 import {
+  MIN_SPLIT,
+  buildRationaleTermSpans,
   codeToRating,
+  computeNavWindow,
   describeAdvisedReason,
   formatCountdownMs,
   formatOptionLetter,
+  formatPreviousAttemptVi,
+  isLongStem,
   makeOverrideIdempotencyKey,
   ratingToCode,
+  resolveQuestionNavStatus,
   safeBuildSvgUrl,
   splitCitationSources,
   splitDiscrepancyNote,
+  splitLayout,
 } from './workbenchHelpers';
+import { describe, expect, it } from 'vitest';
 
 describe('workbenchHelpers', () => {
   it('splits multi-source citations cleanly outside parentheses', () => {
@@ -127,5 +133,128 @@ describe('Chia khung theo chiều rộng hữu dụng', () => {
       }
     }
     expect(splitLayout(1228, 52)).toMatchObject({ question: 632, source: 584 });
+  });
+});
+
+describe('PO06 helpers (#197)', () => {
+  const opts = [
+    { ordinal: 1, optionLabel: 'A' },
+    { ordinal: 2, optionLabel: 'B' },
+    { ordinal: 3, optionLabel: 'C' },
+    { ordinal: 4, optionLabel: 'D' },
+  ];
+  const ref2026 = new Date(2026, 11, 22, 10, 0, 0);
+  const dec3_2026 = new Date(2026, 11, 3, 9, 0, 0).getTime();
+  const dec3_2025 = new Date(2025, 11, 3, 9, 0, 0).getTime();
+
+  it('formatPreviousAttemptVi trả đủ 5 dạng câu và null khi rỗng', () => {
+    expect(formatPreviousAttemptVi(null, opts, 2, false, ref2026)).toBeNull();
+    // 1. Lặp lại đúng lựa chọn sai cũ
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: dec3_2026, selectedOptionOrdinal: 2, isCorrect: false, mode: 'tutor' },
+        opts,
+        2,
+        false,
+        ref2026,
+      ),
+    ).toBe('Lần trước, 3/12, bạn cũng chọn B. Hãy đọc kỹ vì sao B chưa đúng.');
+    // 2. Lần trước sai, lần này sửa đúng
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: dec3_2026, selectedOptionOrdinal: 1, isCorrect: false, mode: 'tutor' },
+        opts,
+        3,
+        true,
+        ref2026,
+      ),
+    ).toBe('Lần trước, 3/12, bạn chọn A. Lần này bạn đã sửa được.');
+    // 3. Trung tính (lần trước đúng hoặc chọn sai khác đáp án cũ)
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: dec3_2026, selectedOptionOrdinal: 2, isCorrect: true, mode: 'exam' },
+        opts,
+        2,
+        true,
+        ref2026,
+      ),
+    ).toBe('Lần trước, 3/12, bạn chọn B.');
+    // 4. Lần trước bỏ trống
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: dec3_2026, selectedOptionOrdinal: null, isCorrect: false, mode: 'exam' },
+        opts,
+        1,
+        true,
+        ref2026,
+      ),
+    ).toBe('Lần trước, 3/12, bạn bỏ trống.');
+    // 5. Khác năm ghi cả năm
+    expect(
+      formatPreviousAttemptVi(
+        { submittedEpochMs: dec3_2025, selectedOptionOrdinal: 2, isCorrect: true, mode: 'tutor' },
+        opts,
+        2,
+        true,
+        ref2026,
+      ),
+    ).toBe('Lần trước, 3/12/2025, bạn chọn B.');
+  });
+
+  it('isLongStem phân biệt ngưỡng > 260 ký tự', () => {
+    expect(isLongStem('a'.repeat(260))).toBe(false);
+    expect(isLongStem('a'.repeat(261))).toBe(true);
+    expect(isLongStem(`  ${'a'.repeat(260)}  `)).toBe(false);
+  });
+
+  it('computeNavWindow dựng trực tiếp <= 20 câu và cửa sổ trượt cho 200 câu', () => {
+    expect(computeNavWindow(12, 4)).toHaveLength(12);
+    const mid = computeNavWindow(200, 100);
+    expect(mid.length).toBeLessThanOrEqual(16);
+    expect(mid[0]).toEqual({ kind: 'item', index: 0 });
+    expect(mid.at(-1)).toEqual({ kind: 'item', index: 199 });
+    expect(mid.some((e) => e.kind === 'item' && e.index === 100)).toBe(true);
+    expect(mid.filter((e) => e.kind === 'gap')).toHaveLength(2);
+
+    const head = computeNavWindow(200, 2);
+    expect(head.filter((e) => e.kind === 'gap')).toHaveLength(1);
+    const tail = computeNavWindow(200, 198);
+    expect(tail.filter((e) => e.kind === 'gap')).toHaveLength(1);
+  });
+
+  it('buildRationaleTermSpans khớp ranh giới từ và không chồng lấn', () => {
+    const spans = buildRationaleTermSpans('Truyền Dantrolene tĩnh mạch ngay lập tức.', [
+      {
+        startUtf16: 0,
+        endUtf16: 10,
+        matchedText: 'Dantrolene',
+        canonicalTerm: 'dantrolene',
+        evidenceCount: 3,
+      },
+    ]);
+    expect(spans).toHaveLength(1);
+    expect(spans[0].matchedText).toBe('Dantrolene');
+    expect(spans[0].canonicalTerm).toBe('dantrolene');
+  });
+
+  it('resolveQuestionNavStatus ẩn kết quả khi showResult=false', () => {
+    const base = {
+      sessionItemId: 1,
+      itemOrdinal: 1,
+      questionId: 1,
+      externalId: 'Q1',
+      caseStepOrdinal: null,
+      caseTotalSteps: null,
+      isLocked: false,
+      isFlagged: false,
+      hasDraft: true,
+      draftOptionOrdinal: 1,
+      isSubmitted: true,
+      isCorrect: true,
+      isUnanswered: false,
+    };
+    expect(resolveQuestionNavStatus(base, false, false)).toBe('answered');
+    expect(resolveQuestionNavStatus(base, true, false)).toBe('correct');
+    expect(resolveQuestionNavStatus({ ...base, isLocked: true }, true, false)).toBe('locked');
   });
 });
