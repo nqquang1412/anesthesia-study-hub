@@ -1,5 +1,6 @@
 /* Mobile Floating Thumb Pill & Bottom Evidence Sheet */
 .floating-pill {
+  container: pillnav / inline-size;
   flex: none;
   margin: var(--space-4) var(--space-8) max(var(--space-8), env(safe-area-inset-bottom, 0px));
   min-height: 56px;
@@ -46,19 +47,54 @@
   color: var(--accent);
 }
 
-.pill-tab-label {
+.ash-shell .pill-tab:disabled {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--disabled-fg);
+}
+
+.pill-tab-icon {
+  position: relative;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: var(--space-3);
-  max-width: 100%;
 }
 
 .pill-tab-badge {
-  color: var(--accent);
-  font-family: var(--font-mono);
+  position: absolute;
+  inset-block-start: calc(var(--space-6) * -1);
+  inset-inline-start: calc(100% - var(--space-6));
+  min-width: var(--space-16);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-round);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  font-size: inherit;
+  line-height: 1.35;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pill-tab-label {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container pillnav (width < 17rem) {
+  .pill-tab-label {
+    display: none;
+  }
+  .pill-tab-badge {
+    font-size: var(--space-14);
+    inset-block-start: calc(var(--space-10) * -1);
+    inset-inline-start: calc(100% - var(--space-8));
+  }
 }
 
 .sheet-backdrop {

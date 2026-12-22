@@ -21,15 +21,23 @@ const SYNC_LABELS: Record<SyncStatusKind | 'loading' | 'unknown', string> = {
   unknown: 'Chưa rõ trạng thái Drive',
 };
 
-const LOCKED_TOOLTIP = 'Đang trong chế độ Thi nghiêm ngặt — nộp bài hoặc thoát phiên để chuyển mục';
+export const LOCKED_TOOLTIP = 'Đang trong chế độ Thi nghiêm ngặt — nộp bài hoặc thoát phiên để chuyển mục';
 const ACTION_REQUIRED_STATUSES = new Set<keyof typeof SYNC_LABELS>([
   'authRequired',
   'error',
   'pausedAfterRestore',
+  'unknown',
 ]);
 
-export function navAccessibleName(label: string, badgeText?: string): string {
-  return badgeText ? `${label}, ${badgeText} đến hạn` : label;
+export function formatNavBadge(count?: number, fallback?: string): { display?: string; full?: string } {
+  if (count !== undefined && count > 0) {
+    return { display: count > 99 ? '99+' : String(count), full: String(count) };
+  }
+  return fallback ? { display: fallback, full: fallback } : {};
+}
+
+export function navAccessibleName(label: string, badgeFull?: string): string {
+  return badgeFull ? `${label}, ${badgeFull} đến hạn` : label;
 }
 
 function SyncStatusPill() {
@@ -107,10 +115,19 @@ export function TopNav({
   const [displayOpen, setDisplayOpen] = useState(false);
   const displayAnchorRef = useRef<HTMLDivElement>(null);
   const displayButtonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const focusPopoverOnOpenRef = useRef(false);
 
   useEffect(() => {
     if (!desktop) setDisplayOpen(false);
   }, [desktop]);
+
+  useEffect(() => {
+    if (displayOpen && focusPopoverOnOpenRef.current) {
+      focusPopoverOnOpenRef.current = false;
+      popoverRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+    }
+  }, [displayOpen]);
 
   useBackLayer(displayOpen && desktop, () => {
     setDisplayOpen(false);
@@ -156,10 +173,8 @@ export function TopNav({
             const Icon = item.icon;
             const isActive = activeSection === item.id;
             const isNavLocked = commandPaletteLocked && !isActive;
-            const badgeCount = navBadges?.[item.id];
-            const badgeText =
-              badgeCount !== undefined && badgeCount > 0 ? String(badgeCount) : item.badge;
-            const accessibleName = navAccessibleName(item.label, badgeText);
+            const { display: badgeDisplay, full: badgeFull } = formatNavBadge(navBadges?.[item.id], item.badge);
+            const accessibleName = navAccessibleName(item.label, badgeFull);
             return (
               <button
                 key={item.id}
@@ -178,7 +193,11 @@ export function TopNav({
               >
                 <Icon size={18} className="top-nav-ico" aria-hidden="true" />
                 <span className="top-nav-label">{item.navLabel}</span>
-                {badgeText && <span className="top-nav-badge">{badgeText}</span>}
+                {badgeDisplay && (
+                  <span className="top-nav-badge" aria-hidden="true">
+                    {badgeDisplay}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -194,13 +213,14 @@ export function TopNav({
           <button
             type="button"
             disabled={commandPaletteLocked}
+            aria-disabled={commandPaletteLocked || undefined}
             onClick={() => {
               setDisplayOpen(false);
               onOpenCommandPalette();
             }}
             className="top-nav-search min-h-touch disabled:cursor-not-allowed"
-            title="Tìm nhanh (Ctrl+K)"
-            aria-keyshortcuts="Control+k"
+            title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Tìm nhanh (Ctrl+K)'}
+            aria-keyshortcuts={commandPaletteLocked ? undefined : 'Control+k'}
             aria-label="Mở bảng lệnh nhanh · Ctrl+K"
           >
             <span className="top-nav-search-box">
@@ -212,7 +232,16 @@ export function TopNav({
           {/* Tab Đồng bộ hiển thị trạng thái trực tiếp. Đọc lại khi rời tab. */}
           {!syncPanelOpen && <SyncStatusPill />}
 
-          <div ref={displayAnchorRef} className="top-nav-display-anchor">
+          <div
+            ref={displayAnchorRef}
+            className="top-nav-display-anchor"
+            onBlur={(event) => {
+              const next = event.relatedTarget as Node | null;
+              if (displayOpen && next && displayAnchorRef.current && !displayAnchorRef.current.contains(next)) {
+                setDisplayOpen(false);
+              }
+            }}
+          >
             <button
               ref={displayButtonRef}
               type="button"
@@ -222,7 +251,12 @@ export function TopNav({
               aria-expanded={displayOpen}
               aria-controls={displayOpen ? 'top-nav-display-popover' : undefined}
               title="Hiển thị: giao diện và phông chữ đọc"
-              onClick={() => setDisplayOpen(prev => !prev)}
+              onClick={(event) => {
+                if (!displayOpen) {
+                  focusPopoverOnOpenRef.current = event.detail === 0;
+                }
+                setDisplayOpen(prev => !prev);
+              }}
             >
               <SlidersHorizontal size={16} aria-hidden="true" />
               <span className="top-nav-display-label">Hiển thị</span>
@@ -230,6 +264,7 @@ export function TopNav({
 
             {displayOpen && (
               <div
+                ref={popoverRef}
                 id="top-nav-display-popover"
                 role="dialog"
                 aria-label="Hiển thị"

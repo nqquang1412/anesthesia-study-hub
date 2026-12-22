@@ -44,12 +44,12 @@ export function prepare(build, empty = false, stage = () => {}) {
   return work;
 }
 
-export const desktopNavSelector = 'header.top-nav nav, aside.sidebar nav';
+export const desktopNavSelector = 'header.top-nav nav';
 export const desktopNavButton = (p, name) => {
   const labels = name === 'Hôm nay' || name === 'Tổng quan' ? ['Hôm nay', 'Tổng quan'] : [name];
   return p.locator(labels.flatMap(l => [
     `header.top-nav button[aria-label="${l}"]`,
-    `aside.sidebar nav button[aria-label="${l}"]`,
+    `header.top-nav button[aria-label^="${l}, "]`,
   ]).join(', ')).first();
 };
 
@@ -63,6 +63,10 @@ export async function stageEmptyBackup(page, work, stage) {
   await readyScreen.waitFor().catch(e => { if (e.name !== 'TimeoutError') throw e; });
   const nav = await page.locator(desktopNavSelector).isVisible();
   const rescue = await page.getByTestId('app-rescue-mode').isVisible();
+  const sidebarLoc = page.locator('aside.sidebar');
+  if (typeof sidebarLoc.count === 'function') {
+    need((await sidebarLoc.count()) === 0, 'Còn sót aside.sidebar trong DOM');
+  }
   const db = plain(path.join(work, 'data/db/anesthesia.sqlite'));
   const ready = fs.statSync(db, { throwIfNoEntry: false })?.isFile() === true;
   stage('Kiểm tra kho sau khởi chạy', { nav, rescue, db: ready });
@@ -200,7 +204,10 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
     const page = pages[0];
     page.setDefaultTimeout(6500);
     if (empty) await stageEmptyBackup(page, work, stage);
-    else await page.locator(desktopNavSelector).waitFor();
+    else {
+      await page.locator(desktopNavSelector).waitFor();
+      need(await page.locator('aside.sidebar').count() === 0, 'Còn sót aside.sidebar trong DOM');
+    }
     stage('Đọc viewport và theme', { pages: pages.length });
     Object.assign(r.env, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })),
       { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
@@ -307,7 +314,7 @@ const state = p => p.evaluate(() => {
   return {
     focus: el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('header.top-nav, aside') ? el.ariaLabel : ''),
     visible: el.matches(':focus-visible'),
-    section: document.querySelector('header.top-nav button[aria-current=page], aside.sidebar nav [aria-current=page]')?.ariaLabel,
+    section: document.querySelector('header.top-nav button[aria-current=page]')?.ariaLabel,
     selected: opts.findIndex(o => o.ariaPressed === 'true'),
     count: opts.length, submitted: opts.length > 0 && opts.every(o => o.disabled),
   };

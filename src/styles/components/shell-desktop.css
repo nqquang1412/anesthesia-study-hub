@@ -53,6 +53,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 40px;
   gap: var(--space-6);
   padding-inline: var(--space-12);
   border: 0;
@@ -92,7 +93,6 @@
 
 .top-nav-badge {
   color: var(--accent);
-  font-family: var(--font-mono);
   font-size: var(--control-label);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -121,6 +121,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 40px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-8);
@@ -178,6 +179,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 40px;
   gap: var(--space-6);
   padding-inline: var(--space-10);
   border: 0;
@@ -189,6 +191,16 @@
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
+}
+
+.ash-shell[data-android-touch] :is(.top-nav-link, .top-nav-search, .top-nav-display-btn, .top-nav-settings) {
+  min-width: var(--control-touch);
+}
+
+.ash-shell :is(.top-nav-link, .top-nav-settings):disabled {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--disabled-fg);
 }
 
 .top-nav-display-btn:hover:not(:disabled),
@@ -215,8 +227,8 @@
   top: calc(100% + var(--space-6));
   right: 0;
   z-index: var(--z-popover);
-  width: min(17rem, calc(100vw - var(--space-16)));
-  max-width: calc(100vw - var(--space-16));
+  width: min(17rem, calc(100cqi - var(--space-16)));
+  max-width: calc(100cqi - var(--space-16));
   padding: var(--space-12);
   border-radius: var(--radius-12);
   border: 1px solid var(--border-strong);
@@ -265,8 +277,11 @@
 /* Thu gọn theo chỗ thật bằng thang chuẩn @container (50rem, 36rem, 17rem). */
 @container topnav (width < 50rem) {
   .top-nav-bar {
-    padding-inline: var(--space-10);
+    padding-inline: var(--space-8);
     gap: var(--space-8);
+  }
+  .top-nav-tools {
+    gap: var(--space-4);
   }
   .top-nav-sub,
   .top-nav-search .keycap,
@@ -371,6 +386,9 @@
   }
 }
 
+:root:not([data-kbd="1"]) .top-nav-search-box {
+  padding: 0;
+}
 :root:not([data-kbd="1"]) :is(.top-nav .keycap, .fsrs-dock-prefix, .fsrs-key-prefix, .touch-hide-hint),
 :root:not([data-kbd="1"]) .mobile-rate-btn[data-rating-label] > span:first-child {
   display: none;

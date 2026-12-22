@@ -2507,10 +2507,59 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
     await clickButton('[data-testid="restore-preflight-confirm-btn"]');
     expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-settings-reg-1', true);
-    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(container!.querySelector('dialog.restore-preflight')).toBeNull();
+    expect(container!.querySelector('dialog.settings-overlay[open]')).not.toBeNull();
     expect(container!.querySelector('[data-testid="settings-view"]')).not.toBeNull();
-    expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+    expect(container!.textContent).toContain('Đã khôi phục 1 tệp.');
     expect(mockedApi.backupCancelRestorePreflight).not.toHaveBeenCalled();
+
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+  });
+
+  it.each([
+    { label: 'không lỗi dọn dẹp', cleanupWarning: null },
+    { label: 'có cảnh báo dọn dẹp', cleanupWarning: 'Không xóa được thư mục tạm sau khi khôi phục' },
+  ])('khôi phục ở điện thoại 390px giữ hộp Cài đặt mở và hiện đủ kết quả ($label)', async ({ cleanupWarning }) => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    mockSettingsPreflight();
+    mockedApi.backupConfirmRestore.mockResolvedValueOnce({
+      restoredFiles: 7,
+      schemaVersion: 1,
+      restoredPdfs: 1,
+      syncPaused: true,
+      preRestoreBackupFile: 'ash_backup_pre_restore_390.zip',
+      activeExamSessionId: null,
+      recoveredFromLockedStore: false,
+      cleanupWarning,
+    });
+    await act(async () => root!.render(<App />));
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    const overlayBefore = container!.querySelector<HTMLDialogElement>('dialog.settings-overlay[open]')!;
+    expect(overlayBefore).not.toBeNull();
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    const panelBefore = container!.querySelector('#settings-sync-backup')!;
+    expect(panelBefore).not.toBeNull();
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+
+    expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-settings-reg-1', true);
+    expect(container!.querySelector('dialog.restore-preflight')).toBeNull();
+    expect(container!.querySelector('dialog.settings-overlay[open]')).toBe(overlayBefore);
+    // Không tháo và dựng lại SyncAndBackupPanel.
+    expect(container!.querySelector('#settings-sync-backup')).toBe(panelBefore);
+    expect(container!.textContent).toContain('Đã khôi phục 7 tệp.');
+    if (cleanupWarning) {
+      expect(container!.textContent).toContain(cleanupWarning);
+    }
+
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
   });
 });
 
