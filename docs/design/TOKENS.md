@@ -31,7 +31,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--bg-raised` | Màu nền | `#F4F0E9` | `#282F3A` | `#282F3A` | `hover:bg-[var(--bg-raised)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-recessed` | Màu nền | `#F3EFE6` | `#14181E` | `#14181E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-sidebar` | Màu nền | `#F3EFE6` | `#111317` | `#111317` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--border` | Bề mặt và viền | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | `rgba(237, 237, 237, 0.08)` | `hover:border-[var(--border)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--border` | Bề mặt và viền | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | `rgba(237, 237, 237, 0.08)` | `divide-(--border)`<br>`hover:border-[var(--border)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--border-input` | Bề mặt và viền | `#7A889E` | `#74849B` | `#74849B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--border-input-dark` | Bề mặt và viền | `#74849B` | `#74849B` | `#74849B` | — | `src/styles/tokens/primitives.css` |
 | `--border-input-light` | Bề mặt và viền | `#7A889E` | `#7A889E` | `#7A889E` | — | `src/styles/tokens/primitives.css` |
@@ -304,16 +304,6 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-secondary` | `--bg-raised` | 6,43:1 | 7,36:1 | 7,36:1 | 6,43:1 |
 | `--text-secondary` | `--bg-recessed` | 6,37:1 | 9,72:1 | 9,72:1 | 6,37:1 |
 | `--warn` | `--warn-soft` | — | — | — | — |
-
-## Tham chiếu chưa có định nghĩa
-
-| Biến | Tệp | Vị trí | Phụ trách | Hạn |
-| --- | --- | --- | --- | --- |
-| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `preflight.requiresOverwriteAck > label > background` | Frontend | RM-31 |
-| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `restore-preflight-comparison > thead > tr > background` | Frontend | RM-31 |
-| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `restore-preflight-disk-info > background` | Frontend | RM-31 |
-| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `restore-preflight-meta > background` | Frontend | RM-31 |
-| `--bg-surface` | `src/features/settings/SyncAndBackupPanel.tsx` | `verified-backups-list > span backup-kind-${entry.fileName} > background` | Frontend | RM-31 |
 
 ## Cách giảm nợ
 

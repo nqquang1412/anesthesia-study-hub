@@ -6,11 +6,11 @@ use ash_core::db::open_database;
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::qbank::importer::import_gmhs_zip;
 use ash_core::qbank::session::{
-    BedsideVitals, CreateStudySessionInput, QuestionPoolFilter, StudyMode, StudySessionError,
-    StudySessionStatus, VitalsLabRow, create_study_session, finish_or_abandon_session,
-    get_qbank_filter_catalog, get_study_session_state, has_active_in_progress_exam,
-    list_study_sessions, lock_exam_case_step, observe_session_clock, pause_tutor_session,
-    resume_tutor_session, submit_tutor_item, sweep_expired_exam_sessions,
+    BedsideVitals, CreateStudySessionInput, PreviousAttemptDto, QuestionPoolFilter, StudyMode,
+    StudySessionError, StudySessionStatus, VitalsLabRow, create_study_session,
+    finish_or_abandon_session, get_qbank_filter_catalog, get_study_session_state,
+    has_active_in_progress_exam, list_study_sessions, lock_exam_case_step, observe_session_clock,
+    pause_tutor_session, resume_tutor_session, submit_tutor_item, sweep_expired_exam_sessions,
     update_session_item_draft,
 };
 use ash_core::srs::{RatingSource, SrsRating, override_srs_review};
@@ -2131,4 +2131,789 @@ fn list_study_sessions_prioritizes_active_exam_before_limit_200() {
     );
     assert_eq!(listed[1].id, "tutor-newer-255");
     assert_eq!(listed[2].id, "tutor-newer-254");
+}
+
+#[test]
+fn previous_attempt_honors_reveal_gate_revision_match_ordering_and_index() {
+    use ash_core::qbank::session::practice::{PracticeAction, PracticeStore};
+
+    let (tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+    let t0 = 1_860_000_000_000i64;
+
+    // 1. Tutor Session 1 on LAB-Q1 (item 1 of case): before submit -> None, after submit -> None (no prior attempt)
+    let tutor1 = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Tutor 1".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(5),
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0,
+    )
+    .unwrap();
+    assert_eq!(tutor1.active_item.external_id, "LAB-Q1");
+    assert_eq!(tutor1.active_item.previous_attempt, None);
+    let q1_id = tutor1.active_item.question_id;
+    let q1_rev1_id = tutor1.active_item.question_revision_id;
+    let q2_id = tutor1.nav_items[1].question_id;
+
+    let t1 = t0 + 5_000;
+    let tutor1_sub = submit_tutor_item(&mut conn, &tutor1.session.id, 1, 1, 3_000, &knowledge, t1).unwrap();
+    assert_eq!(tutor1_sub.active_item.is_correct, Some(false));
+    assert_eq!(tutor1_sub.active_item.previous_attempt, None);
+
+    // 2. Tutor Session 2 on same revision: hidden before grading, hidden on locked step, shown after grading
+    let tutor2 = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Tutor 2".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(5),
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0 + 10_000,
+    )
+    .unwrap();
+    assert_eq!(tutor2.active_item.previous_attempt, None);
+    let tutor2_locked = get_study_session_state(&mut conn, &tutor2.session.id, Some(2), &knowledge, t0 + 11_000).unwrap();
+    assert!(tutor2_locked.active_item.is_locked);
+    assert_eq!(tutor2_locked.active_item.previous_attempt, None);
+
+    let t2 = t0 + 15_000;
+    let tutor2_sub = submit_tutor_item(&mut conn, &tutor2.session.id, 1, 2, 4_000, &knowledge, t2).unwrap();
+    assert_eq!(tutor2_sub.active_item.is_correct, Some(true));
+    assert_eq!(
+        tutor2_sub.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(1),
+            is_correct: false,
+            submitted_epoch_ms: t1,
+            mode: StudyMode::Tutor,
+        })
+    );
+    let prev_json = serde_json::to_value(&tutor2_sub.active_item.previous_attempt).unwrap();
+    assert_eq!(prev_json["selectedOptionOrdinal"], 1);
+    assert_eq!(prev_json["isCorrect"], false);
+    assert_eq!(prev_json["submittedEpochMs"], t1);
+    assert_eq!(prev_json["mode"], "tutor");
+
+    // 3. Revisiting older Tutor Session 1 after Session 2 must still return None (never future attempts)
+    let tutor1_revisited =
+        get_study_session_state(&mut conn, &tutor1.session.id, Some(1), &knowledge, t0 + 16_000).unwrap();
+    assert_eq!(tutor1_revisited.active_item.previous_attempt, None);
+
+    // 4. Exam Session 3: hidden while in_progress (including after lock_exam_case_step), shown after finish
+    let exam = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: Some("Exam 3".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(5),
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: Some(600),
+            question_ids: vec![],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0 + 20_000,
+    )
+    .unwrap();
+    assert_eq!(exam.active_item.previous_attempt, None);
+
+    let exam_after_lock = lock_exam_case_step(&mut conn, &exam.session.id, 1, 2, &knowledge, t0 + 21_000).unwrap();
+    assert_eq!(exam_after_lock.active_item.previous_attempt, None);
+    let exam_step1_in_progress =
+        get_study_session_state(&mut conn, &exam.session.id, Some(1), &knowledge, t0 + 22_000).unwrap();
+    assert!(exam_step1_in_progress.active_item.is_submitted);
+    assert_eq!(
+        exam_step1_in_progress.active_item.previous_attempt, None,
+        "Strict Exam Isolation must hide previousAttempt even on a locked/submitted case step before exam submit"
+    );
+
+    // Finish Exam (item 1 answered=2, item 2 unanswered!)
+    let t3 = t0 + 25_000;
+    let exam_done = finish_or_abandon_session(
+        &mut conn,
+        &exam.session.id,
+        false,
+        &BTreeMap::from([(1, 3_500)]),
+        &knowledge,
+        t3,
+    )
+    .unwrap();
+    assert_eq!(
+        exam_done.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(2),
+            is_correct: true,
+            submitted_epoch_ms: t2,
+            mode: StudyMode::Tutor,
+        })
+    );
+
+    // 5. Tutor Session 4 on LAB-Q2 after unanswered Exam attempt -> selected_option_ordinal = None, mode = Exam
+    let tutor_q2 = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Tutor Q2".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![q2_id],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0 + 30_000,
+    )
+    .unwrap();
+    assert_eq!(tutor_q2.active_item.previous_attempt, None);
+    let tutor_q2_sub = submit_tutor_item(&mut conn, &tutor_q2.session.id, 1, 3, 2_000, &knowledge, t0 + 31_000).unwrap();
+    assert_eq!(
+        tutor_q2_sub.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: None,
+            is_correct: false,
+            submitted_epoch_ms: t3,
+            mode: StudyMode::Exam,
+        })
+    );
+
+    // 6. Different revision (import v2 updating LAB-Q1 stem) -> hidden/None for attempts on old revision
+    let mut v2 = GmhsSyntheticFixture::new();
+    v2.set_edition(2);
+    v2.set_question_stem("LAB-Q1", "Updated stem v2 for previousAttempt revision isolation");
+    let zip_v2 = tmp.path().join("gmhs_v2_prev.zip");
+    v2.write_zip(&zip_v2);
+    import_gmhs_zip(&mut conn, &layout, &renderer, &zip_v2, t0 + 40_000).unwrap();
+
+    let tutor_rev2_a = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Rev2 A".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![q1_id],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0 + 41_000,
+    )
+    .unwrap();
+    assert_ne!(tutor_rev2_a.active_item.question_revision_id, q1_rev1_id);
+    assert_eq!(tutor_rev2_a.active_item.previous_attempt, None);
+    let t_r2_a = t0 + 42_000;
+    let tutor_rev2_a_sub =
+        submit_tutor_item(&mut conn, &tutor_rev2_a.session.id, 1, 1, 2_000, &knowledge, t_r2_a).unwrap();
+    assert_eq!(
+        tutor_rev2_a_sub.active_item.previous_attempt, None,
+        "prior attempts on revision 1 must not match revision 2"
+    );
+
+    // Same timestamp tie-break on revision 2: rev2_b submitted at t_r2_a sees rev2_a; rev2_a still sees None
+    let tutor_rev2_b = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Rev2 B".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![q1_id],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0 + 41_500,
+    )
+    .unwrap();
+    let tutor_rev2_b_sub =
+        submit_tutor_item(&mut conn, &tutor_rev2_b.session.id, 1, 2, 2_500, &knowledge, t_r2_a).unwrap();
+    assert_eq!(
+        tutor_rev2_b_sub.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(1),
+            is_correct: false,
+            submitted_epoch_ms: t_r2_a,
+            mode: StudyMode::Tutor,
+        })
+    );
+    let tutor_rev2_a_again =
+        get_study_session_state(&mut conn, &tutor_rev2_a.session.id, Some(1), &knowledge, t0 + 43_000).unwrap();
+    assert_eq!(tutor_rev2_a_again.active_item.previous_attempt, None);
+
+    // 7. Practice Tutor: hidden before submit, shows latest persisted attempt after submit
+    let mut practice = PracticeStore::default();
+    let p_state = practice
+        .create(
+            &conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: Some("Practice Q1".into()),
+                pool: QuestionPoolFilter::All,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: Some(1),
+                keep_case_order: false,
+                shuffle: false,
+                time_limit_seconds: None,
+                question_ids: vec![q1_id],
+                quick_mode: false,
+            },
+            &knowledge,
+            t0 + 44_000,
+        )
+        .unwrap();
+    assert_eq!(p_state.active_item.previous_attempt, None);
+    let p_sub = practice
+        .apply(
+            &conn,
+            &p_state.session.id,
+            PracticeAction::SubmitTutor {
+                item_ordinal: 1,
+                selected_option_ordinal: 2,
+            },
+            &knowledge,
+            t0 + 45_000,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        p_sub.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(2),
+            is_correct: true,
+            submitted_epoch_ms: t_r2_a,
+            mode: StudyMode::Tutor,
+        })
+    );
+
+    // 8. Verify EXPLAIN QUERY PLAN uses idx_answer_attempts_question
+    let mut plan_stmt = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN
+             SELECT selected_option_ordinal, is_correct, submitted_epoch_ms, mode
+             FROM answer_attempts
+             WHERE question_id = ?1
+               AND question_revision_id = ?2
+               AND session_item_id <> ?3
+               AND (submitted_epoch_ms < ?4 OR (submitted_epoch_ms = ?4 AND id < ?5))
+             ORDER BY submitted_epoch_ms DESC, id DESC
+             LIMIT 1",
+        )
+        .unwrap();
+    let plan_details: Vec<String> = plan_stmt
+        .query_map(params![q1_id, q1_rev1_id, 999999i64, t3, 999999i64], |r| {
+            r.get::<_, String>(3)
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(
+        plan_details
+            .iter()
+            .any(|line| line.contains("idx_answer_attempts_question")),
+        "expected query plan to use idx_answer_attempts_question, got: {plan_details:?}"
+    );
+}
+
+#[test]
+fn practice_previous_attempt_enforces_grading_upper_bound_including_same_ms_and_exam() {
+    use ash_core::qbank::session::practice::{PracticeAction, PracticeStore};
+
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let t0 = 1_870_000_000_000i64;
+    let q_ids: Vec<i64> = {
+        let mut stmt = conn
+            .prepare("SELECT id FROM questions ORDER BY external_id ASC")
+            .unwrap();
+        stmt.query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    };
+    assert_eq!(q_ids.len(), 5);
+    let (q1, q2, q3, q4, q5) = (q_ids[0], q_ids[1], q_ids[2], q_ids[3], q_ids[4]);
+
+    let make_input = |mode: StudyMode, ids: Vec<i64>, time_limit: Option<i64>| CreateStudySessionInput {
+        mode,
+        title: None,
+        pool: QuestionPoolFilter::All,
+        module_external_ids: vec![],
+        lesson_external_ids: vec![],
+        difficulties: vec![],
+        question_limit: None,
+        keep_case_order: false,
+        shuffle: false,
+        time_limit_seconds: time_limit,
+        question_ids: ids,
+        quick_mode: false,
+    };
+
+    let ord_of = |dto: &ash_core::qbank::session::StudySessionStateDto, qid: i64| {
+        dto.nav_items
+            .iter()
+            .find(|n| n.question_id == qid)
+            .unwrap()
+            .item_ordinal
+    };
+
+    // 1. Exact repro: Practice Tutor graded at t0+1000, real Tutor submitted at t0+5000,
+    // re-reading Practice at t0+6000 must still return None (never leak the later attempt) and write 0 rows.
+    let mut practice = PracticeStore::default();
+    let before_writes = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let p1 = practice
+        .create(&conn, make_input(StudyMode::Tutor, vec![q1, q2], None), &knowledge, t0)
+        .unwrap();
+    assert_eq!(p1.active_item.previous_attempt, None);
+    let p1_q1_ord = ord_of(&p1, q1);
+    let p1_graded = practice
+        .apply(
+            &conn,
+            &p1.session.id,
+            PracticeAction::SubmitTutor {
+                item_ordinal: p1_q1_ord,
+                selected_option_ordinal: 2,
+            },
+            &knowledge,
+            t0 + 1_000,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p1_graded.active_item.question_id, q1);
+    assert_eq!(p1_graded.active_item.previous_attempt, None);
+    assert_eq!(conn.total_changes(), before_writes);
+
+    conn.pragma_update(None, "query_only", false).unwrap();
+    let real_later = create_study_session(
+        &mut conn,
+        make_input(StudyMode::Tutor, vec![q1], None),
+        &knowledge,
+        t0 + 4_000,
+    )
+    .unwrap();
+    submit_tutor_item(&mut conn, &real_later.session.id, 1, 1, 2_000, &knowledge, t0 + 5_000)
+        .unwrap();
+
+    let after_real_writes = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let p1_reread = practice
+        .get(&conn, &knowledge, t0 + 6_000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(p1_reread.active_item.question_id, q1);
+    assert_eq!(
+        p1_reread.active_item.previous_attempt, None,
+        "re-reading a practice item must never expose a real attempt submitted after practice grading"
+    );
+    assert_eq!(
+        practice
+            .apply(&conn, &p1.session.id, PracticeAction::Abandon, &knowledge, t0 + 6_100)
+            .unwrap(),
+        None
+    );
+    assert_eq!(conn.total_changes(), after_real_writes);
+
+    // 2. Prior real attempt still shown + same-ms real attempt BEFORE is shown while same-ms AFTER is excluded.
+    conn.pragma_update(None, "query_only", false).unwrap();
+    let t_same = t0 + 10_000;
+    // Prior attempt on q2 strictly before t_same
+    let real_q2_prior = create_study_session(
+        &mut conn,
+        make_input(StudyMode::Tutor, vec![q2], None),
+        &knowledge,
+        t0 + 7_000,
+    )
+    .unwrap();
+    submit_tutor_item(&mut conn, &real_q2_prior.session.id, 1, 3, 2_000, &knowledge, t0 + 8_000)
+        .unwrap();
+
+    // Same-ms attempt on q1 committed BEFORE practice grading at t_same
+    let real_q1_same_before = create_study_session(
+        &mut conn,
+        make_input(StudyMode::Tutor, vec![q1], None),
+        &knowledge,
+        t0 + 9_000,
+    )
+    .unwrap();
+    submit_tutor_item(
+        &mut conn,
+        &real_q1_same_before.session.id,
+        1,
+        2,
+        2_500,
+        &knowledge,
+        t_same,
+    )
+    .unwrap();
+
+    let before_p2 = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let p2 = practice
+        .create(
+            &conn,
+            make_input(StudyMode::Tutor, vec![q1, q2, q3], None),
+            &knowledge,
+            t0 + 9_500,
+        )
+        .unwrap();
+    let (p2_q1_ord, p2_q2_ord, p2_q3_ord) = (ord_of(&p2, q1), ord_of(&p2, q2), ord_of(&p2, q3));
+    let p2_q1 = practice
+        .apply(
+            &conn,
+            &p2.session.id,
+            PracticeAction::SubmitTutor {
+                item_ordinal: p2_q1_ord,
+                selected_option_ordinal: 1,
+            },
+            &knowledge,
+            t_same,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p2_q1.active_item.question_id, q1);
+    assert_eq!(
+        p2_q1.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(2),
+            is_correct: true,
+            submitted_epoch_ms: t_same,
+            mode: StudyMode::Tutor,
+        }),
+        "same-ms persisted attempt already committed before practice grading must be visible"
+    );
+    let p2_q2 = practice
+        .apply(
+            &conn,
+            &p2.session.id,
+            PracticeAction::SubmitTutor {
+                item_ordinal: p2_q2_ord,
+                selected_option_ordinal: 1,
+            },
+            &knowledge,
+            t_same,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p2_q2.active_item.question_id, q2);
+    assert_eq!(
+        p2_q2.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(3),
+            is_correct: true,
+            submitted_epoch_ms: t0 + 8_000,
+            mode: StudyMode::Tutor,
+        }),
+        "earlier real attempt must remain visible in practice"
+    );
+    // Grade q3 at t_same when q3 has zero prior attempts
+    let p2_q3 = practice
+        .apply(
+            &conn,
+            &p2.session.id,
+            PracticeAction::SubmitTutor {
+                item_ordinal: p2_q3_ord,
+                selected_option_ordinal: 4,
+            },
+            &knowledge,
+            t_same,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p2_q3.active_item.question_id, q3);
+    assert_eq!(p2_q3.active_item.previous_attempt, None);
+    assert_eq!(conn.total_changes(), before_p2);
+
+    // Now insert real attempts on q1 and q3 AT THE EXACT SAME MILLISECOND t_same AFTER practice grading
+    conn.pragma_update(None, "query_only", false).unwrap();
+    let real_same_after = create_study_session(
+        &mut conn,
+        make_input(StudyMode::Tutor, vec![q1, q3], None),
+        &knowledge,
+        t0 + 9_600,
+    )
+    .unwrap();
+    let (rsa_q1_ord, rsa_q3_ord) = (ord_of(&real_same_after, q1), ord_of(&real_same_after, q3));
+    submit_tutor_item(
+        &mut conn,
+        &real_same_after.session.id,
+        rsa_q1_ord,
+        3,
+        2_000,
+        &knowledge,
+        t_same,
+    )
+    .unwrap();
+    submit_tutor_item(
+        &mut conn,
+        &real_same_after.session.id,
+        rsa_q3_ord,
+        1,
+        2_000,
+        &knowledge,
+        t_same,
+    )
+    .unwrap();
+
+    let before_p2_reread = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let p2_q1_after = practice
+        .apply(
+            &conn,
+            &p2.session.id,
+            PracticeAction::OpenItem { item_ordinal: p2_q1_ord },
+            &knowledge,
+            t0 + 11_000,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p2_q1_after.active_item.question_id, q1);
+    assert_eq!(
+        p2_q1_after.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(2),
+            is_correct: true,
+            submitted_epoch_ms: t_same,
+            mode: StudyMode::Tutor,
+        }),
+        "same-ms attempt inserted AFTER practice grading must NOT override the prior attempt"
+    );
+    let p2_q3_after = practice
+        .apply(
+            &conn,
+            &p2.session.id,
+            PracticeAction::OpenItem { item_ordinal: p2_q3_ord },
+            &knowledge,
+            t0 + 11_100,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p2_q3_after.active_item.question_id, q3);
+    assert_eq!(
+        p2_q3_after.active_item.previous_attempt, None,
+        "same-ms attempt inserted AFTER practice grading on an unseen question must NOT leak"
+    );
+    assert_eq!(
+        practice
+            .apply(&conn, &p2.session.id, PracticeAction::Dismiss, &knowledge, t0 + 11_200)
+            .unwrap(),
+        None
+    );
+    assert_eq!(conn.total_changes(), before_p2_reread);
+
+    // 3. Submitted Practice Exam: shows prior & same-ms-before attempts, hides later & same-ms-after attempts.
+    conn.pragma_update(None, "query_only", false).unwrap();
+    let t_exam_prior = t0 + 20_000;
+    let t_exam_finish = t0 + 25_000;
+    let real_q4_prior = create_study_session(
+        &mut conn,
+        make_input(StudyMode::Tutor, vec![q4], None),
+        &knowledge,
+        t0 + 19_000,
+    )
+    .unwrap();
+    submit_tutor_item(
+        &mut conn,
+        &real_q4_prior.session.id,
+        1,
+        2,
+        2_000,
+        &knowledge,
+        t_exam_prior,
+    )
+    .unwrap();
+    let real_q5_same_before = create_study_session(
+        &mut conn,
+        make_input(StudyMode::Tutor, vec![q5], None),
+        &knowledge,
+        t0 + 21_000,
+    )
+    .unwrap();
+    submit_tutor_item(
+        &mut conn,
+        &real_q5_same_before.session.id,
+        1,
+        1,
+        2_000,
+        &knowledge,
+        t_exam_finish,
+    )
+    .unwrap();
+
+    let before_p_exam = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let p_exam = practice
+        .create(
+            &conn,
+            make_input(StudyMode::Exam, vec![q4, q5], Some(600)),
+            &knowledge,
+            t0 + 22_000,
+        )
+        .unwrap();
+    let (pe_q4_ord, pe_q5_ord) = (ord_of(&p_exam, q4), ord_of(&p_exam, q5));
+    assert_eq!(p_exam.active_item.previous_attempt, None);
+    let _p_exam_done = practice
+        .apply(
+            &conn,
+            &p_exam.session.id,
+            PracticeAction::Finish,
+            &knowledge,
+            t_exam_finish,
+        )
+        .unwrap()
+        .unwrap();
+    let p_exam_q4 = practice
+        .apply(
+            &conn,
+            &p_exam.session.id,
+            PracticeAction::OpenItem { item_ordinal: pe_q4_ord },
+            &knowledge,
+            t_exam_finish,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p_exam_q4.active_item.question_id, q4);
+    assert_eq!(
+        p_exam_q4.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(2),
+            is_correct: false,
+            submitted_epoch_ms: t_exam_prior,
+            mode: StudyMode::Tutor,
+        })
+    );
+    let p_exam_q5 = practice
+        .apply(
+            &conn,
+            &p_exam.session.id,
+            PracticeAction::OpenItem { item_ordinal: pe_q5_ord },
+            &knowledge,
+            t_exam_finish,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p_exam_q5.active_item.question_id, q5);
+    assert_eq!(
+        p_exam_q5.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(1),
+            is_correct: false,
+            submitted_epoch_ms: t_exam_finish,
+            mode: StudyMode::Tutor,
+        })
+    );
+    assert_eq!(conn.total_changes(), before_p_exam);
+
+    // Submit real attempts after Practice Exam finish (q4 strictly later, q5 same-ms after)
+    conn.pragma_update(None, "query_only", false).unwrap();
+    let real_after_exam = create_study_session(
+        &mut conn,
+        make_input(StudyMode::Tutor, vec![q4, q5], None),
+        &knowledge,
+        t0 + 23_000,
+    )
+    .unwrap();
+    let (rae_q4_ord, rae_q5_ord) = (ord_of(&real_after_exam, q4), ord_of(&real_after_exam, q5));
+    submit_tutor_item(
+        &mut conn,
+        &real_after_exam.session.id,
+        rae_q4_ord,
+        1,
+        2_000,
+        &knowledge,
+        t0 + 30_000,
+    )
+    .unwrap();
+    submit_tutor_item(
+        &mut conn,
+        &real_after_exam.session.id,
+        rae_q5_ord,
+        2,
+        2_000,
+        &knowledge,
+        t_exam_finish,
+    )
+    .unwrap();
+
+    let before_p_exam_reread = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let p_exam_q5_reread = practice
+        .get(&conn, &knowledge, t0 + 31_000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(p_exam_q5_reread.active_item.question_id, q5);
+    assert_eq!(
+        p_exam_q5_reread.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(1),
+            is_correct: false,
+            submitted_epoch_ms: t_exam_finish,
+            mode: StudyMode::Tutor,
+        })
+    );
+    let p_exam_q4_reread = practice
+        .apply(
+            &conn,
+            &p_exam.session.id,
+            PracticeAction::OpenItem { item_ordinal: pe_q4_ord },
+            &knowledge,
+            t0 + 31_100,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(p_exam_q4_reread.active_item.question_id, q4);
+    assert_eq!(
+        p_exam_q4_reread.active_item.previous_attempt,
+        Some(PreviousAttemptDto {
+            selected_option_ordinal: Some(2),
+            is_correct: false,
+            submitted_epoch_ms: t_exam_prior,
+            mode: StudyMode::Tutor,
+        })
+    );
+    assert_eq!(conn.total_changes(), before_p_exam_reread);
 }

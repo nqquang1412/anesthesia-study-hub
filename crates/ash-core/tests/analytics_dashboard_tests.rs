@@ -2,8 +2,8 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use ash_core::analytics::query_dashboard_snapshot;
-use ash_core::db::open_database;
+use ash_core::analytics::{TutorPace, query_dashboard_snapshot};
+use ash_core::db::{open_database, open_in_memory_database, verify_database_integrity};
 use ash_core::flashcards::{
     CreateFlashcardInput, FlashcardCardType, create_deck, create_flashcard, ensure_default_deck,
     review_flashcard,
@@ -76,6 +76,11 @@ fn empty_database_snapshot_has_zero_counts_and_no_fabricated_percentages() {
     assert_eq!(snap.mastery.needs_review, 0);
     assert_eq!(snap.mastery.unseen, 0);
     assert!(snap.modules.is_empty());
+    assert!(snap.lessons.is_empty());
+    assert_eq!(snap.tutor_pace, None);
+    let snap_json = serde_json::to_value(&snap).unwrap();
+    assert_eq!(snap_json["lessons"], serde_json::json!([]));
+    assert!(snap_json["tutorPace"].is_null());
 
     assert_eq!(snap.trend_30d.len(), 30);
     assert!(snap.trend_30d.iter().all(|p| p.activity_total == 0 && p.accuracy_percent.is_none()));
@@ -771,4 +776,1167 @@ fn dashboard_excludes_soft_deleted_and_suspended_osce_and_keeps_forecast_clean()
     assert_eq!(snap_deleted.forecast_overdue_count, 0);
     assert_eq!(snap_deleted.queue.flashcard_due_count, 0);
     assert_eq!(snap_deleted.queue.flashcard_total_count, 0);
+}
+
+fn hex64_test(seed: i64) -> String {
+    format!("{seed:064x}")
+}
+
+fn insert_minimal_question(
+    conn: &Connection,
+    qid: i64,
+    rev_id: i64,
+    release_id: i64,
+    source_ordinal: i64,
+    module_ext: &str,
+    lesson_ext: &str,
+) {
+    conn.execute(
+        "INSERT INTO questions (id, source_id, external_id) VALUES (?1, 1, ?2)",
+        params![qid, format!("TEST-Q{qid}")],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO question_revisions (
+            id, question_id, source_id, origin_release_id, revision_number,
+            origin_kind, predecessor_id, case_revision_id,
+            module_external_id, lesson_external_id, difficulty,
+            stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+         ) VALUES (
+            ?1, ?2, 1, ?3, 1,
+            'original_import', NULL, NULL,
+            ?4, ?5, 3,
+            'Stem test', 'Tip test', 'Key test', 'Ref test', ?6
+         )",
+        params![rev_id, qid, release_id, module_ext, lesson_ext, hex64_test(1_000 + rev_id)],
+    )
+    .unwrap();
+    for (ord, label) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+        conn.execute(
+            "INSERT INTO answer_options (
+                revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+             ) VALUES (?1, ?2, ?3, ?4, ?5, 'Rationale')",
+            params![rev_id, ord, label, format!("Option {label}"), i64::from(ord == 1)],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO qbank_release_questions (
+            release_id, source_id, question_id, revision_id, source_ordinal,
+            source_record_sha256, source_revision_external_id, live_revision_external_id,
+            academic_lifecycle, source_created_at, source_updated_at
+         ) VALUES (
+            ?1, 1, ?2, ?3, ?4,
+            ?5, 'orig', 'live', 'official', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+         )",
+        params![release_id, qid, rev_id, source_ordinal, hex64_test(2_000 + rev_id)],
+    )
+    .unwrap();
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_attempt_session(
+    conn: &Connection,
+    session_id: &str,
+    item_id: i64,
+    mode: &str,
+    question_id: i64,
+    revision_id: i64,
+    is_correct: bool,
+    is_unanswered: bool,
+    active_focus_ms: i64,
+    submitted_epoch_ms: i64,
+) {
+    let deadline = if mode == "exam" {
+        Some(submitted_epoch_ms + 600_000)
+    } else {
+        None
+    };
+    let time_limit = if mode == "exam" { Some(600) } else { None };
+    let selected_opt: Option<i32> = if is_unanswered {
+        None
+    } else if is_correct {
+        Some(1)
+    } else {
+        Some(2)
+    };
+    conn.execute(
+        "INSERT INTO study_sessions (
+            id, mode, status, title, filter_snapshot_json, keep_case_order,
+            total_items, current_item_ordinal, time_limit_seconds,
+            started_epoch_ms, deadline_epoch_ms, last_observed_epoch_ms,
+            submitted_epoch_ms, submission_reason,
+            answered_count, correct_count, incorrect_count, unanswered_count,
+            created_at_utc, updated_at_utc
+         ) VALUES (
+            ?1, ?2, 'submitted', 'Test', '{}', 0,
+            1, 1, ?3,
+            ?4, ?5, ?6,
+            ?6, 'completed',
+            ?7, ?8, ?9, ?10,
+            '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+         )",
+        params![
+            session_id,
+            mode,
+            time_limit,
+            submitted_epoch_ms - 1_000,
+            deadline,
+            submitted_epoch_ms,
+            i32::from(!is_unanswered),
+            i32::from(is_correct && !is_unanswered),
+            i32::from(!is_correct && !is_unanswered),
+            i32::from(is_unanswered),
+        ],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO study_session_items (
+            id, session_id, mode, item_ordinal, question_id, question_revision_id,
+            draft_option_ordinal, is_flagged, is_submitted, updated_at_utc
+         ) VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, 0, 1, '2026-01-01T00:00:00Z')",
+        params![item_id, session_id, mode, question_id, revision_id, selected_opt],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO answer_attempts (
+            id, session_id, session_item_id, mode, question_id, question_revision_id,
+            selected_option_ordinal, correct_option_ordinal, is_correct, is_unanswered,
+            active_focus_ms, was_flagged, scoring_rule_version,
+            submitted_epoch_ms, submitted_at_utc
+         ) VALUES (
+            ?1, ?2, ?1, ?3, ?4, ?5,
+            ?6, 1, ?7, ?8,
+            ?9, 0, 1,
+            ?10, '2026-01-01T00:00:00Z'
+         )",
+        params![
+            item_id,
+            session_id,
+            mode,
+            question_id,
+            revision_id,
+            selected_opt,
+            i64::from(is_correct && !is_unanswered),
+            i64::from(is_unanswered),
+            active_focus_ms,
+            submitted_epoch_ms,
+        ],
+    )
+    .unwrap();
+}
+
+#[test]
+fn dashboard_lessons_match_modules_across_releases_duplicate_external_id_archived_suspended_and_due_boundary() {
+    let mut conn = open_in_memory_database().unwrap();
+    let now_ms = 1_796_900_000_000i64;
+
+    {
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+             VALUES (1, 'test', 'MULTI-REL', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+
+        // Release 1 (draft -> populate -> seal)
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                1, 1, 1, '1.0.0', 'active-only',
+                '2026-01-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-01-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(1), hex64_test(2), hex64_test(3), hex64_test(4)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES
+                (1, 'MOD-A', 1, 'Học phần A v1', 0, 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                (1, 'MOD-B', 2, 'Học phần B v1', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_lessons (
+                release_id, module_external_id, external_id, name, order_index,
+                source_created_at, source_updated_at
+             ) VALUES
+                (1, 'MOD-A', 'SHARED-L', 'Bài chung A v1', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                (1, 'MOD-A', 'L-A2', 'Bài A2 v1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                (1, 'MOD-B', 'L-B1', 'Bài B1 v1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+
+        insert_minimal_question(&tx, 1, 1, 1, 1, "MOD-A", "SHARED-L");
+        insert_minimal_question(&tx, 2, 2, 1, 2, "MOD-A", "SHARED-L");
+        insert_minimal_question(&tx, 3, 3, 1, 3, "MOD-A", "L-A2");
+        insert_minimal_question(&tx, 4, 4, 1, 4, "MOD-A", "L-A2");
+        insert_minimal_question(&tx, 5, 5, 1, 5, "MOD-B", "L-B1");
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+            .unwrap();
+
+        // Release 2: reorders MOD-A before MOD-B, renames/reorders L-A2, and defines SHARED-L under MOD-B!
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                2, 1, 2, '2.0.0', 'active-only',
+                '2026-02-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-02-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(11), hex64_test(12), hex64_test(13), hex64_test(14)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES
+                (2, 'MOD-A', 1, 'Học phần A v2', 0, 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'),
+                (2, 'MOD-B', 2, 'Học phần B v2', 0, 2, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_lessons (
+                release_id, module_external_id, external_id, name, order_index,
+                source_created_at, source_updated_at
+             ) VALUES
+                (2, 'MOD-B', 'SHARED-L', 'Bài chung B v2', 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'),
+                (2, 'MOD-A', 'L-A2', 'Bài A2 v2', 2, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'),
+                (2, 'MOD-A', 'L-A1-NEW', 'Bài A1 mới v2', 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+
+        insert_minimal_question(&tx, 6, 6, 2, 1, "MOD-B", "SHARED-L");
+        insert_minimal_question(&tx, 7, 7, 2, 2, "MOD-A", "L-A2");
+        insert_minimal_question(&tx, 8, 8, 2, 3, "MOD-A", "L-A1-NEW");
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 2", [])
+            .unwrap();
+
+        for (qid, avail) in [
+            (1, "active"),
+            (2, "active"),
+            (3, "active"),
+            (4, "archived"),
+            (5, "active"),
+            (6, "active"),
+            (7, "active"),
+            (8, "active"),
+        ] {
+            tx.execute(
+                "INSERT INTO question_heads (
+                    question_id, active_revision_id, upstream_revision_id, availability
+                 ) VALUES (?1, ?1, ?1, ?2)",
+                params![qid, avail],
+            )
+            .unwrap();
+        }
+
+        // SRS cards: exact now_ms boundary, now_ms + 1, suspended, archived, now_ms - 1
+        let cards = [
+            ("c1", 1, now_ms, 0),          // due == now_ms -> DUE
+            ("c2", 2, now_ms + 1, 0),      // due == now_ms + 1 -> NOT due
+            ("c3", 3, now_ms - 10_000, 1), // suspended -> NOT due
+            ("c4", 4, now_ms - 10_000, 0), // archived question -> excluded
+            ("c6", 6, now_ms - 1, 0),      // due < now_ms -> DUE
+            ("c7", 7, now_ms, 0),          // due == now_ms -> DUE
+        ];
+        for (cid, qid, due_ms, suspended) in cards {
+            tx.execute(
+                "INSERT INTO srs_cards (
+                    card_id, card_kind, question_id, flashcard_id, pinned_revision_id,
+                    state, stability, difficulty, elapsed_days, scheduled_days,
+                    due_epoch_ms, last_review_epoch_ms, reps, lapses, is_suspended,
+                    created_ms, updated_ms
+                 ) VALUES (
+                    ?1, 'qbank', ?2, NULL, ?2,
+                    'review', 5.0, 5.0, 1.0, 5,
+                    ?3, ?4, 1, 0, ?5,
+                    ?4, ?4
+                 )",
+                params![cid, qid, due_ms, now_ms - MS_PER_DAY, suspended],
+            )
+            .unwrap();
+        }
+
+        // Attempts for mastery states
+        insert_attempt_session(&tx, "s1", 1, "tutor", 1, 1, true, false, 5_000, now_ms - 50_000);
+        insert_attempt_session(&tx, "s2", 2, "tutor", 1, 1, true, false, 5_000, now_ms - 40_000); // Q1 mastered
+        insert_attempt_session(&tx, "s3", 3, "tutor", 2, 2, true, false, 5_000, now_ms - 30_000); // Q2 learning
+        insert_attempt_session(&tx, "s4", 4, "tutor", 3, 3, false, false, 5_000, now_ms - 25_000); // Q3 needs_review
+        insert_attempt_session(&tx, "s5", 5, "tutor", 4, 4, true, false, 5_000, now_ms - 20_000); // Q4 archived
+        insert_attempt_session(&tx, "s6", 6, "tutor", 4, 4, true, false, 5_000, now_ms - 19_000); // Q4 archived
+        insert_attempt_session(&tx, "s7", 7, "tutor", 6, 6, true, false, 5_000, now_ms - 15_000);
+        insert_attempt_session(&tx, "s8", 8, "tutor", 6, 6, true, false, 5_000, now_ms - 10_000); // Q6 mastered
+        insert_attempt_session(&tx, "s9", 9, "tutor", 8, 8, true, false, 5_000, now_ms - 5_000); // Q8 learning
+
+        tx.commit().unwrap();
+    }
+
+    verify_database_integrity(&conn).unwrap();
+
+    // Schema v1 FK prevents a question_revisions row with an unmatched (release, module, lesson).
+    {
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                3, 1, 3, '3.0.0', 'active-only',
+                '2026-03-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-03-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(21), hex64_test(22), hex64_test(23), hex64_test(24)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (3, 'MOD-A', 1, 'M', 0, 1, '2026-03-01T00:00:00Z', '2026-03-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute("INSERT INTO questions (id, source_id, external_id) VALUES (99, 1, 'ORPHAN-Q')", [])
+            .unwrap();
+        let fk_err = tx.execute(
+            "INSERT INTO question_revisions (
+                id, question_id, source_id, origin_release_id, revision_number,
+                origin_kind, predecessor_id, case_revision_id,
+                module_external_id, lesson_external_id, difficulty,
+                stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+             ) VALUES (
+                99, 99, 1, 3, 1,
+                'original_import', NULL, NULL,
+                'MOD-A', 'MISSING-LESSON', 3,
+                'Stem', 'Tip', 'Key', 'Ref', ?1
+             )",
+            params![hex64_test(999)],
+        );
+        assert!(fk_err.is_err(), "FK must reject question_revisions without matching qbank_lessons");
+        tx.rollback().unwrap();
+    }
+
+    let snap = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+
+    // Modules ordered by latest release order_index: MOD-A (1), MOD-B (2)
+    assert_eq!(snap.modules.len(), 2);
+    assert_eq!(snap.modules[0].external_id, "MOD-A");
+    assert_eq!(snap.modules[0].name, "Học phần A v2");
+    assert_eq!(snap.modules[0].order_index, 1);
+    assert_eq!(snap.modules[1].external_id, "MOD-B");
+    assert_eq!(snap.modules[1].name, "Học phần B v2");
+    assert_eq!(snap.modules[1].order_index, 2);
+
+    // 5 lessons ordered by module order then lesson order, with duplicate external_id separated by module
+    assert_eq!(snap.lessons.len(), 5);
+    let keys: Vec<(&str, &str, &str, i64)> = snap
+        .lessons
+        .iter()
+        .map(|l| (l.module_external_id.as_str(), l.external_id.as_str(), l.name.as_str(), l.order_index))
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("MOD-A", "L-A1-NEW", "Bài A1 mới v2", 1),
+            ("MOD-A", "L-A2", "Bài A2 v2", 2),
+            ("MOD-A", "SHARED-L", "Bài chung A v1", 2),
+            ("MOD-B", "L-B1", "Bài B1 v1", 1),
+            ("MOD-B", "SHARED-L", "Bài chung B v2", 1),
+        ]
+    );
+
+    // Exact per-lesson counts (archived Q4 excluded, suspended c3 excluded, due boundary exact)
+    assert_eq!(
+        (snap.lessons[0].total_questions, snap.lessons[0].mastered, snap.lessons[0].learning, snap.lessons[0].needs_review, snap.lessons[0].unseen, snap.lessons[0].due_srs_count),
+        (1, 0, 1, 0, 0, 0)
+    );
+    assert_eq!(
+        (snap.lessons[1].total_questions, snap.lessons[1].mastered, snap.lessons[1].learning, snap.lessons[1].needs_review, snap.lessons[1].unseen, snap.lessons[1].due_srs_count),
+        (2, 0, 0, 1, 1, 1)
+    );
+    assert_eq!(
+        (snap.lessons[2].total_questions, snap.lessons[2].mastered, snap.lessons[2].learning, snap.lessons[2].needs_review, snap.lessons[2].unseen, snap.lessons[2].due_srs_count),
+        (2, 1, 1, 0, 0, 1)
+    );
+    assert_eq!(
+        (snap.lessons[3].total_questions, snap.lessons[3].mastered, snap.lessons[3].learning, snap.lessons[3].needs_review, snap.lessons[3].unseen, snap.lessons[3].due_srs_count),
+        (1, 0, 0, 0, 1, 0)
+    );
+    assert_eq!(
+        (snap.lessons[4].total_questions, snap.lessons[4].mastered, snap.lessons[4].learning, snap.lessons[4].needs_review, snap.lessons[4].unseen, snap.lessons[4].due_srs_count),
+        (1, 1, 0, 0, 0, 1)
+    );
+
+    // Every lesson's 4 mastery buckets sum to total_questions
+    for l in &snap.lessons {
+        assert_eq!(
+            l.mastered + l.learning + l.needs_review + l.unseen,
+            l.total_questions,
+            "4 states must partition total_questions for {}/{}",
+            l.module_external_id,
+            l.external_id
+        );
+    }
+
+    // Sum by lesson equals each module AND global module sum for every shared field
+    for m in &snap.modules {
+        let mod_lessons: Vec<_> = snap
+            .lessons
+            .iter()
+            .filter(|l| l.module_external_id == m.external_id)
+            .collect();
+        assert_eq!(mod_lessons.iter().map(|l| l.total_questions).sum::<i64>(), m.total_questions);
+        assert_eq!(mod_lessons.iter().map(|l| l.mastered).sum::<i64>(), m.mastered);
+        assert_eq!(mod_lessons.iter().map(|l| l.learning).sum::<i64>(), m.learning);
+        assert_eq!(mod_lessons.iter().map(|l| l.needs_review).sum::<i64>(), m.needs_review);
+        assert_eq!(mod_lessons.iter().map(|l| l.unseen).sum::<i64>(), m.unseen);
+        assert_eq!(mod_lessons.iter().map(|l| l.due_srs_count).sum::<i64>(), m.due_srs_count);
+    }
+    assert_eq!(
+        snap.lessons.iter().map(|l| l.total_questions).sum::<i64>(),
+        snap.modules.iter().map(|m| m.total_questions).sum::<i64>()
+    );
+    assert_eq!(
+        snap.lessons.iter().map(|l| l.mastered).sum::<i64>(),
+        snap.modules.iter().map(|m| m.mastered).sum::<i64>()
+    );
+    assert_eq!(
+        snap.lessons.iter().map(|l| l.learning).sum::<i64>(),
+        snap.modules.iter().map(|m| m.learning).sum::<i64>()
+    );
+    assert_eq!(
+        snap.lessons.iter().map(|l| l.needs_review).sum::<i64>(),
+        snap.modules.iter().map(|m| m.needs_review).sum::<i64>()
+    );
+    assert_eq!(
+        snap.lessons.iter().map(|l| l.unseen).sum::<i64>(),
+        snap.modules.iter().map(|m| m.unseen).sum::<i64>()
+    );
+    assert_eq!(
+        snap.lessons.iter().map(|l| l.due_srs_count).sum::<i64>(),
+        snap.modules.iter().map(|m| m.due_srs_count).sum::<i64>()
+    );
+
+    // At now_ms + 1, Q2 (due = now_ms + 1) flips from not-due to due in both module and lesson
+    let snap_plus1 = query_dashboard_snapshot(&mut conn, now_ms + 1, 420).unwrap();
+    let shared_a = snap_plus1
+        .lessons
+        .iter()
+        .find(|l| l.module_external_id == "MOD-A" && l.external_id == "SHARED-L")
+        .unwrap();
+    assert_eq!(shared_a.due_srs_count, 2);
+
+    // Verify JSON camelCase field names for LessonCompetencyRow
+    let json = serde_json::to_value(&snap).unwrap();
+    let first_lesson = &json["lessons"][0];
+    assert_eq!(first_lesson["externalId"], "L-A1-NEW");
+    assert_eq!(first_lesson["moduleExternalId"], "MOD-A");
+    assert_eq!(first_lesson["name"], "Bài A1 mới v2");
+    assert_eq!(first_lesson["orderIndex"], 1);
+    assert_eq!(first_lesson["totalQuestions"], 1);
+    assert_eq!(first_lesson["mastered"], 0);
+    assert_eq!(first_lesson["learning"], 1);
+    assert_eq!(first_lesson["needsReview"], 0);
+    assert_eq!(first_lesson["unseen"], 0);
+    assert_eq!(first_lesson["dueSrsCount"], 0);
+}
+
+#[test]
+fn dashboard_tutor_pace_respects_threshold_parity_window_and_filters() {
+    let mut conn = open_in_memory_database().unwrap();
+    let now_ms = 1_796_900_000_000i64;
+
+    {
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+             VALUES (1, 'test', 'PACE', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                1, 1, 1, '1.0.0', 'active-only',
+                '2026-01-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-01-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(31), hex64_test(32), hex64_test(33), hex64_test(34)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (1, 'MOD-1', 1, 'M1', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_lessons (
+                release_id, module_external_id, external_id, name, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (1, 'MOD-1', 'LES-1', 'L1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        insert_minimal_question(&tx, 1, 1, 1, 1, "MOD-1", "LES-1");
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+            .unwrap();
+        tx.execute(
+            "INSERT INTO question_heads (
+                question_id, active_revision_id, upstream_revision_id, availability
+             ) VALUES (1, 1, 1, 'active')",
+            [],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+
+    let mut next_id = 1i64;
+    let base_ts = now_ms - 10 * MS_PER_DAY;
+
+    // 19 valid Tutor attempts: 10 at 4_000ms and 9 at 10_000ms
+    for i in 0..19i64 {
+        let focus = if i < 10 { 4_000 } else { 10_000 };
+        insert_attempt_session(
+            &conn,
+            &format!("t-valid-{next_id}"),
+            next_id,
+            "tutor",
+            1,
+            1,
+            true,
+            false,
+            focus,
+            base_ts + next_id * 1_000,
+        );
+        next_id += 1;
+    }
+    // Add noise that MUST be excluded: 5 Tutor attempts with 0ms, 5 answered Exam attempts, 5 unanswered Exam attempts
+    for _ in 0..5 {
+        insert_attempt_session(
+            &conn,
+            &format!("t-zero-{next_id}"),
+            next_id,
+            "tutor",
+            1,
+            1,
+            true,
+            false,
+            0,
+            base_ts + next_id * 1_000,
+        );
+        next_id += 1;
+    }
+    for _ in 0..5 {
+        insert_attempt_session(
+            &conn,
+            &format!("e-ans-{next_id}"),
+            next_id,
+            "exam",
+            1,
+            1,
+            true,
+            false,
+            90_000,
+            base_ts + next_id * 1_000,
+        );
+        next_id += 1;
+    }
+    for _ in 0..5 {
+        insert_attempt_session(
+            &conn,
+            &format!("e-unans-{next_id}"),
+            next_id,
+            "exam",
+            1,
+            1,
+            false,
+            true,
+            0,
+            base_ts + next_id * 1_000,
+        );
+        next_id += 1;
+    }
+
+    // 19 valid Tutor attempts (< 20) -> None
+    let snap19 = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(snap19.tutor_pace, None);
+
+    // 20th valid Tutor attempt (10_000ms) -> 10x 4_000 + 10x 10_000 -> even median = (4_000 + 10_000) / 2 = 7_000
+    insert_attempt_session(
+        &conn,
+        &format!("t-valid-{next_id}"),
+        next_id,
+        "tutor",
+        1,
+        1,
+        false,
+        false,
+        10_000,
+        base_ts + next_id * 1_000,
+    );
+    next_id += 1;
+    let snap20 = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(
+        snap20.tutor_pace,
+        Some(TutorPace {
+            median_focus_ms: 7_000,
+            sample_size: 20,
+        })
+    );
+    let json20 = serde_json::to_value(&snap20).unwrap();
+    assert_eq!(json20["tutorPace"]["medianFocusMs"], 7_000);
+    assert_eq!(json20["tutorPace"]["sampleSize"], 20);
+
+    // 21st valid Tutor attempt (8_500ms) -> odd median = 8_500
+    insert_attempt_session(
+        &conn,
+        &format!("t-valid-{next_id}"),
+        next_id,
+        "tutor",
+        1,
+        1,
+        true,
+        false,
+        8_500,
+        base_ts + next_id * 1_000,
+    );
+    next_id += 1;
+    let snap21 = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(
+        snap21.tutor_pace,
+        Some(TutorPace {
+            median_focus_ms: 8_500,
+            sample_size: 21,
+        })
+    );
+
+    // Add 100 newer valid Tutor attempts (1_000..=100_000 step 1_000) -> window caps at 100 newest,
+    // older 21 attempts are evicted, even median of 1_000..=100_000 = (50_000 + 51_000) / 2 = 50_500.
+    for k in 1..=100i64 {
+        insert_attempt_session(
+            &conn,
+            &format!("t-win-{next_id}"),
+            next_id,
+            "tutor",
+            1,
+            1,
+            true,
+            false,
+            k * 1_000,
+            base_ts + next_id * 1_000,
+        );
+        next_id += 1;
+    }
+    let snap121 = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(
+        snap121.tutor_pace,
+        Some(TutorPace {
+            median_focus_ms: 50_500,
+            sample_size: 100,
+        })
+    );
+}
+
+#[test]
+fn dashboard_keeps_module_count_if_unmatched_lesson_exists_with_fk_disabled() {
+    let mut conn = open_in_memory_database().unwrap();
+    let now_ms = 1_796_900_000_000i64;
+    conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+    {
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+             VALUES (1, 'test', 'UNMATCHED', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                1, 1, 1, '1.0.0', 'active-only',
+                '2026-01-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-01-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(41), hex64_test(42), hex64_test(43), hex64_test(44)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (1, 'MOD-1', 1, 'M1', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        insert_minimal_question(&tx, 1, 1, 1, 1, "MOD-1", "NO-SUCH-LESSON");
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+            .unwrap();
+        tx.execute(
+            "INSERT INTO question_heads (
+                question_id, active_revision_id, upstream_revision_id, availability
+             ) VALUES (1, 1, 1, 'active')",
+            [],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+
+    let snap = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(snap.mastery.total_active, 1);
+    assert_eq!(snap.modules.len(), 1);
+    assert_eq!(snap.modules[0].total_questions, 1);
+    assert_eq!(snap.modules[0].unseen, 1);
+    assert!(snap.lessons.is_empty());
+}
+
+#[test]
+fn dashboard_lesson_uses_latest_release_when_smaller_qid_is_on_release_2_and_larger_qid_stays_on_release_1() {
+    let mut conn = open_in_memory_database().unwrap();
+    let now_ms = 1_796_900_000_000i64;
+
+    {
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+             VALUES (1, 'test', 'REV-ORDER', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+
+        // Release 1: LES-1 has old name & order_index=2; LES-OTHER has order_index=1
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                1, 1, 1, '1.0.0', 'active-only',
+                '2026-01-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-01-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(51), hex64_test(52), hex64_test(53), hex64_test(54)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (1, 'MOD-1', 1, 'Học phần 1', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_lessons (
+                release_id, module_external_id, external_id, name, order_index,
+                source_created_at, source_updated_at
+             ) VALUES
+                (1, 'MOD-1', 'LES-OTHER', 'Bài phụ R1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                (1, 'MOD-1', 'LES-1', 'Bài cũ R1', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        insert_minimal_question(&tx, 1, 1, 1, 1, "MOD-1", "LES-1");
+        insert_minimal_question(&tx, 2, 2, 1, 2, "MOD-1", "LES-1");
+        insert_minimal_question(&tx, 3, 3, 1, 3, "MOD-1", "LES-OTHER");
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+            .unwrap();
+
+        // Release 2: LES-1 renamed to "Bài mới R2" with order_index=1; LES-OTHER moved to order_index=2.
+        // Only the SMALLER qid (qid=1) moves to Release 2 (revision 101), while qid=2 stays on Release 1!
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                2, 1, 2, '2.0.0', 'active-only',
+                '2026-02-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-02-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(61), hex64_test(62), hex64_test(63), hex64_test(64)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (2, 'MOD-1', 1, 'Học phần 1', 0, 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_lessons (
+                release_id, module_external_id, external_id, name, order_index,
+                source_created_at, source_updated_at
+             ) VALUES
+                (2, 'MOD-1', 'LES-1', 'Bài mới R2', 1, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'),
+                (2, 'MOD-1', 'LES-OTHER', 'Bài phụ R2', 2, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        for (rev_id, qid, pred_id, ord, les_ext) in [
+            (101i64, 1i64, 1i64, 1i64, "LES-1"),
+            (103i64, 3i64, 3i64, 2i64, "LES-OTHER"),
+        ] {
+            tx.execute(
+                "INSERT INTO question_revisions (
+                    id, question_id, source_id, origin_release_id, revision_number,
+                    origin_kind, predecessor_id, case_revision_id,
+                    module_external_id, lesson_external_id, difficulty,
+                    stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                 ) VALUES (
+                    ?1, ?2, 1, 2, 2,
+                    'source_update', ?3, NULL,
+                    'MOD-1', ?4, 3,
+                    'Stem R2', 'Tip R2', 'Key R2', 'Ref R2', ?5
+                 )",
+                params![rev_id, qid, pred_id, les_ext, hex64_test(3_000 + rev_id)],
+            )
+            .unwrap();
+            for (opt_ord, label) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                tx.execute(
+                    "INSERT INTO answer_options (
+                        revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                     ) VALUES (?1, ?2, ?3, 'Opt R2', ?4, 'Rat R2')",
+                    params![rev_id, opt_ord, label, i64::from(opt_ord == 1)],
+                )
+                .unwrap();
+            }
+            tx.execute(
+                "INSERT INTO qbank_release_questions (
+                    release_id, source_id, question_id, revision_id, source_ordinal,
+                    source_record_sha256, source_revision_external_id, live_revision_external_id,
+                    academic_lifecycle, source_created_at, source_updated_at
+                 ) VALUES (
+                    2, 1, ?1, ?2, ?3,
+                    ?4, 'orig', 'live', 'official', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z'
+                 )",
+                params![qid, rev_id, ord, hex64_test(4_000 + rev_id)],
+            )
+            .unwrap();
+        }
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 2", [])
+            .unwrap();
+
+        // qid=1 (smaller) -> rev 101 (R2); qid=2 (larger) -> rev 2 (R1); qid=3 -> rev 103 (R2)
+        for (qid, rev_id) in [(1, 101), (2, 2), (3, 103)] {
+            tx.execute(
+                "INSERT INTO question_heads (
+                    question_id, active_revision_id, upstream_revision_id, availability
+                 ) VALUES (?1, ?2, ?2, 'active')",
+                params![qid, rev_id],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+
+    verify_database_integrity(&conn).unwrap();
+    let snap = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(snap.lessons.len(), 2);
+    assert_eq!(snap.lessons[0].external_id, "LES-1");
+    assert_eq!(snap.lessons[0].name, "Bài mới R2");
+    assert_eq!(snap.lessons[0].order_index, 1);
+    assert_eq!(snap.lessons[0].total_questions, 2);
+    assert_eq!(snap.lessons[1].external_id, "LES-OTHER");
+    assert_eq!(snap.lessons[1].name, "Bài phụ R2");
+    assert_eq!(snap.lessons[1].order_index, 2);
+}
+
+#[test]
+fn dashboard_tutor_pace_orders_by_submitted_epoch_ms_over_id_and_breaks_100_same_ms_tie_by_id() {
+    let mut conn = open_in_memory_database().unwrap();
+    let now_ms = 1_796_900_000_000i64;
+
+    {
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+             VALUES (1, 'test', 'PACE-ORDER', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                1, 1, 1, '1.0.0', 'active-only',
+                '2026-01-01T00:00:00Z', ?1, ?2, ?3, ?4,
+                '2026-01-01T00:00:00Z', '{}', 0, 1
+             )",
+            params![hex64_test(71), hex64_test(72), hex64_test(73), hex64_test(74)],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (
+                release_id, external_id, code, name, is_system_seed, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (1, 'MOD-1', 1, 'M1', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_lessons (
+                release_id, module_external_id, external_id, name, order_index,
+                source_created_at, source_updated_at
+             ) VALUES (1, 'MOD-1', 'LES-1', 'L1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        insert_minimal_question(&tx, 1, 1, 1, 1, "MOD-1", "LES-1");
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+            .unwrap();
+        tx.execute(
+            "INSERT INTO question_heads (
+                question_id, active_revision_id, upstream_revision_id, availability
+             ) VALUES (1, 1, 1, 'active')",
+            [],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+
+    // Part 1: Earlier-inserted rows (id 1..=100) have NEWER submitted_epoch_ms (focus 5_000ms),
+    // while later-inserted rows (id 101..=200) have OLDER submitted_epoch_ms (focus 90_000ms).
+    let t_new = now_ms - 10_000;
+    let t_old = now_ms - 500_000;
+    for id in 1..=100i64 {
+        insert_attempt_session(
+            &conn,
+            &format!("new-{id}"),
+            id,
+            "tutor",
+            1,
+            1,
+            true,
+            false,
+            5_000,
+            t_new + id,
+        );
+    }
+    for k in 1..=100i64 {
+        let id = 100 + k;
+        insert_attempt_session(
+            &conn,
+            &format!("old-late-insert-{id}"),
+            id,
+            "tutor",
+            1,
+            1,
+            true,
+            false,
+            90_000,
+            t_old + k,
+        );
+    }
+    let snap_order = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(
+        snap_order.tutor_pace,
+        Some(TutorPace {
+            median_focus_ms: 5_000,
+            sample_size: 100,
+        }),
+        "later-inserted rows with older submitted_epoch_ms must not evict newer timestamps"
+    );
+
+    // Part 2: 120 rows at the EXACT SAME submitted_epoch_ms -> keep the 100 highest attempt_ids (221..=320).
+    let t_same = now_ms - 1_000;
+    for id in 201..=220i64 {
+        insert_attempt_session(
+            &conn,
+            &format!("same-low-{id}"),
+            id,
+            "tutor",
+            1,
+            1,
+            true,
+            false,
+            2_000,
+            t_same,
+        );
+    }
+    for k in 1..=100i64 {
+        let id = 220 + k;
+        insert_attempt_session(
+            &conn,
+            &format!("same-high-{id}"),
+            id,
+            "tutor",
+            1,
+            1,
+            true,
+            false,
+            10_000 + k * 100,
+            t_same,
+        );
+    }
+    let snap_same = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(
+        snap_same.tutor_pace,
+        Some(TutorPace {
+            median_focus_ms: 15_050,
+            sample_size: 100,
+        }),
+        "same-ms boundary of 100 attempts must deterministically retain the 100 highest IDs"
+    );
+}
+
+#[test]
+fn dashboard_lessons_tie_break_modules_with_equal_order_index_deterministically() {
+    let mut conn = open_in_memory_database().unwrap();
+    let now_ms = 1_796_900_000_000i64;
+
+    {
+        let tx = conn.transaction().unwrap();
+        // Two separate sources/releases, each defining a module with order_index = 1:
+        // insert MOD-Z (qid=1) BEFORE MOD-A (qid=2) so sorting must tie-break by module external_id ascending.
+        for (src_id, rel_id, cat_ext, mod_ext, les_ext, qid) in [
+            (1i64, 1i64, "SRC-Z", "MOD-Z", "L-Z1", 1i64),
+            (2i64, 2i64, "SRC-A", "MOD-A", "L-A1", 2i64),
+        ] {
+            tx.execute(
+                "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                 VALUES (?1, 'test', ?2, '2026-01-01T00:00:00Z')",
+                params![src_id, cat_ext],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_releases (
+                    id, source_id, catalog_version, package_version, declared_scope,
+                    source_exported_at, source_archive_sha256, content_sha256,
+                    taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                    is_published, publication_requirement
+                 ) VALUES (
+                    ?1, ?2, 1, '1.0.0', 'active-only',
+                    '2026-01-01T00:00:00Z', ?3, ?4, ?5, ?6,
+                    '2026-01-01T00:00:00Z', '{}', 0, 1
+                 )",
+                params![
+                    rel_id,
+                    src_id,
+                    hex64_test(80 + rel_id * 10 + 1),
+                    hex64_test(80 + rel_id * 10 + 2),
+                    hex64_test(80 + rel_id * 10 + 3),
+                    hex64_test(80 + rel_id * 10 + 4),
+                ],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_modules (
+                    release_id, external_id, code, name, is_system_seed, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (?1, ?2, 1, ?3, 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                params![rel_id, mod_ext, format!("Học phần {mod_ext}")],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_lessons (
+                    release_id, module_external_id, external_id, name, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                params![rel_id, mod_ext, les_ext, format!("Bài {les_ext}")],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO questions (id, source_id, external_id) VALUES (?1, ?2, ?3)",
+                params![qid, src_id, format!("Q-{qid}")],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO question_revisions (
+                    id, question_id, source_id, origin_release_id, revision_number,
+                    origin_kind, predecessor_id, case_revision_id,
+                    module_external_id, lesson_external_id, difficulty,
+                    stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                 ) VALUES (
+                    ?1, ?1, ?2, ?3, 1,
+                    'original_import', NULL, NULL,
+                    ?4, ?5, 3,
+                    'Stem tie', 'Tip', 'Key', 'Ref', ?6
+                 )",
+                params![qid, src_id, rel_id, mod_ext, les_ext, hex64_test(5_000 + qid)],
+            )
+            .unwrap();
+            for (opt_ord, label) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                tx.execute(
+                    "INSERT INTO answer_options (
+                        revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                     ) VALUES (?1, ?2, ?3, 'Opt', ?4, 'Rat')",
+                    params![qid, opt_ord, label, i64::from(opt_ord == 1)],
+                )
+                .unwrap();
+            }
+            tx.execute(
+                "INSERT INTO qbank_release_questions (
+                    release_id, source_id, question_id, revision_id, source_ordinal,
+                    source_record_sha256, source_revision_external_id, live_revision_external_id,
+                    academic_lifecycle, source_created_at, source_updated_at
+                 ) VALUES (
+                    ?1, ?2, ?3, ?3, 1,
+                    ?4, 'orig', 'live', 'official', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                 )",
+                params![rel_id, src_id, qid, hex64_test(6_000 + qid)],
+            )
+            .unwrap();
+            tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = ?1", [rel_id])
+                .unwrap();
+            tx.execute(
+                "INSERT INTO question_heads (
+                    question_id, active_revision_id, upstream_revision_id, availability
+                 ) VALUES (?1, ?1, ?1, 'active')",
+                [qid],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+
+    verify_database_integrity(&conn).unwrap();
+    let snap = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    assert_eq!(
+        snap.modules.iter().map(|m| m.external_id.as_str()).collect::<Vec<_>>(),
+        vec!["MOD-A", "MOD-Z"]
+    );
+    assert_eq!(
+        snap.lessons
+            .iter()
+            .map(|l| (l.module_external_id.as_str(), l.external_id.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("MOD-A", "L-A1"), ("MOD-Z", "L-Z1")]
+    );
 }

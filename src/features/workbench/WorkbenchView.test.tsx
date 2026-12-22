@@ -338,6 +338,7 @@ function makeTutorItem(submitted: boolean, itemOrdinal = 1): StudySessionItemDet
           ],
         }
       : null,
+    previousAttempt: null,
   };
 }
 
@@ -2624,6 +2625,7 @@ describe('WorkbenchView', () => {
               previousStepItemOrdinal: 1,
             },
             srs: null,
+            previousAttempt: null,
           };
         }
 
@@ -2719,6 +2721,7 @@ describe('WorkbenchView', () => {
                 ],
               }
             : null,
+          previousAttempt: null,
         };
       };
 

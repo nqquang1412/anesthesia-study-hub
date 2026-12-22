@@ -1,7 +1,8 @@
 {
   "version": 3,
   "started": [
-    "RM-15"
+    "RM-15",
+    "RM-31"
   ],
   "caps": {
     "media": 6,
@@ -36,7 +37,7 @@
     "src/features/library/PdfReaderToolbar.tsx": 30,
     "src/features/library/PdfSearchBar.tsx": 8,
     "src/features/resources/Resources.tsx": 2,
-    "src/features/settings/RestorePreflightDialog.tsx": 19,
+    "src/features/settings/RestorePreflightDialog.tsx": 18,
     "src/features/settings/SettingsView.tsx": 2,
     "src/features/settings/SyncAndBackupPanel.tsx": 28,
     "src/features/studio/ImageEditorCanvas.tsx": 1,
@@ -53,48 +54,7 @@
     "src/features/workbench/WorkbenchSubbar.tsx": 5,
     "src/features/workbench/WorkbenchView.tsx": 1
   },
-  "exceptions": [
-    {
-      "name": "--bg-surface",
-      "file": "src/features/settings/RestorePreflightDialog.tsx",
-      "context": "preflight.requiresOverwriteAck > label > background",
-      "count": 1,
-      "owner": "Frontend",
-      "expires": "RM-31"
-    },
-    {
-      "name": "--bg-surface",
-      "file": "src/features/settings/RestorePreflightDialog.tsx",
-      "context": "restore-preflight-comparison > thead > tr > background",
-      "count": 1,
-      "owner": "Frontend",
-      "expires": "RM-31"
-    },
-    {
-      "name": "--bg-surface",
-      "file": "src/features/settings/RestorePreflightDialog.tsx",
-      "context": "restore-preflight-disk-info > background",
-      "count": 1,
-      "owner": "Frontend",
-      "expires": "RM-31"
-    },
-    {
-      "name": "--bg-surface",
-      "file": "src/features/settings/RestorePreflightDialog.tsx",
-      "context": "restore-preflight-meta > background",
-      "count": 1,
-      "owner": "Frontend",
-      "expires": "RM-31"
-    },
-    {
-      "name": "--bg-surface",
-      "file": "src/features/settings/SyncAndBackupPanel.tsx",
-      "context": "verified-backups-list > span backup-kind-${entry.fileName} > background",
-      "count": 1,
-      "owner": "Frontend",
-      "expires": "RM-31"
-    }
-  ],
+  "exceptions": [],
   "sites": {
     "src/App.tsx": {
       "min-height-48": ["523588fa12206268423f1364"]
@@ -245,15 +205,13 @@
       "stylelint": ["0981b3d7979cc2397d2331d4","11ba5e77373bbb412e5a3b58","1ca23887edcdb74b303c69f4","2c934d8c7477a618b811e7ff","4886986de2aeb13b588f092f","4f28c9024a6d601c171194ac","5448d4a028eab437c01c2b21","57079abf31721d9b890dc19d","62c9deca1ccad00dddd11370","6732ad87dfadee660590c901","6f73554efe92fb9cac78b75d","7592e8175a263752bc90a2ac","7cfc300c38b5abedde9d5086","839721f2f660a2182b3e0ec6","89e3340e22875c1a71d8c253","8b04e7fd5a64e8e0fd78435c","b02f4698335fc6de48747ce5","c54095969a54ef44aaf48b06","ccf2c2390d5bd63a72b91e46","d1aba6034ecf3dcc009c4b28","d55ebb0d4be814492b7bf3c4","dfbe3c459cac0347ee30ae8f","ea36fa067d4aba131116d667","fef248d24e29aef4faea4008"]
     },
     "src/features/settings/RestorePreflightDialog.tsx": {
-      "RM-31": ["3d5fae1572b6772787a58dcd","52bfb4f5d65b63e5d645a3e1","9d358491142da36adda328ae","9db14e18630352c791b1e347"],
       "min-height-48": ["2483819bcda8890d59ae0065","a62bc228b85398ef4c136a1b","af8b87ceb976c87367102d54","e65f0fe96a0c4dc64571db17","fc85639433235458014d5524"],
-      "style": ["022270cfcc5d6d955d74789d","06d4bf499d41f7b16ac2e897","0da9ab184f02b1de3fddab4c","2f80b900f51659bc9de0ee0b","397cfe44cdcd36cc6a750f3d","4733b1b069cb05086cbaad4c","5d1b26a81d21b86a1d83dbe0","61241fff8dd31602cd6525ef","62064545bc44f7429ca52d84","66f8fca7e04b690337850b08","67c4f5493794177c685f2a0d","70c191d82f0c0f9dca800680","8202211aeb1ee45c2f1fd1f8","92f206ee7f31d8ef7ddd4e27","95c808e821e783b5da5e8325","b16ed8f4c81df1f77644a0e0","d643547cc2195336e9213776","dd8f889977a0c6719fe7901f","eca83ffa82ff801541cd3840"]
+      "style": ["022270cfcc5d6d955d74789d","06d4bf499d41f7b16ac2e897","0da9ab184f02b1de3fddab4c","2f80b900f51659bc9de0ee0b","397cfe44cdcd36cc6a750f3d","4733b1b069cb05086cbaad4c","5d1b26a81d21b86a1d83dbe0","61241fff8dd31602cd6525ef","62064545bc44f7429ca52d84","67c4f5493794177c685f2a0d","70c191d82f0c0f9dca800680","8202211aeb1ee45c2f1fd1f8","92f206ee7f31d8ef7ddd4e27","95c808e821e783b5da5e8325","b16ed8f4c81df1f77644a0e0","d643547cc2195336e9213776","dd8f889977a0c6719fe7901f","eca83ffa82ff801541cd3840"]
     },
     "src/features/settings/SettingsView.tsx": {
       "style": ["9982e3f85f7dc1293fb24fac","cbbe2616947c246092faea2b"]
     },
     "src/features/settings/SyncAndBackupPanel.tsx": {
-      "RM-31": ["90331c66a38f323828845751"],
       "min-height-48": ["0b40053a1ac13f977b689d65","0d28c26ca7301c989babe7f7","2c8bf34a2d6ecd9f47d27050","62e4792d42fb48d03070472c","bcba699424bb2ae19d621a79","d611eae73115d929bebfbb37","fdb2606a11e967ed45068127"],
       "strict-utility": ["41072ab4b53032229d98cd3f"],
       "style": ["00d419bd56a9a267e74e45c7","0338253f2e5b0f2c15d471aa","0f144974eb77c4fe3568d133","0f18c8113d3096157ac87481","21040d189debe1f4445baeee","26a85fdd5baba4a29c66837b","28804aaa1eeb7d2f979dae44","2cda4d2667a56016e9b198b5","3d755610b1cfef6af6aa6021","49bd425e855bb0e3ad4a563c","51d341a7ad8eae3312e358af","59be8448e866ef52622e9844","5ff28acdfb45b3ba5fe0a966","62433b75cbd4065f23b07dd8","7121a9e712d3ff88e0d577b3","71ae68abab8d3d80c21dc8c1","88e5f097a5fc84384e2eed1c","929138e9d6c50e5f6be819e7","9c1765e600b545b6633fe0e2","a02cf90347ecc45f6854a509","a87d629ccc5657b20fa64c15","aa51dbbf8ce4e9b75cbfd72c","cf8aeca5f1044081f3dbbde5","d4844bc4af8de16a6cfff380","e919171557c780acedbc53a1","ea7796f7af1391a96c2c7bec","eb77a0ba182aeb957d51405b","f5e29dce9851b3feb8d28b3f"]
