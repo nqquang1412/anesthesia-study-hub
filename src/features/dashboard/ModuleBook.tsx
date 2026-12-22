@@ -115,7 +115,7 @@ export function LessonPoolActions({
 
   return (
     <div
-      className="today-pair today-lesson-actions min-h-touch"
+      className="today-pair today-lesson-actions min-h-touch md:min-h-11"
       aria-busy={isLoading || undefined}
     >
       {dueAction !== null && (
@@ -180,14 +180,14 @@ export function LessonPoolActions({
       )}
       {isLoading && (
         <span
-          className="today-meta today-count-pending min-h-touch text-sm"
+          className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm"
           role="status"
         >
           Đang đếm câu đến hạn, câu sai và câu mới…
         </span>
       )}
       {!isLoading && !hasAnyAction && (
-        <span className="today-meta today-count-pending min-h-touch text-sm">
+        <span className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm">
           Chưa có câu đến hạn, câu sai hoặc câu mới trong bài này.
         </span>
       )}
@@ -410,7 +410,7 @@ export function ModuleBook({
             <button
               key={mod.externalId}
               type="button"
-              className="today-modlist-btn min-h-touch text-sm"
+              className="today-modlist-btn min-h-touch md:min-h-11 text-sm"
               aria-current={isCurrent ? 'true' : undefined}
               onClick={() => onSelectModuleId(mod.externalId)}
             >

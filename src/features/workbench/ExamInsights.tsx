@@ -43,6 +43,7 @@ export function ExamInsights({ state, overview }: InsightsProps) {
   return (
     <>
       <button type="button" aria-haspopup="dialog" className="ash-btn min-h-touch" data-variant="ghost"
+        data-size={overview ? undefined : 'sm'}
         onClick={() => setOpen(true)}>Phân tích bài thi</button>
       <dialog ref={ref} className="exam-insights insight-sheet exam-report" aria-label="Phân tích bài thi"
         onCancel={event => { event.preventDefault(); setOpen(false); }}>

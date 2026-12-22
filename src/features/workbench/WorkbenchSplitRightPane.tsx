@@ -229,7 +229,7 @@ export function WorkbenchSplitRightPane({
                 title="Đổi bên (Alt+S)"
                 className="ash-btn"
                 data-variant="secondary"
-                data-size="icon"
+                data-size="sm"
               >
                 <ArrowLeftRight size={13} aria-hidden="true" />
               </button>
@@ -261,7 +261,7 @@ export function WorkbenchSplitRightPane({
               aria-label={isSideBySideSplit ? 'Đóng khung bên cạnh' : 'Đóng khung bằng chứng'}
               className="ash-btn"
               data-variant="secondary"
-              data-size="icon"
+              data-size="sm"
             >
               <X size={14} aria-hidden="true" />
             </button>

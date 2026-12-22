@@ -2818,13 +2818,21 @@ describe('DashboardView', () => {
           expect(btn.getAttribute('data-size'), `${label}: không dùng data-size="lg" làm phình bề rộng CTA trên ${btn.textContent}`).not.toBe('lg');
         }
       }
-      const inScopeControls = Array.from(
-        page.querySelectorAll<HTMLElement>('button, input, select, .today-lesson-actions, .today-count-pending'),
-      ).filter((el) => !el.closest('.studio-dialog, .dash-forecast, .dash-heatmap, .today-trend-wrap') && !el.classList.contains('studio-trigger'));
-      for (const el of inScopeControls) {
-        expect(el.className, `${label}: còn md:min-h-* / md:h-* đè cảm ứng trên ${el.tagName}.${el.className}`).not.toMatch(
+      const inScopeAshButtons = inScopeButtons.filter((btn) => btn.classList.contains('ash-btn'));
+      for (const el of inScopeAshButtons) {
+        expect(el.className, `${label}: nút .ash-btn không dùng md:min-h-* / md:h-* trên ${el.textContent}`).not.toMatch(
           /(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?[hw]-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/,
         );
+      }
+      const moreLink = page.querySelector<HTMLButtonElement>('.today-more-link');
+      if (moreLink) {
+        expect(moreLink.className).toContain('min-h-touch');
+        expect(moreLink.className).toContain('md:min-h-0');
+      }
+      for (const el of Array.from(
+        page.querySelectorAll<HTMLElement>('.today-tab-btn, .today-input, .today-select, .today-modlist-btn, .today-lesson-actions, .today-count-pending'),
+      )) {
+        expect(el.className, `${label}: giữ md:min-h-11 trên chuột thuần cho ${el.className}`).toContain('md:min-h-11');
       }
       expect(page.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
     };

@@ -29,10 +29,10 @@ export function ExamReviewBar({
   return (
     <div className="workbench-subbar exam-review-bar">
       <div className="flex items-center gap-1">
-        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" disabled={busy} onClick={onResults}>
+        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" disabled={busy} onClick={onResults}>
           <ArrowLeft size={16} aria-hidden="true" /> Kết quả
         </button>
-        <button type="button" className="ash-btn min-h-touch tabular-nums" data-variant="ghost" aria-expanded={navOpen}
+        <button type="button" className="ash-btn min-h-touch tabular-nums" data-variant="ghost" data-size="sm" aria-expanded={navOpen}
           title="Ẩn/hiện danh sách câu hỏi" onClick={onToggleNav}>
           <PanelLeft size={16} aria-hidden="true" /> Câu {activeItem.itemOrdinal}/{session.totalItems}
         </button>

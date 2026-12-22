@@ -767,6 +767,7 @@ export function WorkbenchSubbar({
           onClick={onFinishSession}
           className={isStrictExam ? 'ash-btn study-finish-exam min-h-touch' : 'quiet-btn study-finish-tutor min-h-touch'}
           data-variant={isStrictExam ? 'secondary' : undefined}
+          data-size={isStrictExam ? 'sm' : undefined}
         >
           <span>{isStrictExam ? 'Nộp bài thi' : 'Kết thúc'}</span>
         </button>
@@ -829,7 +830,7 @@ export function WorkbenchSubbar({
           data-initial-focus
           className="ash-btn shrink-0"
           data-variant="secondary"
-          data-size="icon"
+          data-size="sm"
           aria-label="Đóng thao tác học"
           onClick={closeMore}
         >
@@ -847,6 +848,7 @@ export function WorkbenchSubbar({
             }}
             className={`ash-btn${showClues ? ' is-active' : ''}`}
             data-variant="secondary"
+            data-size="sm"
             title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
           >
             <Sparkles size={15} aria-hidden="true" />
@@ -864,6 +866,7 @@ export function WorkbenchSubbar({
             }}
             className="ash-btn"
             data-variant="secondary"
+            data-size="sm"
             title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
           >
             <Layers size={15} aria-hidden="true" />
@@ -881,6 +884,7 @@ export function WorkbenchSubbar({
             }}
             className="ash-btn"
             data-variant="secondary"
+            data-size="sm"
           >
             <Layers size={15} aria-hidden="true" />
             <span>
@@ -900,6 +904,7 @@ export function WorkbenchSubbar({
             }}
             className="ash-btn"
             data-variant="secondary"
+            data-size="sm"
           >
             {currentSession.status === 'paused' ? (
               <>
@@ -925,6 +930,7 @@ export function WorkbenchSubbar({
             }}
             className={`ash-btn${splitOpen && rightTab === 'inspector' ? ' is-active' : ''}`}
             data-variant="secondary"
+            data-size="sm"
           >
             <Tag size={15} aria-hidden="true" />
             <span>Thuật ngữ</span>
@@ -950,6 +956,7 @@ export function WorkbenchSubbar({
                     onClick={() => onToggleOptionStrike(opt.ordinal)}
                     className={`ash-btn study-strike-chip${isStruck ? ' is-active' : ''}`}
                     data-variant="secondary"
+                    data-size="sm"
                   >
                     {letter}
                   </button>
@@ -970,6 +977,7 @@ export function WorkbenchSubbar({
             }}
             className="ash-btn study-menu-finish"
             data-variant="secondary"
+            data-size="sm"
           >
             <span>Kết thúc phiên</span>
           </button>

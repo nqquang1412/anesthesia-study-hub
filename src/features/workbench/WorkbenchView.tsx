@@ -855,6 +855,7 @@ export function WorkbenchView({
               type="button"
               className="ash-btn min-h-touch"
               data-variant="ghost"
+              data-size="sm"
               aria-pressed={session.showClues}
               onClick={() => setShowClues((prev) => !prev)}
             >
@@ -866,6 +867,7 @@ export function WorkbenchView({
               type="button"
               className="ash-btn min-h-touch"
               data-variant="ghost"
+              data-size="sm"
               aria-pressed={evidence.splitOpen && evidence.rightTab === 'pdf'}
               onClick={toggleSplit}
             >
@@ -873,12 +875,12 @@ export function WorkbenchView({
             </button>
           ) : (
             books.length > 0 && (
-              <button type="button" className="ash-btn min-h-touch" data-variant="ghost" onClick={openMobilePdf}>
+              <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" onClick={openMobilePdf}>
                 PDF
               </button>
             )
           )}
-          <button type="button" className="ash-btn min-h-touch" data-variant="ghost" disabled={session.isSessionBusy} onClick={openCloze}>
+          <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" disabled={session.isSessionBusy} onClick={openCloze}>
             Tạo Cloze
           </button>
         </ExamReviewBar>

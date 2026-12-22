@@ -56,6 +56,7 @@ export function MissedItems({
                 onClick={() => onJumpToItem(item.itemOrdinal)}
                 className="ash-btn min-h-touch text-xs"
                 data-variant="secondary"
+                data-size="sm"
               >
                 <BookOpen size={13} aria-hidden="true" />
                 <span>Xem giải thích / PDF</span>
@@ -67,6 +68,7 @@ export function MissedItems({
                 onClick={() => onCreateClozeForItem(item)}
                 className="ash-btn min-h-touch text-xs"
                 data-variant="secondary"
+                data-size="sm"
               >
                 <Layers size={13} aria-hidden="true" />
                 <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>

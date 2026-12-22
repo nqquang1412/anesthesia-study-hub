@@ -17,6 +17,15 @@
   flex-wrap: wrap;
 }
 
+.study-finish-exam {
+  padding-inline: var(--space-16);
+}
+
+.submitted-summary-body .ash-btn,
+.study-plate-zoom {
+  padding-inline: var(--space-12);
+}
+
 .study-tools .ash-btn[data-variant="secondary"]:not(.study-menu-finish, :disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active),
 .split-pane .split-head .ash-btn[data-variant="secondary"]:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active) {
   border-color: var(--border);

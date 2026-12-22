@@ -7807,6 +7807,7 @@ describe('WorkbenchView', () => {
     assertCleanWorkbench(container!, 'Gia sư chưa chấm + menu Thêm + khung Sách');
     for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('.study-tools .ash-btn, .split-pane .split-head .ash-btn'))) {
       expect(btn.getAttribute('data-variant'), `Nút hộp trong Thêm/tab tách phải dùng secondary: ${btn.textContent || btn.getAttribute('aria-label')}`).toBe('secondary');
+      expect(btn.getAttribute('data-size'), `Nút gọn trong Thêm/tab tách phải dùng data-size="sm": ${btn.textContent || btn.getAttribute('aria-label')}`).toBe('sm');
     }
 
     // 2. Phiên Gia sư đã nộp (tổng kết + lời giải + nguồn tham khảo)
@@ -7835,6 +7836,9 @@ describe('WorkbenchView', () => {
     if (drawer) drawer.open = true;
     assertCleanWorkbench(container!, 'Gia sư đã nộp + Tổng kết', 1);
     expect(container!.querySelector('[data-testid="submitted-session-summary"]')?.querySelectorAll('[style]')).toHaveLength(0);
+    for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('[data-testid="missed-item-1"] .ash-btn'))) {
+      expect(btn.getAttribute('data-size'), `Nút hàng câu sai phải dùng data-size="sm": ${btn.textContent}`).toBe('sm');
+    }
 
     // 3. Kết quả Thi thử & Xem lại bài thi
     const submittedExam: StudySessionStateDto = {
@@ -7856,5 +7860,8 @@ describe('WorkbenchView', () => {
       container!.querySelector<HTMLButtonElement>('.exam-results .ash-btn[data-variant="primary"]')?.click();
     });
     assertCleanWorkbench(container!, 'Xem lại bài thi', 1);
+    for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('.exam-review-bar .ash-btn'))) {
+      expect(btn.getAttribute('data-size'), `Nút trên thanh xem lại bài thi phải dùng data-size="sm": ${btn.textContent}`).toBe('sm');
+    }
   });
 });

@@ -113,7 +113,7 @@ export function ResumeSessions({
             <p className="panel-sub today-meta text-sm">{summaryText}</p>
             {isPrimary && recent.length > 1 && (
               <button
-                className="dash-more-sessions today-more-link min-h-touch text-sm"
+                className="dash-more-sessions today-more-link min-h-touch md:min-h-0 text-sm"
                 type="button"
                 aria-expanded={expanded}
                 aria-controls={expanded ? 'dash-other-sessions' : undefined}
