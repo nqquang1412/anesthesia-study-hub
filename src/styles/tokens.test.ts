@@ -188,12 +188,14 @@ it('họ .ash-btn/.ash-seg/.ash-chip, --radius-card, 1 bán kính pill và --dis
     expect(selectors.has(required), `Thiếu selector ${required}`).toBe(true);
   }
 
-  // Giữ nguyên lớp nút cũ cho RM-16b/c/d; xóa sạch lớp settings cũ.
+  // Giữ nguyên lớp nút cũ cho RM-16b/d; xóa sạch lớp settings cũ, .preset-badge và .setup-seg-*.
   for (const legacy of ['.primary-btn', '.secondary-btn', '.ghost-btn', '.icon-btn', '.segmented-btn']) {
     expect(tokensCss).toContain(legacy);
   }
   expect(tokensCss).not.toMatch(/\.settings-btn-(?:primary|secondary|ghost)\b/);
   expect(tokensCss).not.toMatch(/\.settings-seg-btn\b/);
+  expect(tokensCss).not.toMatch(/\.preset-badge\b/);
+  expect(tokensCss).not.toMatch(/\.setup-seg-(?:btn|track)\b/);
   expect(tokensCss).toContain('.settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):not(:disabled)');
 });
 

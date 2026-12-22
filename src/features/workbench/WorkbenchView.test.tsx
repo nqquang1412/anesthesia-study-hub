@@ -3517,7 +3517,7 @@ describe('WorkbenchView', () => {
       b.textContent?.includes('Bỏ chọn (1)'),
     ) as HTMLButtonElement;
     expect(clearModulesBtn).toBeDefined();
-    expect(clearModulesBtn.className).toContain('min-h-12');
+    expect(clearModulesBtn.className).toContain('min-h-touch');
     expect(clearModulesBtn.className).toContain('min-w-12');
 
     const labels = Array.from(container!.querySelectorAll('label'));
@@ -3525,9 +3525,9 @@ describe('WorkbenchView', () => {
       l.textContent?.includes('Giữ liền mạch ca lâm sàng tuần tự'),
     ) as HTMLLabelElement;
     const shuffleLabel = labels.find((l) => l.textContent?.includes('Trộn thứ tự')) as HTMLLabelElement;
-    expect(keepCaseLabel.className).toContain('min-h-12');
+    expect(keepCaseLabel.className).toContain('min-h-touch');
     expect(keepCaseLabel.className).toContain('min-w-12');
-    expect(shuffleLabel.className).toContain('min-h-12');
+    expect(shuffleLabel.className).toContain('min-h-touch');
     expect(shuffleLabel.className).toContain('min-w-12');
   });
 
@@ -3910,7 +3910,7 @@ describe('WorkbenchView', () => {
     };
     const pool = (index: number) => container!.querySelectorAll<HTMLButtonElement>('.setup-pool-btn')[index];
     const difficulty = (n: number) => button(n ? String(n) : 'Tất cả', '[aria-label="Độ khó"]');
-    const launch = () => container!.querySelector<HTMLButtonElement>('.setup-launch .primary-btn')!;
+    const launch = () => container!.querySelector<HTMLButtonElement>('.setup-launch .ash-btn[data-variant="primary"]')!;
     const mode = (value: 'exam' | 'tutor') =>
       container!.querySelector<HTMLInputElement>(`input[name="study-mode"][value="${value}"]`)!;
     const card = (id: string) =>
@@ -4028,7 +4028,7 @@ describe('WorkbenchView', () => {
     it('Windows đọc mẫu đã lưu và ghi qua tùy chọn giao diện, không ghi số khớp vào mẫu', async () => {
       const saved = {
         ...BUILTIN_STUDY_PRESETS[0], id: 'custom-old', category: 'custom' as const, name: 'Ôn buổi tối',
-        subtitle: 'Exam 90 phút · 100 câu', badge: '100 câu', pool: 'mastered' as const, lessonExternalIds: ['LES-1'],
+        subtitle: 'Exam 90 phút · 100 câu', pool: 'mastered' as const, lessonExternalIds: ['LES-1'],
       };
       const save = vi.fn().mockResolvedValue(undefined);
       mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, masteredCount: 2 });
@@ -4056,12 +4056,56 @@ describe('WorkbenchView', () => {
       await click(button('Lưu mẫu'));
       const [copy, original] = save.mock.calls[0][0].customStudyPresets;
       expect(original).toEqual(saved);
+      expect('badge' in copy).toBe(false);
       expect(copy).toEqual({
         ...saved, id: expect.stringMatching(/^custom-/), name: 'Ôn buổi sáng',
-        subtitle: 'Thi thử 90 phút · Tất cả 1 chuyên đề · Độ khó 3, 4, 5 · 100 câu', badge: '100c/90p',
+        subtitle: 'Thi thử 90 phút · Tất cả 1 chuyên đề · Độ khó 3, 4, 5 · 100 câu',
       });
       expect(localStorage.getItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY)).toBeNull();
       expect(localStorage.getItem('ash.study.customPresets.v2')).toBeNull();
+    });
+
+    it('RM-16c · dùng .ash-btn/.ash-seg, 0 lớp nút cũ/preset-badge/min-h-12, <= 1 nút primary và chỉ giữ style thanh tỷ lệ pool', async () => {
+      mockedApi.studyListSessions.mockResolvedValue([
+        { ...makeTutorState(true).session, id: 'sess-1', title: 'Ôn gần đây', status: 'submitted' as const, scorePercent: 100 },
+      ]);
+      await act(async () => { root!.render(<WorkbenchView />); });
+      const assertCleanSetup = () => {
+        const panel = container!.querySelector('[data-testid="study-setup-panel"]')!;
+        expect(panel.querySelectorAll('.setup-seg-btn, .setup-seg-track, .preset-badge')).toHaveLength(0);
+        expect(panel.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn')).toHaveLength(0);
+        expect(panel.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
+        expect(panel.querySelectorAll('.setup-launch .ash-btn[data-variant="primary"]')).toHaveLength(1);
+        for (const el of panel.querySelectorAll('[class]')) {
+          expect(el.getAttribute('class') ?? '').not.toMatch(/\bmin-h-(?:12|\[48px\])\b/);
+        }
+        const styled = Array.from(panel.querySelectorAll('[style]'));
+        expect(styled.length).toBeGreaterThan(0);
+        for (const el of styled) {
+          expect(el.parentElement?.classList.contains('setup-meter')).toBe(true);
+        }
+      };
+
+      assertCleanSetup();
+      // Đồng bộ hai chiều: thẻ mẫu Thi thử <-> .ash-seg chế độ và mốc phút
+      await click(mode('exam'));
+      expect(mode('exam').closest('label')?.classList.contains('ash-seg')).toBe(true);
+      expect(mode('exam').closest('label')?.classList.contains('is-active')).toBe(true);
+      await click(card('exam-hmu-nt'));
+      expect(button('90', '.setup-launch').classList.contains('ash-seg')).toBe(true);
+      expect(button('90', '.setup-launch').getAttribute('aria-pressed')).toBe('true');
+      assertCleanSetup();
+
+      // Mở form lưu mẫu riêng: vẫn giữ <= 1 nút primary trên toàn màn thiết lập
+      await click(button('Lưu cấu hình hiện tại'));
+      assertCleanSetup();
+
+      // Mở Bộ lọc: kiểm nhóm .ash-seg-group Số lượng câu, Độ khó và thanh tỷ lệ pool
+      await click(button('Bộ lọc', '.setup-switch'));
+      expect(container!.querySelectorAll('.setup-filters .ash-seg-group').length).toBeGreaterThanOrEqual(4);
+      expect(difficulty(3).classList.contains('ash-seg')).toBe(true);
+      expect(difficulty(3).getAttribute('aria-pressed')).toBe('true');
+      assertCleanSetup();
     });
 
     it('đổi giữa mẫu đề và bộ lọc không làm mất lựa chọn hoặc bỏ qua lỗi số câu', async () => {
@@ -4944,15 +4988,15 @@ describe('WorkbenchView', () => {
     expect(callOrder).toContain('qbankGetFilterCatalog');
   });
 
-  it('hiển thị nút Phiên nhanh 5/10 câu trong StudySetupPanel với min-h-[48px] và khóa khi đang thi thử', async () => {
+  it('hiển thị nút Phiên nhanh 5/10 câu trong StudySetupPanel với min-h-touch và khóa khi đang thi thử', async () => {
     await act(async () => {
       root!.render(<WorkbenchView />);
     });
 
     const btn5 = container!.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-5"]')!;
     const btn10 = container!.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-10"]')!;
-    expect(btn5.className).toContain('min-h-[48px]');
-    expect(btn10.className).toContain('min-h-[48px]');
+    expect(btn5.className).toContain('min-h-touch');
+    expect(btn10.className).toContain('min-h-touch');
 
     mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
     await act(async () => {
