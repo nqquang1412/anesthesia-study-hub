@@ -327,7 +327,7 @@ describe('CSS của AppShell', () => {
   it('giữ phạm vi quét Tailwind và đủ các khai báo font cục bộ', () => {
     expect(tokensCss).toContain('@import "tailwindcss" source("../")');
     expect(tokensCss).toContain('@source "../../index.html"');
-    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(16);
+    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(13);
   });
 
   it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
@@ -993,6 +993,32 @@ describe('AppShell', () => {
         }
       }
       expect(clinicalBytes).toBeLessThanOrEqual(40 * 1024);
+      // Xác nhận đóng gói ngoại tuyến phông Inter (400/500/600, một tệp latin-vietnamese đủ 134 chữ tiếng Việt NFC/NFD + 8 dấu tổ hợp + GPOS, #204).
+      const interFaces = [...tokensCss.matchAll(/@font-face\s*\{[^}]*font-family:\s*"Inter"[^}]*\}/g)].map((m) => m[0]);
+      expect(interFaces).toHaveLength(3);
+      for (const weight of [400, 500, 600]) {
+        const rel = `src/assets/fonts/inter-latin-vietnamese-${weight}-normal.woff2`;
+        expect(existsSync(rel), rel).toBe(true);
+        const { cps, tags } = readWoff2Cmap(rel);
+        expect(tags.has('GPOS'), `${rel} thiếu bảng GPOS`).toBe(true);
+        for (const cp of viNfcAndNfdCps) {
+          expect(cps.has(cp), `${rel} thiếu U+${cp.toString(16).toUpperCase()}`).toBe(true);
+        }
+        const byWeight = interFaces.filter((f) => new RegExp(`font-weight:\\s*${weight}\\b`).test(f));
+        expect(byWeight, `Inter weight ${weight} phải gộp trong 1 tệp`).toHaveLength(1);
+        const range = byWeight[0].match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
+        const set = new Set<number>();
+        for (const seg of range.split(',')) {
+          const m = seg.trim().match(/^U\+([\da-f]+)(?:-([\da-f]+))?$/i);
+          if (!m) continue;
+          const lo = Number.parseInt(m[1], 16);
+          const hi = m[2] ? Number.parseInt(m[2], 16) : lo;
+          for (let cp = lo; cp <= hi; cp++) set.add(cp);
+        }
+        for (const cp of viNfcAndNfdCps) {
+          expect(set.has(cp), `Inter weight ${weight} unicode-range thiếu U+${cp.toString(16).toUpperCase()}`).toBe(true);
+        }
+      }
       for (const [licFile, holder] of [
         ['public/licenses/OFL-Inter.txt', 'Inter'],
         ['public/licenses/OFL-JetBrains-Mono.txt', 'JetBrains Mono'],
