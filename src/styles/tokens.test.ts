@@ -465,6 +465,45 @@ it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ
   expect(monoWeight500).toBe(true);
 });
 
+it('RM-16d5 · .keycap và .cmd-row .keycap không khóa height hay line-height px cố định để không tràn dọc ở font_scale 2.0', () => {
+  const fixedHeights: string[] = [];
+  const fixedLineHeights: string[] = [];
+  let keycapMinHeight: string | null = null;
+  let keycapLineHeight: number | null = null;
+  let cmdRowKeycapWraps = false;
+  let cmdRowKeycapBreaksWord = false;
+
+  sheet.walkRules(rule => {
+    const targetsKeycap = rule.selectors.some(sel => /\.keycap\b/.test(sel));
+    if (!targetsKeycap) return;
+    rule.walkDecls('height', d => {
+      if (d.value.trim() !== 'auto') fixedHeights.push(`${rule.selector}: ${d.value.trim()}`);
+    });
+    rule.walkDecls('line-height', d => {
+      const val = d.value.trim();
+      if (/^\d+(?:\.\d+)?$/.test(val)) {
+        if (rule.selectors.some(sel => sel.trim() === '.keycap')) keycapLineHeight = Number(val);
+      } else {
+        fixedLineHeights.push(`${rule.selector}: ${val}`);
+      }
+    });
+    if (rule.selectors.some(sel => sel.trim() === '.keycap')) {
+      rule.walkDecls('min-height', d => { keycapMinHeight = d.value.trim(); });
+    }
+    if (rule.selectors.some(sel => sel.trim() === '.cmd-row .keycap')) {
+      rule.walkDecls('white-space', d => { if (d.value.trim() === 'normal') cmdRowKeycapWraps = true; });
+      rule.walkDecls('overflow-wrap', d => { if (d.value.trim() === 'break-word') cmdRowKeycapBreaksWord = true; });
+    }
+  });
+
+  expect(fixedHeights).toEqual([]);
+  expect(fixedLineHeights).toEqual([]);
+  expect(keycapMinHeight).toBe('20px');
+  expect(keycapLineHeight).toBeGreaterThanOrEqual(1.25);
+  expect(cmdRowKeycapWraps).toBe(true);
+  expect(cmdRowKeycapBreaksWord).toBe(true);
+});
+
 it('RM-17a · biên dịch đủ 7 vai trò --type-* qua @theme inline, giữ .num Inter tabular-nums và chuẩn hóa CSS Cài đặt', async () => {
   const expectedRoles = [
     ['caption', '0.75rem', '1rem'],
