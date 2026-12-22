@@ -90,13 +90,13 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--mask-selected` | Che ảnh | `#C35039` | `#C35039` | `#C35039` | — | `src/styles/tokens/primitives.css` |
 | `--mask-shade` | Che ảnh | `#11223499` | `#11223499` | `#11223499` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-alert` | Bảng màu Monitor | `#D9534F` | `#D9534F` | `#D9534F` | — | `src/styles/tokens/primitives.css` |
-| `--monitor-capno` | Bảng màu Monitor | `#A8610D` | `#E09F3E` | `#E09F3E` | `bg-[var(--monitor-capno)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--monitor-capno` | Bảng màu Monitor | `#A8610D` | `#E09F3E` | `#E09F3E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--monitor-capno-dark` | Bảng màu Monitor | `#E09F3E` | `#E09F3E` | `#E09F3E` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-capno-light` | Bảng màu Monitor | `#A8610D` | `#A8610D` | `#A8610D` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-ecg` | Bảng màu Monitor | `#287951` | `#4CA87A` | `#4CA87A` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--monitor-ecg-dark` | Bảng màu Monitor | `#4CA87A` | `#4CA87A` | `#4CA87A` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-ecg-light` | Bảng màu Monitor | `#287951` | `#287951` | `#287951` | — | `src/styles/tokens/primitives.css` |
-| `--monitor-spo2` | Bảng màu Monitor | `#2078AD` | `#4AA3DF` | `#4AA3DF` | `bg-[var(--monitor-spo2)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--monitor-spo2` | Bảng màu Monitor | `#2078AD` | `#4AA3DF` | `#4AA3DF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--monitor-spo2-dark` | Bảng màu Monitor | `#4AA3DF` | `#4AA3DF` | `#4AA3DF` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-spo2-light` | Bảng màu Monitor | `#2078AD` | `#2078AD` | `#2078AD` | — | `src/styles/tokens/primitives.css` |
 | `--motion-bar` | Thời lượng chuyển động | `200ms` | `200ms` | `200ms` | — | `src/styles/tokens/scales.css` |

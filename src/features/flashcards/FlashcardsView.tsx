@@ -41,6 +41,8 @@ import {
 export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
   onReviewFocus?: (active:boolean) => void;
+  onDueCountChange?: (dueCount: number) => void;
+  onDataChanged?: () => void;
   initialCardId?: string | null;
   initialCardSeq?: number;
   onJumpToQuestion?: (questionId: number) => void;
@@ -161,6 +163,8 @@ function describeCardStateVi(state: string): string {
 export function FlashcardsView({
   onOpenStation,
   onReviewFocus,
+  onDueCountChange,
+  onDataChanged,
   initialCardId = null,
   initialCardSeq = 0,
   onJumpToQuestion,
@@ -189,6 +193,11 @@ export function FlashcardsView({
   const [cards, setCards] = useState<FlashcardRecord[]>([]);
   const [dueQueue, setDueQueue] = useState<FlashcardReviewItem[]>([]);
   const [queueCounts, setQueueCounts] = useState<SrsQueueCounts | null>(null);
+  useEffect(() => {
+    if (queueCounts) {
+      onDueCountChange?.(queueCounts.flashcardDueCount);
+    }
+  }, [queueCounts, onDueCountChange]);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(initialCardId);
   const [browseLimit, setBrowseLimit] = useState<number>(BROWSE_PAGE_SIZE);
   const [hasMoreCards, setHasMoreCards] = useState<boolean>(false);
@@ -457,6 +466,7 @@ export function FlashcardsView({
         setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
         setIsRevealed(false);
         refreshCountsSilently();
+        onDataChanged?.();
       } catch (err) {
         if (!unmountedRef.current) {
           setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -608,6 +618,7 @@ export function FlashcardsView({
       setHasMoreCards(false);
       setBrowseRequest({ deckId: null, targetCardId: null });
       setDeckForm(current => current !== 'create' && current?.id === selectedDeck.id ? null : current);
+      onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -646,6 +657,7 @@ export function FlashcardsView({
           : prev,
       );
       refreshCountsSilently();
+      onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -667,6 +679,7 @@ export function FlashcardsView({
         setFocusedCardId(null);
       }
       refreshCountsSilently();
+      onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -1605,7 +1618,10 @@ export function FlashcardsView({
 
       {imageEdit && <ImageEditor id={imageEdit} close={(saved) => {
         setImageEdit(undefined);
-        if (saved) void loadWorkspaceData(selectedDeckId, browseLimit);
+        if (saved) {
+          void loadWorkspaceData(selectedDeckId, browseLimit);
+          onDataChanged?.();
+        }
       }} />}
       <FlashcardEditorModal
         isOpen={isEditorOpen}
@@ -1619,6 +1635,7 @@ export function FlashcardsView({
         }}
         onSaved={() => {
           void loadWorkspaceData(selectedDeckId, browseLimit);
+          onDataChanged?.();
         }}
       />
     </div>

@@ -1,22 +1,32 @@
-import { ChevronDown, History } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ashApi, type ActiveSessionCard } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
+import {
+  EXAM_LOCK_NOTE_ID,
+  EXAM_LOCK_TITLE,
+  formatRemainingMinutesVi,
+  isActiveExamSession,
+} from './dashboardHelpers';
 
 function updatedTime(session: ActiveSessionCard) {
   const ms = Date.parse(session.updatedAtUtc);
   return Number.isFinite(ms) ? ms : -Infinity;
 }
 
-function recentSessions(sessions: ActiveSessionCard[]) {
+function recentSessions(sessions: ActiveSessionCard[], examLocked: boolean) {
   const seen = new Set<string>();
-  return [...sessions]
+  const deduped = [...sessions]
     .sort((a, b) => updatedTime(b) - updatedTime(a))
     .filter(({ id }) => {
       if (seen.has(id)) return false;
       seen.add(id);
       return true;
     });
+  if (!examLocked) {
+    return deduped;
+  }
+  return deduped.sort((a, b) => Number(isActiveExamSession(b)) - Number(isActiveExamSession(a)));
 }
 
 function TutorTopic({ session }: { session: ActiveSessionCard }) {
@@ -32,25 +42,31 @@ function TutorTopic({ session }: { session: ActiveSessionCard }) {
           setTopic(activeItem.moduleName);
         }
       } catch {
-        // Vẫn cho tiếp tục từ dữ liệu Tổng quan nếu chưa đọc được chuyên đề.
+        // Vẫn cho tiếp tục từ dữ liệu Hôm nay nếu chưa đọc được chuyên đề.
       }
     }
     void loadTopic();
     return () => { cancelled = true; };
   }, [session.id, session.currentItemOrdinal]);
 
-  return topic ? <p className="dash-session-topic">Chuyên đề câu {session.currentItemOrdinal} · {topic}</p> : null;
+  return topic ? <p className="dash-session-topic text-xs">Chuyên đề câu {session.currentItemOrdinal}, {topic}</p> : null;
 }
 
 interface ResumeSessionsProps {
   sessions: ActiveSessionCard[];
   canReadTopic: boolean;
+  examLocked?: boolean;
   onResume: (id: string) => void;
 }
 
-export function ResumeSessions({ sessions, canReadTopic, onResume }: ResumeSessionsProps) {
+export function ResumeSessions({
+  sessions,
+  canReadTopic,
+  examLocked = false,
+  onResume,
+}: ResumeSessionsProps) {
   const [expanded, setExpanded] = useState(false);
-  const recent = recentSessions(sessions);
+  const recent = recentSessions(sessions, examLocked);
   if (!recent.length) return null;
 
   const times = recent.map((session) => {
@@ -65,30 +81,65 @@ export function ResumeSessions({ sessions, canReadTopic, onResume }: ResumeSessi
     const mode = session.mode === 'exam' ? 'Thi thử' : 'Gia sư';
     const title = session.title || mode;
     const progress = `${formatIntVi(session.answeredCount)}/${formatIntVi(session.totalItems)} câu`;
-    const updated = time ? `Cập nhật ${time}` : 'Chưa rõ thời điểm cập nhật';
+    const updated = time ? `cập nhật ${time}` : 'chưa rõ thời điểm cập nhật';
+    const isPrimary = index === 0;
+    const rowLocked = examLocked && !isActiveExamSession(session);
     // Hai phiên thật có thể trùng cả tên, tiến độ và phút cập nhật.
     const prefix = times.some((other, i) => i !== index && other === time)
-      ? `Phiên ${index + 1} · ` : '';
+      ? `Phiên ${index + 1}, `
+      : '';
+    const summaryParts = [
+      title.startsWith(mode) ? `Đã làm ${progress}` : `${mode}, đã làm ${progress}`,
+    ];
+    if (session.remainingMs !== null) {
+      summaryParts.push(formatRemainingMinutesVi(session.remainingMs));
+    }
+    if (!isPrimary) {
+      summaryParts.push(updated);
+    }
+    const summaryText = summaryParts.join(', ');
+    const showTopic = canReadTopic && session.mode === 'tutor' && !isPrimary;
+
     return (
       <div className="resumable-card" key={session.id}>
-        <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-sm font-semibold" title={title}>{prefix}{title}</p>
-          {canReadTopic && session.mode === 'tutor' && (
+        <div className="today-item-copy">
+          <p className="today-item-title line-clamp-2 text-sm font-semibold" title={title}>
+            {prefix}{title}
+          </p>
+          {showTopic && (
             <TutorTopic key={`${session.updatedAtUtc}/${session.currentItemOrdinal}`} session={session} />
           )}
-          <p className="panel-sub">
-            {!title.startsWith(mode) && `${mode} · `}{progress}
-            {session.remainingMs !== null && ` · Còn ${Math.ceil(session.remainingMs / 60000)} phút`}
-            {' · '}{updated}
-          </p>
+          <div className="today-session-meta-row">
+            <p className="panel-sub today-meta text-sm">{summaryText}</p>
+            {isPrimary && recent.length > 1 && (
+              <button
+                className="dash-more-sessions today-more-link min-h-touch md:min-h-0 text-sm"
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={expanded ? 'dash-other-sessions' : undefined}
+                onClick={() => setExpanded(!expanded)}
+              >
+                <span>Và {formatIntVi(recent.length - 1)} phiên khác</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           {session.totalItems > 0 && (
-            <progress aria-label="Số câu đã trả lời" value={session.answeredCount} max={session.totalItems} />
+            <progress
+              className="today-progress"
+              aria-label="Số câu đã trả lời"
+              value={session.answeredCount}
+              max={session.totalItems}
+            />
           )}
         </div>
         <button
           type="button"
-          className="secondary-btn"
-          aria-label={`Tiếp tục: ${prefix}${title} · ${progress} · ${updated}`}
+          className="secondary-btn min-h-touch md:min-h-11"
+          disabled={rowLocked}
+          aria-describedby={rowLocked ? EXAM_LOCK_NOTE_ID : undefined}
+          title={rowLocked ? EXAM_LOCK_TITLE : undefined}
+          aria-label={`Tiếp tục: ${prefix}${title}, ${progress}, ${updated}`}
           onClick={() => onResume(session.id)}
         >
           Tiếp tục
@@ -98,28 +149,13 @@ export function ResumeSessions({ sessions, canReadTopic, onResume }: ResumeSessi
   };
 
   return (
-    <section className="dash-sessions" aria-labelledby="dash-sessions-title">
-      <h2 id="dash-sessions-title" className="panel-title">
-        <History size={17} aria-hidden="true" /> Tiếp tục học
-      </h2>
+    <div className="dash-sessions today-sessions-embedded" aria-label="Phiên đang dở">
       {renderSession(recent[0], 0)}
-      {recent.length > 1 && (
-        <>
-          <button
-            className="dash-more-sessions"
-            type="button"
-            aria-expanded={expanded}
-            aria-controls="dash-other-sessions"
-            onClick={() => setExpanded(!expanded)}
-          >
-            <ChevronDown size={16} aria-hidden="true" />
-            Và {formatIntVi(recent.length - 1)} phiên khác
-          </button>
-          <div id="dash-other-sessions" hidden={!expanded}>
-            {expanded && recent.slice(1).map((session, index) => renderSession(session, index + 1))}
-          </div>
-        </>
+      {recent.length > 1 && expanded && (
+        <div id="dash-other-sessions" className="today-other-sessions">
+          {recent.slice(1).map((session, index) => renderSession(session, index + 1))}
+        </div>
       )}
-    </section>
+    </div>
   );
 }

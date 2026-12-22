@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/tauriApi';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { useModal } from '../../app/useModal';
 import { buildPdfTileUrl } from '../../lib/protocol';
 import './studio.css';
@@ -23,7 +24,7 @@ type Group = {
 };
 type Props = { id?: string; book?: LibraryBook; page?: number; close: (saved: boolean) => void };
 
-export function ImageCreator({ book, page }: { book: LibraryBook; page: number }) {
+export function ImageCreator({ book, page, onSaved }: { book: LibraryBook; page: number; onSaved?: () => void }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   return (
@@ -45,6 +46,7 @@ export function ImageCreator({ book, page }: { book: LibraryBook; page: number }
           close={(ok) => {
             setOpen(false);
             setSaved(ok);
+            if (ok) onSaved?.();
           }}
         />
       )}
@@ -67,6 +69,7 @@ function geometry(group: Group): Geometry {
 
 function EditorSession({ book, id, page = 0, close }: Props) {
   const ref = useModal(true);
+  const mountGen = useRef(getStoreGeneration()).current;
   const composing = useRef(false);
   const live = useRef(false);
   const saving = useRef(false);
@@ -178,17 +181,33 @@ function EditorSession({ book, id, page = 0, close }: Props) {
     else close(false);
   }
   async function save() {
-    if (!canSave || saving.current) return;
+    if (!canSave || saving.current || !isStoreGenerationCurrent(mountGen)) return;
     saving.current = true;
     setBusy(true);
     setError('');
     const group = { ...initial, questions, deck, onlyTarget, confirmDelete: true,
       source: { ...initial.source, crop: history.current.crop } };
     try {
-      await invoke('studio_save_image', { group, scale });
-      if (live.current) close(true);
+      const res = await runStoreWrite(
+        mountGen,
+        () => invoke('studio_save_image', { group, scale }),
+        () => live.current,
+      );
+      if (!res.executed || !live.current || !isStoreGenerationCurrent(mountGen)) {
+        if (live.current) {
+          saving.current = false;
+          setBusy(false);
+        }
+        return;
+      }
+      close(true);
     } catch (e) {
       if (!live.current) return;
+      if (!isStoreGenerationCurrent(mountGen)) {
+        saving.current = false;
+        setBusy(false);
+        return;
+      }
       setError(/stale|đã thay đổi/.test(String(e))
         ? 'Nguồn hoặc nhóm thẻ đã thay đổi. Hãy mở lại để kiểm tra trước khi lưu.'
         : 'Không lưu được nhóm thẻ. ' + String(e));

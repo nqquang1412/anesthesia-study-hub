@@ -66,6 +66,9 @@ export interface UseWorkbenchSessionOptions {
   onSetupViewAbandon: () => void;
   onBeforeSessionOpen: () => void;
   onSessionStateApplied: (next: StudySessionStateDto) => void;
+  onDataChanged?: () => void;
+  onAutoStartShortfall?: (actualCount: number) => void;
+  onAutoStartEmpty?: () => void;
 }
 
 export function useWorkbenchSession({
@@ -83,8 +86,12 @@ export function useWorkbenchSession({
   onSetupViewAbandon,
   onBeforeSessionOpen,
   onSessionStateApplied,
+  onDataChanged,
+  onAutoStartShortfall,
+  onAutoStartEmpty,
 }: UseWorkbenchSessionOptions) {
   const confirm = useConfirm();
+  const mountGen = useRef(getStoreGeneration()).current;
   const finishing = useRef<AbortController | null>(null);
   const submitting = useRef(false);
   const setupSeqRef = useRef(0);
@@ -114,6 +121,8 @@ export function useWorkbenchSession({
   onBeforeSessionOpenRef.current = onBeforeSessionOpen;
   const onSessionStateAppliedRef = useRef(onSessionStateApplied);
   onSessionStateAppliedRef.current = onSessionStateApplied;
+  const onDataChangedRef = useRef(onDataChanged);
+  onDataChangedRef.current = onDataChanged;
 
   // Setup state
   const [catalog, setCatalog] = useState<QBankFilterCatalog | null>(null);
@@ -273,23 +282,35 @@ export function useWorkbenchSession({
           dto.session.mode === 'tutor' &&
           dto.session.status === 'paused'
         ) {
-          dto = isPractice(sessionId) ? await changePractice(sessionId, { type: 'resume' })
-            : await ashApi.studyResumeTutorSession(sessionId);
-          if (unmountedRef.current || sessionSeqRef.current !== seq) {
+          if (isPractice(sessionId)) {
+            dto = await changePractice(sessionId, { type: 'resume' }, mountGen);
+          } else {
+            const resumed = await runStoreWrite(
+              mountGen,
+              () => ashApi.studyResumeTutorSession(sessionId),
+              () => !unmountedRef.current,
+            );
+            if (!resumed.executed) return;
+            dto = resumed.value;
+          }
+          if (unmountedRef.current || sessionSeqRef.current !== seq || !isStoreGenerationCurrent(mountGen)) {
             return;
           }
           if (!isPractice(sessionId) && itemOrdinal != null && dto.activeItem.itemOrdinal !== itemOrdinal) {
             dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal);
-            if (unmountedRef.current || sessionSeqRef.current !== seq) return;
+            if (unmountedRef.current || sessionSeqRef.current !== seq || !isStoreGenerationCurrent(mountGen)) return;
           }
         }
         if (isPractice(sessionId) && autoResumePaused && itemOrdinal != null
           && dto.activeItem.itemOrdinal !== itemOrdinal && dto.session.status !== 'paused') {
-          dto = await changePractice(sessionId, { type: 'openItem', itemOrdinal });
-          if (unmountedRef.current || sessionSeqRef.current !== seq) return;
+          dto = await changePractice(sessionId, { type: 'openItem', itemOrdinal }, mountGen);
+          if (unmountedRef.current || sessionSeqRef.current !== seq || !isStoreGenerationCurrent(mountGen)) return;
         }
         applySessionState(dto);
         onSessionViewEnteredRef.current();
+        if (!isPractice(sessionId) && dto.session.mode === 'exam' && dto.session.status === 'submitted') {
+          onDataChangedRef.current?.();
+        }
       } catch (err) {
         if (!unmountedRef.current && sessionSeqRef.current === seq) {
           setSessionError(err instanceof Error ? err.message : String(err));
@@ -338,6 +359,9 @@ export function useWorkbenchSession({
             dto.session.id !== lastSessionIdRef.current || !countdownAnchorRef.current) return;
         if (dto.session.status === 'submitted') {
           applySessionState(dto);
+          if (!isPractice(sessionId)) {
+            onDataChangedRef.current?.();
+          }
         } else if (dto.session.remainingMs != null) {
           // Chỉ cập nhật đồng hồ để giữ lựa chọn chưa ghi xong.
           countdownAnchorRef.current = { sessionId, baseRemainingMs: dto.session.remainingMs, capturedAtMs: Date.now() };
@@ -403,7 +427,16 @@ export function useWorkbenchSession({
     handleObserveExamClock,
   ]);
 
-  const handleStartSession = async (input: StudyCreateSessionInput, practiceOnly = false) => {
+  const onAutoStartShortfallRef = useRef(onAutoStartShortfall);
+  onAutoStartShortfallRef.current = onAutoStartShortfall;
+  const onAutoStartEmptyRef = useRef(onAutoStartEmpty);
+  onAutoStartEmptyRef.current = onAutoStartEmpty;
+
+  const handleStartSession = async (
+    input: StudyCreateSessionInput,
+    practiceOnly = false,
+    expectedLimitForNotice: number | null = null,
+  ) => {
     if (isCreatingSession) {
       return;
     }
@@ -412,20 +445,41 @@ export function useWorkbenchSession({
     focusMsByItemRef.current = {};
     lastSessionIdRef.current = null;
     try {
-      const dto = practiceOnly
-        ? practiceState(await ashApi.practiceCreateSession(input))
-        : await ashApi.studyCreateSession(input);
-      if (unmountedRef.current) {
+      const res = await runStoreWrite(
+        mountGen,
+        async () =>
+          practiceOnly
+            ? practiceState(await ashApi.practiceCreateSession(input))
+            : await ashApi.studyCreateSession(input),
+        () => !unmountedRef.current,
+      );
+      if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
         return;
       }
+      const dto = res.value;
       setShowClues(false);
       setStruckByItem({});
       onBeforeSessionOpenRef.current();
       applySessionState(dto);
       onSessionViewEnteredRef.current();
+      if (
+        expectedLimitForNotice !== null &&
+        dto.session.totalItems > 0 &&
+        dto.session.totalItems < expectedLimitForNotice
+      ) {
+        onAutoStartShortfallRef.current?.(dto.session.totalItems);
+      }
     } catch (err) {
       if (!unmountedRef.current) {
-        setSetupError(err instanceof Error ? err.message : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          expectedLimitForNotice !== null &&
+          /NoMatchingQuestions|không có câu hỏi|chưa có câu hỏi phù hợp/i.test(msg)
+        ) {
+          onAutoStartEmptyRef.current?.();
+          return;
+        }
+        setSetupError(msg);
       }
     } finally {
       if (!unmountedRef.current) {
@@ -447,20 +501,26 @@ export function useWorkbenchSession({
       return;
     }
     lastAutoStartSeqRef.current = seq;
-    void handleStartSessionRef.current({
-      mode: initialLaunchPreset.mode ?? 'tutor',
-      title: initialLaunchPreset.title ?? null,
-      pool: initialLaunchPreset.pool ?? 'all',
-      moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
-      lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
-      difficulties: initialLaunchPreset.difficulties ?? [],
-      questionLimit: initialLaunchPreset.questionLimit === undefined ? 20 : initialLaunchPreset.questionLimit,
-      keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
-      shuffle: initialLaunchPreset.shuffle ?? true,
-      timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
-      ...(initialLaunchPreset.questionIds !== undefined ? { questionIds: initialLaunchPreset.questionIds } : {}),
-      ...(initialLaunchPreset.quickMode !== undefined ? { quickMode: initialLaunchPreset.quickMode } : {}),
-    }).finally(() => {
+    const resolvedLimit =
+      initialLaunchPreset.questionLimit === undefined ? 20 : initialLaunchPreset.questionLimit;
+    void handleStartSessionRef.current(
+      {
+        mode: initialLaunchPreset.mode ?? 'tutor',
+        title: initialLaunchPreset.title ?? null,
+        pool: initialLaunchPreset.pool ?? 'all',
+        moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
+        lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
+        difficulties: initialLaunchPreset.difficulties ?? [],
+        questionLimit: resolvedLimit,
+        keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
+        shuffle: initialLaunchPreset.shuffle ?? true,
+        timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
+        ...(initialLaunchPreset.questionIds !== undefined ? { questionIds: initialLaunchPreset.questionIds } : {}),
+        ...(initialLaunchPreset.quickMode !== undefined ? { quickMode: initialLaunchPreset.quickMode } : {}),
+      },
+      false,
+      resolvedLimit,
+    ).finally(() => {
       if (!unmountedRef.current && !setupLoadedRef.current) {
         void loadSetupData({ preserveError: true });
       }
@@ -478,8 +538,13 @@ export function useWorkbenchSession({
       focusMsByItemRef.current = {};
       lastSessionIdRef.current = null;
       try {
-        const next = practiceState(await ashApi.practiceCramQuestions(questionIds));
-        if (unmountedRef.current) return;
+        const res = await runStoreWrite(
+          mountGen,
+          async () => practiceState(await ashApi.practiceCramQuestions(questionIds)),
+          () => !unmountedRef.current,
+        );
+        if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        const next = res.value;
         setShowClues(false);
         setStruckByItem({});
         onBeforeSessionOpenRef.current();
@@ -510,13 +575,19 @@ export function useWorkbenchSession({
       focusMsByItemRef.current = {};
       lastSessionIdRef.current = null;
       try {
-        const dto = await ashApi.studyCreateSession({
-          mode: 'tutor',
-          pool: 'all',
-          questionIds,
-          keepCaseOrder: false,
-        });
-        if (unmountedRef.current) return;
+        const res = await runStoreWrite(
+          mountGen,
+          () =>
+            ashApi.studyCreateSession({
+              mode: 'tutor',
+              pool: 'all',
+              questionIds,
+              keepCaseOrder: false,
+            }),
+          () => !unmountedRef.current,
+        );
+        if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        const dto = res.value;
         setShowClues(false);
         setStruckByItem({});
         onBeforeSessionOpenRef.current();
@@ -546,12 +617,25 @@ export function useWorkbenchSession({
     lastSessionIdRef.current = null;
     try {
       await flushDrafts(summary.id);
-      const dto = isPractice(summary.id)
-        ? await changePractice(summary.id, { type: summary.status === 'paused' ? 'resume' : 'observeClock' })
-        : summary.status === 'paused'
-          ? await ashApi.studyResumeTutorSession(summary.id)
-          : await ashApi.studyGetSessionState(summary.id);
-      if (unmountedRef.current) {
+      let dto: StudySessionStateDto;
+      if (isPractice(summary.id)) {
+        dto = await changePractice(
+          summary.id,
+          { type: summary.status === 'paused' ? 'resume' : 'observeClock' },
+          mountGen,
+        );
+      } else if (summary.status === 'paused') {
+        const resumed = await runStoreWrite(
+          mountGen,
+          () => ashApi.studyResumeTutorSession(summary.id),
+          () => !unmountedRef.current,
+        );
+        if (!resumed.executed) return;
+        dto = resumed.value;
+      } else {
+        dto = await ashApi.studyGetSessionState(summary.id);
+      }
+      if (unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
         return;
       }
       setShowClues(false);
@@ -686,12 +770,28 @@ export function useWorkbenchSession({
     setSessionError(null);
     try {
       await flushDrafts(currentSession.id);
-      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id) return;
-      const next = isPractice(currentSession.id)
-        ? await changePractice(currentSession.id, { type: 'submitTutor', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
-        : await ashApi.studySubmitTutorItem(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal, focusMs);
-      if (!unmountedRef.current) {
+      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id || !isStoreGenerationCurrent(mountGen)) return;
+      let next: StudySessionStateDto;
+      if (isPractice(currentSession.id)) {
+        next = await changePractice(
+          currentSession.id,
+          { type: 'submitTutor', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal },
+          mountGen,
+        );
+      } else {
+        const res = await runStoreWrite(
+          mountGen,
+          () => ashApi.studySubmitTutorItem(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal, focusMs),
+          () => !unmountedRef.current && lastSessionIdRef.current === currentSession.id,
+        );
+        if (!res.executed) return;
+        next = res.value;
+      }
+      if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
         applySessionState(next);
+        if (!isPractice(currentSession.id)) {
+          onDataChangedRef.current?.();
+        }
       }
     } catch (err) {
       if (!unmountedRef.current) {
@@ -732,11 +832,24 @@ export function useWorkbenchSession({
     setSessionError(null);
     try {
       await flushDrafts(currentSession.id);
-      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id) return;
-      const next = isPractice(currentSession.id)
-        ? await changePractice(currentSession.id, { type: 'lockStep', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
-        : await ashApi.studyLockExamCaseStep(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal);
-      if (!unmountedRef.current) {
+      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id || !isStoreGenerationCurrent(mountGen)) return;
+      let next: StudySessionStateDto;
+      if (isPractice(currentSession.id)) {
+        next = await changePractice(
+          currentSession.id,
+          { type: 'lockStep', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal },
+          mountGen,
+        );
+      } else {
+        const res = await runStoreWrite(
+          mountGen,
+          () => ashApi.studyLockExamCaseStep(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal),
+          () => !unmountedRef.current && lastSessionIdRef.current === currentSession.id,
+        );
+        if (!res.executed) return;
+        next = res.value;
+      }
+      if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
         applySessionState(next);
       }
     } catch (err) {
@@ -766,18 +879,31 @@ export function useWorkbenchSession({
     setSessionError(null);
     try {
       await flushDrafts(currentSession.id);
+      if (unmountedRef.current || !isStoreGenerationCurrent(mountGen)) return;
       if (isPractice(currentSession.id)) {
-        const next = await changePractice(currentSession.id, {type: currentSession.status === 'paused' ? 'resume' : 'pause'});
-        if (!unmountedRef.current) applySessionState(next);
+        const next = await changePractice(
+          currentSession.id,
+          { type: currentSession.status === 'paused' ? 'resume' : 'pause' },
+          mountGen,
+        );
+        if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) applySessionState(next);
       } else if (currentSession.status === 'inProgress') {
-        const summary = await ashApi.studyPauseTutorSession(currentSession.id);
-        if (!unmountedRef.current) {
-          setSessionState((prev) => (prev ? { ...prev, session: summary } : prev));
+        const res = await runStoreWrite(
+          mountGen,
+          () => ashApi.studyPauseTutorSession(currentSession.id),
+          () => !unmountedRef.current,
+        );
+        if (res.executed && !unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
+          setSessionState((prev) => (prev ? { ...prev, session: res.value } : prev));
         }
       } else if (currentSession.status === 'paused') {
-        const next = await ashApi.studyResumeTutorSession(currentSession.id);
-        if (!unmountedRef.current) {
-          applySessionState(next);
+        const res = await runStoreWrite(
+          mountGen,
+          () => ashApi.studyResumeTutorSession(currentSession.id),
+          () => !unmountedRef.current,
+        );
+        if (res.executed && !unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
+          applySessionState(res.value);
         }
       }
     } catch (err) {
@@ -870,8 +996,17 @@ export function useWorkbenchSession({
         const focusMap = mode === 'exam' && !abandon
           ? Object.fromEntries(Object.entries(focusMsByItemRef.current).map(([ord, ms]) =>
               [ord, clampActiveFocusMs(ms)])) : null;
-        const next = await ashApi.studyFinishOrAbandonSession(id, abandon, focusMap);
-        if (!stale() && next.session.id === id) applySessionState(next);
+        const res = await runStoreWrite(
+          mountGen,
+          () => ashApi.studyFinishOrAbandonSession(id, abandon, focusMap),
+          () => !stale(),
+        );
+        if (!res.executed || stale() || !isStoreGenerationCurrent(mountGen)) return;
+        const next = res.value;
+        if (next.session.id === id) {
+          applySessionState(next);
+          onDataChangedRef.current?.();
+        }
       }
     } catch (err) {
       if (!stale()) setSessionError(err instanceof Error ? err.message : String(err));
@@ -905,10 +1040,15 @@ export function useWorkbenchSession({
       setIsOverridingSrs(true);
       setSessionError(null);
       try {
-        const outcome = await ashApi.srsOverrideReview(logId, ratingCode, idempotencyKey);
-        if (unmountedRef.current) {
+        const res = await runStoreWrite(
+          mountGen,
+          () => ashApi.srsOverrideReview(logId, ratingCode, idempotencyKey),
+          () => !unmountedRef.current,
+        );
+        if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
           return;
         }
+        const outcome = res.value;
         setSessionState((prev) => {
           if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prev.activeItem.srs) {
             return prev;
@@ -937,6 +1077,7 @@ export function useWorkbenchSession({
             },
           };
         });
+        onDataChangedRef.current?.();
       } catch (err) {
         if (!unmountedRef.current) {
           setSessionError(err instanceof Error ? err.message : String(err));

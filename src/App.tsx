@@ -5,7 +5,12 @@ import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
 import { UiPrefsContext, useUiPrefs } from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
-import { DashboardView } from './features/dashboard/DashboardView';
+import {
+  DashboardView,
+  type DashboardUiState,
+  type LessonLaunchRequest,
+} from './features/dashboard/DashboardView';
+import { clampQuickStudyCount, isExamInProgress } from './features/dashboard/dashboardHelpers';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
 import { SettingsView, type SettingsTab } from './features/settings/SettingsView';
@@ -20,11 +25,20 @@ import {
   isGlobalChordShortcut,
   shouldIgnoreGlobalShortcut,
 } from './lib/keyboard';
-import { ashApi, type LibraryBook } from './lib/tauriApi';
+import {
+  ashApi,
+  type DashboardSnapshot,
+  type LibraryBook,
+  type QuestionPoolFilter,
+} from './lib/tauriApi';
 import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 import { clearAllDrafts } from './features/workbench/sessionDrafts';
-import { invalidateStoreGeneration } from './lib/storeGeneration';
+import {
+  getStoreGeneration,
+  invalidateStoreGeneration,
+  isStoreGenerationCurrent,
+} from './lib/storeGeneration';
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -103,6 +117,8 @@ export function App() {
   paletteOpenRef.current = paletteOpen;
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
+  const isExamFocusedRef = useRef(isExamFocused);
+  isExamFocusedRef.current = isExamFocused;
   const [sessionOpening, setSessionOpening] = useState(false);
   const navigationLocked = isExamFocused || sessionOpening || examCheck !== 'ready' || !prefsReady;
   const navigationLockedRef = useRef(navigationLocked);
@@ -115,7 +131,7 @@ export function App() {
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
   const [initialBookId, setInitialBookId] = useState<string | null>(null);
   const [libraryMountKey, setLibraryMountKey] = useState<number>(0);
-  const [restoreMountKey, setRestoreMountKey] = useState<number>(0);
+  const [restoreMountKey, setRestoreMountKey] = useState<number>(() => getStoreGeneration());
   const [jumpTarget, setJumpTarget] = useState<LibraryJumpTarget | null>(null);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
   const [previewInitialChecked, setPreviewInitialChecked] = useState<boolean>(false);
@@ -126,6 +142,175 @@ export function App() {
   const [libraryReturnContext, setLibraryReturnContext] = useState<WorkbenchReturnContext | null>(null);
   const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
   const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
+  const dashboardStateRef = useRef<DashboardUiState | null>(null);
+  const [navBadges, setNavBadges] = useState<Partial<Record<AppSection, number>> | undefined>(
+    undefined,
+  );
+  const [dashboardExamInProgress, setDashboardExamInProgress] = useState(false);
+  const badgeRefreshSeqRef = useRef(0);
+  const [dashboardRefreshSeq, setDashboardRefreshSeq] = useState(0);
+  const [appNotice, setAppNotice] = useState<string | null>(null);
+  const appNoticeTimerRef = useRef<number | null>(null);
+  const appUnmountedRef = useRef(false);
+  const dataRefreshQueuedRef = useRef(false);
+  const dataRefreshBadgesOnlyRef = useRef(false);
+  const dashboardLaunchBusyRef = useRef(false);
+
+  useEffect(() => {
+    appUnmountedRef.current = false;
+    return () => {
+      appUnmountedRef.current = true;
+      if (appNoticeTimerRef.current !== null) {
+        window.clearTimeout(appNoticeTimerRef.current);
+        appNoticeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const showAppNotice = useCallback((message: string) => {
+    setAppNotice(message);
+    if (appNoticeTimerRef.current !== null) {
+      window.clearTimeout(appNoticeTimerRef.current);
+    }
+    appNoticeTimerRef.current = window.setTimeout(() => {
+      appNoticeTimerRef.current = null;
+      setAppNotice((current) => (current === message ? null : current));
+    }, 5000);
+  }, []);
+
+  const applyDashboardSnapshotToBadges = useCallback(
+    (snapshot: DashboardSnapshot | null, expectedGeneration?: number) => {
+      if (
+        expectedGeneration !== undefined &&
+        !isStoreGenerationCurrent(expectedGeneration)
+      ) {
+        return;
+      }
+      badgeRefreshSeqRef.current += 1;
+      if (!snapshot) {
+        setNavBadges(undefined);
+        setDashboardExamInProgress(false);
+        return;
+      }
+      setDashboardExamInProgress(isExamInProgress(snapshot));
+      const next: Partial<Record<AppSection, number>> = {};
+      if (snapshot.queue.qbankDueCount > 0) next.workbench = snapshot.queue.qbankDueCount;
+      if (snapshot.queue.flashcardDueCount > 0) next.flashcards = snapshot.queue.flashcardDueCount;
+      if ((snapshot.osce?.dueCount ?? 0) > 0) next.resources = snapshot.osce!.dueCount;
+      setNavBadges(next);
+    },
+    [],
+  );
+
+  const handleDashboardSnapshotLoaded = useCallback(
+    (snapshot: DashboardSnapshot) => {
+      applyDashboardSnapshotToBadges(snapshot, restoreMountKey);
+    },
+    [applyDashboardSnapshotToBadges, restoreMountKey],
+  );
+
+  const refreshNavBadges = useCallback(() => {
+    const seq = ++badgeRefreshSeqRef.current;
+    const storeGen = getStoreGeneration();
+    const tzOffsetMinutes = -new Date().getTimezoneOffset();
+    if (typeof ashApi.dashboardGetSnapshot !== 'function') {
+      setNavBadges(undefined);
+      return;
+    }
+    void Promise.resolve(ashApi.dashboardGetSnapshot(tzOffsetMinutes)).then(
+      (data) => {
+        if (badgeRefreshSeqRef.current !== seq || !isStoreGenerationCurrent(storeGen)) return;
+        applyDashboardSnapshotToBadges(data ?? null, storeGen);
+      },
+      () => {
+        if (badgeRefreshSeqRef.current !== seq || !isStoreGenerationCurrent(storeGen)) return;
+        setNavBadges(undefined);
+      },
+    );
+  }, [applyDashboardSnapshotToBadges]);
+
+  const notifyDataChanged = useCallback(
+    (options?: { qbank?: boolean; badgesOnly?: boolean }) => {
+      if (options?.qbank) {
+        setQbankRevision((revision) => revision + 1);
+      }
+      if (options?.badgesOnly) {
+        dataRefreshBadgesOnlyRef.current = true;
+      }
+      if (dataRefreshQueuedRef.current) {
+        return;
+      }
+      dataRefreshQueuedRef.current = true;
+      const queuedGen = getStoreGeneration();
+      queueMicrotask(() => {
+        dataRefreshQueuedRef.current = false;
+        const badgesOnly = dataRefreshBadgesOnlyRef.current;
+        dataRefreshBadgesOnlyRef.current = false;
+        if (
+          appUnmountedRef.current ||
+          isExamFocusedRef.current ||
+          !isStoreGenerationCurrent(queuedGen)
+        ) {
+          return;
+        }
+        if (!badgesOnly && activeSectionRef.current === 'dashboard') {
+          setDashboardRefreshSeq((seq) => seq + 1);
+        } else {
+          refreshNavBadges();
+        }
+      });
+    },
+    [refreshNavBadges],
+  );
+
+  const handleFlashcardDueCountChange = useCallback((dueCount: number) => {
+    setNavBadges((prev) => {
+      const next: Partial<Record<AppSection, number>> = { ...(prev ?? {}) };
+      if (dueCount > 0) {
+        next.flashcards = dueCount;
+      } else {
+        delete next.flashcards;
+      }
+      return next;
+    });
+  }, []);
+
+  const prevSessionActiveRef = useRef(sessionActive);
+  useEffect(() => {
+    const wasActive = prevSessionActiveRef.current;
+    prevSessionActiveRef.current = sessionActive;
+    if (wasActive && !sessionActive && !isExamFocused) {
+      notifyDataChanged();
+    }
+  }, [sessionActive, isExamFocused, notifyDataChanged]);
+
+  const prevIsExamFocusedRef = useRef(isExamFocused);
+  useEffect(() => {
+    const wasExam = prevIsExamFocusedRef.current;
+    prevIsExamFocusedRef.current = isExamFocused;
+    if (wasExam && !isExamFocused) {
+      setDashboardExamInProgress(false);
+      notifyDataChanged();
+    }
+  }, [isExamFocused, notifyDataChanged]);
+
+  const prevReviewFocusRef = useRef(reviewFocus);
+  useEffect(() => {
+    const wasReview = prevReviewFocusRef.current;
+    prevReviewFocusRef.current = reviewFocus;
+    if (wasReview && !reviewFocus && !isExamFocused) {
+      notifyDataChanged();
+    }
+  }, [reviewFocus, isExamFocused, notifyDataChanged]);
+
+  const prevPracticingOsceRef = useRef(practicingOsce);
+  useEffect(() => {
+    const wasPracticing = prevPracticingOsceRef.current;
+    prevPracticingOsceRef.current = practicingOsce;
+    if (wasPracticing && !practicingOsce && !isExamFocused) {
+      notifyDataChanged();
+    }
+  }, [practicingOsce, isExamFocused, notifyDataChanged]);
 
   const settingsTabRef = useRef<SettingsTab>(settingsTab);
   settingsTabRef.current = settingsTab;
@@ -616,55 +801,135 @@ export function App() {
     setActiveSection('dashboard');
   }, [resourceReturnContext]);
 
-  const handleStartMcqDue = useCallback(() => {
-    setSelectedQuestionId(null);
-    setPreviewInitialChecked(false);
-    setSelectedFlashcardId(null);
-    setInitialSessionId(null);
-    setInitialSessionOrdinal(null);
-    setLibraryReturnContext(null);
-    setResourceReturnContext(null);
-    setLaunchPreset({
-      mode: 'tutor',
-      pool: 'dueSrs',
-      questionLimit: 20,
-      shuffle: true,
-      keepCaseOrder: false,
-      autoStart: true,
-      seq: ++launchSeqRef.current,
-    });
-    setIsExamFocused(false);
-    setHideMobileChrome(false);
-    setActiveSection('workbench');
-  }, []);
+  const launchDashboardQbankSession = useCallback(
+    async (spec: {
+      pool: QuestionPoolFilter;
+      moduleExternalIds?: string[];
+      lessonExternalIds?: string[];
+      quickMode?: boolean;
+      expectedCount: number | null;
+    }) => {
+      if (navigationLockedRef.current || dashboardLaunchBusyRef.current) {
+        return;
+      }
+      const requestedLimit =
+        spec.expectedCount !== null &&
+        Number.isFinite(spec.expectedCount) &&
+        spec.expectedCount >= 1
+          ? Math.trunc(spec.expectedCount)
+          : null;
+      if (spec.expectedCount !== null && requestedLimit === null) {
+        return;
+      }
 
-  const handleQuickStudy = useCallback((count: 5 | 10) => {
+      const capturedGen = getStoreGeneration();
+      let finalLimit: number | null = requestedLimit;
+      let shortfallNotice: string | null = null;
+
+      if (typeof ashApi.qbankCountMatchingQuestions === 'function') {
+        dashboardLaunchBusyRef.current = true;
+        try {
+          const res = await ashApi.qbankCountMatchingQuestions({
+            pool: spec.pool,
+            moduleExternalIds: spec.moduleExternalIds ?? [],
+            lessonExternalIds: spec.lessonExternalIds ?? [],
+            difficulties: [],
+            ...(spec.quickMode ? { quickMode: true } : {}),
+          });
+          if (
+            appUnmountedRef.current ||
+            navigationLockedRef.current ||
+            !isStoreGenerationCurrent(capturedGen)
+          ) {
+            return;
+          }
+          if (res && Number.isFinite(res.matchedCount) && res.matchedCount >= 0) {
+            const matched = Math.trunc(res.matchedCount);
+            if (matched === 0) {
+              notifyDataChanged();
+              showAppNotice('Hiện không còn câu phù hợp. Đã cập nhật số liệu.');
+              return;
+            }
+            if (requestedLimit !== null && matched < requestedLimit) {
+              finalLimit = matched;
+              shortfallNotice = `Hiện còn ${matched.toLocaleString('vi-VN')} câu`;
+            }
+          }
+        } catch {
+          if (
+            appUnmountedRef.current ||
+            navigationLockedRef.current ||
+            !isStoreGenerationCurrent(capturedGen)
+          ) {
+            return;
+          }
+        } finally {
+          dashboardLaunchBusyRef.current = false;
+        }
+      }
+
+      setSelectedQuestionId(null);
+      setPreviewInitialChecked(false);
+      setSelectedFlashcardId(null);
+      setInitialSessionId(null);
+      setInitialSessionOrdinal(null);
+      setLibraryReturnContext(null);
+      setResourceReturnContext(null);
+      setLaunchPreset({
+        mode: 'tutor',
+        pool: spec.pool,
+        ...(spec.moduleExternalIds?.length ? { moduleExternalIds: spec.moduleExternalIds } : {}),
+        ...(spec.lessonExternalIds?.length ? { lessonExternalIds: spec.lessonExternalIds } : {}),
+        ...(spec.quickMode ? { quickMode: true } : {}),
+        questionLimit: finalLimit,
+        shuffle: true,
+        keepCaseOrder: false,
+        autoStart: true,
+        seq: ++launchSeqRef.current,
+      });
+      setIsExamFocused(false);
+      setHideMobileChrome(false);
+      setActiveSection('workbench');
+      if (shortfallNotice) {
+        showAppNotice(shortfallNotice);
+      }
+    },
+    [notifyDataChanged, showAppNotice],
+  );
+
+  const handleStartMcqDue = useCallback(
+    (limit?: number) => {
+      const safeLimit =
+        limit !== undefined && Number.isFinite(limit) && limit >= 1
+          ? Math.min(20, Math.trunc(limit))
+          : 20;
+      void launchDashboardQbankSession({
+        pool: 'dueSrs',
+        expectedCount: safeLimit,
+      });
+    },
+    [launchDashboardQbankSession],
+  );
+
+  const handleQuickStudy = useCallback(
+    (count: number) => {
+      const safeCount = clampQuickStudyCount(count);
+      if (safeCount < 1) {
+        return;
+      }
+      void launchDashboardQbankSession({
+        pool: 'dueSrs',
+        quickMode: true,
+        expectedCount: safeCount,
+      });
+    },
+    [launchDashboardQbankSession],
+  );
+
+  const handleOpenWorkbenchDefault = useCallback(() => {
     if (navigationLockedRef.current) {
       return;
     }
-    setSelectedQuestionId(null);
-    setPreviewInitialChecked(false);
-    setSelectedFlashcardId(null);
-    setInitialSessionId(null);
-    setInitialSessionOrdinal(null);
-    setLibraryReturnContext(null);
-    setResourceReturnContext(null);
-    setLaunchPreset({
-      mode: 'tutor',
-      pool: 'dueSrs',
-      quickMode: true,
-      questionLimit: count,
-      shuffle: true,
-      keepCaseOrder: false,
-      autoStart: true,
-      seq: ++launchSeqRef.current,
-    });
-    setIsExamFocused(false);
-    setHideMobileChrome(false);
-    setActiveSection('workbench');
-  }, []);
-
-  const handleOpenWorkbenchDefault = useCallback(() => {
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -692,6 +957,9 @@ export function App() {
   }, []);
 
   const handleOpenModuleFromDashboard = useCallback((moduleExternalId: string) => {
+    if (navigationLockedRef.current) {
+      return;
+    }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -713,7 +981,28 @@ export function App() {
     setActiveSection('workbench');
   }, []);
 
+  const handleStartLessonFromDashboard = useCallback(
+    (request: LessonLaunchRequest) => {
+      const safeLimit =
+        request.questionLimit !== null &&
+        Number.isFinite(request.questionLimit) &&
+        request.questionLimit >= 1
+          ? Math.trunc(request.questionLimit)
+          : null;
+      void launchDashboardQbankSession({
+        pool: request.pool,
+        moduleExternalIds: [request.moduleExternalId],
+        lessonExternalIds: [request.lessonExternalId],
+        expectedCount: safeLimit,
+      });
+    },
+    [launchDashboardQbankSession],
+  );
+
   const handleStartFlashcardsDue = useCallback(() => {
+    if (navigationLockedRef.current) {
+      return;
+    }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -728,6 +1017,9 @@ export function App() {
 
   const handleOpenBookFromDashboard = useCallback(
     (bookId: string, pageIndex?: number) => {
+      if (navigationLockedRef.current) {
+        return;
+      }
       if (typeof pageIndex === 'number') {
         handleJumpToLibrary(bookId, pageIndex);
       } else {
@@ -740,15 +1032,20 @@ export function App() {
   const handleSettingsDataChanged = useCallback(
     (cause?: 'restore' | 'driveReset' | 'qbank', activeExamSessionId?: string | null) => {
       if (cause === 'qbank') {
-        setQbankRevision(revision => revision + 1);
+        notifyDataChanged({ qbank: true });
         return;
       }
       if (cause !== 'restore' && cause !== 'driveReset') {
+        notifyDataChanged();
         return;
       }
-      invalidateStoreGeneration();
+      const nextGeneration = invalidateStoreGeneration();
       clearAllDrafts();
       activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
+      dashboardStateRef.current = null;
+      badgeRefreshSeqRef.current += 1;
+      setNavBadges(undefined);
+      setDashboardExamInProgress(false);
       const wasLocked = storeLockErrorRef.current !== null;
       setStoreLockError(null);
       setRestoreRejectedNotice(null);
@@ -767,7 +1064,7 @@ export function App() {
       setStation(undefined);
       setLaunchPreset(null);
       setLibraryMountKey((k) => k + 1);
-      setRestoreMountKey((k) => k + 1);
+      setRestoreMountKey(nextGeneration);
       if (activeExamSessionId) {
         setIsExamFocused(true);
         setInitialSessionId(activeExamSessionId);
@@ -780,10 +1077,13 @@ export function App() {
         setInitialSessionOrdinal(null);
         if (wasLocked) {
           setActiveSection('settings');
+          notifyDataChanged({ badgesOnly: true });
+        } else if (activeSectionRef.current !== 'dashboard') {
+          notifyDataChanged({ badgesOnly: true });
         }
       }
     },
-    [],
+    [notifyDataChanged],
   );
 
   const handleRecoveryRequired = useCallback((errMsg: string) => {
@@ -815,12 +1115,13 @@ export function App() {
       </button>
     </div>
   );
-  const preferenceNotice = notice && (
+  const activeNotice = appNotice ?? notice;
+  const preferenceNotice = activeNotice && (
     <div
       role="status"
       className="pointer-events-none fixed top-14 inset-x-3 z-(--z-front) mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-md"
     >
-      {notice}
+      {activeNotice}
     </div>
   );
   if (examCheck === 'checking' || !prefsReady) return (
@@ -925,12 +1226,16 @@ export function App() {
       }}
       breadcrumbTitle={breadcrumbTitle}
       breadcrumbSub={breadcrumbSub}
+      navBadges={
+        navigationLocked || isExamFocused || dashboardExamInProgress ? undefined : navBadges
+      }
     >
       <SectionDrafts.Provider key={restoreMountKey} value={sectionDrafts}>
         {activeSection === 'resources' && !isExamFocused && (
           <Resources
             initial={station}
             onPracticeChange={setPracticingOsce}
+            onDataChanged={notifyDataChanged}
             openBook={handleJumpToLibrary}
             exit={() => handleSelectSection('dashboard')}
             returnContextLabel={resourceReturnContext?.label ?? null}
@@ -959,6 +1264,16 @@ export function App() {
             onSessionOpeningChange={setSessionOpening}
             onFocusedModeChange={setIsExamFocused}
             onReturnContextChange={handleWorkbenchReturnContextChange}
+            onDataChanged={notifyDataChanged}
+            onAutoStartShortfall={(actualCount) => {
+              showAppNotice(`Hiện còn ${actualCount.toLocaleString('vi-VN')} câu`);
+            }}
+            onAutoStartEmpty={() => {
+              setLaunchPreset(null);
+              setActiveSection('dashboard');
+              notifyDataChanged();
+              showAppNotice('Hiện không còn câu phù hợp. Đã cập nhật số liệu.');
+            }}
           />
         )}
 
@@ -971,6 +1286,7 @@ export function App() {
             onReturnToQuestion={handleReturnToQuestionFromLibrary}
             onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
             onActiveBookChange={setActiveBook}
+            onDataChanged={notifyDataChanged}
             hideMobileChrome={hideMobileChrome}
             onToggleMobileChrome={() => setHideMobileChrome((prev) => !prev)}
             onSetMobileChromeHidden={setHideMobileChrome}
@@ -984,6 +1300,8 @@ export function App() {
               setStation({ id, seq: ++resourceSeqRef.current });
             }}
             onReviewFocus={setReviewFocus}
+            onDueCountChange={handleFlashcardDueCountChange}
+            onDataChanged={notifyDataChanged}
             initialCardId={selectedFlashcardId}
             initialCardSeq={initialCardSeq}
             onJumpToQuestion={handleOpenQuestionFromPalette}
@@ -1000,12 +1318,17 @@ export function App() {
             onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
             onResumeSession={handleResumeSessionFromDashboard}
             onOpenModule={handleOpenModuleFromDashboard}
+            onStartLesson={handleStartLessonFromDashboard}
             onOpenBook={handleOpenBookFromDashboard}
             onOpenSettings={handleOpenContentSettings}
             onOpenLibrary={() => handleSelectSection('library')}
             onQuickStudy={handleQuickStudy}
             onOpenQuestion={handleOpenQuestionFromStudio}
+            onSnapshotLoaded={handleDashboardSnapshotLoaded}
+            onDataChanged={notifyDataChanged}
+            refreshSeq={dashboardRefreshSeq}
             isStrictExam={isExamFocused}
+            persistedStateRef={dashboardStateRef}
           />
         )}
       </SectionDrafts.Provider>

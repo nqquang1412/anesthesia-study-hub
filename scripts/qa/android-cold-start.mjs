@@ -106,7 +106,7 @@ async function scrollInputVisible(a, pause, maxSwipes = 3) {
 }
 
 async function setGoal(a, value, pause) {
-  await scrollAndTap(a, /^Dự báo & Nhịp$/, pause, 8);
+  await scrollAndTap(a, /^Lịch ôn$/, pause, 8);
   await scrollAndTap(a, /^(Đặt|Sửa) mục tiêu$/, pause, 6);
   await dismissIme(a, pause);
   let nodes = await a.dump();
@@ -148,7 +148,7 @@ async function restoreDefaults(a, c, pause) {
         a.shell('input', 'swipe', x, Math.round(height * 0.3), x, Math.round(height * 0.78), 420);
         await pause(450);
       }
-      await scrollAndTap(a, /^Dự báo & Nhịp$/, pause, 8);
+      await scrollAndTap(a, /^Lịch ôn$/, pause, 8);
     }
     await scrollAndTap(a, /^Sửa mục tiêu$/, pause, 6);
     await dismissIme(a, pause);
@@ -216,7 +216,7 @@ export async function runColdStart(a, c, pause = delay, deps = {}) {
     const beforeTheme = themeOf(beforeSettingsFrame).theme;
     need(beforeTheme === 'ivory', 'Chưa chuyển được giao diện sang Sáng trước force-stop');
 
-    // 2. Đặt mục tiêu ôn 42 mục/ngày ở Dự báo & Nhịp.
+    // 2. Đặt mục tiêu ôn 42 mục/ngày ở Lịch ôn.
     await home(a, c, pause);
     const setGoalRes = await writeGoal(a, targetGoal, pause);
     c.shot('before-goal', a.png());
@@ -244,7 +244,7 @@ export async function runColdStart(a, c, pause = delay, deps = {}) {
 
     // 6. Bằng chứng chính qua UI sau khởi động lạnh.
     await home(a, c, pause);
-    await scrollAndTap(a, /^Dự báo & Nhịp$/, pause, 6);
+    await scrollAndTap(a, /^Lịch ôn$/, pause, 6);
     const afterGoalSearch = await scrollUntilVisible(a, goalPattern, pause, 5);
     report.uiAfter.goalVisible = Boolean(afterGoalSearch.hit);
     c.shot('after-goal', a.png());

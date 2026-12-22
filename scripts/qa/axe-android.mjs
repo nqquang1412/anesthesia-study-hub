@@ -25,7 +25,7 @@ export function atScreen(theme, screen) {
   const markers = {
     general: '#settings-panel-general .settings-display',
     backup: '#settings-sync-backup:not([hidden])',
-    dashboard: '.dash-queue',
+    dashboard: '.today-hero',
     palette: 'dialog[open] #cmdSearchInput',
     setup: '[data-testid="study-setup-panel"]',
     question: 'button.option-btn:enabled[aria-pressed="false"]',

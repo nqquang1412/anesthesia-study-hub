@@ -1,0 +1,222 @@
+/* Hôm nay — bố cục co theo 3 mốc @container chuẩn: 50rem, 36rem, 17rem */
+
+@container (width < 50rem) {
+  .today-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-24);
+  }
+
+  .today-engraving {
+    max-height: 14rem;
+  }
+
+  .today-next {
+    grid-column: 1 / -1;
+  }
+
+  .today-modules {
+    grid-template-columns: 11.5rem minmax(0, 1fr);
+    gap: var(--space-24);
+  }
+
+  .today-panel {
+    gap: var(--space-24);
+  }
+}
+
+@container (width < 36rem) {
+  .today-wrap {
+    width: calc(100% - var(--space-24));
+  }
+
+  .today-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem);
+    gap: var(--space-16);
+    padding-block: var(--space-16) var(--space-22);
+    align-items: start;
+  }
+
+  .today-lead {
+    display: contents;
+  }
+
+  .today-words {
+    grid-column: 1;
+  }
+
+  .today-acts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 0;
+  }
+
+  .today-acts button {
+    flex: 1 1 auto;
+  }
+
+  .today-meta.today-exam-hint {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+
+  .today-art {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .today-next {
+    margin-top: var(--space-8);
+  }
+
+  .today-fit-controls .today-fit-choice {
+    flex: 1 1 0;
+    white-space: nowrap;
+  }
+
+  .today-fit-controls .today-fit-go {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .today-lookup {
+    width: 100%;
+  }
+
+  .today-input {
+    flex: 1 1 9rem;
+    width: auto;
+  }
+
+  .today-select {
+    flex: 0 1 auto;
+  }
+
+  .today-modules {
+    display: block;
+  }
+
+  .today-modlist {
+    display: none;
+  }
+
+  .today-modpick {
+    display: block;
+  }
+
+  .today-modhead {
+    align-items: center;
+  }
+
+  .today-modhead-title {
+    display: none;
+  }
+
+  .today-col-cnt {
+    display: none;
+  }
+
+  .today-col-prog {
+    width: 25%;
+  }
+
+  .today-col-due {
+    width: 3.75rem;
+  }
+
+  .today-prog {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+
+  .today-prog-svg {
+    flex: none;
+    min-width: 0;
+  }
+
+  .today-prog-label {
+    text-align: left;
+    min-width: 0;
+  }
+
+  .today-lesson-open td {
+    padding-left: 0;
+  }
+
+  .today-panel,
+  .today-skeleton-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (width < 17rem) {
+  .today-hero {
+    display: block;
+  }
+
+  .today-art {
+    display: none;
+  }
+
+  .today-words {
+    margin-bottom: var(--space-14);
+  }
+
+  .today-next-row,
+  .today-sessions-embedded .resumable-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .today-table,
+  .today-table tbody,
+  .today-table tr,
+  .today-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .today-table thead {
+    display: none;
+  }
+
+  .today-table tbody tr {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-10);
+  }
+
+  .today-table td {
+    border: 0;
+    padding: 0;
+  }
+
+  .today-table .today-col-cnt {
+    display: none;
+  }
+
+  .today-table td.today-col-num {
+    text-align: left;
+  }
+
+  .today-due-unit,
+  .today-prog-prefix {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .today-seg {
+    gap: var(--space-16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .today-tab-btn,
+  .today-modlist-btn,
+  .today-lesson-chevron {
+    transition: none;
+  }
+}

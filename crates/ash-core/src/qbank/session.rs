@@ -651,7 +651,7 @@ pub fn get_qbank_filter_catalog(
          JOIN qbank_modules AS m
            ON m.release_id = r.origin_release_id
           AND m.external_id = r.module_external_id
-         JOIN qbank_lessons AS l
+         LEFT JOIN qbank_lessons AS l
            ON l.release_id = r.origin_release_id
           AND l.module_external_id = r.module_external_id
           AND l.external_id = r.lesson_external_id
@@ -665,9 +665,9 @@ pub fn get_qbank_filter_catalog(
         let mod_code: i64 = row.get(2)?;
         let mod_name: String = row.get(3)?;
         let mod_order: i64 = row.get(4)?;
-        let les_ext: String = row.get(5)?;
-        let les_name: String = row.get(6)?;
-        let les_order: i64 = row.get(7)?;
+        let les_ext: Option<String> = row.get(5)?;
+        let les_name: Option<String> = row.get(6)?;
+        let les_order: Option<i64> = row.get(7)?;
 
         let mod_acc = modules_map
             .entry(mod_ext.clone())
@@ -688,22 +688,24 @@ pub fn get_qbank_filter_catalog(
             mod_acc.order_index = mod_order;
         }
 
-        let les_acc = mod_acc
-            .lessons
-            .entry(les_ext.clone())
-            .or_insert_with(|| LessonAcc {
-                external_id: les_ext,
-                module_external_id: mod_ext,
-                latest_release_id: release_id,
-                name: les_name.clone(),
-                order_index: les_order,
-                question_count: 0,
-            });
-        les_acc.question_count += 1;
-        if release_id >= les_acc.latest_release_id {
-            les_acc.latest_release_id = release_id;
-            les_acc.name = les_name;
-            les_acc.order_index = les_order;
+        if let (Some(les_ext), Some(les_name), Some(les_order)) = (les_ext, les_name, les_order) {
+            let les_acc = mod_acc
+                .lessons
+                .entry(les_ext.clone())
+                .or_insert_with(|| LessonAcc {
+                    external_id: les_ext,
+                    module_external_id: mod_ext,
+                    latest_release_id: release_id,
+                    name: les_name.clone(),
+                    order_index: les_order,
+                    question_count: 0,
+                });
+            les_acc.question_count += 1;
+            if release_id >= les_acc.latest_release_id {
+                les_acc.latest_release_id = release_id;
+                les_acc.name = les_name;
+                les_acc.order_index = les_order;
+            }
         }
     }
 
@@ -935,7 +937,13 @@ fn filter_sql(
         .collect();
     let question_ids = normalize_question_ids(&input.question_ids);
 
-    let mut sql = String::from(
+    let lesson_join = if lessons.is_empty() {
+        "LEFT JOIN"
+    } else {
+        "JOIN"
+    };
+
+    let mut sql = format!(
         " FROM question_heads AS qh
          JOIN questions AS q ON q.id = qh.question_id
          JOIN question_revisions AS r
@@ -944,14 +952,14 @@ fn filter_sql(
          JOIN qbank_modules AS m
            ON m.release_id = r.origin_release_id
           AND m.external_id = r.module_external_id
-         JOIN qbank_lessons AS l
+         {lesson_join} qbank_lessons AS l
            ON l.release_id = r.origin_release_id
           AND l.module_external_id = r.module_external_id
           AND l.external_id = r.lesson_external_id
          LEFT JOIN clinical_case_members AS ccm
            ON ccm.case_revision_id = r.case_revision_id
           AND ccm.question_id = qh.question_id
-         WHERE qh.availability = 'active'",
+         WHERE qh.availability = 'active'"
     );
 
     let mut bind_params: Vec<SqlValue> = Vec::new();
@@ -1025,10 +1033,10 @@ fn load_candidates(
                 WHEN {PRED_INCORRECT} THEN 1
                 WHEN {PRED_UNANSWERED} THEN 2
                 ELSE 3
-             END ASC, m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC"
+             END ASC, m.order_index ASC, CASE WHEN l.order_index IS NULL THEN 1 ELSE 0 END ASC, l.order_index ASC, q.external_id ASC, q.id ASC"
         )
     } else {
-        "ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC".to_string()
+        "ORDER BY m.order_index ASC, CASE WHEN l.order_index IS NULL THEN 1 ELSE 0 END ASC, l.order_index ASC, q.external_id ASC, q.id ASC".to_string()
     };
     let sql = format!(
         "SELECT qh.question_id, qh.active_revision_id, r.case_revision_id, ccm.step_ordinal
@@ -2573,7 +2581,7 @@ fn build_item_detail_dto(
             qr.module_external_id,
             m.name,
             qr.lesson_external_id,
-            l.name,
+            COALESCE(l.name, ''),
             qr.difficulty,
             qr.stem,
             qr.key_info_phrases_json,
@@ -2585,7 +2593,7 @@ fn build_item_detail_dto(
          JOIN qbank_modules AS m
            ON m.release_id = qr.origin_release_id
           AND m.external_id = qr.module_external_id
-         JOIN qbank_lessons AS l
+         LEFT JOIN qbank_lessons AS l
            ON l.release_id = qr.origin_release_id
           AND l.module_external_id = qr.module_external_id
           AND l.external_id = qr.lesson_external_id
@@ -3170,5 +3178,373 @@ mod tests {
             load_previous_attempt_dto(&conn, &item, Some(&no_ts_attempt)).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn unassigned_lesson_questions_match_dashboard_and_preserve_filtered_behavior() {
+        let mut conn = crate::db::open_in_memory_database().unwrap();
+        let knowledge = crate::knowledge::term_index::KnowledgeIndex::empty();
+        let hex = "b".repeat(64);
+        let now_ms: i64 = 1_760_000_000_000;
+
+        {
+            let tx = conn.transaction().unwrap();
+            tx.execute(
+                "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                 VALUES (1, 'gmhs', 'cat-unassigned', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_releases (
+                    id, source_id, catalog_version, package_version, declared_scope,
+                    source_exported_at, source_archive_sha256, content_sha256,
+                    taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                    is_published, publication_requirement
+                 ) VALUES (
+                    1, 1, 1, '1.0.0', 'active-only',
+                    '2026-01-01T00:00:00Z', ?1, ?1, ?1, ?1,
+                    '2026-01-01T00:00:00Z', '{}', 0, 1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            for (ext, code, name, ord) in [("M1", 1, "Học phần 1", 1), ("M2", 2, "Học phần 2", 2)] {
+                tx.execute(
+                    "INSERT INTO qbank_modules (
+                        release_id, external_id, code, name, is_system_seed, order_index,
+                        source_created_at, source_updated_at
+                     ) VALUES (1, ?1, ?2, ?3, 0, ?4, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                    params![ext, code, name, ord],
+                )
+                .unwrap();
+            }
+            for (mod_ext, les_ext, name, ord) in [
+                ("M1", "L1", "Bài 1", 1),
+                ("M2", "L2", "Bài 2", 1),
+            ] {
+                tx.execute(
+                    "INSERT INTO qbank_lessons (
+                        release_id, module_external_id, external_id, name, order_index,
+                        source_created_at, source_updated_at
+                     ) VALUES (1, ?1, ?2, ?3, ?4, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                    params![mod_ext, les_ext, name, ord],
+                )
+                .unwrap();
+            }
+            for (qid, ext, mod_ext, les_ext) in [
+                (1_i64, "Q1", "M1", "L1"),
+                (2_i64, "Q2", "M2", "L2"),
+            ] {
+                tx.execute(
+                    "INSERT INTO questions (id, source_id, external_id) VALUES (?1, 1, ?2)",
+                    params![qid, ext],
+                )
+                .unwrap();
+                tx.execute(
+                    "INSERT INTO question_revisions (
+                        id, question_id, source_id, origin_release_id, revision_number,
+                        origin_kind, predecessor_id, case_revision_id,
+                        module_external_id, lesson_external_id, difficulty,
+                        stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                     ) VALUES (
+                        ?1, ?1, 1, 1, 1, 'original_import', NULL, NULL,
+                        ?2, ?3, 3, 'Stem', 'Tip', 'Key', 'Ref', ?4
+                     )",
+                    params![qid, mod_ext, les_ext, &hex],
+                )
+                .unwrap();
+                for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                    tx.execute(
+                        "INSERT INTO answer_options (
+                            revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                         ) VALUES (?1, ?2, ?3, 'Opt', ?4, 'Rat')",
+                        params![qid, ord, lbl, i64::from(ord == 1)],
+                    )
+                    .unwrap();
+                }
+                tx.execute(
+                    "INSERT INTO qbank_release_questions (
+                        release_id, source_id, question_id, revision_id, source_ordinal,
+                        source_record_sha256, source_revision_external_id, live_revision_external_id,
+                        academic_lifecycle, source_created_at, source_updated_at
+                     ) VALUES (
+                        1, 1, ?1, ?1, ?1, ?2, 'orig', 'live', 'official',
+                        '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                     )",
+                    params![qid, &hex],
+                )
+                .unwrap();
+                tx.execute(
+                    "INSERT INTO srs_cards (
+                        card_id, card_kind, question_id, state, due_epoch_ms, is_suspended,
+                        created_ms, updated_ms
+                     ) VALUES (?1, 'qbank', ?2, 'review', ?3, 0, ?3, ?3)",
+                    params![format!("qbank:{qid}"), qid, now_ms - 1_000],
+                )
+                .unwrap();
+            }
+            tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+                .unwrap();
+            for qid in [1_i64, 2_i64] {
+                tx.execute(
+                    "INSERT INTO question_heads (
+                        question_id, active_revision_id, upstream_revision_id, availability
+                     ) VALUES (?1, ?1, ?1, 'active')",
+                    [qid],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+
+        // 1. Kho không có câu thiếu bài: số đếm & thứ tự giáo trình khớp tuyệt đối với dashboard.
+        let snap_clean =
+            crate::analytics::dashboard::query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+        assert_eq!(snap_clean.queue.qbank_due_count, 2);
+        let cnt_clean = count_matching_questions(
+            &conn,
+            &QuestionFilters {
+                pool: QuestionPoolFilter::DueSrs,
+                ..Default::default()
+            },
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(cnt_clean.matched_count, snap_clean.queue.qbank_due_count);
+        let sess_clean = create_study_session(
+            &mut conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::DueSrs,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: None,
+                keep_case_order: false,
+                shuffle: false,
+                time_limit_seconds: None,
+                question_ids: vec![],
+                quick_mode: false,
+            },
+            &knowledge,
+            now_ms,
+        )
+        .unwrap();
+        let clean_ids: Vec<i64> = sess_clean.nav_items.iter().map(|i| i.question_id).collect();
+        assert_eq!(clean_ids, vec![1, 2]);
+
+        // 2. Thêm câu không gắn bài (thiếu hàng tương ứng trong qbank_lessons) vào M1 và đến hạn FSRS.
+        conn.pragma_update(None, "foreign_keys", "OFF").unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            tx.execute(
+                "INSERT INTO qbank_releases (
+                    id, source_id, catalog_version, package_version, declared_scope,
+                    source_exported_at, source_archive_sha256, content_sha256,
+                    taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                    is_published, publication_requirement
+                 ) VALUES (
+                    2, 1, 2, '1.0.1', 'active-only',
+                    '2026-01-02T00:00:00Z', ?1, ?1, ?1, ?1,
+                    '2026-01-02T00:00:00Z', '{}', 0, 1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_modules (
+                    release_id, external_id, code, name, is_system_seed, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (2, 'M1', 1, 'Học phần 1', 0, 1, '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO questions (id, source_id, external_id) VALUES (3, 1, 'Q3-ORPHAN')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO question_revisions (
+                    id, question_id, source_id, origin_release_id, revision_number,
+                    origin_kind, predecessor_id, case_revision_id,
+                    module_external_id, lesson_external_id, difficulty,
+                    stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                 ) VALUES (
+                    3, 3, 1, 2, 1, 'original_import', NULL, NULL,
+                    'M1', 'L-MISSING', 3, 'Stem không gắn bài', 'Tip', 'Key', 'Ref', ?1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                tx.execute(
+                    "INSERT INTO answer_options (
+                        revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                     ) VALUES (3, ?1, ?2, 'Opt', ?3, 'Rat')",
+                    params![ord, lbl, i64::from(ord == 1)],
+                )
+                .unwrap();
+            }
+            tx.execute(
+                "INSERT INTO qbank_release_questions (
+                    release_id, source_id, question_id, revision_id, source_ordinal,
+                    source_record_sha256, source_revision_external_id, live_revision_external_id,
+                    academic_lifecycle, source_created_at, source_updated_at
+                 ) VALUES (
+                    2, 1, 3, 3, 1, ?1, 'orig', 'live', 'official',
+                    '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z'
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 2", [])
+                .unwrap();
+            tx.execute(
+                "INSERT INTO question_heads (
+                    question_id, active_revision_id, upstream_revision_id, availability
+                 ) VALUES (3, 3, 3, 'active')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO srs_cards (
+                    card_id, card_kind, question_id, state, due_epoch_ms, is_suspended,
+                    created_ms, updated_ms
+                 ) VALUES ('qbank:3', 'qbank', 3, 'review', ?1, 0, ?1, ?1)",
+                [now_ms - 1_000],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        }
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+
+        let snap =
+            crate::analytics::dashboard::query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+        assert_eq!(snap.queue.qbank_due_count, 3);
+        let m1_dash = snap.modules.iter().find(|m| m.external_id == "M1").unwrap();
+        let m2_dash = snap.modules.iter().find(|m| m.external_id == "M2").unwrap();
+        let l1_dash = snap.lessons.iter().find(|l| l.external_id == "L1").unwrap();
+        assert_eq!(m1_dash.due_srs_count, 2);
+        assert_eq!(m2_dash.due_srs_count, 1);
+        assert_eq!(l1_dash.due_srs_count, 1);
+
+        // Không lọc: count_matching_questions, quick_mode và phiên mở ra đều khớp dashboard = 3 (gồm Q3).
+        let cnt_all_due = count_matching_questions(
+            &conn,
+            &QuestionFilters {
+                pool: QuestionPoolFilter::DueSrs,
+                ..Default::default()
+            },
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(cnt_all_due.matched_count, snap.queue.qbank_due_count);
+
+        let cnt_quick = count_matching_questions(
+            &conn,
+            &QuestionFilters {
+                pool: QuestionPoolFilter::DueSrs,
+                quick_mode: true,
+                ..Default::default()
+            },
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(cnt_quick.matched_count, 3);
+
+        let sess_all = create_study_session(
+            &mut conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::DueSrs,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: None,
+                keep_case_order: false,
+                shuffle: false,
+                time_limit_seconds: None,
+                question_ids: vec![],
+                quick_mode: false,
+            },
+            &knowledge,
+            now_ms,
+        )
+        .unwrap();
+        let all_ids: Vec<i64> = sess_all.nav_items.iter().map(|i| i.question_id).collect();
+        assert_eq!(all_ids, vec![1, 3, 2]);
+        // Đọc chi tiết câu không gắn bài (vị trí 2 trong phiên) không lỗi QueryReturnedNoRows.
+        let orphan_state = get_study_session_state(
+            &mut conn,
+            &sess_all.session.id,
+            Some(2),
+            &knowledge,
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(orphan_state.active_item.question_id, 3);
+        assert_eq!(orphan_state.active_item.lesson_name, "");
+
+        // Có lọc theo học phần: M1 lấy cả 2 câu của M1 (khớp dashboard M1), M2 giữ đúng 1 câu của M2.
+        let cnt_m1 = count_matching_questions(
+            &conn,
+            &QuestionFilters {
+                pool: QuestionPoolFilter::DueSrs,
+                module_external_ids: vec!["M1".into()],
+                ..Default::default()
+            },
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(cnt_m1.matched_count, m1_dash.due_srs_count);
+
+        let cnt_m2 = count_matching_questions(
+            &conn,
+            &QuestionFilters {
+                pool: QuestionPoolFilter::DueSrs,
+                module_external_ids: vec!["M2".into()],
+                ..Default::default()
+            },
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(cnt_m2.matched_count, m2_dash.due_srs_count);
+
+        // Có lọc theo bài: L1 chỉ lấy đúng 1 câu gắn L1; L-MISSING (không có trong qbank_lessons) trả 0.
+        let cnt_l1 = count_matching_questions(
+            &conn,
+            &QuestionFilters {
+                pool: QuestionPoolFilter::DueSrs,
+                module_external_ids: vec!["M1".into()],
+                lesson_external_ids: vec!["L1".into()],
+                ..Default::default()
+            },
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(cnt_l1.matched_count, l1_dash.due_srs_count);
+
+        let cnt_missing_lesson = count_matching_questions(
+            &conn,
+            &QuestionFilters {
+                pool: QuestionPoolFilter::DueSrs,
+                lesson_external_ids: vec!["L-MISSING".into()],
+                ..Default::default()
+            },
+            now_ms,
+        )
+        .unwrap();
+        assert_eq!(cnt_missing_lesson.matched_count, 0);
+
+        // Filter catalog cũng đếm đủ 2 câu cho M1 và không crash vì thiếu qbank_lessons.
+        let catalog = get_qbank_filter_catalog(&conn, now_ms).unwrap();
+        assert_eq!(catalog.due_srs_count, 3);
+        let cat_m1 = catalog.modules.iter().find(|m| m.external_id == "M1").unwrap();
+        assert_eq!(cat_m1.question_count, 2);
+        assert_eq!(cat_m1.lessons.len(), 1);
     }
 }

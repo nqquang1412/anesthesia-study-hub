@@ -1,7 +1,3 @@
-.dash-header:has(.studio-trigger) {
-  flex-wrap: wrap;
-  gap: var(--control-gap);
-}
 .studio-trigger {
   margin-left: auto;
 }
