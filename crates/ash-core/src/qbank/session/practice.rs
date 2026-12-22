@@ -426,9 +426,11 @@ impl PracticeStore {
             } if running && mode == StudyMode::Tutor => {
                 check_option(selected_option_ordinal)?;
                 let idx = p.item_index(item_ordinal, true)?;
+                let graded_at_ms = p.row.last_observed_epoch_ms;
+                let max_attempt_id = max_persisted_attempt_id(conn)?;
                 let item = &mut p.items[idx];
                 item.draft_option_ordinal = Some(selected_option_ordinal);
-                let attempt = grade(conn, item)?;
+                let attempt = grade(conn, item, graded_at_ms, max_attempt_id)?;
                 item.is_submitted = true;
                 p.row.current_item_ordinal = item_ordinal;
                 p.record(idx, attempt);
@@ -466,7 +468,18 @@ fn check_option(opt: i32) -> Result<()> {
     }
 }
 
-fn grade(conn: &Connection, item: &SessionItemRow) -> Result<AttemptRow> {
+fn max_persisted_attempt_id(conn: &Connection) -> Result<i64> {
+    conn.prepare_cached("SELECT COALESCE(MAX(id), 0) FROM answer_attempts")?
+        .query_row([], |r| r.get(0))
+        .map_err(StudySessionError::from)
+}
+
+fn grade(
+    conn: &Connection,
+    item: &SessionItemRow,
+    graded_at_ms: i64,
+    max_persisted_attempt_id: i64,
+) -> Result<AttemptRow> {
     let correct: i32 = conn
         .prepare_cached(
             "SELECT ordinal FROM answer_options
@@ -480,7 +493,11 @@ fn grade(conn: &Connection, item: &SessionItemRow) -> Result<AttemptRow> {
         is_unanswered: item.draft_option_ordinal.is_none(),
         active_focus_ms: 0,
         was_flagged: item.is_flagged,
-        submitted_epoch_ms: None,
+        submitted_epoch_ms: Some(graded_at_ms),
+        // `answer_attempts` is append-only (no-delete trigger + auto-incrementing rowid),
+        // so rows already committed at grading time have `id <= max_persisted_attempt_id`
+        // while rows inserted afterward receive `id > max_persisted_attempt_id`.
+        same_ms_id_exclusive_upper: max_persisted_attempt_id.saturating_add(1),
     })
 }
 
@@ -528,10 +545,12 @@ impl Practice {
     fn finish(&mut self, conn: &Connection, timeout: bool) -> Result<()> {
         if self.row.mode == StudyMode::Exam {
             // Grade the entire exam before publishing anything, even on a read failure.
+            let graded_at_ms = self.row.last_observed_epoch_ms;
+            let max_attempt_id = max_persisted_attempt_id(conn)?;
             let graded = self
                 .items
                 .iter()
-                .map(|item| grade(conn, item))
+                .map(|item| grade(conn, item, graded_at_ms, max_attempt_id))
                 .collect::<Result<Vec<_>>>()?;
             for (idx, attempt) in graded.into_iter().enumerate() {
                 self.record(idx, attempt);

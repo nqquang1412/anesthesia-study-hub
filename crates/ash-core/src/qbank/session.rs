@@ -562,6 +562,7 @@ struct AttemptRow {
     active_focus_ms: i64,
     was_flagged: bool,
     submitted_epoch_ms: Option<i64>,
+    same_ms_id_exclusive_upper: i64,
 }
 
 struct CandidateQuestion {
@@ -2335,6 +2336,7 @@ fn load_attempts_by_item_id(
     let mut map = HashMap::new();
     let mut rows = stmt.query([session_id])?;
     while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
         let item_id: i64 = row.get(1)?;
         let is_correct_flag: i64 = row.get(3)?;
         let is_unanswered_flag: i64 = row.get(4)?;
@@ -2342,13 +2344,14 @@ fn load_attempts_by_item_id(
         map.insert(
             item_id,
             AttemptRow {
-                id: row.get(0)?,
+                id,
                 selected_option_ordinal: row.get(2)?,
                 is_correct: is_correct_flag != 0,
                 is_unanswered: is_unanswered_flag != 0,
                 active_focus_ms: row.get(5)?,
                 was_flagged: was_flagged_flag != 0,
                 submitted_epoch_ms: Some(row.get(7)?),
+                same_ms_id_exclusive_upper: id,
             },
         );
     }
@@ -2814,11 +2817,11 @@ fn load_previous_attempt_dto(
     item: &SessionItemRow,
     attempt: Option<&AttemptRow>,
 ) -> Result<Option<PreviousAttemptDto>, StudySessionError> {
-    let (before_ms, before_id) = match attempt
-        .and_then(|att| att.submitted_epoch_ms.map(|ts| (ts, att.id)))
-    {
-        Some((ts, id)) => (Some(ts), Some(id)),
-        None => (None, None),
+    let Some((before_ms, before_id_exclusive)) = attempt.and_then(|att| {
+        att.submitted_epoch_ms
+            .map(|ts| (ts, att.same_ms_id_exclusive_upper))
+    }) else {
+        return Ok(None);
     };
     let mut stmt = conn.prepare_cached(
         "SELECT
@@ -2830,7 +2833,7 @@ fn load_previous_attempt_dto(
          WHERE question_id = ?1
            AND question_revision_id = ?2
            AND session_item_id <> ?3
-           AND (?4 IS NULL OR submitted_epoch_ms < ?4 OR (submitted_epoch_ms = ?4 AND id < ?5))
+           AND (submitted_epoch_ms < ?4 OR (submitted_epoch_ms = ?4 AND id < ?5))
          ORDER BY submitted_epoch_ms DESC, id DESC
          LIMIT 1",
     )?;
@@ -2840,7 +2843,7 @@ fn load_previous_attempt_dto(
             item.question_revision_id,
             item.id,
             before_ms,
-            before_id
+            before_id_exclusive
         ],
         |row| {
             let mode_raw: String = row.get(3)?;
@@ -3020,5 +3023,152 @@ mod tests {
         assert_eq!(enabled.hr.as_deref(), Some("88 bpm"));
         assert_eq!(enabled.abg_or_labs.len(), 1);
         assert_eq!(enabled.abg_or_labs[0].flag, "high");
+    }
+
+    #[test]
+    fn load_previous_attempt_dto_returns_none_without_attempt_or_timestamp() {
+        let mut conn = crate::db::open_in_memory_database().unwrap();
+        let hex = "0".repeat(64);
+        {
+            let tx = conn.transaction().unwrap();
+            tx.execute(
+                "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                 VALUES (1, 't', 'C', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_releases (
+                    id, source_id, catalog_version, package_version, declared_scope,
+                    source_exported_at, source_archive_sha256, content_sha256,
+                    taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                    is_published, publication_requirement
+                 ) VALUES (
+                    1, 1, 1, '1.0.0', 'active-only',
+                    '2026-01-01T00:00:00Z', ?1, ?1, ?1, ?1,
+                    '2026-01-01T00:00:00Z', '{}', 0, 1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_modules (
+                    release_id, external_id, code, name, is_system_seed, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 1, 'M', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_lessons (
+                    release_id, module_external_id, external_id, name, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 'L1', 'L', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute("INSERT INTO questions (id, source_id, external_id) VALUES (1, 1, 'Q1')", [])
+                .unwrap();
+            tx.execute(
+                "INSERT INTO question_revisions (
+                    id, question_id, source_id, origin_release_id, revision_number,
+                    origin_kind, predecessor_id, case_revision_id,
+                    module_external_id, lesson_external_id, difficulty,
+                    stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                 ) VALUES (
+                    1, 1, 1, 1, 1, 'original_import', NULL, NULL,
+                    'M1', 'L1', 3, 'Stem', 'Tip', 'Key', 'Ref', ?1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                tx.execute(
+                    "INSERT INTO answer_options (
+                        revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                     ) VALUES (1, ?1, ?2, 'Opt', ?3, 'Rat')",
+                    params![ord, lbl, i64::from(ord == 1)],
+                )
+                .unwrap();
+            }
+            tx.execute(
+                "INSERT INTO qbank_release_questions (
+                    release_id, source_id, question_id, revision_id, source_ordinal,
+                    source_record_sha256, source_revision_external_id, live_revision_external_id,
+                    academic_lifecycle, source_created_at, source_updated_at
+                 ) VALUES (
+                    1, 1, 1, 1, 1, ?1, 'orig', 'live', 'official',
+                    '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+                .unwrap();
+            tx.execute(
+                "INSERT INTO study_sessions (
+                    id, mode, status, title, filter_snapshot_json, keep_case_order,
+                    total_items, current_item_ordinal, started_epoch_ms, last_observed_epoch_ms,
+                    submitted_epoch_ms, submission_reason, answered_count, correct_count,
+                    incorrect_count, unanswered_count, created_at_utc, updated_at_utc
+                 ) VALUES (
+                    's-prior', 'tutor', 'submitted', 'T', '{}', 0, 1, 1, 1000, 2000, 2000,
+                    'completed', 1, 1, 0, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                 )",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO study_session_items (
+                    id, session_id, mode, item_ordinal, question_id, question_revision_id,
+                    draft_option_ordinal, is_flagged, is_submitted, updated_at_utc
+                 ) VALUES (10, 's-prior', 'tutor', 1, 1, 1, 1, 0, 1, '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO answer_attempts (
+                    id, session_id, session_item_id, mode, question_id, question_revision_id,
+                    selected_option_ordinal, correct_option_ordinal, is_correct, is_unanswered,
+                    active_focus_ms, was_flagged, scoring_rule_version,
+                    submitted_epoch_ms, submitted_at_utc
+                 ) VALUES (
+                    10, 's-prior', 10, 'tutor', 1, 1, 1, 1, 1, 0, 3000, 0, 1, 2000,
+                    '2026-01-01T00:00:00Z'
+                 )",
+                [],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        }
+
+        let item = SessionItemRow {
+            id: -1,
+            item_ordinal: 1,
+            question_id: 1,
+            question_revision_id: 1,
+            external_id: "Q1".into(),
+            clinical_case_revision_id: None,
+            clinical_case_member_ordinal: None,
+            case_total_steps: None,
+            draft_option_ordinal: Some(1),
+            is_flagged: false,
+            is_submitted: true,
+        };
+        assert_eq!(load_previous_attempt_dto(&conn, &item, None).unwrap(), None);
+        let no_ts_attempt = AttemptRow {
+            id: -1,
+            selected_option_ordinal: Some(1),
+            is_correct: true,
+            is_unanswered: false,
+            active_focus_ms: 0,
+            was_flagged: false,
+            submitted_epoch_ms: None,
+            same_ms_id_exclusive_upper: 100,
+        };
+        assert_eq!(
+            load_previous_attempt_dto(&conn, &item, Some(&no_ts_attempt)).unwrap(),
+            None
+        );
     }
 }
