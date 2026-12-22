@@ -79,7 +79,7 @@ export function PdfSearchBar({
           className="min-h-12 min-w-24 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
           style={{
             backgroundColor: 'var(--bg-card)',
-            borderColor: 'var(--border-strong)',
+            borderColor: 'var(--border-input)',
             color: 'var(--text-primary)',
           }}
         />

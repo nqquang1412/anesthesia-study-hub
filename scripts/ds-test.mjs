@@ -7,7 +7,7 @@ import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
 import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
-import { deck, imeFile, imeNames, productFile } from './ds-source.mjs';
+import { deck, imeFile, imeNames, productFile, readSources } from './ds-source.mjs';
 
 const original = await measure(fixture());
 const lock = snapshot(original);
@@ -797,4 +797,61 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
   const movedContainer = await changed(css, s => s.replace('@container (360px < width <= 500px)', '@container (360px < width <= 520px)'));
   assert.ok(check(movedContainer, snapshot(movedContainer), lockV2).some(d => d.rule === '@container'));
   rejects(movedContainer, '@container');
+});
+
+test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm âm hạ tương phản hoặc dùng màu đồ họa làm chữ', async () => {
+  const realFiles = readSources();
+  const realMeasured = await measure(realFiles);
+  assert.deepEqual(
+    realMeasured.issues.filter(d => ['tương phản chữ', 'tương phản viền', 'màu đồ họa làm chữ'].includes(d.rule)),
+    [],
+  );
+
+  // Kiểm âm 1: hạ chữ trên --accent-soft xuống dưới 4,5:1 phải trượt.
+  const lowSoft = new Map(realFiles);
+  lowSoft.set(primitive, lowSoft.get(primitive).replace('--accent-light-hover: #173A87;', '--accent-light-hover: #7390D4;'));
+  const lowSoftResult = await measure(lowSoft);
+  assert.ok(lowSoftResult.issues.some(d => d.rule === 'tương phản chữ' && d.prop === '--accent-on-soft'), JSON.stringify(lowSoftResult.issues));
+
+  // Kiểm âm 2: hạ --border-input xuống dưới 3,0:1 (kể cả mốc PO06 #7F8DA3 = 2,93:1 trên giấy #F3EFE6) hoặc gộp trùng --border phải trượt.
+  const lowBorderLight = new Map(realFiles);
+  lowBorderLight.set(primitive, lowBorderLight.get(primitive).replace('--border-input-light: #7A889E;', '--border-input-light: #7F8DA3;'));
+  const lowBorderLightResult = await measure(lowBorderLight);
+  assert.ok(lowBorderLightResult.issues.some(d => d.rule === 'tương phản viền' && d.prop === '--border-input'));
+
+  const sameBorder = new Map(realFiles);
+  sameBorder.set('src/styles/tokens/semantic.css', sameBorder.get('src/styles/tokens/semantic.css').replace('--border-input: var(--border-input-dark);', '--border-input: var(--border);'));
+  const sameBorderResult = await measure(sameBorder);
+  assert.ok(sameBorderResult.issues.some(d => d.rule === 'tương phản viền' && d.value.includes('trùng --border')));
+
+  // Kiểm âm 3: gắn lại opacity-80 cho .pdf-tone-zoom-badge phải trượt.
+  const dimZoom = new Map(realFiles);
+  dimZoom.set(
+    'src/features/library/PdfReaderToolbar.tsx',
+    dimZoom.get('src/features/library/PdfReaderToolbar.tsx').replace('className="pdf-tone-zoom-badge font-mono tabular-nums"', 'className="pdf-tone-zoom-badge font-mono tabular-nums opacity-80"'),
+  );
+  const dimZoomResult = await measure(dimZoom);
+  assert.ok(dimZoomResult.issues.some(d => d.rule === 'tương phản chữ' && d.value.includes('.pdf-tone-zoom-badge')));
+
+  // Kiểm âm 4: dùng --coral hoặc --monitor-* làm màu chữ qua CSS, inline style hoặc Tailwind utility đều bị chặn dù đổi cả mốc nợ.
+  const graphicCases = [
+    [css, '.bad { color: var(--coral); }'],
+    [css, '.bad { color: var(--monitor-ecg); }'],
+    [css, '.bad { color: var(--monitor-capno); }'],
+    [css, '.bad { color: var(--monitor-spo2); }'],
+    [css, '.bad { color: var(--monitor-alert); }'],
+    [tsx, "const bad = <span style={{ color: 'var(--coral)' }} />;"],
+    [tsx, "const bad = <span style={{ color: 'var(--monitor-alert)' }} />;"],
+    [tsx, 'const bad = <span className="text-[var(--coral)]" />;'],
+    [tsx, 'const bad = <span className="text-(--monitor-ecg)" />;'],
+    [tsx, 'const bad = <span className="hover:text-(color:--monitor-spo2)" />;'],
+    [tsx, 'const bad = <span className="[color:var(--coral)]" />;'],
+  ];
+  for (const [file, snippet] of graphicCases) {
+    const files = fixture();
+    files.set(primitive, files.get(primitive).replace('--ink:', '--coral: #D9534F; --monitor-ecg: #4CA87A; --monitor-capno: #E09F3E; --monitor-spo2: #4AA3DF; --monitor-alert: #D9534F; --ink:'));
+    files.set(file, files.get(file) + '\n' + snippet);
+    const res = await measure(files);
+    rejects(res, 'màu đồ họa làm chữ');
+  }
 });

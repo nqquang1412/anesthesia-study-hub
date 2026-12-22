@@ -57,6 +57,9 @@
   padding: var(--space-4) var(--space-12);
   font: inherit;
 }
+.rs-root :is(select, textarea, input:not([type='checkbox'], [type='radio'])) {
+  border-color: var(--border-input);
+}
 .rs-root button,
 .rs-root summary {
   cursor: pointer;
@@ -471,7 +474,7 @@
   font: 700 0.72rem/1.2 var(--font-mono);
   font-variant-numeric: tabular-nums;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
 }
 .rs-step-source, .rs-branch-reason {
   display: block;

@@ -23,7 +23,7 @@ dialog.cmd-dialog.cb-expanded {
   align-items: center;
   justify-content: center;
 }
-.cb-controls select { margin-left: auto; max-width: 50%; text-overflow: ellipsis; }
+.cb-controls select { margin-left: auto; max-width: 50%; text-overflow: ellipsis; border-color: var(--border-input); }
 .cb-controls button[aria-pressed=true] { color: var(--btn-primary-fg); background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
 .cb-status { justify-content: space-between; color: var(--text-secondary); font-size: 0.75rem; padding-block: var(--space-4); }
 .cb-status button { flex: none; }

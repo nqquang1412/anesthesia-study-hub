@@ -1,7 +1,7 @@
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
 import { parseSources, settings } from './ds-source.mjs';
-import { namesIn, resolve, resolveForSite, tokens } from './ds-tokens.mjs';
+import { namesIn, resolve, resolveForSite, themes, tokens, variant } from './ds-tokens.mjs';
 
 export const d2 = { media: 6, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
 const primitive = 'src/styles/tokens/primitives.css';
@@ -11,6 +11,15 @@ const motion = /^(?:transition|animation)(?:-(?:duration|timing-function))?$/;
 const globalValues = /^(?:inherit|initial|unset|revert|revert-layer|none)$/;
 const width = /\b(?:min-|max-)?width\b/i;
 const dimension = /(?:\d*\.)?\d+(?:[a-z]+|%)\b/gi;
+const graphicOnlyToken = /^--(?:coral|monitor-[\w-]+)$/;
+const contrastContexts = [...themes, 'paper'];
+const contrastSurfaces = ['--bg-page', '--bg-card', '--bg-recessed', '--bg-raised'];
+const contrastTextTokens = [
+  '--text-primary', '--text-secondary', '--text-muted',
+  '--accent', '--accent-hover', '--accent-on-soft',
+  '--ok', '--warn', '--info', '--danger',
+];
+const contrastSoftTextTokens = ['--accent-on-soft', '--text-primary', '--text-secondary', '--text-muted'];
 
 // Tách cách đếm D2 khỏi dấu vết nợ. Vẫn xét mọi nhánh fallback của var/env.
 function resetSpacing(value) {
@@ -113,6 +122,147 @@ function checkTokens(input, data, issues, debt) {
   return exceptions.sort((a, b) => a.context < b.context ? -1 : 1);
 }
 
+function parseColor(raw) {
+  if (!raw) return null;
+  const s = raw.trim();
+  const hex = s.match(/^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i);
+  if (hex) {
+    const h = hex[1];
+    if (h.length === 3 || h.length === 4) {
+      return {
+        r: Number.parseInt(h[0] + h[0], 16),
+        g: Number.parseInt(h[1] + h[1], 16),
+        b: Number.parseInt(h[2] + h[2], 16),
+        a: h.length === 4 ? Number.parseInt(h[3] + h[3], 16) / 255 : 1,
+      };
+    }
+    return {
+      r: Number.parseInt(h.slice(0, 2), 16),
+      g: Number.parseInt(h.slice(2, 4), 16),
+      b: Number.parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? Number.parseInt(h.slice(6, 8), 16) / 255 : 1,
+    };
+  }
+  const rgb = s.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i);
+  if (!rgb) return null;
+  const alphaRaw = rgb[4];
+  const a = alphaRaw == null ? 1 : alphaRaw.endsWith('%') ? Number.parseFloat(alphaRaw) / 100 : Number.parseFloat(alphaRaw);
+  return { r: Number.parseFloat(rgb[1]), g: Number.parseFloat(rgb[2]), b: Number.parseFloat(rgb[3]), a };
+}
+
+function contrastRatio(fgRaw, bgRaw) {
+  const fg = parseColor(fgRaw);
+  const bg = parseColor(bgRaw);
+  if (!fg || !bg || bg.a < 1) return null;
+  const over = {
+    r: fg.r * fg.a + bg.r * (1 - fg.a),
+    g: fg.g * fg.a + bg.g * (1 - fg.a),
+    b: fg.b * fg.a + bg.b * (1 - fg.a),
+  };
+  const lum = c => [c.r, c.g, c.b].reduce((sum, v, i) => {
+    const n = v / 255;
+    return sum + (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+  const [low, high] = [lum(over), lum(bg)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+}
+
+function themeColor(defs, name, theme) {
+  if (theme === 'paper') {
+    const local = (defs.get(name) ?? []).find(d => d.context.includes('.ash-paper-surface') && variant(d) === 'Ivory');
+    if (local) return resolve(defs, local.value, 'Ivory');
+    theme = 'Hybrid';
+  }
+  return resolve(defs, `var(${name})`, theme);
+}
+
+function checkGraphicAndZoom(input, data, issues) {
+  const seen = new Set();
+  for (const site of data.decls) {
+    if (site.prop === 'color') {
+      for (const token of namesIn(site.value)) {
+        if (!graphicOnlyToken.test(token)) continue;
+        const key = `${site.file}:${site.line}:${site.context}:${token}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        issues.push({ ...site, rule: 'màu đồ họa làm chữ', value: token });
+      }
+    }
+    if (site.kind === 'css' && site.prop === 'opacity' && /\.pdf-tone-zoom-badge\b/.test(site.context) && Number.parseFloat(site.value) < 1) {
+      issues.push({ ...site, rule: 'tương phản chữ', value: `.pdf-tone-zoom-badge opacity ${site.value}` });
+    }
+  }
+  for (const site of data.classes) {
+    if (!/^text-(?:\[(?!length:)[^\]]*var\(|(?:\((?!length:)))/i.test(site.name)) continue;
+    for (const [, token] of site.name.matchAll(/(--(?:coral|monitor-[\w-]+))\b/g)) {
+      const key = `${site.file}:${site.line}:${site.context}:${token}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      issues.push({ ...site, rule: 'màu đồ họa làm chữ', value: token });
+    }
+  }
+  for (const site of input.classes) {
+    if (/\bpdf-tone-zoom-badge\b/.test(site.value) && /\bopacity-(?:(?:[0-9]|[1-9][0-9])(?:\b|$)|\[(?:0?\.\d+|[1-9]?\d%)\])/.test(site.value)) {
+      issues.push({ ...site, rule: 'tương phản chữ', value: '.pdf-tone-zoom-badge không được gắn opacity < 100' });
+    }
+  }
+}
+
+function checkContrast(data, issues) {
+  const { defs } = data;
+  if (!defs.has('--bg-page') || !defs.has('--bg-card')) return;
+  const siteOf = name => defs.get(name)?.[0] ?? { file: 'src/styles/tokens/semantic.css', line: 1 };
+  const requireRatio = (rule, theme, fgName, bgName, min) => {
+    const fgVal = themeColor(defs, fgName, theme);
+    const bgVal = themeColor(defs, bgName, theme);
+    const ratio = contrastRatio(fgVal, bgVal);
+    if (ratio == null || ratio < min) {
+      const loc = siteOf(fgName);
+      issues.push({
+        file: loc.file,
+        line: loc.line,
+        rule,
+        prop: fgName,
+        value: `${theme} · ${fgName} (${fgVal}) / ${bgName} (${bgVal}) = ${ratio == null ? 'không phân giải' : ratio.toFixed(2) + ':1'} < ${min.toFixed(1)}:1`,
+      });
+    }
+  };
+  const textTokens = defs.has('--due') ? [...contrastTextTokens, '--due'] : contrastTextTokens;
+  for (const theme of contrastContexts) {
+    for (const bg of contrastSurfaces) {
+      for (const fg of textTokens) requireRatio('tương phản chữ', theme, fg, bg, 4.5);
+      requireRatio('tương phản viền', theme, '--border-input', bg, 3.0);
+      if (defs.has('--focus-ring')) requireRatio('tương phản viền', theme, '--focus-ring', bg, 3.0);
+    }
+    if (defs.has('--border')) {
+      const inputVal = themeColor(defs, '--border-input', theme);
+      const borderVal = themeColor(defs, '--border', theme);
+      if (inputVal === borderVal) {
+        const loc = siteOf('--border-input');
+        issues.push({
+          file: loc.file,
+          line: loc.line,
+          rule: 'tương phản viền',
+          prop: '--border-input',
+          value: `${theme} · --border-input trùng --border (${inputVal})`,
+        });
+      }
+    }
+    if (defs.has('--accent-soft')) {
+      for (const fg of contrastSoftTextTokens) requireRatio('tương phản chữ', theme, fg, '--accent-soft', 4.5);
+      if (defs.has('--focus-ring')) requireRatio('tương phản viền', theme, '--focus-ring', '--accent-soft', 3.0);
+    }
+    if (defs.has('--btn-primary-fg') && defs.has('--btn-primary-bg')) {
+      requireRatio('tương phản chữ', theme, '--btn-primary-fg', '--btn-primary-bg', 4.5);
+      if (defs.has('--accent-hover')) requireRatio('tương phản chữ', theme, '--btn-primary-fg', '--accent-hover', 4.5);
+    }
+    if (defs.has('--danger-action-fg') && defs.has('--danger-action')) {
+      requireRatio('tương phản chữ', theme, '--danger-action-fg', '--danger-action', 4.5);
+      if (defs.has('--danger-hover')) requireRatio('tương phản chữ', theme, '--danger-action-fg', '--danger-hover', 4.5);
+    }
+  }
+}
+
 export async function measure(files) {
   const input = await parseSources(files);
   const issues = [], debts = [], z = [], heights = [];
@@ -121,6 +271,8 @@ export async function measure(files) {
   const debt = (rule, site) => debts.push({ ...site, rule });
   const record = (rule, site, value) => records[rule].push({ ...site, rule, value });
   const exceptions = checkTokens(input, data, issues, debt);
+  checkGraphicAndZoom(input, data, issues);
+  checkContrast(data, issues);
   const spaces = { literal: 0, mixed: 0, total: 0 };
   let radiusDeclarations = 0;
   for (const site of input.lint) debt('stylelint', site);

@@ -134,10 +134,11 @@
   font-size: 12px;
 }
 .pdf-reader :is(input, select):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.pdf-tone-zoom-badge { font-size: var(--control-badge); }
 .pdf-page-count { overflow-wrap: anywhere; }
 .pdf-zoom-select {
   font-size: .8125rem; padding: 0 var(--space-4); border-radius: var(--radius-8);
-  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--text-muted);
+  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-input);
 }
 .pdf-zoom [data-zoom-preset], .pdf-zoom [data-testid="pdf-custom-zoom-badge"],
 .pdf-zoom > span { display: none; }

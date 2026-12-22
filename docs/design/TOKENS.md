@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 163 token theo giao diện
+## 168 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -14,6 +14,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--accent-hover` | Màu nhấn | `#173A87` | `#C1D4FF` | `#C1D4FF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--accent-light` | Màu nhấn | `#1F4AA8` | `#1F4AA8` | `#1F4AA8` | — | `src/styles/tokens/primitives.css` |
 | `--accent-light-hover` | Màu nhấn | `#173A87` | `#173A87` | `#173A87` | — | `src/styles/tokens/primitives.css` |
+| `--accent-on-soft` | Màu nhấn | `#173A87` | `#C1D4FF` | `#C1D4FF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--accent-soft` | Màu nhấn | `#E6EDFA` | `#1F3052` | `#1F3052` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--accent-soft-dark` | Màu nhấn | `#1F3052` | `#1F3052` | `#1F3052` | — | `src/styles/tokens/primitives.css` |
 | `--accent-soft-light` | Màu nhấn | `#E6EDFA` | `#E6EDFA` | `#E6EDFA` | — | `src/styles/tokens/primitives.css` |
@@ -31,11 +32,15 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--bg-recessed` | Màu nền | `#F3EFE6` | `#14181E` | `#14181E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-sidebar` | Màu nền | `#F3EFE6` | `#111317` | `#111317` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--border` | Bề mặt và viền | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | `rgba(237, 237, 237, 0.08)` | `hover:border-[var(--border)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--border-input` | Bề mặt và viền | `#7A889E` | `#74849B` | `#74849B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--border-input-dark` | Bề mặt và viền | `#74849B` | `#74849B` | `#74849B` | — | `src/styles/tokens/primitives.css` |
+| `--border-input-light` | Bề mặt và viền | `#7A889E` | `#7A889E` | `#7A889E` | — | `src/styles/tokens/primitives.css` |
 | `--border-strong` | Bề mặt và viền | `rgba(31, 27, 22, 0.24)` | `rgba(237, 237, 237, 0.15)` | `rgba(237, 237, 237, 0.15)` | `border-[var(--border-strong)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--btn-primary-bg` | Nút chính | `#1F4AA8` | `#A5C1FF` | `#A5C1FF` | — | `src/styles/components/base.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--btn-primary-fg` | Nút chính | `#FFFFFF` | `#0F1B36` | `#0F1B36` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--btn-primary-fg-dark` | Nút chính | `#0F1B36` | `#0F1B36` | `#0F1B36` | — | `src/styles/tokens/primitives.css` |
 | `--btn-primary-fg-light` | Nút chính | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
+| `--control-badge` | Kích thước điều khiển | `0.6875rem` | `0.6875rem` | `0.6875rem` | — | `src/styles/tokens/primitives.css` |
 | `--control-compact` | Kích thước điều khiển | `32px` | `32px` | `32px` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
 | `--control-gap` | Kích thước điều khiển | `8px` | `8px` | `8px` | `gap-(--control-gap)` | `src/styles/tokens/primitives.css` |
 | `--control-label` | Kích thước điều khiển | `0.8125rem` | `0.8125rem` | `0.8125rem` | — | `src/styles/tokens/primitives.css` |
@@ -180,6 +185,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | --- | --- | --- |
 | `--accent` | `var(--accent-light)` | `#1F4AA8` |
 | `--accent-hover` | `var(--accent-light-hover)` | `#173A87` |
+| `--accent-on-soft` | `var(--accent-hover)` | `#173A87` |
 | `--accent-soft` | `var(--accent-soft-light)` | `#E6EDFA` |
 | `--active-pill-bg` | `var(--surface-paper-bg)` | `#FBF9F5` |
 | `--active-pill-border` | `rgba(31, 27, 22, 0.12)` | `rgba(31, 27, 22, 0.12)` |
@@ -193,6 +199,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--bg-recessed` | `var(--surface-paper-recessed)` | `#F3EFE6` |
 | `--bg-sidebar` | `var(--surface-paper-recessed)` | `#F3EFE6` |
 | `--border` | `var(--surface-paper-border)` | `rgba(31, 27, 22, 0.14)` |
+| `--border-input` | `var(--border-input-light)` | `#7A889E` |
 | `--border-strong` | `rgba(31, 27, 22, 0.24)` | `rgba(31, 27, 22, 0.24)` |
 | `--btn-primary-bg` | `var(--accent)` | `#1F4AA8` |
 | `--btn-primary-fg` | `var(--btn-primary-fg-light)` | `#FFFFFF` |
@@ -253,8 +260,8 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 
 | Chữ | Nền | Ivory | Hybrid | Obsidian | Hybrid trên giấy |
 | --- | --- | --- | --- | --- | --- |
-| `--accent` | `--accent-soft` | 6,86:1 | 7,28:1 | 7,28:1 | 6,86:1 |
 | `--accent` | `--active-pill-bg` | 7,67:1 | 7,49:1 | 7,49:1 | 7,67:1 |
+| `--accent-on-soft` | `--accent-soft` | 8,97:1 | 8,81:1 | 8,81:1 | 8,97:1 |
 | `--bg-page` | `--text-primary` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--danger` | `--bg-card` | 6,77:1 | 6,78:1 | 6,78:1 | 6,77:1 |

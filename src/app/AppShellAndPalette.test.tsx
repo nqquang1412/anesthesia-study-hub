@@ -867,6 +867,8 @@ describe('AppShell', () => {
       expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#1F4AA8');
       expect(lightComputed.getPropertyValue('--accent-hover').trim()).toBe('#173A87');
       expect(lightComputed.getPropertyValue('--accent-soft').trim()).toBe('#E6EDFA');
+      expect(lightComputed.getPropertyValue('--accent-on-soft').trim()).toBe('#173A87');
+      expect(lightComputed.getPropertyValue('--border-input').trim()).toBe('#7A889E');
       expect(lightComputed.getPropertyValue('--btn-primary-bg').trim()).toBe('#1F4AA8');
       expect(lightComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFFFF');
       expect(lightComputed.getPropertyValue('--focus-ring').trim()).toBe('#C2571A');
@@ -902,6 +904,8 @@ describe('AppShell', () => {
       expect(darkComputed.getPropertyValue('--accent').trim()).toBe('#A5C1FF');
       expect(darkComputed.getPropertyValue('--accent-hover').trim()).toBe('#C1D4FF');
       expect(darkComputed.getPropertyValue('--accent-soft').trim()).toBe('#1F3052');
+      expect(darkComputed.getPropertyValue('--accent-on-soft').trim()).toBe('#C1D4FF');
+      expect(darkComputed.getPropertyValue('--border-input').trim()).toBe('#74849B');
       expect(darkComputed.getPropertyValue('--btn-primary-bg').trim()).toBe('#A5C1FF');
       expect(darkComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#0F1B36');
       expect(darkComputed.getPropertyValue('--focus-ring').trim()).toBe('#FFC48A');
@@ -914,74 +918,225 @@ describe('AppShell', () => {
       expect(darkComputed.getPropertyValue('--monitor-spo2').trim()).toBe('#4AA3DF');
       expect(darkComputed.getPropertyValue('--monitor-alert').trim()).toBe('#D9534F');
 
+      const parseRgba = (raw: string) => {
+        const s = raw.trim();
+        if (/^#[\da-f]{6}$/i.test(s)) {
+          return {
+            r: Number.parseInt(s.slice(1, 3), 16),
+            g: Number.parseInt(s.slice(3, 5), 16),
+            b: Number.parseInt(s.slice(5, 7), 16),
+            a: 1,
+          };
+        }
+        const m = s.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+        if (!m) throw new Error(`Không phân tích được màu: ${raw}`);
+        return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+      };
+      const compositeHex = (fgRaw: string, bgHex: string) => {
+        const fg = parseRgba(fgRaw);
+        const bg = parseRgba(bgHex);
+        const ch = (a: number, b: number) => Math.round(a * fg.a + b * (1 - fg.a)).toString(16).padStart(2, '0');
+        return `#${ch(fg.r, bg.r)}${ch(fg.g, bg.g)}${ch(fg.b, bg.b)}`;
+      };
+      const ratioOver = (fgRaw: string, bgHex: string) => contrastRatio(compositeHex(fgRaw, bgHex), bgHex);
+      const validateSurfaceContract = (
+        palette: {
+          bgs: Record<string, string>;
+          border: string;
+          borderInput: string;
+          accentSoft: string;
+          accentOnSoft: string;
+          focusRing: string;
+          btnFg: string;
+          btnBg: string;
+          btnHover: string;
+          dangerFg: string;
+          dangerBg: string;
+          dangerHover: string;
+          textTokens: Record<string, string>;
+        },
+        cssText: string,
+      ) => {
+        const violations: string[] = [];
+        const bgList = Object.entries(palette.bgs);
+        if (palette.borderInput === palette.border) {
+          violations.push('--border-input trùng --border');
+        }
+        for (const [bgName, bgHex] of bgList) {
+          if (ratioOver(palette.borderInput, bgHex) < 3.0) {
+            violations.push(`--border-input trên ${bgName} < 3.0:1`);
+          }
+          if (ratioOver(palette.focusRing, bgHex) < 3.0) {
+            violations.push(`--focus-ring trên ${bgName} < 3.0:1`);
+          }
+          for (const [token, color] of Object.entries(palette.textTokens)) {
+            if (ratioOver(color, bgHex) < 4.5) {
+              violations.push(`${token} trên ${bgName} < 4.5:1`);
+            }
+          }
+        }
+        for (const [label, color] of [
+          ['--accent-on-soft', palette.accentOnSoft],
+          ['--text-primary', palette.textTokens['--text-primary']],
+          ['--text-secondary', palette.textTokens['--text-secondary']],
+          ['--text-muted', palette.textTokens['--text-muted']],
+        ] as const) {
+          if (ratioOver(color, palette.accentSoft) < 4.5) {
+            violations.push(`${label} trên --accent-soft < 4.5:1`);
+          }
+        }
+        if (ratioOver(palette.focusRing, palette.accentSoft) < 3.0) {
+          violations.push('--focus-ring trên --accent-soft < 3.0:1');
+        }
+        for (const [fg, bg, tag] of [
+          [palette.btnFg, palette.btnBg, 'nút chính'],
+          [palette.btnFg, palette.btnHover, 'nút chính hover'],
+          [palette.dangerFg, palette.dangerBg, 'nút nguy hiểm'],
+          [palette.dangerFg, palette.dangerHover, 'nút nguy hiểm hover'],
+        ] as const) {
+          if (ratioOver(fg, bg) < 4.5) violations.push(`${tag} < 4.5:1`);
+        }
+        if (/(?:^|[;{]\s*)color\s*:\s*[^;{}]*var\(\s*--(?:coral|monitor-[\w-]+)\b/i.test(cssText)) {
+          violations.push('dùng --coral hoặc --monitor-* làm màu chữ');
+        }
+        return violations;
+      };
+
+      const readPalette = (el: Element) => {
+        const css = getComputedStyle(el);
+        const get = (prop: string) => css.getPropertyValue(prop).trim();
+        return {
+          bgs: {
+            '--bg-page': get('--bg-page'),
+            '--bg-card': get('--bg-card'),
+            '--bg-recessed': get('--bg-recessed'),
+            '--bg-raised': get('--bg-raised'),
+          },
+          border: get('--border'),
+          borderInput: get('--border-input'),
+          accentSoft: get('--accent-soft'),
+          accentOnSoft: get('--accent-on-soft'),
+          focusRing: get('--focus-ring'),
+          btnFg: get('--btn-primary-fg'),
+          btnBg: get('--btn-primary-bg'),
+          btnHover: get('--accent-hover'),
+          dangerFg: get('--danger-action-fg'),
+          dangerBg: get('--danger-action'),
+          dangerHover: get('--danger-hover'),
+          textTokens: Object.fromEntries(
+            ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--accent-hover', '--accent-on-soft', '--due', '--ok', '--warn', '--info', '--danger']
+              .map((token) => [token, get(token)]),
+          ),
+        };
+      };
+
       const paper = document.createElement('div');
       paper.className = 'ash-paper-surface';
       shell.appendChild(paper);
-      const checkPaper = (
-        background: string,
-        recessed: string,
-        ink: string,
-        expectedAccent: { accent: string; hover: string; fg: string; soft: string; focus: string; due: string },
+      const checkSurface = (
+        el: Element,
+        expected: {
+          page: string; card: string; recessed: string; raised: string; ink: string;
+          accent: string; hover: string; fg: string; soft: string; onSoft: string;
+          borderInput: string; focus: string; due: string;
+        },
       ) => {
-        const css = getComputedStyle(paper);
-        expect(css.getPropertyValue('--surface-paper-bg').trim()).toBe(background);
-        expect(css.getPropertyValue('--bg-recessed').trim()).toBe(recessed);
-        expect(css.getPropertyValue('--text-primary').trim()).toBe(ink);
+        const css = getComputedStyle(el);
+        const palette = readPalette(el);
+        expect(palette.bgs['--bg-page']).toBe(expected.page);
+        expect(palette.bgs['--bg-card']).toBe(expected.card);
+        expect(palette.bgs['--bg-recessed']).toBe(expected.recessed);
+        expect(palette.bgs['--bg-raised']).toBe(expected.raised);
+        expect(palette.textTokens['--text-primary']).toBe(expected.ink);
         expect(css.getPropertyValue('--control-touch').trim()).toBe('48px');
         expect(css.getPropertyValue('--control-radius').trim()).toBe('8px');
         expect(css.getPropertyValue('--control-gap').trim()).toBe('8px');
         expect(css.getPropertyValue('--ash-border')).toBe(css.getPropertyValue('--border'));
         expect(css.getPropertyValue('--shadow-float')).toBe(css.getPropertyValue('--shadow-3'));
-        const buttonText = css.getPropertyValue('--btn-primary-fg').trim();
-        const buttonBackground = css.getPropertyValue('--btn-primary-bg').trim();
-        const hoverBackground = css.getPropertyValue('--accent-hover').trim();
-        const focusRing = css.getPropertyValue('--focus-ring').trim();
-        const accentSoft = css.getPropertyValue('--accent-soft').trim();
-        expect(css.getPropertyValue('--accent').trim()).toBe(expectedAccent.accent);
-        expect(buttonText).toBe(expectedAccent.fg);
-        expect(buttonBackground).toBe(expectedAccent.accent);
-        expect(hoverBackground).toBe(expectedAccent.hover);
-        expect(accentSoft).toBe(expectedAccent.soft);
-        expect(focusRing).toBe(expectedAccent.focus);
-        expect(css.getPropertyValue('--due').trim()).toBe(expectedAccent.due);
-        for (const bg of [buttonBackground, hoverBackground]) {
-          expect(contrastRatio(buttonText, bg), `Chữ nút chính trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+        expect(palette.textTokens['--accent']).toBe(expected.accent);
+        expect(palette.btnFg).toBe(expected.fg);
+        expect(palette.btnBg).toBe(expected.accent);
+        expect(palette.btnHover).toBe(expected.hover);
+        expect(palette.accentSoft).toBe(expected.soft);
+        expect(palette.accentOnSoft).toBe(expected.onSoft);
+        expect(palette.borderInput).toBe(expected.borderInput);
+        expect(palette.focusRing).toBe(expected.focus);
+        expect(palette.textTokens['--due']).toBe(expected.due);
+        expect(validateSurfaceContract(palette, tokensCss)).toEqual([]);
+        // Badge thu phóng .pdf-tone-zoom-badge trên 3 trạng thái: thường (--bg-recessed), hover (--bg-raised), mở popover (--accent-soft).
+        for (const badgeBg of [expected.recessed, expected.raised, expected.soft]) {
+          expect(ratioOver(palette.textTokens['--text-secondary'], badgeBg)).toBeGreaterThanOrEqual(4.5);
+          expect(ratioOver(palette.textTokens['--text-primary'], badgeBg)).toBeGreaterThanOrEqual(4.5);
         }
-        for (const bg of [css.getPropertyValue('--danger-action').trim(), css.getPropertyValue('--danger-hover').trim()]) {
-          expect(contrastRatio(css.getPropertyValue('--danger-action-fg').trim(), bg), `Chữ nút nguy hiểm trên ${bg}`).toBeGreaterThanOrEqual(4.5);
-        }
-        for (const bg of [background, recessed, accentSoft]) {
-          expect(contrastRatio(focusRing, bg), `Focus ring trên ${bg}`).toBeGreaterThanOrEqual(3.0);
-        }
-        for (const token of ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--due', '--ok', '--warn', '--info', '--danger']) {
-          const color = css.getPropertyValue(token).trim();
-          for (const bg of [background, recessed]) {
-            expect(contrastRatio(color, bg), `${token} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
-          }
-        }
+        return palette;
       };
       const lightExpected = {
+        page: '#FBF9F5',
+        card: '#FBF9F5',
+        recessed: '#F3EFE6',
+        raised: '#F4F0E9',
+        ink: '#1F1B16',
         accent: '#1F4AA8',
         hover: '#173A87',
         fg: '#FFFFFF',
         soft: '#E6EDFA',
+        onSoft: '#173A87',
+        borderInput: '#7A889E',
         focus: '#C2571A',
         due: '#8A4A10',
       };
       const darkExpected = {
+        page: '#161A20',
+        card: '#1D222B',
+        recessed: '#14181E',
+        raised: '#282F3A',
+        ink: '#EDEDED',
         accent: '#A5C1FF',
         hover: '#C1D4FF',
         fg: '#0F1B36',
         soft: '#1F3052',
+        onSoft: '#C1D4FF',
+        borderInput: '#74849B',
         focus: '#FFC48A',
         due: '#F0B56C',
       };
-      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16', lightExpected);
-      expect(getComputedStyle(paper).getPropertyValue('--accent').trim()).toBe('#1F4AA8');
+      // Hybrid: vỏ tối + vùng giấy .ash-paper-surface
+      const hybridChrome = checkSurface(shell, darkExpected);
+      const hybridPaper = checkSurface(paper, lightExpected);
+      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#FBF9F5');
+      // Obsidian (dark + uniform)
       shell.dataset.surfaceMode = 'uniform';
-      checkPaper('#1D222B', '#14181E', '#EDEDED', darkExpected);
+      checkSurface(shell, darkExpected);
+      checkSurface(paper, darkExpected);
+      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#1D222B');
+      // Ivory (light)
       shell.dataset.theme = 'light';
-      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16', lightExpected);
+      checkSurface(shell, lightExpected);
+      checkSurface(paper, lightExpected);
+
+      // Xác nhận gỡ opacity-80 khỏi .pdf-tone-zoom-badge trong PdfReaderToolbar.tsx.
+      const builtinFs = 'fs';
+      const { readFileSync } = (await import(/* @vite-ignore */ `node:${builtinFs}`)) as {
+        readFileSync: (path: string, encoding: string) => string;
+      };
+      const toolbarSrc = readFileSync('src/features/library/PdfReaderToolbar.tsx', 'utf8');
+      const zoomBadgeTag = toolbarSrc.match(/<span[^>]*pdf-tone-zoom-badge[^>]*>/)?.[0] ?? '';
+      expect(zoomBadgeTag).toContain('pdf-tone-zoom-badge');
+      expect(zoomBadgeTag).not.toMatch(/\bopacity-/);
+
+      // Kiểm âm: hạ chữ < 4,5:1, hạ --border-input < 3,0:1 (hoặc trùng --border), hoặc dùng --coral/--monitor-* làm màu chữ đều phải thất bại.
+      expect(validateSurfaceContract({ ...hybridPaper, accentOnSoft: '#7390D4' }, tokensCss))
+        .toContain('--accent-on-soft trên --accent-soft < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridPaper, borderInput: '#7F8DA3' }, tokensCss))
+        .toContain('--border-input trên --bg-recessed < 3.0:1');
+      expect(validateSurfaceContract({ ...hybridChrome, borderInput: 'rgba(237, 237, 237, 0.15)' }, tokensCss))
+        .toContain('--border-input trên --bg-card < 3.0:1');
+      expect(validateSurfaceContract({ ...hybridChrome, borderInput: hybridChrome.border }, tokensCss))
+        .toContain('--border-input trùng --border');
+      expect(validateSurfaceContract(hybridChrome, '.bad { color: var(--coral); }'))
+        .toContain('dùng --coral hoặc --monitor-* làm màu chữ');
+      expect(validateSurfaceContract(hybridChrome, '.bad { color: var(--monitor-ecg); }'))
+        .toContain('dùng --coral hoặc --monitor-* làm màu chữ');
     } finally {
       styleEl.remove();
       meta.remove();

@@ -255,7 +255,7 @@
   overflow-wrap: anywhere;
 }
 .forecast-goal { margin-block: var(--space-10); }
-.forecast-goal input { width: 96px; padding: var(--space-8); border: 1px solid var(--border-strong); border-radius: var(--radius-8); }
+.forecast-goal input { width: 96px; padding: var(--space-8); border: 1px solid var(--border-input); border-radius: var(--radius-8); }
 .forecast-goal input { min-height: var(--control-min); padding-block: var(--space-4); }
 .forecast-warnings, .forecast-col[data-over] strong { color: var(--warn); }
 .forecast-goal [role="alert"] { color: var(--danger); }

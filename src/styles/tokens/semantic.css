@@ -14,12 +14,14 @@
   --active-pill-shadow: var(--shadow-2);
   --border: rgba(237, 237, 237, 0.08);
   --border-strong: rgba(237, 237, 237, 0.15);
+  --border-input: var(--border-input-dark);
   --text-primary: #EDEDED;
   --text-secondary: #B8C0CD;
   --text-muted: #9FAABA;
   --accent: var(--accent-dark);
   --accent-hover: var(--accent-dark-hover);
   --accent-soft: var(--accent-soft-dark);
+  --accent-on-soft: var(--accent-hover);
   --btn-primary-bg: var(--accent);
   --btn-primary-fg: var(--btn-primary-fg-dark);
   --due: var(--due-dark);
@@ -30,6 +32,7 @@
   --warn-soft: rgba(224, 159, 62, 0.12);
   --info: var(--monitor-spo2);
   --info-soft: rgba(74, 163, 223, 0.12);
+  /* Hợp đồng phi văn bản: --coral chỉ dùng cho swatch, biểu đồ và viền; chữ nhỏ dùng --danger. */
   --coral: var(--monitor-alert);
   --danger: #FA8884;
   --danger-soft: rgba(217, 83, 79, 0.12);

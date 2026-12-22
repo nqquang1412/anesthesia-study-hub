@@ -17,6 +17,9 @@
   --btn-primary-fg-dark: #0F1B36;
   --focus-ring-dark: #FFC48A;
   --due-dark: #F0B56C;
+  /* Viền ô nhập (>= 3,0:1 trên 4 nền thật; bản sáng chỉnh #7A889E từ PO06 #7F8DA3 để vượt 3,0:1 trên --bg-recessed/#F3EFE6). */
+  --border-input-light: #7A889E;
+  --border-input-dark: #74849B;
   --pdf-hl-teal-light: #0F766E;
   --pdf-hl-teal-dark: #3FBAB1;
   --control-min: 36px;
@@ -25,6 +28,7 @@
   --control-gap: var(--space-8);
   --control-radius: var(--radius-8);
   --control-label: 0.8125rem;
+  --control-badge: 0.6875rem;
   --reading-size: 1rem;
   --dock-inset: env(safe-area-inset-bottom, 0px);
   /* Tách màu mask biên tập khỏi màu nhấn UI để khớp bitmap che ảnh từ Rust. */
@@ -41,6 +45,7 @@
   --danger-action: #AD402B;
   --danger-action-fg: #FFFDF9;
   --danger-hover: #953623;
+  /* Hợp đồng phi văn bản: --monitor-* chỉ dùng cho đồ họa, biểu đồ, vạch và viền (>= 3,0:1); không dùng trực tiếp làm color chữ nhỏ. */
   --monitor-ecg: #4CA87A;
   --monitor-capno: #E09F3E;
   --monitor-spo2: #4AA3DF;

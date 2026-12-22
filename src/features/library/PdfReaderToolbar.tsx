@@ -289,7 +289,7 @@ export function PdfReaderToolbar({
           className="font-mono tabular-nums hidden rounded px-1.5 py-0.5 text-[11px] font-medium lg:inline-block"
           style={{
             backgroundColor: 'var(--accent-soft)',
-            color: 'var(--accent)',
+            color: 'var(--accent-on-soft)',
           }}
         >
           Quad 2×2
@@ -324,7 +324,7 @@ export function PdfReaderToolbar({
     >
       <ToneIcon size={14} aria-hidden="true" />
       <span className="pdf-tone-label">{activeToneOption.shortLabel} ·</span>{' '}
-      <span className="pdf-tone-zoom-badge font-mono tabular-nums text-[11px] opacity-80">
+      <span className="pdf-tone-zoom-badge font-mono tabular-nums">
         {fitLabel}
       </span>
       <ChevronDown size={12} aria-hidden="true" className="opacity-70" />
@@ -366,7 +366,7 @@ export function PdfReaderToolbar({
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl px-2 text-xs font-medium md:min-h-9 md:min-w-9"
       style={{
         backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : undefined,
-        color: currentPageBookmark ? 'var(--accent)' : 'var(--text-secondary)',
+        color: currentPageBookmark ? 'var(--accent-on-soft)' : 'var(--text-secondary)',
       }}
     >
       <Bookmark size={15} aria-hidden="true" />
@@ -459,7 +459,7 @@ export function PdfReaderToolbar({
                   className="font-mono tabular-nums min-h-12 w-16 rounded-lg border px-2 text-center text-xs outline-none md:min-h-9"
                   style={{
                     backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--text-muted)',
+                    borderColor: 'var(--border-input)',
                     color: 'var(--text-primary)',
                   }}
                 />
@@ -771,7 +771,7 @@ export function PdfReaderToolbar({
                 style={{
                   backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : 'var(--bg-card)',
                   borderColor: currentPageBookmark ? 'var(--accent)' : 'var(--border)',
-                  color: currentPageBookmark ? 'var(--accent)' : 'var(--text-secondary)',
+                  color: currentPageBookmark ? 'var(--accent-on-soft)' : 'var(--text-secondary)',
                 }}
               >
                 <Bookmark size={14} aria-hidden="true" />
@@ -803,7 +803,7 @@ export function PdfReaderToolbar({
             className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
             style={{
               backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--text-muted)',
+              borderColor: 'var(--border-input)',
               color: 'var(--text-primary)',
             }}
           />

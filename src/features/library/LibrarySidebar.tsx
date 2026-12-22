@@ -704,7 +704,7 @@ export function LibrarySidebar({
                 style={{
                   backgroundColor: bookMenuExpanded ? 'var(--accent-soft)' : 'var(--bg-card)',
                   borderColor: bookMenuExpanded ? 'var(--accent)' : 'var(--border)',
-                  color: bookMenuExpanded ? 'var(--accent)' : 'var(--text-secondary)',
+                  color: bookMenuExpanded ? 'var(--accent-on-soft)' : 'var(--text-secondary)',
                 }}
               >
                 <MoreHorizontal size={15} aria-hidden="true" />
@@ -851,7 +851,7 @@ export function LibrarySidebar({
             className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
             style={{
               backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
+              borderColor: 'var(--border-input)',
               color: 'var(--text-primary)',
             }}
           />
@@ -867,7 +867,7 @@ export function LibrarySidebar({
             className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
             style={{
               backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
+              borderColor: 'var(--border-input)',
               color: 'var(--text-primary)',
             }}
           />
@@ -883,7 +883,7 @@ export function LibrarySidebar({
             className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
             style={{
               backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
+              borderColor: 'var(--border-input)',
               color: 'var(--text-primary)',
             }}
           />
@@ -902,7 +902,7 @@ export function LibrarySidebar({
               className="font-mono tabular-nums min-h-12 w-24 rounded-lg border px-2 text-center text-xs outline-none md:min-h-8"
               style={{
                 backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-strong)',
+                borderColor: 'var(--border-input)',
                 color: 'var(--text-primary)',
               }}
             />
@@ -1014,7 +1014,7 @@ export function LibrarySidebar({
                     className="min-h-12 w-full rounded-lg border pl-7 pr-2.5 text-xs outline-none md:min-h-8"
                     style={{
                       backgroundColor: 'var(--bg-recessed)',
-                      borderColor: 'var(--border)',
+                      borderColor: 'var(--border-input)',
                       color: 'var(--text-primary)',
                     }}
                   />
@@ -1086,7 +1086,7 @@ export function LibrarySidebar({
                         className="min-h-12 min-w-0 flex-1 rounded border px-2 text-xs outline-none md:min-h-7"
                         style={{
                           backgroundColor: 'var(--bg-card)',
-                          borderColor: 'var(--border-strong)',
+                          borderColor: 'var(--border-input)',
                           color: 'var(--text-primary)',
                         }}
                       />
@@ -1097,7 +1097,7 @@ export function LibrarySidebar({
                         style={{
                           backgroundColor: 'var(--accent-soft)',
                           borderColor: 'var(--accent)',
-                          color: 'var(--accent)',
+                          color: 'var(--accent-on-soft)',
                         }}
                       >
                         <Check size={13} aria-hidden="true" />
@@ -1235,7 +1235,7 @@ export function LibrarySidebar({
                             className="rounded px-1.5 py-0.5 text-[10px] font-medium"
                             style={{
                               backgroundColor: 'var(--accent-soft)',
-                              color: 'var(--accent)',
+                              color: 'var(--accent-on-soft)',
                             }}
                           >
                             {tag}

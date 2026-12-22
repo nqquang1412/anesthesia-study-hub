@@ -15,12 +15,14 @@
   --active-pill-shadow: var(--shadow-2);
   --border: var(--surface-paper-border);
   --border-strong: rgba(31, 27, 22, 0.24);
+  --border-input: var(--border-input-light);
   --text-primary: var(--surface-paper-fg);
   --text-secondary: #5E554A;
   --text-muted: #665E53;
   --accent: var(--accent-light);
   --accent-hover: var(--accent-light-hover);
   --accent-soft: var(--accent-soft-light);
+  --accent-on-soft: var(--accent-hover);
   --btn-primary-bg: var(--accent);
   --btn-primary-fg: var(--btn-primary-fg-light);
   --due: var(--due-light);
