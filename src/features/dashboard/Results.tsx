@@ -82,7 +82,7 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
                   <span
                     className={positive ? 'today-delta is-positive' : 'today-delta is-negative'}
                   >
-                    {' · '}
+                    {', '}
                     {delta}
                   </span>
                 )}

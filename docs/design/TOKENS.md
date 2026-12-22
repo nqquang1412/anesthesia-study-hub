@@ -62,9 +62,9 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--mask-selected` | Che ảnh | `#C35039` | `#C35039` | `#C35039` | — | `src/styles/tokens/primitives.css` |
 | `--mask-shade` | Che ảnh | `#11223499` | `#11223499` | `#11223499` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-alert` | Bảng màu Monitor | `#D9534F` | `#D9534F` | `#D9534F` | — | `src/styles/tokens/primitives.css` |
-| `--monitor-capno` | Bảng màu Monitor | `#E09F3E` | `#E09F3E` | `#E09F3E` | `bg-[var(--monitor-capno)]` | `src/styles/tokens/primitives.css` |
+| `--monitor-capno` | Bảng màu Monitor | `#E09F3E` | `#E09F3E` | `#E09F3E` | — | `src/styles/tokens/primitives.css` |
 | `--monitor-ecg` | Bảng màu Monitor | `#4CA87A` | `#4CA87A` | `#4CA87A` | — | `src/styles/tokens/primitives.css` |
-| `--monitor-spo2` | Bảng màu Monitor | `#4AA3DF` | `#4AA3DF` | `#4AA3DF` | `bg-[var(--monitor-spo2)]` | `src/styles/tokens/primitives.css` |
+| `--monitor-spo2` | Bảng màu Monitor | `#4AA3DF` | `#4AA3DF` | `#4AA3DF` | — | `src/styles/tokens/primitives.css` |
 | `--motion-bar` | Thời lượng chuyển động | `200ms` | `200ms` | `200ms` | — | `src/styles/tokens/scales.css` |
 | `--motion-control` | Thời lượng chuyển động | `150ms` | `150ms` | `150ms` | — | `src/styles/tokens/scales.css` |
 | `--motion-enter` | Thời lượng chuyển động | `180ms` | `180ms` | `180ms` | — | `src/styles/tokens/scales.css` |

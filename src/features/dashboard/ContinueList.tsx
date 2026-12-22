@@ -44,17 +44,21 @@ export function ContinueList({
 
   const osceVisibleLabel =
     osceTarget?.status === 'open_run'
-      ? 'Tiếp tục OSCE'
+      ? 'Tiếp tục'
       : osceTarget?.status === 'due'
-        ? 'Ôn trạm OSCE đến hạn'
+        ? 'Ôn trạm'
         : osceTarget
-          ? 'Mở trạm OSCE'
-          : 'Mở danh mục OSCE';
+          ? 'Mở trạm'
+          : 'Mở OSCE';
 
-  const osceAriaLabel =
-    osceTarget && osceTarget.status !== 'due'
-      ? `${osceVisibleLabel}: ${osceTarget.title}`
-      : undefined;
+  const osceSrSuffix =
+    osceTarget?.status === 'open_run'
+      ? ` OSCE: ${osceTarget.title}`
+      : osceTarget?.status === 'due'
+        ? ' OSCE đến hạn'
+        : osceTarget
+          ? ` OSCE: ${osceTarget.title}`
+          : ' danh mục OSCE';
 
   const osceParts: string[] = [];
   if (osceDueCount > 0) {
@@ -71,10 +75,10 @@ export function ContinueList({
   }
 
   const osceMeta = quickStudyLocked
-    ? 'Đang Thi thử · khóa OSCE & Sổ tay.'
+    ? 'Đang Thi thử, khóa OSCE và Sổ tay.'
     : !hasAnyOsceActivity && !osceTarget
       ? 'Chưa có trạm OSCE đến hạn.'
-      : osceParts.join(' · ');
+      : osceParts.join(', ');
 
   const handleOsceClick = () => {
     if (osceTarget) {
@@ -158,11 +162,11 @@ export function ContinueList({
             type="button"
             data-testid="dash-cta-osce"
             disabled={quickStudyLocked}
-            aria-label={osceAriaLabel}
             onClick={handleOsceClick}
             className="secondary-btn today-osce-btn min-h-touch md:min-h-11"
           >
             {osceVisibleLabel}
+            <span className="sr-only">{osceSrSuffix}</span>
           </button>
         </li>
 

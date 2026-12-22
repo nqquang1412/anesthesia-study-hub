@@ -21,7 +21,7 @@ function MasterySummary({ counts }: { counts: MasteryBreakdown }) {
   const total = counts.totalActive;
   const description = MASTERY_SEGMENTS.map(
     ({ key, label }) => `${label} ${formatIntVi(counts[key])}`,
-  ).join(' · ');
+  ).join(', ');
 
   let offset = 0;
   const rects =
@@ -37,7 +37,7 @@ function MasterySummary({ counts }: { counts: MasteryBreakdown }) {
   return (
     <div className="today-mastery-box">
       <div className="panel-head">
-        <h3 className="today-sub-heading text-base">Mức nắm vững QBank</h3>
+        <h3 className="today-panel-heading text-xl">Mức nắm vững QBank</h3>
         <span className="today-meta text-xs">{formatIntVi(total)} câu hoạt động</span>
       </div>
       <svg

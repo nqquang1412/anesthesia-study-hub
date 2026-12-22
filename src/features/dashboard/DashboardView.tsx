@@ -1,5 +1,4 @@
 import './dashboard.css';
-import { RefreshCw } from 'lucide-react';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
@@ -262,24 +261,6 @@ export function DashboardView({
 
   return (
     <div ref={rootRef} className="today-page" data-testid="dashboard-view">
-      <div className="today-wrap today-utility-bar">
-        <Studio
-          resume={onResumeSession}
-          onOpenQuestion={onOpenQuestion}
-          isStrictExam={quickStudyLocked}
-        />
-        <button
-          type="button"
-          className="secondary-btn min-h-touch md:min-h-9"
-          onClick={() => void loadSnapshot()}
-          disabled={loading}
-          aria-label="Làm mới tổng quan"
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-          <span className="today-refresh-label">{loading ? 'Đang tải…' : 'Làm mới'}</span>
-        </button>
-      </div>
-
       {loading && !snapshot && (
         <div className="today-wrap dash-loading" role="status">
           <p className="today-meta text-sm">Đang tải tổng quan học tập…</p>
@@ -294,6 +275,17 @@ export function DashboardView({
         <div className="today-wrap">
           <div className="today-alert text-sm" role="alert">
             <span>Không thể tải dữ liệu tổng quan: {error}</span>
+            {!snapshot && (
+              <button
+                type="button"
+                className="secondary-btn min-h-touch md:min-h-11"
+                onClick={() => void loadSnapshot()}
+                disabled={loading}
+                aria-label="Làm mới tổng quan"
+              >
+                Thử lại
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -304,10 +296,19 @@ export function DashboardView({
             snapshot={snapshot}
             dateLabel={dateLabel}
             qbankPoolTotal={qbankPoolTotal}
+            loading={loading}
+            onRefresh={() => void loadSnapshot()}
             onStartMcqDue={onStartMcqDue}
             onStartFlashcardsDue={onStartFlashcardsDue}
             onOpenWorkbenchDefault={onOpenWorkbenchDefault}
             onOpenSettings={onOpenSettings}
+            studioSlot={
+              <Studio
+                resume={onResumeSession}
+                onOpenQuestion={onOpenQuestion}
+                isStrictExam={quickStudyLocked}
+              />
+            }
             continueSlot={
               <ContinueList
                 snapshot={snapshot}

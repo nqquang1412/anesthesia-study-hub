@@ -39,7 +39,7 @@ function TutorTopic({ session }: { session: ActiveSessionCard }) {
     return () => { cancelled = true; };
   }, [session.id, session.currentItemOrdinal]);
 
-  return topic ? <p className="dash-session-topic text-xs">Chuyên đề câu {session.currentItemOrdinal} · {topic}</p> : null;
+  return topic ? <p className="dash-session-topic text-xs">Chuyên đề câu {session.currentItemOrdinal}, {topic}</p> : null;
 }
 
 interface ResumeSessionsProps {
@@ -71,24 +71,48 @@ export function ResumeSessions({
     const mode = session.mode === 'exam' ? 'Thi thử' : 'Gia sư';
     const title = session.title || mode;
     const progress = `${formatIntVi(session.answeredCount)}/${formatIntVi(session.totalItems)} câu`;
-    const updated = time ? `Cập nhật ${time}` : 'Chưa rõ thời điểm cập nhật';
+    const updated = time ? `cập nhật ${time}` : 'chưa rõ thời điểm cập nhật';
+    const isPrimaryEmbedded = embedded && index === 0;
     // Hai phiên thật có thể trùng cả tên, tiến độ và phút cập nhật.
     const prefix = times.some((other, i) => i !== index && other === time)
-      ? `Phiên ${index + 1} · ` : '';
+      ? `Phiên ${index + 1}, `
+      : '';
+    const summaryParts = [
+      title.startsWith(mode) ? `Đã làm ${progress}` : `${mode}, đã làm ${progress}`,
+    ];
+    if (session.remainingMs !== null) {
+      summaryParts.push(`còn ${Math.ceil(session.remainingMs / 60000)} phút`);
+    }
+    if (!isPrimaryEmbedded) {
+      summaryParts.push(updated);
+    }
+    const summaryText = summaryParts.join(', ');
+    const showTopic = canReadTopic && session.mode === 'tutor' && !isPrimaryEmbedded;
+
     return (
       <div className="resumable-card" key={session.id}>
         <div className="today-item-copy">
           <p className="today-item-title line-clamp-2 text-sm font-semibold" title={title}>
             {prefix}{title}
           </p>
-          {canReadTopic && session.mode === 'tutor' && (
+          {showTopic && (
             <TutorTopic key={`${session.updatedAtUtc}/${session.currentItemOrdinal}`} session={session} />
           )}
-          <p className="panel-sub today-meta text-sm">
-            {!title.startsWith(mode) && `${mode} · `}{progress}
-            {session.remainingMs !== null && ` · Còn ${Math.ceil(session.remainingMs / 60000)} phút`}
-            {' · '}{updated}
-          </p>
+          <div className="today-session-meta-row">
+            <p className="panel-sub today-meta text-sm">{summaryText}</p>
+            {isPrimaryEmbedded && recent.length > 1 && (
+              <button
+                className="dash-more-sessions today-more-link min-h-touch md:min-h-0 text-sm"
+                type="button"
+                aria-expanded={expanded}
+                aria-controls="dash-other-sessions"
+                onClick={() => setExpanded(!expanded)}
+              >
+                <span>Và {formatIntVi(recent.length - 1)} phiên khác</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           {session.totalItems > 0 && (
             <progress
               className="today-progress"
@@ -101,7 +125,7 @@ export function ResumeSessions({
         <button
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
-          aria-label={`Tiếp tục: ${prefix}${title} · ${progress} · ${updated}`}
+          aria-label={`Tiếp tục: ${prefix}${title}, ${progress}, ${updated}`}
           onClick={() => onResume(session.id)}
         >
           Tiếp tục
@@ -124,16 +148,18 @@ export function ResumeSessions({
       {renderSession(recent[0], 0)}
       {recent.length > 1 && (
         <>
-          <button
-            className="dash-more-sessions ghost-btn min-h-touch md:min-h-8 text-xs"
-            type="button"
-            aria-expanded={expanded}
-            aria-controls="dash-other-sessions"
-            onClick={() => setExpanded(!expanded)}
-          >
-            <ChevronDown size={15} aria-hidden="true" />
-            Và {formatIntVi(recent.length - 1)} phiên khác
-          </button>
+          {!embedded && (
+            <button
+              className="dash-more-sessions ghost-btn min-h-touch md:min-h-8 text-xs"
+              type="button"
+              aria-expanded={expanded}
+              aria-controls="dash-other-sessions"
+              onClick={() => setExpanded(!expanded)}
+            >
+              <ChevronDown size={15} aria-hidden="true" />
+              Và {formatIntVi(recent.length - 1)} phiên khác
+            </button>
+          )}
           <div id="dash-other-sessions" className="today-other-sessions" hidden={!expanded}>
             {expanded && recent.slice(1).map((session, index) => renderSession(session, index + 1))}
           </div>

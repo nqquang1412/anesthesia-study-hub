@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import lungsEngravingSvg from '../../assets/lungs-engraving.svg?raw';
 import type { DashboardSnapshot } from '../../lib/tauriApi';
@@ -7,10 +8,13 @@ export interface TodayHeroProps {
   snapshot: DashboardSnapshot;
   dateLabel: string;
   qbankPoolTotal: number;
+  loading: boolean;
+  onRefresh: () => void;
   onStartMcqDue: () => void;
   onStartFlashcardsDue: () => void;
   onOpenWorkbenchDefault: () => void;
   onOpenSettings: () => void;
+  studioSlot?: ReactNode;
   continueSlot: ReactNode;
 }
 
@@ -18,10 +22,13 @@ export function TodayHero({
   snapshot,
   dateLabel,
   qbankPoolTotal,
+  loading,
+  onRefresh,
   onStartMcqDue,
   onStartFlashcardsDue,
   onOpenWorkbenchDefault,
   onOpenSettings,
+  studioSlot,
   continueSlot,
 }: TodayHeroProps) {
   const due = snapshot.queue.qbankDueCount;
@@ -69,7 +76,27 @@ export function TodayHero({
     <section className="today-wrap today-hero" aria-label="Việc hôm nay">
       <div className="today-lead">
         <div className="today-words">
-          <p className="today-date text-sm">{dateLabel}</p>
+          <div className="today-date-row">
+            <p className="today-date text-sm">{dateLabel}</p>
+            <button
+              type="button"
+              className="icon-btn today-refresh-btn min-h-touch min-w-touch md:min-h-11 md:min-w-11"
+              onClick={onRefresh}
+              disabled={loading}
+              aria-busy={loading}
+              aria-label={loading ? 'Đang làm mới tổng quan' : 'Làm mới tổng quan'}
+              title={loading ? 'Đang làm mới tổng quan' : 'Làm mới tổng quan'}
+            >
+              <RefreshCw
+                size={16}
+                className={loading ? 'animate-spin motion-reduce:animate-none' : undefined}
+                aria-hidden="true"
+              />
+            </button>
+            <span className="sr-only" role="status" aria-live="polite">
+              {loading ? 'Đang làm mới tổng quan…' : ''}
+            </span>
+          </div>
           <h1 className="today-heading text-3xl lg:text-4xl xl:text-5xl" tabIndex={-1}>
             {headline}
           </h1>
@@ -87,6 +114,7 @@ export function TodayHero({
               {label}
             </button>
           ))}
+          {studioSlot}
         </div>
       </div>
 

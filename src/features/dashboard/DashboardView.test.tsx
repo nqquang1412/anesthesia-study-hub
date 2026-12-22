@@ -381,7 +381,7 @@ describe('DashboardView', () => {
       const check = (count: number) => {
         const rects = Array.from(container!.querySelectorAll('rect'));
         expect(rects).toHaveLength(count);
-        expect(rects.map((r) => r.textContent?.split(' · ')[0])).toEqual(
+        expect(rects.map((r) => r.textContent?.split(': ')[0])).toEqual(
           days.slice(-count).map((d) => d.dateYmd),
         );
         expect(new Set(rects.map((r) => r.getAttribute('x') + ',' + r.getAttribute('y'))).size).toBe(
@@ -417,9 +417,14 @@ describe('DashboardView', () => {
     });
     const cols = container!.querySelectorAll('.forecast-col');
     expect(cols).toHaveLength(7);
-    expect(cols[0].getAttribute('aria-label')).toContain('8 câu QBank · 4 thẻ');
+    expect(cols[0].getAttribute('aria-label')).toContain('8 câu QBank, 4 thẻ');
     expect(cols[0].querySelector('strong')?.textContent).toBe('12');
+    expect(cols[0].querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 32 168');
+    expect(cols[0].querySelector('.forecast-seg-qbank')).not.toBeNull();
+    expect(cols[0].querySelector('.forecast-seg-cards')).not.toBeNull();
     expect(container!.textContent).toContain('18 mục');
+    expect(container!.textContent).toContain('Câu hỏi');
+    expect(container!.textContent).toContain('Thẻ ghi nhớ');
     expect(container!.textContent).toContain('Hôm nay gồm 5 mục quá hạn');
   });
 
@@ -428,7 +433,7 @@ describe('DashboardView', () => {
       ...pt, attemptsCorrect: 0, accuracyPercent: i === 0 ? 0 : null, srsRetentionPercent: null,
     }));
     await act(async () => { root!.render(<AccuracyTrendChart points={points} />); });
-    expect(container!.querySelector('.trend-single')?.textContent).toContain('1 ngày · 08/12 · 0,0%');
+    expect(container!.querySelector('.trend-single')?.textContent).toContain('1 ngày, 08/12, 0,0%');
     expect(container!.querySelector('svg')).toBeNull();
     await act(async () => { container!.querySelectorAll('button')[1].click(); });
     expect(container!.textContent).toContain('Chưa có dữ liệu ôn FSRS');
@@ -453,21 +458,21 @@ describe('DashboardView', () => {
     });
 
     await pickTrendDay('11/11');
-    expect(status()).toContain('11/11 · 11,0%');
+    expect(status()).toContain('11/11, 11,0%');
     await point(12, 'mouseover');
-    expect(status()).toContain('13/11 · 13,0%');
+    expect(status()).toContain('13/11, 13,0%');
     expect(trendSelect().selectedOptions[0].text).toBe('11/11');
     await leave();
-    expect(status()).toContain('11/11 · 11,0%');
+    expect(status()).toContain('11/11, 11,0%');
 
     await point(14, 'click');
     await point(17, 'mouseover');
     await leave();
-    expect(status()).toContain('15/11 · 15,0%');
+    expect(status()).toContain('15/11, 15,0%');
     expect(trendSelect().selectedOptions[0].text).toBe('15/11');
     await point(18, 'mouseover');
     await pickTrendDay('10/11');
-    expect(status()).toContain('10/11 · 10,0%');
+    expect(status()).toContain('10/11, 10,0%');
   });
 
   it('làm mới cửa sổ 30 ngày giữ ngày đã chọn, hết khoảng thì lấy ngày có dữ liệu cuối', async () => {
@@ -501,10 +506,10 @@ describe('DashboardView', () => {
       await pickTrendDay('11/11');
       await refresh();
       expect(trendSelect().selectedOptions[0].text).toBe('11/11');
-      expect(container!.textContent).toContain('11/11 · 11,0%');
+      expect(container!.textContent).toContain('11/11, 11,0%');
       await refresh();
       expect(trendSelect().selectedOptions[0].text).toBe('10/12');
-      expect(container!.textContent).toContain('10/12 · 10,0%');
+      expect(container!.textContent).toContain('10/12, 10,0%');
     } finally {
       // Không để phản hồi chưa dùng rơi sang ca sau nếu một kiểm tra dừng sớm.
       load.mockReset();
@@ -522,9 +527,9 @@ describe('DashboardView', () => {
     });
     await act(async () => { container!.querySelectorAll('button')[1].click(); });
     expect(trendSelect().selectedOptions[0].text).toBe('30/11');
-    expect(container!.textContent).toContain('30/11 · 0,0%');
+    expect(container!.textContent).toContain('30/11, 0,0%');
     await act(async () => { container!.querySelectorAll('button')[0].click(); });
-    expect(container!.textContent).toContain('30/11 · 30,0%');
+    expect(container!.textContent).toContain('30/11, 30,0%');
   });
 
   it('ghi rõ cột dự báo bằng 0 và trạng thái không có dự báo', async () => {
@@ -563,7 +568,7 @@ describe('DashboardView', () => {
     await click('Lưu');
     expect(localStorage.getItem(key)).toBe('20');
     await render(2);
-    expect(container!.querySelector('[role=status]')!.textContent).toBe('T2 · Vượt 3 mục');
+    expect(container!.querySelector('[role=status]')!.textContent).toBe('T2: Vượt 3 mục');
     await click('Sửa mục tiêu');
     const fail = vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {throw Error();});
     await click('Bỏ mục tiêu');
@@ -656,25 +661,26 @@ describe('DashboardView', () => {
       window.dispatchEvent(new Event('resize'));
     });
     const controls = () => Array.from(container!.querySelectorAll<HTMLButtonElement>(
-      '.today-acts button, .resumable-card button, .today-next-row button',
+      '.today-acts button, .resumable-card > button, .today-next-row button',
     ));
     try {
       await resize(320);
       const { onResumeSession } = await renderDashboard(snap);
       await pickTrendDay('11/11');
-      const [mcq, flashcards, first, read, osce] = controls();
-      expect(controls()).toHaveLength(5);
+      const [mcq, flashcards, weakspots, first, read, osce] = controls();
+      expect(controls()).toHaveLength(6);
       expect(mcq.dataset.testid).toBe('dash-cta-mcq-due');
       expect(flashcards.dataset.testid).toBe('dash-cta-flashcards-due');
-      expect(first.getAttribute('aria-label')).toContain('Tiếp tục: Thi thử Hồi sức · 2/15 câu');
-      expect(container!.querySelector('.resumable-card')?.textContent).toContain('Còn 12 phút');
+      expect(weakspots.textContent?.trim()).toBe('Điểm yếu');
+      expect(first.getAttribute('aria-label')).toContain('Tiếp tục: Thi thử Hồi sức, 2/15 câu');
+      expect(container!.querySelector('.resumable-card')?.textContent).toContain('còn 12 phút');
       expect(read.textContent).toContain('Đọc tiếp');
       expect(osce.dataset.testid).toBe('dash-cta-osce');
       expect(ashApi.studyGetSessionState).not.toHaveBeenCalled();
       first.focus();
       for (const width of [360, 412, 640, 752, 1200, 1280]) {
         await resize(width);
-        expect(controls()).toEqual([mcq, flashcards, first, read, osce]);
+        expect(controls()).toEqual([mcq, flashcards, weakspots, first, read, osce]);
         expect([...container!.querySelectorAll('.primary-btn')]).toEqual([mcq]);
         expect(document.activeElement).toBe(first);
         expect(trendSelect().selectedOptions[0].text).toBe('11/11');
@@ -687,10 +693,10 @@ describe('DashboardView', () => {
     }
   });
 
-  it('gộp theo ID, giữ từng phiên Gia sư 1/50 trùng tên và giờ, chỉ đọc chuyên đề khi hiện', async () => {
+  it('gộp theo ID, bỏ chuyên đề và giờ ở phiên đầu, hiện giờ và chuyên đề khi mở các phiên khác', async () => {
     const snap = makePopulatedSnapshot();
     const tutor = {
-      ...snap.resumableSessions[0], title: 'Gia sư · 50 câu', answeredCount: 1,
+      ...snap.resumableSessions[0], title: 'Gia sư 50 câu', answeredCount: 1,
       totalItems: 50, currentItemOrdinal: 2,
     };
     snap.resumableSessions = [
@@ -708,25 +714,31 @@ describe('DashboardView', () => {
     expect(nextCol.querySelector('h2')!.textContent).toContain('Học tiếp');
     const section = container!.querySelector('.dash-sessions')!;
     expect(section.querySelectorAll('.resumable-card')).toHaveLength(1);
-    expect(section.textContent).toContain('Chuyên đề câu 2 · Kiểm soát đường thở');
-    expect(section.textContent).toContain('1/50 câu');
+    expect(section.textContent).toContain('Đã làm 1/50 câu');
     expect(section.textContent).not.toContain('0/50 câu');
+    expect(section.textContent).not.toContain('Chuyên đề câu');
+    expect(section.textContent).not.toContain('cập nhật');
     expect(section.textContent!.match(/Gia sư/g)).toHaveLength(1);
-    expect(section.textContent).toContain(new Date('2026-12-10T08:00:00Z')
-      .toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }));
     expect(section.querySelector('progress')?.value).toBe(1);
     expect(section.querySelector('progress')?.max).toBe(50);
-    expect(getSession).toHaveBeenCalledExactlyOnceWith('a');
-    const more = section.querySelector<HTMLButtonElement>('[aria-expanded]')!;
+    expect(getSession).not.toHaveBeenCalled();
+    const more = section.querySelector<HTMLButtonElement>('.today-session-meta-row [aria-expanded]')!;
     expect(more.textContent).toContain('Và 2 phiên khác');
     expect(more.getAttribute('aria-expanded')).toBe('false');
     await act(async () => { more.click(); });
     expect(more.getAttribute('aria-expanded')).toBe('true');
     const rows = [...section.querySelectorAll('.resumable-card')];
     expect(rows).toHaveLength(3);
+    expect(rows[1].textContent).toContain('Chuyên đề câu 2, Kiểm soát đường thở');
+    expect(rows[1].textContent).toContain(new Date('2026-12-10T07:00:00Z')
+      .toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }));
     expect(new Set(rows.map(row => row.textContent)).size).toBe(3);
-    expect(getSession.mock.calls).toEqual([['a'], ['b'], ['c']]);
-    for (const row of rows) await act(async () => { row.querySelector('button')!.click(); });
+    expect(getSession.mock.calls).toEqual([['b'], ['c']]);
+    for (const row of rows) {
+      await act(async () => {
+        row.querySelector<HTMLButtonElement>('button[aria-label^="Tiếp tục:"]')!.click();
+      });
+    }
     expect(onResumeSession.mock.calls).toEqual([['a'], ['b'], ['c']]);
     await act(async () => { more.click(); });
     expect(section.querySelectorAll('.resumable-card')).toHaveLength(1);
@@ -740,11 +752,13 @@ describe('DashboardView', () => {
     const { onOpenLibrary, onResumeSession } = await renderDashboard(snap);
     const section = container!.querySelector('.dash-sessions')!;
     expect(section.querySelector('[aria-expanded]')).toBeNull();
-    expect(section.textContent).toContain('Chưa rõ thời điểm cập nhật');
-    expect(section.textContent).not.toMatch(/Invalid Date|Chuyên đề câu/);
+    expect(section.textContent).toContain('Gia sư, đã làm 4/10 câu');
+    expect(section.textContent).not.toMatch(/Invalid Date|Chuyên đề câu|cập nhật/);
+    const resumeBtn = section.querySelector<HTMLButtonElement>('button[aria-label^="Tiếp tục:"]')!;
+    expect(resumeBtn.getAttribute('aria-label')).toContain('chưa rõ thời điểm cập nhật');
     const library = container!.querySelector<HTMLButtonElement>('.today-next-row[data-empty] button')!;
     expect(library.textContent).toContain('Mở thư viện');
-    await act(async () => { library.click(); section.querySelector('button')!.click(); });
+    await act(async () => { library.click(); resumeBtn.click(); });
     expect(onOpenLibrary).toHaveBeenCalledOnce();
     expect(onResumeSession).toHaveBeenCalledExactlyOnceWith('sess-1');
   });
@@ -919,6 +933,16 @@ describe('DashboardView', () => {
     expect(lungs[0].getAttribute('aria-hidden')).toBe('true');
     expect(lungs[0].outerHTML).not.toMatch(/#[0-9a-f]{3,6}\b/i);
 
+    // Không còn hàng nút riêng trên đầu màn; Điểm yếu nằm cạnh 2 nút chính, Làm mới là nút biểu tượng cạnh ngày.
+    expect(container!.querySelector('.today-utility-bar')).toBeNull();
+    expect(container!.querySelector('.today-acts .studio-trigger')?.textContent?.trim()).toBe('Điểm yếu');
+    const refreshBtn = container!.querySelector<HTMLButtonElement>('.today-date-row [aria-label="Làm mới tổng quan"]')!;
+    expect(refreshBtn).not.toBeNull();
+    expect(refreshBtn.className).toContain('min-h-touch');
+    expect(refreshBtn.className).toContain('md:min-h-11');
+    // Không còn dấu "·" nối chữ trong màn Hôm nay.
+    expect(container!.textContent).not.toContain('·');
+
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('80,0%');
     expect(container!.querySelector('[data-testid="kpi-exam-percent"]')?.textContent).toBe('50,0%');
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('90,0%');
@@ -980,7 +1004,7 @@ describe('DashboardView', () => {
     await act(async () => {
       heatmapRect!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(container!.textContent).toContain('2026-12-10: 6 câu QBank · 5 lượt FSRS');
+    expect(container!.textContent).toContain('2026-12-10: 6 câu QBank, 5 lượt FSRS');
   });
 
   it('formats large QBank totals, recent book tooltips, and single-day trend hint', async () => {
@@ -1168,17 +1192,15 @@ describe('DashboardView', () => {
     await flushUi();
 
     const fitCard = container!.querySelector('[data-testid="dashboard-quick-study"]')!;
-    // Mặc định 10 phút: floor(600000 / 75000) = 8 câu, gồm 6 đến hạn + ưu tiên câu sai và câu chưa làm (không nói "2 câu chưa làm")
-    expect(fitCard.textContent).toContain('8 câu, gồm 6 câu đến hạn');
-    expect(fitCard.textContent).toContain('ưu tiên câu sai và câu chưa làm');
+    // Mặc định 10 phút: floor(600000 / 75000) = 8 câu, gồm 6 đến hạn + thêm câu sai/mới (không nói "2 câu chưa làm")
+    expect(fitCard.textContent).toContain('8 câu (6 đến hạn, thêm câu sai/mới), khoảng 1 phút 15 giây mỗi câu.');
     expect(fitCard.textContent).not.toContain('2 câu chưa làm');
-    expect(fitCard.textContent).toContain('1 phút 15 giây mỗi câu');
 
     // Chọn 5 phút: floor(300000 / 75000) = 4 <= 6 -> 4 câu đến hạn
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-5"]')!.click();
     });
-    expect(fitCard.textContent).toContain('4 câu đến hạn.');
+    expect(fitCard.textContent).toContain('4 câu đến hạn, khoảng 1 phút 15 giây mỗi câu.');
 
     // Chọn 20 phút: floor(1200000 / 75000) = 16 -> bấm Bắt đầu gọi onQuickStudy(16)
     await act(async () => {
@@ -1230,7 +1252,7 @@ describe('DashboardView', () => {
     const osceCard = container!.querySelector('[data-testid="dashboard-osce-card"]')!;
     expect(osceCard.textContent).toContain('Chưa có trạm OSCE đến hạn');
     const emptyBtn = osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
-    expect(emptyBtn.textContent).toContain('Mở danh mục OSCE');
+    expect(emptyBtn.textContent).toBe('Mở OSCE danh mục OSCE');
     expect(emptyBtn.className).toContain('min-h-touch');
     expect(emptyBtn.disabled).toBe(false);
     await act(async () => {
@@ -1238,7 +1260,7 @@ describe('DashboardView', () => {
     });
     expect(onOpenOsce).toHaveBeenCalledWith();
 
-    // OSCE open_run: tên truy cập chứa chữ nhìn thấy
+    // OSCE open_run: nút ngắn gọn, tên truy cập chứa chữ nhìn thấy và tên trạm
     const openRunSnap = makePopulatedSnapshot();
     openRunSnap.resumableSessions = [];
     openRunSnap.osce = {
@@ -1256,18 +1278,15 @@ describe('DashboardView', () => {
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
     });
-    expect(osceCard.textContent).toContain('2 trạm đến hạn');
-    expect(osceCard.textContent).toContain('1 đang dở');
+    expect(osceCard.textContent).toContain('2 trạm đến hạn, 1 đang dở');
     const openRunBtn = osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
-    expect(openRunBtn.textContent).toBe('Tiếp tục OSCE');
-    expect(openRunBtn.getAttribute('aria-label')).toContain('Tiếp tục OSCE');
-    expect(openRunBtn.getAttribute('aria-label')).toContain('Đặt nội khí quản khó');
+    expect(openRunBtn.textContent).toBe('Tiếp tục OSCE: Đặt nội khí quản khó');
     await act(async () => {
       openRunBtn.click();
     });
     expect(onOpenOsce).toHaveBeenLastCalledWith('osce-airway-1');
 
-    // OSCE due target
+    // OSCE due target: hiển thị "Ôn trạm", tên truy cập đầy đủ "Ôn trạm OSCE đến hạn"
     const dueSnap = makePopulatedSnapshot();
     dueSnap.resumableSessions = [];
     dueSnap.osce = {
@@ -1288,6 +1307,7 @@ describe('DashboardView', () => {
     expect(osceCard.textContent).toContain('1 trạm đến hạn');
     const dueBtn = osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
     expect(dueBtn.textContent).toBe('Ôn trạm OSCE đến hạn');
+    expect(dueBtn.querySelector('.sr-only')?.textContent).toBe(' OSCE đến hạn');
     await act(async () => {
       dueBtn.click();
     });
@@ -1310,7 +1330,7 @@ describe('DashboardView', () => {
       );
     });
     expect(osceCard.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!.disabled).toBe(true);
-    expect(osceCard.textContent).toContain('khóa OSCE & Sổ tay');
+    expect(osceCard.textContent).toContain('khóa OSCE và Sổ tay');
   });
 
   it('chuyển đổi 3 tab Học phần / Lịch ôn / Kết quả bằng chuột và mũi tên, chặn IME 229 & isComposing, giữ tab khi đổi khổ', async () => {

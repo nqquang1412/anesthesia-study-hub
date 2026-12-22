@@ -454,7 +454,7 @@ export function ModuleBook({
                             </div>
                             {quickStudyLocked && canPracticeLesson && (
                               <p className="today-meta today-lock-note text-xs">
-                                Đang Thi thử · khóa tạo phiên theo bài.
+                                Đang Thi thử, khóa tạo phiên theo bài.
                               </p>
                             )}
                           </td>

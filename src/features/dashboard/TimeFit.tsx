@@ -34,19 +34,19 @@ export function TimeFit({
 
     let description: string;
     if (locked) {
-      description = 'Đang Thi thử · khóa phiên luyện nhanh.';
+      description = 'Đang Thi thử, khóa phiên luyện nhanh.';
     } else if (qbankPoolTotal === 0 || fitCount === 0) {
       description = 'Chưa có câu hỏi QBank.';
     } else {
       // Khớp thứ tự chọn thật trong crates/ash-core/src/qbank/session.rs:
       // due_srs -> incorrect -> unanswered -> câu còn lại.
-      const orderNote =
+      const pace = formatPaceVi(tutorPace.medianFocusMs);
+      description =
         dueIncluded === fitCount
-          ? `${formatIntVi(fitCount)} câu đến hạn.`
+          ? `${formatIntVi(fitCount)} câu đến hạn, khoảng ${pace} mỗi câu.`
           : dueIncluded > 0
-            ? `${formatIntVi(fitCount)} câu, gồm ${formatIntVi(dueIncluded)} câu đến hạn, tiếp theo ưu tiên câu sai và câu chưa làm.`
-            : `${formatIntVi(fitCount)} câu, ưu tiên câu sai và câu chưa làm.`;
-      description = `${orderNote} Bạn thường mất ${formatPaceVi(tutorPace.medianFocusMs)} mỗi câu.`;
+            ? `${formatIntVi(fitCount)} câu (${formatIntVi(dueIncluded)} đến hạn, thêm câu sai/mới), khoảng ${pace} mỗi câu.`
+            : `${formatIntVi(fitCount)} câu (ưu tiên câu sai/mới), khoảng ${pace} mỗi câu.`;
     }
 
     const disabled = locked || qbankPoolTotal === 0 || !onQuickStudy;
@@ -87,7 +87,7 @@ export function TimeFit({
 
   const disabled = locked || qbankPoolTotal === 0 || !onQuickStudy;
   const fallbackNote = locked
-    ? 'Đang Thi thử · khóa phiên nhanh.'
+    ? 'Đang Thi thử, khóa phiên nhanh.'
     : qbankPoolTotal === 0
       ? 'Chưa có câu hỏi QBank.'
       : qbankPoolTotal < 20
