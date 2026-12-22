@@ -20,6 +20,18 @@ function formatTopicScore({ correct, total }: TopicScore) {
   return formatAccuracyVi({ correct, total, unit: 'câu' });
 }
 
+function renderTopicScore(row: TopicScore) {
+  const text = formatTopicScore(row);
+  const pctStart = text.lastIndexOf(' (');
+  if (pctStart === -1) return text;
+  return (
+    <>
+      {text.slice(0, pctStart)}{' '}
+      <span className="exam-score-pct">{text.slice(pctStart + 1)}</span>
+    </>
+  );
+}
+
 export function ExamFilters({ groups, selected, disabled, onSelect, overview }: {
   groups: ReviewGroups;
   selected: ReviewFilter;
@@ -133,7 +145,12 @@ export function ExamResults({
               {weakest.length > 0 && (
                 <p className="exam-weakest-summary">
                   <strong>Yếu nhất:</strong>{' '}
-                  {shown.map(row => `${row.name} · ${formatTopicScore(row)}`).join(', ')}
+                  {shown.map((row, idx) => (
+                    <span key={row.id}>
+                      {idx > 0 && ', '}
+                      {row.name} · {renderTopicScore(row)}
+                    </span>
+                  ))}
                   {remaining > 0 && ` và ${remaining.toLocaleString('vi-VN')} chuyên đề khác`}
                 </p>
               )}
@@ -152,7 +169,7 @@ export function ExamResults({
                         {row.name}
                         {index < weakest.length && <> <span className="exam-weakest-badge">Yếu nhất</span></>}
                       </th>
-                      <td>{formatTopicScore(row)}
+                      <td>{renderTopicScore(row)}
                         <span className="exam-rate" aria-hidden="true">
                           <span style={{ width: `${100 * row.correct / row.total}%` }} />
                         </span>

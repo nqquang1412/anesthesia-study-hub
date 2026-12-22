@@ -735,7 +735,7 @@ export function SyncAndBackupPanel({
             uploadedCount += 1;
           } catch (err) {
             failedBookTitle = book.title;
-            failedError = err instanceof Error ? err.message : String(err);
+            failedError = formatRestoreErrorVi(err);
             break;
           } finally {
             transferring = false;
@@ -765,8 +765,9 @@ export function SyncAndBackupPanel({
         return;
       }
       if (failedError && failedBookTitle) {
+        const sanitizedError = formatRestoreErrorVi(failedError).replace(/\.+$/, '');
         setErrorMessage(
-          `Đã dừng tải lên tại "${failedBookTitle}": ${failedError}. Đã hoàn tất ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn trước khi lỗi.`,
+          `Đã dừng tải lên tại "${failedBookTitle}": ${sanitizedError}. Đã hoàn tất ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn trước khi lỗi.`,
         );
       } else if (cancelRequestedRef.current) {
         setStatusMessage(
@@ -817,7 +818,7 @@ export function SyncAndBackupPanel({
             downloadedCount += 1;
           } catch (err) {
             failedBookTitle = rb.name;
-            failedError = err instanceof Error ? err.message : String(err);
+            failedError = formatRestoreErrorVi(err);
             break;
           } finally {
             transferring = false;
@@ -865,8 +866,9 @@ export function SyncAndBackupPanel({
         return;
       }
       if (failedError && failedBookTitle) {
+        const sanitizedError = formatRestoreErrorVi(failedError).replace(/\.+$/, '');
         setErrorMessage(
-          `Đã dừng tải về tại "${failedBookTitle}": ${failedError}. Đã giữ nguyên ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong${syncSuffix}.`,
+          `Đã dừng tải về tại "${failedBookTitle}": ${sanitizedError}. Đã giữ nguyên ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong${syncSuffix}.`,
         );
       } else if (cancelRequestedRef.current) {
         setStatusMessage(
@@ -1162,8 +1164,9 @@ export function SyncAndBackupPanel({
           className="settings-alert"
           data-tone="danger-soft"
         >
-          {rescueNotice ??
-            'Kho dữ liệu đang bị khóa để bảo toàn hiện trường. Chỉ cho phép chọn bản sao lưu để cứu hộ toàn kho.'}
+          {rescueNotice
+            ? formatRestoreErrorVi(rescueNotice, { startupContext: true })
+            : 'Kho dữ liệu đang bị khóa để bảo toàn hiện trường. Chỉ cho phép chọn bản sao lưu để cứu hộ toàn kho.'}
         </div>
       )}
 

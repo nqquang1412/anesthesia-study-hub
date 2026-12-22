@@ -1107,6 +1107,10 @@ describe('Kết quả Thi thử (RM-08)', () => {
       ['Đường thở', '1/3 câu đúng (33,3%)', '2,1 giây (2/3 câu)'],
       ['Hồi sức', '1/1 câu đúng (100,0%)', '9 giây (1/1 câu)'],
     ]);
+    expect(
+      [...container!.querySelectorAll('tbody td .exam-score-pct')].map(el => el.textContent),
+    ).toEqual(['(0,0%)', '(33,3%)', '(100,0%)']);
+    expect(container!.querySelector('.exam-weakest-summary .exam-score-pct')?.textContent).toBe('(0,0%)');
     expect(container!.querySelector('aside')?.textContent).toContain('4,4 giây/câu (3/5 câu có ghi nhận)');
     expect(container!.querySelectorAll('.exam-composition > span')).toHaveLength(3);
     expect(container!.querySelectorAll('.exam-legend svg[aria-hidden="true"]')).toHaveLength(4);

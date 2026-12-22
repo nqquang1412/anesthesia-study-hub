@@ -119,7 +119,7 @@
 }
 .practice-notice span { min-width: 0; overflow-wrap: anywhere; }
 .practice-notice button { min-height: 48px; flex: none; }
-.setup-lessons summary { display: inline-flex; align-items: center; gap: var(--space-6); cursor: pointer; min-height: 48px; padding: var(--space-12) 0; font-weight: 600; }
+.setup-lessons summary { display: flex; align-items: center; gap: var(--space-6); cursor: pointer; min-height: 48px; padding: var(--space-12) 0; font-weight: 600; }
 .setup-lessons button { min-height: 48px; }
 .setup-lessons .setup-module-grid { max-height: min(45vh, 440px); overflow-y: auto; padding: var(--space-3); }
 .setup-lessons .setup-module-row { overflow-wrap: anywhere; }

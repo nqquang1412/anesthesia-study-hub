@@ -70,30 +70,137 @@ export const RESTORE_ERROR_CODES = Object.keys(restoreMessages) as (keyof typeof
 const fileAccessError = /^(io error|cannot inspect file|resolve path failed|empty or invalid file path|UNC paths|parent path|symlinked parent|target must be|Android path|(?:pdf engine error: )?PDF file not found)/i;
 const filePickerError = /^(Win32 GetOpenFileNameW failed|join pick_\w+_dialog failed|Không mở được hộp thoại|file dialog|picker)/i;
 const vietnameseDiacriticRe = /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì-íò-õù-úýĂăĐđĨĩŨũƠơƯưẠ-ỹ]/;
+const technicalExceptionNameRe = /\b[A-Z][A-Za-z0-9]*(?:Exception|Error)\b/;
+// Chặn tiền tố kỹ thuật, URI (content://, file://, http(s)://), Bearer/token bí mật,
+// mã os error, gói java.* / android.*, đường dẫn và mã snake_case ở bất kỳ vị trí nào trong câu.
 const rawTechnicalLeakRe = new RegExp(
   [
-    '^(?:plugin invoke failed|join |backup_|restore_|preflight[_ ]|rescue_|io error|database error|storage error|json error|pdf engine error|invalid |failed to |cannot |unable to |error:|err:|os error|sqlite|rusqlite|serde|panic|thread )',
+    '\\b(?:plugin invoke failed|invoke rejected|Google Drive API error|Google OAuth failed|HTTP request failed|forbidden sync content rejected|sync digest mismatch|missing required flashcard blob|unsafe sync URL rejected|Android bridge unavailable|io error|database error|storage error|json error|flashcard error|library error|SRS error|pdf engine error|sqlite error|jni error|failed to|cannot|unable to)\\b',
+    '\\b(?:join\\s+[a-z0-9_]+\\s+failed|invalid\\s+[a-z][a-z0-9_-]*|panic(?:ked)?|thread\\s+\'[^\']*\'\\s+panicked)\\b',
+    '(?:^|[\\s:(\\[;,-])(?:error|err):',
+    '\\b(?:WinHTTP|Win32|CommDlgExtendedError|HTTP_ERROR|AUTH_REQUIRED|OAUTH_CANCELLED|OAUTH_FAILED|OAUTH_NOT_CONFIGURED|ORIGIN_UNAVAILABLE|SECRET_INVALID|RESULT_PENDING)\\b',
+    '\\bHTTP\\s+[45]\\d\\d\\b',
+    '\\bstatus=\\d{3}\\b',
+    '(?:content|file|https?|android-app):\\/\\/',
+    '\\bBearer\\b',
+    '\\bAuthorization\\s*:',
+    '\\bya29\\.[A-Za-z0-9._-]+',
+    '\\bGOCSPX-[A-Za-z0-9._-]+',
+    '\\bAIza[0-9A-Za-z_-]{10,}',
+    '\\b(?:access_token|refresh_token|client_secret)\\b',
+    '\\bos error(?:\\s+\\d+)?\\b',
+    '\\b(?:java|javax|android|androidx|kotlin|kotlinx|com\\.google|org\\.json)\\.[A-Za-z0-9_.$]+',
     '[a-zA-Z]:\\\\|\\\\\\\\',
-    '(?:file|https?):\\/\\/',
     '(?:^|[\\s:(])(?:\\.\\.?\\/|\\/[a-zA-Z0-9._-]+)',
     '[a-zA-Z0-9._-]+\\/[a-zA-Z0-9._-]+\\.[a-zA-Z0-9]+',
     '(?:^|[\\s:(])[a-z][a-z0-9._-]*\\/[a-z][a-z0-9._-]*',
     '\\b[a-z]+_[a-z0-9_]+\\b',
-    '\\b(?:SQLite|SQLITE_[A-Z]+|rusqlite|tauri|tokio|reqwest|Errno|ENOENT|EACCES|EBUSY|TypeError|ReferenceError|SyntaxError)\\b',
+    '\\b(?:SQLite|SQLITE_[A-Z]+|rusqlite|tauri|tokio|reqwest|Errno|ENOENT|EACCES|EBUSY|ENOSPC|EPERM|AndroidKeyStore|FileProvider|HttpsURLConnection)\\b',
     '%PDF',
   ].join('|'),
   'i',
 );
 
+interface UnwrappedError {
+  body: string;
+  httpStatus: number | null;
+  fromSyncEnvelope: boolean;
+  fromDriveApi: boolean;
+  fromOAuth: boolean;
+  fromBridge: boolean;
+  bridgeCode: string | null;
+}
+
+function unwrapErrorEnvelope(raw: string): UnwrappedError {
+  let body = raw.trim();
+  let httpStatus: number | null = null;
+  let fromSyncEnvelope = false;
+  let fromDriveApi = false;
+  let fromOAuth = false;
+  let fromBridge = false;
+  let bridgeCode: string | null = null;
+
+  for (let depth = 0; depth < 8; depth += 1) {
+    let matched: RegExpMatchArray | null;
+    if ((matched = body.match(/^plugin invoke failed:\s*(.*)$/is))) {
+      fromBridge = true;
+      body = matched[1].trim();
+      continue;
+    }
+    if ((matched = body.match(/^invoke rejected:\s*(.*)$/is))) {
+      fromBridge = true;
+      body = matched[1].trim();
+      continue;
+    }
+    if ((matched = body.match(/^\[([A-Z0-9_]+)\](?:\s*-\s*(.*))?$/s))) {
+      fromBridge = true;
+      bridgeCode = matched[1];
+      body = (matched[2] ?? '').trim();
+      continue;
+    }
+    if ((matched = body.match(/^invalid sync envelope or archive:\s*(.*)$/is))) {
+      fromSyncEnvelope = true;
+      body = matched[1].trim();
+      continue;
+    }
+    if ((matched = body.match(/^Google Drive API error:\s*(.*)$/is))) {
+      fromDriveApi = true;
+      body = matched[1].trim();
+      continue;
+    }
+    if ((matched = body.match(/^HTTP request failed \(status=(\d+)\):\s*(.*)$/is))) {
+      httpStatus = Number(matched[1]);
+      fromDriveApi = true;
+      body = matched[2].trim();
+      continue;
+    }
+    if ((matched = body.match(/^HTTP_ERROR:\s*(.*)$/is))) {
+      fromDriveApi = true;
+      body = matched[1].trim();
+      continue;
+    }
+    if ((matched = body.match(/^Google OAuth failed:\s*(.*)$/is))) {
+      fromOAuth = true;
+      body = matched[1].trim();
+      continue;
+    }
+    if ((matched = body.match(/^(?:library error|flashcard error|SRS error):\s*(.*)$/is))) {
+      body = matched[1].trim();
+      continue;
+    }
+    break;
+  }
+
+  return {
+    body,
+    httpStatus,
+    fromSyncEnvelope,
+    fromDriveApi,
+    fromOAuth,
+    fromBridge,
+    bridgeCode,
+  };
+}
+
 function isSafeVietnameseMessage(raw: string): boolean {
-  return Boolean(raw) && vietnameseDiacriticRe.test(raw) && !rawTechnicalLeakRe.test(raw);
+  return (
+    Boolean(raw) &&
+    vietnameseDiacriticRe.test(raw) &&
+    !rawTechnicalLeakRe.test(raw) &&
+    !technicalExceptionNameRe.test(raw)
+  );
 }
 
 export function parseRestoreErrorCode(err: unknown): string {
   const raw = extractErrorRawString(err).trim();
-  const head = raw.split(':', 1)[0].trim();
+  const { body } = unwrapErrorEnvelope(raw);
+  const head = body.split(':', 1)[0].trim();
   if (Object.hasOwn(restoreMessages, head)) return head;
-  return RESTORE_ERROR_CODES.find(code => raw.includes(code)) ?? raw;
+  return (
+    RESTORE_ERROR_CODES.find(code => body.includes(code)) ??
+    RESTORE_ERROR_CODES.find(code => raw.includes(code)) ??
+    raw
+  );
 }
 
 export function isStoreLockedError(err: unknown): boolean {
@@ -107,27 +214,72 @@ export function isStoreLockedError(err: unknown): boolean {
 
 export function formatRestoreErrorVi(err: unknown, opts?: { startupContext?: boolean }): string {
   const raw = extractErrorRawString(err).trim();
+  const unwrapped = unwrapErrorEnvelope(raw);
+  const { body, httpStatus, fromSyncEnvelope, fromDriveApi, fromOAuth, fromBridge, bridgeCode } = unwrapped;
   const code = parseRestoreErrorCode(raw);
   if (!Object.hasOwn(restoreMessages, code)) {
-    if (fileAccessError.test(raw)) return importMessages.path;
-    if (filePickerError.test(raw)) return importMessages.open_dialog;
-    if (/^(?:http_401|auth_required|oauth_error)\b|Google Drive sign-in or re-authorization is required|Google OAuth failed/i.test(raw)) {
-      return 'Phiên đăng nhập Google Drive đã hết hạn hoặc không hợp lệ. Hãy đăng nhập lại rồi thử lại.';
-    }
-    if (/^oauth_not_configured\b|Google OAuth client is not configured/i.test(raw)) {
-      return 'Ứng dụng chưa được cấu hình đăng nhập Google Drive. Hãy xem hướng dẫn cấu hình hoặc dùng gói đồng bộ ngoại tuyến.';
-    }
-    if (/^oauth_cancelled\b|Google sign-in was cancelled/i.test(raw)) {
+    if (fileAccessError.test(body)) return importMessages.path;
+    if (filePickerError.test(body)) return importMessages.open_dialog;
+    if (/^oauth_cancelled\b|Google sign-in was cancelled/i.test(body)) {
       return 'Đã hủy đăng nhập Google Drive. Hãy bấm đăng nhập lại nếu muốn tiếp tục.';
     }
-    if (/^paused_after_restore\b|sync is paused after backup restore/i.test(raw)) {
+    if (/^oauth_not_configured\b|Google OAuth client is not configured/i.test(body)) {
+      return 'Ứng dụng chưa được cấu hình đăng nhập Google Drive. Hãy xem hướng dẫn cấu hình hoặc dùng gói đồng bộ ngoại tuyến.';
+    }
+    if (/^paused_after_restore\b|sync is paused after backup restore/i.test(body)) {
       return 'Đồng bộ đang tạm dừng sau khi khôi phục. Hãy xác nhận tiếp tục đồng bộ rồi thử lại.';
     }
-    if (/^(?:database error|storage error)|SQLITE_/i.test(raw)) return importMessages.storage;
-    if (/failed to bind PDFium|PDFium worker closed/i.test(raw)) return importMessages.pdf_unavailable;
-    if (/^(?:pdf engine error|PDFium render failed)/i.test(raw)) return importMessages.pdf_engine;
-    // Chỉ cho qua thông báo tiếng Việt đã định dạng sẵn từ đồng bộ và trình đọc PDF; chặn mọi chuỗi kỹ thuật tiếng Anh hoặc đường dẫn thô.
-    if (isSafeVietnameseMessage(raw)) return raw;
+    if (
+      /^(?:http_401|auth_required)\b|Google Drive sign-in or re-authorization is required|\binvalid_grant\b/i.test(body) ||
+      httpStatus === 401 ||
+      bridgeCode === 'SECRET_INVALID'
+    ) {
+      return 'Phiên đăng nhập Google Drive đã hết hạn hoặc không hợp lệ. Hãy đăng nhập lại rồi thử lại.';
+    }
+    if (/^(?:oauth_error|oauth_failed)\b/i.test(body) || fromOAuth) {
+      return 'Không thể đăng nhập Google Drive lúc này. Hãy kiểm tra kết nối mạng và đăng nhập lại.';
+    }
+    if (fromBridge && (/\bENOSPC\b/i.test(body) || /không đủ dung lượng/i.test(body))) {
+      return restoreMessages.insufficient_disk_space;
+    }
+    if (/vượt quá giới hạn|too large/i.test(body)) {
+      return importMessages.too_large;
+    }
+    if (/^(?:Lỗi ghi tệp ZIP qua SAF|Không thể mở đích lưu ZIP qua SAF|Thiếu đường dẫn tệp ZIP nguồn|Đường dẫn xuất ZIP không hợp lệ|Tên tệp ZIP không hợp lệ|Tệp ZIP nguồn không)/i.test(body)) {
+      return 'Không ghi được tệp ra vị trí đã chọn. Hãy chọn lại thư mục lưu trên máy và kiểm tra dung lượng trống.';
+    }
+    if (/^(?:Không nhận được URI|Không đọc được tệp|Hãy tải tệp|Lỗi sao chép|Lỗi tiếp nhận|remote uri)/i.test(body)) {
+      return importMessages.local_file;
+    }
+    if (/^Android bridge unavailable/i.test(body)) {
+      return 'Tính năng này chưa được hỗ trợ trên thiết bị hiện tại. Hãy thử lại trên nền tảng được hỗ trợ.';
+    }
+    if (/(?:^|[\s:(])(?:database error|storage error|sqlite error)|SQLITE_/i.test(body)) return importMessages.storage;
+    if (/failed to bind PDFium|PDFium worker closed/i.test(body)) return importMessages.pdf_unavailable;
+    if (/(?:^|[\s:(])(?:pdf engine error|PDFium render failed)/i.test(body)) return importMessages.pdf_engine;
+    if (/^sync digest mismatch\b|\b(?:digest mismatch|SHA-256 mismatch)\b/i.test(body)) {
+      return 'Nội dung tệp đồng bộ không khớp mã kiểm tra toàn vẹn. Hãy kiểm tra mạng và thử tải lại.';
+    }
+    if (/^forbidden sync content rejected:/i.test(body)) {
+      return 'Gói đồng bộ chứa nội dung không hợp lệ hoặc không được hỗ trợ. Hãy kiểm tra lại gói rồi thử lại.';
+    }
+    if (/^missing required flashcard blob:/i.test(body)) {
+      return 'Gói đồng bộ thiếu tệp dữ liệu cần thiết. Hãy đồng bộ lại từ thiết bị gốc rồi thử lại.';
+    }
+    if (/^unsafe sync URL rejected:/i.test(body)) {
+      return 'Địa chỉ máy chủ đồng bộ không hợp lệ. Hãy cập nhật ứng dụng rồi thử lại.';
+    }
+    // Sau khi bóc vỏ SyncError/BridgeError/plugin invoke, giữ lại thông báo tiếng Việt an toàn (OSCE, tải lên, cửa sổ đóng); chặn mọi chuỗi lộ chi tiết kỹ thuật.
+    if (isSafeVietnameseMessage(body)) return body;
+    if (bridgeCode === 'ORIGIN_UNAVAILABLE') {
+      return 'Cửa sổ thao tác đã đóng trước khi hoàn tất. Hãy mở lại và thử lại.';
+    }
+    if (fromDriveApi || httpStatus !== null || /\bHTTP\s+[45]\d\d\b/i.test(body)) {
+      return 'Không thể kết nối hoặc đồng bộ với Google Drive lúc này. Hãy kiểm tra kết nối mạng rồi thử lại.';
+    }
+    if (fromSyncEnvelope) {
+      return 'Gói đồng bộ không hợp lệ hoặc đã bị hỏng. Hãy kiểm tra lại gói rồi thử lại.';
+    }
     return 'Không thể hoàn tất thao tác. Hãy kiểm tra tệp đã chọn rồi thử lại.';
   }
   const [, first, second] = raw.slice(raw.indexOf(code)).split(':');
@@ -178,7 +330,10 @@ const importMessages = {
 
 // Chỉ phân loại nguyên nhân. Chi tiết từ hệ điều hành có thể chứa đường dẫn cá nhân.
 export function formatImportErrorVi(err: unknown, kind: 'gmhs' | 'pdf' | 'builtin'): string {
-  const raw = extractErrorRawString(err).trim().replace(/^plugin invoke failed:\s*/i, '');
+  const raw = extractErrorRawString(err)
+    .trim()
+    .replace(/^plugin invoke failed:\s*/i, '')
+    .replace(/^\[[A-Z0-9_]+\]\s*-\s*/, '');
   const code = parseRestoreErrorCode(raw);
   if (Object.hasOwn(restoreMessages, code)) return formatRestoreErrorVi(raw);
   if (kind === 'builtin') {

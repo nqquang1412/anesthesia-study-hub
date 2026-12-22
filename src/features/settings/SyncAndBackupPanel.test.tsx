@@ -1242,7 +1242,8 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
     const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alertText).toContain('Upload Two');
-    expect(alertText).toContain('HTTP 503 Drive busy');
+    expect(alertText).not.toContain('HTTP 503 Drive busy');
+    expect(alertText).toContain('Không thể kết nối hoặc đồng bộ với Google Drive lúc này');
     expect(alertText).toContain('1/3');
   });
 
@@ -1287,7 +1288,69 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
     const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alertText).toContain('Fail_First.pdf');
+    expect(alertText).not.toContain('SHA-256 mismatch');
+    expect(alertText).toContain('không khớp mã kiểm tra toàn vẹn');
     expect(alertText).toContain('0/2');
+  });
+
+  it('RM-28 · lọc chuỗi IPC thô ở tải lên/tải về hàng loạt và rescueNotice (không rò URI/token/java/mã lỗi)', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    mockedApi.libraryListBooks.mockResolvedValue([
+      makeLocalBook('leak-u1', 'Miller', 'a'.repeat(64), 1_000_000),
+    ]);
+    mockedApi.syncDriveListBooks.mockResolvedValue([
+      {
+        driveFileId: 'drv-leak-1',
+        name: 'Barash.pdf',
+        sizeBytes: 1_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'bf-leak-1',
+        ashSha256: '9'.repeat(64),
+        localPresent: false,
+      },
+    ]);
+    mockedApi.syncDriveUploadBook.mockRejectedValueOnce(
+      new Error(
+        'Google Drive API error: plugin invoke failed: HTTP_ERROR: java.io.IOException: Bearer ya29.secretToken content://com.android.providers.downloads/document/7 (os error 5)',
+      ),
+    );
+    mockedApi.syncDriveDownloadBook.mockRejectedValueOnce(
+      new Error('HTTP request failed (status=401): Unauthorized Bearer ya29.secretToken'),
+    );
+
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-missing-btn"]')!.click();
+    });
+    const uploadAlert = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(uploadAlert).toContain('Miller');
+    expect(uploadAlert).not.toMatch(/plugin invoke failed|HTTP_ERROR|java\.|Bearer|ya29\.|content:\/\/|os error/i);
+    expect(uploadAlert).toContain('Google Drive');
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-download-missing-btn"]')!.click();
+    });
+    const downloadAlert = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(downloadAlert).toContain('Barash.pdf');
+    expect(downloadAlert).not.toMatch(/HTTP request failed|status=401|Unauthorized|Bearer|ya29\./i);
+    expect(downloadAlert).toContain('Phiên đăng nhập Google Drive đã hết hạn');
+
+    await act(async () =>
+      root!.render(
+        <SyncAndBackupPanel
+          rescueMode={true}
+          rescueNotice="unsupported_schema_version:2"
+        />,
+      ),
+    );
+    const rescueBanner = container!.querySelector('[data-testid="rescue-mode-banner"]')?.textContent ?? '';
+    expect(rescueBanner).toContain('Kho hiện tại dùng cấu trúc dữ liệu phiên bản 2');
+    expect(rescueBanner).not.toContain('unsupported_schema_version');
   });
 
   it('T16/G4-Có: khôi phục từ danh sách sao lưu nội bộ giữ tab Sao lưu, hiện nhãn backupKind và nút >=48dp', async () => {
@@ -1477,9 +1540,9 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     );
     expect(mockedApi.syncGetStatus).not.toHaveBeenCalled();
     expect(mockedApi.libraryListBooks).not.toHaveBeenCalled();
-    expect(container!.querySelector('[data-testid="rescue-mode-banner"]')?.textContent).toContain(
-      'recovery_required',
-    );
+    const rescueText = container!.querySelector('[data-testid="rescue-mode-banner"]')?.textContent ?? '';
+    expect(rescueText).toContain('chế độ Cứu hộ');
+    expect(rescueText).not.toContain('recovery_required');
     expect(container!.querySelector('[data-testid="backup-daily-check-btn"]')).toBeNull();
     expect(container!.querySelector('[data-testid="backup-list-error"]')).not.toBeNull();
 

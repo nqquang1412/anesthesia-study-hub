@@ -9,6 +9,9 @@ const todayAnalyticsCss = readSourceCss('src/features/dashboard/todayAnalytics.c
 const todayResponsiveCss = readSourceCss('src/features/dashboard/todayResponsive.css');
 const clozeReviewCss = readSourceCss('src/features/flashcards/clozeReview.css');
 const examResultsCss = readSourceCss('src/features/workbench/examResults.css');
+const resourcesCss = readSourceCss('src/features/resources/resources.css');
+const studioCss = readSourceCss('src/features/studio/studio.css');
+const dashboardComponentsCss = readSourceCss('src/styles/components/dashboard.css');
 
 const sheet = parse(tokensCss);
 
@@ -770,4 +773,51 @@ it('RM-28 · định nghĩa đủ 3 token icon --icon-{sm,md,lg}, ẩn marker <s
     expect(option.label).not.toContain('Warm Archival Ivory');
     expect(option.hint).not.toContain('Warm Archival Ivory');
   }
+});
+
+it('RM-28 AVD · chống vỡ cột Ghi chú cá nhân fs200, chống dính chevron Xem lại/Lịch sử trên máy và chống tách ngoặc tỷ lệ Kết quả Thi thử', () => {
+  const declsOf = (cssText: string, selector: string, containerQuery?: string): Map<string, string> => {
+    const map = new Map<string, string>();
+    parse(cssText).walkRules(rule => {
+      const parentAt = rule.parent?.type === 'atrule' ? rule.parent : null;
+      if (containerQuery) {
+        if (!parentAt || parentAt.name !== 'container' || parentAt.params.trim() !== containerQuery) return;
+      } else if (parentAt && (parentAt.name === 'media' || parentAt.name === 'container')) {
+        return;
+      }
+      if (!rule.selectors.some(s => s.trim() === selector)) return;
+      rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+
+  // 1) Ghi chú cá nhân: cho phép xuống hàng ở phone fs200, không để .rs-note-meta ép cột tiêu đề thành 1 ký tự
+  const noteSummary = declsOf(resourcesCss, '.rs-note-details > summary');
+  expect(noteSummary.get('display')).toBe('flex');
+  expect(noteSummary.get('flex-wrap')).toBe('wrap');
+  const noteTitle = declsOf(resourcesCss, '.rs-note-details > summary > :first-child');
+  expect(noteTitle.get('min-width')).toBe('0');
+  expect(noteTitle.get('word-break')).toBe('normal');
+  const noteMeta = declsOf(resourcesCss, '.rs-note-meta');
+  expect(noteMeta.get('flex-shrink')).toBe('1');
+  expect(noteMeta.get('min-width')).toBe('0');
+  expect(noteMeta.get('max-width')).toBe('100%');
+  expect(noteMeta.get('margin-inline-start')).toBe('auto');
+
+  // 2) Studio 'Xem lại' & OSCE 'Lịch sử trên máy' & Thiết lập bài học: summary phải là block-level flex (không inline-flex) để nội dung/nút luôn nằm dưới chevron
+  const studioSummary = declsOf(studioCss, '.studio-list summary');
+  expect(studioSummary.get('display')).toBe('flex');
+  const osceSummary = declsOf(resourcesCss, '.rs-root details:not(.rs-note-details) > summary');
+  expect(osceSummary.get('display')).toBe('flex');
+  expect(osceSummary.get('justify-content')).toBe('flex-start');
+  const setupSummary = declsOf(dashboardComponentsCss, '.setup-lessons summary');
+  expect(setupSummary.get('display')).toBe('flex');
+
+  // 3) Kết quả Thi thử: giữ nguyên ngoặc tỷ lệ '(11,1%)' trên một dòng và nới cột Đúng / tổng ở khung hẹp fs200
+  const scorePct = declsOf(examResultsCss, '.exam-score-pct');
+  expect(scorePct.get('display')).toBe('inline-block');
+  expect(scorePct.get('white-space')).toBe('nowrap');
+  expect(scorePct.get('overflow-wrap')).toBe('normal');
+  const narrowCol2 = declsOf(examResultsCss, '.exam-results thead th:nth-child(2)', '(width < 36rem)');
+  expect(narrowCol2.get('width')).toBe('38%');
 });

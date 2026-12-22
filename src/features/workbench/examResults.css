@@ -96,6 +96,11 @@
 .exam-results th { font-weight: 550; }
 .exam-results thead, .exam-results small { font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--text-secondary); }
 .exam-results thead th:nth-child(2) { width: 31%; }
+.exam-score-pct {
+  display: inline-block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .exam-rate {
   display: block;
   width: 85%;
@@ -159,6 +164,9 @@
   .exam-actions { gap: var(--space-5); margin-top: var(--space-10); }
   .exam-actions button { flex-grow: 1; }
   .exam-results table { font-size: var(--control-label); }
+  .exam-results thead th:nth-child(1) { width: 31%; }
+  .exam-results thead th:nth-child(2) { width: 38%; }
+  .exam-results thead th:nth-child(3) { width: 31%; }
   .exam-results small { display: block; }
 }
 @media (width < 600px) {
