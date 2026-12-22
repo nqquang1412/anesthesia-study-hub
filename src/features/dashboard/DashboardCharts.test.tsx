@@ -1,0 +1,128 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { storeReviewGoal } from '../../lib/uiPrefs';
+import { tokensCss } from '../../styles/testCss';
+import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart } from './DashboardCharts';
+
+const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+const { readFileSync } = await loadBuiltin('fs');
+const confirmCss: string = readFileSync('src/app/confirm.css', 'utf8');
+const crossBookCss: string = readFileSync('src/app/crossBook.css', 'utf8');
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  window.localStorage.clear();
+});
+
+describe('DashboardCharts · RM-16d3', () => {
+  it('chuyển toàn bộ điều khiển biểu đồ sang .ash-seg-group/.ash-seg và .ash-btn, giữ <= 1 primary toàn vùng', async () => {
+    const trendPoints = [
+      {
+        dateYmd: '2026-12-20',
+        labelDm: '20/12',
+        attemptsTotal: 10,
+        attemptsCorrect: 8,
+        accuracyPercent: 80,
+        srsReviews: 5,
+        srsPassed: 4,
+        srsRetentionPercent: 80,
+        activityTotal: 15,
+      },
+      {
+        dateYmd: '2026-12-21',
+        labelDm: '21/12',
+        attemptsTotal: 10,
+        attemptsCorrect: 9,
+        accuracyPercent: 90,
+        srsReviews: 5,
+        srsPassed: 5,
+        srsRetentionPercent: 100,
+        activityTotal: 15,
+      },
+    ];
+    const heatmapCells = [
+      {
+        dateYmd: '2026-12-21',
+        weekIndex: 0,
+        weekdayMon0: 0,
+        attemptsCount: 6,
+        srsReviewsCount: 4,
+        totalActivity: 10,
+        intensityLevel: 3 as const,
+      },
+    ];
+    const forecastBuckets = [
+      {
+        dateYmd: '2026-12-22',
+        labelShort: 'Hôm nay',
+        dayOffset: 0,
+        isToday: true,
+        qbankDue: 12,
+        flashcardDue: 5,
+        totalDue: 17,
+      },
+    ];
+
+    storeReviewGoal(15);
+
+    await act(async () => {
+      root.render(
+        <div>
+          <AccuracyTrendChart points={trendPoints} />
+          <ActivityHeatmapChart cells={heatmapCells} currentStreakDays={2} longestStreakDays={4} />
+          <FsrsForecastChart buckets={forecastBuckets} overdueCount={2} />
+        </div>,
+      );
+    });
+
+    const segGroups = [...host.querySelectorAll('.ash-seg-group.dash-seg-group')];
+    expect(segGroups).toHaveLength(2);
+    expect(host.querySelectorAll('.segmented, .segmented-btn')).toHaveLength(0);
+    const segBtns = [...host.querySelectorAll<HTMLButtonElement>('.ash-seg-group .ash-seg')];
+    expect(segBtns).toHaveLength(4);
+    expect(segBtns.map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'true', 'false']);
+
+    // Mở form sửa mục tiêu để kiểm tra đủ 3 nút Lưu / Hủy / Bỏ mục tiêu.
+    const editBtn = host.querySelector<HTMLButtonElement>('.dash-goal-btn')!;
+    expect(editBtn.classList.contains('ash-btn')).toBe(true);
+    expect(editBtn.dataset.variant).toBe('secondary');
+    await act(async () => editBtn.click());
+
+    const formButtons = [...host.querySelectorAll<HTMLButtonElement>('.forecast-goal button')];
+    expect(formButtons.map(b => b.textContent?.trim())).toEqual(['Lưu', 'Hủy', 'Bỏ mục tiêu']);
+    expect(formButtons.map(b => b.dataset.variant)).toEqual(['secondary', 'ghost', 'ghost']);
+    for (const btn of formButtons) {
+      expect(btn.classList.contains('ash-btn')).toBe(true);
+    }
+
+    // Biểu đồ không chiếm nút primary của trang Hôm nay và không có lớp cũ / md:min-h-* / disabled:opacity-*.
+    expect(host.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(0);
+    for (const el of host.querySelectorAll<HTMLElement>('button, input, select')) {
+      const cls = el.getAttribute('class') ?? '';
+      expect(cls).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-|min-h-12/);
+    }
+  });
+
+  it('CSS biểu đồ và dialog dùng chung không còn .primary-btn cục bộ và hỗ trợ wrap không ngắt giữa từ', () => {
+    expect(tokensCss).toMatch(/\.dash-seg-group\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap;/);
+    expect(tokensCss).toMatch(/\.dash-seg-group\s+\.ash-seg\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+
+    expect(confirmCss).not.toMatch(/\.(?:primary|secondary|ghost|icon|segmented)-btn\b/);
+    expect(crossBookCss).not.toMatch(/\.(?:primary|secondary|ghost|icon|segmented)-btn\b/);
+    expect(crossBookCss).toMatch(/\.cb-scope-group\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap;/);
+    expect(crossBookCss).toMatch(/\.cb-scope-group\s+\.ash-seg\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+  });
+});

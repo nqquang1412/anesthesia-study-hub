@@ -913,4 +913,63 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       });
     }
   });
+
+  it('RM-16d3 · khung AppShell/TopNav dùng .ash-btn, bỏ disabled:opacity-* và không ngắt giữa từ ở 200%', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    const oldWidth = window.innerWidth;
+    try {
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await renderShell({
+        activeSection: 'dashboard',
+        commandPaletteLocked: true,
+        settingsOverlay: { content: <div>Nội dung</div>, onClose: vi.fn() },
+      });
+
+      const mobileSettings = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Cài đặt"]')!;
+      const mobileSearch = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Tìm nhanh"]')!;
+      const overlayClose = container!.querySelector<HTMLButtonElement>('dialog.settings-overlay button[aria-label="Đóng Cài đặt"]')!;
+      for (const btn of [mobileSettings, mobileSearch, overlayClose]) {
+        expect(btn.classList.contains('ash-btn')).toBe(true);
+        expect(btn.classList.contains('min-h-touch')).toBe(true);
+        expect(btn.dataset.size).toBe('icon');
+        expect(btn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
+      }
+      expect(container!.querySelectorAll('dialog.settings-overlay [style], dialog.settings-overlay[style]')).toHaveLength(0);
+
+      // Mở bảng Hiển thị trên desktop: 4 tùy chọn dùng .ash-btn (0 ghost-btn) + min-h-touch.
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await renderShell({ activeSection: 'dashboard' });
+      await act(async () => container!.querySelector<HTMLButtonElement>('.top-nav-display-btn')!.click());
+      const displayOpts = [...container!.querySelectorAll<HTMLButtonElement>('#top-nav-display-popover button.top-nav-display-opt')];
+      expect(displayOpts).toHaveLength(4);
+      for (const opt of displayOpts) {
+        expect(opt.classList.contains('ash-btn')).toBe(true);
+        expect(opt.classList.contains('min-h-touch')).toBe(true);
+        expect(opt.dataset.variant).toBe('secondary');
+        expect(opt.classList.contains('ghost-btn')).toBe(false);
+        expect(opt.className).not.toMatch(/md:min-h-|disabled:opacity-/);
+      }
+    } finally {
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+      ua.mockRestore();
+    }
+
+    // Kiểm tra hợp đồng CSS RM-16d3: không ngắt giữa từ (break-word), cô lập lớp cũ bằng :not([data-variant]),
+    // hàng tùy chọn Hiển thị tự xuống dòng bằng flex-wrap ở cỡ chữ 200%.
+    expect(tokensCss).toMatch(/\.ash-btn\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+    expect(tokensCss).toMatch(/\.ash-seg\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+    expect(tokensCss).toContain('.primary-btn:not([data-variant])');
+    expect(tokensCss).toContain('.secondary-btn:not([data-variant])');
+    expect(tokensCss).toMatch(/\.top-nav-display-row\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap;/);
+    expect(tokensCss).toMatch(/\.top-nav-display-opt\s*\{[\s\S]*overflow-wrap:\s*break-word;/);
+  });
 });

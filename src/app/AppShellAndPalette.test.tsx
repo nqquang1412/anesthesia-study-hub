@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cssSection, expandCssImports, keyboardHintsCss, tokensCss } from '../styles/testCss';
+import { useConfirm } from './ConfirmDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -2827,7 +2828,7 @@ it('opens Học liệu from the dashboard and reopens it via Ctrl+K after a manu
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => { vi.advanceTimersByTime(150); });
-    const add = container!.querySelector<HTMLButtonElement>('dialog .primary-btn')!;
+    const add = container!.querySelector<HTMLButtonElement>('dialog .ash-btn[data-variant="primary"]')!;
     expect(add.textContent).toContain('Thêm bộ câu hỏi');
     await act(async () => { add.click(); });
     expect(container!.querySelector('#settings-tab-content')?.getAttribute('aria-selected')).toBe('true');
@@ -5029,5 +5030,107 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       )!.click();
     });
     expect(badgeMap()).toMatchObject({ 'Bàn học': '6', 'Thẻ ghi nhớ': '4', OSCE: '1' });
+  });
+
+  it('RM-16d3 · CommandPalette, ConfirmDialog và App dùng họ .ash-btn, bỏ min-h-12/style tĩnh và không dùng md:min-h-*', async () => {
+    // 1. Màn lỗi kiểm tra phiên thi ở App.tsx dùng .ash-btn + min-h-touch (không còn secondary-btn / min-h-12).
+    vi.mocked(isTauri).mockReturnValue(true);
+    mockedApi.studyListSessions.mockRejectedValueOnce(new Error('DB busy'));
+    try {
+      await act(async () => { root!.render(<App />); });
+      const retryExamBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+        .find(b => b.textContent?.trim() === 'Thử lại')!;
+      expect(retryExamBtn).toBeTruthy();
+      expect(retryExamBtn.classList.contains('ash-btn')).toBe(true);
+      expect(retryExamBtn.classList.contains('min-h-touch')).toBe(true);
+      expect(retryExamBtn.dataset.variant).toBe('secondary');
+      expect(retryExamBtn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|min-h-12|md:min-h-|disabled:opacity-/);
+    } finally {
+      vi.mocked(isTauri).mockReturnValue(false);
+    }
+
+    // 2. CommandPalette: input dùng min-h-touch, nút dùng .ash-btn, <= 1 nút primary, 0 style tĩnh.
+    mockedApi.libraryListBooks.mockResolvedValue([]);
+    mockedApi.resourceSearch.mockResolvedValue([]);
+    mockedApi.srsGetQueueCounts.mockResolvedValue({
+      qbankDueCount: 0,
+      flashcardDueCount: 0,
+      totalDueCount: 0,
+      qbankTotalCount: 0,
+      flashcardTotalCount: 0,
+      suspendedCount: 0,
+    });
+    mockedApi.qbankSearchFts.mockRejectedValueOnce(new Error('FTS fail'));
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={vi.fn()}
+          onOpenQuestion={vi.fn()}
+          onOpenBook={vi.fn()}
+          onSelectSection={vi.fn()}
+          onOpenContentSettings={vi.fn()}
+          theme="dark"
+          serifReading={false}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+        />,
+      );
+    });
+    const dialog = container!.querySelector<HTMLDialogElement>('dialog.cmd-dialog')!;
+    const input = dialog.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+    expect(input.classList.contains('min-h-touch')).toBe(true);
+    expect(input.classList.contains('min-h-12')).toBe(false);
+    expect(dialog.querySelectorAll('[style]')).toHaveLength(0);
+
+    // Gõ truy vấn lỗi -> hiện nút Xóa truy vấn + Đóng + Thử lại đều là .ash-btn.
+    vi.useFakeTimers();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'propofol');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+    const clearBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Xóa truy vấn"]')!;
+    const closeBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Đóng bảng lệnh nhanh"]')!;
+    const retryBtn = dialog.querySelector<HTMLButtonElement>('.cmd-error button')!;
+    for (const btn of [clearBtn, closeBtn, retryBtn]) {
+      expect(btn.classList.contains('ash-btn')).toBe(true);
+      expect(btn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
+    }
+    expect(clearBtn.dataset.size).toBe('icon');
+    expect(closeBtn.dataset.size).toBe('icon');
+    expect(retryBtn.dataset.variant).toBe('secondary');
+
+    // Kho trống + không có kết quả -> nút primary duy nhất là "Thêm bộ câu hỏi".
+    mockedApi.qbankSearchFts.mockResolvedValueOnce([]);
+    await act(async () => { retryBtn.click(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+    const primaries = dialog.querySelectorAll<HTMLButtonElement>('.ash-btn[data-variant="primary"]');
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0].textContent?.trim()).toBe('Thêm bộ câu hỏi');
+    vi.useRealTimers();
+
+    // 3. ConfirmDialog dùng .ash-btn + min-h-touch + data-variant="secondary"/"danger".
+    let confirmFn!: ReturnType<typeof useConfirm>;
+    function ProbeConfirm() {
+      confirmFn = useConfirm();
+      return null;
+    }
+    await act(async () => { root!.render(<ProbeConfirm />); });
+    let resolved: boolean | undefined;
+    await act(async () => {
+      void confirmFn({ title: 'Xác nhận', message: 'Thử nghiệm', accept: 'Đồng ý', cancel: 'Hủy' })
+        .then((v: boolean) => { resolved = v; });
+    });
+    const confirmDlg = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+    const [cancelBtn, acceptBtn] = Array.from(confirmDlg.querySelectorAll<HTMLButtonElement>('button'));
+    expect(cancelBtn.classList.contains('ash-btn')).toBe(true);
+    expect(cancelBtn.classList.contains('min-h-touch')).toBe(true);
+    expect(cancelBtn.dataset.variant).toBe('secondary');
+    expect(acceptBtn.classList.contains('ash-btn')).toBe(true);
+    expect(acceptBtn.classList.contains('min-h-touch')).toBe(true);
+    expect(acceptBtn.dataset.variant).toBe('danger');
+    await act(async () => { cancelBtn.click(); });
+    expect(resolved).toBe(false);
   });
 });

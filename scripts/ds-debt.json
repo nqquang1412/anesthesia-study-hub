@@ -13,8 +13,6 @@
     "layers": 9
   },
   "styles": {
-    "src/app/AppShell.tsx": 3,
-    "src/app/CommandPalette.tsx": 6,
     "src/app/CrossBookSearch.tsx": 1,
     "src/components/PdfSpikeViewer.tsx": 4,
     "src/features/flashcards/FlashcardEditorModal.tsx": 15,
@@ -45,23 +43,11 @@
   },
   "exceptions": [],
   "sites": {
-    "src/App.tsx": {
-      "min-height-48": ["523588fa12206268423f1364"]
-    },
-    "src/app/AppShell.tsx": {
-      "spacing-mixed": ["0d72c4b31db32215d317cb13","f3034d1d17c467dcc7faac65"],
-      "style": ["16af3d3019d45d06527d2644","6249534cc7d9e120d753de5e","d0f12f775a2b621b7445717b"]
-    },
-    "src/app/CommandPalette.tsx": {
-      "min-height-48": ["4e2324927addd19fe528c2f2"],
-      "style": ["1de02994d727e61ab98dcb5b","2a8f30ac91a4169db264a9fd","924e366a804cd9721349df74","9a179be1c21d4e1ee356ff74","a196c48e85279c8895cf19cb","a4d5886c7d75eaa0568516a4"]
-    },
     "src/app/CrossBookSearch.tsx": {
       "style": ["7666ebc9cc8c3559c36c0f69"]
     },
     "src/app/confirm.css": {
-      "min-height-48": ["ff3bdb2d082fff6f98e34751"],
-      "spacing": ["022c0797f1b96616348c1e5b","088f7f5b8181df1950a6dcbc","4a890a903ad9b154cfb07564","65a895311a6a4626f081e322"],
+      "spacing": ["022c0797f1b96616348c1e5b","088f7f5b8181df1950a6dcbc","65a895311a6a4626f081e322"],
       "stylelint": ["2d779114e41bef2604bc975f"]
     },
     "src/app/crossBook.css": {

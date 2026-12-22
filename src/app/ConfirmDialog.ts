@@ -87,12 +87,16 @@ export function useConfirm() {
     const actions = document.createElement('div');
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.className = 'secondary-btn';
+    // Giữ tạm secondary-btn làm mốc selector cho bộ test/harness ngoài phạm vi tới bước dọn cuối RM-16d.
+    cancel.className = 'ash-btn min-h-touch secondary-btn';
+    cancel.dataset.variant = 'secondary';
     cancel.textContent = options.cancel ?? 'Hủy';
     cancel.autofocus = true;
     const accept = document.createElement('button');
     accept.type = 'button';
-    accept.className = 'primary-btn';
+    // Giữ tạm primary-btn làm mốc selector cho rm08-win.mjs và các tệp test tới bước dọn cuối RM-16d.
+    accept.className = 'ash-btn min-h-touch primary-btn';
+    accept.dataset.variant = 'danger';
     accept.textContent = options.accept;
     actions.append(cancel, accept);
     dialog.append(title, message);
