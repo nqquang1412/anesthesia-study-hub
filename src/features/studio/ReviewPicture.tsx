@@ -61,7 +61,7 @@ function Picture({ url, alt, loaded, failed, expand }: PictureProps & { expand?:
         <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" disabled={zoom >= 4}
           onClick={() => setZoom(zoom + 0.5)} aria-label="Phóng to"><Plus size={16} aria-hidden="true" /></button>
         {expand && <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Xem ảnh toàn khung"
-          onClick={expand}><Expand size={17} aria-hidden="true" /></button>}
+          onClick={expand}><Expand size={16} aria-hidden="true" /></button>}
       </div>
     </div>
   );

@@ -183,6 +183,22 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     }
     const ackLabel = dialog.querySelector('label');
     expect(ackLabel?.className).toContain('min-h-touch');
+    expect(dialog.querySelector('[data-testid="restore-preflight-meta"]')?.textContent).toContain('24,0 KiB');
+    expect(dialog.querySelector('[data-testid="restore-preflight-disk-info"]')?.textContent).toContain('64,0 KiB');
+    expect(dialog.querySelector('[data-testid="restore-preflight-disk-info"]')?.textContent).toContain('1,00 GiB');
+
+    await act(async () => root.render(
+      <RestorePreflightDialog
+        preflight={{ ...preflightSample, archiveBytes: 646_656 }}
+        confirming={false}
+        rechecking={false}
+        confirmError={null}
+        recheckRequired={false}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    ));
+    expect(container.querySelector('[data-testid="restore-preflight-meta"]')?.textContent).toContain('631,5 KiB');
   });
 
   it('nhánh remoteBooks trong Đồng bộ Google Drive giữ sạch style/lớp cũ và chỉ còn 1 nút primary', async () => {

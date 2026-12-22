@@ -1,5 +1,6 @@
 import {
   BookmarkPlus,
+  ChevronDown,
   ListFilter,
   Check,
   Clock,
@@ -383,7 +384,7 @@ export function StudySetupPanel({
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 md:px-7">
         <section className="setup-empty-card flex flex-col items-start gap-3 rounded-xl border p-6">
           <div className="flex items-center gap-2 text-title font-semibold">
-            <Stethoscope size={18} className="setup-empty-icon" aria-hidden="true" />
+            <Stethoscope size={20} className="setup-empty-icon" aria-hidden="true" />
             <span>Thêm bộ câu hỏi đầu tiên</span>
           </div>
           <p className="setup-text-secondary m-0 text-body">
@@ -393,13 +394,13 @@ export function StudySetupPanel({
           <div className="flex flex-wrap gap-2">
             {errorMessage && (
               <button type="button" onClick={onRefresh} className="ash-btn min-h-touch" data-variant="secondary">
-                <RefreshCw size={14} aria-hidden="true" />
+                <RefreshCw size={16} aria-hidden="true" />
                 <span>Tải lại</span>
               </button>
             )}
             {onOpenSettings && (
               <button type="button" onClick={onOpenSettings} className="ash-btn min-h-touch" data-variant="primary">
-                <Settings size={14} aria-hidden="true" />
+                <Settings size={16} aria-hidden="true" />
                 <span>Thêm bộ câu hỏi (.zip)</span>
               </button>
             )}
@@ -432,7 +433,7 @@ export function StudySetupPanel({
           onClick={onOpenQuickPreview}
           disabled={isLoading || (practice?.mode === 'exam' && practice.status === 'inProgress')}
         >
-          <Eye size={15} aria-hidden="true" /> Duyệt nhanh QBank
+          <Eye size={16} aria-hidden="true" /> Duyệt nhanh QBank
         </button>
       </div>
 
@@ -467,7 +468,7 @@ export function StudySetupPanel({
                 className="ash-btn min-h-touch px-3.5 font-medium num"
                 data-variant="secondary"
               >
-                <Play size={14} aria-hidden="true" />
+                <Play size={16} aria-hidden="true" />
                 <span>
                   Phiên nhanh {count} câu (~{count} phút)
                 </span>
@@ -543,7 +544,7 @@ export function StudySetupPanel({
                 aria-expanded={isSavePresetOpen}
                 onClick={() => setIsSavePresetOpen((open) => !open)}
               >
-                <BookmarkPlus size={14} /> Lưu cấu hình hiện tại
+                <BookmarkPlus size={16} /> Lưu cấu hình hiện tại
               </button>
             </div>
             {isSavePresetOpen && (
@@ -603,7 +604,7 @@ export function StudySetupPanel({
                         onClick={() => handleDeleteCustomPreset(preset.id)}
                         aria-label={`Xóa mẫu đề ${preset.name}`}
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={16} />
                       </button>
                     )}
                   </div>
@@ -659,7 +660,7 @@ export function StudySetupPanel({
                           className="setup-module-row"
                         >
                           <span className="setup-check-box" aria-hidden="true">
-                            {active ? <Check size={11} strokeWidth={2.5} /> : null}
+                            {active ? <Check size={12} /> : null}
                           </span>
                           <span className="leading-snug">
                             <span className="setup-meta-text num mr-1.5">
@@ -680,7 +681,10 @@ export function StudySetupPanel({
             <div className="setup-part">
               {matching.supported && (
                 <details className="setup-lessons">
-                  <summary>Chọn bài · {selectedLessons.length || 'Tất cả'}</summary>
+                  <summary>
+                    <span>Chọn bài · {selectedLessons.length || 'Tất cả'}</span>
+                    <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+                  </summary>
                   {selectedLessons.length > 0 && <button className="ash-btn" data-variant="ghost" data-size="sm" type="button" onClick={() => {
                     markEdited();
                     setSelectedLessons([]);
@@ -694,7 +698,7 @@ export function StudySetupPanel({
                             ? ids.filter((id) => id !== lesson.externalId) : [...ids, lesson.externalId]);
                         }}>
                         <span className="setup-check-box" aria-hidden="true">
-                          {selectedLessons.includes(lesson.externalId) && <Check size={11} strokeWidth={2.5} />}
+                          {selectedLessons.includes(lesson.externalId) && <Check size={12} />}
                         </span>
                         <span className="leading-snug">{lesson.name}</span>
                         <span className="setup-module-count num">{formatViNumber(lesson.questionCount)}</span>
@@ -814,7 +818,7 @@ export function StudySetupPanel({
                       }}
                     >
                       <span>
-                        {active && <Check size={14} className="inline" />} {option.label}
+                        {active && <Check size={16} className="inline" />} {option.label}
                       </span>
                       <span className="num">{formatViNumber(count)}</span>
                       {option.id !== 'all' && (
@@ -870,7 +874,7 @@ export function StudySetupPanel({
             {mode === 'exam' && (
               <>
                 <h3 className="flex items-center gap-2">
-                  <Clock size={14} /> Thời lượng bài thi (phút)
+                  <Clock size={16} /> Thời lượng bài thi (phút)
                 </h3>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="ash-seg-group setup-minutes-group" role="group" aria-label="Mốc thời lượng thi thử">
@@ -927,7 +931,7 @@ export function StudySetupPanel({
                   filterSwitch.current?.scrollIntoView({ block: 'center' });
                 }}
               >
-                <ListFilter size={15} aria-hidden="true" /> Chỉnh bộ lọc
+                <ListFilter size={16} aria-hidden="true" /> Chỉnh bộ lọc
               </button>
               {mode === 'exam' && <p className="panel-sub">Thi nghiêm ngặt, không xem giải thích trong bài.</p>}
             </div>
@@ -990,7 +994,7 @@ export function StudySetupPanel({
                     disabled={isLoading}
                     onClick={onRefresh}
                   >
-                    <RefreshCw size={14} /> Tải lại bộ lọc
+                    <RefreshCw size={16} /> Tải lại bộ lọc
                   </button>
                 )}
               </div>
@@ -1018,7 +1022,7 @@ export function StudySetupPanel({
                   onClick={onRefresh}
                   disabled={isLoading}
                 >
-                  <RefreshCw size={14} /> Tải lại bộ lọc
+                  <RefreshCw size={16} /> Tải lại bộ lọc
                 </button>
               </div>
             )}
@@ -1030,7 +1034,7 @@ export function StudySetupPanel({
               aria-describedby={summaryId}
               onClick={handleLaunch}
             >
-              <Play size={14} />
+              <Play size={16} aria-hidden="true" />
               {isSubmitting
                 ? 'Đang khởi tạo…'
                 : isLoading

@@ -407,7 +407,7 @@ export function MobileEvidenceSheet({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="evidence-sheet-title-wrap flex min-w-0 flex-1 items-center gap-2">
               <BookOpen
-                size={15}
+                size={16}
                 className="evidence-sheet-icon"
                 aria-hidden="true"
               />
@@ -436,7 +436,7 @@ export function MobileEvidenceSheet({
                   data-size="sm"
                   aria-label="Mở sách trong Thư viện"
                 >
-                  <ExternalLink size={14} aria-hidden="true" />
+                  <ExternalLink size={16} aria-hidden="true" />
                   <span>Thư viện</span>
                 </button>
               )}
@@ -449,7 +449,7 @@ export function MobileEvidenceSheet({
                 data-initial-focus
                 aria-label="Đóng khung bằng chứng PDF"
               >
-                <X size={15} aria-hidden="true" />
+                <X size={16} aria-hidden="true" />
                 <span className="sr-only">Đóng</span>
               </button>
             </div>

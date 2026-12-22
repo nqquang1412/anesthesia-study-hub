@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 226 token theo giao diện
+## 229 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -84,6 +84,9 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--font-mono` | Kiểu chữ | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | — | `src/styles/tokens/semantic.css` |
 | `--font-sans` | Kiểu chữ | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | — | `src/styles/tokens/semantic.css` |
 | `--font-serif` | Kiểu chữ | `"Literata", "Georgia", "Cambria", "Times New Roman", serif` | `"Literata", "Georgia", "Cambria", "Times New Roman", serif` | `"Literata", "Georgia", "Cambria", "Times New Roman", serif` | — | `src/styles/tokens/semantic.css` |
+| `--icon-lg` | Kích thước biểu tượng | `20px` | `20px` | `20px` | — | `src/styles/tokens/scales.css` |
+| `--icon-md` | Kích thước biểu tượng | `16px` | `16px` | `16px` | — | `src/styles/tokens/scales.css` |
+| `--icon-sm` | Kích thước biểu tượng | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
 | `--ime-inset` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
 | `--info` | Trạng thái phản hồi | `#155D89` | `#75BDF0` | `#75BDF0` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--info-dark` | Trạng thái phản hồi | `#75BDF0` | `#75BDF0` | `#75BDF0` | — | `src/styles/tokens/primitives.css` |

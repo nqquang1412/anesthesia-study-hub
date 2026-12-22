@@ -11,7 +11,7 @@ const roles = [
   [/^--(?:android-|visible-|ime-)/, 'Vùng nhìn và bàn phím'],
   [/^--(?:safe-|status-|dock-)/, 'Vùng an toàn'], [/^--(?:dialog-|sheet-|palette-)/, 'Giới hạn hộp thoại'],
   [/^--(?:font-|reading-|type-|text-(?:caption|label|body|reading|title|headline|display)(?:--line-height)?$)/, 'Kiểu chữ'], [/^--text-/, 'Màu chữ'],
-  [/^--(?:control-|spacing-touch)/, 'Kích thước điều khiển'], [/^--btn-/, 'Nút chính'],
+  [/^--(?:control-|spacing-touch)/, 'Kích thước điều khiển'], [/^--icon-/, 'Kích thước biểu tượng'], [/^--btn-/, 'Nút chính'],
   [/^--monitor-/, 'Bảng màu Monitor'], [/^--surface-paper-/, 'Bề mặt giấy'],
   [/^--(?:ash-|border)/, 'Bề mặt và viền'], [/^--bg-/, 'Màu nền'],
   [/^--(?:accent|terracotta|coral)/, 'Màu nhấn'], [/^--(?:shadow-|inset-)/, 'Đổ bóng'],

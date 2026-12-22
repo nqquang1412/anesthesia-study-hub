@@ -406,7 +406,7 @@ function Coordinates({ rect, apply }: { rect: Rect; apply: (next: Rect) => void 
         <label key={key}>{['Trái', 'Trên', 'Rộng', 'Cao'][i]} %
           <input className="num" name={key} type="number" min={i < 2 ? 0 : .1} max={i < 2 ? 99.9 : 100} step={.1}
             inputMode="decimal"
-            value={draft?.key === key ? draft.value : Number((rect[key] * 100).toFixed(4))}
+            value={draft?.key === key ? draft.value : Math.round(rect[key] * 1000) / 10}
             onChange={e => setDraft({ key, value: e.target.value })}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur();

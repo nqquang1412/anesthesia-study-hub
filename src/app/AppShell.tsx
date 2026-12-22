@@ -80,9 +80,9 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
-function SectionIcon({ section, size }: { section: AppSection; size: number }) {
+function SectionIcon({ section }: { section: AppSection }) {
   const Icon = PRIMARY_NAV_ITEMS.find(item => item.id === section)!.icon;
-  return <Icon size={size} aria-hidden="true" />;
+  return <Icon size={16} aria-hidden="true" />;
 }
 
 function useKeyboardHints() {
@@ -278,7 +278,7 @@ export function AppShell({
             <span className="mobile-topbar-brand text-headline">ASH</span>
           ) : (
             <>
-              <SectionIcon section={activeSection} size={16} />
+              <SectionIcon section={activeSection} />
               <div className="min-w-0">
                 <div className="truncate text-body font-medium">{breadcrumbTitle}</div>
                 {breadcrumbSub && (
@@ -308,7 +308,7 @@ export function AppShell({
             title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Cài đặt'}
             aria-current={activeSection === 'settings' ? 'page' : undefined}
           >
-            <Settings size={18} aria-hidden="true" />
+            <Settings size={20} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -322,7 +322,7 @@ export function AppShell({
             title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Tìm nhanh (Ctrl+K)'}
             aria-keyshortcuts={commandPaletteLocked ? undefined : 'Control+k'}
           >
-            <Search size={18} aria-hidden="true" />
+            <Search size={20} aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -357,7 +357,7 @@ export function AppShell({
               aria-current={activeSection === id ? 'page' : undefined}
             >
               <span className="pill-tab-icon">
-                <Icon size={18} aria-hidden="true" />
+                <Icon size={20} aria-hidden="true" />
                 {badgeDisplay && (
                   <span className="pill-tab-badge" aria-hidden="true">
                     {badgeDisplay}

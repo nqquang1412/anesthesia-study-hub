@@ -4,6 +4,7 @@ import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
+import { formatBytesVi } from '../../lib/restoreErrors';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
 export type ShelfReturn = { source: 'import'; bookId: string } | {
@@ -39,13 +40,6 @@ function foldBookSearch(text: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')
     .toLowerCase();
-}
-
-function formatMiB(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return '0,0 MiB';
-  }
-  return `${(bytes / (1024 * 1024)).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MiB`;
 }
 
 export function LibraryBookshelf({
@@ -291,7 +285,7 @@ export function LibraryBookshelf({
           {books.length > 0 && (books.length >= 2 || searchQuery.length > 0) && (
             <label className="relative flex min-w-0 max-w-full flex-1 items-center md:min-w-60">
               <Search
-                size={13}
+                size={12}
                 aria-hidden="true"
                 className="shelf-text-muted pointer-events-none absolute left-2.5"
               />
@@ -322,7 +316,7 @@ export function LibraryBookshelf({
               className="ash-btn min-h-touch px-4 text-label"
               data-variant="primary"
             >
-              <FilePlus2 size={14} aria-hidden="true" />
+              <FilePlus2 size={16} aria-hidden="true" />
               <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
             </button>
           )}
@@ -359,7 +353,7 @@ export function LibraryBookshelf({
               data-variant="ghost"
               data-size="icon"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
 
@@ -457,7 +451,7 @@ export function LibraryBookshelf({
           data-strong="true"
           className="shelf-empty-card flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-10 text-center"
         >
-          <BookOpen size={30} className="shelf-text-muted" aria-hidden="true" />
+          <BookOpen size={20} className="shelf-text-muted" aria-hidden="true" />
           <div className="flex flex-col gap-1">
             <p className="shelf-text-primary m-0 text-body font-medium">
               Tủ sách chưa có giáo trình PDF nào
@@ -561,7 +555,7 @@ export function LibraryBookshelf({
                         />
                       ) : (
                         <div className="book-cover-fallback">
-                          <BookOpen size={22} className="shelf-text-accent" aria-hidden="true" />
+                          <BookOpen size={20} className="shelf-text-accent" aria-hidden="true" />
                           <span className="line-clamp-3 text-label font-semibold leading-snug">
                             {book.title}
                           </span>{' '}
@@ -608,7 +602,7 @@ export function LibraryBookshelf({
 
                       <div
                         className="shelf-badge-text shelf-text-muted flex items-center justify-between gap-2 num"
-                        title={`${book.pageCount.toLocaleString('vi-VN')} trang · ${formatMiB(book.fileSizeBytes)}`}
+                        title={`${book.pageCount.toLocaleString('vi-VN')} trang · ${formatBytesVi(book.fileSizeBytes)}`}
                       >
                         <span
                           className="shelf-progress-label"
@@ -648,7 +642,7 @@ export function LibraryBookshelf({
                       }}
                       className="book-cover-more-btn min-h-touch min-w-12"
                     >
-                      <MoreHorizontal size={15} aria-hidden="true" />
+                      <MoreHorizontal size={16} aria-hidden="true" />
                     </button>
 
                     {isMenuOpen && (
@@ -733,7 +727,7 @@ export function LibraryBookshelf({
               >
                 <div className="book-add-slot-box">
                   <span className="book-add-plus" aria-hidden="true">
-                    <Plus size={18} />
+                    <Plus size={20} />
                   </span>
                   <span className="shelf-text-primary text-label font-medium">
                     {isImporting ? 'Đang nhập...' : 'Thêm giáo trình'}

@@ -110,6 +110,9 @@
   line-height: var(--type-label-lh);
 }
 .studio-list summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
   cursor: pointer;
   padding: var(--space-8) 0;
   font-weight: 600;

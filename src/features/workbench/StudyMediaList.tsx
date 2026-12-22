@@ -64,7 +64,7 @@ export function StudyMediaList({
                   title="Phóng to hình"
                   onClick={() => setZoomed(media)}
                 >
-                  <Maximize2 size={15} aria-hidden="true" />
+                  <Maximize2 size={16} aria-hidden="true" />
                   <span>Phóng to</span>
                 </button>
               </div>

@@ -3,6 +3,7 @@ import { useConfirm } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import {
   Archive,
+  ChevronDown,
   Cloud,
   Download,
   FolderSync,
@@ -33,9 +34,12 @@ import {
 } from '../../lib/tauriApi';
 import {
   extractErrorRawString,
+  formatBytesVi,
   formatRestoreErrorVi,
   isStoreLockedError,
   parseRestoreErrorCode,
+  RESTORE_CLEANUP_WARNING_VI,
+  sanitizeBookLabel,
 } from '../../lib/restoreErrors';
 import { RestorePreflightDialog } from './RestorePreflightDialog';
 import { beginStoreRestore } from '../../lib/storeGeneration';
@@ -118,19 +122,6 @@ function ApplyDetails({ report }: { report: SyncApplyReport }) {
       )}
     </>
   );
-}
-
-function formatBytesVi(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) {
-    return '0 B';
-  }
-  if (bytes < 1024) {
-    return `${formatVi(bytes)} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${formatVi(bytes / 1024, 1)} KiB`;
-  }
-  return `${formatVi(bytes / (1024 * 1024), 2)} MiB`;
 }
 
 function formatEpochMsVi(epochMs: number | null | undefined): string {
@@ -270,7 +261,7 @@ export function SyncAndBackupPanel({
   const [preflightDialogError, setPreflightDialogError] = useState<string | null>(null);
   const [preflightRecheckRequired, setPreflightRecheckRequired] = useState<boolean>(false);
   recheckReasonRef.current = preflightRecheckRequired ? preflightDialogError : null;
-  const [cleanupWarning, setCleanupWarning] = useState<string | null>(null);
+  const [hasCleanupWarning, setHasCleanupWarning] = useState(false);
 
   const [localExportResult, setLocalExportResult] = useState<LocalSyncExportResult | null>(null);
   const [lastReport, setLastReport] = useState<SyncApplyReport | SyncRunReport | null>(null);
@@ -412,7 +403,7 @@ export function SyncAndBackupPanel({
     setIsBusy(true);
     setStatusMessage(null);
     setErrorMessage(null);
-    setCleanupWarning(null);
+    setHasCleanupWarning(false);
     try {
       await action();
     } catch (err) {
@@ -746,7 +737,7 @@ export function SyncAndBackupPanel({
             uploadedCount += 1;
           } catch (err) {
             failedBookTitle = book.title;
-            failedError = err instanceof Error ? err.message : String(err);
+            failedError = formatRestoreErrorVi(err);
             break;
           } finally {
             transferring = false;
@@ -776,8 +767,10 @@ export function SyncAndBackupPanel({
         return;
       }
       if (failedError && failedBookTitle) {
+        const safeTitle = sanitizeBookLabel(failedBookTitle);
+        const sanitizedError = formatRestoreErrorVi(failedError).replace(/\.+$/, '');
         setErrorMessage(
-          `Đã dừng tải lên tại "${failedBookTitle}": ${failedError}. Đã hoàn tất ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn trước khi lỗi.`,
+          `Đã dừng tải lên tại "${safeTitle}": ${sanitizedError}. Đã hoàn tất ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn trước khi lỗi.`,
         );
       } else if (cancelRequestedRef.current) {
         setStatusMessage(
@@ -828,7 +821,7 @@ export function SyncAndBackupPanel({
             downloadedCount += 1;
           } catch (err) {
             failedBookTitle = rb.name;
-            failedError = err instanceof Error ? err.message : String(err);
+            failedError = formatRestoreErrorVi(err);
             break;
           } finally {
             transferring = false;
@@ -876,8 +869,10 @@ export function SyncAndBackupPanel({
         return;
       }
       if (failedError && failedBookTitle) {
+        const safeTitle = sanitizeBookLabel(failedBookTitle);
+        const sanitizedError = formatRestoreErrorVi(failedError).replace(/\.+$/, '');
         setErrorMessage(
-          `Đã dừng tải về tại "${failedBookTitle}": ${failedError}. Đã giữ nguyên ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong${syncSuffix}.`,
+          `Đã dừng tải về tại "${safeTitle}": ${sanitizedError}. Đã giữ nguyên ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong${syncSuffix}.`,
         );
       } else if (cancelRequestedRef.current) {
         setStatusMessage(
@@ -950,7 +945,7 @@ export function SyncAndBackupPanel({
     }
     setStatusMessage(null);
     setErrorMessage(null);
-    setCleanupWarning(null);
+    setHasCleanupWarning(false);
     onRestoreRejected?.(null);
     const reqSeq = ++preflightReqSeqRef.current;
     try {
@@ -1033,7 +1028,7 @@ export function SyncAndBackupPanel({
     restoreInFlightRef.current = true;
     setPreflightConfirming(true);
     setPreflightDialogError(null);
-    setCleanupWarning(null);
+    setHasCleanupWarning(false);
     onRestoreRejected?.(null);
     const restoreGuard = await beginStoreRestore();
     let committed = false;
@@ -1048,7 +1043,7 @@ export function SyncAndBackupPanel({
         setPreflightRecheckRequired(false);
         setDialogRestoreResult(res);
         if (res.cleanupWarning) {
-          setCleanupWarning(res.cleanupWarning);
+          setHasCleanupWarning(true);
         }
         setStatusMessage(
           res.recoveredFromLockedStore
@@ -1173,8 +1168,9 @@ export function SyncAndBackupPanel({
           className="settings-alert"
           data-tone="danger-soft"
         >
-          {rescueNotice ??
-            'Kho dữ liệu đang bị khóa để bảo toàn hiện trường. Chỉ cho phép chọn bản sao lưu để cứu hộ toàn kho.'}
+          {rescueNotice
+            ? formatRestoreErrorVi(rescueNotice, { startupContext: true })
+            : 'Kho dữ liệu đang bị khóa để bảo toàn hiện trường. Chỉ cho phép chọn bản sao lưu để cứu hộ toàn kho.'}
         </div>
       )}
 
@@ -1197,14 +1193,14 @@ export function SyncAndBackupPanel({
         </div>
       )}
 
-      {cleanupWarning && (
+      {hasCleanupWarning && (
         <div
           role="status"
           data-testid="restore-cleanup-warning"
           className="settings-alert"
           data-tone="warn-soft"
         >
-          {cleanupWarning}
+          {RESTORE_CLEANUP_WARNING_VI}
         </div>
       )}
 
@@ -1231,7 +1227,7 @@ export function SyncAndBackupPanel({
               className="ash-btn"
               data-variant="primary"
             >
-              <FolderSync size={15} strokeWidth={1.5} aria-hidden="true" />
+              <FolderSync size={16} aria-hidden="true" />
               <span>Tiếp tục từ bản hiện tại</span>
             </button>
             <button
@@ -1244,7 +1240,7 @@ export function SyncAndBackupPanel({
               className="ash-btn"
               data-variant="secondary"
             >
-              <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
+              <RotateCcw size={16} aria-hidden="true" />
               <span>Tải lại từ Drive</span>
             </button>
           </div>
@@ -1287,7 +1283,7 @@ export function SyncAndBackupPanel({
             data-variant="ghost"
             aria-label="Làm mới trạng thái đồng bộ"
           >
-            <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+            <RefreshCw size={16} aria-hidden="true" />
             <span>Làm mới</span>
           </button>
         </div>
@@ -1337,7 +1333,7 @@ export function SyncAndBackupPanel({
                     data-testid="sync-google-cancel-btn"
                     onClick={() => {
                       void ashApi.syncGoogleCancelSignIn(loginAttempt).catch((error) => {
-                        if (!unmountedRef.current) setErrorMessage(String(error));
+                        if (!unmountedRef.current) setErrorMessage(formatRestoreErrorVi(error));
                       });
                     }}
                   >
@@ -1352,7 +1348,7 @@ export function SyncAndBackupPanel({
                     className="ash-btn"
                     data-variant="primary"
                   >
-                    <LogIn size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <LogIn size={16} aria-hidden="true" />
                     <span>Đăng nhập Google</span>
                   </button>
                 ) : (
@@ -1364,7 +1360,7 @@ export function SyncAndBackupPanel({
                     className="ash-btn"
                     data-variant="primary"
                   >
-                    <Cloud size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <Cloud size={16} aria-hidden="true" />
                     <span>Đồng bộ ngay</span>
                   </button>
                 )}
@@ -1377,7 +1373,7 @@ export function SyncAndBackupPanel({
                     className="ash-btn"
                     data-variant="ghost"
                   >
-                    <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <LogOut size={16} aria-hidden="true" />
                     <span>Đăng xuất</span>
                   </button>
                 )}
@@ -1387,7 +1383,10 @@ export function SyncAndBackupPanel({
 
           {!canSignInCloud && (
             <details className="settings-details">
-              <summary>Chưa bật OAuth Google Drive · Xem cách cấu hình</summary>
+              <summary>
+                <span>Chưa bật OAuth Google Drive · Xem cách cấu hình</span>
+                <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+              </summary>
               <div
                 data-testid="sync-oauth-unconfigured-note"
                 className="settings-details-body"
@@ -1425,7 +1424,7 @@ export function SyncAndBackupPanel({
                   className="ash-btn"
                   data-variant="secondary"
                 >
-                  <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <RefreshCw size={16} aria-hidden="true" />
                   <span>Liệt kê sách</span>
                 </button>
               </div>
@@ -1453,7 +1452,7 @@ export function SyncAndBackupPanel({
                     className="ash-btn shrink-0"
                     data-variant="secondary"
                   >
-                    <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <Upload size={16} aria-hidden="true" />
                     <span>Tải lên Drive</span>
                   </button>
                 </div>
@@ -1528,7 +1527,7 @@ export function SyncAndBackupPanel({
                         className="ash-btn min-h-touch"
                         data-variant="secondary"
                       >
-                        <PauseCircle size={15} strokeWidth={1.5} aria-hidden="true" />
+                        <PauseCircle size={16} aria-hidden="true" />
                         <span>
                           {bookTransferProgress.cancelling
                             ? 'Đang dừng...'
@@ -1571,7 +1570,7 @@ export function SyncAndBackupPanel({
                           className="ash-btn min-h-touch"
                           data-variant="secondary"
                         >
-                          <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
+                          <Upload size={16} aria-hidden="true" />
                           <span>Tải lên tất cả sách thiếu ({formatVi(missingOnDrive.length)})</span>
                         </button>
                       </div>
@@ -1608,7 +1607,7 @@ export function SyncAndBackupPanel({
                           className="ash-btn min-h-touch"
                           data-variant="secondary"
                         >
-                          <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+                          <Download size={16} aria-hidden="true" />
                           <span>Tải về tất cả sách thiếu ({formatVi(missingLocally.length)})</span>
                         </button>
                       </div>
@@ -1631,7 +1630,7 @@ export function SyncAndBackupPanel({
                             className="ash-btn min-h-touch"
                             data-variant="secondary"
                           >
-                            <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+                            <Download size={16} aria-hidden="true" />
                             <span>Tải về</span>
                           </button>
                         </div>
@@ -1648,8 +1647,9 @@ export function SyncAndBackupPanel({
                         className="settings-subpanel-summary flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-body font-semibold num md:min-h-8 [&::-webkit-details-marker]:hidden"
                       >
                         <span>Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})</span>
-                        <span className="settings-tone-muted font-normal">
-                          Chạm để xem
+                        <span className="settings-tone-muted inline-flex items-center gap-1.5 font-normal">
+                          <span>Chạm để xem</span>
+                          <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
                         </span>
                       </summary>
                       <div className="mt-2 flex flex-col gap-2">
@@ -1704,7 +1704,7 @@ export function SyncAndBackupPanel({
                 className="ash-btn"
                 data-variant="secondary"
               >
-                <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
+                <Upload size={16} aria-hidden="true" />
                 <span>Xuất gói .zip</span>
               </button>
               <button
@@ -1715,7 +1715,7 @@ export function SyncAndBackupPanel({
                 className="ash-btn"
                 data-variant="secondary"
               >
-                <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+                <Download size={16} aria-hidden="true" />
                 <span>Nhập gói .zip</span>
               </button>
             </div>
@@ -1764,7 +1764,7 @@ export function SyncAndBackupPanel({
                     className="ash-btn"
                     data-variant="secondary"
                   >
-                    <Archive size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <Archive size={16} aria-hidden="true" />
                     <span>Sao lưu ngay</span>
                   </button>
                 </div>
@@ -1795,7 +1795,7 @@ export function SyncAndBackupPanel({
                     className="ash-btn"
                     data-variant="secondary"
                   >
-                    <Upload size={15} aria-hidden="true" /> Xuất bản sao…
+                    <Upload size={16} aria-hidden="true" /> Xuất bản sao…
                   </button>
                 </div>
               </div>
@@ -1815,7 +1815,7 @@ export function SyncAndBackupPanel({
               className="ash-btn min-h-touch"
               data-variant="secondary"
             >
-              <RotateCcw size={15} aria-hidden="true" /> Khôi phục…
+              <RotateCcw size={16} aria-hidden="true" /> Khôi phục…
             </button>
           </div>
 
@@ -1885,7 +1885,7 @@ export function SyncAndBackupPanel({
                       className="ash-btn min-h-touch"
                       data-variant="secondary"
                     >
-                      <RotateCcw size={15} aria-hidden="true" />
+                      <RotateCcw size={16} aria-hidden="true" />
                       <span>Khôi phục</span>
                     </button>
                   </div>

@@ -1100,13 +1100,17 @@ describe('Kết quả Thi thử (RM-08)', () => {
   it('tính trên tất cả câu kể cả câu trống, chỉ lấy thời gian đã ghi và xếp tỷ lệ thấp lên đầu', async () => {
     await open();
     expect(document.activeElement?.textContent).toBe('Kết quả Thi thử');
-    expect(container!.querySelector('.exam-score')?.textContent).toContain('2/5 câu đúng 40%');
+    expect(container!.querySelector('.exam-score')?.textContent).toContain('2/5 câu đúng 40,0%');
     const rows = [...container!.querySelectorAll('tbody tr')].map(row => [...row.children].map(c => c.textContent));
     expect(rows).toEqual([
       ['Gây tê vùng Yếu nhất', '0/1 câu đúng (0,0%)', 'Chưa ghi nhận'],
       ['Đường thở', '1/3 câu đúng (33,3%)', '2,1 giây (2/3 câu)'],
       ['Hồi sức', '1/1 câu đúng (100,0%)', '9 giây (1/1 câu)'],
     ]);
+    expect(
+      [...container!.querySelectorAll('tbody td .exam-score-pct')].map(el => el.textContent),
+    ).toEqual(['(0,0%)', '(33,3%)', '(100,0%)']);
+    expect(container!.querySelector('.exam-weakest-summary .exam-score-pct')?.textContent).toBe('(0,0%)');
     expect(container!.querySelector('aside')?.textContent).toContain('4,4 giây/câu (3/5 câu có ghi nhận)');
     expect(container!.querySelectorAll('.exam-composition > span')).toHaveLength(3);
     expect(container!.querySelectorAll('.exam-legend svg[aria-hidden="true"]')).toHaveLength(4);
@@ -1231,7 +1235,7 @@ describe('Kết quả Thi thử (RM-08)', () => {
 
   it('không dựng điểm chuyên đề hoặc thời gian khi thiếu dữ liệu, vẫn xem được bài đạt 100%', async () => {
     await open(Array(5).fill([null, true]));
-    expect(container!.textContent).toContain('100%');
+    expect(container!.textContent).toContain('100,0%');
     expect(container!.textContent).toContain('Chưa có đủ dữ liệu chuyên đề');
     expect(container!.textContent).not.toContain('Yếu nhất');
     expect(container!.textContent).toContain('Không có câu sai hoặc bỏ trống');
@@ -1282,7 +1286,7 @@ describe('Kết quả Thi thử (RM-08)', () => {
     state.navItems = [state.navItems[0]];
     mockedApi.practiceApply.mockResolvedValue({ kind: 'practice', state });
     await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
-    expect(container!.querySelector('.exam-score')?.textContent).toContain('100%');
+    expect(container!.querySelector('.exam-score')?.textContent).toContain('100,0%');
     expect(container!.querySelector('.exam-insights')).toBeNull();
     await press('Xem lại tất cả');
     expect(container!.textContent).not.toContain('Phân tích bài thi');

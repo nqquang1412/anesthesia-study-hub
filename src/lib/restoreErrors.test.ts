@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { formatImportErrorVi, formatRestoreErrorVi, RESTORE_ERROR_CODES } from './restoreErrors';
+import {
+  formatBytesVi,
+  formatImportErrorVi,
+  formatRestoreErrorVi,
+  RESTORE_CLEANUP_WARNING_VI,
+  RESTORE_ERROR_CODES,
+  sanitizeBookLabel,
+} from './restoreErrors';
 
 function checkMessage(message: string) {
   expect(message).toMatch(/Hãy [^.!]+/);
@@ -56,13 +63,13 @@ it('chỉ chèn phiên bản và số dung lượng hợp lệ từ lỗi khôi 
     formatRestoreErrorVi('Win32 GetOpenFileNameW failed (CommDlgExtendedError=0x0001)'),
     formatRestoreErrorVi('cannot inspect file private/path'),
   ];
-  for (const message of messages) checkMessage(message.replace(/\d+(?:\.\d+)? (?:[KMG]?B)/g, ''));
+  for (const message of messages) checkMessage(message.replace(/\d+(?:[.,]\d+)? (?:[KMG]i?B|B)/g, ''));
   expect(messages).toMatchInlineSnapshot(`
     [
       "Bản sao lưu dùng cấu trúc dữ liệu phiên bản 2 mới hơn. Hãy cập nhật ứng dụng hoặc chọn bản tương thích.",
       "Kho hiện tại dùng cấu trúc dữ liệu phiên bản 2 chưa được hỗ trợ. Ứng dụng đã khóa ghi để bảo vệ dữ liệu. Hãy cập nhật ứng dụng hoặc dùng chế độ cứu hộ với bản sao lưu tương thích.",
       "Kho hiện tại dùng cấu trúc dữ liệu chưa được hỗ trợ. Ứng dụng đã khóa ghi để bảo vệ dữ liệu. Hãy cập nhật ứng dụng hoặc dùng chế độ cứu hộ với bản sao lưu tương thích.",
-      "Cần ít nhất 1.0 KB, hiện còn 512 B. Hãy giải phóng dung lượng rồi thử lại.",
+      "Cần ít nhất 1,0 KiB, hiện còn 512 B. Hãy giải phóng dung lượng rồi thử lại.",
       "Thiết bị không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.",
       "Kho dữ liệu đang bị khóa ở chế độ Cứu hộ. Hãy chọn bản sao lưu đã xác minh hoặc tệp ZIP sao lưu toàn kho để khôi phục.",
       "Không thể hoàn nguyên kho dữ liệu. Ứng dụng đã khóa ghi và chuyển sang chế độ Cứu hộ. Hãy giữ nguyên thư mục cứu hộ và liên hệ hỗ trợ.",
@@ -340,4 +347,367 @@ it('ánh xạ từng lỗi nhập GMHS, PDF và gói đi kèm sang tiếng Việ
       ],
     }
   `);
+});
+
+it('formatBytesVi xuất chuẩn IEC vi-VN (B/KiB/MiB/GiB) với dấu phẩy thập phân', () => {
+  expect(formatBytesVi(0)).toBe('0 B');
+  expect(formatBytesVi(-10)).toBe('0 B');
+  expect(formatBytesVi(Number.NaN)).toBe('0 B');
+  expect(formatBytesVi(512)).toBe('512 B');
+  expect(formatBytesVi(1000)).toBe('1.000 B');
+  expect(formatBytesVi(1024)).toBe('1,0 KiB');
+  expect(formatBytesVi(646_656)).toBe('631,5 KiB');
+  expect(formatBytesVi(1024 * 1024)).toBe('1,0 MiB');
+  expect(formatBytesVi(1_572_864)).toBe('1,5 MiB');
+  expect(formatBytesVi(1024 ** 3)).toBe('1,00 GiB');
+  expect(formatBytesVi(1.25 * 1024 ** 3)).toBe('1,25 GiB');
+});
+
+it('formatRestoreErrorVi giữ thông báo tiếng Việt hợp lệ trong danh sách cho phép (dương) và chặn lỗi thô/tiếng Anh/đường dẫn/JSON/token (âm)', () => {
+  const validVietnamese = [
+    'Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại.',
+    'Còn học liệu chưa gửi. Hãy đồng bộ trước khi tải lại.',
+    'Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.',
+    'Phiên tải lên đã hết hạn. Hãy tải lại sách.',
+    'Không thể nạp ảnh trang 3',
+    'Không thể nạp mảnh trang 3 (0_1)',
+    'Thông tin niêm phong không hợp lệ.',
+    'Chưa kiểm tra được hàng đợi đồng bộ. Hãy thử lại.',
+    'Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.',
+  ];
+  for (const msg of validVietnamese) {
+    expect(formatRestoreErrorVi(msg)).toBe(msg);
+  }
+
+  const rawTechnical = [
+    'http_401',
+    'auth_required',
+    'oauth_not_configured',
+    'Google sign-in was cancelled',
+    'sync is paused after backup restore until confirmed by user',
+    'Google OAuth failed: invalid_grant',
+    'HTTP request failed (status=503): Service Unavailable',
+    'SQLITE_BUSY: database is locked',
+    'TypeError: Failed to fetch',
+    'plugin invoke failed: internal detail',
+    'Lỗi mở C:\\Users\\me\\secret.sqlite',
+    'Lỗi đọc /var/data/private/file.pdf',
+    'Lỗi đọc D:/Users/BácSĩ/secret.db',
+    'Lỗi đồng bộ: snake_case_code',
+    'Lỗi phản hồi: {"error":{"code":403,"message":"Daily Limit Exceeded"}}',
+    'Lỗi xác thực: 1//0gRefreshTokenSecretValue',
+    'Lỗi máy chủ: 500 Internal Server Error',
+    'unknown: private/path',
+    '',
+  ];
+  for (const raw of rawTechnical) {
+    const out = formatRestoreErrorVi(raw);
+    checkMessage(out);
+    expect(out).not.toContain('http_401');
+    expect(out).not.toContain('SQLITE_BUSY');
+    expect(out).not.toContain('secret.sqlite');
+    expect(out).not.toContain('secret.db');
+    expect(out).not.toContain('private/path');
+    expect(out).not.toContain('snake_case_code');
+    expect(out).not.toContain('Daily Limit Exceeded');
+    expect(out).not.toContain('1//0gRefreshToken');
+    expect(out).not.toContain('Internal Server Error');
+  }
+});
+
+it('formatRestoreErrorVi bóc vỏ SyncError/BridgeError/plugin invoke thật, giữ thông báo tiếng Việt OSCE và mã OAuth/SAF đúng ngữ cảnh', () => {
+  // 1) Chuỗi SyncError::InvalidEnvelope thật từ crates/ash-sync/src/drive.rs bọc thông báo tiếng Việt OSCE & Sổ tay
+  const osceRealIpc: [string, string][] = [
+    [
+      'invalid sync envelope or archive: OSCE & Sổ tay: Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại.',
+      'OSCE & Sổ tay: Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại.',
+    ],
+    [
+      'invalid sync envelope or archive: OSCE & Sổ tay: Còn học liệu chưa gửi. Hãy đồng bộ trước khi tải lại.',
+      'OSCE & Sổ tay: Còn học liệu chưa gửi. Hãy đồng bộ trước khi tải lại.',
+    ],
+    [
+      'invalid sync envelope or archive: OSCE & Sổ tay: Có học liệu mới trong lúc tải lại, hãy đồng bộ trước.',
+      'OSCE & Sổ tay: Có học liệu mới trong lúc tải lại, hãy đồng bộ trước.',
+    ],
+    [
+      'invalid sync envelope or archive: OSCE & Sổ tay: Vượt dung lượng đồng bộ',
+      'OSCE & Sổ tay: Vượt dung lượng đồng bộ',
+    ],
+    [
+      'invalid sync envelope or archive: OSCE & Sổ tay: Sai SHA-256',
+      'OSCE & Sổ tay: Sai SHA-256',
+    ],
+  ];
+  for (const [raw, expected] of osceRealIpc) {
+    expect(formatRestoreErrorVi(raw)).toBe(expected);
+  }
+
+  // 2) Chuỗi SyncError::DriveError và SyncError::HttpError thật bọc tiếng Việt an toàn từ drive.rs
+  const driveVietnameseRealIpc: [string, string][] = [
+    [
+      'Google Drive API error: Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.',
+      'Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.',
+    ],
+    [
+      'Google Drive API error: Địa chỉ phiên tải lên không hợp lệ.',
+      'Địa chỉ phiên tải lên không hợp lệ.',
+    ],
+    [
+      'Google Drive API error: Kích thước tệp trên Drive không khớp.',
+      'Kích thước tệp trên Drive không khớp.',
+    ],
+    [
+      'Google Drive API error: Drive trả về phạm vi dữ liệu không hợp lệ.',
+      'Drive trả về phạm vi dữ liệu không hợp lệ.',
+    ],
+    [
+      'HTTP request failed (status=404): Phiên tải lên đã hết hạn. Hãy tải lại sách.',
+      'Phiên tải lên đã hết hạn. Hãy tải lại sách.',
+    ],
+    [
+      'HTTP request failed (status=410): Drive không xác nhận tải lên.',
+      'Drive không xác nhận tải lên.',
+    ],
+    [
+      'plugin invoke failed: [ORIGIN_UNAVAILABLE] - Cửa sổ đăng nhập Google đã đóng. Vui lòng thử lại.',
+      'Cửa sổ đăng nhập Google đã đóng. Vui lòng thử lại.',
+    ],
+    [
+      'plugin invoke failed: [ORIGIN_UNAVAILABLE] - Cửa sổ chọn tệp đã đóng. Vui lòng thử lại.',
+      'Cửa sổ chọn tệp đã đóng. Vui lòng thử lại.',
+    ],
+    [
+      'plugin invoke failed: Chưa thể giải niêm phong.',
+      'Chưa thể giải niêm phong.',
+    ],
+  ];
+  for (const [raw, expected] of driveVietnameseRealIpc) {
+    expect(formatRestoreErrorVi(raw)).toBe(expected);
+  }
+
+  // 3) Chuỗi BridgeError/SyncError thật cho mã OAuth & SAF giữ đúng ngữ cảnh (không rơi về thông báo tệp chung)
+  const genericFallback = 'Không thể hoàn tất thao tác. Hãy kiểm tra tệp đã chọn rồi thử lại.';
+  const contextualCases: [string, string][] = [
+    [
+      'plugin invoke failed: OAUTH_CANCELLED',
+      'Đã hủy đăng nhập Google Drive. Hãy bấm đăng nhập lại nếu muốn tiếp tục.',
+    ],
+    [
+      'plugin invoke failed: AUTH_REQUIRED',
+      'Phiên đăng nhập Google Drive đã hết hạn hoặc không hợp lệ. Hãy đăng nhập lại rồi thử lại.',
+    ],
+    [
+      'plugin invoke failed: OAUTH_FAILED: Không thể đăng nhập Google.',
+      'Không thể đăng nhập Google Drive lúc này. Hãy kiểm tra kết nối mạng và đăng nhập lại.',
+    ],
+    [
+      'Google OAuth failed: plugin invoke failed: Lỗi niêm phong AndroidKeyStore: java.security.KeyStoreException',
+      'Không thể đăng nhập Google Drive lúc này. Hãy kiểm tra kết nối mạng và đăng nhập lại.',
+    ],
+    [
+      'Google OAuth failed: token exchange HTTP 400: {"error":"invalid_grant"}',
+      'Phiên đăng nhập Google Drive đã hết hạn hoặc không hợp lệ. Hãy đăng nhập lại rồi thử lại.',
+    ],
+    [
+      'HTTP request failed (status=401): Unauthorized',
+      'Phiên đăng nhập Google Drive đã hết hạn hoặc không hợp lệ. Hãy đăng nhập lại rồi thử lại.',
+    ],
+    [
+      'Google Drive API error: plugin invoke failed: HTTP_ERROR: java.net.UnknownHostException: Unable to resolve host "www.googleapis.com"',
+      'Không thể kết nối hoặc đồng bộ với Google Drive lúc này. Hãy kiểm tra kết nối mạng rồi thử lại.',
+    ],
+    [
+      'Google Drive API error: WinHTTP WinHttpSendRequest failed with Win32 error 12007',
+      'Không thể kết nối hoặc đồng bộ với Google Drive lúc này. Hãy kiểm tra kết nối mạng rồi thử lại.',
+    ],
+    [
+      'plugin invoke failed: [ORIGIN_UNAVAILABLE] - the webview that originated the call is no longer available',
+      'Cửa sổ thao tác đã đóng trước khi hoàn tất. Hãy mở lại và thử lại.',
+    ],
+    [
+      'plugin invoke failed: Hãy tải tệp ZIP về máy, rồi chọn Bộ nhớ trong → Tải xuống trong trình chọn tệp Android.',
+      'Không đọc được tệp đã chọn. Hãy lưu tệp vào bộ nhớ trong và chọn lại từ mục Tải xuống.',
+    ],
+    [
+      'plugin invoke failed: Không nhận được URI tệp ZIP từ hệ thống',
+      'Không đọc được tệp đã chọn. Hãy lưu tệp vào bộ nhớ trong và chọn lại từ mục Tải xuống.',
+    ],
+    [
+      'plugin invoke failed: Lỗi sao chép ZIP qua SAF: Tệp ZIP vượt quá giới hạn tối đa 24 MiB',
+      'Tệp vượt quá giới hạn dung lượng. Hãy chọn tệp nhỏ hơn.',
+    ],
+    [
+      'plugin invoke failed: Lỗi ghi tệp ZIP qua SAF: java.io.IOException: open failed: EACCES',
+      'Không ghi được tệp ra vị trí đã chọn. Hãy chọn lại thư mục lưu trên máy và kiểm tra dung lượng trống.',
+    ],
+    [
+      'plugin invoke failed: Lỗi tiếp nhận ZIP sao lưu qua SAF: java.io.IOException: ENOSPC',
+      'Thiết bị không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.',
+    ],
+    [
+      'Google Drive API error: stale_store_generation',
+      'Kho dữ liệu vừa chuyển sang thế hệ mới sau khi khôi phục. Hãy mở lại sách hoặc tải lại danh sách.',
+    ],
+    [
+      'sync digest mismatch for books/Miller.pdf',
+      'Nội dung tệp đồng bộ không khớp mã kiểm tra toàn vẹn. Hãy kiểm tra mạng và thử tải lại.',
+    ],
+    [
+      'forbidden sync content rejected: blobs/secret.bin',
+      'Gói đồng bộ chứa nội dung không hợp lệ hoặc không được hỗ trợ. Hãy kiểm tra lại gói rồi thử lại.',
+    ],
+    [
+      'missing required flashcard blob: deadbeef',
+      'Gói đồng bộ thiếu tệp dữ liệu cần thiết. Hãy đồng bộ lại từ thiết bị gốc rồi thử lại.',
+    ],
+    [
+      'unsafe sync URL rejected: https://evil.example/steal',
+      'Địa chỉ máy chủ đồng bộ không hợp lệ. Hãy cập nhật ứng dụng rồi thử lại.',
+    ],
+    [
+      'Android bridge unavailable on this platform',
+      'Tính năng này chưa được hỗ trợ trên thiết bị hiện tại. Hãy thử lại trên nền tảng được hỗ trợ.',
+    ],
+  ];
+  for (const [raw, expected] of contextualCases) {
+    const out = formatRestoreErrorVi(raw);
+    expect(out, `Sai phân loại cho: ${raw}`).toBe(expected);
+    expect(out).not.toBe(genericFallback);
+    checkMessage(out);
+  }
+});
+
+it('formatRestoreErrorVi chặn tiền tố kỹ thuật, URI content://, Bearer token, os error và java.* ở giữa câu tiếng Việt', () => {
+  const midSentenceLeaks: [string, RegExp][] = [
+    [
+      'invalid sync envelope or archive: OSCE & Sổ tay: io error: Permission denied (os error 5)',
+      /io error|os error|Permission denied/i,
+    ],
+    [
+      'invalid sync envelope or archive: OSCE & Sổ tay: database error: sqlite error: database is locked',
+      /database error|sqlite/i,
+    ],
+    [
+      'Không thể đồng bộ: plugin invoke failed: internal detail',
+      /plugin invoke failed|internal detail/i,
+    ],
+    [
+      'Không thể tải sách: Google Drive API error: quotaExceeded',
+      /Google Drive API error|quotaExceeded/i,
+    ],
+    [
+      'Tệp chọn từ content://com.android.providers.downloads/document/42 bị từ chối',
+      /content:\/\/|providers\.downloads/i,
+    ],
+    [
+      'Tệp chọn từ content://downloads bị từ chối',
+      /content:\/\//i,
+    ],
+    [
+      'Lỗi tải lên với mã Bearer secret-token-123',
+      /Bearer|secret-token/i,
+    ],
+    [
+      'Lỗi xác thực phiên: Authorization: Bearer ya29.a0AfSecretTokenValue',
+      /Bearer|ya29\.|Authorization/i,
+    ],
+    [
+      'Không lưu được thay đổi trên thiết bị (os error 13)',
+      /os error/i,
+    ],
+    [
+      'Không mở được sổ tay: java.io.FileNotFoundException: missing',
+      /java\.|FileNotFoundException/i,
+    ],
+    [
+      'Thao tác thất bại với java.lang.SecurityException khi đọc tệp',
+      /java\.|SecurityException/i,
+    ],
+    [
+      'Lưu đồng bộ gặp invalid sync envelope or archive: bad header',
+      /invalid sync|bad header/i,
+    ],
+    [
+      'Đồng bộ sổ tay gặp lỗi io error: permission denied',
+      /io error|permission denied/i,
+    ],
+  ];
+
+  for (const [raw, forbidden] of midSentenceLeaks) {
+    const out = formatRestoreErrorVi(raw);
+    expect(out, `Không được trả nguyên chuỗi rò: ${raw}`).not.toBe(raw);
+    expect(out, `Còn rò chi tiết kỹ thuật trong: ${out}`).not.toMatch(forbidden);
+    checkMessage(out);
+  }
+});
+
+it('thuộc tính danh sách cho phép: chuỗi lạ bất kỳ (đường dẫn, token, JSON, tiếng Anh, ghép câu hợp lệ) không bao giờ lọt vào đầu ra và hàm bất biến khi gọi lại', () => {
+  const canaries = [
+    'CANARY_STRANGE_9F8E7D',
+    'C:\\Users\\BacSi\\AppData\\ash.db',
+    'D:/Dev/secret-folder/token.json',
+    '/data/user/0/app.anesthesiastudyhub.rs/files/ash_data/db.sqlite',
+    'content://com.android.providers.downloads/document/999',
+    'Bearer ya29.a0AfSecretTokenXYZ',
+    '1//0gRefreshTokenLeak999',
+    '{"error":{"code":403,"message":"Forbidden secret"}}',
+    '500 Internal Server Error',
+    'Connection reset by peer',
+    'java.io.IOException: ENOSPC',
+    '(os error 5)',
+    'Thông báo lạ không thuộc danh sách cho phép 7741',
+  ];
+
+  const wrappers = [
+    (s: string) => s,
+    (s: string) => `Lỗi thao tác: ${s}`,
+    (s: string) => `Google Drive API error: ${s}`,
+    (s: string) => `Google OAuth failed: ${s}`,
+    (s: string) => `HTTP request failed (status=503): ${s}`,
+    (s: string) => `invalid sync envelope or archive: ${s}`,
+    (s: string) => `invalid sync envelope or archive: OSCE & Sổ tay: ${s}`,
+    (s: string) => `plugin invoke failed: ${s}`,
+    (s: string) => `OSCE & Sổ tay: Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại. ${s}`,
+    (s: string) => `Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại. (${s})`,
+    (s: string) => `Không thể nạp ảnh trang 3 ${s}`,
+    (s: string) => `Không thể nạp mảnh trang 3 (${s})`,
+    (s: string) => `unsupported_schema_version:${s}`,
+    (s: string) => `insufficient_disk_space:${s}:512`,
+  ];
+
+  for (const canary of canaries) {
+    for (const wrap of wrappers) {
+      const input = wrap(canary);
+      for (const opts of [undefined, { startupContext: true }] as const) {
+        const out = formatRestoreErrorVi(input, opts);
+        expect(out, `Chuỗi lạ lọt ra từ "${input}": "${out}"`).not.toContain(canary);
+        checkMessage(out.replace(/\d+(?:[.,]\d+)? (?:[KMG]i?B|B)/g, ''));
+        // Gọi lại lần 2 phải bất biến (idempotent)
+        expect(formatRestoreErrorVi(out, opts)).toBe(out);
+      }
+    }
+  }
+});
+
+it('sanitizeBookLabel kiểm chặt ký tự tên sách và RESTORE_CLEANUP_WARNING_VI là câu tiếng Việt cố định', () => {
+  expect(sanitizeBookLabel("Miller's Anesthesia (9th ed.)")).toBe("Miller's Anesthesia (9th ed.)");
+  expect(sanitizeBookLabel('Gây mê Hồi sức — Tập 1.pdf')).toBe('Gây mê Hồi sức — Tập 1.pdf');
+  expect(sanitizeBookLabel('Upload_Two.pdf')).toBe('Upload_Two.pdf');
+
+  const unsafeLabels = [
+    'C:\\Users\\dr\\secret.pdf',
+    '/data/user/0/secret.pdf',
+    '../escape.pdf',
+    'content://downloads/1',
+    '{"token":"ya29.abc"}',
+    'Bearer=secret',
+    'Sách\u0000lỗi',
+    '   ',
+    'A'.repeat(121),
+  ];
+  for (const bad of unsafeLabels) {
+    expect(sanitizeBookLabel(bad)).toBe('tệp sách');
+  }
+  expect(RESTORE_CLEANUP_WARNING_VI).not.toMatch(/[:/\\{}]|os error|java\./i);
 });

@@ -50,12 +50,12 @@ function getSourceMeta(kind: TermSourceKind): {
 function SourceIcon({ kind }: { kind: TermSourceKind }) {
   switch (kind) {
     case 'highlightTag':
-      return <Highlighter size={13} className="term-inspector-icon-highlight" aria-hidden="true" />;
+      return <Highlighter size={12} className="term-inspector-icon-highlight" aria-hidden="true" />;
     case 'clozeAnswer':
     case 'basicCardFront':
-      return <Layers size={13} className="term-inspector-icon-card" aria-hidden="true" />;
+      return <Layers size={12} className="term-inspector-icon-card" aria-hidden="true" />;
     case 'bookmark':
-      return <Bookmark size={13} className="term-inspector-icon-bookmark" aria-hidden="true" />;
+      return <Bookmark size={12} className="term-inspector-icon-bookmark" aria-hidden="true" />;
   }
 }
 
@@ -98,7 +98,7 @@ export function TermInspectorCard({
             data-variant="ghost"
             data-size="icon"
           >
-            <X size={15} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -124,7 +124,7 @@ export function TermInspectorCard({
               data-variant="secondary"
               data-size="sm"
             >
-              <Layers size={13} aria-hidden="true" />
+              <Layers size={12} aria-hidden="true" />
               <span>Tạo Flashcard</span>
             </button>
           )}
@@ -195,7 +195,7 @@ export function TermInspectorCard({
                         data-variant="secondary"
                         data-size="sm"
                       >
-                        <BookOpen size={13} aria-hidden="true" />
+                        <BookOpen size={12} aria-hidden="true" />
                         <span className="tabular-nums">
                           Mở trang PDF · tr. {item.pageIndex + 1}
                         </span>
@@ -212,7 +212,7 @@ export function TermInspectorCard({
                         data-variant="ghost"
                         data-size="sm"
                       >
-                        <ExternalLink size={13} aria-hidden="true" />
+                        <ExternalLink size={12} aria-hidden="true" />
                         <span>Mở trong Thư viện</span>
                       </button>
                     )}
@@ -225,7 +225,7 @@ export function TermInspectorCard({
                         data-variant="secondary"
                         data-size="sm"
                       >
-                        <Layers size={13} aria-hidden="true" />
+                        <Layers size={12} aria-hidden="true" />
                         <span>Tạo Flashcard</span>
                       </button>
                     )}

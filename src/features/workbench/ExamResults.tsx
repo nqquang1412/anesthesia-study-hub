@@ -1,7 +1,7 @@
-import { ArrowLeft, Check, Circle, Flag, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Circle, Flag, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBackLayer } from '../../app/backStack';
-import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
+import { formatAccuracyVi, formatPercentVi } from '../../lib/formatAccuracyVi';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
 import { ExamInsights } from './ExamInsights';
 import {
@@ -18,6 +18,18 @@ const filters = [
 
 function formatTopicScore({ correct, total }: TopicScore) {
   return formatAccuracyVi({ correct, total, unit: 'câu' });
+}
+
+function renderTopicScore(row: TopicScore) {
+  const text = formatTopicScore(row);
+  const pctStart = text.lastIndexOf(' (');
+  if (pctStart === -1) return text;
+  return (
+    <>
+      {text.slice(0, pctStart)}{' '}
+      <span className="exam-score-pct">{text.slice(pctStart + 1)}</span>
+    </>
+  );
 }
 
 export function ExamFilters({ groups, selected, disabled, onSelect, overview }: {
@@ -93,9 +105,7 @@ export function ExamResults({
             <>
               <div className="exam-score">
                 <strong>{correctCount}/{totalItems}</strong> câu đúng{' '}
-                <b>{(correctCount / totalItems).toLocaleString('vi-VN', {
-                  style: 'percent', maximumFractionDigits: 1,
-                })}</b>
+                <b>{formatPercentVi((100 * correctCount) / totalItems)}</b>
               </div>
               <div className="exam-composition" aria-hidden="true">
                 <span style={{ flex: correctCount }} />
@@ -103,10 +113,10 @@ export function ExamResults({
                 <span style={{ flex: unansweredCount }} />
               </div>
               <div className="exam-legend">
-                <span data-testid="summary-correct-count"><Check aria-hidden="true" />Đúng: {correctCount} câu</span>
-                <span data-testid="summary-wrong-count"><X aria-hidden="true" />Sai: {incorrectCount} câu</span>
-                <span data-testid="summary-unanswered-count"><Circle aria-hidden="true" />Bỏ trống: {unansweredCount} câu</span>
-                {hasList && <span><Flag aria-hidden="true" />Cờ: {flagged.length} câu</span>}
+                <span data-testid="summary-correct-count"><Check size={16} aria-hidden="true" />Đúng: {correctCount} câu</span>
+                <span data-testid="summary-wrong-count"><X size={16} aria-hidden="true" />Sai: {incorrectCount} câu</span>
+                <span data-testid="summary-unanswered-count"><Circle size={16} aria-hidden="true" />Bỏ trống: {unansweredCount} câu</span>
+                {hasList && <span><Flag size={16} aria-hidden="true" />Cờ: {flagged.length} câu</span>}
               </div>
             </>
           ) : <p>Chưa đủ dữ liệu để tính điểm cho lượt thi này.</p>}
@@ -135,7 +145,12 @@ export function ExamResults({
               {weakest.length > 0 && (
                 <p className="exam-weakest-summary">
                   <strong>Yếu nhất:</strong>{' '}
-                  {shown.map(row => `${row.name} · ${formatTopicScore(row)}`).join(', ')}
+                  {shown.map((row, idx) => (
+                    <span key={row.id}>
+                      {idx > 0 && ', '}
+                      {row.name} · {renderTopicScore(row)}
+                    </span>
+                  ))}
                   {remaining > 0 && ` và ${remaining.toLocaleString('vi-VN')} chuyên đề khác`}
                 </p>
               )}
@@ -154,7 +169,7 @@ export function ExamResults({
                         {row.name}
                         {index < weakest.length && <> <span className="exam-weakest-badge">Yếu nhất</span></>}
                       </th>
-                      <td>{formatTopicScore(row)}
+                      <td>{renderTopicScore(row)}
                         <span className="exam-rate" aria-hidden="true">
                           <span style={{ width: `${100 * row.correct / row.total}%` }} />
                         </span>
@@ -170,7 +185,10 @@ export function ExamResults({
           ) : <p>Chưa có đủ dữ liệu chuyên đề cho lượt thi này.</p>}
           {hasList && missed.length > 0 && (
             <details ref={extras} className="submitted-summary-details" onToggle={e => setExpanded(e.currentTarget.open)}>
-              <summary className="min-h-touch">Tạo thẻ và ôn cấp tốc · {missed.length} câu sai hoặc bỏ trống</summary>
+              <summary className="min-h-touch">
+                <span>Tạo thẻ và ôn cấp tốc · {missed.length} câu sai hoặc bỏ trống</span>
+                <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+              </summary>
               <button type="button" className="ash-btn min-h-touch" data-variant="secondary" data-testid="summary-cram-missed-btn" disabled={busy}
                 onClick={() => onStartCramMissed([...new Set(missed.map(item => item.questionId))])}>
                 Ôn cấp tốc, không cập nhật FSRS

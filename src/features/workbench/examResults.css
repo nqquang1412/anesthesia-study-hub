@@ -58,7 +58,7 @@
 }
 .exam-legend { gap: var(--space-6) var(--space-16); font-size: var(--type-label); line-height: var(--type-label-lh); }
 .exam-legend > span { display: inline-flex; align-items: center; gap: var(--space-4); }
-.exam-legend svg { width: 16px; height: 16px; stroke-width: 2.6; }
+.exam-legend svg { width: var(--icon-md); height: var(--icon-md); }
 .exam-legend > :first-child svg { color: var(--ok); }
 .exam-legend > :nth-child(2) svg { color: var(--danger); }
 .exam-legend > :last-child svg { color: var(--warn); }
@@ -96,6 +96,11 @@
 .exam-results th { font-weight: 550; }
 .exam-results thead, .exam-results small { font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--text-secondary); }
 .exam-results thead th:nth-child(2) { width: 31%; }
+.exam-score-pct {
+  display: inline-block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .exam-rate {
   display: block;
   width: 85%;
@@ -110,7 +115,7 @@
   color: var(--warn);
   border: 1px solid currentColor;
 }
-.exam-paper summary { padding-block: var(--space-14); cursor: pointer; font-weight: 550; }
+.exam-paper summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding-block: var(--space-14); cursor: pointer; font-weight: 550; }
 .exam-paper details > button { margin-bottom: var(--space-10); }
 .exam-results .q-nav-rail {
   display: grid;
@@ -159,6 +164,9 @@
   .exam-actions { gap: var(--space-5); margin-top: var(--space-10); }
   .exam-actions button { flex-grow: 1; }
   .exam-results table { font-size: var(--control-label); }
+  .exam-results thead th:nth-child(1) { width: 31%; }
+  .exam-results thead th:nth-child(2) { width: 38%; }
+  .exam-results thead th:nth-child(3) { width: 31%; }
   .exam-results small { display: block; }
 }
 @media (width < 600px) {

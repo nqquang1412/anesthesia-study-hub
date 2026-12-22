@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChartNoAxesColumn, X } from 'lucide-react';
+import { ChartNoAxesColumn, ChevronDown, X } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useModal } from '../../app/useModal';
 import { requestLeave } from '../../app/ConfirmDialog';
@@ -446,7 +446,7 @@ function Report({
         <header>
           <h2>Điểm yếu</h2>
           <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Đóng phân tích" onClick={() => requestLeave(close)}>
-            <X size={18} aria-hidden="true" />
+            <X size={20} aria-hidden="true" />
           </button>
         </header>
         <fieldset className="studio-mode-switch ash-seg-group" disabled={busy}>
@@ -649,7 +649,10 @@ function Report({
                       </div>
                     )}
                     <details>
-                      <summary>Xem lại</summary>
+                      <summary>
+                        <span>Xem lại</span>
+                        <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+                      </summary>
                       {r.evidence}
                     </details>
                   </article>

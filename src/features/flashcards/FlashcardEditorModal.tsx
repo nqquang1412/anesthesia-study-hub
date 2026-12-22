@@ -356,7 +356,7 @@ export function FlashcardEditorModal({
           data-size="icon"
           data-initial-focus
         >
-          <X size={18} aria-hidden="true" />
+          <X size={20} aria-hidden="true" />
         </button>
       </div>
 
@@ -534,7 +534,7 @@ export function FlashcardEditorModal({
                   else void attachImage(isAndroid ? 'gallery' : 'desktop');
                 }}
               >
-                <ImagePlus size={18} aria-hidden="true" />
+                <ImagePlus size={20} aria-hidden="true" />
                 <span>{fallback ? 'Chọn tệp ảnh' : isAndroid ? 'Chọn từ thư viện ảnh' : 'Chọn ảnh từ máy'}</span>
               </button>
               <input
@@ -554,7 +554,7 @@ export function FlashcardEditorModal({
                   disabled={isAttachingImage || isSaving}
                   onClick={() => void attachImage('camera')}
                 >
-                  <Camera size={18} aria-hidden="true" />
+                  <Camera size={20} aria-hidden="true" />
                   <span>Chụp ảnh mới</span>
                 </button>
               )}

@@ -130,19 +130,19 @@ function buildNavItemLabel(
 function renderNavStatusIcon(status: QuestionNavStatus) {
   switch (status) {
     case 'correct':
-      return <Check size={10} strokeWidth={2.5} />;
+      return <Check size={12} />;
     case 'wrong':
-      return <X size={10} strokeWidth={2.5} />;
+      return <X size={12} />;
     case 'unanswered':
-      return <Circle size={9} strokeWidth={2.2} />;
+      return <Circle size={12} />;
     case 'answered':
-      return <CircleDot size={10} strokeWidth={2.2} />;
+      return <CircleDot size={12} />;
     case 'draft':
-      return <Pencil size={10} strokeWidth={2.2} />;
+      return <Pencil size={12} />;
     case 'locked':
-      return <Lock size={10} strokeWidth={2.2} />;
+      return <Lock size={12} />;
     default:
-      return <Minus size={10} strokeWidth={2.2} />;
+      return <Minus size={12} />;
   }
 }
 
@@ -577,7 +577,7 @@ export function WorkbenchSubbar({
 
       {isInProgressExam ? (
         <span className="study-exam-clock num" role="timer" aria-live="off">
-          <Clock size={14} aria-hidden="true" />
+          <Clock size={16} aria-hidden="true" />
           <span>
             <span className={`study-clock-prefix${isWideMenu && examTitleHasMode ? ' sr-only' : ''}`}>
               Thi thử,{' '}
@@ -657,7 +657,7 @@ export function WorkbenchSubbar({
                     {renderNavStatusIcon(safeStatus)}
                   </span>
                   {item.isFlagged && (
-                    <Flag size={9} className="study-qs-flag" aria-hidden="true" />
+                    <Flag size={12} className="study-qs-flag" aria-hidden="true" />
                   )}
                 </button>
               );
@@ -668,7 +668,7 @@ export function WorkbenchSubbar({
             <span className="study-qpick-compact tabular-nums" aria-hidden="true">
               Câu {activeItem.itemOrdinal}/{navItems.length}
             </span>
-            <ChevronDown size={14} className="study-qpick-caret" aria-hidden="true" />
+            <ChevronDown size={16} className="study-qpick-caret" aria-hidden="true" />
             <select
               className="study-qpick"
               aria-label={currentNavStatusLabel || 'Chuyển câu'}
@@ -825,7 +825,7 @@ export function WorkbenchSubbar({
           aria-label="Đóng thao tác học"
           onClick={closeMore}
         >
-          <X size={18} aria-hidden="true" />
+          <X size={20} aria-hidden="true" />
         </button>
       </header>
       <div>
@@ -842,7 +842,7 @@ export function WorkbenchSubbar({
             data-size="sm"
             title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
           >
-            <Sparkles size={15} aria-hidden="true" />
+            <Sparkles size={16} aria-hidden="true" />
             <span>{showClues ? 'Ẩn manh mối' : 'Manh mối'}</span>
           </button>
         )}
@@ -860,7 +860,7 @@ export function WorkbenchSubbar({
             data-size="sm"
             title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
           >
-            <Layers size={15} aria-hidden="true" />
+            <Layers size={16} aria-hidden="true" />
             <span>Tạo Cloze</span>
           </button>
         )}
@@ -877,7 +877,7 @@ export function WorkbenchSubbar({
             data-variant="secondary"
             data-size="sm"
           >
-            <Layers size={15} aria-hidden="true" />
+            <Layers size={16} aria-hidden="true" />
             <span>
               {linkedCardsCount > 0 ? `Tạo thẻ (đã có ${linkedCardsCount})` : 'Tạo thẻ'}
             </span>
@@ -899,12 +899,12 @@ export function WorkbenchSubbar({
           >
             {currentSession.status === 'paused' ? (
               <>
-                <Play size={15} aria-hidden="true" />
+                <Play size={16} aria-hidden="true" />
                 <span>Tiếp tục</span>
               </>
             ) : (
               <>
-                <Pause size={15} aria-hidden="true" />
+                <Pause size={16} aria-hidden="true" />
                 <span>Tạm dừng</span>
               </>
             )}
@@ -923,7 +923,7 @@ export function WorkbenchSubbar({
             data-variant="secondary"
             data-size="sm"
           >
-            <Tag size={15} aria-hidden="true" />
+            <Tag size={16} aria-hidden="true" />
             <span>Thuật ngữ</span>
           </button>
         )}
@@ -931,7 +931,7 @@ export function WorkbenchSubbar({
         {canStrikeOptions && strikeOptionChoices.length > 0 && (
           <div className="study-strike-group" role="group" aria-label="Gạch bỏ phương án">
             <span className="study-strike-label text-label">
-              <Strikethrough size={14} aria-hidden="true" />
+              <Strikethrough size={16} aria-hidden="true" />
               <span>Gạch bỏ phương án</span>
             </span>
             <div className="study-strike-row">

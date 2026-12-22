@@ -123,7 +123,7 @@ export function PdfQuickHighlightPill({
         data-variant="ghost"
         data-size="sm"
       >
-        <Copy size={13} aria-hidden="true" />
+        <Copy size={12} aria-hidden="true" />
         <span>Sao chép</span>
       </button>
 
@@ -156,7 +156,7 @@ export function PdfQuickHighlightPill({
         data-variant="secondary"
         data-size="sm"
       >
-        <Highlighter size={13} aria-hidden="true" />
+        <Highlighter size={12} aria-hidden="true" />
         <span>Tạo highlight</span>
       </button>
 
@@ -190,7 +190,7 @@ export function PdfQuickHighlightPill({
           data-variant="primary"
           data-size="sm"
         >
-          <Sparkles size={13} aria-hidden="true" />
+          <Sparkles size={12} aria-hidden="true" />
           <span>Tạo Cloze</span>
         </button>
       )}
@@ -206,7 +206,7 @@ export function PdfQuickHighlightPill({
         data-variant="ghost"
         data-size="icon"
       >
-        <X size={13} aria-hidden="true" />
+        <X size={12} aria-hidden="true" />
       </button>
     </div>
   );

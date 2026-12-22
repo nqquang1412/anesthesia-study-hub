@@ -956,7 +956,7 @@ describe('DashboardView', () => {
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-exam-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('—');
-    expect(container!.textContent).toContain('0 đúng trong 0 câu');
+    expect(container!.textContent).toContain('0 đúng trong 0 lượt');
     expect(container!.textContent).toContain('Chưa có dữ liệu trả lời trong 30 ngày qua');
     expect(container!.textContent).toContain('Thêm bộ câu hỏi');
     expect(container!.textContent).toContain('Mở thẻ ghi nhớ');
@@ -1008,8 +1008,8 @@ describe('DashboardView', () => {
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('80,0%');
     expect(container!.querySelector('[data-testid="kpi-exam-percent"]')?.textContent).toBe('50,0%');
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('90,0%');
-    expect(container!.textContent).toContain('8 đúng trong 10 câu đã nộp');
-    expect(container!.textContent).toContain('5 đúng trong 10 câu');
+    expect(container!.textContent).toContain('8 đúng trong 10 lượt đã nộp');
+    expect(container!.textContent).toContain('5 đúng trong 10 lượt');
     expect(container!.textContent).toContain('Kiểm soát đường thở');
     expect(container!.textContent).toContain('Dược lý thuốc mê tĩnh mạch');
     expect(container!.textContent).toContain('Morgan & Mikhail Lâm sàng');

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { storeReviewGoal } from '../../lib/uiPrefs';
 import { tokensCss } from '../../styles/testCss';
-import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart } from './DashboardCharts';
+import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi } from './DashboardCharts';
 
 const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
 const { readFileSync } = await loadBuiltin('fs');
@@ -139,5 +139,13 @@ describe('DashboardCharts · RM-16d3', () => {
     expect(declsOf(crossBookCss, '.cb-scope-group').get('display')).toBe('flex');
     expect(declsOf(crossBookCss, '.cb-scope-group').get('flex-wrap')).toBe('wrap');
     expect(declsOf(crossBookCss, '.cb-scope-group .ash-seg').get('overflow-wrap')).toBe('break-word');
+  });
+
+  it('RM-28 · formatDeltaVi dùng formatPercentVi chuẩn vi-VN không dùng .toFixed(', () => {
+    expect(formatDeltaVi(5.2)).toBe('+5,2%');
+    expect(formatDeltaVi(-3.45)).toBe('-3,5%');
+    expect(formatDeltaVi(0.01)).toBe('0,0%');
+    expect(formatDeltaVi(-0.01)).toBe('0,0%');
+    expect(formatDeltaVi(null)).toBeNull();
   });
 });

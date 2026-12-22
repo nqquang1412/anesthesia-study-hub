@@ -765,7 +765,7 @@ export function FlashcardsView({
         setMode('browse');
         if (!cards.some(card => card.id === id)) void loadWorkspaceData(selectedDeckId, browseLimit, id);
       }}>
-      <Edit3 size={15} aria-hidden="true" /> Quản lý thẻ này
+      <Edit3 size={16} aria-hidden="true" /> Quản lý thẻ này
     </button>
   );
 
@@ -840,7 +840,7 @@ export function FlashcardsView({
               className="ash-btn min-h-touch"
               data-variant={mode === 'review' && activeReviewItem ? 'secondary' : 'primary'}
             >
-              <Plus size={15} aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               <span>Tạo thẻ mới</span>
             </button>
           </div>
@@ -888,7 +888,7 @@ export function FlashcardsView({
               data-variant="ghost"
               data-size="sm"
             >
-              <FolderPlus size={14} aria-hidden="true" />
+              <FolderPlus size={16} aria-hidden="true" />
               <span>Bộ thẻ mới</span>
             </button>
 
@@ -901,7 +901,7 @@ export function FlashcardsView({
                 data-variant="ghost"
                 data-size="sm"
               >
-                <Edit3 size={14} aria-hidden="true" />
+                <Edit3 size={16} aria-hidden="true" />
                 <span>Sửa bộ thẻ</span>
               </button>
             )}
@@ -917,7 +917,7 @@ export function FlashcardsView({
                     data-variant="danger"
                     data-size="sm"
                   >
-                    <Trash2 size={14} aria-hidden="true" />
+                    <Trash2 size={16} aria-hidden="true" />
                     <span>Xác nhận xóa</span>
                   </button>
                   <button
@@ -940,7 +940,7 @@ export function FlashcardsView({
                   data-variant="ghost"
                   data-size="sm"
                 >
-                  <Trash2 size={14} aria-hidden="true" />
+                  <Trash2 size={16} aria-hidden="true" />
                   <span>Xóa bộ thẻ</span>
                 </button>
               )
@@ -1083,7 +1083,7 @@ export function FlashcardsView({
                 </div>
 
                 <div className="fc-text-muted inline-flex items-center gap-1.5 num">
-                  <Clock size={13} aria-hidden="true" />
+                  <Clock size={12} aria-hidden="true" />
                   <span>{formatFocusTimer(focusStopwatch.activeFocusMs)}</span>
                 </div>
               </div>
@@ -1180,7 +1180,7 @@ export function FlashcardsView({
                           data-variant="ghost"
                           data-size="sm"
                         >
-                          <ExternalLink size={13} aria-hidden="true" />
+                          <ExternalLink size={12} aria-hidden="true" />
                           <span>Mở câu hỏi nguồn</span>
                         </button>
                       )}
@@ -1201,7 +1201,7 @@ export function FlashcardsView({
                           data-variant="ghost"
                           data-size="sm"
                         >
-                          <BookOpen size={13} aria-hidden="true" />
+                          <BookOpen size={12} aria-hidden="true" />
                           <span>Mở trang PDF nguồn</span>
                         </button>
                       )}
@@ -1298,7 +1298,7 @@ export function FlashcardsView({
                 className="ash-btn min-h-touch"
                 data-variant="primary"
               >
-                <Plus size={14} aria-hidden="true" />
+                <Plus size={16} aria-hidden="true" />
                 <span>Tạo thẻ mới</span>
               </button>}
             </div>
@@ -1309,7 +1309,7 @@ export function FlashcardsView({
           <div className="fc-card-surface flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
             <label className="relative flex min-w-[220px] flex-1 items-center">
               <Search
-                size={14}
+                size={16}
                 className="fc-search-icon"
                 aria-hidden="true"
               />

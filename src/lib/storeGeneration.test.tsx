@@ -810,7 +810,7 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     expect(fn2).not.toHaveBeenCalled();
 
     await act(async () => {
-      resetErrDef.reject(new Error('Mất kết nối Drive'));
+      resetErrDef.reject(new Error('Google Drive API error: WinHTTP WinHttpSendRequest failed with Win32 error 12007'));
       await flushMicrotasks(10);
     });
     await w2;
@@ -819,7 +819,9 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     expect(fn2).toHaveBeenCalledTimes(1);
     expect(onDataChanged).not.toHaveBeenCalled();
     expect(container!.querySelector('[data-testid="sync-reset-progress-dialog"]')).toBeNull();
-    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối Drive');
+    const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('Không thể kết nối hoặc đồng bộ với Google Drive lúc này');
+    expect(alertText).not.toContain('WinHTTP');
     expect(document.activeElement).toBe(resetBtn());
 
     // Ca 3: Outbox đổi sau khi drain pOutbox -> từ chối trước syncResetFromDrive, abort nhả cổng và giữ đủ nháp fnOutbox2.

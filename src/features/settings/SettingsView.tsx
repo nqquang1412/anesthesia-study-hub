@@ -445,7 +445,7 @@ export function SettingsView({
                     }}
                     className="ash-seg"
                   >
-                    <Moon size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <Moon size={16} aria-hidden="true" />
                     <span>Tối</span>
                   </button>
                   <button
@@ -458,7 +458,7 @@ export function SettingsView({
                     }}
                     className="ash-seg"
                   >
-                    <Sun size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <Sun size={16} aria-hidden="true" />
                     <span>Sáng</span>
                   </button>
                 </div>
@@ -642,7 +642,7 @@ export function SettingsView({
                     className="ash-btn"
                     data-variant="ghost"
                   >
-                    <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <FolderOpen size={16} aria-hidden="true" />
                     <span>Chọn tệp .zip</span>
                   </button>
                 )}
@@ -655,7 +655,7 @@ export function SettingsView({
                     className="ash-btn"
                     data-variant={builtinAvailable ? 'secondary' : 'primary'}
                   >
-                    <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <FileUp size={16} aria-hidden="true" />
                     <span>Chọn bộ câu hỏi (.zip)</span>
                   </button>
                 )}
@@ -682,7 +682,7 @@ export function SettingsView({
                     className="ash-btn shrink-0"
                     data-variant={builtinAvailable ? 'secondary' : 'primary'}
                   >
-                    <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <FileUp size={16} aria-hidden="true" />
                     <span>Nhập gói</span>
                   </button>
                 </div>
@@ -712,7 +712,7 @@ export function SettingsView({
                 className="ash-btn"
                 data-variant="ghost"
               >
-                <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                <RefreshCw size={16} aria-hidden="true" />
                 <span>Làm mới</span>
               </button>
             </div>
@@ -820,7 +820,7 @@ export function SettingsView({
                 className="ash-btn"
                 data-variant="ghost"
               >
-                <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                <RefreshCw size={16} aria-hidden="true" />
                 <span>Làm mới</span>
               </button>
             </div>

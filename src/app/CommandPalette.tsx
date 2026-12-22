@@ -595,7 +595,7 @@ export function CommandPalette({
               inputRef.current?.focus();
             }}
           >
-            <Delete size={18} aria-hidden="true" />
+            <Delete size={20} aria-hidden="true" />
           </button>
         )}
         <button
@@ -607,7 +607,7 @@ export function CommandPalette({
           title="Đóng bảng lệnh nhanh"
           aria-label="Đóng bảng lệnh nhanh"
         >
-          <X size={18} aria-hidden="true" />
+          <X size={20} aria-hidden="true" />
         </button>
       </div>
 
@@ -661,7 +661,7 @@ export function CommandPalette({
                 className={`cmd-row ${isSelected ? 'is-active' : ''}`}
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <Icon size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="cmd-row-title text-body font-medium">
                       {item.title}
