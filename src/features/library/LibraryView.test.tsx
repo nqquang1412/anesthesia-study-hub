@@ -938,8 +938,9 @@ describe('LibraryView · trở về tủ sách', () => {
       updatedMs: 2000,
     });
 
+    const onDataChanged = vi.fn();
     await act(async () => {
-      root!.render(<LibraryView initialBookId={book.id} />);
+      root!.render(<LibraryView initialBookId={book.id} onDataChanged={onDataChanged} />);
     });
 
     expect(mockedApi.flashcardCountsByBookHighlights).toHaveBeenCalledWith(book.id);
@@ -991,6 +992,7 @@ describe('LibraryView · trở về tủ sách', () => {
     expect(
       container!.querySelector('[data-testid="highlight-has-card-hl-lib-1"]')?.textContent,
     ).toBe('Đã có 2 thẻ');
+    expect(onDataChanged).toHaveBeenCalledTimes(1);
   });
 });
 

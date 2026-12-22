@@ -1197,6 +1197,7 @@ export function App() {
           <Resources
             initial={station}
             onPracticeChange={setPracticingOsce}
+            onDataChanged={notifyDataChanged}
             openBook={handleJumpToLibrary}
             exit={() => handleSelectSection('dashboard')}
             returnContextLabel={resourceReturnContext?.label ?? null}
@@ -1247,6 +1248,7 @@ export function App() {
             onReturnToQuestion={handleReturnToQuestionFromLibrary}
             onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
             onActiveBookChange={setActiveBook}
+            onDataChanged={notifyDataChanged}
             hideMobileChrome={hideMobileChrome}
             onToggleMobileChrome={() => setHideMobileChrome((prev) => !prev)}
             onSetMobileChromeHidden={setHideMobileChrome}

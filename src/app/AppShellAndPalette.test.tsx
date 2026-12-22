@@ -149,6 +149,7 @@ vi.mock('../features/library/LibraryView', () => ({
     returnToQuestion?: WorkbenchReturnContext | null;
     onReturnToQuestion?: () => void;
     onDismissReturnToQuestion?: () => void;
+    onDataChanged?: () => void;
   }) => (
     <div
       data-testid="mock-library"
@@ -158,6 +159,9 @@ vi.mock('../features/library/LibraryView', () => ({
       data-return-kind={props.returnToQuestion?.kind ?? ''}
       data-return-ordinal={props.returnToQuestion?.kind === 'session' ? props.returnToQuestion.itemOrdinal : ''}
     >
+      <button type="button" data-testid="mock-library-cloze-saved" onClick={() => props.onDataChanged?.()}>
+        mock-library-cloze-saved
+      </button>
       {props.returnToQuestion && <>
         <button data-testid="mock-return-to-question" onClick={props.onReturnToQuestion}>Về câu hỏi</button>
         <button data-testid="mock-dismiss-return" onClick={props.onDismissReturnToQuestion}>Ẩn</button>
@@ -4525,5 +4529,135 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(
       container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 11 đến hạn"] .pill-tab-badge')?.textContent,
     ).toBe('11');
+  });
+
+  it('chặn bấm đúp khi qbankCountMatchingQuestions đang chờ (dashboardLaunchBusyRef) và làm mới huy hiệu ngay khi LibraryView/OSCE đổi dữ liệu', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+
+    const base = makeAppSmokeSnapshot();
+    const snapInit = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 10, flashcardDueCount: 4, totalDueCount: 14 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const snapAfterLibCard = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 10, flashcardDueCount: 5, totalDueCount: 15 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const snapAfterOsceSchedule = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 10, flashcardDueCount: 5, totalDueCount: 15 },
+      osce: { dueCount: 2, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+
+    const badgeMap = () =>
+      Object.fromEntries(
+        Array.from(container!.querySelectorAll('.top-nav-link'), (btn) => [
+          btn.querySelector('.top-nav-label')?.textContent ?? '',
+          btn.querySelector('.top-nav-badge')?.textContent ?? null,
+        ]),
+      );
+
+    mockedApi.dashboardGetSnapshot.mockReset();
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snapInit);
+
+    let resolvePendingCount!: (v: { matchedCount: number; asOfEpochMs: number }) => void;
+    mockedApi.qbankCountMatchingQuestions.mockReset();
+    mockedApi.qbankCountMatchingQuestions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePendingCount = resolve;
+        }),
+    );
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '10', 'Thẻ ghi nhớ': '4', OSCE: '1' });
+
+    // 1. Bấm đúp nút Hero khi qbankCountMatchingQuestions chưa trả về -> chỉ gọi IPC đếm 1 lần và mở đúng 1 phiên.
+    await act(async () => {
+      const btn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-mcq-due"]')!;
+      btn.click();
+      btn.click();
+    });
+    expect(mockedApi.qbankCountMatchingQuestions).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).toBeNull();
+
+    await act(async () => {
+      resolvePendingCount({ matchedCount: 10, asOfEpochMs: 1_765_324_800_000 });
+    });
+    const wb = container!.querySelector('[data-testid="mock-workbench"]')!;
+    expect(wb).not.toBeNull();
+    expect(wb.getAttribute('data-preset-limit')).toBe('10');
+
+    // 2. Tạo thẻ Cloze từ đoạn tô trong LibraryView -> gọi notifyDataChanged cập nhật ngay huy hiệu Thẻ ghi nhớ (4 -> 5).
+    await clickButton('header.top-nav button[aria-label^="Thư viện"]');
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(snapAfterLibCard);
+    await clickButton('[data-testid="mock-library-cloze-saved"]');
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '10', 'Thẻ ghi nhớ': '5', OSCE: '1' });
+
+    // 3. Sửa lịch ôn mục OSCE trong Resources -> gọi notifyDataChanged cập nhật ngay huy hiệu OSCE (1 -> 2).
+    const osceBody = create('osce').payload;
+    osceBody.title = 'Trạm OSCE huy hiệu';
+    let osceDue: number | null = null;
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'resource_list') {
+        return {
+          items: [
+            {
+              itemId: 'osce-badge-1',
+              kind: 'osce',
+              title: osceBody.title,
+              builtin: false,
+              saved: false,
+              due: osceDue,
+              last: null,
+              conflict: false,
+              source: 'QA',
+            },
+          ],
+          total: 1,
+          drafts: [],
+          pending: 0,
+          packErrors: [],
+        };
+      }
+      if (cmd === 'resource_get') {
+        return {
+          itemId: 'osce-badge-1',
+          due: osceDue,
+          heads: [{ revisionId: 'r1', updated: 1000, payload: osceBody }],
+          notes: [],
+          history: [],
+        };
+      }
+      if (cmd === 'resource_schedule') {
+        osceDue = Date.now() - 1000;
+        return undefined;
+      }
+      return undefined;
+    });
+
+    await clickButton('header.top-nav button[aria-label^="OSCE"]');
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    const osceEntry = container!.querySelector<HTMLButtonElement>('.rs-entry')!;
+    expect(osceEntry).not.toBeNull();
+    await act(async () => {
+      osceEntry.click();
+    });
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(snapAfterOsceSchedule);
+    const scheduleBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Đưa vào lịch ôn',
+    )!;
+    expect(scheduleBtn).toBeDefined();
+    await act(async () => {
+      scheduleBtn.click();
+    });
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '10', 'Thẻ ghi nhớ': '5', OSCE: '2' });
   });
 });

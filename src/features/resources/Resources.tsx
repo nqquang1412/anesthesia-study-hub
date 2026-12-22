@@ -29,6 +29,7 @@ type Props = {
   openBook: (id: string, page: number) => void;
   exit: () => void;
   onPracticeChange?: (active: boolean) => void;
+  onDataChanged?: () => void;
   returnContextLabel?: string | null;
   onReturnToContext?: () => void;
 };
@@ -118,6 +119,7 @@ function Article({
   refresh,
   close,
   run,
+  onDataChanged,
 }: {
   detail: Detail;
   osceViewMode: OsceViewMode;
@@ -130,6 +132,7 @@ function Article({
   refresh: (previous: Detail) => Promise<void>;
   close: () => void;
   run: (r: Run) => void;
+  onDataChanged?: () => void;
 }) {
   const confirm = useConfirm();
   const h = d.heads[0],
@@ -176,9 +179,16 @@ function Article({
         baseRevisionId: rev,
         ...data,
       });
-      if (op.startsWith('osce_')) run(result);
-      else if (op === 'resource_delete' || op === 'resource_resolve_conflict') close();
-      else await refresh(d);
+      if (op.startsWith('osce_')) {
+        if (op !== 'osce_history') onDataChanged?.();
+        run(result);
+      } else if (op === 'resource_delete' || op === 'resource_resolve_conflict') {
+        onDataChanged?.();
+        close();
+      } else {
+        onDataChanged?.();
+        await refresh(d);
+      }
     } catch (e) {
       tell(message(e));
     } finally {
@@ -451,6 +461,7 @@ export function Resources({
   openBook,
   exit,
   onPracticeChange,
+  onDataChanged,
   returnContextLabel,
   onReturnToContext,
 }: Props) {
@@ -703,6 +714,7 @@ export function Resources({
             confirmed: true,
             missing: true,
           });
+          onDataChanged?.();
           close();
         } catch (e) {
           tell(message(e));
@@ -894,13 +906,14 @@ export function Resources({
           initial={draft}
           done={(id) => {
             edit(undefined);
+            onDataChanged?.();
             void open(id);
           }}
           close={close}
         />
       ) : practice ? (
         <Practice initial={practice} close={close} open={(id) => void open(id)}
-          onBack={() => void open(practice.itemId)} />
+          onBack={() => void open(practice.itemId)} onDataChanged={onDataChanged} />
       ) : (
         <>
           <div className="rs-tabs-bar">
@@ -1140,6 +1153,7 @@ export function Resources({
                 refresh={refresh}
                 close={close}
                 run={train}
+                onDataChanged={onDataChanged}
               />
             ) : (
               <section className="rs-intro rs-panel">

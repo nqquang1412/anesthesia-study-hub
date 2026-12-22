@@ -165,11 +165,13 @@ export function Practice({
   close,
   onBack = close,
   open,
+  onDataChanged,
 }: {
   initial: Run;
   close: () => void;
   onBack?: () => void;
   open: (id: string) => void;
+  onDataChanged?: () => void;
 }) {
   const confirm = useConfirm();
   const [run, set] = useState(initial),
@@ -235,6 +237,9 @@ export function Practice({
         );
         if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
         const next = res.value;
+        if (op === 'osce_rate' || next.status === 'done' || next.status === 'abandoned') {
+          onDataChanged?.();
+        }
         if (next.status === 'abandoned') {
           close();
           return;

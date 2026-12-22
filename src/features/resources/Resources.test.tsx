@@ -643,3 +643,81 @@ it('xếp 2 cột rẽ nhánh Lưu đồ OSCE, bỏ Tiếp → Bước lặp và
     vi.useRealTimers();
   }
 });
+
+it('gọi onDataChanged khi đổi lịch ôn, sửa lưu hoặc xóa mục OSCE', async () => {
+  const osceBody = create('osce').payload;
+  osceBody.title = 'Trạm OSCE cá nhân';
+  osceBody.scope = 'Cấp cứu';
+  osceBody.sources = [{ ...makeSource(), sourceId: 's1', title: 'Miller', version: '9e' }];
+  osceBody.nodes = [
+    { id: 'n1', kind: 'step', prompt: 'Bước 1', answer: 'Đáp án 1', source: 's1', edges: [] },
+  ];
+  let due: number | null = null;
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_list') {
+      return {
+        items: [{ itemId: 'osce-personal-1', kind: 'osce', title: osceBody.title, builtin: false, saved: false, due, last: null, conflict: false, source: 'Miller', version: '9e' }],
+        total: 1,
+        drafts: [],
+        pending: 0,
+        packErrors: [],
+      };
+    }
+    if (op === 'resource_get') {
+      return {
+        itemId: 'osce-personal-1',
+        due,
+        heads: [{ revisionId: 'rev-1', updated: 1000, deleted: false, payload: osceBody }],
+        notes: [],
+        history: [],
+      };
+    }
+    if (op === 'resource_schedule') {
+      due = Date.now() - 1000;
+      return undefined;
+    }
+    if (op === 'resource_draft_save' || op === 'resource_save' || op === 'resource_delete') {
+      return undefined;
+    }
+    return undefined;
+  });
+
+  const onDataChanged = vi.fn();
+  await act(async () =>
+    root.render(
+      <Resources
+        initial={{ id: 'osce-personal-1', seq: 1 }}
+        openBook={vi.fn()}
+        exit={vi.fn()}
+        onDataChanged={onDataChanged}
+      />,
+    ),
+  );
+
+  // 1. Đưa vào lịch ôn -> gọi onDataChanged ngay.
+  await act(async () => button('Đưa vào lịch ôn').click());
+  expect(mock).toHaveBeenCalledWith('resource_schedule', {
+    request: expect.objectContaining({ itemId: 'osce-personal-1', enabled: true }),
+  });
+  expect(onDataChanged).toHaveBeenCalledTimes(1);
+
+  // 2. Chỉnh sửa và lưu mục OSCE -> Editor.done gọi onDataChanged ngay.
+  await act(async () => button('Chỉnh sửa').click());
+  const confirmBox = container.querySelector<HTMLInputElement>('.rs-editor input[type="checkbox"]')!;
+  await act(async () => confirmBox.click());
+  await act(async () => button('Lưu và kích hoạt').click());
+  expect(mock).toHaveBeenCalledWith('resource_save', {
+    request: expect.objectContaining({ itemId: 'osce-personal-1', confirmed: true }),
+  });
+  expect(onDataChanged).toHaveBeenCalledTimes(2);
+
+  // 3. Xóa mục OSCE -> gọi onDataChanged.
+  await act(async () => button('Xóa mục').click());
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(),
+  );
+  expect(mock).toHaveBeenCalledWith('resource_delete', {
+    request: expect.objectContaining({ itemId: 'osce-personal-1' }),
+  });
+  expect(onDataChanged).toHaveBeenCalledTimes(3);
+});
