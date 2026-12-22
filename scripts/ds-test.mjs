@@ -7,7 +7,7 @@ import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
 import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
-import { analyzeTypography, EXISTING_FONT_SHORTHAND_DEBT, SETTINGS_SURFACES, STUDIO_SURFACES, TYPE_ROLES } from './ds-scale-check.mjs';
+import { analyzeTypography, ENFORCED_SURFACES, EXISTING_FONT_SHORTHAND_DEBT, SETTINGS_SURFACES, STUDIO_SURFACES, STUDY_SETUP_SURFACES, TYPE_ROLES } from './ds-scale-check.mjs';
 import { deck, imeFile, imeNames, productFile, readSources } from './ds-source.mjs';
 
 const original = await measure(fixture());
@@ -1338,4 +1338,61 @@ test('RM-17b · kiểm dương thang chữ nhóm Studio/Trình sửa ảnh và k
     s => s.replace('<div className="studio-pane">', '<div className="studio-pane" style={{ opacity: 1 }}>'),
   );
   assert.ok(editorExtraStyle.issues.some(d => d.rule === 'style={{ Studio'));
+});
+
+test('RM-17c · kiểm dương thang chữ nhóm Thiết lập phiên và kiểm âm vi phạm thang chữ, font shorthand và style={{', async () => {
+  const realFiles = readSources();
+  assert.equal(STUDY_SETUP_SURFACES.length, 5);
+  for (const file of [...STUDIO_SURFACES, ...STUDY_SETUP_SURFACES]) {
+    assert.ok(ENFORCED_SURFACES.includes(file), `${file} phải nằm trong ENFORCED_SURFACES`);
+  }
+
+  const okAll = await analyzeTypography(realFiles);
+  assert.deepEqual(okAll.issues, [], JSON.stringify(okAll.issues));
+
+  const ok = await analyzeTypography(realFiles, { enforcedFiles: STUDY_SETUP_SURFACES });
+  assert.deepEqual(ok.issues, [], JSON.stringify(ok.issues));
+  assert.equal(ok.scoped.text10, 0);
+  assert.equal(ok.scoped.text11, 0);
+  assert.equal(ok.scoped.cssSub12, 0);
+  assert.equal(ok.scoped.textXs, 0);
+  assert.equal(ok.scoped.legacyTwText, 0);
+  assert.equal(ok.scoped.cssFontLiterals, 0);
+  assert.equal(ok.scoped.fontShorthand, 0);
+  assert.equal(ok.scoped.cssMono, 0);
+  assert.equal(ok.scoped.monoWithVi, 0);
+  assert.equal(ok.scoped.weight700, 0);
+  assert.equal(ok.scoped.weightOver700, 0);
+  assert.equal(ok.scoped.inlineStyle, 1);
+  assert.equal(ok.scoped.headingBelowBody, 0);
+
+  const mutate = (file, fn) => {
+    const copy = new Map(realFiles);
+    const prev = copy.get(file);
+    const next = fn(prev);
+    assert.notEqual(next, prev, `Đột biến không đổi ${file}`);
+    copy.set(file, next);
+    return analyzeTypography(copy);
+  };
+
+  for (const [file, target, replacement, rule] of [
+    ['src/features/workbench/StudySetupPanel.tsx', 'className="mt-auto text-label font-medium num"', 'className="mt-auto text-xs font-medium num"', 'cỡ chữ cũ Tailwind'],
+    ['src/features/workbench/StudySetupPanel.tsx', 'className="setup-text-secondary m-0 text-label"', 'className="setup-text-secondary m-0 text-[11px]"', 'cỡ chữ tùy ý'],
+    ['src/features/workbench/StudySetupPanel.tsx', 'className="mt-auto text-label font-medium num"', 'className="mt-auto text-label font-medium font-mono"', 'mono chữ Việt'],
+    ['src/features/workbench/StudySetupPanel.tsx', 'className="setup-text-primary m-0 text-title font-semibold"', 'className="setup-text-primary m-0 text-label font-semibold"', 'tiêu đề nhỏ hơn thân'],
+    ['src/features/workbench/studySetup.css', 'font-size: var(--type-body);', 'font-size: 0.875rem;', 'cỡ chữ ngoài thang'],
+    ['src/styles/components/study-mobile.css', 'font-size: var(--type-caption);', 'font-size: 11px;', 'cỡ chữ ngoài thang'],
+    ['src/styles/components/study-presets.css', 'font-weight: 600;', 'font-weight: 700;', 'độ đậm 700'],
+    ['src/styles/components/study-setup.css', 'font-size: var(--type-body);', 'font: bold 15px/1.5 var(--font-sans);', 'shorthand font'],
+    ['src/styles/components/study-setup.css', '.study-setup h3 {\n  font-size: var(--type-body);', '.study-setup h3 {\n  font-size: var(--type-label);', 'tiêu đề nhỏ hơn thân'],
+  ]) {
+    const res = await mutate(file, s => s.replace(target, replacement));
+    assert.ok(res.issues.some(d => d.rule === rule), `${file} (${replacement}) phải bị chặn bởi ${rule}: ${JSON.stringify(res.issues)}`);
+  }
+
+  const extraSetupStyle = await mutate(
+    'src/features/workbench/StudySetupPanel.tsx',
+    s => s.replace('<h1 className="dash-title">Thiết lập phiên học</h1>', '<h1 className="dash-title" style={{ margin: 0 }}>Thiết lập phiên học</h1>'),
+  );
+  assert.ok(extraSetupStyle.issues.some(d => d.rule === 'style={{ Thiết lập phiên'));
 });

@@ -35,12 +35,21 @@ export const STUDIO_SURFACES = [
   'src/features/studio/image.css',
 ];
 
+export const STUDY_SETUP_SURFACES = [
+  'src/features/workbench/StudySetupPanel.tsx',
+  'src/features/workbench/studySetup.css',
+  'src/styles/components/study-mobile.css',
+  'src/styles/components/study-presets.css',
+  'src/styles/components/study-setup.css',
+];
+
 export const ENFORCED_SURFACES = [
   ...SETTINGS_SURFACES,
   ...STUDIO_SURFACES,
+  ...STUDY_SETUP_SURFACES,
 ];
 
-// Nợ shorthand `font:` hiện có ngoài phạm vi Cài đặt và Studio (dọn ở các đợt sau).
+// Nợ shorthand `font:` hiện có ngoài phạm vi Cài đặt, Studio và Thiết lập phiên (dọn ở các đợt sau).
 export const EXISTING_FONT_SHORTHAND_DEBT = [
   { file: 'src/features/flashcards/clozeReview.css', selector: '.cloze-session kbd', value: '.8125rem var(--font-mono)' },
   { file: 'src/features/resources/resources.css', selector: '.rs-entry-code', value: '0.72rem var(--font-mono)' },
@@ -428,17 +437,20 @@ export async function analyzeTypography(files, {
   const existingDebt = [];
   const settingsSet = new Set(SETTINGS_SURFACES);
   const studioSet = new Set(STUDIO_SURFACES);
+  const setupSet = new Set(STUDY_SETUP_SURFACES);
 
   const global = emptyStats();
   const scoped = emptyStats();
   const settingsStats = emptyStats();
   const studioStats = emptyStats();
+  const setupStats = emptyStats();
   const inlineStyleByFile = new Map();
   const record = (file, fn) => {
     fn(global);
     if (enforcedSet.has(file)) fn(scoped);
     if (settingsSet.has(file)) fn(settingsStats);
     if (studioSet.has(file)) fn(studioStats);
+    if (setupSet.has(file)) fn(setupStats);
   };
 
   function checkCssFontSize(file, line, selector, sizeVal, isEnforced) {
@@ -757,6 +769,13 @@ export async function analyzeTypography(files, {
         issues.push({ file: 'src/features/studio', line: 1, rule: 'style={{ Studio', value: `${studioInline} > 1` });
       }
     }
+    const setupEnforced = STUDY_SETUP_SURFACES.filter(f => enforcedSet.has(f));
+    if (setupEnforced.length) {
+      const setupInline = setupEnforced.reduce((sum, f) => sum + (inlineStyleByFile.get(f) ?? 0), 0);
+      if (setupInline > 1) {
+        issues.push({ file: 'src/features/workbench/StudySetupPanel.tsx', line: 1, rule: 'style={{ Thiết lập phiên', value: `${setupInline} > 1` });
+      }
+    }
   }
 
   return {
@@ -767,6 +786,7 @@ export async function analyzeTypography(files, {
     groups: {
       settings: { ...settingsStats, fontSizes: [...settingsStats.fontSizes].sort() },
       studio: { ...studioStats, fontSizes: [...studioStats.fontSizes].sort() },
+      studySetup: { ...setupStats, fontSizes: [...setupStats.fontSizes].sort() },
     },
     global: { ...global, fontSizes: [...global.fontSizes].sort() },
   };
@@ -781,16 +801,18 @@ if (isMainEntry(import.meta.url, process.argv[1])) {
   } else {
     const st = result.groups.settings;
     const su = result.groups.studio;
+    const sp = result.groups.studySetup;
     const g = result.global;
     console.log(`RM-17a · Cài đặt (${SETTINGS_SURFACES.length} tệp): cỡ chữ ${st.fontSizes.length} [${st.fontSizes.join(', ')}] · text-[10px]=${st.text10} · text-[11px]=${st.text11} · css<12px=${st.cssSub12} · text-xs=${st.textXs} · legacyTw=${st.legacyTwText} · cssLiteral=${st.cssFontLiterals} · shorthandFont=${st.fontShorthand} · monoCSS=${st.cssMono} · monoVi=${st.monoWithVi} · w700=${st.weight700} · w>700=${st.weightOver700} · style={{=${st.inlineStyle}`);
     console.log(`RM-17b · Studio (${STUDIO_SURFACES.length} tệp): cỡ chữ ${su.fontSizes.length} [${su.fontSizes.join(', ')}] · text-[10px]=${su.text10} · text-[11px]=${su.text11} · css<12px=${su.cssSub12} · text-xs=${su.textXs} · legacyTw=${su.legacyTwText} · cssLiteral=${su.cssFontLiterals} · shorthandFont=${su.fontShorthand} · monoCSS=${su.cssMono} · monoVi=${su.monoWithVi} · w700=${su.weight700} · w>700=${su.weightOver700} · style={{=${su.inlineStyle}`);
+    console.log(`RM-17c · Thiết lập phiên (${STUDY_SETUP_SURFACES.length} tệp): cỡ chữ ${sp.fontSizes.length} [${sp.fontSizes.join(', ')}] · text-[10px]=${sp.text10} · text-[11px]=${sp.text11} · css<12px=${sp.cssSub12} · text-xs=${sp.textXs} · legacyTw=${sp.legacyTwText} · cssLiteral=${sp.cssFontLiterals} · shorthandFont=${sp.fontShorthand} · monoCSS=${sp.cssMono} · monoVi=${sp.monoWithVi} · w700=${sp.weight700} · w>700=${sp.weightOver700} · style={{=${sp.inlineStyle}`);
     console.log(`Toàn kho: cỡ chữ ${g.fontSizes.length} · text-[10px]=${g.text10} · text-[11px]=${g.text11} · css<12px=${g.cssSub12} · text-xs=${g.textXs} · <13px=${g.sub13Total} (ngoài caption=${g.sub13NonCaption}) · shorthandFont=${g.fontShorthand} (nợ hiện có=${result.existingDebt.length}) · w700=${g.weight700} · w>700=${g.weightOver700} · monoCSS=${g.cssMono} · monoTSX=${g.tsxMono} (chữ Việt=${g.monoWithVi}) · style={{=${g.inlineStyle}`);
     if (result.issues.length) {
       for (const issue of result.issues) {
         console.error(`${issue.file}:${issue.line} [${issue.rule}] ${issue.value}`);
       }
     } else {
-      console.log('Đạt kiểm tra thang chữ RM-17a/17b (7 vai trò --type-*, .num, phạm vi Cài đặt & Studio).');
+      console.log('Đạt kiểm tra thang chữ RM-17a/17b/17c (7 vai trò --type-*, .num, phạm vi Cài đặt, Studio & Thiết lập phiên).');
     }
   }
   if (result.issues.length) process.exitCode = 1;
