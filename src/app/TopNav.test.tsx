@@ -359,9 +359,11 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill:not\(\[data-urgent="true"\]\)/);
     expect(tokensCss).toMatch(/\.top-nav-badge\s*\{[^}]*color:\s*var\(--due\);[^}]*font-variant-numeric:\s*tabular-nums;/);
     expect(tokensCss).not.toMatch(/\.top-nav-badge\s*\{[^}]*(?:--accent|--font-mono)/);
-    expect(tokensCss).toMatch(/\.pill-tab-badge\s*\{[^}]*background:\s*var\(--due\);[^}]*color:\s*var\(--btn-primary-fg\);[^}]*font-size:\s*var\(--control-badge\);[^}]*font-variant-numeric:\s*tabular-nums;/);
-    expect(tokensCss).not.toMatch(/\.pill-tab-badge\s*\{[^}]*(?:--btn-primary-bg|--accent|--font-mono)/);
-    expect(tokensCss).toMatch(/\.pill-tab-label\s*\{[^}]*white-space:\s*nowrap;/);
+    expect(tokensCss).toMatch(/\.pill-tab-icon\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(max-content,\s*1fr\);/);
+    expect(tokensCss).toMatch(/\.pill-tab-badge\s*\{[^}]*grid-column:\s*3;[^}]*background:\s*var\(--due\);[^}]*color:\s*var\(--btn-primary-fg\);[^}]*font-size:\s*var\(--control-badge\);[^}]*font-variant-numeric:\s*tabular-nums;/);
+    expect(tokensCss).not.toMatch(/\.pill-tab-badge\s*\{[^}]*(?:position:\s*absolute|--btn-primary-bg|--accent|--font-mono)/);
+    expect(tokensCss).toMatch(/\.pill-tab-label\s*\{[^}]*white-space:\s*normal;/);
+    expect(tokensCss).not.toMatch(/\.pill-tab-label\s*\{[^}]*text-overflow:\s*ellipsis;/);
     expect(tokensCss).toMatch(/\.top-nav-link\[aria-current="page"\]::after[\s\S]*height:\s*3px;[\s\S]*background:\s*var\(--accent\);/);
     expect(tokensCss).not.toMatch(/\.sidebar\b|\.sb-row\b/);
   });

@@ -23,6 +23,7 @@
 .pill-tab {
   min-height: 48px;
   min-width: 48px;
+  padding-block: var(--space-4);
   border-radius: var(--radius-12);
   border: 1px solid transparent;
   display: flex;
@@ -54,23 +55,35 @@
 }
 
 .pill-tab-icon {
-  position: relative;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  justify-content: center;
+  width: 100%;
+  min-height: var(--space-18);
+}
+
+.pill-tab-icon > svg {
+  grid-column: 2;
+  justify-self: center;
+  align-self: end;
 }
 
 .pill-tab-badge {
-  position: absolute;
-  inset-block-start: calc(var(--space-6) * -1);
-  inset-inline-start: calc(100% - var(--space-6));
-  min-width: var(--space-16);
-  padding: 0 var(--space-4);
+  grid-column: 3;
+  justify-self: start;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: max(var(--space-16), 1.15em);
+  min-height: var(--space-16);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-round);
   background: var(--due);
   color: var(--btn-primary-fg);
   font-size: var(--control-badge);
-  line-height: 1.35;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -86,19 +99,15 @@
 .pill-tab-label {
   display: block;
   max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 @container pillnav (width < 17rem) {
   .pill-tab-label {
     display: none;
-  }
-  .pill-tab-badge {
-    font-size: var(--space-14);
-    inset-block-start: calc(var(--space-10) * -1);
-    inset-inline-start: calc(100% - var(--space-8));
   }
 }
 
