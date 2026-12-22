@@ -795,10 +795,13 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     expect(fn1).toHaveBeenCalledTimes(1);
 
     await act(async () => { resetBtn().click(); });
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
-    await flushMicrotasks(8);
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      await flushMicrotasks(8);
+    });
     expect(isStoreRestoring()).toBe(true);
     expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+    expect(container!.querySelector<HTMLDialogElement>('[data-testid="sync-reset-progress-dialog"]')?.open).toBe(true);
 
     p1.resolve();
     await w1;
@@ -815,7 +818,9 @@ describe('storeGeneration · cơ chế thế hệ kho và cổng khôi phục d�
     expect(getStoreGeneration()).toBe(gen0);
     expect(fn2).toHaveBeenCalledTimes(1);
     expect(onDataChanged).not.toHaveBeenCalled();
+    expect(container!.querySelector('[data-testid="sync-reset-progress-dialog"]')).toBeNull();
     expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối Drive');
+    expect(document.activeElement).toBe(resetBtn());
 
     // Ca 3: Outbox đổi sau khi drain pOutbox -> từ chối trước syncResetFromDrive, abort nhả cổng và giữ đủ nháp fnOutbox2.
     const pOutbox = deferred<void>();

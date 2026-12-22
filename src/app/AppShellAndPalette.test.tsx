@@ -3121,7 +3121,6 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     mockedApi.syncGetStatus.mockResolvedValue(pausedDriveStatus);
     mockedApi.dashboardGetSnapshot
       .mockResolvedValueOnce(emptySnap)
-      .mockResolvedValueOnce(syncedSnap)
       .mockResolvedValueOnce(syncedSnap);
 
     await act(async () => root!.render(<App />));
@@ -3153,9 +3152,36 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
     await clickButton('#settings-tab-sync');
     await clickButton('[data-testid="sync-reset-from-drive-btn"]');
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
-    await flush();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      await flush();
+    });
     expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+
+    // Hộp tiến trình khóa thao tác mở ngay từ lúc xác nhận (kể cả khi đang chờ drain).
+    const progressOnErr = container!.querySelector<HTMLDialogElement>('[data-testid="sync-reset-progress-dialog"]')!;
+    expect(progressOnErr).not.toBeNull();
+    expect(progressOnErr.open).toBe(true);
+    expect(progressOnErr.getAttribute('role')).toBe('alertdialog');
+    expect(progressOnErr.getAttribute('aria-modal')).toBe('true');
+    expect(progressOnErr.getAttribute('aria-busy')).toBe('true');
+    expect(progressOnErr.textContent).toContain(
+      'Đang tải lại dữ liệu từ Google Drive. Việc này có thể mất vài phút nếu mạng chậm. Hãy giữ ứng dụng mở.',
+    );
+
+    // Không đóng được bằng Escape, cancel gốc, bấm ngoài, nút Đóng Cài đặt, chuyển tab hay nút Back Android.
+    await act(async () => {
+      progressOnErr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      progressOnErr.dispatchEvent(new Event('cancel', { cancelable: true }));
+      progressOnErr.click();
+      container!.querySelector<HTMLButtonElement>('dialog.settings-overlay [aria-label="Đóng Cài đặt"]')?.click();
+      container!.querySelector<HTMLButtonElement>('#settings-tab-general')?.click();
+      expect(window.__ashHandleBack!()).toBe(true);
+    });
+    expect(container!.querySelector<HTMLDialogElement>('[data-testid="sync-reset-progress-dialog"]')?.open).toBe(true);
+    expect(container!.querySelector('dialog.settings-overlay[open]')).not.toBeNull();
+    expect(container!.querySelector('#settings-tab-sync')?.getAttribute('aria-selected')).toBe('true');
 
     p1.resolve();
     await w1;
@@ -3164,19 +3190,23 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(fn2).not.toHaveBeenCalled();
 
     await act(async () => {
-      errReset.reject(new Error('Drive lỗi tạm thời'));
+      errReset.reject(new Error('Mất kết nối mạng Drive'));
       await flush(10);
     });
     await w2;
     expect(fn2).toHaveBeenCalledTimes(1);
     expect(getStoreGeneration()).toBe(gen0);
-    expect(container!.textContent).toContain('Drive lỗi tạm thời');
+    expect(container!.querySelector('[data-testid="sync-reset-progress-dialog"]')).toBeNull();
+    expect(container!.textContent).toContain('Mất kết nối mạng Drive');
+    // Lỗi mạng: hộp tiến trình tự đóng, focus về nút ban đầu, không kẹt khóa -> đóng được Cài đặt ngay.
+    expect(document.activeElement).toBe(container!.querySelector('[data-testid="sync-reset-from-drive-btn"]'));
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(container!.querySelector('dialog.settings-overlay[open]')).toBeNull();
     expect(container!.querySelector('[data-testid="dashboard-view"]')).toBe(dashBefore);
     expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(1);
     expect(container!.textContent).not.toContain('Đã tải lại dữ liệu từ Google Drive.');
 
-    // 3) Ca thành công với promise điều khiển được: chờ ghi đang bay, bỏ ghi cũ, dựng lại màn nền và báo đúng nguồn Drive.
+    // 3) Ca thành công với promise điều khiển được: khóa trong suốt thời gian tải, xong tự đóng, focus về thông báo kết quả (khi banner tạm dừng biến mất), dựng lại màn nền và báo đúng nguồn Drive.
     const okReset = makeDeferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
     mockedApi.syncResetFromDrive.mockReturnValueOnce(okReset.promise);
     const p3 = makeDeferred<void>();
@@ -3189,9 +3219,12 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     const overlayBefore = container!.querySelector<HTMLDialogElement>('dialog.settings-overlay[open]')!;
     await clickButton('#settings-tab-sync');
     await clickButton('[data-testid="sync-reset-from-drive-btn"]');
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
-    await flush();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      await flush();
+    });
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector<HTMLDialogElement>('[data-testid="sync-reset-progress-dialog"]')?.open).toBe(true);
 
     p3.resolve();
     await w3;
@@ -3199,6 +3232,8 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(2);
     expect(fn4).not.toHaveBeenCalled();
 
+    // Sau khi tải lại thành công, trạng thái chuyển sang ready -> banner tạm dừng ẩn, focus chuyển sang thông báo kết quả.
+    mockedApi.syncGetStatus.mockResolvedValue({ ...pausedDriveStatus, syncStatus: 'ready', pendingOutboxCount: 0 });
     await act(async () => {
       okReset.resolve(driveReport);
       await flush(10);
@@ -3206,8 +3241,10 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await w4;
     expect(fn4).not.toHaveBeenCalled();
     expect(getStoreGeneration()).toBeGreaterThan(gen0);
+    expect(container!.querySelector('[data-testid="sync-reset-progress-dialog"]')).toBeNull();
     expect(container!.querySelector('dialog.settings-overlay[open]')).toBe(overlayBefore);
     expect(container!.textContent).toContain('Đã tải lại 14 sự kiện từ Google Drive');
+    expect(document.activeElement?.textContent).toContain('Đã tải lại 14 sự kiện từ Google Drive');
     expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(2);
     const dashAfter = container!.querySelector('[data-testid="dashboard-view"]')!;
     expect(dashAfter).not.toBe(dashBefore);
@@ -3216,26 +3253,95 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(container!.textContent).toContain('17 mục cần ôn');
     expect(container!.textContent).toContain('Đã tải lại dữ liệu từ Google Drive.');
     expect(container!.textContent).not.toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+  });
 
-    // 4) Đóng hộp Cài đặt khi syncResetFromDrive đang bay -> khi xong vẫn dựng lại màn nền và hiện thông báo.
-    const unmountReset = makeDeferred<Awaited<ReturnType<typeof ashApi.syncResetFromDrive>>>();
-    mockedApi.syncResetFromDrive.mockReturnValueOnce(unmountReset.promise);
+  it('khôi phục bị từ chối vì dữ liệu vừa đổi (live_store_changed_recheck): luôn hiện lý do cả khi đã rời tab Cài đặt', async () => {
+    const makeDeferred = <T,>() => {
+      let resolve!: (value: T | PromiseLike<T>) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+      return { promise, resolve, reject };
+    };
+    const flush = async (n = 10) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+    const expectedReason = 'Dữ liệu trên máy vừa thay đổi. Hãy kiểm tra lại để xem đối chiếu mới nhất.';
+
+    // 1) Desktop: rời hẳn tab Cài đặt sang Hôm nay trong lúc backupConfirmRestore đang bay -> vẫn hiện lý do rõ ràng.
+    vi.stubGlobal('innerWidth', 1280);
+    await act(async () => root!.render(<App />));
+    await clickButton('header.top-nav .top-nav-settings');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    mockSettingsPreflight();
+    const confirmDef = makeDeferred<Awaited<ReturnType<typeof ashApi.backupConfirmRestore>>>();
+    mockedApi.backupConfirmRestore.mockReturnValueOnce(confirmDef.promise);
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    act(() => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
+    });
+    await flush();
+    expect(mockedApi.backupConfirmRestore).toHaveBeenCalledTimes(1);
+
+    // Rời hẳn tab Cài đặt sang Hôm nay trong khi IPC khôi phục đang xử lý.
+    await clickButton('header.top-nav button[aria-label="Hôm nay"]');
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="settings-view"]')).toBeNull();
+
+    await act(async () => {
+      confirmDef.reject('live_store_changed_recheck');
+      await flush();
+    });
+    const alert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]')!;
+    expect(alert).not.toBeNull();
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toContain(expectedReason);
+    await clickButton('[data-testid="restore-rejected-notice"] button');
+    expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).toBeNull();
+
+    // 2) Mobile 390px: gặp live_store_changed_recheck trong hộp preflight rồi đóng hộp & rời Cài đặt -> vẫn giữ lý do trên màn nền.
+    await act(async () => { root!.unmount(); });
+    root = createRoot(container!);
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    await act(async () => root!.render(<App />));
     await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
     await clickButton('#settings-tab-sync');
-    await clickButton('[data-testid="sync-reset-from-drive-btn"]');
-    act(() => { document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(); });
-    await flush(10);
-    expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(3);
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    mockSettingsPreflight();
+    mockedApi.backupConfirmRestore.mockRejectedValueOnce('live_store_changed_recheck');
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+    expect(container!.querySelector('[data-testid="restore-preflight-error"]')?.textContent).toContain(expectedReason);
 
+    await clickButton('[data-testid="restore-preflight-cancel-btn"]');
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
-    const dashBeforeLate = container!.querySelector('[data-testid="dashboard-view"]')!;
-    await act(async () => {
-      unmountReset.resolve(driveReport);
-      await flush(10);
+    expect(container!.querySelector('[data-testid="restore-rejected-notice"]')?.textContent).toContain(expectedReason);
+
+    // 3) SettingsView độc lập: chuyển từ tab Đồng bộ sang tab Chung trong lúc backupConfirmRestore bị từ chối -> vẫn hiện lý do.
+    await act(async () => { root!.unmount(); });
+    root = createRoot(container!);
+    await act(async () => root!.render(<SettingsView initialTab="sync" />));
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    mockSettingsPreflight();
+    const tabSwitchDef = makeDeferred<Awaited<ReturnType<typeof ashApi.backupConfirmRestore>>>();
+    mockedApi.backupConfirmRestore.mockReturnValueOnce(tabSwitchDef.promise);
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    act(() => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
     });
-    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(3);
-    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBe(dashBeforeLate);
-    expect(container!.textContent).toContain('Đã tải lại dữ liệu từ Google Drive.');
+    await flush();
+    await clickButton('#settings-tab-general');
+    expect(container!.querySelector('[data-testid="sync-and-backup-panel"]')).toBeNull();
+    await act(async () => {
+      tabSwitchDef.reject('live_store_changed_recheck');
+      await flush();
+    });
+    const settingsAlert = container!.querySelector<HTMLElement>('[data-testid="settings-restore-rejected-alert"]')!;
+    expect(settingsAlert).not.toBeNull();
+    expect(settingsAlert.getAttribute('role')).toBe('alert');
+    expect(settingsAlert.textContent).toContain(expectedReason);
   });
 });
 
