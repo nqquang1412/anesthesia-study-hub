@@ -56,7 +56,7 @@ function Picture({ url, alt, loaded, failed, expand }: PictureProps & { expand?:
           onClick={() => setZoom(zoom - 0.5)} aria-label="Thu nhỏ"><Minus size={16} aria-hidden="true" /></button>
         <button type="button" className="ash-btn" data-variant="ghost" aria-label={`Vừa khung · ${zoom * 100}%`}
           title="Vừa khung" onClick={() => setZoom(1)}>
-          <span aria-live="polite">{zoom * 100}%</span>
+          <span className="num" aria-live="polite">{zoom * 100}%</span>
         </button>
         <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" disabled={zoom >= 4}
           onClick={() => setZoom(zoom + 0.5)} aria-label="Phóng to"><Plus size={16} aria-hidden="true" /></button>

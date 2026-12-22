@@ -180,7 +180,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
                     onClick={(e) => grade(() => rate?.(r.rating), e.detail > 0)}
                   >
                     {r.label}
-                    <small>{getIntervalLabel(review.intervalPreviews, r.rating)}</small>
+                    <small className="num">{getIntervalLabel(review.intervalPreviews, r.rating)}</small>
                   </button>
                 ))}
               </div>

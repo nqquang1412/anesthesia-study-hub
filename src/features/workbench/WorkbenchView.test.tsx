@@ -1,4 +1,5 @@
 import { StrictMode, act } from 'react';
+import { parse as parseCss } from 'postcss';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from '../../App';
 import { makeAppSmokeSnapshot } from '../../app/appSmokeFixture';
@@ -745,7 +746,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
       expect(find('[data-pool="unanswered"]')?.getAttribute('aria-pressed')).toBe('true');
     }
     expect(mockedApi.qbankGetFilterCatalog).toHaveBeenCalledTimes(2);
-    expect(find('[data-pool="all"] .font-mono')?.textContent).toBe('17');
+    expect(find('[data-pool="all"] .num')?.textContent).toBe('17');
   });
 
   it('hủy nhập QBank không tải lại catalog khi đóng Cài đặt', async () => {
@@ -4153,6 +4154,140 @@ describe('WorkbenchView', () => {
         root!.render(<WorkbenchView key="empty-touch" onOpenSettings={vi.fn()} />);
       });
       assertNoViewportTouchShrink(container!, 'kho trống');
+    });
+
+    it('RM-17c · thang chữ 7 vai trò --type-*, lớp .num thay font-mono chữ Việt, heading >= thân và 1 style động duy nhất', async () => {
+      const VIETNAMESE_DIACRITIC_RE = /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì-íò-õù-úýĂăĐđĨĩŨũƠơƯưẠ-ỹ\u0300-\u0303\u0306\u0309\u031B\u0323]/;
+      const assertSetupTypography = (scope: ParentNode, label: string) => {
+        for (const el of scope.querySelectorAll('[class]')) {
+          const cls = el.getAttribute('class') ?? '';
+          expect(cls, `${label}: còn cỡ chữ ngoài 7 vai trò --type-*`).not.toMatch(
+            /\btext-(?:\[10px\]|\[11px\]|xs|sm|base|lg|xl|2xl)\b/,
+          );
+          expect(cls, `${label}: không dùng font-bold`).not.toMatch(/\bfont-bold\b/);
+        }
+        expect(scope.querySelectorAll('.font-mono, .mono'), `${label}: không dùng font-mono trên Thiết lập`).toHaveLength(0);
+        for (const monoEl of scope.querySelectorAll('.font-mono, .mono')) {
+          expect(monoEl.textContent ?? '').not.toMatch(VIETNAMESE_DIACRITIC_RE);
+        }
+        for (const h of scope.querySelectorAll('h1, h2, h3')) {
+          const cls = h.getAttribute('class') ?? '';
+          expect(cls, `${label}: tiêu đề <${h.tagName}> không được nhỏ hơn thân`).not.toMatch(/\btext-(?:caption|label)\b/);
+        }
+        for (const styled of scope.querySelectorAll('[style]')) {
+          expect(styled.parentElement?.classList.contains('setup-meter'), `${label}: style ngoài .setup-meter`).toBe(true);
+        }
+      };
+
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, masteredCount: 1 });
+      mockedApi.qbankCountMatchingQuestions.mockResolvedValue({ matchedCount: 4, asOfEpochMs: 1 });
+      const practiceBase = makeTutorState(true);
+      mockedApi.practiceGetSession.mockResolvedValue({
+        kind: 'practice',
+        state: {
+          ...practiceBase,
+          session: {
+            ...practiceBase.session,
+            id: 'practice:17c',
+            title: 'Nháp RM-17c',
+            status: 'paused',
+          },
+        },
+      });
+      mockedApi.studyListSessions.mockResolvedValue([
+        { ...makeTutorState(true).session, id: 'sess-17c', title: 'Ôn gây mê', status: 'submitted', scorePercent: 100 },
+      ]);
+
+      await act(async () => { root!.render(<WorkbenchView />); });
+      await act(async () => {});
+      const panel = container!.querySelector('[data-testid="study-setup-panel"]')!;
+      assertSetupTypography(panel, 'mẫu đề + phiên gần đây');
+      expect(panel.querySelector('.setup-session-score')?.classList.contains('num')).toBe(true);
+      expect(panel.querySelector('.setup-session-count .num')?.textContent).toContain('câu');
+      expect(panel.querySelector('.practice-notice .num')?.textContent).toContain('câu');
+
+      // Mở form lưu mẫu + chuyển chế độ Thi thử (hiện h3 Thời lượng bài thi)
+      await click(button('Lưu cấu hình hiện tại'));
+      await click(mode('exam'));
+      assertSetupTypography(panel, 'thi thử + lưu mẫu');
+
+      // Mở Bộ lọc, chọn chuyên đề đầu tiên và mở danh sách bài
+      await click(button('Bộ lọc', '.setup-switch'));
+      await click(container!.querySelector<HTMLButtonElement>('.setup-module-row')!);
+      const lessons = panel.querySelector<HTMLDetailsElement>('.setup-lessons');
+      if (lessons) lessons.open = true;
+      assertSetupTypography(panel, 'bộ lọc + chuyên đề + bài + nhóm câu');
+      expect(panel.querySelectorAll('.setup-module-count.num').length).toBeGreaterThanOrEqual(1);
+      expect(panel.querySelectorAll('.setup-pool-btn .num').length).toBeGreaterThanOrEqual(1);
+      expect(panel.querySelectorAll('.setup-meter > span[style]').length).toBeGreaterThanOrEqual(1);
+
+      // Trạng thái kho trống và trạng thái lỗi tải
+      mockedApi.practiceGetSession.mockResolvedValue(null);
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, totalQuestions: 0, modules: [] });
+      mockedApi.studyListSessions.mockResolvedValue([]);
+      await act(async () => {
+        root!.render(<WorkbenchView key="empty-17c" onOpenSettings={vi.fn()} />);
+      });
+      assertSetupTypography(container!, 'kho trống');
+
+      mockedApi.qbankGetFilterCatalog.mockRejectedValueOnce(new Error('Lỗi thử nghiệm'));
+      await act(async () => {
+        root!.render(<WorkbenchView key="err-17c" />);
+      });
+      assertSetupTypography(container!, 'lỗi tải');
+
+      // Kiểm 4 tệp CSS Thiết lập: 100% font-size dùng var(--type-*), 0 --control-badge, 0 --font-mono, 0 weight 700.
+      const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+      const { readFileSync } = (await loadBuiltin('fs')) as {
+        readFileSync: (path: string, encoding: 'utf8') => string;
+      };
+      const cssFiles = [
+        'src/features/workbench/studySetup.css',
+        'src/styles/components/study-setup.css',
+        'src/styles/components/study-presets.css',
+        'src/styles/components/study-mobile.css',
+      ];
+      const allowedTypeTokens = new Set([
+        'var(--type-caption)',
+        'var(--type-label)',
+        'var(--type-body)',
+        'var(--type-reading)',
+        'var(--type-title)',
+        'var(--type-headline)',
+        'var(--type-display)',
+      ]);
+      const seenSizes = new Map<string, string>();
+      const seenWeights = new Map<string, string>();
+      for (const file of cssFiles) {
+        const sheet = parseCss(readFileSync(file, 'utf8'), { from: file });
+        sheet.walkDecls(d => {
+          const sel = d.parent?.type === 'rule' ? d.parent.selector.replace(/\s+/g, ' ').trim() : '';
+          if (d.prop === 'font-size') {
+            expect(allowedTypeTokens.has(d.value.trim()), `${file} ${sel} dùng font-size ngoài --type-*: ${d.value}`).toBe(true);
+            seenSizes.set(sel, d.value.trim());
+          }
+          if (d.prop === 'font-weight') {
+            expect(d.value.trim(), `${file} ${sel} không dùng font-weight 700/bold`).not.toMatch(/^(?:700|bold)$/i);
+            seenWeights.set(sel, d.value.trim());
+          }
+          if (d.prop === 'font-family') {
+            expect(d.value, `${file} ${sel} không dùng --font-mono`).not.toMatch(/--font-mono|JetBrains Mono/i);
+          }
+        });
+      }
+      expect(seenSizes.get('.study-setup .dash-title')).toBe('var(--type-display)');
+      expect(seenSizes.get('.study-setup .panel-title')).toBe('var(--type-title)');
+      expect(seenSizes.get('.study-setup h3')).toBe('var(--type-body)');
+      expect(seenSizes.get('.preset-choice strong')).toBe('var(--type-body)');
+      expect(seenSizes.get('.study-setup .setup-launch-summary strong')).toBe('var(--type-body)');
+      expect(seenWeights.get('.study-setup .setup-launch-summary strong')).toBe('600');
+      expect(seenSizes.get('.setup-pool-btn')).toBe('var(--type-label)');
+      expect(seenSizes.get('.setup-module-row')).toBe('var(--type-label)');
+      expect(seenSizes.get('.vital-chip')).toBe('var(--type-label)');
+      expect(seenSizes.get('.setup-meta-text, .setup-module-count')).toBe('var(--type-caption)');
+      expect(seenSizes.get('.setup-session-count')).toBe('var(--type-caption)');
+      expect(seenSizes.get('.setup-session-score')).toBe('var(--type-caption)');
+      expect(seenSizes.get('.fsrs-row--dock .rate-btn')).toBe('var(--type-caption)');
     });
 
     it('đổi giữa mẫu đề và bộ lọc không làm mất lựa chọn hoặc bỏ qua lỗi số câu', async () => {

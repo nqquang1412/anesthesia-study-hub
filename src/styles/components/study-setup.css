@@ -1,7 +1,26 @@
 .study-setup {
-  font-size: 13px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.study-setup .dash-title {
+  font-size: var(--type-display);
+  line-height: var(--type-display-lh);
+  font-weight: 600;
+}
+
+.study-setup .panel-title {
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
+  font-weight: 600;
+}
+
+.study-setup .panel-sub,
+.study-setup .practice-notice {
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 
 .setup-layout {
@@ -28,7 +47,16 @@
 .setup-launch { background: var(--bg-card); }
 .setup-part { border-top: 1px solid var(--border); padding-top: var(--space-14); gap: var(--space-8); }
 .setup-summary { border-radius: var(--control-radius); background: var(--bg-recessed); padding: var(--space-12); gap: var(--space-6); }
-.study-setup h3 { font-weight: 600; }
+.setup-summary strong {
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
+}
+.study-setup h3 {
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
+}
 .study-setup [role="alert"] { color: var(--danger); }
 .study-setup button:disabled:not(.ash-btn, .ash-seg) { background: var(--disabled-bg); color: var(--disabled-fg); }
 .study-setup input::placeholder { color: var(--text-muted); opacity: 1; }
@@ -44,7 +72,8 @@
   width: 100%;
   align-items: center;
   gap: var(--space-5);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   padding: var(--space-7) var(--space-9);
   border: 1px solid transparent;
   border-radius: var(--control-radius);
@@ -82,7 +111,8 @@
   border: 1px solid var(--border);
   background: var(--bg-page);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   text-align: left;
   transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
 }
@@ -192,7 +222,8 @@
 
 .setup-meta-text,
 .setup-module-count {
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-muted);
 }
 
@@ -201,7 +232,8 @@
 }
 
 .setup-session-count {
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   color: var(--text-secondary);
 }
 
@@ -209,7 +241,8 @@
   flex-shrink: 0;
   white-space: nowrap;
   overflow-wrap: normal;
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   background: var(--bg-recessed);
   color: var(--text-secondary);
 }

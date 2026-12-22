@@ -100,11 +100,10 @@
       "@media": ["809b711e42e2481287ea1fd7","98a48b04c0790d785df48f8d"],
       "min-height-48": ["52250bdf664d2677a27cce42"],
       "spacing-mixed": ["0cf888a4932e9b5c38a48b5c"],
-      "stylelint": ["0128814042212d0ef84492c2","38c21b30456af5275823eeff","3c74aabeeadeaa0408584f04","4a2997c279b2e813169842ec","5055fabd1cd6bf1f8c15b43d","5715997817c12d3400b25461","5eb6c693d91866d97f7b5b86","60882663f5ea5f86266151f0","62234497435848d791116114","8600cae828de14a8c99c0bfe","8613391709bf56ccc5eecce2","8b7d8bf8a35819e93cfaf674","9161d584d1a208cb4841d702","ab745e00a257b6c4fb093e27","b6e8b685162fa1e2f9b3b83f","d6ac6a14688654f3fa73c63e","ecf435d6689beb8a84ba02f0","fbee3b789fa851a7a00aed47"]
+      "stylelint": ["5715997817c12d3400b25461","8600cae828de14a8c99c0bfe","fbee3b789fa851a7a00aed47"]
     },
     "src/features/studio/studio.css": {
-      "@media": ["8a1948c954c238a69e0645bd","8ded6b77b508f98cc2a7a79a","fea57396c3b59c3ed210ee7a"],
-      "stylelint": ["040bf48931c7243b07ec2e42","3893c72c926a6c1c6abfdd53","6462b023d288205ffd53617e","64f191ab44b6739ecc2e9a3f"]
+      "@media": ["8a1948c954c238a69e0645bd","8ded6b77b508f98cc2a7a79a","fea57396c3b59c3ed210ee7a"]
     },
     "src/features/workbench/ExamResults.tsx": {
       "style": ["1f4a5d18f2ddc84c46e9eb8a","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e"]
@@ -115,9 +114,6 @@
     "src/features/workbench/examResults.css": {
       "spacing-mixed": ["0ccb0e9a355b7c9ffa4e9dc5","9cb5947dfd701eac1839108f"],
       "stylelint": ["129caec9a71261175aa33cdc","2ac019ef3b9fa9d48ea99d75","324dfe350f9fcbaefa004fb2","43673b24f6d7fe58afa8d6e3","5732df9c43c7fdc335edab83","785db00de37c0b170dd0eef4","8bc2ea82f1a0d22ac1100213","a11200c176079d4ad2135194","a7c748de485aea3a1832b2d1","c5ab13360754de937877fec5","e4541b7ee0959105fd6729e4","ea2475c328b41ac35b1ffab8"]
-    },
-    "src/features/workbench/studySetup.css": {
-      "stylelint": ["4149f4136e2628de62d7e913"]
     },
     "src/styles/components/bookshelf.css": {
       "@container": ["4d086e64e079205a25593cba"],
@@ -215,15 +211,13 @@
       "stylelint": ["b8d73497b3bd334758a5b939"]
     },
     "src/styles/components/study-mobile.css": {
-      "min-height-48": ["01876111e23dd68042043f7d","e25999d75b823a7ae11be601","f8cb1e3c66311149ee00cbe6"],
-      "stylelint": ["558e75bbb84402c765760cad","8bf4c6e629bb059d09d5ecdd"]
+      "min-height-48": ["01876111e23dd68042043f7d","e25999d75b823a7ae11be601","f8cb1e3c66311149ee00cbe6"]
     },
     "src/styles/components/study-presets.css": {
       "@container": ["eb3bdceac4ebc51145cafab3"]
     },
     "src/styles/components/study-setup.css": {
-      "@container": ["5816d0109c2d4ae8a0bbf012"],
-      "stylelint": ["78d0a07a332987aaf71d5a88","a57cab6ffa6f2b581ecf34fe","e0eff61aa38fcff03db344b6"]
+      "@container": ["5816d0109c2d4ae8a0bbf012"]
     },
     "src/styles/components/workbench.css": {
       "stylelint": ["994515589b7384fcabd5c3ef"]
