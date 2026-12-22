@@ -497,6 +497,7 @@ export function Resources({
   const [listError, reportListError] = useState('');
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
+  const mountGen = useRef(getStoreGeneration()).current;
   const opening = useRef<{ itemId: string; seq: number; updates: Map<string, Detail> } | null>(null);
   const autoSelectPendingRef = useRef(!initialId);
   const suppressFocusRef = useRef(false);
@@ -605,12 +606,12 @@ export function Resources({
   }
   async function refresh(previous: Detail, afterNote = false) {
     const next = await request<Detail>('resource_get', { itemId: previous.itemId });
+    if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     if (next.itemId !== previous.itemId || (afterNote && (
       next.notes.length === 0 ||
       (next.notes.length === 1 && next.notes[0].revisionId === previous.notes[0]?.revisionId)
     ))) throw new Error('stale_revision');
 
-    if (!live.current) return;
     const key = noteKey(previous);
     // Chỉ ghi nhận quan hệ phiên bản đã quan sát trong lần mở đang chờ.
     // Gộp n1 → n2 → n3 theo khóa khớp, không suy diễn thứ tự từ mã phiên bản.
@@ -631,11 +632,11 @@ export function Resources({
   }
   // Phiên ghi thuộc màn hình, không thuộc Article có thể bị tháo khi đổi mục.
   async function saveNote(previous: Detail, note?: PersonalNote) {
-    const gen = getStoreGeneration();
     const key = noteKey(previous);
+    if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     if (noteStates.get(key) === 'pending' || (note && noteStates.get(key) === 'retry')) return;
     function state(value?: NoteState) {
-      if (!live.current || !isStoreGenerationCurrent(gen)) return;
+      if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
       setNoteStates((old) => {
         const next = new Map(old);
         if (value) next.set(key, value);
@@ -647,7 +648,7 @@ export function Resources({
     if (note) {
       try {
         const res = await runStoreWrite(
-          gen,
+          mountGen,
           () =>
             request('resource_note', {
               itemId: previous.itemId,
@@ -665,7 +666,7 @@ export function Resources({
         state({ error: message(e) });
         return;
       }
-      if (!live.current || !isStoreGenerationCurrent(gen)) return;
+      if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
       if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
     }
     try {
