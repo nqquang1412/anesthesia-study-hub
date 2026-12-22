@@ -136,7 +136,7 @@
 .oc-editor .studio-pane p { overflow-wrap: anywhere; }
 .oc-editor .studio-pane > section { display: grid; gap: var(--space-12); overflow: auto; }
 .oc-editor .studio-pane [role='alert'] { color: var(--text-primary); font-weight: 600; }
-@media (width < 900px), (max-height: 540px) {
+@media (width < 768px), (max-height: 540px) {
   .oc-editor .oc-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
   .oc-editor .oc-scroll { --oc-height: max(120px, 42dvh); }
   .oc-editor .oc-picture { position: static; }

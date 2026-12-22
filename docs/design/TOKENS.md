@@ -211,7 +211,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--monitor-capno` | `[data-theme='light'] .dash-wrap` | `#a8610d` |
 | `--monitor-ecg` | `[data-theme='light'] .dash-wrap` | `#287951` |
 | `--monitor-spo2` | `[data-theme='light'] .dash-wrap` | `#2078ad` |
-| `--oc-height` | `@media (width < 900px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(120px, 42dvh)` |
+| `--oc-height` | `@media (width < 768px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(120px, 42dvh)` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `#0F1216` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `#E6DEC8` |
 | `--safe-foot` | `:root[data-ime-open] .ash-shell` | `8px` |
