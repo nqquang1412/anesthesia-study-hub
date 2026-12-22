@@ -119,6 +119,7 @@ function Article({
   refresh,
   close,
   run,
+  mountGen,
   onDataChanged,
 }: {
   detail: Detail;
@@ -132,9 +133,17 @@ function Article({
   refresh: (previous: Detail) => Promise<void>;
   close: () => void;
   run: (r: Run) => void;
+  mountGen: number;
   onDataChanged?: () => void;
 }) {
   const confirm = useConfirm();
+  const liveRef = useRef(true);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+    };
+  }, []);
   const h = d.heads[0],
     b = h.payload,
     rev = h.revisionId,
@@ -169,18 +178,31 @@ function Article({
     due = d.due != null && d.due <= Date.now();
   const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
   async function action(op: string, data: object = {}) {
-    if (busy) return;
+    if (busy || !isStoreGenerationCurrent(mountGen)) return;
     lock(true);
     tell('');
     try {
-      const result = await request<Run>(op, {
+      const payload = {
         itemId: id,
         revisionId: rev,
         baseRevisionId: rev,
         ...data,
-      });
+      };
+      if (op === 'osce_history') {
+        const result = await request<Run>(op, payload);
+        if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        run(result);
+        return;
+      }
+      const res = await runStoreWrite(
+        mountGen,
+        () => request<Run>(op, payload),
+        () => liveRef.current,
+      );
+      if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+      const result = res.value;
       if (op.startsWith('osce_')) {
-        if (op !== 'osce_history') onDataChanged?.();
+        onDataChanged?.();
         run(result);
       } else if (op === 'resource_delete' || op === 'resource_resolve_conflict') {
         onDataChanged?.();
@@ -190,9 +212,9 @@ function Article({
         await refresh(d);
       }
     } catch (e) {
-      tell(message(e));
+      if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
     } finally {
-      lock(false);
+      if (liveRef.current) lock(false);
     }
   }
   if (conflict) {
@@ -689,15 +711,25 @@ export function Resources({
     }
   }
   async function resume(runId: string) {
+    if (!isStoreGenerationCurrent(mountGen)) return;
     const n = ++seq.current;
     try {
       let r = await request<Run>('osce_resume', { runId });
-      if (n !== seq.current) return;
-      if (r.status === 'open' && !r.paused)
-        r = await request<Run>('osce_pause', { runId, action: 'pause', expectedSeq: r.seq });
-      if (n === seq.current) train(r);
+      if (n !== seq.current || !live.current || !isStoreGenerationCurrent(mountGen)) return;
+      if (r.status === 'open' && !r.paused) {
+        const paused = await runStoreWrite(
+          mountGen,
+          () => request<Run>('osce_pause', { runId, action: 'pause', expectedSeq: r.seq }),
+          () => live.current && n === seq.current,
+        );
+        if (!paused.executed || n !== seq.current || !live.current || !isStoreGenerationCurrent(mountGen)) {
+          return;
+        }
+        r = paused.value;
+      }
+      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) train(r);
     } catch (e) {
-      if (n !== seq.current) return;
+      if (n !== seq.current || !live.current || !isStoreGenerationCurrent(mountGen)) return;
       tell(message(e));
       if (
         (await confirm({
@@ -706,19 +738,27 @@ export function Resources({
           accept: 'Bỏ lượt',
           cancel: 'Giữ lượt',
         })) &&
-        n === seq.current
+        n === seq.current &&
+        live.current &&
+        isStoreGenerationCurrent(mountGen)
       ) {
         try {
-          await request('osce_finish', {
-            runId,
-            action: 'abandon',
-            confirmed: true,
-            missing: true,
-          });
+          const abandoned = await runStoreWrite(
+            mountGen,
+            () =>
+              request('osce_finish', {
+                runId,
+                action: 'abandon',
+                confirmed: true,
+                missing: true,
+              }),
+            () => live.current,
+          );
+          if (!abandoned.executed || !live.current || !isStoreGenerationCurrent(mountGen)) return;
           onDataChanged?.();
           close();
         } catch (e) {
-          tell(message(e));
+          if (live.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
         }
       }
     }
@@ -1127,10 +1167,22 @@ export function Resources({
                               accept: 'Xóa nháp',
                               cancel: 'Giữ nháp',
                             })
-                          )
-                            void request('resource_discard', v).then(close, (e) =>
-                              tell(message(e)),
+                          ) {
+                            void runStoreWrite(
+                              mountGen,
+                              () => request('resource_discard', v),
+                              () => live.current,
+                            ).then(
+                              (res) => {
+                                if (res.executed && live.current && isStoreGenerationCurrent(mountGen)) {
+                                  close();
+                                }
+                              },
+                              (e) => {
+                                if (live.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
+                              },
                             );
+                          }
                         }}
                       >
                         Xóa nháp
@@ -1154,6 +1206,7 @@ export function Resources({
                 refresh={refresh}
                 close={close}
                 run={train}
+                mountGen={mountGen}
                 onDataChanged={onDataChanged}
               />
             ) : (

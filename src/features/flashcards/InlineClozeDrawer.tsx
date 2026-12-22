@@ -9,6 +9,7 @@ import {
   type FlashcardRecord,
   type FlashcardSourceKind,
 } from '../../lib/tauriApi';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import {
   hasValidClozeMarkup,
   parseClozeSegments,
@@ -95,6 +96,7 @@ export function InlineClozeDrawer({
   onSaved,
 }: InlineClozeDrawerProps) {
   const confirm = useConfirm();
+  const mountGen = useRef(getStoreGeneration()).current;
   const unmountedRef = useRef(false);
   const containerRef = useRef<HTMLElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -316,7 +318,7 @@ export function InlineClozeDrawer({
   };
 
   const handleSave = async () => {
-    if (isSaving) {
+    if (isSaving || !isStoreGenerationCurrent(mountGen)) {
       return;
     }
     const trimmedCloze = clozeTemplate.trim();
@@ -350,28 +352,33 @@ export function InlineClozeDrawer({
         sourceRef.questionExternalId = seed.sourceQuestionExternalId;
       }
 
-      const created = await ashApi.flashcardCreateCard({
-        deckId: selectedDeckId || null,
-        cardType,
-        front: cardType === 'basic' ? trimmedBasicFront : '',
-        back: cardType === 'basic' ? trimmedBasicBack : '',
-        clozeTemplate: cardType === 'cloze' ? trimmedCloze : null,
-        extraNote: extraNote.trim() || null,
-        sourceKind: seed.sourceKind,
-        sourceRef,
-        sourceQuestionId:
-          seed.sourceKind === 'qbank' ? (seed.sourceQuestionId ?? null) : null,
-        sourceHighlightId:
-          seed.sourceKind === 'libraryHighlight' ? (seed.highlightId ?? null) : null,
-      });
+      const res = await runStoreWrite(
+        mountGen,
+        () =>
+          ashApi.flashcardCreateCard({
+            deckId: selectedDeckId || null,
+            cardType,
+            front: cardType === 'basic' ? trimmedBasicFront : '',
+            back: cardType === 'basic' ? trimmedBasicBack : '',
+            clozeTemplate: cardType === 'cloze' ? trimmedCloze : null,
+            extraNote: extraNote.trim() || null,
+            sourceKind: seed.sourceKind,
+            sourceRef,
+            sourceQuestionId:
+              seed.sourceKind === 'qbank' ? (seed.sourceQuestionId ?? null) : null,
+            sourceHighlightId:
+              seed.sourceKind === 'libraryHighlight' ? (seed.highlightId ?? null) : null,
+          }),
+        () => !unmountedRef.current,
+      );
 
-      if (unmountedRef.current) {
+      if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
         return;
       }
-      setSavedCard(created);
-      onSaved?.(created);
+      setSavedCard(res.value);
+      onSaved?.(res.value);
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     } finally {

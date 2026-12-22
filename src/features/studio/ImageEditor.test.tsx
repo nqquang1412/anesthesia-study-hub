@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { LibraryBook } from '../../lib/tauriApi';
-import { ImageEditor } from './ImageEditor';
+import { ImageCreator, ImageEditor } from './ImageEditor';
+import { __resetStoreGenerationForTest, beginStoreRestore } from '../../lib/storeGeneration';
 import { begin, commit, dragRect, full, hitRegion, recrop, relativePoint, step } from './imageGeometry';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -251,4 +252,45 @@ it('xóa vùng đã lưu có cảnh báo, lỗi stale giữ bản sửa, phản 
   await act(async () => finish(1));
   expect(close).not.toHaveBeenCalled();
   expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
+});
+
+it('ImageCreator gọi onSaved khi lưu thẻ ảnh và đi qua cổng runStoreWrite khi khôi phục kho', async () => {
+  const onSaved = vi.fn();
+  ipc.mockResolvedValue(1);
+  await act(async () => root.render(<ImageCreator book={book} page={2} onSaved={onSaved} />));
+  await click('Tạo thẻ ảnh');
+  await load();
+  await click('Dùng vùng cắt');
+  await load();
+  await click('Thêm vùng');
+  await type(host.querySelector('textarea')!, 'Đáp án ảnh');
+  await click('Lưu 1 thẻ');
+  await click('Xác nhận lưu');
+  expect(ipc).toHaveBeenCalledWith('studio_save_image', expect.any(Object));
+  expect(onSaved).toHaveBeenCalledTimes(1);
+
+  // Mở lại và chặn bằng beginStoreRestore -> không gọi studio_save_image và không gọi onSaved sau commit().
+  ipc.mockClear();
+  try {
+    await click('Tạo thẻ ảnh');
+    await load();
+    await click('Dùng vùng cắt');
+    await load();
+    await click('Thêm vùng');
+    await type(host.querySelector('textarea')!, 'Đáp án bị chặn');
+    await click('Lưu 1 thẻ');
+    const guard = await beginStoreRestore();
+    act(() => {
+      button('Xác nhận lưu').click();
+    });
+    expect(ipc).not.toHaveBeenCalled();
+    await act(async () => {
+      guard.commit();
+      await Promise.resolve();
+    });
+    expect(ipc).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  } finally {
+    __resetStoreGenerationForTest();
+  }
 });

@@ -2,6 +2,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import {
+  __resetStoreGenerationForTest,
+  beginStoreRestore,
+  invalidateStoreGeneration,
+} from '../../lib/storeGeneration';
 import { Calculate, Practice } from './Practice';
 import { Editor } from './Editor';
 import { banner, create, formula, source as makeSource, type Formula, type Run } from './model';
@@ -720,4 +725,250 @@ it('gọi onDataChanged khi đổi lịch ôn, sửa lưu hoặc xóa mục OSCE
     request: expect.objectContaining({ itemId: 'osce-personal-1' }),
   });
   expect(onDataChanged).toHaveBeenCalledTimes(3);
+});
+
+it('Practice gọi onDataChanged ngay khi hoàn thành trạm (done), chấm mức nhớ (osce_rate) và bỏ lượt (abandoned)', async () => {
+  const openRun: Run = {
+    itemId: 'osce-p1',
+    revisionId: 'r1',
+    title: 'Đặt nội khí quản khó',
+    runId: 'run-p1',
+    seq: 1,
+    status: 'open',
+    step: { revealed: true, ordinal: 1, prompt: 'Gọi hỗ trợ', choice: '', elapsed: 1000, mark: 'known' },
+    source: makeSource(),
+    prompt: 'Gọi hỗ trợ',
+    scope: 'Đường thở',
+    sourceLabel: 'DAS',
+    paused: false,
+    scheduled: true,
+    canSkip: false,
+  };
+  const doneRun: Run = {
+    ...openRun,
+    seq: 2,
+    status: 'done',
+    steps: [openRun.step],
+    intervals: [
+      { rating: 1, labelVi: '10 phút' },
+      { rating: 2, labelVi: '1 ngày' },
+      { rating: 3, labelVi: '3 ngày' },
+      { rating: 4, labelVi: '7 ngày' },
+    ],
+  };
+  const ratedRun: Run = { ...doneRun, seq: 3, intervals: [] };
+  const onDataChanged = vi.fn();
+  const close = vi.fn();
+
+  mock
+    .mockResolvedValueOnce(doneRun)
+    .mockResolvedValueOnce(ratedRun);
+
+  await act(async () =>
+    root.render(<Practice initial={openRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
+  );
+
+  // 1. Hoàn thành bước cuối -> status === 'done' gọi onDataChanged dù Practice chưa đóng.
+  await act(async () => button('Nhớ đủ').click());
+  expect(mock).toHaveBeenCalledWith('osce_step', expect.any(Object));
+  expect(onDataChanged).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+
+  // 2. Chấm mức nhớ (osce_rate) -> gọi onDataChanged ngay.
+  const goodBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.includes('Tốt'),
+  )!;
+  await act(async () => goodBtn.click());
+  expect(mock).toHaveBeenCalledWith('osce_rate', expect.any(Object));
+  expect(onDataChanged).toHaveBeenCalledTimes(2);
+
+  // 3. Bỏ lượt (abandoned) -> gọi onDataChanged và đóng.
+  const pausedRun: Run = { ...openRun, paused: true };
+  const abandonRun: Run = { ...openRun, seq: 2, status: 'abandoned' };
+  mock.mockResolvedValueOnce(abandonRun);
+  await act(async () =>
+    root.render(<Practice key="abandon-run" initial={pausedRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
+  );
+  await act(async () => button('Bỏ lượt').click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  expect(mock).toHaveBeenCalledWith('osce_finish', expect.any(Object));
+  expect(onDataChanged).toHaveBeenCalledTimes(3);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) và không gọi onDataChanged/refresh khi đổi thế hệ giữa chừng', async () => {
+  const osceBody = create('osce').payload;
+  osceBody.title = 'Trạm OSCE cổng kho';
+  osceBody.scope = 'Hồi sức';
+  osceBody.sources = [{ ...makeSource(), sourceId: 's1', title: 'Miller', version: '9e' }];
+  osceBody.nodes = [
+    { id: 'n1', kind: 'step', prompt: 'Bước 1', answer: 'Đáp án 1', source: 's1', edges: [] },
+  ];
+  const onDataChanged = vi.fn();
+  let resolveSchedule!: () => void;
+  let getCount = 0;
+
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_list') {
+      return {
+        items: [{ itemId: 'osce-gate-1', kind: 'osce', title: osceBody.title, builtin: false, saved: false, due: null, last: null, conflict: false, source: 'Miller', version: '9e' }],
+        total: 1,
+        drafts: [{ itemId: 'draft-gate-1', title: 'Nháp cổng kho' }],
+        pending: 0,
+        packErrors: [],
+        active: 'run-open-1',
+      };
+    }
+    if (op === 'resource_get') {
+      getCount += 1;
+      return {
+        itemId: 'osce-gate-1',
+        due: null,
+        heads: [{ revisionId: 'rev-1', updated: 1000, deleted: false, payload: osceBody }],
+        notes: [],
+        history: [],
+      };
+    }
+    if (op === 'resource_schedule') {
+      return new Promise<void>((resolve) => {
+        resolveSchedule = resolve;
+      });
+    }
+    if (op === 'osce_resume') {
+      return {
+        itemId: 'osce-gate-1',
+        revisionId: 'rev-1',
+        title: osceBody.title,
+        runId: 'run-open-1',
+        seq: 1,
+        status: 'open',
+        step: { revealed: false, ordinal: 1, prompt: 'Bước 1', choice: '', elapsed: 0, mark: 'known' },
+        prompt: 'Bước 1',
+        scope: 'Hồi sức',
+        sourceLabel: 'Miller',
+        paused: false,
+        scheduled: false,
+        canSkip: false,
+      };
+    }
+    return undefined;
+  });
+
+  try {
+    await act(async () =>
+      root.render(
+        <Resources
+          initial={{ id: 'osce-gate-1', seq: 1 }}
+          openBook={vi.fn()}
+          exit={vi.fn()}
+          onDataChanged={onDataChanged}
+        />,
+      ),
+    );
+    const initialGetCount = getCount;
+
+    // 1. Article.action đang chờ await mà thế hệ kho đổi -> KHÔNG gọi onDataChanged và KHÔNG refresh (resource_get).
+    act(() => {
+      button('Đưa vào lịch ôn').click();
+    });
+    expect(mock).toHaveBeenCalledWith('resource_schedule', expect.any(Object));
+    invalidateStoreGeneration();
+    await act(async () => {
+      resolveSchedule();
+      await Promise.resolve();
+    });
+    expect(onDataChanged).not.toHaveBeenCalled();
+    expect(getCount).toBe(initialGetCount);
+
+    // 2. Mở cổng beginStoreRestore rồi commit() -> chặn cả Article.action (osce_start), resource_discard và resume (osce_pause).
+    mock.mockClear();
+    await act(async () =>
+      root.render(
+        <Resources
+          key="gate-blocked"
+          initial={{ id: 'osce-gate-1', seq: 2 }}
+          openBook={vi.fn()}
+          exit={vi.fn()}
+          onDataChanged={onDataChanged}
+        />,
+      ),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    const guard = await beginStoreRestore();
+    act(() => {
+      button('Luyện tự do').click();
+    });
+    expect(mock).not.toHaveBeenCalledWith('osce_start', expect.any(Object));
+
+    await act(async () => {
+      button('Xóa nháp').click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+    });
+    expect(mock).not.toHaveBeenCalledWith('resource_discard', expect.any(Object));
+
+    act(() => {
+      button('Mở lại lượt OSCE').click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mock).not.toHaveBeenCalledWith('osce_pause', expect.any(Object));
+
+    await act(async () => {
+      guard.commit();
+      await Promise.resolve();
+    });
+    expect(mock).not.toHaveBeenCalledWith('osce_start', expect.any(Object));
+    expect(mock).not.toHaveBeenCalledWith('resource_discard', expect.any(Object));
+    expect(mock).not.toHaveBeenCalledWith('osce_pause', expect.any(Object));
+    expect(onDataChanged).not.toHaveBeenCalled();
+
+    // 3. Khi osce_resume lỗi và chọn Bỏ lượt trong cửa sổ khôi phục -> osce_finish cũng bị chặn qua runStoreWrite.
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_list') {
+        return {
+          items: [],
+          total: 0,
+          drafts: [],
+          pending: 0,
+          packErrors: [],
+          active: 'run-broken-1',
+        };
+      }
+      if (op === 'osce_resume') throw new Error('run_corrupted');
+      return undefined;
+    });
+    await act(async () =>
+      root.render(
+        <Resources
+          key="gate-abandon"
+          openBook={vi.fn()}
+          exit={vi.fn()}
+          onDataChanged={onDataChanged}
+        />,
+      ),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    await act(async () => {
+      button('Mở lại lượt OSCE').click();
+    });
+    const guard2 = await beginStoreRestore();
+    act(() => {
+      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+    });
+    await act(async () => {
+      guard2.commit();
+      await Promise.resolve();
+    });
+    expect(mock).not.toHaveBeenCalledWith('osce_finish', expect.any(Object));
+    expect(onDataChanged).not.toHaveBeenCalled();
+  } finally {
+    __resetStoreGenerationForTest();
+  }
 });

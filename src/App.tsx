@@ -284,6 +284,16 @@ export function App() {
     }
   }, [sessionActive, isExamFocused, notifyDataChanged]);
 
+  const prevIsExamFocusedRef = useRef(isExamFocused);
+  useEffect(() => {
+    const wasExam = prevIsExamFocusedRef.current;
+    prevIsExamFocusedRef.current = isExamFocused;
+    if (wasExam && !isExamFocused) {
+      setDashboardExamInProgress(false);
+      notifyDataChanged();
+    }
+  }, [isExamFocused, notifyDataChanged]);
+
   const prevReviewFocusRef = useRef(reviewFocus);
   useEffect(() => {
     const wasReview = prevReviewFocusRef.current;

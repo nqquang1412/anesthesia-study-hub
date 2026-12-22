@@ -12,6 +12,11 @@ vi.mock('../../lib/tauriApi', () => ({
 }));
 
 import { ashApi, type FlashcardDeckRecord, type FlashcardRecord } from '../../lib/tauriApi';
+import {
+  __resetStoreGenerationForTest,
+  beginStoreRestore,
+  invalidateStoreGeneration,
+} from '../../lib/storeGeneration';
 import { InlineClozeDrawer } from './InlineClozeDrawer';
 
 const mockedApi = vi.mocked(ashApi);
@@ -332,5 +337,95 @@ describe('InlineClozeDrawer', () => {
       }),
     );
     expect(onSaved).toHaveBeenCalledTimes(2);
+  });
+
+  it('chặn lưu thẻ Cloze vượt cổng thế hệ kho (runStoreWrite) và bỏ onSaved khi thế hệ đổi lúc đang chờ', async () => {
+    const onSaved = vi.fn();
+    try {
+      // 1. Giữ lệnh lưu khi đang mở cửa sổ khôi phục và hủy sau commit().
+      await act(async () => {
+        root!.render(
+          <InlineClozeDrawer
+            seed={{
+              quotedText: 'Propofol gây {{c1::tụt huyết áp}}',
+              sourceKind: 'libraryHighlight',
+              highlightId: 'hl-gate-1',
+            }}
+            onClose={() => {}}
+            onSaved={onSaved}
+          />,
+        );
+      });
+      const guard = await beginStoreRestore();
+      const saveBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Lưu vào FSRS'),
+      )!;
+      act(() => {
+        saveBtn.click();
+      });
+      expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+      await act(async () => {
+        guard.commit();
+        await Promise.resolve();
+      });
+      expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+      expect(onSaved).not.toHaveBeenCalled();
+
+      // 2. Khi lệnh đang chạy mà thế hệ kho đổi trước khi resolve -> không gọi onSaved.
+      let resolveCreate!: (card: FlashcardRecord) => void;
+      mockedApi.flashcardCreateCard.mockImplementationOnce(
+        () => new Promise<FlashcardRecord>((resolve) => { resolveCreate = resolve; }),
+      );
+      await act(async () => {
+        root!.render(
+          <InlineClozeDrawer
+            key="inflight-gen"
+            seed={{
+              quotedText: 'Sevoflurane có {{c1::MAC thấp}}',
+              sourceKind: 'libraryHighlight',
+              highlightId: 'hl-gate-2',
+            }}
+            onClose={() => {}}
+            onSaved={onSaved}
+          />,
+        );
+      });
+      const saveBtn2 = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Lưu vào FSRS'),
+      )!;
+      act(() => {
+        saveBtn2.click();
+      });
+      expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+      invalidateStoreGeneration();
+      await act(async () => {
+        resolveCreate({
+          id: 'fc-stale',
+          deckId: 'deck-default',
+          deckName: 'Bộ thẻ mặc định',
+          cardType: 'cloze',
+          front: 'Sevoflurane',
+          back: '',
+          clozeTemplate: 'Sevoflurane có {{c1::MAC thấp}}',
+          extraNote: null,
+          imageRefs: [],
+          sourceKind: 'libraryHighlight',
+          sourceRef: {},
+          sourceQuestionId: null,
+          sourceHighlightId: 'hl-gate-2',
+          bookId: null,
+          bookTitle: null,
+          pageIndex: null,
+          isSuspended: false,
+          dueEpochMs: 2000,
+          createdMs: 2000,
+          updatedMs: 2000,
+        });
+        await Promise.resolve();
+      });
+      expect(onSaved).not.toHaveBeenCalled();
+    } finally {
+      __resetStoreGenerationForTest();
+    }
   });
 });

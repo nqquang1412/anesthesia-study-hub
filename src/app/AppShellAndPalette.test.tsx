@@ -4947,4 +4947,87 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     });
     expect(badgeMap()).toMatchObject({ 'Bàn học': '10', 'Thẻ ghi nhớ': '5', OSCE: '2' });
   });
+
+  it('nộp Thi thử xong (sessionActive vẫn true ở màn Xem lại) gỡ kẹt dashboardExamInProgress và cập nhật ngay huy hiệu thanh ngang', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    const base = makeAppSmokeSnapshot();
+    const examSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 10, flashcardDueCount: 4, totalDueCount: 14 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+      resumableSessions: [
+        {
+          id: 'sess-exam-live',
+          mode: 'exam' as const,
+          status: 'inProgress' as const,
+          title: 'Thi thử GMHS',
+          answeredCount: 3,
+          totalItems: 10,
+          currentItemOrdinal: 4,
+          remainingMs: 300_000,
+          updatedAtUtc: '2026-12-22T01:00:00Z',
+        },
+      ],
+    };
+    const afterSubmitSnap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 7, flashcardDueCount: 4, totalDueCount: 11 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+      resumableSessions: [],
+    };
+    const afterTutorSnap = {
+      ...afterSubmitSnap,
+      queue: { ...afterSubmitSnap.queue, qbankDueCount: 6, totalDueCount: 10 },
+    };
+
+    const badgeMap = () =>
+      Object.fromEntries(
+        Array.from(container!.querySelectorAll('.top-nav-link'), (btn) => [
+          btn.querySelector('.top-nav-label')?.textContent ?? '',
+          btn.querySelector('.top-nav-badge')?.textContent ?? null,
+        ]),
+      );
+
+    mockedApi.dashboardGetSnapshot.mockReset();
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(examSnap);
+    mockedApi.studyListSessions.mockResolvedValue([]);
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    // Trên Hôm nay khi đang có phiên Thi thử: huy hiệu ẩn (dashboardExamInProgress = true).
+    expect(badgeMap()).toMatchObject({ 'Bàn học': null, 'Thẻ ghi nhớ': null, OSCE: null });
+
+    // Mở tiếp Thi thử từ Hôm nay -> Workbench vào trạng thái thi tập trung.
+    await clickButton('[data-testid="dash-cta-resume-exam"]');
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).not.toBeNull();
+    await act(async () => {
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent === 'mock-session-active-on',
+      )!.click();
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent === 'mock-exam-focus-on',
+      )!.click();
+    });
+    expect(badgeMap()).toMatchObject({ 'Bàn học': null, 'Thẻ ghi nhớ': null, OSCE: null });
+
+    // Nộp bài thi: isExamFocused về false nhưng sessionActive VẪN true (đang ở màn Kết quả/Xem lại).
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(afterSubmitSnap);
+    await act(async () => {
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent === 'mock-exam-focus-off',
+      )!.click();
+    });
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '7', 'Thẻ ghi nhớ': '4', OSCE: '1' });
+
+    // Chấm câu / ghi đè FSRS ngay trong phiên (sessionActive vẫn true) -> huy hiệu đổi ngay.
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(afterTutorSnap);
+    await act(async () => {
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent === 'mock-wb-data-changed',
+      )!.click();
+    });
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '6', 'Thẻ ghi nhớ': '4', OSCE: '1' });
+  });
 });

@@ -805,6 +805,7 @@ function LibraryContent({
                   onPageTap={handlePageTap}
                   onPageDoubleTap={handlePageTap}
                   onError={handleReaderError}
+                  onDataChanged={onDataChanged}
                 />
               </div>
               {inlineClozeSeed && inlineClozeSeed.bookId === selectedBook.id && (

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
     spikeGetRuntimeInfo: vi.fn(),
@@ -39,10 +40,12 @@ vi.mock('../../lib/tauriApi', () => ({
   },
 }));
 
+import { invoke } from '@tauri-apps/api/core';
 import { ashApi, type LibraryBook } from '../../lib/tauriApi';
 import { LibraryView } from './LibraryView';
 
 const mockedApi = vi.mocked(ashApi);
+const mockedInvoke = vi.mocked(invoke);
 
 function makeBook(id: string, title: string): LibraryBook {
   return {
@@ -993,6 +996,71 @@ describe('LibraryView · trở về tủ sách', () => {
       container!.querySelector('[data-testid="highlight-has-card-hl-lib-1"]')?.textContent,
     ).toBe('Đã có 2 thẻ');
     expect(onDataChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('tạo thẻ ảnh từ thanh công cụ PDF trong LibraryView gọi onDataChanged ngay sau khi lưu', async () => {
+    const book = makeBook('book-img-card', 'Miller Anesthesia');
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
+    mockedApi.libraryOpenBook.mockResolvedValueOnce({
+      book,
+      metadata: {
+        bookId: book.id,
+        pageCount: 10,
+        firstPageWidthPt: 612,
+        firstPageHeightPt: 792,
+        title: book.title,
+        author: null,
+        openMs: 5,
+      },
+      position: null,
+    });
+    mockedInvoke.mockResolvedValue(1);
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:lib-img-card');
+    URL.revokeObjectURL = vi.fn();
+
+    const onDataChanged = vi.fn();
+    try {
+      await act(async () => {
+        root!.render(<LibraryView initialBookId={book.id} onDataChanged={onDataChanged} />);
+      });
+      const createImgBtn = container!.querySelector<HTMLButtonElement>('button.oc-create')!;
+      expect(createImgBtn).not.toBeNull();
+      await act(async () => {
+        createImgBtn.click();
+      });
+
+      const dialog = container!.querySelector<HTMLDialogElement>('dialog.oc-editor')!;
+      expect(dialog).not.toBeNull();
+      const img = dialog.querySelector('img')!;
+      Object.defineProperties(img, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+      await act(async () => {
+        img.dispatchEvent(new Event('load'));
+      });
+      const btnByText = (label: string) =>
+        Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === label)!;
+      await act(async () => btnByText('Dùng vùng cắt').click());
+      const img2 = dialog.querySelector('img')!;
+      Object.defineProperties(img2, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+      await act(async () => {
+        img2.dispatchEvent(new Event('load'));
+      });
+      await act(async () => btnByText('Thêm vùng').click());
+      const textarea = dialog.querySelector<HTMLTextAreaElement>('textarea')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Thanh quản');
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => btnByText('Lưu 1 thẻ').click());
+      await act(async () => btnByText('Xác nhận lưu').click());
+
+      expect(mockedInvoke).toHaveBeenCalledWith('studio_save_image', expect.any(Object));
+      expect(onDataChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      URL.createObjectURL = origCreateUrl;
+      URL.revokeObjectURL = origRevokeUrl;
+    }
   });
 });
 

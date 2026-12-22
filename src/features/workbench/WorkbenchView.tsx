@@ -147,6 +147,7 @@ export function WorkbenchView({
     },
     onBeforeSessionOpen: () => onBeforeSessionOpenRef.current(),
     onSessionStateApplied: (next) => onSessionStateAppliedRef.current(next),
+    onDataChanged,
     onAutoStartShortfall,
     onAutoStartEmpty,
   });
