@@ -93,6 +93,8 @@ import { LibraryView } from '../library/LibraryView';
 import { WorkbenchView } from './WorkbenchView';
 import { BUILTIN_STUDY_PRESETS, CUSTOM_STUDY_PRESETS_STORAGE_KEY } from './studyPresets';
 import { UiPrefsContext } from '../../lib/uiPrefs';
+import { __resetStoreGenerationForTest, beginStoreRestore } from '../../lib/storeGeneration';
+import { clearAllDrafts, flushDrafts } from './sessionDrafts';
 
 const mockedApi = vi.mocked(ashApi);
 
@@ -409,6 +411,8 @@ let container: HTMLDivElement | null = null;
 let root: Root | null = null;
 
 beforeEach(() => {
+  __resetStoreGenerationForTest();
+  clearAllDrafts();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -545,6 +549,8 @@ afterEach(async () => {
   container?.remove();
   container = null;
   root = null;
+  clearAllDrafts();
+  __resetStoreGenerationForTest();
   vi.useRealTimers();
 });
 
@@ -6884,5 +6890,192 @@ describe('WorkbenchView', () => {
     });
     expect(orderClasses()).toEqual(['where', 'nav', 'flag', 'tools']);
     expect(document.activeElement).toBe(triggerEl);
+  });
+
+  it('Khôi phục kho + lưu mức nhớ FSRS (#192 + #197) · chặn ghi vào kho mới & không kẹt bận khi commit, gửi tiếp khi abort', async () => {
+    setViewportWidth(1280);
+    const graded = makeTutorState(true, 1);
+    graded.session.id = 'sess-restore-srs';
+    const makeOutcome = (rating: 'hard' | 'easy', id: string, days: number) => ({
+      card: {
+        cardId: graded.activeItem.srs!.cardId,
+        cardKind: 'qbank' as const,
+        questionId: 1,
+        flashcardId: null,
+        pinnedRevisionId: 1,
+        schedulerVersion: 'fsrs-5',
+        state: 'review' as const,
+        stability: 8.4,
+        difficulty: 4.5,
+        elapsedDays: 0,
+        scheduledDays: days,
+        dueEpochMs: 1_750_000_000_000 + days * 86_400_000,
+        lastReviewEpochMs: 1_750_000_005_000,
+        reps: 2,
+        lapses: 0,
+        isSuspended: false,
+        createdMs: 1_749_999_000_000,
+        updatedMs: 1_750_000_005_000,
+      },
+      log: {
+        id,
+        cardId: graded.activeItem.srs!.cardId,
+        idempotencyKey: `idem-${id}`,
+        supersedesLogId: graded.activeItem.srs!.lastLogId,
+        attemptId: 1,
+        rating,
+        ratingSource: 'userOverride' as const,
+        stateBefore: 'review' as const,
+        stateAfter: 'review' as const,
+        stabilityBefore: 2.5,
+        stabilityAfter: 5,
+        difficultyBefore: 5.0,
+        difficultyAfter: 5,
+        elapsedDays: 1,
+        scheduledDays: days,
+        reviewEpochMs: 1_750_000_005_000,
+        dueEpochMsAfter: 1_750_000_000_000 + days * 86_400_000,
+        activeFocusMs: 1200,
+        schedulerVersion: 'fsrs-5' as const,
+        sourceDeviceId: 'dev-1',
+        createdMs: 1_750_000_005_000,
+      },
+      idempotentReplay: false,
+      intervalPreviews: graded.activeItem.srs!.intervalPreviews,
+      intervalPreviewsExact: true,
+    });
+
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(graded);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-restore-srs" />);
+    });
+
+    const rateBtns = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button.rate-btn'));
+    expect(rateBtns()).toHaveLength(4);
+
+    // 1) Đang khôi phục -> bấm mức nhớ Dễ (và bấm đúp Khó) bị tạm giữ, không gọi IPC; commit -> hủy ghi vào kho mới, nhả bận, không lỗi
+    const guardCommit = await beginStoreRestore(500);
+    await act(async () => {
+      rateBtns()[3].click();
+      rateBtns()[1].click();
+    });
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+
+    await act(async () => {
+      guardCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    expect(container!.querySelector('.fsrs-status[data-state="error"]')).toBeNull();
+
+    // 2) Khôi phục bị hủy/lỗi (abort) -> bấm mức nhớ Khó lúc đang khôi phục sẽ được giữ tạm rồi gửi tiếp 1 lần khi abort
+    mockedApi.srsOverrideReview.mockResolvedValueOnce(makeOutcome('hard', 'log-abort-ok', 11));
+    const guardAbort = await beginStoreRestore(500);
+    await act(async () => {
+      rateBtns()[1].click();
+      rateBtns()[3].click();
+    });
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+
+    await act(async () => {
+      guardAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledWith('log-1', 2, expect.any(String));
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    expect(container!.querySelector('.fsrs-status[role="status"]')?.textContent).toContain('Đã lưu: Khó, ôn lại sau 11 ngày');
+
+    // 3) Lệnh srsOverrideReview đang bay trước khi khôi phục và trả về muộn sau commit -> không ghi đè UI, nhả bận
+    const lateOverride = deferred<ReturnType<typeof makeOutcome>>();
+    mockedApi.srsOverrideReview.mockReturnValueOnce(lateOverride.promise);
+    await act(async () => {
+      rateBtns()[3].click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(2);
+    expect(rateBtns().every((b) => b.disabled)).toBe(true);
+
+    const guardLate = await beginStoreRestore(0);
+    guardLate.commit();
+    await act(async () => {
+      lateOverride.resolve(makeOutcome('easy', 'log-late-stale', 77));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+    expect(container!.querySelector('.fsrs-status[role="status"]')?.textContent).not.toContain('77 ngày');
+  });
+
+  it('Khôi phục kho + lưu nháp đáp án/cờ (#192 + #197) · không ghi nháp cũ sang kho mới & không kẹt bận khi commit, gửi đủ khi abort', async () => {
+    setViewportWidth(1280);
+    const state = makeTutorState(false, 1);
+    state.session.id = 'sess-restore-draft';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-restore-draft" />);
+    });
+
+    // 1) Nháp 1 (chọn A) đang bay, nháp 2 (gắn cờ) xếp hàng sau nháp 1 -> beginStoreRestore chờ nháp 1 xong, giữ tạm nháp 2 -> commit chặn nháp 2 không ghi vào kho mới
+    const draft1 = deferred<void>();
+    mockedApi.studyUpdateItemDraft.mockImplementationOnce(() => draft1.promise);
+    mockedApi.studyUpdateItemDraft.mockResolvedValue(undefined);
+
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('button.option-btn')[0].click();
+      container!.querySelector<HTMLButtonElement>('.study-flag-btn')!.click();
+    });
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+
+    let guardCommit!: Awaited<ReturnType<typeof beginStoreRestore>>;
+    await act(async () => {
+      const restoreP = beginStoreRestore(500);
+      draft1.resolve();
+      guardCommit = await restoreP;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Trong lúc đang khôi phục, nháp 2 vẫn bị giữ chưa gọi IPC
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+
+    // Bấm "Kiểm tra" đúng lúc đang khôi phục rồi commit -> không gửi studySubmitTutorItem sang kho mới và không kẹt trạng thái bận
+    const checkBtn = () => container!.querySelector<HTMLButtonElement>('button.primary-btn')!;
+    await act(async () => {
+      checkBtn().click();
+    });
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+
+    await act(async () => {
+      guardCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(checkBtn().disabled).toBe(false);
+    await expect(flushDrafts('sess-restore-draft')).resolves.toBeUndefined();
+
+    // 2) Khôi phục bị hủy/lỗi (abort) -> nháp chọn B phát sinh lúc đang khôi phục được giữ tạm rồi gửi tiếp khi abort
+    mockedApi.studyUpdateItemDraft.mockClear();
+    const guardAbort = await beginStoreRestore(500);
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('button.option-btn')[1].click();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+
+    await act(async () => {
+      guardAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledWith('sess-restore-draft', 1, 2, null);
+    expect(checkBtn().disabled).toBe(false);
   });
 });

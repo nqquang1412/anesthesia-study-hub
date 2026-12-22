@@ -1,7 +1,13 @@
 import type { StudySessionStateDto } from '../../lib/tauriApi';
+import {
+  getStoreGeneration,
+  isStoreGenerationCurrent,
+  runStoreWrite,
+} from '../../lib/storeGeneration';
 
 type Write = () => Promise<void>;
 interface Queue {
+  gen: number;
   tail: Promise<void>;
   failed: Map<string, Write>;
   reported: boolean;
@@ -10,17 +16,33 @@ interface Queue {
 // Các IPC chỉ tuần tự trong cùng phiên. Ghi mới thay thế lỗi của cùng trường.
 const queues = new Map<string, Queue>();
 
-export function writeDraft(id: string, field: string, write: Write) {
-  const queue: Queue = queues.get(id) ?? {
-    tail: Promise.resolve(), failed: new Map(), reported: false,
+export function writeDraft(
+  id: string,
+  field: string,
+  write: Write,
+  isStillValid?: () => boolean,
+) {
+  const gen = getStoreGeneration();
+  const existing = queues.get(id);
+  const queue: Queue = existing && existing.gen === gen ? existing : {
+    gen, tail: Promise.resolve(), failed: new Map(), reported: false,
   };
   queues.set(id, queue);
-  const result = queue.tail.then(write);
+  const stillLive = () =>
+    queues.get(id) === queue &&
+    isStoreGenerationCurrent(gen) &&
+    (isStillValid ? isStillValid() : true);
+  const result = queue.tail.then(() => {
+    if (!stillLive()) return;
+    return runStoreWrite(gen, write, stillLive).then(() => undefined);
+  });
   const tail = result.then(() => {
-    queue.failed.delete(field);
+    if (queues.get(id) === queue) queue.failed.delete(field);
   }, () => {
-    queue.failed.set(field, write);
-    queue.reported = false;
+    if (stillLive()) {
+      queue.failed.set(field, write);
+      queue.reported = false;
+    }
   }).then(() => {
     if (queue.tail === tail && !queue.failed.size && queues.get(id) === queue) queues.delete(id);
   });
@@ -31,6 +53,10 @@ export function writeDraft(id: string, field: string, write: Write) {
 export async function flushDrafts(id: string) {
   const queue = queues.get(id);
   if (!queue) return;
+  if (!isStoreGenerationCurrent(queue.gen)) {
+    queues.delete(id);
+    return;
+  }
   if (queue.reported) {
     for (const [field, write] of queue.failed) {
       void writeDraft(id, field, write).catch(() => {});
@@ -40,7 +66,11 @@ export async function flushDrafts(id: string) {
   do {
     pending = queue.tail;
     await pending;
-  } while (pending !== queue.tail);
+  } while (pending !== queue.tail && queues.get(id) === queue && isStoreGenerationCurrent(queue.gen));
+  if (queues.get(id) !== queue || !isStoreGenerationCurrent(queue.gen)) {
+    if (queues.get(id) === queue) queues.delete(id);
+    return;
+  }
   if (queue.failed.size) {
     queue.reported = true;
     throw new Error('Chưa lưu được đáp án hoặc cờ. Hãy thử lại để lưu trước khi tiếp tục.');
@@ -49,6 +79,10 @@ export async function flushDrafts(id: string) {
 
 export function clearDrafts(id: string) {
   queues.delete(id);
+}
+
+export function clearAllDrafts() {
+  queues.clear();
 }
 
 export function submissionSummary(state: StudySessionStateDto) {

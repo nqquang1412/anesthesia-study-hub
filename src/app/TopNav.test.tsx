@@ -18,7 +18,7 @@ vi.mock('../lib/tauriApi', () => ({
 }));
 
 import { AppShell } from './AppShell';
-import { LOCKED_TOOLTIP } from './TopNav';
+import { formatNavBadge, LOCKED_TOOLTIP } from './TopNav';
 import { handleBack } from './backStack';
 import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -143,7 +143,24 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(navLinks[2].querySelector('.top-nav-badge')?.textContent).toBe('3');
     expect(navLinks[3].querySelector('.top-nav-badge')?.textContent).toBe('6');
     expect(navLinks[4].querySelector('.top-nav-badge')?.textContent).toBe('2');
-    for (const btn of navLinks) expect(btn.classList.contains('min-h-touch')).toBe(true);
+    // Biên 99 vs 100: đúng 99 vẫn hiện "99", từ 100 trở đi mới hiện "99+" và giữ số thật ở aria-label.
+    expect(formatNavBadge(99)).toEqual({ display: '99', full: '99' });
+    expect(formatNavBadge(100)).toEqual({ display: '99+', full: '100' });
+    await renderShell({ activeSection: 'dashboard', navBadges: { workbench: 99, flashcards: 100 } });
+    const wb99 = container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label^="Bàn học"]')!;
+    const fc100 = container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label^="Thẻ ghi nhớ"]')!;
+    expect(wb99.querySelector('.top-nav-badge')?.textContent).toBe('99');
+    expect(wb99.getAttribute('aria-label')).toBe('Bàn học, 99 đến hạn');
+    expect(fc100.querySelector('.top-nav-badge')?.textContent).toBe('99+');
+    expect(fc100.getAttribute('aria-label')).toBe('Thẻ ghi nhớ, 100 đến hạn');
+    await renderShell({
+      activeSection: 'resources',
+      onSelectSection: onSelect,
+      breadcrumbSub: "Miller's Anesthesia, 9th ed.",
+      navBadges: { workbench: 128, library: 3, flashcards: 6, resources: 2 },
+    });
+    const navLinksAfter = [...container!.querySelectorAll<HTMLButtonElement>('header.top-nav nav.top-nav-links button')];
+    for (const btn of navLinksAfter) expect(btn.classList.contains('min-h-touch')).toBe(true);
 
     expect(header.querySelector('.top-nav-sub')?.textContent).toBe("Miller's Anesthesia, 9th ed.");
 
@@ -170,8 +187,8 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(settingsBtn.classList.contains('min-h-touch')).toBe(true);
 
     // Chuyển mục từ thanh trên trả tiêu điểm về main.
-    navLinks[0].focus();
-    await act(async () => navLinks[0].click());
+    navLinksAfter[0].focus();
+    await act(async () => navLinksAfter[0].click());
     expect(onSelect).toHaveBeenCalledWith('dashboard');
     expect(document.activeElement).toBe(container!.querySelector('main'));
 
@@ -250,15 +267,35 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(container!.querySelector('#top-nav-display-popover')).toBeNull();
     expect(document.activeElement).toBe(stage);
 
-    // Mở lại bằng bàn phím rồi chuyển tiêu điểm ra Cài đặt -> đóng popover khi focus rời ngoài.
+    // Mở lại bằng bàn phím rồi chuyển tiêu điểm thực sang Cài đặt (Tab rời cuối popover) -> đóng popover và GIỮ focus trên Cài đặt (không bị giật về Hiển thị).
+    trigger.focus();
     await act(async () => trigger.click());
     expect(container!.querySelector('#top-nav-display-popover')).not.toBeNull();
     const settingsBtn = container!.querySelector<HTMLButtonElement>('.top-nav-settings')!;
-    const lastOpt = container!.querySelectorAll<HTMLButtonElement>('#top-nav-display-popover button.top-nav-display-opt')[3];
     await act(async () => {
-      lastOpt.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: settingsBtn }));
+      settingsBtn.focus();
+      await Promise.resolve();
     });
     expect(container!.querySelector('#top-nav-display-popover')).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(settingsBtn);
+
+    // Mở lại bằng bàn phím rồi Shift+Tab ngược về nút Hiển thị (vẫn mở) -> tiếp sang nút Tìm kiếm (đóng và giữ focus trên Tìm kiếm).
+    trigger.focus();
+    await act(async () => trigger.click());
+    expect(container!.querySelector('#top-nav-display-popover')).not.toBeNull();
+    await act(async () => {
+      trigger.focus();
+      await Promise.resolve();
+    });
+    expect(container!.querySelector('#top-nav-display-popover')).not.toBeNull();
+    const searchBtn = container!.querySelector<HTMLButtonElement>('.top-nav-search')!;
+    await act(async () => {
+      searchBtn.focus();
+      await Promise.resolve();
+    });
+    expect(container!.querySelector('#top-nav-display-popover')).toBeNull();
+    expect(document.activeElement).toBe(searchBtn);
 
     // Mở bằng chuột (detail=1) không giật tiêu điểm sang tùy chọn đầu.
     trigger.focus();
@@ -578,6 +615,14 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       expect(shell.hasAttribute('inert')).toBe(false);
       expect(document.activeElement).toBe(container!.querySelector('header.mobile-topbar button[aria-label="Cài đặt"]'));
       expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+
+      // Mở overlay ở 390px rồi xoay ngang lên 1200px (desktop=true, ẩn mobile-topbar) trước khi đóng -> phải trả focus về <main> thay vì nút Cài đặt bị ẩn.
+      await resize(390);
+      await renderOverlay(true);
+      await resize(1200);
+      await renderOverlay(false);
+      expect(shell.dataset.desktop).toBe('true');
+      expect(document.activeElement).toBe(container!.querySelector('main'));
     } finally {
       await resize(oldWidth);
       ua.mockRestore();
