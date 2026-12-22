@@ -36,6 +36,7 @@ import {
   type RestoreResult,
   type SyncDeviceStatusDto,
 } from '../../lib/tauriApi';
+import { RESTORE_CLEANUP_WARNING_VI } from '../../lib/restoreErrors';
 import { SyncAndBackupPanel } from './SyncAndBackupPanel';
 
 const mockedApi = vi.mocked(ashApi);
@@ -214,9 +215,10 @@ describe('SyncAndBackupPanel', () => {
     await act(async () => { root!.render(<SyncAndBackupPanel platform="android" />); });
     await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-book-btn"]')!.click());
     expect(container!.querySelector('progress')?.value).toBe(45);
-    await act(async () => fail('Lỗi mạng'));
+    await act(async () => fail('Google Drive API error: Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.'));
     expect(container!.querySelector('progress')).toBeNull();
-    expect(container!.textContent).toContain('Lỗi mạng');
+    expect(container!.textContent).toContain('Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.');
+    expect(container!.textContent).not.toContain('Google Drive API error');
   });
 
   it('renders_unconfigured_oauth_without_credential_inputs_and_handles_local_zip_sync', async () => {
@@ -749,7 +751,10 @@ it('mở Preflight trước khi khôi phục, chặn khi thiếu ACK, tôn trọ
   // 3) Mở lại, tích checkbox và xác nhận -> gọi backupConfirmRestore('tok-ack-2', true) + T35 cleanupWarning!
   mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(makePreflight({ token: 'tok-ack-2' }));
   mockedApi.backupConfirmRestore.mockResolvedValueOnce(
-    makeRestoreResult({ restoredFiles: 7, cleanupWarning: 'Không xóa được thư mục tạm sau khi chốt' }),
+    makeRestoreResult({
+      restoredFiles: 7,
+      cleanupWarning: 'Xóa tệp ZIP tạm sau khi khôi phục gặp lỗi: C:\\Users\\dr\\tmp\\bk.zip (os error 5)',
+    }),
   );
   await click(restoreSel);
   await act(async () => ackCheckbox().click());
@@ -757,9 +762,9 @@ it('mở Preflight trước khi khôi phục, chặn khi thiếu ACK, tôn trọ
   await act(async () => confirmBtn().click());
   expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-ack-2', true);
   expect(changed).toHaveBeenCalledWith('restore', null);
-  expect(container!.querySelector('[data-testid="restore-cleanup-warning"]')?.textContent).toContain(
-    'Không xóa được thư mục tạm sau khi chốt',
-  );
+  const cleanupEl = container!.querySelector('[data-testid="restore-cleanup-warning"]');
+  expect(cleanupEl?.textContent).toBe(RESTORE_CLEANUP_WARNING_VI);
+  expect(cleanupEl?.textContent).not.toMatch(/C:\\|bk\.zip|os error/i);
 });
 
 it('không reset khi không đọc được outbox hoặc số thay đổi trong lúc xác nhận', async () => {
@@ -974,7 +979,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
           resolveFirst = resolve;
         });
       })
-      .mockRejectedValueOnce(new Error('Mất kết nối Drive'));
+      .mockRejectedValueOnce(new Error('Google Drive API error: WinHTTP WinHttpSendRequest failed with Win32 error 12007'));
 
     mockedApi.syncGoogleRunNow.mockResolvedValueOnce({
       uploadedEvents: 0,
@@ -1019,7 +1024,8 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     expect(onDataChanged).toHaveBeenCalledTimes(1);
     const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alertText).toContain('Book_2.pdf');
-    expect(alertText).toContain('Mất kết nối Drive');
+    expect(alertText).toContain('Không thể kết nối hoặc đồng bộ với Google Drive lúc này');
+    expect(alertText).not.toContain('WinHTTP');
     expect(alertText).toContain('1/3');
   });
 
@@ -1298,12 +1304,12 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
     );
     mockedApi.libraryListBooks.mockResolvedValue([
-      makeLocalBook('leak-u1', 'Miller', 'a'.repeat(64), 1_000_000),
+      makeLocalBook('leak-u1', 'C:\\Users\\dr\\Miller.pdf', 'a'.repeat(64), 1_000_000),
     ]);
     mockedApi.syncDriveListBooks.mockResolvedValue([
       {
         driveFileId: 'drv-leak-1',
-        name: 'Barash.pdf',
+        name: '{"token":"ya29.leak"}',
         sizeBytes: 1_000_000,
         modifiedTime: '2026-12-10T07:00:00Z',
         ashBookId: 'bf-leak-1',
@@ -1328,16 +1334,16 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-missing-btn"]')!.click();
     });
     const uploadAlert = container!.querySelector('[role="alert"]')?.textContent ?? '';
-    expect(uploadAlert).toContain('Miller');
-    expect(uploadAlert).not.toMatch(/plugin invoke failed|HTTP_ERROR|java\.|Bearer|ya29\.|content:\/\/|os error/i);
+    expect(uploadAlert).toContain('"tệp sách"');
+    expect(uploadAlert).not.toMatch(/C:\\|Miller\.pdf|plugin invoke failed|HTTP_ERROR|java\.|Bearer|ya29\.|content:\/\/|os error/i);
     expect(uploadAlert).toContain('Google Drive');
 
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-download-missing-btn"]')!.click();
     });
     const downloadAlert = container!.querySelector('[role="alert"]')?.textContent ?? '';
-    expect(downloadAlert).toContain('Barash.pdf');
-    expect(downloadAlert).not.toMatch(/HTTP request failed|status=401|Unauthorized|Bearer|ya29\./i);
+    expect(downloadAlert).toContain('"tệp sách"');
+    expect(downloadAlert).not.toMatch(/token|HTTP request failed|status=401|Unauthorized|Bearer|ya29\./i);
     expect(downloadAlert).toContain('Phiên đăng nhập Google Drive đã hết hạn');
 
     await act(async () =>

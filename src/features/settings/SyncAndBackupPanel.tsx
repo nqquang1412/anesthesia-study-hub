@@ -38,6 +38,8 @@ import {
   formatRestoreErrorVi,
   isStoreLockedError,
   parseRestoreErrorCode,
+  RESTORE_CLEANUP_WARNING_VI,
+  sanitizeBookLabel,
 } from '../../lib/restoreErrors';
 import { RestorePreflightDialog } from './RestorePreflightDialog';
 import { beginStoreRestore } from '../../lib/storeGeneration';
@@ -259,7 +261,7 @@ export function SyncAndBackupPanel({
   const [preflightDialogError, setPreflightDialogError] = useState<string | null>(null);
   const [preflightRecheckRequired, setPreflightRecheckRequired] = useState<boolean>(false);
   recheckReasonRef.current = preflightRecheckRequired ? preflightDialogError : null;
-  const [cleanupWarning, setCleanupWarning] = useState<string | null>(null);
+  const [hasCleanupWarning, setHasCleanupWarning] = useState(false);
 
   const [localExportResult, setLocalExportResult] = useState<LocalSyncExportResult | null>(null);
   const [lastReport, setLastReport] = useState<SyncApplyReport | SyncRunReport | null>(null);
@@ -401,7 +403,7 @@ export function SyncAndBackupPanel({
     setIsBusy(true);
     setStatusMessage(null);
     setErrorMessage(null);
-    setCleanupWarning(null);
+    setHasCleanupWarning(false);
     try {
       await action();
     } catch (err) {
@@ -765,9 +767,10 @@ export function SyncAndBackupPanel({
         return;
       }
       if (failedError && failedBookTitle) {
+        const safeTitle = sanitizeBookLabel(failedBookTitle);
         const sanitizedError = formatRestoreErrorVi(failedError).replace(/\.+$/, '');
         setErrorMessage(
-          `Đã dừng tải lên tại "${failedBookTitle}": ${sanitizedError}. Đã hoàn tất ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn trước khi lỗi.`,
+          `Đã dừng tải lên tại "${safeTitle}": ${sanitizedError}. Đã hoàn tất ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn trước khi lỗi.`,
         );
       } else if (cancelRequestedRef.current) {
         setStatusMessage(
@@ -866,9 +869,10 @@ export function SyncAndBackupPanel({
         return;
       }
       if (failedError && failedBookTitle) {
+        const safeTitle = sanitizeBookLabel(failedBookTitle);
         const sanitizedError = formatRestoreErrorVi(failedError).replace(/\.+$/, '');
         setErrorMessage(
-          `Đã dừng tải về tại "${failedBookTitle}": ${sanitizedError}. Đã giữ nguyên ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong${syncSuffix}.`,
+          `Đã dừng tải về tại "${safeTitle}": ${sanitizedError}. Đã giữ nguyên ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong${syncSuffix}.`,
         );
       } else if (cancelRequestedRef.current) {
         setStatusMessage(
@@ -941,7 +945,7 @@ export function SyncAndBackupPanel({
     }
     setStatusMessage(null);
     setErrorMessage(null);
-    setCleanupWarning(null);
+    setHasCleanupWarning(false);
     onRestoreRejected?.(null);
     const reqSeq = ++preflightReqSeqRef.current;
     try {
@@ -1024,7 +1028,7 @@ export function SyncAndBackupPanel({
     restoreInFlightRef.current = true;
     setPreflightConfirming(true);
     setPreflightDialogError(null);
-    setCleanupWarning(null);
+    setHasCleanupWarning(false);
     onRestoreRejected?.(null);
     const restoreGuard = await beginStoreRestore();
     let committed = false;
@@ -1039,7 +1043,7 @@ export function SyncAndBackupPanel({
         setPreflightRecheckRequired(false);
         setDialogRestoreResult(res);
         if (res.cleanupWarning) {
-          setCleanupWarning(res.cleanupWarning);
+          setHasCleanupWarning(true);
         }
         setStatusMessage(
           res.recoveredFromLockedStore
@@ -1189,14 +1193,14 @@ export function SyncAndBackupPanel({
         </div>
       )}
 
-      {cleanupWarning && (
+      {hasCleanupWarning && (
         <div
           role="status"
           data-testid="restore-cleanup-warning"
           className="settings-alert"
           data-tone="warn-soft"
         >
-          {cleanupWarning}
+          {RESTORE_CLEANUP_WARNING_VI}
         </div>
       )}
 

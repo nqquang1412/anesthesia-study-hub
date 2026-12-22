@@ -3092,7 +3092,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
 
   it.each([
     { label: 'không lỗi dọn dẹp', cleanupWarning: null },
-    { label: 'có cảnh báo dọn dẹp', cleanupWarning: 'Không xóa được thư mục tạm sau khi khôi phục' },
+    { label: 'có cảnh báo dọn dẹp', cleanupWarning: 'Xóa tệp ZIP tạm sau khi khôi phục gặp lỗi: C:\\Users\\dr\\tmp\\bk.zip (os error 5)' },
   ])('khôi phục ở điện thoại 390px giữ hộp Cài đặt mở và hiện đủ kết quả ($label)', async ({ cleanupWarning }) => {
     vi.stubGlobal('innerWidth', 390);
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
@@ -3126,7 +3126,9 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(container!.querySelector('#settings-sync-backup')).toBe(panelBefore);
     expect(container!.textContent).toContain('Đã khôi phục 7 tệp.');
     if (cleanupWarning) {
-      expect(container!.textContent).toContain(cleanupWarning);
+      const cleanupText = container!.querySelector('[data-testid="restore-cleanup-warning"]')?.textContent ?? '';
+      expect(cleanupText).toContain('Khôi phục đã hoàn tất nhưng chưa dọn được một số tệp tạm trên thiết bị.');
+      expect(cleanupText).not.toMatch(/C:\\|bk\.zip|os error/i);
     }
 
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
@@ -3244,14 +3246,14 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
 
       // Ca 2: Khôi phục trả lỗi IPC -> không dựng lại, giữ nguyên DOM & nháp.
       mockSettingsPreflight();
-      mockedApi.backupConfirmRestore.mockRejectedValueOnce(new Error('Checksum ZIP không khớp'));
+      mockedApi.backupConfirmRestore.mockRejectedValueOnce(new Error('invalid_backup_archive'));
       await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
       await clickButton('#settings-tab-sync');
       await clickButton('[aria-controls="settings-sync-backup"]');
       await clickButton('[data-testid="backup-restore-dialog-btn"]');
       await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
       await clickButton('[data-testid="restore-preflight-confirm-btn"]');
-      expect(container!.textContent).toContain('Checksum ZIP không khớp');
+      expect(container!.textContent).toContain('Tệp ZIP sao lưu không hợp lệ hoặc đã bị thay đổi');
       await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
       expect(container!.querySelector<HTMLInputElement>('main input[type="search"], main input')).toBe(resSearch);
       expect(resSearch.value).toBe('giu-nhap-osce');
@@ -3532,14 +3534,15 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(fn2).not.toHaveBeenCalled();
 
     await act(async () => {
-      errReset.reject(new Error('Mất kết nối mạng Drive'));
+      errReset.reject(new Error('Google Drive API error: WinHTTP WinHttpSendRequest failed with Win32 error 12007'));
       await flush(10);
     });
     await w2;
     expect(fn2).toHaveBeenCalledTimes(1);
     expect(getStoreGeneration()).toBe(gen0);
     expect(container!.querySelector('[data-testid="sync-reset-progress-dialog"]')).toBeNull();
-    expect(container!.textContent).toContain('Mất kết nối mạng Drive');
+    expect(container!.textContent).toContain('Không thể kết nối hoặc đồng bộ với Google Drive lúc này');
+    expect(container!.textContent).not.toContain('WinHTTP');
     // Lỗi mạng: hộp tiến trình tự đóng, focus về nút ban đầu, không kẹt khóa -> đóng được Cài đặt ngay.
     expect(document.activeElement).toBe(container!.querySelector('[data-testid="sync-reset-from-drive-btn"]'));
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');

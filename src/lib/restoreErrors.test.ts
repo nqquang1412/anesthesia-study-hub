@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { formatBytesVi, formatImportErrorVi, formatRestoreErrorVi, RESTORE_ERROR_CODES } from './restoreErrors';
+import {
+  formatBytesVi,
+  formatImportErrorVi,
+  formatRestoreErrorVi,
+  RESTORE_CLEANUP_WARNING_VI,
+  RESTORE_ERROR_CODES,
+  sanitizeBookLabel,
+} from './restoreErrors';
 
 function checkMessage(message: string) {
   expect(message).toMatch(/Hãy [^.!]+/);
@@ -356,14 +363,17 @@ it('formatBytesVi xuất chuẩn IEC vi-VN (B/KiB/MiB/GiB) với dấu phẩy th
   expect(formatBytesVi(1.25 * 1024 ** 3)).toBe('1,25 GiB');
 });
 
-it('formatRestoreErrorVi giữ thông báo tiếng Việt hợp lệ (dương) và chặn lỗi thô tiếng Anh/đường dẫn (âm)', () => {
+it('formatRestoreErrorVi giữ thông báo tiếng Việt hợp lệ trong danh sách cho phép (dương) và chặn lỗi thô/tiếng Anh/đường dẫn/JSON/token (âm)', () => {
   const validVietnamese = [
     'Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại.',
     'Còn học liệu chưa gửi. Hãy đồng bộ trước khi tải lại.',
     'Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.',
     'Phiên tải lên đã hết hạn. Hãy tải lại sách.',
-    'Lỗi mạng',
-    'Không mở được trang PDF này. Hãy mở lại sách.',
+    'Không thể nạp ảnh trang 3',
+    'Không thể nạp mảnh trang 3 (0_1)',
+    'Thông tin niêm phong không hợp lệ.',
+    'Chưa kiểm tra được hàng đợi đồng bộ. Hãy thử lại.',
+    'Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.',
   ];
   for (const msg of validVietnamese) {
     expect(formatRestoreErrorVi(msg)).toBe(msg);
@@ -382,7 +392,11 @@ it('formatRestoreErrorVi giữ thông báo tiếng Việt hợp lệ (dương) v
     'plugin invoke failed: internal detail',
     'Lỗi mở C:\\Users\\me\\secret.sqlite',
     'Lỗi đọc /var/data/private/file.pdf',
+    'Lỗi đọc D:/Users/BácSĩ/secret.db',
     'Lỗi đồng bộ: snake_case_code',
+    'Lỗi phản hồi: {"error":{"code":403,"message":"Daily Limit Exceeded"}}',
+    'Lỗi xác thực: 1//0gRefreshTokenSecretValue',
+    'Lỗi máy chủ: 500 Internal Server Error',
     'unknown: private/path',
     '',
   ];
@@ -392,8 +406,12 @@ it('formatRestoreErrorVi giữ thông báo tiếng Việt hợp lệ (dương) v
     expect(out).not.toContain('http_401');
     expect(out).not.toContain('SQLITE_BUSY');
     expect(out).not.toContain('secret.sqlite');
+    expect(out).not.toContain('secret.db');
     expect(out).not.toContain('private/path');
     expect(out).not.toContain('snake_case_code');
+    expect(out).not.toContain('Daily Limit Exceeded');
+    expect(out).not.toContain('1//0gRefreshToken');
+    expect(out).not.toContain('Internal Server Error');
   }
 });
 
@@ -622,4 +640,74 @@ it('formatRestoreErrorVi chặn tiền tố kỹ thuật, URI content://, Bearer
     expect(out, `Còn rò chi tiết kỹ thuật trong: ${out}`).not.toMatch(forbidden);
     checkMessage(out);
   }
+});
+
+it('thuộc tính danh sách cho phép: chuỗi lạ bất kỳ (đường dẫn, token, JSON, tiếng Anh, ghép câu hợp lệ) không bao giờ lọt vào đầu ra và hàm bất biến khi gọi lại', () => {
+  const canaries = [
+    'CANARY_STRANGE_9F8E7D',
+    'C:\\Users\\BacSi\\AppData\\ash.db',
+    'D:/Dev/secret-folder/token.json',
+    '/data/user/0/app.anesthesiastudyhub.rs/files/ash_data/db.sqlite',
+    'content://com.android.providers.downloads/document/999',
+    'Bearer ya29.a0AfSecretTokenXYZ',
+    '1//0gRefreshTokenLeak999',
+    '{"error":{"code":403,"message":"Forbidden secret"}}',
+    '500 Internal Server Error',
+    'Connection reset by peer',
+    'java.io.IOException: ENOSPC',
+    '(os error 5)',
+    'Thông báo lạ không thuộc danh sách cho phép 7741',
+  ];
+
+  const wrappers = [
+    (s: string) => s,
+    (s: string) => `Lỗi thao tác: ${s}`,
+    (s: string) => `Google Drive API error: ${s}`,
+    (s: string) => `Google OAuth failed: ${s}`,
+    (s: string) => `HTTP request failed (status=503): ${s}`,
+    (s: string) => `invalid sync envelope or archive: ${s}`,
+    (s: string) => `invalid sync envelope or archive: OSCE & Sổ tay: ${s}`,
+    (s: string) => `plugin invoke failed: ${s}`,
+    (s: string) => `OSCE & Sổ tay: Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại. ${s}`,
+    (s: string) => `Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại. (${s})`,
+    (s: string) => `Không thể nạp ảnh trang 3 ${s}`,
+    (s: string) => `Không thể nạp mảnh trang 3 (${s})`,
+    (s: string) => `unsupported_schema_version:${s}`,
+    (s: string) => `insufficient_disk_space:${s}:512`,
+  ];
+
+  for (const canary of canaries) {
+    for (const wrap of wrappers) {
+      const input = wrap(canary);
+      for (const opts of [undefined, { startupContext: true }] as const) {
+        const out = formatRestoreErrorVi(input, opts);
+        expect(out, `Chuỗi lạ lọt ra từ "${input}": "${out}"`).not.toContain(canary);
+        checkMessage(out.replace(/\d+(?:[.,]\d+)? (?:[KMG]i?B|B)/g, ''));
+        // Gọi lại lần 2 phải bất biến (idempotent)
+        expect(formatRestoreErrorVi(out, opts)).toBe(out);
+      }
+    }
+  }
+});
+
+it('sanitizeBookLabel kiểm chặt ký tự tên sách và RESTORE_CLEANUP_WARNING_VI là câu tiếng Việt cố định', () => {
+  expect(sanitizeBookLabel("Miller's Anesthesia (9th ed.)")).toBe("Miller's Anesthesia (9th ed.)");
+  expect(sanitizeBookLabel('Gây mê Hồi sức — Tập 1.pdf')).toBe('Gây mê Hồi sức — Tập 1.pdf');
+  expect(sanitizeBookLabel('Upload_Two.pdf')).toBe('Upload_Two.pdf');
+
+  const unsafeLabels = [
+    'C:\\Users\\dr\\secret.pdf',
+    '/data/user/0/secret.pdf',
+    '../escape.pdf',
+    'content://downloads/1',
+    '{"token":"ya29.abc"}',
+    'Bearer=secret',
+    'Sách\u0000lỗi',
+    '   ',
+    'A'.repeat(121),
+  ];
+  for (const bad of unsafeLabels) {
+    expect(sanitizeBookLabel(bad)).toBe('tệp sách');
+  }
+  expect(RESTORE_CLEANUP_WARNING_VI).not.toMatch(/[:/\\{}]|os error|java\./i);
 });
