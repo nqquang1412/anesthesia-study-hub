@@ -14,6 +14,7 @@ import { useModal } from '../../app/useModal';
 import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { type PdfEvidenceHandle, PdfReaderPane } from '../library/PdfReaderPane';
+import './knowledge.css';
 
 export interface EvidenceTarget {
   bookId: string;
@@ -400,33 +401,25 @@ export function MobileEvidenceSheet({
             setIsDragging(false);
             setDragOffsetPx(0);
           }}
-          className="evidence-title flex shrink-0 flex-col border-b"
-          style={{
-            borderColor: 'var(--border)',
-            touchAction: 'none',
-          }}
+          className="evidence-title evidence-sheet-head flex shrink-0 flex-col border-b"
         >
           <div className="sheet-handle" />
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <BookOpen
                 size={15}
-                style={{ color: 'var(--accent)', flexShrink: 0 }}
+                className="evidence-sheet-icon"
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
-                  className="line-clamp-2 break-words text-sm font-medium"
-                  style={{ color: 'var(--text-primary)' }}
+                  className="evidence-sheet-title line-clamp-2 break-words text-sm font-medium"
                 >
                   {sheetTitle}
                 </h2>
                 {target && (
-                  <p
-                    className="font-mono tabular-nums text-[11px]"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
+                  <p className="evidence-sheet-page font-mono tabular-nums">
                     Trang {(currentPage ?? target.pageIndex) + 1}
                   </p>
                 )}
@@ -438,7 +431,9 @@ export function MobileEvidenceSheet({
                 <button
                   type="button"
                   onClick={handleOpenInLibraryClick}
-                  className="ghost-btn min-h-12 min-w-12 px-2 text-xs"
+                  className="ash-btn min-h-touch shrink-0"
+                  data-variant="ghost"
+                  data-size="sm"
                   aria-label="Mở sách trong Thư viện"
                 >
                   <ExternalLink size={14} aria-hidden="true" />
@@ -448,7 +443,9 @@ export function MobileEvidenceSheet({
               <button
                 type="button"
                 onClick={handleRequestClose}
-                className="ghost-btn min-h-12 min-w-12 px-3 text-xs"
+                className="ash-btn min-h-touch min-w-12 shrink-0"
+                data-variant="ghost"
+                data-size="icon"
                 data-initial-focus
                 aria-label="Đóng khung bằng chứng PDF"
               >
@@ -459,29 +456,21 @@ export function MobileEvidenceSheet({
           </div>
         </div>
 
-        <div
-          className="evidence-body flex min-h-0 flex-1 flex-col overflow-hidden"
-          style={{ overscrollBehavior: 'contain' }}
-        >
+        <div className="evidence-body evidence-sheet-body flex min-h-0 flex-1 flex-col overflow-hidden">
           {!isOpen || !target ? null : bookError ? (
-            <div
-              className="rounded-lg border p-3 text-xs"
-              style={{
-                borderColor: 'var(--danger)',
-                backgroundColor: 'var(--danger-soft)',
-                color: 'var(--danger)',
-              }}
-            >
+            <div className="evidence-alert rounded-lg border p-3 text-xs">
               <p role="alert">{bookError}</p>
-              <button type="button" className="secondary-btn" onClick={() => setRetry(n => n + 1)}>
+              <button
+                type="button"
+                className="ash-btn min-h-touch mt-2"
+                data-variant="secondary"
+                onClick={() => setRetry(n => n + 1)}
+              >
                 Thử lại
               </button>
             </div>
           ) : isLoadingBook || !resolvedBook ? (
-            <div
-              className="flex h-48 items-center justify-center rounded-lg border border-dashed text-xs"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            >
+            <div className="evidence-placeholder flex h-48 items-center justify-center rounded-lg border border-dashed text-xs">
               <span role="status" aria-busy="true">Đang mở tài liệu PDF bằng chứng...</span>
             </div>
           ) : (
@@ -489,12 +478,7 @@ export function MobileEvidenceSheet({
               {statusNotice && (
                 <div
                   role="status"
-                  className="mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
-                  style={{
-                    borderColor: 'var(--ok)',
-                    backgroundColor: 'var(--ok-soft)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className="evidence-sheet-status mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
                 >
                   <span>{statusNotice}</span>
                 </div>
@@ -530,10 +514,7 @@ export function MobileEvidenceSheet({
                 />
               </div>
               {inlineClozeSeed && (
-                <div
-                  className="mt-1.5 max-h-[55%] shrink-0 overflow-y-auto rounded-xl border"
-                  style={{ borderColor: 'var(--border)' }}
-                >
+                <div className="evidence-sheet-drawer-wrap mt-1.5 max-h-[55%] shrink-0 overflow-y-auto rounded-xl border">
                   <InlineClozeDrawer
                     seed={inlineClozeSeed}
                     compact={true}

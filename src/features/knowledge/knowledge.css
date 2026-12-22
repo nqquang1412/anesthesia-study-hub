@@ -1,0 +1,112 @@
+/* Điều khiển & hiển thị cho bảng Thuật ngữ và hộp bằng chứng PDF */
+.term-inspector {
+  padding: var(--space-18);
+  background-color: var(--bg-card);
+  border-color: var(--border);
+}
+
+.term-inspector.is-compact {
+  padding: var(--space-14);
+  border-color: var(--info);
+}
+
+.term-inspector :is(.ash-btn, .ash-seg, .ash-chip),
+dialog.evidence-sheet :is(.ash-btn, .ash-seg, .ash-chip) {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.term-inspector-title {
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.term-inspector-badge {
+  color: var(--info);
+  border-color: var(--info);
+}
+
+.term-inspector-muted {
+  color: var(--text-muted);
+}
+
+.term-inspector-secondary {
+  color: var(--text-secondary);
+}
+
+.term-inspector-primary {
+  color: var(--text-primary);
+}
+
+.term-inspector-micro {
+  font-size: var(--control-badge);
+  color: var(--text-muted);
+}
+
+.term-inspector-icon-highlight {
+  color: var(--accent);
+}
+
+.term-inspector-icon-card {
+  color: var(--info);
+}
+
+.term-inspector-icon-bookmark {
+  color: var(--warn);
+}
+
+.term-inspector-alert,
+.evidence-alert {
+  border-color: var(--danger);
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+.term-inspector-placeholder,
+.evidence-placeholder {
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.term-inspector-item {
+  border-color: var(--border);
+  background-color: var(--bg-page);
+}
+
+.term-inspector-note {
+  border-color: var(--accent);
+  background-color: var(--bg-recessed);
+}
+
+.evidence-sheet-head {
+  border-color: var(--border);
+  touch-action: none;
+}
+
+.evidence-sheet-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.evidence-sheet-title {
+  color: var(--text-primary);
+}
+
+.evidence-sheet-page {
+  font-size: var(--control-badge);
+  color: var(--text-muted);
+}
+
+.evidence-sheet-body {
+  overscroll-behavior: contain;
+}
+
+.evidence-sheet-status {
+  border-color: var(--ok);
+  background-color: var(--ok-soft);
+  color: var(--text-primary);
+}
+
+.evidence-sheet-drawer-wrap {
+  border-color: var(--border);
+}

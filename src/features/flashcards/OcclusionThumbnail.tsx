@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import type { FlashcardRecord } from '../../lib/tauriApi';
 import { useImageUrl } from '../studio/useImageUrl';
+import './clozeReview.css';
 
 type ImageFace = { png: string; answer?: string; pearl?: string };
 
@@ -64,8 +65,7 @@ export function OcclusionThumbnail({ card }: { card: FlashcardRecord }) {
   return (
     <div
       ref={frame}
-      className="flex h-[72px] w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-lg border text-center text-xs text-balance"
-      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-recessed)', color: 'var(--text-muted)' }}
+      className="fc-occlusion-thumb flex h-[72px] w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-lg border text-center text-xs text-balance"
     >
       {card.isSuspended ? 'Tạm ẩn ảnh khi hoãn thẻ' : visible && (
         <MaskedImage key={card.updatedMs} id={card.id} version={card.updatedMs} />

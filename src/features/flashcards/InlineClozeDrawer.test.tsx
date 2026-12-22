@@ -428,4 +428,85 @@ describe('InlineClozeDrawer', () => {
       __resetStoreGenerationForTest();
     }
   });
+
+  it('RM-16d2 · InlineClozeDrawer dùng .ash-btn/.ash-seg/.ash-chip, nút đóng đủ min-w-12 và trạng thái đang lưu không dùng disabled:opacity-*', async () => {
+    let resolveSave!: (card: FlashcardRecord) => void;
+    mockedApi.flashcardCreateCard.mockImplementationOnce(
+      () => new Promise<FlashcardRecord>((resolve) => { resolveSave = resolve; }),
+    );
+
+    await act(async () => {
+      root!.render(
+        <InlineClozeDrawer
+          seed={{
+            quotedText: 'Liều nạp {{c1::Dantrolene}} 2,5 mg/kg.',
+            sourceKind: 'qbank',
+            sourceQuestionId: 99,
+            allowBasicToggle: true,
+            basicFrontDefault: 'Liều nạp Dantrolene?',
+            sourcePresets: [
+              { id: 'attendingTip', label: 'Điểm lâm sàng', text: 'Liều nạp {{c1::Dantrolene}} 2,5 mg/kg.' },
+              { id: 'keyLearningPoint', label: 'Giải thích', text: 'Theo dõi {{c1::EtCO2}} tăng sớm.' },
+            ],
+          }}
+          onClose={vi.fn()}
+        />,
+      );
+    });
+
+    expect(container!.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn')).toHaveLength(0);
+    expect(container!.querySelectorAll('.ash-seg-group .ash-seg')).toHaveLength(2);
+    expect(container!.querySelectorAll('.ash-chip').length).toBeGreaterThanOrEqual(2);
+
+    const closeBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Đóng khung tạo thẻ"]')!;
+    expect(closeBtn.className).toContain('ash-btn');
+    expect(closeBtn.className).toContain('min-h-touch');
+    expect(closeBtn.className).toContain('min-w-12');
+    expect(closeBtn.dataset.variant).toBe('ghost');
+    expect(closeBtn.dataset.size).toBe('icon');
+
+    const saveBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    )!;
+    expect(saveBtn.className).toContain('ash-btn');
+    expect(saveBtn.className).toContain('min-h-touch');
+    expect(saveBtn.dataset.variant).toBe('secondary');
+    expect(saveBtn.dataset.size).toBe('sm');
+
+    act(() => {
+      saveBtn.click();
+    });
+    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.textContent).toContain('Đang lưu...');
+
+    for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))) {
+      expect(btn.className).not.toMatch(/disabled:opacity-|min-h-12|min-h-\[48px\]|\bmd:(?:min-)?h-/);
+    }
+
+    await act(async () => {
+      resolveSave({
+        id: 'fc-rm16d2',
+        deckId: 'deck-default',
+        deckName: 'Bộ thẻ mặc định',
+        cardType: 'cloze',
+        front: 'Liều nạp {{...}} 2,5 mg/kg.',
+        back: '',
+        clozeTemplate: 'Liều nạp {{c1::Dantrolene}} 2,5 mg/kg.',
+        extraNote: null,
+        imageRefs: [],
+        sourceKind: 'qbank',
+        sourceRef: {},
+        sourceQuestionId: 99,
+        sourceHighlightId: null,
+        bookId: null,
+        bookTitle: null,
+        pageIndex: null,
+        isSuspended: false,
+        dueEpochMs: 1_750_000_000_000,
+        createdMs: 1_750_000_000_000,
+        updatedMs: 1_750_000_000_000,
+      });
+      await Promise.resolve();
+    });
+  });
 });

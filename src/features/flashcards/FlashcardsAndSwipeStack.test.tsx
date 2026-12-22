@@ -1397,7 +1397,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     const rateButtons = Array.from(container!.querySelectorAll('.mobile-rate-btn')) as HTMLButtonElement[];
     expect(rateButtons).toHaveLength(4);
     for (const btn of rateButtons) {
-      expect(btn.className).toContain('min-h-12');
+      expect(btn.className).toContain('min-h-touch');
       expect(btn.className).toContain('min-w-12');
     }
     expect(rateButtons[0].textContent).toContain('Lại');
@@ -1838,5 +1838,153 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     } finally {
       uaSpy.mockRestore();
     }
+  });
+
+  it('RM-16d2 · chuẩn hóa .ash-btn/.ash-seg/.ash-chip, 0 lớp nút cũ, 0 md:min-h-* đè min-h-touch và <= 1 nút primary', async () => {
+    setViewportDesktop(true);
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+
+    const assertNoLegacy = (scope: ParentNode) => {
+      expect(scope.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn')).toHaveLength(0);
+      const buttons = Array.from(scope.querySelectorAll<HTMLButtonElement>('button'));
+      for (const btn of buttons) {
+        expect(btn.className).not.toMatch(/disabled:opacity-|min-h-12|min-h-\[48px\]|\bmd:(?:min-)?h-/);
+      }
+      const visiblePrimary = Array.from(
+        scope.querySelectorAll<HTMLButtonElement>('.ash-btn[data-variant="primary"]'),
+      ).filter((btn) => !btn.closest('.hidden') && !btn.closest('dialog:not([open])'));
+      expect(visiblePrimary.length).toBeLessThanOrEqual(1);
+    };
+
+    expect(container!.querySelectorAll('.flashcards-mode-switch .ash-seg')).toHaveLength(2);
+    assertNoLegacy(container!);
+
+    const browseBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Quản lý thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      browseBtn.click();
+    });
+    assertNoLegacy(container!);
+
+    const createBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo thẻ mới'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      createBtn.click();
+    });
+    const dialog = container!.querySelector<HTMLDialogElement>('[data-testid="flashcard-editor-dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.querySelectorAll('.ash-seg-group .ash-seg')).toHaveLength(2);
+    const closeDialogBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Đóng hộp thoại thẻ"]')!;
+    expect(closeDialogBtn.dataset.size).toBe('icon');
+    expect(closeDialogBtn.className).toContain('min-h-touch');
+    expect(closeDialogBtn.className).toContain('min-w-12');
+    assertNoLegacy(dialog);
+  });
+
+  it('RM-16d2 · kiểm nhánh phụ mobileReview, deckForm, thẻ liên kết OSCE và trạng thái khóa của SwipeableClozeStack', async () => {
+    // 1. Nhánh mobileReview (FlashcardsView:781) trên viewport hẹp.
+    setViewportDesktop(false);
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+    const exitReviewBtn = container!.querySelector<HTMLButtonElement>('.review-exit button')!;
+    expect(exitReviewBtn).not.toBeNull();
+    expect(exitReviewBtn.textContent).toContain('Về kho thẻ');
+    expect(exitReviewBtn.className).toContain('ash-btn');
+    expect(exitReviewBtn.className).toContain('min-h-touch');
+    expect(exitReviewBtn.dataset.variant).toBe('ghost');
+    expect(exitReviewBtn.dataset.size).toBe('sm');
+    expect(exitReviewBtn.className).not.toMatch(/disabled:opacity-|\bmd:(?:min-)?h-/);
+
+    // 2. Nhánh deckForm (FlashcardsView:1017): tạo bộ thẻ mới + trạng thái đang lưu.
+    setViewportDesktop(true);
+    let resolveDeck!: (deck: FlashcardDeckRecord) => void;
+    mockedApi.flashcardCreateDeck.mockImplementationOnce(
+      () => new Promise<FlashcardDeckRecord>((resolve) => { resolveDeck = resolve; }),
+    );
+    await act(async () => {
+      root!.render(<FlashcardsView key="deck-form-check" />);
+    });
+    const newDeckBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Bộ thẻ mới'),
+    )!;
+    await act(async () => {
+      newDeckBtn.click();
+    });
+    const nameInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tên bộ thẻ"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(nameInput, 'Bộ thẻ hồi sức');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const submitDeckBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.trim() === 'Tạo bộ thẻ',
+    )!;
+    expect(submitDeckBtn.className).toContain('ash-btn');
+    expect(submitDeckBtn.className).toContain('min-h-touch');
+    expect(submitDeckBtn.dataset.variant).toBe('secondary');
+    expect(submitDeckBtn.className).not.toMatch(/disabled:opacity-|\bmd:(?:min-)?h-/);
+    act(() => {
+      submitDeckBtn.click();
+    });
+    expect(submitDeckBtn.disabled).toBe(true);
+    await act(async () => {
+      resolveDeck({ ...CUSTOM_DECK, id: 'deck-resus', name: 'Bộ thẻ hồi sức' });
+      await Promise.resolve();
+    });
+
+    // 3. Nhánh thẻ liên kết trạm OSCE khi ôn tập (FlashcardsView:1045).
+    const linkedCard: FlashcardRecord = {
+      ...CARD_CLOZE_QBANK,
+      id: 'fc-osce-link',
+      front: 'Trạm phản vệ',
+      back: 'Ôn lại lưu đồ phản vệ',
+      sourceRef: { osce: { itemId: 'osce-anaphylaxis' } },
+    };
+    mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([makeReviewItem(linkedCard)]);
+    await act(async () => {
+      root!.render(<FlashcardsView key="osce-link-check" onOpenStation={vi.fn()} />);
+    });
+    const openStationBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.trim() === 'Mở trạm',
+    )!;
+    expect(openStationBtn.className).toContain('ash-btn');
+    expect(openStationBtn.dataset.variant).toBe('primary');
+    expect(container!.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn')).toHaveLength(0);
+
+    // 4. Nhánh chấm điểm + trạng thái khóa của SwipeableClozeStack (SwipeableClozeStack:446-448) và quy tắc --disabled-fg.
+    await act(async () => {
+      root!.render(
+        <SwipeableClozeStack
+          items={[makeReviewItem({ ...CARD_CLOZE_QBANK, sourceQuestionId: 12, bookId: 'book-1', pageIndex: 3 })]}
+          isRevealed
+          isSubmitting
+          onRevealChange={vi.fn()}
+          onRate={vi.fn().mockResolvedValue(undefined)}
+          onJumpToQuestion={vi.fn()}
+          onJumpToLibrary={vi.fn()}
+        />,
+      );
+    });
+    const rateButtons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.mobile-rate-btn'));
+    expect(rateButtons).toHaveLength(4);
+    for (const btn of rateButtons) {
+      expect(btn.disabled).toBe(true);
+      expect(btn.className).toContain('min-h-touch');
+      expect(btn.className).toContain('min-w-12');
+      expect(btn.className).not.toMatch(/disabled:opacity-|\bmd:(?:min-)?h-/);
+      // Nhãn mức nhớ thừa hưởng --disabled-fg của nút thay vì bị .fc-text-primary đè.
+      expect(btn.querySelector('span:first-child')?.className).not.toContain('fc-text-primary');
+    }
+    const fsMod = (await import(/* @vite-ignore */ `node:${'fs'}`)) as {
+      readFileSync: (path: string, encoding: string) => string;
+    };
+    const clozeCss = fsMod.readFileSync('src/features/flashcards/clozeReview.css', 'utf8');
+    expect(clozeCss).toMatch(/\.mobile-rate-btn\):disabled\s*\{[^}]*color:\s*var\(--disabled-fg\)/s);
+    expect(clozeCss).toMatch(/\.mobile-rate-btn\):disabled\s+:is\(\.fc-text-primary,\s*\.fc-text-muted\)\s*\{[^}]*color:\s*var\(--disabled-fg\)/s);
   });
 });

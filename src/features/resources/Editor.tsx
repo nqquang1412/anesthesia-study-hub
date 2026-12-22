@@ -240,6 +240,10 @@ function FormulaEditor({
               </>
             )}
             <button
+              type="button"
+              className="ash-btn"
+              data-variant="ghost"
+              data-size="sm"
               disabled={f.vars.length === 1}
               onClick={() => variables(f.vars.filter((_, j) => i !== j))}
             >
@@ -249,6 +253,10 @@ function FormulaEditor({
         );
       })}
       <button
+        type="button"
+        className="ash-btn"
+        data-variant="secondary"
+        data-size="sm"
         disabled={f.vars.length >= 16}
         onClick={() => {
           let i = 2;
@@ -392,7 +400,9 @@ export function Preview({
             <button
               type="button"
               data-testid="osce-rubric-reset"
-              className="rs-compact-ctl rs-rubric-reset-btn"
+              className="ash-btn rs-rubric-reset-btn"
+              data-variant="secondary"
+              data-size="sm"
               disabled={doneCount === 0}
               onClick={() => setCheckedMap({})}
             >
@@ -539,7 +549,8 @@ export function Preview({
                     <button
                       key={j}
                       type="button"
-                      className="rs-compact-ctl rs-decision-chip"
+                      className="ash-btn rs-decision-chip"
+                      data-variant="secondary"
                       onClick={() =>
                         document
                           .getElementById(`rs-step-${e.target}`)
@@ -734,6 +745,10 @@ export function Editor({
     <section className="rs-panel rs-editor ime-form">
       <div className="rs-row">
         <button
+          type="button"
+          className="ash-btn"
+          data-variant="ghost"
+          data-size="sm"
           disabled={busy}
           onClick={async () => {
             try {
@@ -749,6 +764,10 @@ export function Editor({
           Đóng và giữ nháp
         </button>
         <button
+          type="button"
+          className="ash-btn"
+          data-variant="secondary"
+          data-size="sm"
           disabled={busy || !history.current.length}
           onClick={() => {
             set(history.current.pop()!);
@@ -757,7 +776,14 @@ export function Editor({
         >
           Hoàn tác
         </button>
-        <button aria-pressed={preview} onClick={() => show(!preview)}>
+        <button
+          type="button"
+          className="ash-btn"
+          data-variant="secondary"
+          data-size="sm"
+          aria-pressed={preview}
+          onClick={() => show(!preview)}
+        >
           Xem thử
         </button>
       </div>
@@ -831,6 +857,10 @@ export function Editor({
               </div>
               {i > 0 && (
                 <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="ghost"
+                  data-size="sm"
                   disabled={b.nodes.some((n) => n.source === s.sourceId)}
                   onClick={() => change((x) => x.sources.splice(i, 1))}
                 >
@@ -839,7 +869,15 @@ export function Editor({
               )}
             </fieldset>
           ))}
-          <button onClick={() => change((x) => x.sources.push(source()))}>Thêm nguồn</button>
+          <button
+            type="button"
+            className="ash-btn"
+            data-variant="secondary"
+            data-size="sm"
+            onClick={() => change((x) => x.sources.push(source()))}
+          >
+            Thêm nguồn
+          </button>
           {b.nodes.map((n, i) => {
             const edit = (p: Partial<typeof n>) => change((x) => Object.assign(x.nodes[i], p));
             const move = (j: number) =>
@@ -931,7 +969,13 @@ export function Editor({
                       </select>
                     </label>
                     {n.edges.length > 2 && (
-                      <button onClick={() => change((x) => x.nodes[i].edges.splice(j, 1))}>
+                      <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="ghost"
+                        data-size="sm"
+                        onClick={() => change((x) => x.nodes[i].edges.splice(j, 1))}
+                      >
                         Bỏ nhánh
                       </button>
                     )}
@@ -940,6 +984,10 @@ export function Editor({
                 <div className="rs-row">
                   {n.kind === 'branch' && n.edges.length < 8 && (
                     <button
+                      type="button"
+                      className="ash-btn"
+                      data-variant="secondary"
+                      data-size="sm"
                       onClick={() =>
                         edit({ edges: [...n.edges, { target: '', reason: '', label: '' }] })
                       }
@@ -947,13 +995,31 @@ export function Editor({
                       Thêm nhánh
                     </button>
                   )}
-                  <button disabled={!i} onClick={() => move(i - 1)}>
+                  <button
+                    type="button"
+                    className="ash-btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                    disabled={!i}
+                    onClick={() => move(i - 1)}
+                  >
                     Lên
                   </button>
-                  <button disabled={i === b.nodes.length - 1} onClick={() => move(i + 1)}>
+                  <button
+                    type="button"
+                    className="ash-btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                    disabled={i === b.nodes.length - 1}
+                    onClick={() => move(i + 1)}
+                  >
                     Xuống
                   </button>
                   <button
+                    type="button"
+                    className="ash-btn"
+                    data-variant="secondary"
+                    data-size="sm"
                     disabled={b.nodes.length >= 100}
                     onClick={() =>
                       change((x) => x.nodes.splice(i + 1, 0, { ...structuredClone(n), id: uid() }))
@@ -962,6 +1028,10 @@ export function Editor({
                     Nhân bản bước
                   </button>
                   <button
+                    type="button"
+                    className="ash-btn"
+                    data-variant="ghost"
+                    data-size="sm"
                     disabled={b.nodes.length === 1}
                     onClick={() =>
                       incoming.length
@@ -977,6 +1047,10 @@ export function Editor({
           })}
           {b.kind === 'osce' && (
             <button
+              type="button"
+              className="ash-btn"
+              data-variant="secondary"
+              data-size="sm"
               disabled={b.nodes.length >= 100}
               onClick={() =>
                 change((x) => {
@@ -1005,6 +1079,10 @@ export function Editor({
                 </label>
               ))}
               <button
+                type="button"
+                className="ash-btn"
+                data-variant="secondary"
+                data-size="sm"
                 onClick={() => change((x) => (x.formula = x.formula ? undefined : formula(false)))}
               >
                 {b.formula ? 'Bỏ' : 'Thêm'} bài tập quy đổi
@@ -1048,10 +1126,22 @@ export function Editor({
         Tôi đã đối chiếu nội dung với nguồn.
       </label>
       <div className="rs-row ime-actions">
-        <button disabled={busy} onClick={() => void submit(true)}>
+        <button
+          type="button"
+          className="ash-btn"
+          data-variant="secondary"
+          disabled={busy}
+          onClick={() => void submit(true)}
+        >
           Kiểm tra
         </button>
-        <button className="rs-primary" disabled={!checked || busy} onClick={() => void submit()}>
+        <button
+          type="button"
+          className="ash-btn"
+          data-variant="primary"
+          disabled={!checked || busy}
+          onClick={() => void submit()}
+        >
           Lưu và kích hoạt
         </button>
       </div>

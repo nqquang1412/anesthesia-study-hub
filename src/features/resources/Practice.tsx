@@ -128,10 +128,22 @@ export function Calculate({
             </select>
           </label>
           <div className="rs-row ime-actions">
-            <button className="rs-primary" onClick={() => void calculate()}>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant="primary"
+              onClick={() => void calculate()}
+            >
               Tính kết quả
             </button>
-            <button onClick={() => change({})}>Xóa dữ liệu thử</button>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant="secondary"
+              onClick={() => change({})}
+            >
+              Xóa dữ liệu thử
+            </button>
           </div>
         </div>
         <div className="rs-result">
@@ -382,6 +394,9 @@ export function Practice({
               <div className="rs-row">
                 {run.intervals.map((v) => (
                   <button
+                    type="button"
+                    className="ash-btn"
+                    data-variant="secondary"
                     disabled={busy}
                     key={v.rating}
                     onClick={() => void act('rate', { rating: v.rating })}
@@ -401,8 +416,17 @@ export function Practice({
             )
           )}
           <div className="rs-row">
-            <button onClick={() => open(run.itemId)}>Xem trạm và nguồn</button>
-            <button onClick={close}>{run.intervals ? 'Kết thúc không chấm' : 'Về danh mục'}</button>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant="secondary"
+              onClick={() => open(run.itemId)}
+            >
+              Xem trạm và nguồn
+            </button>
+            <button type="button" className="ash-btn" data-variant="ghost" onClick={close}>
+              {run.intervals ? 'Kết thúc không chấm' : 'Về danh mục'}
+            </button>
           </div>
         </>
       ) : (
@@ -413,7 +437,14 @@ export function Practice({
               bước
             </span>
             {!run.paused && (
-              <button disabled={busy} onClick={pause}>
+              <button
+                type="button"
+                className="ash-btn"
+                data-variant="secondary"
+                data-size="sm"
+                disabled={busy}
+                onClick={pause}
+              >
                 Tạm dừng
               </button>
             )}
@@ -425,16 +456,37 @@ export function Practice({
               </h3>
               <p>Thời gian nhớ lại ở bước này · {duration(run.step.elapsed)}</p>
               <div className="rs-row">
-                <button className="rs-primary" disabled={busy} onClick={() => void act('resume')}>
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="primary"
+                  disabled={busy}
+                  onClick={() => void act('resume')}
+                >
                   Tiếp tục
                 </button>
-                <button disabled={busy} onClick={() => open(run.itemId)}>
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="secondary"
+                  disabled={busy}
+                  onClick={() => open(run.itemId)}
+                >
                   Xem toàn bộ trạm
                 </button>
-                <button disabled={busy} onClick={close}>
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="ghost"
+                  disabled={busy}
+                  onClick={close}
+                >
                   Về danh mục
                 </button>
                 <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="ghost"
                   disabled={busy}
                   onClick={async () => {
                     if (
@@ -464,7 +516,9 @@ export function Practice({
                     <p>Tự kể lại bước này trước khi xem đáp án.</p>
                     <div className="rs-row">
                       <button
-                        className="rs-primary"
+                        type="button"
+                        className="ash-btn"
+                        data-variant="primary"
                         aria-keyshortcuts="Space"
                         disabled={busy}
                         onClick={() => void act('reveal')}
@@ -473,6 +527,9 @@ export function Practice({
                       </button>
                       {run.canSkip && (
                         <button
+                          type="button"
+                          className="ash-btn"
+                          data-variant="ghost"
                           disabled={busy}
                           onClick={() => void act('advance', { mark: 'skip' })}
                         >
@@ -510,6 +567,9 @@ export function Practice({
                     <div className="rs-row">
                       {keys(marks).map((mark) => (
                         <button
+                          type="button"
+                          className="ash-btn"
+                          data-variant="secondary"
                           key={mark}
                           disabled={busy || ((run.edges?.length ?? 0) > 1 && !choice)}
                           onClick={() => void act('advance', { mark })}
@@ -523,6 +583,10 @@ export function Practice({
               </div>
               {!run.scheduled && run.step.ordinal > 1 && (
                 <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="ghost"
+                  data-size="sm"
                   disabled={busy}
                   onClick={async () => {
                     if (
