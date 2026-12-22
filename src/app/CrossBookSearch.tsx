@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryBook, NormalizedRect } from '../lib/tauriApi';
 import { bookEditions } from '../lib/bookEditions';
+import { viewportWidth } from './layout';
 import './crossBook.css';
 
 type Hit = {
@@ -172,10 +173,10 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
   const choose = (h: Hit) => {
     openingId.current++;
     select(key(h)); setExpanded(true);
-    if (window.innerWidth < 1024) { showDetail(true); (document.activeElement as HTMLElement)?.blur(); }
+    if (viewportWidth() < 1024) { showDetail(true); (document.activeElement as HTMLElement)?.blur(); }
   };
   const back = () => {
-    if (!expanded || !detail || window.innerWidth >= 1024) return false;
+    if (!expanded || !detail || viewportWidth() >= 1024) return false;
     openingId.current++;
     showDetail(false);
     return true;
@@ -293,9 +294,9 @@ export function CrossBookPanel({ model: m, books }: Props) {
 }
 
 function useWide() {
-  const [wide, setWide] = useState(window.innerWidth >= 1024);
+  const [wide, setWide] = useState(() => viewportWidth() >= 1024);
   useEffect(() => {
-    const resize = () => setWide(window.innerWidth >= 1024);
+    const resize = () => setWide(viewportWidth() >= 1024);
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
