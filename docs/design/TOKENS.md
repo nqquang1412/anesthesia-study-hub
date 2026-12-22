@@ -203,15 +203,15 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | Token | Điều kiện và selector | Khai báo |
 | --- | --- | --- |
 | `--btn-primary-bg` | `@media (prefers-contrast: more) > :where(:root), [data-theme]` | `var(--terracotta-ink)` |
-| `--control-compact` | `@media (max-width: 767.98px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
-| `--control-min` | `@media (max-width: 767.98px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
+| `--control-compact` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
+| `--control-min` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
 | `--dialog-bottom` | `:root[data-ime-open] dialog.overlay-fullscreen` | `8px` |
-| `--dialog-limit` | `@media (max-width: 767.98px) > dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)))` |
+| `--dialog-limit` | `@media (width < 768px) > dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)))` |
 | `--focus-ring` | `@media (forced-colors: active) > :root, [data-theme], .ash-paper-surface` | `Highlight` |
 | `--monitor-capno` | `[data-theme='light'] .dash-wrap` | `#a8610d` |
 | `--monitor-ecg` | `[data-theme='light'] .dash-wrap` | `#287951` |
 | `--monitor-spo2` | `[data-theme='light'] .dash-wrap` | `#2078ad` |
-| `--oc-height` | `@media (max-width: 859px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(120px, 42dvh)` |
+| `--oc-height` | `@media (width < 768px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(120px, 42dvh)` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `#0F1216` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `#E6DEC8` |
 | `--safe-foot` | `:root[data-ime-open] .ash-shell` | `8px` |
@@ -233,7 +233,6 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | Chữ | Nền | Ivory | Hybrid | Obsidian | Hybrid trên giấy |
 | --- | --- | --- | --- | --- | --- |
 | `--accent` | `--accent-soft` | — | — | — | — |
-| `--accent` | `--active-pill-bg` | 5,02:1 | 5,83:1 | 5,83:1 | 5,02:1 |
 | `--bg-page` | `--text-primary` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 4,57:1 | 4,57:1 | 4,57:1 | 4,57:1 |
 | `--btn-primary-fg` | `--danger-action` | 5,83:1 | 5,83:1 | 5,83:1 | 5,83:1 |
@@ -277,7 +276,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 
 ## Cách giảm nợ
 
-So sánh từng vị trí dựa trên tệp, selector hoặc cấu trúc JSX, thuộc tính và giá trị vi phạm. Với style, mốc khóa vị trí để cho phép thay giá trị tại chỗ. Các dấu vết giống nhau được đếm riêng.
+So sánh từng vị trí dựa trên tệp, selector hoặc cấu trúc JSX, thuộc tính và giá trị vi phạm. Với style, mốc khóa vị trí để cho phép thay giá trị tại chỗ. Chỉ khi đối chiếu nền phiên bản 2 lên 3 mới bỏ trị số width trong ngữ cảnh @media và vẫn giữ chiều biên (trên, dưới, hai đầu); mốc phiên bản 3 so với 3 khớp chính xác toàn bộ chuỗi. Các dấu vết giống nhau được đếm riêng.
 
 CI đối chiếu SHA nền của PR hoặc SHA trước push. Khi chạy thủ công, cục bộ hoặc không có SHA hợp lệ, bộ kiểm tìm tổ tiên chung với origin/main. Nếu tổ tiên là HEAD, bộ kiểm dùng cha thứ nhất. Thiếu lịch sử tin cậy sẽ làm kiểm tra thất bại. Lần khởi tạo #181 dùng cây src đã xác minh của RM-15b.
 
@@ -289,7 +288,7 @@ Xem vị trí bằng `node scripts/ds-metrics.mjs --details`. Sau khi xóa nợ,
 
 ## Khi bắt đầu RM-31
 
-Ngay trong thay đổi mở đầu RM-31, xóa các tham chiếu đến hạn rồi chạy lệnh sau trong PowerShell. Đưa cả `scripts/ds-debt.json` và catalog đã sinh vào cùng PR. Danh sách `started` của mốc phiên bản 2 chỉ được bổ sung. Mỗi ngoại lệ hết hạn khi mã trong `expires` đã xuất hiện. W3 có thể thực hiện RM-32 trước RM-31.
+Ngay trong thay đổi mở đầu RM-31, xóa các tham chiếu đến hạn rồi chạy lệnh sau trong PowerShell. Đưa cả `scripts/ds-debt.json` và catalog đã sinh vào cùng PR. Danh sách `started` của mốc phiên bản 3 chỉ được bổ sung. Mỗi ngoại lệ hết hạn khi mã trong `expires` đã xuất hiện. W3 có thể thực hiện RM-32 trước RM-31.
 
 ```powershell
 $previousMilestone = $env:DS_MILESTONE
@@ -310,4 +309,8 @@ Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố
 
 Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.
 
-Trần tạm theo D2 cho width @media, radius và duration là 19, 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm width ≤ 6 tại #186, radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
+Trần theo D2 cho width @media là 6 (đạt #186); trần tạm cho radius và duration là 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
+
+Thang chuẩn của `@container` gồm đúng 3 mốc `17rem`, `36rem` và `50rem`. Vị trí `@container` mới chỉ được chấp nhận khi mọi trị số bề rộng của nó thuộc thang này; các mốc khác vẫn bị chặn theo từng vị trí, còn nợ cũ giữ nguyên dấu vết và trần 24 trị số khác nhau vẫn có hiệu lực. Bộ đo kiểm đầy đủ `width`, `min-width`, `max-width`, `inline-size`, `min-inline-size`, `max-inline-size` và dạng khoảng hai đầu cho cả `@container`, `@media` lẫn lớp Tailwind tùy biến.
+
+Thang chuẩn của `@media` gồm đúng 6 mốc `{375,480,600,768,900,1024}px` với cú pháp khoảng không hở `width < N`, `width >= N` hoặc `N <= width < M` (cho phép đi kèm điều kiện phi bề rộng như `pointer`, `height`, `orientation`, `prefers-*`). Mọi dạng khác (mốc lạ, `min-/max-width`, `<=`, `>`, đơn vị khác `px`, `inline-size`, hàm/`calc`, `not` phủ định bề rộng, không phân giải được, lồng `@media` mốc lạ và biến thể Tailwind `max-[..]`/`min-[..]`) vẫn bị tính là nợ và chặn, đồng thời trần 6 trị số khác nhau vẫn giữ nguyên.

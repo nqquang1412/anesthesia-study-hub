@@ -164,7 +164,7 @@ export function record(dir, result, flush, run) {
 
 export const themes = ['ivory', 'hybrid', 'obsidian'];
 export const screens = {
-  dashboard: ['Tổng quan', 'dashboard-seeded'],
+  dashboard: ['Hôm nay', 'dashboard-seeded'],
   setup: ['Thiết lập', 'workbench-setup'],
   question: ['Câu hỏi', 'workbench-tutor-question'],
   explanation: ['Giải thích', 'workbench-tutor-explanation'],

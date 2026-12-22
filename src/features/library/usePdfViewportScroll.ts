@@ -17,6 +17,7 @@ import {
   type PdfPageMetrics,
 } from '../../lib/tauriApi';
 import { type NavHistoryEntry, clampPage, clampScale } from './PdfReaderToolbar';
+import { viewportWidth } from '../../app/layout';
 
 // Sequence rapid close/reopen of the same book, including StrictMode remounts.
 // A close that completes late must not invalidate the next reader's PDF handle.
@@ -474,8 +475,8 @@ export function usePdfViewportScroll({
       const narrowFallback =
         inlinePad === null &&
         typeof window !== 'undefined' &&
-        window.innerWidth > 0 &&
-        window.innerWidth < 768;
+        viewportWidth() > 0 &&
+        viewportWidth() < 768;
 
       let measuredFitWidth: number | null = null;
       if (padTotal !== null && inlinePad !== null) {

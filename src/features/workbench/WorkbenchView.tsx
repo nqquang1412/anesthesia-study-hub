@@ -64,7 +64,6 @@ export interface WorkbenchViewProps {
   onSessionModeChange?: (active: boolean) => void;
   onSessionOpeningChange?: (opening: boolean) => void;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
-  onSplitViewChange?: (isSplitOpen: boolean) => void;
   onReturnContextChange?: (context: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
 }
 
@@ -85,7 +84,6 @@ export function WorkbenchView({
   onFocusedModeChange,
   onSessionModeChange,
   onSessionOpeningChange,
-  onSplitViewChange,
   onReturnContextChange,
 }: WorkbenchViewProps) {
   const unmountedRef = useRef(false);
@@ -231,7 +229,6 @@ export function WorkbenchView({
     previewDetail: preview.previewDetail,
     previewChecked: preview.previewChecked,
     onJumpToLibrary: onJumpToLibrary ? handleJumpToLibraryWithContext : undefined,
-    onSplitViewChange,
   });
 
   onBeforeSessionOpenRef.current = () => {

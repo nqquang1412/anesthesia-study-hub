@@ -1,10 +1,10 @@
 {
-  "version": 2,
+  "version": 3,
   "started": [
     "RM-15"
   ],
   "caps": {
-    "media": 19,
+    "media": 6,
     "container": 24,
     "radius": 19,
     "duration": 10,
@@ -12,7 +12,7 @@
     "layers": 9
   },
   "styles": {
-    "src/app/AppShell.tsx": 10,
+    "src/app/AppShell.tsx": 3,
     "src/app/CommandPalette.tsx": 6,
     "src/app/CrossBookSearch.tsx": 1,
     "src/components/PdfSpikeViewer.tsx": 4,
@@ -100,9 +100,8 @@
       "min-height-48": ["523588fa12206268423f1364"]
     },
     "src/app/AppShell.tsx": {
-      "min-height-48": ["19f77db6fc66b3158f4fe687","2cae4dfc33ef089f34ec062f","36142eed526d1f24b305a19e","8373422efddee48a9e4f36a0","bf8cc2bae6b2e7976d408a21"],
       "spacing-mixed": ["0d72c4b31db32215d317cb13","f3034d1d17c467dcc7faac65"],
-      "style": ["16af3d3019d45d06527d2644","34c8914850700a4ea5d54845","553c05bbf305d45f364d017e","5b5e950571252a277ccc2976","6249534cc7d9e120d753de5e","8b75d3da45693b2b5145c653","941daff0fba4910edfd6c934","d0f12f775a2b621b7445717b","d74dd3dfde4598683c032ba6","d91104c8b4c58b6ff71f1342"]
+      "style": ["16af3d3019d45d06527d2644","6249534cc7d9e120d753de5e","d0f12f775a2b621b7445717b"]
     },
     "src/app/CommandPalette.tsx": {
       "min-height-48": ["4e2324927addd19fe528c2f2"],
@@ -117,8 +116,7 @@
       "stylelint": ["2d779114e41bef2604bc975f"]
     },
     "src/app/crossBook.css": {
-      "@media": ["a4d0b96a20b637201386c236","adef7585d4c9fa9bd4551835","fbadf594c692667446ff364b"],
-      "stylelint": ["1760f63bf66257a66890412d","8fac1e2a595e8476a643fb6a","b044604c7cf9e3f9b1c6cb14","cd55f8ef60750f8bd7dcfa83","eb5fd1c48e8db6af73a93611"]
+      "stylelint": ["1760f63bf66257a66890412d","8fac1e2a595e8476a643fb6a","b044604c7cf9e3f9b1c6cb14","b1db691adb132af4afa80432","eb5fd1c48e8db6af73a93611"]
     },
     "src/components/PdfSpikeViewer.tsx": {
       "hex": ["17a0defb00670f556483dfc5","8e5a08cb31e2c45e67a11342"],
@@ -136,9 +134,8 @@
     },
     "src/features/dashboard/dashboard.css": {
       "@container": ["9a05e252d9e53368ae9d06b0","9da7932f7f9af1b96d869cd4","a3644b71f7906612a7c0c009","f4a8939e0784f78aaf0cd125","f4e77caae1463d498462c602"],
-      "@media": ["d274e6503aca839ccf10b051"],
       "hex": ["2ee7c70ca281f61628df82ec","caeadd184a7a5691f26689ad","dcbb5776a13a0504fb0b572b"],
-      "min-height-48": ["355c9e7065835f8658def38d","ed2677b3f5c8202c3c842a27"],
+      "min-height-48": ["34a421ad865e105f3a0d2a3e","ed2677b3f5c8202c3c842a27"],
       "spacing": ["bee0baf118e612f0b771f98f"],
       "stylelint": ["0aced4e6c42b1fc38a99d8f2","124e71b1140f37163753028f","1bd340892971de5cb4e7c632","1c8d05fc98400444a2fd8afc","3dee0cd5efaf867ad1e48038","57c18499d02fb9a44368fee4","678330097161e7f683f4b668","9d5409629b404a7527ad5bf4","b3d2b5fe66d16397ae0cae61","d5541ac09612e29f37d797a9","ff926edf618502f8ebd9d0c5"]
     },
@@ -163,7 +160,6 @@
       "style": ["069cd92e2de62e327d23ba77","1ea46409ce7533bee687edec","3aa2f526cf46a5ef1ba927ad","7c4cf52a86c2ee29c130d19d","86324c2ff2fefec32ed8c4ed","87731b4ef9bb0833dc0bfceb","96ba18bc346ba8e6181833e2","9beb92a1e9c6085cf7951787","b0d96f768399e0903acbeda7","cc99eff23c450847772a59b1","e25c03239f31952748719c62"]
     },
     "src/features/flashcards/clozeReview.css": {
-      "@media": ["12ba681919088ac25f279f53"],
       "hex": ["419f491608a65f1e2198e676","badca16a834e66e6e70d1d67"],
       "min-height-48": ["1d453bc6fe57bf6a7bbef63d"],
       "spacing-mixed": ["7fc719fd1363671331ca83e7","9d816514ff227ac0bb48124a","bcdc8f63b4e123a1182d3940"],
@@ -239,8 +235,7 @@
     },
     "src/features/resources/resources.css": {
       "@container": ["6aecd847696b6075ce452c98","7abdb754746a061328f63612","9567fc1d1f5420065acc4086","9814583caa76fa560e6763aa","9dbaf3c64a66a6590b52351a"],
-      "@media": ["ef324d89e2837b3d21b07145"],
-      "min-height-48": ["5a5d83787ce3cbbeacf5835b","d53e5e376bc74831499cf96d"],
+      "min-height-48": ["5b262c610dd0b96972233e18","7274013c2b7108e0d9f02afd"],
       "spacing": ["e6822ce8bf3d9fc743e282db"],
       "spacing-mixed": ["9b189e9c99afadcd1eaeb0ff","d74743ac0ceb75fb82fd4efd"],
       "stylelint": ["0981b3d7979cc2397d2331d4","11ba5e77373bbb412e5a3b58","1ca23887edcdb74b303c69f4","2c934d8c7477a618b811e7ff","4886986de2aeb13b588f092f","4f28c9024a6d601c171194ac","5448d4a028eab437c01c2b21","57079abf31721d9b890dc19d","62c9deca1ccad00dddd11370","6732ad87dfadee660590c901","6f73554efe92fb9cac78b75d","7592e8175a263752bc90a2ac","7cfc300c38b5abedde9d5086","839721f2f660a2182b3e0ec6","89e3340e22875c1a71d8c253","8b04e7fd5a64e8e0fd78435c","b02f4698335fc6de48747ce5","c54095969a54ef44aaf48b06","ccf2c2390d5bd63a72b91e46","d1aba6034ecf3dcc009c4b28","d55ebb0d4be814492b7bf3c4","dfbe3c459cac0347ee30ae8f","ea36fa067d4aba131116d667","fef248d24e29aef4faea4008"]
@@ -270,13 +265,11 @@
       "style": ["15aa861d117703e93678d589","17a9afc0442688591a524f99","65010148ea92287f359f2dd2","6985afa2771db13c447f2886","77e60f3e66c09162338bfe74","b8c0b8e18f51ad775bb83a11"]
     },
     "src/features/studio/image.css": {
-      "@media": ["06c474c2c6714919e9ee4351","3e2b0c24b25d677262cd5bd9","50b23332e6c831a11ee7cf99","5e44d383bf15bbc90fca2b20"],
       "min-height-48": ["52250bdf664d2677a27cce42"],
       "spacing-mixed": ["0cf888a4932e9b5c38a48b5c"],
-      "stylelint": ["0128814042212d0ef84492c2","1717ab02f3651ab02324589b","1c5fc626c326207d28f61d62","37545607c0e67a68f6f5429c","38c21b30456af5275823eeff","3c74aabeeadeaa0408584f04","49643a45c856d82a8d8ce3d0","5055fabd1cd6bf1f8c15b43d","5715997817c12d3400b25461","62234497435848d791116114","66489cc73fa0c5a01c720710","8600cae828de14a8c99c0bfe","a09349471ebd43a9ab4b427a","ab745e00a257b6c4fb093e27","d6ac6a14688654f3fa73c63e","ebebf515ba5dc3af96d7e630","ecf435d6689beb8a84ba02f0","fbee3b789fa851a7a00aed47"]
+      "stylelint": ["0128814042212d0ef84492c2","38c21b30456af5275823eeff","3c74aabeeadeaa0408584f04","4a2997c279b2e813169842ec","5055fabd1cd6bf1f8c15b43d","5715997817c12d3400b25461","5eb6c693d91866d97f7b5b86","60882663f5ea5f86266151f0","62234497435848d791116114","8600cae828de14a8c99c0bfe","8613391709bf56ccc5eecce2","8b7d8bf8a35819e93cfaf674","9161d584d1a208cb4841d702","ab745e00a257b6c4fb093e27","b6e8b685162fa1e2f9b3b83f","d6ac6a14688654f3fa73c63e","ecf435d6689beb8a84ba02f0","fbee3b789fa851a7a00aed47"]
     },
     "src/features/studio/studio.css": {
-      "@media": ["43a4ad31a6d189a2123f1378","8bd30caf8b9f1ef8d39d4bc8","d7338f0b6042e5bfae85ef34","fb911686662557a6bc4bbf31"],
       "min-height-48": ["b802c16beabbeb3a2561245e"],
       "stylelint": ["040bf48931c7243b07ec2e42","3893c72c926a6c1c6abfdd53","6462b023d288205ffd53617e","64f191ab44b6739ecc2e9a3f"]
     },
@@ -334,13 +327,11 @@
     },
     "src/features/workbench/examResults.css": {
       "@container": ["744fbfccaddf816fa03c284b","970e9992aaf67dd30d554013"],
-      "@media": ["ff051959035fa2a00a8ef9ff"],
       "min-height-48": ["6aea340e72b3b630dda56c79"],
       "spacing-mixed": ["0ccb0e9a355b7c9ffa4e9dc5","9cb5947dfd701eac1839108f"],
       "stylelint": ["129caec9a71261175aa33cdc","2ac019ef3b9fa9d48ea99d75","324dfe350f9fcbaefa004fb2","43673b24f6d7fe58afa8d6e3","5732df9c43c7fdc335edab83","785db00de37c0b170dd0eef4","8bc2ea82f1a0d22ac1100213","a11200c176079d4ad2135194","a7c748de485aea3a1832b2d1","ba47bb4c3b65c11598e424c3","c5ab13360754de937877fec5","e4541b7ee0959105fd6729e4","ea2475c328b41ac35b1ffab8","f9ce956cf21d341f0e1d9bb9"]
     },
     "src/features/workbench/studySetup.css": {
-      "@container": ["0a19750896bf3d93e478c4c5","bd4a417280b16829ccfa969f"],
       "min-height-48": ["0852cb9332515bd71bb2fff9","8b591bb44508b0f6bef8f5d7"],
       "spacing": ["68af07627c234f087470679a"],
       "stylelint": ["4149f4136e2628de62d7e913","fc7fc39c521ca69bc7ecffa9"]
@@ -350,7 +341,6 @@
     },
     "src/styles/components/bookshelf.css": {
       "@container": ["4d086e64e079205a25593cba"],
-      "@media": ["bfb330b92842ebb4fc37d769"],
       "hex": ["e10a83d9fa8750197d05cfc4","f4f7abf41289860b813e41b8"],
       "stylelint": ["2888b560087bb1d79852b50d","d888ea78d8850b05e5d81037"]
     },
@@ -358,28 +348,21 @@
       "stylelint": ["a24de685bd7dba7344e5169f"]
     },
     "src/styles/components/control-states.css": {
-      "@media": ["425129bbfa50aec2e4b87eea"],
-      "min-height-48": ["94ad2d46c56496e2b8260731","e6397a1176406f366b439490"],
-      "stylelint": ["c7a1f68db51d85e5d4864f42","e57c004d72759646bd74be37"]
+      "min-height-48": ["3e20d49164be6936bf1318d1","f749282bad9ae055b261a79a"],
+      "stylelint": ["6638ae0428a6aab5a506814d","e57c004d72759646bd74be37"]
     },
     "src/styles/components/dashboard.css": {
-      "@media": ["33fea89e4129dcf690d133dd","37d7e75161f0fd76860b39c1","d7ecb1b75acf9e00035d89bd"],
-      "min-height-48": ["4d38c9bdbd3928a663977441","652d7c8ff988194668ca1a73","6ef3c9ad64bfb73469b7466e","801bbf2963ab4249099bbc15","898ecdfc11807fd635d30995","dba2c87a45672a86fa9ba978","e656b339ff0828a7d6088002"],
-      "stylelint": ["0486634de392410971dd6e1a","2c3eed52db4ed51dca5fee02","41bc862360deb7a757c31e61","490e970ca4bbcb0e62697d43","8ecd81ea6198093a78f3e0fc","94d6224ed9b503cb92c99ed4","a0aec508e4f5155418195296","b18ba22b5cc6a87b996d5e72","bd9001e7a205193937a007ae","d052c79833409bc2a4c78933","e0b3361533dc35b7135ef17b","e1c68d273b59cdf3f4afff9d","eb58d9d9d1ac0fb5bcbe2612","fb43414ebd97bc7b591aac94","fd0da158e39543a60ab8b1ac","ff0e27cab3a1b3f0668afade"]
-    },
-    "src/styles/components/dialogs.css": {
-      "@media": ["744b83bfcd1ec2ba81aac693"]
+      "min-height-48": ["17a496b6c63bd6eeabe63620","2a0cb1f93d7f883b84552ea8","4d38c9bdbd3928a663977441","652d7c8ff988194668ca1a73","6ef3c9ad64bfb73469b7466e","898ecdfc11807fd635d30995","e656b339ff0828a7d6088002"],
+      "stylelint": ["0486634de392410971dd6e1a","2c3eed52db4ed51dca5fee02","41bc862360deb7a757c31e61","490e970ca4bbcb0e62697d43","94d6224ed9b503cb92c99ed4","a0aec508e4f5155418195296","b18ba22b5cc6a87b996d5e72","bd9001e7a205193937a007ae","d052c79833409bc2a4c78933","e0b3361533dc35b7135ef17b","e1c68d273b59cdf3f4afff9d","e34dbfb0d263f57493033c66","eb58d9d9d1ac0fb5bcbe2612","fb43414ebd97bc7b591aac94","fd0da158e39543a60ab8b1ac","ff0e27cab3a1b3f0668afade"]
     },
     "src/styles/components/evidence-sheet.css": {
       "@container": ["89cdf89813a3047944cb3729"],
-      "@media": ["e421b74312bb4b7e73428afe"],
       "min-height-48": ["184e081b6d207a1890a2cd6d","54c314ed33780dcfa30c2a0c"]
     },
     "src/styles/components/explanation.css": {
       "stylelint": ["5fb1d34bf92e132b8da6953d","7c866a933535a026c56d61ab","aa5312ba8ef9b3c95ad9cb2d","da355becab7daa15ecf78065"]
     },
     "src/styles/components/filter-chips.css": {
-      "@media": ["9fb543b8e0017f8e80cb7156"],
       "min-height-48": ["bd504dedaa166b947e3b83d2"],
       "spacing": ["6615c1c547183ed707f2b07d"],
       "stylelint": ["85c0b9819f439fb8be497186"]
@@ -401,19 +384,11 @@
       "stylelint": ["aae2f9ff9fc7fc67cf44ab26"]
     },
     "src/styles/components/mobile-review-layout.css": {
-      "@media": ["74df090cb2e627b95336db2d"],
       "min-height-48": ["31c92aee89c430774a9bb165","3c0d2561a3252f303bdde8c7","c8fff6d368316be8ffe1c667"],
       "stylelint": ["24e6707f348c2707c8e0be05","760b35acc1bee2257819e910"]
     },
     "src/styles/components/mobile-review.css": {
-      "@media": ["b44845cb43d807b7db20370d"],
       "min-height-48": ["bea0436b1ef60f7b002eb6fb"]
-    },
-    "src/styles/components/navigation-labels.css": {
-      "min-height-48": ["28ab578f26b87ed56ba2cc83"]
-    },
-    "src/styles/components/palette-layout.css": {
-      "@media": ["ba6556837a2721a6d9c881cb"]
     },
     "src/styles/components/palette-list.css": {
       "min-height-48": ["29ab5fc6a0a0089b6329b376"],
@@ -423,7 +398,6 @@
       "stylelint": ["5d1e4160be683efd41926c9f","61e92fc15891d62f4dd013da","7cb87d1ae1957cc022922fcc","a59ac21c4cd7869d78fd4b9e","f8a1bd28a2f3779cc6a7575c"]
     },
     "src/styles/components/reader-controls.css": {
-      "@media": ["e4805e04330e5e20fa76da18"],
       "stylelint": ["0f34f1f0cd550e182628101c","12516378f40c9e9341fc88fb","80182c0b77202fd4a9176603","8cbd6daec90a3fc898bfb4e8","d6e784f3a90093e8b5ef2554","d94a17791b7cadd082d2e079"]
     },
     "src/styles/components/reader-highlights.css": {
@@ -432,10 +406,9 @@
     },
     "src/styles/components/reader-immersive.css": {
       "@container": ["23c0defd9938f42a17116311","5b118a2dd8c67c7aeb71bc9a","7885479e262c77f8891a29fe","963308f8e17fa52f413f2a37","fb2a49b43f5759713ced5998"],
-      "@media": ["05c62d532e63e07dae9304a8","c160994d6cb5941c27fb667c"],
       "hex": ["29ca2c93b0b5c7086fe490f7","38dd7fcb76a6a03db8963d0e","445cc47b64d5ae5a36321571","70568114b7f9ecbb3d39891b","7c4c7cc7c435d8d132403922","7e1bc5092c1c663739f9c9f6","f183a0c2407b246df3aa87f1"],
-      "min-height-48": ["42fea43e3272b1595b684bb0"],
-      "motion": ["643a8287a8c535f00ebf4a05"],
+      "min-height-48": ["d6e18756371efd699dca8834"],
+      "motion": ["94d5197521607dd4bf41914d"],
       "spacing-mixed": ["4a5bb1e6516019e4e4b7cc45","58aca118beb8fd7342a323bd","94d2c148550388a1e8288fdc","9c1c8c5345809a6d54f55ffd"],
       "stylelint": ["2f2dc32253abbc10c0ca8086","331311e87c24d5db178c5d04","3976e55f093bfffc45bf30b3","3cf9935b1c94760ae9498a25","4b01e21018d2b637a97b87e5","95bc7abfaf9ae80062817492","a0e4a292ed0eaf3c4e252201"]
     },
@@ -444,12 +417,11 @@
       "stylelint": ["04e74230a2246e092311d3db","1becbdfee73e1f54c23b669b","1bff614e8a262daea2e4d9ff","258f5afdf76b98d3f01ff80f","30f462182e6792227a307f39","45947a08e76cc9d598b9f3b0","5ffcbfe9f0dafb7ed46cddb9","8588e5cce515475f63605a88","86eb025a05fec0a849da2b19","99843b92273430aaa1eb0c5c","c5cea0960a7c7a3fddf15eb4","f0f422dfa1054e50dc81c8fd"]
     },
     "src/styles/components/settings-controls.css": {
-      "@media": ["90acea734d752a4e13485853","f271c96aca166c8219afd494"],
-      "spacing-mixed": ["61c6eb126ee9fbfef5c76642"],
+      "spacing-mixed": ["e8d27d9f58c6e406eeb5b729"],
       "stylelint": ["06bb8c3516d9e40cfa5b22f8","0933ce432b7ad5620bf4b8b4","0e28cd91fcfd6e3907837218","5411a7c8baba1d19dad42f6a","5a10a886691f4e7cfd574954","7c9fb1b69a9ce3dc52e00b02","fb4a67caa24ca11cf3a4b5ed"]
     },
     "src/styles/components/settings-layout.css": {
-      "@container": ["1ed96b92a20fa7b428be3e74","49000dfa71274414b3abd34c","8c4e10878e9ea5c8205e07ad"],
+      "@container": ["8c4e10878e9ea5c8205e07ad"],
       "min-height-48": ["bf5e19ae57d233deff79167c"]
     },
     "src/styles/components/settings.css": {
@@ -457,32 +429,25 @@
       "spacing-mixed": ["dd7f95acd72aa3df37409951"],
       "stylelint": ["081ce9c2ea2e03380aab2094","33225e096f2cb3463a77089c","502f7c766bc9694c86519f0f","bb109319ca4673cf1b99b6f3","eb232fb306de25fff1ea55d8","f35c59ca2d78881aec8b7b35","fd63e005ee44117aad15b91e"]
     },
-    "src/styles/components/shell-desktop.css": {
-      "@media": ["c67c1bd8c1e05d6fa8e43a5d","d92b8f0681e59cec4a117204"]
-    },
     "src/styles/components/shell-insets.css": {
       "hex": ["56ba08567d3a6b8970bd3ce4","f5c7dea88667fbdd7e7adf20"],
       "stylelint": ["15710e381db6b2804466f3e3","44174af0a7ba7fac241e1501"]
     },
     "src/styles/components/shell.css": {
-      "spacing": ["afe71c5bde89e86aa74b7142"],
-      "stylelint": ["219b0bae7de1ef02ebbd02c8","4cd8375d71e04306a0f7e14e","b8d73497b3bd334758a5b939","c29e3ec2353ab708adca97c0","d457b80d7ec3011d8aa83692","d867b436e1a74dfe77847a7d"]
+      "stylelint": ["b8d73497b3bd334758a5b939"]
     },
     "src/styles/components/source-pane.css": {
       "@container": ["0bd30b650c5179f11e567658","33e7eb02fa4b7d1f7c130d5f"],
-      "@media": ["cd4a1cba6e4c09e9ca2158a4"],
       "spacing": ["8d8b37114578111d02bc9fff","a3a3f5526e96f2b35cfae58d"],
       "stylelint": ["19a5b9ca2b0ebad178beba64","67222ca43dce214fbdf2b040","a6bdbec1c96092622e0ffe80","b433878cfbbce97979b37036"]
     },
     "src/styles/components/study-mobile.css": {
-      "@media": ["8cf6136be991f0bc6eb06699"],
-      "min-height-48": ["098d390d63c7e0848f1a560c","3f5ec0fbc4becb91d2275080","693c327cbf02c3e147c91f24","db275a24b1106f97dfe55afa"],
-      "stylelint": ["7797081e03164d0aee1fd943","9d3804962672dce2327838e5"]
+      "min-height-48": ["01876111e23dd68042043f7d","e25999d75b823a7ae11be601","ea575bfd3c38a9769669a6b1","f8cb1e3c66311149ee00cbe6"],
+      "stylelint": ["558e75bbb84402c765760cad","8bf4c6e629bb059d09d5ecdd"]
     },
     "src/styles/components/study-presets.css": {
       "@container": ["7c2c8314c811eef0032dcbda","eb3bdceac4ebc51145cafab3"],
-      "@media": ["21cda7922ec3c3e4c5e6d38c","3d1ad799e33775c98969c017"],
-      "min-height-48": ["71f2ef94b11aca559bda7cc4"],
+      "min-height-48": ["16081a7abc72ee2b362eff54"],
       "spacing": ["0a766e1e42c88ab377cd7df7"],
       "stylelint": ["553890b095b5eb63c6e8ad00"]
     },
@@ -492,7 +457,6 @@
     },
     "src/styles/components/workbench-layout.css": {
       "@container": ["381eef9e24e993fcb02d7ebb"],
-      "@media": ["07bcd22a823f404ba1f923b9","600f76a31ccbc0ea7e561482","dd56380d8b8a017a2ce67959"],
       "min-height-48": ["0d98f4d96b028d8b3b9380c6","8290d22e2d82088748af95f7"],
       "stylelint": ["4f6161edd2e6928bb52d5403","bef6fa57584c5369221c44ec"]
     },

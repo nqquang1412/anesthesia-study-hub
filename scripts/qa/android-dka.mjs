@@ -120,7 +120,7 @@ async function webView(a, c, key, t, phase, pause) {
     for (let i = 0; i < 3; i++) {
       nodes = await a.dump();
       control = nodes.some(n => n.visible && n.cls === 'WebView') &&
-        find(nodes, /^(Thư viện( PDF)?|Tổng quan|Cài đặt)$/, 'Button');
+        find(nodes, /^(Thư viện( PDF)?|Hôm nay|Tổng quan|Cài đặt)$/, 'Button');
       if (control) break;
       if (i < 2) await pause(700);
     }
@@ -180,10 +180,10 @@ async function cycle(a, c, key, t, pause, repeat) {
     t.reopenedPid = appPid(a);
     await webView(a,c,key,t,'reopened',pause);
     // Mount lại LibraryView để library_list_books phải trả sách từ kho QA.
-    await a.tap(/^Tổng quan$/);
+    await a.tap(/^(Hôm nay|Tổng quan)$/);
     await a.library();
     t.ipc = 'library_list_books';
-    await a.tap(/^Tổng quan$/);
+    await a.tap(/^(Hôm nay|Tổng quan)$/);
     t.finalPid = appPid(a);
   } finally {
     if (!a.stopped?.()) {

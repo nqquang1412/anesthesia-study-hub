@@ -2,6 +2,7 @@ import parseValue from 'postcss-value-parser';
 import { deck, imeFile, imeNames, splitTopLevel } from './ds-source.mjs';
 
 export const themes = ['Ivory', 'Hybrid', 'Obsidian'];
+export const widthFeature = /(?<![\w-])(?:min-|max-)?(?:width|inline-size)(?![\w-])/i;
 export const namesIn = value => [...value.matchAll(/\bvar\s*\(\s*(--[\w-]+)/gi)].map(m => m[1]);
 const discreteMedia = new Set([
   'prefers-color-scheme', 'prefers-reduced-motion', 'prefers-contrast', 'forced-colors',
@@ -764,15 +765,15 @@ function utilities(input, use) {
         const match = variant.match(/^(?:not-)?(?:(@)(?:(?:min|max)-)?|(?:min|max)-)\[([^\]]+)\](?:\/[\w-]+)?$/i);
         if (match) {
           const rawWidth = decodeTwValue(match[2]).trim();
-          if (/^(?:(?:\d*\.)?\d+[a-z%]+|(?:calc|min|max|clamp)\(.+\))$/i.test(rawWidth)) {
+          if (/^(?:(?:\d*\.)?\d+[a-z%]+|(?:calc|min|max|clamp|var)\(.+\))$/i.test(rawWidth)) {
             input.widths.push({ ...item, prop: match[1] ? '@container' : '@media', value: `(width: ${rawWidth})` });
           }
           continue;
         }
-        const arbAt = variant.match(/^\[@(media|container)(.+)\]$/i);
+        const arbAt = variant.match(/^(?:not-)?\[@(media|container)([^\]]+)\](?:\/[\w-]+)?$/i);
         if (arbAt) {
           const val = decodeTwValue(arbAt[2]).trim();
-          if (/\b(?:min-|max-)?width\b/i.test(val)) {
+          if (widthFeature.test(val)) {
             input.widths.push({ ...item, prop: '@' + arbAt[1].toLowerCase(), value: val });
           }
         }

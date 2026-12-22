@@ -1,16 +1,31 @@
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
 import { parseSources, settings } from './ds-source.mjs';
-import { namesIn, resolve, resolveForSite, tokens } from './ds-tokens.mjs';
+import { namesIn, resolve, resolveForSite, tokens, widthFeature } from './ds-tokens.mjs';
 
-export const d2 = { media: 19, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
+export const d2 = { media: 6, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
+export const containerScale = new Set(['17rem', '36rem', '50rem']);
+export const mediaScale = new Set(['375px', '480px', '600px', '768px', '900px', '1024px']);
 const primitive = 'src/styles/tokens/primitives.css';
 const spacing = /^(?:margin|padding)(?:-|$)|^(?:row-|column-)?gap$/;
 const radius = /^border(?:-[a-z-]+)?-radius$/;
 const motion = /^(?:transition|animation)(?:-(?:duration|timing-function))?$/;
 const globalValues = /^(?:inherit|initial|unset|revert|revert-layer|none)$/;
-const width = /\b(?:min-|max-)?width\b/i;
-const dimension = /(?:\d*\.)?\d+(?:[a-z]+|%)\b/gi;
+const rangeFeature = '(?:width|inline-size)';
+const dimToken = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
+const dimension = new RegExp(`(?<![\\w.-])-?${dimToken}(?![\\w-])`, 'gi');
+const standardCondition = new RegExp(
+  `^(?:` +
+  `(?:min-|max-)?${rangeFeature}\\s*:\\s*(${dimToken})` +
+  `|${rangeFeature}\\s*(?:<=|>=|<|>|=)\\s*(${dimToken})` +
+  `|(${dimToken})\\s*(?:<=|>=|<|>|=)\\s*${rangeFeature}` +
+  `|(${dimToken})\\s*<=?\\s*${rangeFeature}\\s*<=?\\s*(${dimToken})` +
+  `|(${dimToken})\\s*>=?\\s*${rangeFeature}\\s*>=?\\s*(${dimToken})` +
+  `)$`,
+  'i',
+);
+const standardMediaSingle = /^width\s*(?:<|>=)\s*(\d+px)$/;
+const standardMediaRange = /^(\d+px)\s*<=\s*width\s*<\s*(\d+px)$/;
 
 // Tách cách đếm D2 khỏi dấu vết nợ. Vẫn xét mọi nhánh fallback của var/env.
 function resetSpacing(value) {
@@ -74,13 +89,141 @@ function motionValues(prop, value, add, unresolved) {
   }
 }
 
+function stripCssComments(text) {
+  let out = '', unclosed = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) {
+        unclosed = true;
+        break;
+      }
+      out += ' ';
+      i = end + 1;
+    } else {
+      out += text[i];
+    }
+  }
+  return { text: out, unclosed };
+}
+
+function splitMediaBranches(text) {
+  const parts = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') depth = Math.max(0, depth - 1);
+    else if (!depth && text[i] === ',') {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
+
+function leafConditions(rawText) {
+  const { text, unclosed } = stripCssComments(rawText);
+  const out = [];
+  let outside = '';
+  let unbalanced = unclosed;
+  function walk(str, negated, isRoot) {
+    let found = false;
+    let last = 0;
+    let localOutside = '';
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === ')') {
+        unbalanced = true;
+        continue;
+      }
+      if (str[i] !== '(') continue;
+      const isFunc = i > 0 && /[\w-]/.test(str[i - 1]);
+      let depth = 1, j = i + 1;
+      for (; j < str.length && depth > 0; j++) {
+        if (str[j] === '(') depth++;
+        else if (str[j] === ')') depth--;
+      }
+      if (depth !== 0) {
+        unbalanced = true;
+        localOutside += str.slice(last);
+        last = str.length;
+        break;
+      }
+      if (!isFunc) {
+        const prefix = str.slice(last, i);
+        localOutside += prefix;
+        found = true;
+        const inner = str.slice(i + 1, j - 1).trim();
+        const childNegated = negated || /(?:^|[\s(,])not\s*$/i.test(prefix);
+        if (!walk(inner, childNegated, false)) out.push({ text: inner, negated: childNegated });
+        last = j;
+      }
+      i = j - 1;
+    }
+    if (last < str.length) localOutside += str.slice(last);
+    if (isRoot || found) outside += ' ' + localOutside;
+    return found;
+  }
+  for (const branch of splitMediaBranches(text)) {
+    const trimmed = branch.trim();
+    const branchNegated = /^not(?=\s|\()/i.test(trimmed);
+    walk(branch, branchNegated, true);
+  }
+  return { out, outside, unbalanced };
+}
+
+function isStandardMediaCondition(condition) {
+  const single = condition.match(standardMediaSingle);
+  if (single) return mediaScale.has(single[1]);
+  const range = condition.match(standardMediaRange);
+  if (!range) return false;
+  return mediaScale.has(range[1]) && mediaScale.has(range[2]) &&
+    Number.parseInt(range[1], 10) < Number.parseInt(range[2], 10);
+}
+
+function isStandardMediaParams(params) {
+  const { out, outside, unbalanced } = leafConditions(params);
+  if (unbalanced || widthFeature.test(outside)) return false;
+  const conditions = out.filter(c => widthFeature.test(c.text));
+  if (!conditions.length) return true;
+  return conditions.every(c => !c.negated && !/\b[a-z-]+\s*\(/i.test(c.text) && isStandardMediaCondition(c.text));
+}
+
 function widthValues(site, record, issues) {
   const rule = site.prop.slice(1);
-  for (const condition of site.value.split(/[()]/).filter(c => width.test(c))) {
-    const values = condition.match(dimension) ?? [];
-    if (!values.length) issues.push({ ...site, rule: 'width chưa phân giải' });
-    for (const value of values) record(rule, site, value);
+  const { out, outside, unbalanced } = leafConditions(site.value);
+  const outsideCheck = site.prop === '@container'
+    ? outside.replace(/^\s*[\w-]+\s+(?=\(|not\b)/i, '')
+    : outside;
+  const conditions = out.filter(c => widthFeature.test(c.text));
+  const outsideHasWidth = widthFeature.test(outsideCheck);
+  if ((unbalanced && widthFeature.test(site.value)) || outsideHasWidth) {
+    issues.push({ ...site, rule: 'width chưa phân giải' });
+    return { hasWidth: true, standard: false };
   }
+  if (!conditions.length) return { hasWidth: false, standard: false };
+  let standard = site.prop === '@container' || (site.prop === '@media' && site.kind === 'css');
+  if (site.prop === '@media' && site.ancestorMedia?.some(p => !isStandardMediaParams(p))) {
+    standard = false;
+  }
+  for (const { text: condition, negated } of conditions) {
+    const hasFn = /\b[a-z-]+\s*\(/i.test(condition);
+    const values = condition.match(dimension) ?? [];
+    if (hasFn || !values.length) {
+      issues.push({ ...site, rule: 'width chưa phân giải' });
+      standard = false;
+    } else {
+      for (const value of values) record(rule, site, value);
+    }
+    if (standard && site.prop === '@container') {
+      const m = condition.match(standardCondition);
+      const dims = m ? m.slice(1).filter(Boolean) : [];
+      if (!dims.length || dims.some(v => !containerScale.has(v))) standard = false;
+    } else if (standard && site.prop === '@media') {
+      if (negated || !isStandardMediaCondition(condition)) standard = false;
+    }
+  }
+  return { hasWidth: true, standard };
 }
 
 function checkTokens(input, data, issues, debt) {
@@ -113,7 +256,7 @@ function checkTokens(input, data, issues, debt) {
   return exceptions.sort((a, b) => a.context < b.context ? -1 : 1);
 }
 
-export async function measure(files) {
+export async function measure(files, { includeStandardContainer = false, includeStandardMedia = false } = {}) {
   const input = await parseSources(files);
   const issues = [], debts = [], z = [], heights = [];
   const data = tokens(input, issues);
@@ -126,8 +269,9 @@ export async function measure(files) {
   for (const site of input.lint) debt('stylelint', site);
   for (const site of input.styles) debt(site.prop, site);
   for (const site of input.widths) {
-    widthValues(site, record, issues);
-    if (width.test(site.value)) debt(site.prop, site);
+    const { hasWidth, standard } = widthValues(site, record, issues);
+    const include = site.prop === '@container' ? includeStandardContainer : includeStandardMedia;
+    if (hasWidth && (include || !standard)) debt(site.prop, site);
   }
   for (const site of data.decls) {
     const { prop, value, kind } = site;

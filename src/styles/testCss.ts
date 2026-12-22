@@ -40,4 +40,4 @@ export function cssSection(css: string, start: string, end?: string): string {
 
 // Đọc nguồn trước khi Vitest thay stylesheet bằng module rỗng.
 export const tokensCss = expandCssImports(file => readFileSync(`src/styles/${file}`, 'utf8'));
-export const keyboardHintsCss = cssSection(tokensCss, '.top-crumb .sb-search', 'dialog.cmd-dialog');
+export const keyboardHintsCss = cssSection(tokensCss, ':root:not([data-kbd="1"])', 'dialog.cmd-dialog');

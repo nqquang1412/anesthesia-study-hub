@@ -5,29 +5,90 @@ import { d2, measure } from './ds-measure.mjs';
 import { productFile } from './ds-source.mjs';
 
 export const debtFile = 'scripts/ds-debt.json';
+const lockVersion = 3;
 const bootstrapTree = '4fbbdc5d1d3ccbc2b5bb3e84b8d30fd7dee25d62';
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ordered = obj => Object.fromEntries(Object.keys(obj).sort().map(k => [k, obj[k]]));
+const dim = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
+const mediaRange = new RegExp(
+  `\\(\\s*${dim}\\s*(?:<=?\\s*width\\s*<=?|>=?\\s*width\\s*>=?)\\s*${dim}\\s*\\)`,
+  'gi',
+);
+const mediaUpper = new RegExp(
+  `\\(\\s*(?:max-width\\s*:\\s*${dim}|width\\s*<=?\\s*${dim}|${dim}\\s*>=?\\s*width)\\s*\\)`,
+  'gi',
+);
+const mediaLower = new RegExp(
+  `\\(\\s*(?:min-width\\s*:\\s*${dim}|width\\s*>=?\\s*${dim}|${dim}\\s*<=?\\s*width)\\s*\\)`,
+  'gi',
+);
+const mediaExact = new RegExp(
+  `\\(\\s*(?:width\\s*[:=]\\s*${dim}|${dim}\\s*=\\s*width)\\s*\\)`,
+  'gi',
+);
+
+function normalizeMediaParams(params) {
+  return params
+    .replace(mediaRange, '(width:range)')
+    .replace(mediaUpper, '(width:upper)')
+    .replace(mediaLower, '(width:lower)')
+    .replace(mediaExact, '(width:eq)');
+}
+
+function splitContext(context) {
+  const parts = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < context.length; i++) {
+    const c = context[i];
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (!depth && context.startsWith(' > ', i)) {
+      parts.push(context.slice(from, i));
+      from = i + 3;
+      i += 2;
+    }
+  }
+  parts.push(context.slice(from));
+  return parts;
+}
+
+function normalizeContext(context) {
+  if (!context || !context.includes('@media ')) return context;
+  return splitContext(context)
+    .map(part => part.startsWith('@media ') ? normalizeMediaParams(part) : part)
+    .join(' > ');
+}
 
 function id(site) {
-  // Cho phép sửa giá trị style tại chỗ. Các luật còn lại khóa cả giá trị.
+  // Cho phép sửa giá trị style tại chỗ. Các luật còn lại khóa chính xác ngữ cảnh và giá trị.
   const value = ['style', 'style-expression'].includes(site.rule) ? null : site.value;
   return hash([site.file, site.rule, site.context, site.prop, site.name, value]).slice(0, 24);
 }
 
-export function snapshot(result, started = ['RM-15']) {
+// Chỉ dùng khi so khớp nền phiên bản 2 lên 3: bỏ riêng trị số width trong @media nhưng giữ nguyên chiều biên.
+function migrationId(site) {
+  const value = ['style', 'style-expression'].includes(site.rule)
+    ? null
+    : site.kind === 'css' && site.rule === '@media' && site.prop === '@media'
+      ? normalizeMediaParams(site.value)
+      : site.value;
+  return hash([site.file, site.rule, normalizeContext(site.context), site.prop, site.name, value]).slice(0, 24);
+}
+
+export function snapshot(result, started = ['RM-15'], version = lockVersion) {
+  const siteId = version === 2 ? migrationId : id;
   const styles = {}, sites = {};
   for (const site of result.debts) {
     if (site.rule === 'style') styles[site.file] = (styles[site.file] ?? 0) + 1;
     const group = sites[site.file] ??= {};
-    (group[site.rule] ??= []).push(id(site));
+    (group[site.rule] ??= []).push(siteId(site));
   }
   for (const file of Object.keys(sites)) {
     sites[file] = ordered(sites[file]);
     for (const ids of Object.values(sites[file])) ids.sort();
   }
   return {
-    version: 2, started, caps: { ...result.counts, easing: d2.easing },
+    version, started, caps: { ...result.counts, easing: d2.easing },
     styles: ordered(styles), exceptions: result.exceptions, sites: ordered(sites),
   };
 }
@@ -69,10 +130,12 @@ export function check(result, lock, previous, signals = new Set()) {
     if (!previous.exceptions.some(old => isDeepStrictEqual(entry, old))) fail(`Tái xuất hiện ${entry.context}`);
   }
   // Mỗi dấu vết chỉ được dùng một lần, không bù từ nơi khác.
+  // Chỉ bỏ trị số width (vẫn giữ chiều biên) khi so nền phiên bản 2 lên 3; v3 so v3 khớp chính xác.
+  const siteId = previous.version === 2 ? migrationId : id;
   const allowed = structuredClone(previous.sites);
   for (const site of result.debts) {
     const group = allowed[site.file]?.[site.rule];
-    const index = group?.indexOf(id(site)) ?? -1;
+    const index = group?.indexOf(siteId(site)) ?? -1;
     if (index < 0) issues.push(site);
     else group.splice(index, 1);
   }
@@ -83,10 +146,7 @@ function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', windowsHide: true }).trim();
 }
 
-// Chỉ dùng cho PR đưa bộ kiểm vào kho. Đọc đúng các blob sản phẩm của cây
-// RM-15b đã xác minh, không lấy mốc từ mã hoặc JSON trong worktree.
-async function bootstrap(base) {
-  if (git('rev-parse', `${base}:src`) !== bootstrapTree) throw Error('Thiếu mốc tin cậy sau RM-15b');
+function readGitSources(base) {
   const files = git('ls-tree', '-r', '--name-only', base, '--', 'src').split('\n').filter(productFile);
   const blobs = execFileSync('git', ['cat-file', '--batch'], {
     input: files.map(file => `${base}:${file}\n`).join(''), maxBuffer: 16 * 1024 * 1024, windowsHide: true,
@@ -96,12 +156,32 @@ async function bootstrap(base) {
   for (const file of files) {
     const end = blobs.indexOf(10, offset);
     const size = blobs.toString('ascii', offset, end).match(/ blob (\d+)$/)?.[1];
-    if (!size) throw Error(`Không đọc được ${file} ở mốc RM-15b`);
+    if (!size) throw Error(`Không đọc được ${file} tại ${base}`);
     offset = end + 1 + Number(size);
     sources.set(file, blobs.toString('utf8', end + 1, offset).replaceAll('\r\n', '\n'));
     offset++;
   }
-  return snapshot(await measure(sources));
+  return sources;
+}
+
+function sameSiteShape(a, b) {
+  const filesA = Object.keys(a).sort(), filesB = Object.keys(b).sort();
+  if (!isDeepStrictEqual(filesA, filesB)) return false;
+  for (const file of filesA) {
+    const rulesA = Object.keys(a[file]).sort(), rulesB = Object.keys(b[file]).sort();
+    if (!isDeepStrictEqual(rulesA, rulesB)) return false;
+    for (const rule of rulesA) {
+      if (a[file][rule].length !== b[file][rule].length) return false;
+    }
+  }
+  return true;
+}
+
+// Chỉ dùng cho PR đưa bộ kiểm vào kho. Đọc đúng các blob sản phẩm của cây
+// RM-15b đã xác minh, không lấy mốc từ mã hoặc JSON trong worktree.
+async function bootstrap(base) {
+  if (git('rev-parse', `${base}:src`) !== bootstrapTree) throw Error('Thiếu mốc tin cậy sau RM-15b');
+  return snapshot(await measure(readGitSources(base)));
 }
 
 const bootstrapCommit = 'ff75a659d30d2889fdddf407bba30513dc98ac99';
@@ -129,7 +209,18 @@ export function selectBase(env, run = git) {
 export async function trustedLock() {
   const base = selectBase(process.env);
   if (git('ls-tree', '--name-only', base, '--', debtFile)) {
-    return JSON.parse(git('show', `${base}:${debtFile}`));
+    const saved = JSON.parse(git('show', `${base}:${debtFile}`));
+    if (saved.version === lockVersion) return saved;
+    if (saved.version === 2) {
+      const rebuilt = snapshot(
+        await measure(readGitSources(base), { includeStandardContainer: true, includeStandardMedia: true }),
+        saved.started,
+        2,
+      );
+      if (!sameSiteShape(saved.sites, rebuilt.sites)) throw Error('Mốc nền phiên bản 2 không khớp mã nguồn Git');
+      return { ...saved, version: 2, sites: rebuilt.sites };
+    }
+    throw Error(`Phiên bản mốc nợ không hỗ trợ: ${saved.version}`);
   }
   return bootstrap(base);
 }

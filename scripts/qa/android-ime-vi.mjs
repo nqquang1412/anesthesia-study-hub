@@ -117,7 +117,8 @@ async function openViField(a, field, pause) {
   }
   if (field.flow === 'editor') {
     const navNodes = await a.dump();
-    const directOsce = navNodes.find(n => n.visible && n.clickable && /^(OSCE|OSCE & Sổ tay)$/.test(n.label));
+    const directOsce = navNodes.find(n => n.visible && n.clickable &&
+      (/^(OSCE|OSCE & Sổ tay)$/.test(n.label) || /^(OSCE|OSCE & Sổ tay)$/.test(n.desc || '')));
     if (directOsce) {
       a.tapXY(directOsce.b);
       await pause(650);

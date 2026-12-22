@@ -126,7 +126,7 @@ export function catalog(data) {
     data.exceptions.map(e => [code(e.name), code(e.file), code(e.context), e.owner, e.expires]),
   ));
   sections.push('## Cách giảm nợ',
-    'So sánh từng vị trí dựa trên tệp, selector hoặc cấu trúc JSX, thuộc tính và giá trị vi phạm. Với style, mốc khóa vị trí để cho phép thay giá trị tại chỗ. Các dấu vết giống nhau được đếm riêng.',
+    'So sánh từng vị trí dựa trên tệp, selector hoặc cấu trúc JSX, thuộc tính và giá trị vi phạm. Với style, mốc khóa vị trí để cho phép thay giá trị tại chỗ. Chỉ khi đối chiếu nền phiên bản 2 lên 3 mới bỏ trị số width trong ngữ cảnh @media và vẫn giữ chiều biên (trên, dưới, hai đầu); mốc phiên bản 3 so với 3 khớp chính xác toàn bộ chuỗi. Các dấu vết giống nhau được đếm riêng.',
     'CI đối chiếu SHA nền của PR hoặc SHA trước push. Khi chạy thủ công, cục bộ hoặc không có SHA hợp lệ, bộ kiểm tìm tổ tiên chung với origin/main. Nếu tổ tiên là HEAD, bộ kiểm dùng cha thứ nhất. Thiếu lịch sử tin cậy sẽ làm kiểm tra thất bại. Lần khởi tạo #181 dùng cây src đã xác minh của RM-15b.',
     'Tỷ lệ spacing D2 tính mọi khai báo margin, padding và gap trong CSS, kể cả reset. Trần vẫn là 20%. Khai báo có cả biến và số được báo riêng. Mốc theo vị trí bỏ qua reset như 0, auto, inherit, env(safe-area-inset-top, 0px) và 0 var(--space-4). Số đo khác 0 trong hàm hoặc fallback vẫn bị kiểm.',
     'Mẫu số vùng chạm gồm min-height 48 px trong CSS, style và utility tương đương, kể cả min-h-12 và min-h-[48px]. Chỉ lớp min-h-touch được dùng thật mới tính vào tử số.',
@@ -135,7 +135,7 @@ export function catalog(data) {
     '## Khi bắt đầu RM-31',
     'Ngay trong thay đổi mở đầu RM-31, xóa các tham chiếu đến hạn rồi chạy lệnh sau trong PowerShell. Đưa cả ' +
     code('scripts/ds-debt.json') + ' và catalog đã sinh vào cùng PR. Danh sách ' + code('started') +
-    ' của mốc phiên bản 2 chỉ được bổ sung. Mỗi ngoại lệ hết hạn khi mã trong ' + code('expires') +
+    ' của mốc phiên bản 3 chỉ được bổ sung. Mỗi ngoại lệ hết hạn khi mã trong ' + code('expires') +
     ' đã xuất hiện. W3 có thể thực hiện RM-32 trước RM-31.',
     '```powershell\n' + `$previousMilestone = $env:DS_MILESTONE
 try {
@@ -151,7 +151,9 @@ try {
 }` + '\n```',
     'Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố, đầu tiêu đề PR hoặc đầu dòng đầu tiên của thông điệp push. Tín hiệu RM-31 ở bất kỳ nguồn nào cũng buộc ghi mốc và xóa nợ, kể cả khi nguồn khác ghi mã khác. Nhắc hạn ở phần mô tả không kích hoạt mốc.',
     'Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.',
-    'Trần tạm theo D2 cho width @media, radius và duration là 19, 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm width ≤ 6 tại #186, radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.',
+    'Trần theo D2 cho width @media là 6 (đạt #186); trần tạm cho radius và duration là 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.',
+    'Thang chuẩn của ' + code('@container') + ' gồm đúng 3 mốc ' + code('17rem') + ', ' + code('36rem') + ' và ' + code('50rem') + '. Vị trí ' + code('@container') + ' mới chỉ được chấp nhận khi mọi trị số bề rộng của nó thuộc thang này; các mốc khác vẫn bị chặn theo từng vị trí, còn nợ cũ giữ nguyên dấu vết và trần 24 trị số khác nhau vẫn có hiệu lực. Bộ đo kiểm đầy đủ ' + code('width') + ', ' + code('min-width') + ', ' + code('max-width') + ', ' + code('inline-size') + ', ' + code('min-inline-size') + ', ' + code('max-inline-size') + ' và dạng khoảng hai đầu cho cả ' + code('@container') + ', ' + code('@media') + ' lẫn lớp Tailwind tùy biến.',
+    'Thang chuẩn của ' + code('@media') + ' gồm đúng 6 mốc ' + code('{375,480,600,768,900,1024}px') + ' với cú pháp khoảng không hở ' + code('width < N') + ', ' + code('width >= N') + ' hoặc ' + code('N <= width < M') + ' (cho phép đi kèm điều kiện phi bề rộng như ' + code('pointer') + ', ' + code('height') + ', ' + code('orientation') + ', ' + code('prefers-*') + '). Mọi dạng khác (mốc lạ, ' + code('min-/max-width') + ', ' + code('<=') + ', ' + code('>') + ', đơn vị khác ' + code('px') + ', ' + code('inline-size') + ', hàm/' + code('calc') + ', ' + code('not') + ' phủ định bề rộng, không phân giải được, lồng ' + code('@media') + ' mốc lạ và biến thể Tailwind ' + code('max-[..]') + '/' + code('min-[..]') + ') vẫn bị tính là nợ và chặn, đồng thời trần 6 trị số khác nhau vẫn giữ nguyên.',
   );
   return sections.join('\n\n') + '\n';
 }

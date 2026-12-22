@@ -157,7 +157,7 @@
   .exam-results table { font-size: .84rem; }
   .exam-results small { display: block; }
 }
-@media (max-width: 767px) {
+@media (width < 600px) {
   .exam-review-bar .question-meta { display: none; }
   .exam-review-bar .exam-filters { flex-wrap: nowrap; overflow-x: auto; }
   .exam-review-bar .exam-filters button { flex: none; }

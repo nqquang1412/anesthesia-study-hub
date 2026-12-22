@@ -101,7 +101,6 @@ export function App() {
   const [resourceReturnContext, setResourceReturnContext] = useState<ResourceReturnContext | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
   const [reviewFocus, setReviewFocus] = useState(false);
-  const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
   const [initialBookId, setInitialBookId] = useState<string | null>(null);
@@ -241,7 +240,6 @@ export function App() {
       }
       if (nextSection !== 'workbench') {
         setIsExamFocused(false);
-        setWorkbenchSplitOpen(false);
       }
     });
   }, [leaveSection]);
@@ -315,7 +313,6 @@ export function App() {
     setActiveSection('library');
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
   }), [leaveSection]);
 
   const handleJumpToLibrary = useCallback(
@@ -341,7 +338,6 @@ export function App() {
       setActiveSection('library');
       setHideMobileChrome(false);
       setIsExamFocused(false);
-      setWorkbenchSplitOpen(false);
     }),
     [leaveSection],
   );
@@ -362,7 +358,6 @@ export function App() {
     setActiveSection('library');
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
   }), [leaveSection]);
 
   // LibraryView đã kiểm tra bản nháp bằng requestLeave trước khi gọi callback này.
@@ -375,7 +370,6 @@ export function App() {
     setSelectedFlashcardId(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     if (ctx.kind === 'session') {
       setSelectedQuestionId(null);
@@ -422,7 +416,6 @@ export function App() {
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }), [leaveSection]);
@@ -442,7 +435,6 @@ export function App() {
     setActiveSection('flashcards');
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
   }), [leaveSection]);
 
   const handleOpenResourceFromPalette = useCallback((itemId: string) => leaveSection(() => {
@@ -503,7 +495,7 @@ export function App() {
     } else if (currentTab === 'dashboard') {
       setResourceReturnContext({
         tab: 'dashboard',
-        label: 'Quay lại Tổng quan',
+        label: 'Quay lại Hôm nay',
       });
     }
     setStation({ id: itemId, seq: ++resourceSeqRef.current });
@@ -515,7 +507,6 @@ export function App() {
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setActiveSection('resources');
   }), [leaveSection]);
 
@@ -525,7 +516,7 @@ export function App() {
     }
     setResourceReturnContext({
       tab: 'dashboard',
-      label: 'Quay lại Tổng quan',
+      label: 'Quay lại Hôm nay',
     });
     setStation(stationId ? { id: stationId, seq: ++resourceSeqRef.current } : undefined);
     setSelectedQuestionId(null);
@@ -537,7 +528,6 @@ export function App() {
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setActiveSection('resources');
   }), [leaveSection]);
 
@@ -551,7 +541,6 @@ export function App() {
     setStation(undefined);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     if (ctx.tab === 'library') {
       setSelectedQuestionId(null);
       setPreviewInitialChecked(false);
@@ -633,7 +622,6 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -660,7 +648,6 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -674,7 +661,6 @@ export function App() {
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -689,7 +675,6 @@ export function App() {
     setResourceReturnContext(null);
     setInitialSessionSeq(++sessionSeqRef.current);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -712,7 +697,6 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -727,7 +711,6 @@ export function App() {
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setActiveSection('flashcards');
   }, []);
 
@@ -841,7 +824,7 @@ export function App() {
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
   } else if (activeSection === 'dashboard') {
-    breadcrumbTitle = 'Tổng quan';
+    breadcrumbTitle = 'Hôm nay';
   }
 
   const effectiveHideMobileChrome =
@@ -890,8 +873,6 @@ export function App() {
       serifReading={serifReading}
       onToggleSerif={toggleSerifReading}
       hideMobileChrome={effectiveHideMobileChrome}
-      autoCollapseSidebar={(activeSection === 'workbench' && workbenchSplitOpen) ||
-          (activeSection === 'library' && activeBook !== null)}
       commandPaletteLocked={navigationLocked}
       onOpenCommandPalette={() => {
         if (navigationLockedRef.current) {
@@ -934,7 +915,6 @@ export function App() {
             onSessionModeChange={setSessionActive}
             onSessionOpeningChange={setSessionOpening}
             onFocusedModeChange={setIsExamFocused}
-            onSplitViewChange={setWorkbenchSplitOpen}
             onReturnContextChange={handleWorkbenchReturnContextChange}
           />
         )}
