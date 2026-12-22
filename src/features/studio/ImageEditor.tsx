@@ -30,7 +30,9 @@ export function ImageCreator({ book, page, onSaved }: { book: LibraryBook; page:
   return (
     <>
       <button
-        className="secondary-btn oc-create"
+        type="button"
+        className="ash-btn oc-create"
+        data-variant="secondary"
         onClick={() => {
           setOpen(true);
           setSaved(false);
@@ -242,7 +244,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
       <div className="studio-pane">
         <header>
           <h2>{id ? 'Sửa nhóm thẻ ảnh' : 'Tạo thẻ ảnh'} · Trang {initial.source.page + 1}</h2>
-          <button className="ghost-btn" disabled={busy} onClick={cancel}>Đóng</button>
+          <button type="button" className="ash-btn" data-variant="ghost" disabled={busy} onClick={cancel}>Đóng</button>
         </header>
         {error && <p role="alert">{error}</p>}
         {confirm ? (
@@ -258,7 +260,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
               {!preview && (
                 <div className="studio-filters" role="group" aria-label="Công cụ ảnh">
                   {(['draw', 'select', 'pan'] as const).map((mode, i) => (
-                    <button key={mode} className="secondary-btn" aria-pressed={mode === tool}
+                    <button key={mode} type="button" className="ash-btn" data-variant="secondary" aria-pressed={mode === tool}
                       disabled={!ready || (mode === 'draw' && !crop && regions.length >= 100)}
                       onClick={() => setTool(mode)}>{['Vẽ', 'Chọn', 'Di chuyển'][i]}</button>
                   ))}
@@ -283,10 +285,10 @@ function EditorSession({ book, id, page = 0, close }: Props) {
               {!crop && (
                 <div className="studio-filters oc-regions" role="group" aria-label="Chọn vùng che">
                   {regions.map((r, i) => (
-                    <button className="secondary-btn" key={r.id} aria-pressed={i === active}
+                    <button type="button" className="ash-btn" data-variant="secondary" key={r.id} aria-pressed={i === active}
                       onClick={() => select(i)}>Vùng {i + 1}</button>
                   ))}
-                  {!preview && <button className="secondary-btn" disabled={!ready || regions.length >= 100}
+                  {!preview && <button type="button" className="ash-btn" data-variant="secondary" disabled={!ready || regions.length >= 100}
                     onClick={() => add({ x: .2, y: .2, w: .3, h: .1 })}>Thêm vùng</button>}
                 </div>
               )}
@@ -295,13 +297,13 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                   {rect && <Coordinates key={crop ? 'crop' : q.id} rect={rect}
                     apply={next => apply(active, next)} />}
                   <div className="studio-filters">
-                    <button className="ghost-btn" disabled={!undo.past.length}
+                    <button type="button" className="ash-btn" data-variant="ghost" disabled={!undo.past.length}
                       onClick={() => travel(false)}>Hoàn tác</button>
-                    <button className="ghost-btn" disabled={!undo.future.length}
+                    <button type="button" className="ash-btn" data-variant="ghost" disabled={!undo.future.length}
                       onClick={() => travel(true)}>Làm lại</button>
-                    {!id && !crop && <button className="ghost-btn"
+                    {!id && !crop && <button type="button" className="ash-btn" data-variant="ghost"
                       onClick={() => { setCrop(begin(history.current.crop)); setTool('draw'); }}>Cắt lại</button>}
-                    {!crop && q && <button className="ghost-btn" onClick={() => {
+                    {!crop && q && <button type="button" className="ash-btn" data-variant="ghost" onClick={() => {
                       change({ ...history.current, active: Math.min(active, regions.length - 2),
                         regions: regions.filter((_, i) => i !== active) });
                     }}>Xóa vùng</button>}
@@ -324,14 +326,14 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                   {preview ? (
                     <>
                       {preview === 'question' ? (
-                        <button className="primary-btn" onClick={() => setPreview('answer')}>Hiện đáp án</button>
+                        <button type="button" className="ash-btn" data-variant="primary" onClick={() => setPreview('answer')}>Hiện đáp án</button>
                       ) : (
                         <>
                           <p className="oc-answer">{q.answer || 'Chưa nhập đáp án'}</p>
                           {q.pearl && <aside><strong>Clinical Pearl</strong><p>{q.pearl}</p></aside>}
                         </>
                       )}
-                      <button className="secondary-btn" onClick={() => setPreview(undefined)}>Tiếp tục sửa</button>
+                      <button type="button" className="ash-btn" data-variant="secondary" onClick={() => setPreview(undefined)}>Tiếp tục sửa</button>
                     </>
                   ) : (
                     <>
@@ -355,7 +357,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                       </label>
                       <label className="oc-target"><input type="checkbox" checked={onlyTarget}
                         onChange={e => setOnlyTarget(e.target.checked)} /> Chỉ che vùng đang hỏi</label>
-                      <button className="secondary-btn" disabled={!ready || !q}
+                      <button type="button" className="ash-btn" data-variant="secondary" disabled={!ready || !q}
                         onClick={() => setPreview('question')}>Xem thử</button>
                     </>
                   )}
@@ -368,10 +370,10 @@ function EditorSession({ book, id, page = 0, close }: Props) {
         )}
         {confirm ? (
           <footer>
-            <button ref={back} className="secondary-btn" disabled={busy} onClick={() => setConfirm(undefined)}>
+            <button type="button" ref={back} className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => setConfirm(undefined)}>
               Quay lại
             </button>
-            <button className="primary-btn" disabled={busy}
+            <button type="button" className="ash-btn" data-variant={confirm === 'discard' ? 'danger' : 'primary'} disabled={busy}
               onClick={() => confirm === 'discard' ? close(false) : void save()}>
               {confirm === 'discard' ? 'Bỏ thay đổi' : busy ? 'Đang lưu…' : 'Xác nhận lưu'}
             </button>
@@ -379,14 +381,14 @@ function EditorSession({ book, id, page = 0, close }: Props) {
         ) : url && (
           <footer>
             {crop ? (
-              <button className="primary-btn" disabled={!ready || !projected} onClick={() => {
+              <button type="button" className="ash-btn" data-variant="primary" disabled={!ready || !projected} onClick={() => {
                 if (!projected) return;
                 change(projected);
                 setCrop(undefined);
                 setTool(regions.length ? 'select' : 'draw');
               }}>Dùng vùng cắt</button>
             ) : (
-              <button className="primary-btn" disabled={!canSave}
+              <button type="button" className="ash-btn" data-variant={preview === 'question' ? 'secondary' : 'primary'} disabled={!canSave}
                 onClick={() => setConfirm('save')}>Lưu {questions.length} thẻ</button>
             )}
           </footer>
