@@ -785,13 +785,17 @@ export function WorkbenchQuestionPane({
                   </button>
                 </div>
               ) : (
-                <div className="study-desk" data-split-open={isSideBySideSplit || undefined}>
+                <div
+                  className="study-desk"
+                  data-question-code={activeItem.externalId}
+                  data-split-open={isSideBySideSplit || undefined}
+                >
                   <section className="study-stem-col" aria-label="Câu hỏi">
                     {activeItem.caseContext && (
                       <div className="study-case-card">
                         <div className="study-case-head text-xs font-medium">
                           <span className="study-case-badge">
-                            Ca lâm sàng {activeItem.caseContext.caseExternalId} · Bước{' '}
+                            Ca lâm sàng {activeItem.caseContext.caseExternalId}, Bước{' '}
                             {activeItem.caseContext.stepOrdinal}/{activeItem.caseContext.totalSteps}
                           </span>
                           <button
@@ -916,10 +920,10 @@ export function WorkbenchQuestionPane({
                   <section className="study-stem-col" aria-label="Câu hỏi">
                     <div className="study-preview-meta text-xs">
                       <span>
-                        {previewDetail.moduleName} · {previewDetail.lessonName}
+                        {previewDetail.moduleName}, {previewDetail.lessonName}
                       </span>
                       <span className="font-mono tabular-nums">
-                        {previewDetail.externalId} · Độ khó {previewDetail.difficulty}
+                        {previewDetail.externalId}, Độ khó {previewDetail.difficulty}
                       </span>
                     </div>
 

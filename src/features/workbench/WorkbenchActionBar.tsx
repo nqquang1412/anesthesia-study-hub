@@ -60,7 +60,7 @@ function TutorChoiceJump({ host, selected, disabled }: {
       type="button"
       className="secondary-btn jump-to-choice min-h-touch"
       title="Tới lựa chọn"
-      aria-label={selected === null ? 'Tới lựa chọn' : `Đã chọn ${selected} · Tới lựa chọn`}
+      aria-label={selected === null ? 'Tới lựa chọn' : `Đã chọn ${selected}, tới lựa chọn`}
       disabled={disabled}
       onClick={jump}
     >
@@ -72,6 +72,7 @@ function TutorChoiceJump({ host, selected, disabled }: {
 
 export interface WorkbenchActionBarProps {
   narrowHost: RefObject<HTMLDivElement | null> | null;
+  compactFsrs?: boolean;
   viewMode: WorkbenchViewMode;
   currentSession: StudySessionStateDto['session'] | null;
   activeItem: StudySessionStateDto['activeItem'] | null;
@@ -96,6 +97,7 @@ export interface WorkbenchActionBarProps {
 
 export function WorkbenchActionBar({
   narrowHost,
+  compactFsrs = false,
   viewMode,
   currentSession,
   activeItem,
@@ -145,18 +147,20 @@ export function WorkbenchActionBar({
                   isStrictExam={isStrictExam}
                   srs={activeItem.srs}
                   isOverridingSrs={isOverridingSrs}
+                  compact={compactFsrs}
                   onOverrideSrsRating={onOverrideSrsRating}
                 />
               </div>
               <div className="study-steps">
                 <button
                   type="button"
+                  aria-label="Câu trước"
                   disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
                   onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
                   className="secondary-btn study-step-prev"
                 >
                   <ChevronLeft size={15} aria-hidden="true" />
-                  <span>Câu trước</span>
+                  <span className="study-step-prev-label">Câu trước</span>
                 </button>
                 {activeItem.itemOrdinal < currentSession.totalItems ? (
                   <button
@@ -210,7 +214,7 @@ export function WorkbenchActionBar({
                   )}
                 {isStrictExam ? (
                   <span className="strict-exam-notice study-dock-hint text-xs">
-                    Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF
+                    Phòng thi nghiêm ngặt, khóa manh mối, tra cứu và chia đôi PDF
                   </span>
                 ) : (
                   count > 0 &&
@@ -218,8 +222,8 @@ export function WorkbenchActionBar({
                   !activeItem.isSubmitted &&
                   currentSession.status === 'inProgress' && (
                     <span className="touch-hide-hint study-dock-hint text-xs">
-                      {pickHint} · Chuột phải gạch bỏ
-                      {currentSession.mode === 'tutor' && ' · Enter kiểm tra'}
+                      {pickHint}, chuột phải gạch bỏ
+                      {currentSession.mode === 'tutor' && ', Enter kiểm tra'}
                     </span>
                   )
                 )}
@@ -228,12 +232,13 @@ export function WorkbenchActionBar({
               <div className="study-steps">
                 <button
                   type="button"
+                  aria-label="Câu trước"
                   disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
                   onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
                   className="secondary-btn study-step-prev"
                 >
                   <ChevronLeft size={15} aria-hidden="true" />
-                  <span>Câu trước</span>
+                  <span className="study-step-prev-label">Câu trước</span>
                 </button>
 
                 {currentSession.mode === 'tutor' &&
@@ -299,13 +304,14 @@ export function WorkbenchActionBar({
             <div className="study-dock-lead">
               <span className={`study-dock-hint text-xs${previewChecked ? '' : ' touch-hide-hint'}`}>
                 {previewChecked
-                  ? 'Duyệt nhanh QBank · Không tính điểm FSRS'
-                  : count > 0 && `${pickHint} · Chuột phải gạch bỏ · Enter kiểm tra`}
+                  ? 'Duyệt nhanh QBank, không tính điểm FSRS'
+                  : count > 0 && `${pickHint}, chuột phải gạch bỏ, Enter kiểm tra`}
               </span>
             </div>
             <div className="study-steps">
               <button
                 type="button"
+                aria-label="Câu trước"
                 disabled={activePreviewIdx <= 0}
                 onClick={() => {
                   if (activePreviewIdx > 0) {
@@ -315,7 +321,7 @@ export function WorkbenchActionBar({
                 className="secondary-btn study-step-prev"
               >
                 <ChevronLeft size={15} aria-hidden="true" />
-                <span>Câu trước</span>
+                <span className="study-step-prev-label">Câu trước</span>
               </button>
               {!previewChecked ? (
                 <button

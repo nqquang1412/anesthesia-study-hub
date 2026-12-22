@@ -100,11 +100,21 @@
 }
 
 .rate-btn-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-4);
   white-space: nowrap;
   font-weight: 600;
 }
 
+.fsrs-key-prefix {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
 .rate-btn-interval {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--text-secondary);
   font-weight: 400;

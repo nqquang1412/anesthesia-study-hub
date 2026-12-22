@@ -207,18 +207,26 @@ describe('PO06 helpers (#197)', () => {
     expect(isLongStem(`  ${'a'.repeat(260)}  `)).toBe(false);
   });
 
-  it('computeNavWindow dựng trực tiếp <= 20 câu và cửa sổ trượt cho 200 câu', () => {
-    expect(computeNavWindow(12, 4)).toHaveLength(12);
-    const mid = computeNavWindow(200, 100);
-    expect(mid.length).toBeLessThanOrEqual(16);
+  it('computeNavWindow tôn trọng giới hạn bề rộng thực tế, không vượt quá maxSlots', () => {
+    expect(computeNavWindow(12, 4, 15)).toHaveLength(12);
+    const tight12 = computeNavWindow(12, 4, 8);
+    expect(tight12.length).toBeLessThanOrEqual(8);
+    expect(tight12[0]).toEqual({ kind: 'item', index: 0 });
+    expect(tight12.at(-1)).toEqual({ kind: 'item', index: 11 });
+    expect(tight12.some((e) => e.kind === 'item' && e.index === 4)).toBe(true);
+
+    const mid = computeNavWindow(200, 100, 15);
+    expect(mid.length).toBeLessThanOrEqual(15);
     expect(mid[0]).toEqual({ kind: 'item', index: 0 });
     expect(mid.at(-1)).toEqual({ kind: 'item', index: 199 });
     expect(mid.some((e) => e.kind === 'item' && e.index === 100)).toBe(true);
     expect(mid.filter((e) => e.kind === 'gap')).toHaveLength(2);
 
-    const head = computeNavWindow(200, 2);
+    const head = computeNavWindow(200, 2, 11);
+    expect(head.length).toBeLessThanOrEqual(11);
     expect(head.filter((e) => e.kind === 'gap')).toHaveLength(1);
-    const tail = computeNavWindow(200, 198);
+    const tail = computeNavWindow(200, 198, 11);
+    expect(tail.length).toBeLessThanOrEqual(11);
     expect(tail.filter((e) => e.kind === 'gap')).toHaveLength(1);
   });
 

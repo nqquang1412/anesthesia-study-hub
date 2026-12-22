@@ -15,6 +15,7 @@ export interface WorkbenchFsrsBarProps {
   isStrictExam: boolean;
   srs: StudySessionStateDto['activeItem']['srs'] | null | undefined;
   isOverridingSrs: boolean;
+  compact?: boolean;
   onOverrideSrsRating: (code: SrsRatingCode) => void;
 }
 
@@ -70,13 +71,41 @@ export function describeSavedRating(
     return `${failedPrefix}Đã lưu ${label} cho lượt này. Thẻ đã có lượt ôn khác — lịch hiện tại: ${describeCardSchedule(srs)}`;
   }
   const prefix = srs.ratingSource === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
-  return `${failedPrefix}${prefix}: ${label} · ${describeCardSchedule(srs)}`;
+  return `${failedPrefix}${prefix}: ${label}, ${describeCardSchedule(srs)}`;
+}
+
+/** Dòng lưu 1 dòng gọn cho điện thoại: "Đã lưu, ôn lại 26/12" (khác năm ghi năm). */
+export function describeSavedRatingCompact(
+  srs: SrsState,
+  isSaving: boolean,
+  saveFailed = false,
+  referenceDate: Date = new Date(),
+): string {
+  if (isSaving) {
+    return 'Đang lưu mức mới…';
+  }
+  if (!srs.lastLogId || !srs.currentRating) {
+    return saveFailed ? 'Không lưu được mức nhớ.' : 'Chưa lưu mức nhớ.';
+  }
+  if (saveFailed) {
+    return 'Không lưu được mức mới.';
+  }
+  if (srs.scheduledDays <= 0) {
+    return 'Đã lưu, ôn lại sau 10 phút';
+  }
+  const d = new Date(srs.dueEpochMs);
+  const dateText =
+    d.getFullYear() === referenceDate.getFullYear()
+      ? `${d.getDate()}/${d.getMonth() + 1}`
+      : `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  return `Đã lưu, ôn lại ${dateText}`;
 }
 
 export function WorkbenchFsrsBar({
   isStrictExam,
   srs,
   isOverridingSrs,
+  compact = false,
   onOverrideSrsRating,
 }: WorkbenchFsrsBarProps) {
   const shortcuts = useSingleKeyShortcuts();
@@ -125,14 +154,14 @@ export function WorkbenchFsrsBar({
             >
               <span className="rate-btn-label">
                 {shortcuts && srs.lastLogId && (
-                  <span className="fsrs-key-prefix" aria-hidden="true">{code} · </span>
+                  <span className="fsrs-key-prefix" aria-hidden="true">{code}</span>
                 )}
-                {RATING_LABELS_VI[ratingKey]}
+                <span>{RATING_LABELS_VI[ratingKey]}</span>
               </span>
               {showIntervals && (
-                <small className="rate-btn-interval font-mono tabular-nums text-xs">
+                <span className="rate-btn-interval tabular-nums text-xs">
                   {preview.labelVi}
-                </small>
+                </span>
               )}
             </button>
           );
@@ -145,7 +174,9 @@ export function WorkbenchFsrsBar({
         data-testid="fsrs-saved-status"
         data-state={isOverridingSrs ? 'saving' : saveFailed ? 'error' : 'idle'}
       >
-        {describeSavedRating(srs, isOverridingSrs, saveFailed)}
+        {compact
+          ? describeSavedRatingCompact(srs, isOverridingSrs, saveFailed)
+          : describeSavedRating(srs, isOverridingSrs, saveFailed)}
       </p>
     </div>
   );

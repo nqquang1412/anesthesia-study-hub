@@ -174,7 +174,7 @@ export function WorkbenchSplitRightPane({
               <BookOpen size={13} aria-hidden="true" />
               <span className="tabular-nums truncate">
                 {evidenceTarget
-                  ? `${evidenceTarget.bookTitle ?? 'Sách PDF'} · tr. ${(currentPage ?? 0) + 1}`
+                  ? `${evidenceTarget.bookTitle ?? 'Sách PDF'}, tr. ${(currentPage ?? 0) + 1}`
                   : 'Sách PDF'}
               </span>
             </button>
@@ -185,7 +185,7 @@ export function WorkbenchSplitRightPane({
               className={`ghost-btn max-w-36 shrink-0 md:h-7 ${rightTab === 'inspector' ? 'is-active' : ''}`}
             >
               <span className="truncate">
-                {selectedTerm ? `Thuật ngữ · ${selectedTerm}` : 'Thuật ngữ'}
+                {selectedTerm ? `Thuật ngữ, ${selectedTerm}` : 'Thuật ngữ'}
               </span>
             </button>
           </div>

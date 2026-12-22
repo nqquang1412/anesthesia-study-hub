@@ -142,34 +142,55 @@ export type NavStripEntry =
   | { kind: 'item'; index: number }
   | { kind: 'gap'; direction: 'prev' | 'next'; targetIndex: number };
 
-export function computeNavWindow(total: number, currentIndex: number, maxDirect = 20): NavStripEntry[] {
+export function computeNavWindow(total: number, currentIndex: number, maxSlots = 15): NavStripEntry[] {
   if (total <= 0) return [];
   const clamped = Math.max(0, Math.min(total - 1, currentIndex));
-  if (total <= maxDirect) {
+  const limit = Math.max(5, Math.floor(maxSlots));
+  if (total <= limit) {
     return Array.from({ length: total }, (_, index) => ({ kind: 'item', index }));
   }
-  const radius = 5;
-  let start = Math.max(1, clamped - radius);
-  let end = Math.min(total - 2, clamped + radius);
-  const targetSpan = radius * 2 + 1;
-  if (end - start + 1 < targetSpan) {
-    if (start === 1) {
-      end = Math.min(total - 2, start + targetSpan - 1);
-    } else if (end === total - 2) {
-      start = Math.max(1, end - targetSpan + 1);
+
+  // Luôn giữ câu đầu (0), câu cuối (total - 1) và tổng số phần tử <= limit.
+  const singleGapSpan = limit - 3; // [0] + inner + [gap] + [last]
+  if (clamped <= singleGapSpan - 1) {
+    const end = Math.max(1, singleGapSpan);
+    const entries: NavStripEntry[] = [];
+    for (let i = 0; i <= end; i += 1) {
+      entries.push({ kind: 'item', index: i });
     }
+    entries.push({ kind: 'gap', direction: 'next', targetIndex: Math.min(total - 1, end + 1) });
+    entries.push({ kind: 'item', index: total - 1 });
+    return entries;
   }
 
-  const entries: NavStripEntry[] = [{ kind: 'item', index: 0 }];
-  if (start > 1) {
-    entries.push({ kind: 'gap', direction: 'prev', targetIndex: Math.max(0, start - 1) });
+  if (clamped >= total - singleGapSpan) {
+    const start = Math.min(total - 2, total - 1 - singleGapSpan);
+    const entries: NavStripEntry[] = [
+      { kind: 'item', index: 0 },
+      { kind: 'gap', direction: 'prev', targetIndex: Math.max(0, start - 1) },
+    ];
+    for (let i = start; i < total; i += 1) {
+      entries.push({ kind: 'item', index: i });
+    }
+    return entries;
   }
+
+  const middleSlots = Math.max(1, limit - 4); // [0] + [gap] + middle + [gap] + [last]
+  const leftRadius = Math.floor((middleSlots - 1) / 2);
+  let start = Math.max(1, clamped - leftRadius);
+  let end = Math.min(total - 2, start + middleSlots - 1);
+  if (end - start + 1 < middleSlots) {
+    start = Math.max(1, end - middleSlots + 1);
+  }
+
+  const entries: NavStripEntry[] = [
+    { kind: 'item', index: 0 },
+    { kind: 'gap', direction: 'prev', targetIndex: Math.max(0, start - 1) },
+  ];
   for (let i = start; i <= end; i += 1) {
     entries.push({ kind: 'item', index: i });
   }
-  if (end < total - 2) {
-    entries.push({ kind: 'gap', direction: 'next', targetIndex: Math.min(total - 1, end + 1) });
-  }
+  entries.push({ kind: 'gap', direction: 'next', targetIndex: Math.min(total - 1, end + 1) });
   entries.push({ kind: 'item', index: total - 1 });
   return entries;
 }

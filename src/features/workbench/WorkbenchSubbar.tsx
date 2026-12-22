@@ -7,6 +7,7 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
@@ -185,9 +186,28 @@ export function WorkbenchSubbar({
 }: WorkbenchSubbarProps) {
   const shortcuts = useSingleKeyShortcuts();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [navCenterWidth, setNavCenterWidth] = useState(0);
   const moreDialogRef = useModal(moreOpen);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const navCenterRef = useRef<HTMLDivElement | null>(null);
   const closeMore = useCallback(() => setMoreOpen(false), []);
+
+  useLayoutEffect(() => {
+    const el = navCenterRef.current;
+    if (!el) return;
+    const measure = () => {
+      const width = Math.floor(el.clientWidth);
+      setNavCenterWidth((prev) => (prev === width ? prev : width));
+    };
+    measure();
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [viewMode, navItems.length]);
 
   useLayoutEffect(() => {
     if (isStrictExam && !canStrikeOptions && moreOpen) {
@@ -240,10 +260,29 @@ export function WorkbenchSubbar({
           navItems.findIndex((item) => item.itemOrdinal === activeItem.itemOrdinal),
         )
       : 0;
+  const maxNavSlots = navCenterWidth > 0 ? Math.max(5, Math.floor((navCenterWidth + 2) / 34)) : 15;
   const navEntries =
     viewMode === 'session' && currentSession && activeItem
-      ? computeNavWindow(navItems.length, currentIdx)
+      ? computeNavWindow(navItems.length, currentIdx, maxNavSlots)
       : [];
+
+  const currentNavStatusLabel = (() => {
+    if (viewMode !== 'session' || !currentSession || !activeItem) return '';
+    const item = navItems[currentIdx];
+    if (!item) return `Câu ${activeItem.itemOrdinal}/${navItems.length}`;
+    const showResult =
+      !isStrictExam &&
+      (currentSession.status === 'submitted' ||
+        (currentSession.mode === 'tutor' && item.isSubmitted));
+    const status = resolveQuestionNavStatus(item, showResult, selectedOptionOrdinal !== null);
+    const safeStatus =
+      isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+        ? 'pending'
+        : status;
+    const desc = describeNavStatus(safeStatus, currentSession.mode, isStrictExam);
+    const flagged = item.isFlagged ? ', Đã gắn cờ' : '';
+    return `Câu ${activeItem.itemOrdinal}/${navItems.length}, ${desc}${flagged}`;
+  })();
 
   const sessionTitle =
     viewMode === 'session' && currentSession
@@ -254,12 +293,12 @@ export function WorkbenchSubbar({
     viewMode === 'session' && currentSession
       ? currentSession.mode === 'exam'
         ? currentSession.status === 'submitted'
-          ? `Thi thử · Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
+          ? `Thi thử, Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
           : 'Thi thử'
         : currentSession.status === 'submitted'
           ? currentSession.scorePercent === null
-            ? 'Gia sư · Chưa trả lời'
-            : `Gia sư · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
+            ? 'Gia sư, Chưa trả lời'
+            : `Gia sư, Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
           : currentSession.id.startsWith('practice:cram:')
             ? 'Ôn cấp tốc'
             : currentSession.id.startsWith('practice:')
@@ -293,7 +332,7 @@ export function WorkbenchSubbar({
           currentSession.status === 'inProgress' ? (
             <span className="study-exam-clock font-mono tabular-nums" role="timer" aria-live="off">
               <Clock size={14} aria-hidden="true" />
-              <span>Thi thử · {formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}</span>
+              <span>Thi thử, {formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}</span>
             </span>
           ) : (
             <span
@@ -307,7 +346,7 @@ export function WorkbenchSubbar({
           )}
         </div>
 
-        <div className="study-nav-center">
+        <div ref={navCenterRef} className="study-nav-center">
           {viewMode === 'session' && currentSession && activeItem ? (
             <>
               <nav className="study-qs" aria-label="Danh sách câu hỏi">
@@ -371,34 +410,40 @@ export function WorkbenchSubbar({
                 })}
               </nav>
 
-              <select
-                className="study-qpick"
-                aria-label="Chuyển câu"
-                value={activeItem.itemOrdinal}
-                disabled={isSessionBusy}
-                onChange={(event) => onJumpSessionOrdinal(Number(event.target.value))}
-              >
-                {navItems.map((item) => {
-                  const isCurrent = item.itemOrdinal === activeItem.itemOrdinal;
-                  const showResult =
-                    !isStrictExam &&
-                    (currentSession.status === 'submitted' ||
-                      (currentSession.mode === 'tutor' && item.isSubmitted));
-                  const status = resolveQuestionNavStatus(
-                    item,
-                    showResult,
-                    isCurrent && selectedOptionOrdinal !== null,
-                  );
-                  const safeStatus = isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
-                    ? 'pending'
-                    : status;
-                  return (
-                    <option key={item.sessionItemId} value={item.itemOrdinal}>
-                      {buildNavItemLabel(item, safeStatus, currentSession.mode, isStrictExam)}
-                    </option>
-                  );
-                })}
-              </select>
+              <div className="study-qpick-wrap">
+                <span className="study-qpick-compact tabular-nums" aria-hidden="true">
+                  Câu {activeItem.itemOrdinal}/{navItems.length}
+                </span>
+                <ChevronDown size={14} className="study-qpick-caret" aria-hidden="true" />
+                <select
+                  className="study-qpick"
+                  aria-label={currentNavStatusLabel || 'Chuyển câu'}
+                  value={activeItem.itemOrdinal}
+                  disabled={isSessionBusy}
+                  onChange={(event) => onJumpSessionOrdinal(Number(event.target.value))}
+                >
+                  {navItems.map((item) => {
+                    const isCurrent = item.itemOrdinal === activeItem.itemOrdinal;
+                    const showResult =
+                      !isStrictExam &&
+                      (currentSession.status === 'submitted' ||
+                        (currentSession.mode === 'tutor' && item.isSubmitted));
+                    const status = resolveQuestionNavStatus(
+                      item,
+                      showResult,
+                      isCurrent && selectedOptionOrdinal !== null,
+                    );
+                    const safeStatus = isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+                      ? 'pending'
+                      : status;
+                    return (
+                      <option key={item.sessionItemId} value={item.itemOrdinal}>
+                        {buildNavItemLabel(item, safeStatus, currentSession.mode, isStrictExam)}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
             </>
           ) : (
             <div className="study-preview-nav">

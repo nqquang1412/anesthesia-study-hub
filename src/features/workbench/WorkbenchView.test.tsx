@@ -4858,7 +4858,7 @@ describe('WorkbenchView', () => {
     });
     expect(mockedApi.practiceCramQuestions).toHaveBeenCalledWith([102, 103]);
     expect(container!.querySelector('.practice-notice')?.textContent).toContain(
-      'Ôn cấp tốc · Không cập nhật FSRS',
+      'Ôn cấp tốc, không cập nhật FSRS',
     );
 
     // Gia sư chỉ nhận câu sai, không kèm câu bỏ trống.
@@ -5093,7 +5093,7 @@ describe('WorkbenchView', () => {
     });
 
     expect(mockedApi.practiceCramQuestions).toHaveBeenCalledWith([101]);
-    expect(container!.querySelector('.practice-notice')?.textContent).toContain('Ôn cấp tốc · Không cập nhật FSRS');
+    expect(container!.querySelector('.practice-notice')?.textContent).toContain('Ôn cấp tốc, không cập nhật FSRS');
     expect(container!.querySelector('[data-testid="submitted-session-summary"]')).toBeNull();
   });
 
@@ -5816,14 +5816,16 @@ describe('WorkbenchView', () => {
     });
 
     const stripButtons = container!.querySelectorAll<HTMLButtonElement>('.study-qs .study-qs-btn');
-    expect(stripButtons.length).toBeLessThan(20);
+    expect(stripButtons.length).toBeLessThanOrEqual(15);
     expect(stripButtons.length).toBeGreaterThanOrEqual(11);
     expect(container!.querySelector('.study-qs [aria-current="step"]')?.textContent).toContain('100');
     expect(container!.querySelectorAll('.study-qs .study-qs-gap')).toHaveLength(2);
-    // Bộ chọn màn hẹp có đủ 200 câu
+    // Bộ chọn màn hẹp có đủ 200 câu và nhãn gọn "Câu 100/200" kèm trạng thái đầy đủ trong aria-label
     const select = container!.querySelector<HTMLSelectElement>('select.study-qpick')!;
     expect(select.options).toHaveLength(200);
     expect(select.value).toBe('100');
+    expect(select.getAttribute('aria-label')).toContain('Câu 100/200');
+    expect(container!.querySelector('.study-qpick-compact')?.textContent).toBe('Câu 100/200');
 
     // Nhảy về câu 1 bằng nút đầu dải -> tiêu điểm chuyển tới câu hỏi mới không cuộn giật
     mockedApi.studyGetSessionState.mockResolvedValueOnce({
@@ -5836,6 +5838,41 @@ describe('WorkbenchView', () => {
     });
     expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-po06-200', 1);
     expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+  });
+
+  it('PO06 (#197) · Kiểm tra chỉ bật khi thật sự đã chọn phương án, không dùng dấu chấm giữa trong màn học', async () => {
+    setViewportDesktop(true);
+    const unpickedState = makeTutorState(false, 1);
+    unpickedState.session.title = 'Cấp cứu Gây mê, Sốt cao ác tính';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(unpickedState);
+    await act(async () => {
+      root!.render(<WorkbenchView key="po06-pick-guard" initialSessionId="sess-po06-pick-guard" />);
+    });
+
+    const checkBtn = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')).find((b) =>
+        b.textContent?.includes('Kiểm tra'),
+      )!;
+    expect(container!.querySelectorAll('.option-btn.is-selected')).toHaveLength(0);
+    expect(checkBtn().disabled).toBe(true);
+    expect(container!.querySelector('[data-study-shell]')?.textContent).not.toContain('·');
+
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.option-btn')[0].click();
+    });
+    expect(container!.querySelectorAll('.option-btn.is-selected')).toHaveLength(1);
+    expect(checkBtn().disabled).toBe(false);
+
+    // Khôi phục draftOptionOrdinal sẵn có -> Kiểm tra phải bật ngay
+    const draftedState = makeTutorState(false, 1);
+    draftedState.session.title = 'Cấp cứu Gây mê, Sốt cao ác tính';
+    draftedState.activeItem = { ...draftedState.activeItem, draftOptionOrdinal: 2 };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(draftedState);
+    await act(async () => {
+      root!.render(<WorkbenchView key="po06-draft-ready" initialSessionId="sess-po06-draft-ready" />);
+    });
+    expect(container!.querySelectorAll('.option-btn.is-selected')).toHaveLength(1);
+    expect(checkBtn().disabled).toBe(false);
   });
 
   it('SubmittedSessionSummary (ASH-84-02): thu gọn Tổng kết 1 hàng mặc định đóng và mở danh sách câu sai khi chạm', async () => {

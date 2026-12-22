@@ -74,15 +74,25 @@
 .option-card.is-done .option-btn.is-done:disabled {
   min-height: 0;
   padding: 0;
+  gap: var(--space-14);
   background-color: transparent;
   border-color: transparent;
   color: var(--text-primary);
 }
 .study-desk .term-link {
+  position: relative;
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
   border-bottom: 0;
-  padding-bottom: 0;
   text-decoration: underline dotted var(--info);
   text-underline-offset: 0.2em;
+}
+.study-desk .term-link::after {
+  content: "";
+  position: absolute;
+  inset: -0.3rem -0.2rem;
 }
 .study-dock .fsrs-row--dock {
   display: flex;
@@ -106,7 +116,7 @@
     padding: var(--space-4) var(--space-14);
   }
   .study-qs { display: none; }
-  .study-qpick { display: block; width: 100%; }
+  .study-qpick-wrap { display: inline-flex; width: 100%; }
   .study-where .study-full,
   .study-tool-label { display: none; }
   .study-desk { gap: var(--space-24); }
@@ -115,6 +125,36 @@
 }
 
 @container study-stage (width < 36rem) {
+  .study-qpick-wrap {
+    width: auto;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: var(--control-min);
+    padding: 0 var(--space-8);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-8);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: var(--control-label);
+    font-weight: 500;
+  }
+  .study-qpick-wrap:has(.study-qpick:focus-visible) {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .study-qpick-compact { display: inline; white-space: nowrap; }
+  .study-qpick-caret { display: inline-flex; flex-shrink: 0; color: var(--text-secondary); }
+  .study-qpick {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
   .study-desk {
     display: flex;
     flex-direction: column;
@@ -138,7 +178,8 @@
     gap: var(--space-6);
     width: 100%;
   }
-  .study-dock .fsrs-dock-prompt {
+  .study-dock .fsrs-dock-prompt,
+  .study-step-prev-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -157,7 +198,13 @@
     overflow-wrap: anywhere;
   }
   .study-steps { width: 100%; margin-left: 0; }
-  .study-steps > button { flex: 1 1 0; }
+  .study-steps > .study-step-prev {
+    flex: 0 0 auto;
+    width: var(--control-touch);
+    padding: 0;
+    justify-content: center;
+  }
+  .study-steps > .study-step-next { flex: 1 1 0; }
 }
 
 @container study-stage (width < 17rem) {

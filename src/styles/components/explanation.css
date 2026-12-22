@@ -99,9 +99,8 @@ details[open] > .submitted-summary-bar {
 }
 
 .explain-discrepancy {
-  border-left: 3px solid var(--warn);
   background: var(--warn-soft);
-  border-radius: 0 var(--radius-8) var(--radius-8) 0;
+  border-radius: var(--radius-8);
   padding: var(--space-10) var(--space-14);
   font-size: 13px;
   line-height: 20px;

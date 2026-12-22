@@ -760,10 +760,10 @@ export function WorkbenchView({
       <div className="practice-notice">
         <span>
           {isStrictExam
-            ? 'Thi thử nháp · Thoát ứng dụng sẽ mất phiên.'
+            ? 'Thi thử nháp, thoát ứng dụng sẽ mất phiên.'
             : session.currentSession.id.startsWith('practice:cram:')
-              ? 'Ôn cấp tốc · Không cập nhật FSRS'
-              : 'Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.'}
+              ? 'Ôn cấp tốc, không cập nhật FSRS'
+              : 'Luyện nháp, không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.'}
         </span>
         <button
           type="button"
@@ -1002,6 +1002,7 @@ export function WorkbenchView({
       ) : (
         <WorkbenchActionBar
           narrowHost={!supportsSplit || narrow ? splitHostRef : null}
+          compactFsrs={hostWidth > 0 ? hostWidth < 576 : !supportsSplit}
           viewMode={viewMode}
           currentSession={session.currentSession}
           activeItem={session.activeItem}
