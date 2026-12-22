@@ -830,8 +830,8 @@ export function PdfPageCanvas({
         <div
           className="font-mono tabular-nums pointer-events-none absolute right-2 top-2 z-(--z-popover) rounded px-2 py-0.5 text-[11px] font-medium"
           style={{
-            backgroundColor: 'rgba(15, 15, 16, 0.76)',
-            color: '#EDEDED',
+            backgroundColor: 'var(--bg-page-dark)',
+            color: 'var(--text-primary-dark)',
           }}
         >
           Đang dựng {pageIndex + 1}...

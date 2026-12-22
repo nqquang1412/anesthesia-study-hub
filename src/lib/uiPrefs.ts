@@ -138,6 +138,36 @@ function nextSequence() {
   return lastSequence;
 }
 
+const SESSION_THEME_KEY = 'ash-session-theme';
+
+function readSessionTheme(): 'light' | 'dark' | null {
+  try {
+    const value = sessionStorage.getItem(SESSION_THEME_KEY);
+    return value === 'light' || value === 'dark' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionTheme(theme: 'light' | 'dark') {
+  try {
+    sessionStorage.setItem(SESSION_THEME_KEY, theme);
+  } catch {
+    // WebView có thể chặn sessionStorage.
+  }
+}
+
+function readInjectedStartupTheme(): 'light' | 'dark' | null {
+  const value = (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__;
+  return value === 'light' || value === 'dark' ? value : null;
+}
+
+function readStartupTheme(): 'light' | 'dark' | null {
+  const injected = readInjectedStartupTheme();
+  if (!injected) return null;
+  return readSessionTheme() ?? injected;
+}
+
 export function useUiPrefs() {
   const [platform] = useState(() => {
     if (/Android/i.test(navigator.userAgent) && isTauri()) return 'android';
@@ -151,9 +181,10 @@ export function useUiPrefs() {
   const initial = useRef(local);
   const blocked = useRef(false);
   const [prefs, setPrefs] = useState<UiPrefs>(() => {
+    const injected = readStartupTheme();
     const meta = document.querySelector('meta[name="color-scheme"]')?.getAttribute('content');
     return {
-      colorScheme: !native && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark',
+      colorScheme: injected ?? (!native && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark'),
       surfaceMode: local.surfaceMode ?? (viewportWidth() < 768 ? 'uniform' : 'hybrid'),
       readingSerif: local.readingSerif ?? false,
       singleKeyShortcuts: local.singleKeyShortcuts ?? true,
@@ -311,6 +342,9 @@ export function useUiPrefs() {
 
   const save = useCallback(async (patch: Patch) => {
     setPrefs(prev => ({ ...prev, ...patch }));
+    if ((patch.colorScheme === 'light' || patch.colorScheme === 'dark') && readInjectedStartupTheme()) {
+      writeSessionTheme(patch.colorScheme);
+    }
     if (!native) {
       const { singleKeyShortcuts, dailyReviewGoal } = patch;
       if (!mirror({ singleKeyShortcuts, dailyReviewGoal })) setNotice(saveError);
