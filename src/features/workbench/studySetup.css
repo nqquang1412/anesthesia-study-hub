@@ -1,6 +1,6 @@
 .study-setup {
   container: study / inline-size;
-  padding-bottom: 2rem;
+  padding-bottom: var(--space-32);
 }
 
 .study-setup .setup-layout {
@@ -23,23 +23,20 @@
 }
 .study-setup .setup-mode { cursor: pointer; }
 .study-setup .setup-mode input { accent-color: var(--btn-primary-bg); }
-.study-setup .setup-mode:has(:checked),
-.study-setup .setup-due-all[aria-pressed="true"] {
-  border-color: var(--btn-primary-bg);
-  background: var(--accent-soft);
-  color: var(--text-primary);
+.study-setup .setup-mode:focus-within {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  z-index: var(--z-content);
 }
-.study-setup .setup-due-all { border: 1px solid var(--border-strong); }
 .study-setup .setup-module-row[aria-pressed="true"] .setup-check-box {
   background: var(--btn-primary-bg);
   border-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
 }
-.study-setup :is(.setup-toggle, .setup-seg-btn) { min-height: var(--control-min); }
 .study-setup .setup-jump { white-space: normal; }
 
 /* Khi mở bàn phím hoặc phóng to chữ, giữ nút trong luồng cuộn. */
-@container study (min-width: 50rem) {
+@container study (width >= 50rem) {
   .ash-shell[data-desktop] .setup-layout {
     grid-template-columns: minmax(0, 1.55fr) minmax(316px, 1fr);
   }
@@ -51,38 +48,8 @@
 
 .setup-page:not([hidden]) { display: contents; }
 .setup-page > .setup-part:first-child { padding-top: 0; border-top: 0; }
-.setup-switch {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: var(--space-4);
-  gap: var(--space-4);
-  background: var(--bg-recessed);
-  border-radius: var(--radius-10);
-}
-.setup-switch button {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-6);
-  min-height: 48px;
-  border-radius: var(--radius-7);
-  border: 1px solid transparent;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.setup-switch button[aria-pressed="true"] {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  border-color: var(--btn-primary-bg);
-}
-.setup-switch button:hover { color: var(--text-primary); }
 .study-setup .setup-edit-filters { align-self: flex-start; white-space: normal; }
-.study-setup .setup-toggle { min-height: 48px; }
 .setup-filters .panel-head { flex-wrap: wrap; }
-@container (max-width: 17rem) {
+@container (width < 17rem) {
   .setup-switch svg { display: none; }
 }

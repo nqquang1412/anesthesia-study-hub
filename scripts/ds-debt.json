@@ -6,7 +6,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 19,
+    "container": 18,
     "radius": 18,
     "duration": 10,
     "easing": 3,
@@ -38,7 +38,7 @@
     "src/features/studio/ImageEditorCanvas.tsx": 1,
     "src/features/workbench/BedsideVitalsBar.tsx": 1,
     "src/features/workbench/ExamResults.tsx": 4,
-    "src/features/workbench/StudySetupPanel.tsx": 22,
+    "src/features/workbench/StudySetupPanel.tsx": 1,
     "src/features/workbench/SubmittedSessionSummary.tsx": 9,
     "src/features/workbench/WorkbenchView.tsx": 1
   },
@@ -200,9 +200,7 @@
       "min-height-48": ["31a02809e0d5576a720f6893","8868fa7fa0e4b9a06db754ea","c0f0299f181e601041b544b4"]
     },
     "src/features/workbench/StudySetupPanel.tsx": {
-      "min-height-48": ["0ba533c42adb98ddcc7b1211","0da4a59d17f4a46eaaabfba3","1663a19408cb32dce757bb53","1785d669604b93618cea4cb8","2bbdbcaed13fcece9bff4ccf","470dbb348bb22d3ecea5f870","4a0be23126ba0f90ddbeae7d","5cbc104870a2a78792349e88","abc065e492844b4b849fb1fe","ac4b42f7015c00328e4c2278","acb533895f97f6c5e922fc3b","b154b6fa2eaab550a31ff982","c6f6b49a8f9e49e2abffb747"],
-      "strict-utility": ["3e81b676ebb19e187ee1f972","78cf1bfe7155f3f20e8c9369","7c747bc40c9c280435063d04","9d561e11add09788f4849781","c70b45c62c086afc8897a0bb"],
-      "style": ["0369f5c6f7b42367da79de6f","06705a7b887f36e7c60a8af2","0d7b493f0aede8d18a9505b6","1eae22819cd94e567e804cdf","20f8c5e5ab185a1bd931ea21","3a4c30ff90e22d7fa1f74b67","47232452582606b047e361cd","58ac3197fa6c7e5fd5232934","6ac91372c209521b59481a86","74a17b49efbbda148df2b1d0","7aaa162a19b855ae8e360d3c","7f205793420011fafd571b69","7faeb31532e0e693c1cc86b7","82a4fe4e53779e550c02feb0","86c82326614b3079ba384175","9c6811d4d2e09cdbb87fb5b0","ab216c9cb98a75865c777b80","b1b69ce04d2b221861121429","b81812f1d61e971d849ae810","c4871d78cd2ae69dda8cc640","d5764ba136031ebdf31dcf29","ddd687f055b2d32ccd4bf816"]
+      "style": ["86c82326614b3079ba384175"]
     },
     "src/features/workbench/SubmittedSessionSummary.tsx": {
       "min-height-48": ["217ee653555437f2931024a2","6983648159c5187835deebc5","aa83d150c30be0a47729f964","b827c2927f6d97e7622057a0"],
@@ -219,10 +217,7 @@
       "stylelint": ["129caec9a71261175aa33cdc","2ac019ef3b9fa9d48ea99d75","324dfe350f9fcbaefa004fb2","43673b24f6d7fe58afa8d6e3","5732df9c43c7fdc335edab83","785db00de37c0b170dd0eef4","8bc2ea82f1a0d22ac1100213","a11200c176079d4ad2135194","a7c748de485aea3a1832b2d1","ba47bb4c3b65c11598e424c3","c5ab13360754de937877fec5","e4541b7ee0959105fd6729e4","ea2475c328b41ac35b1ffab8","f9ce956cf21d341f0e1d9bb9"]
     },
     "src/features/workbench/studySetup.css": {
-      "@container": ["0a19750896bf3d93e478c4c5","bd4a417280b16829ccfa969f"],
-      "min-height-48": ["0852cb9332515bd71bb2fff9","8b591bb44508b0f6bef8f5d7"],
-      "spacing": ["68af07627c234f087470679a"],
-      "stylelint": ["4149f4136e2628de62d7e913","fc7fc39c521ca69bc7ecffa9"]
+      "stylelint": ["4149f4136e2628de62d7e913"]
     },
     "src/styles/components/bookshelf.css": {
       "@container": ["4d086e64e079205a25593cba"],
@@ -322,18 +317,15 @@
       "stylelint": ["b8d73497b3bd334758a5b939"]
     },
     "src/styles/components/study-mobile.css": {
-      "min-height-48": ["01876111e23dd68042043f7d","e25999d75b823a7ae11be601","ea575bfd3c38a9769669a6b1","f8cb1e3c66311149ee00cbe6"],
+      "min-height-48": ["01876111e23dd68042043f7d","e25999d75b823a7ae11be601","f8cb1e3c66311149ee00cbe6"],
       "stylelint": ["558e75bbb84402c765760cad","8bf4c6e629bb059d09d5ecdd"]
     },
     "src/styles/components/study-presets.css": {
-      "@container": ["7c2c8314c811eef0032dcbda","eb3bdceac4ebc51145cafab3"],
-      "min-height-48": ["16081a7abc72ee2b362eff54"],
-      "spacing": ["0a766e1e42c88ab377cd7df7"],
-      "stylelint": ["553890b095b5eb63c6e8ad00"]
+      "@container": ["eb3bdceac4ebc51145cafab3"]
     },
     "src/styles/components/study-setup.css": {
       "@container": ["5816d0109c2d4ae8a0bbf012"],
-      "stylelint": ["72e2b7188d8b78714fdbc811","78d0a07a332987aaf71d5a88","a57cab6ffa6f2b581ecf34fe","e0eff61aa38fcff03db344b6"]
+      "stylelint": ["78d0a07a332987aaf71d5a88","a57cab6ffa6f2b581ecf34fe","e0eff61aa38fcff03db344b6"]
     },
     "src/styles/components/workbench.css": {
       "stylelint": ["994515589b7384fcabd5c3ef"]

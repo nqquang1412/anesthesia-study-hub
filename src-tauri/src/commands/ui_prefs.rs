@@ -108,7 +108,9 @@ struct CustomStudyPreset {
     category: String,
     name: String,
     subtitle: String,
-    badge: String,
+    // Giữ tương thích ngược đọc ui-prefs.json v1 có trường badge cũ; không ghi lại khi lưu.
+    #[serde(rename = "badge", default, skip_serializing)]
+    _badge: Option<String>,
     mode: String,
     pool: String,
     module_external_ids: Vec<String>,
@@ -383,12 +385,17 @@ mod tests {
         write(&root, UiPrefsPatch::default(), Some(seed), 1, &mut WriteOrder::default()).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), old);
         let mut preset = json!({
+            "id":"p", "category":"custom", "name":"Mẫu 1", "subtitle":"",
+            "mode":"tutor", "pool":"mastered", "moduleExternalIds":[], "lessonExternalIds":["L1"],
+            "difficulties":[1,5], "questionLimit":5, "examMinutes":15, "keepCaseOrder":true, "shuffle":false
+        });
+        let legacy_preset = json!({
             "id":"p", "category":"custom", "name":"Mẫu 1", "subtitle":"", "badge":"5c",
             "mode":"tutor", "pool":"mastered", "moduleExternalIds":[], "lessonExternalIds":["L1"],
             "difficulties":[1,5], "questionLimit":5, "examMinutes":15, "keepCaseOrder":true, "shuffle":false
         });
         set(&root, json!({
-            "pdfReadingTone":"sepia", "osceViewMode":"rubric", "customStudyPresets":[preset]
+            "pdfReadingTone":"sepia", "osceViewMode":"rubric", "customStudyPresets":[legacy_preset]
         })).unwrap();
         let saved = serde_json::to_value(read(&root).unwrap()).unwrap();
         assert_eq!(saved["colorScheme"], "light");
@@ -396,6 +403,8 @@ mod tests {
         assert_eq!(saved["pdfReadingTone"], "sepia");
         assert_eq!(saved["osceViewMode"], "rubric");
         assert_eq!(saved["customStudyPresets"][0], preset);
+        set(&root, json!({"customStudyPresets":[preset]})).unwrap();
+        assert_eq!(serde_json::to_value(read(&root).unwrap()).unwrap()["customStudyPresets"][0], preset);
         preset["answers"] = json!([]);
         assert!(set(&root, json!({"customStudyPresets":[preset]})).is_err());
         assert_eq!(saved, serde_json::to_value(read(&root).unwrap()).unwrap());

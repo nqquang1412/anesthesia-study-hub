@@ -23,7 +23,8 @@ describe('studyPresets', () => {
     expect(tutorPresets.length).toBeGreaterThanOrEqual(5);
     expect(examPresets.some((p) => p.id === 'exam-hmu-nt' && p.questionLimit === 100 && p.examMinutes === 90)).toBe(true);
     for (const preset of BUILTIN_STUDY_PRESETS) {
-      expect(`${preset.name} ${preset.subtitle} ${preset.badge}`).not.toMatch(
+      expect('badge' in preset).toBe(false);
+      expect(`${preset.name} ${preset.subtitle}`).not.toMatch(
         /HMU|UMP|ABA|EDAIC|Y Hà Nội|Y Dược|Y Huế|Cần Thơ|chuẩn quốc tế|CK[12]|\d+ câu đến hạn/i,
       );
       expect(preset.subtitle).toContain(`Yêu cầu ${preset.questionLimit} câu`);
@@ -57,8 +58,9 @@ describe('studyPresets', () => {
     window.localStorage.setItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY, before);
     const [loaded] = loadCustomStudyPresets();
     expect(loaded.name).toBe(preset.name);
+    expect('badge' in loaded).toBe(false);
     expect(presetDisplayText(loaded.subtitle)).toBe('Thi thử 15 phút · Tất cả');
-    expect(presetDisplayText(loaded.badge)).toBe('Thi thử');
+    expect(presetDisplayText('Exam')).toBe('Thi thử');
     expect(presetDisplayText('Tutor · 5 câu')).toBe('Gia sư · 5 câu');
     expect(presetDisplayText('Tutorial')).toBe('Tutorial');
     expect(window.localStorage.getItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY)).toBe(before);
@@ -73,7 +75,6 @@ describe('studyPresets', () => {
       category: 'custom',
       name: 'Đề ôn riêng của tôi',
       subtitle: '40 câu · 45 phút',
-      badge: '40c/45p',
       mode: 'exam',
       pool: 'unanswered',
       moduleExternalIds: ['mod-06-hoi-suc-chuyen-nganh'],
