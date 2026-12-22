@@ -62,7 +62,7 @@ function assertCleanSettingsDom(scope: ParentNode) {
     const cls = el.getAttribute('class') ?? '';
     expect(cls).not.toMatch(/\bmin-h-(?:12|\[48px\])\b/);
     expect(cls).not.toMatch(/\btext-(?:\[10px\]|\[11px\]|xs|sm|base|lg|xl|2xl)\b/);
-    expect(cls).not.toMatch(/\bfont-bold\b/);
+    expect(cls).not.toMatch(/\bfont-(?:bold|extrabold|black)\b/);
   }
   for (const monoEl of scope.querySelectorAll('.font-mono, .mono')) {
     const text = (monoEl.textContent ?? '').trim();
@@ -271,5 +271,47 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     expect(dialog.querySelector('.preflight-table-wrap')?.className).toContain('text-label');
     expect(dialog.querySelector('.preflight-table-wrap')?.className).toContain('num');
     assertCleanSettingsDom(container);
+  });
+
+  it('RM-17a · RestorePreflightDialog giữ dạng <dl> ở 400–412 dp để không ngắt giữa từ và chuyển sang <table> từ 480 dp', async () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
+    const close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+    const prevWidth = window.innerWidth;
+
+    try {
+      for (const width of [400, 412]) {
+        vi.stubGlobal('innerWidth', width);
+        await act(async () => root.render(
+          <RestorePreflightDialog
+            preflight={preflightSample}
+            confirming={false}
+            rechecking={false}
+            confirmError={null}
+            recheckRequired={false}
+            onConfirm={vi.fn()}
+            onCancel={vi.fn()}
+          />,
+        ));
+        await act(async () => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        const dialog = container.querySelector('dialog[data-testid="restore-preflight-dialog"]')!;
+        expect(dialog.querySelector('table'), `Ở ${width}dp phải giữ <dl>`).toBeNull();
+        expect(dialog.querySelectorAll('dl dt')).toHaveLength(5);
+      }
+
+      vi.stubGlobal('innerWidth', 480);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      const dialog = container.querySelector('dialog[data-testid="restore-preflight-dialog"]')!;
+      expect(dialog.querySelector('dl')).toBeNull();
+      expect(dialog.querySelectorAll('tbody tr')).toHaveLength(5);
+      expect(dialog.querySelectorAll('colgroup col')).toHaveLength(3);
+    } finally {
+      vi.stubGlobal('innerWidth', prevWidth);
+    }
   });
 });

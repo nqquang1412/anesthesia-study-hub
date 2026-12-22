@@ -51,7 +51,7 @@ export function RestorePreflightDialog({
   onRecheckInternal,
   onRepickExternal,
 }: RestorePreflightDialogProps) {
-  const compact = useViewportWidth() < 400;
+  const compact = useViewportWidth() < 480;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const [ackChecked, setAckChecked] = useState(false);
@@ -204,6 +204,11 @@ export function RestorePreflightDialog({
             </dl>
           ) : (
             <table data-testid="restore-preflight-comparison" className="w-full border-collapse text-left">
+              <colgroup>
+                <col className="w-[42%]" />
+                <col className="w-[29%]" />
+                <col className="w-[29%]" />
+              </colgroup>
               <thead>
                 <tr>
                   <th className="px-3 py-2 font-semibold">Thành phần</th>

@@ -7,7 +7,7 @@ import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
 import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
-import { analyzeTypography, TYPE_ROLES } from './ds-scale-check.mjs';
+import { analyzeTypography, EXISTING_FONT_SHORTHAND_DEBT, TYPE_ROLES } from './ds-scale-check.mjs';
 import { deck, imeFile, imeNames, productFile, readSources } from './ds-source.mjs';
 
 const original = await measure(fixture());
@@ -1194,11 +1194,18 @@ test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt 
   assert.equal(ok.scoped.textXs, 0);
   assert.equal(ok.scoped.legacyTwText, 0);
   assert.equal(ok.scoped.cssFontLiterals, 0);
+  assert.equal(ok.scoped.fontShorthand, 0);
   assert.equal(ok.scoped.cssMono, 0);
   assert.equal(ok.scoped.monoWithVi, 0);
   assert.equal(ok.scoped.weight700, 0);
+  assert.equal(ok.scoped.weightOver700, 0);
   assert.equal(ok.scoped.inlineStyle, 0);
   assert.equal(ok.scoped.headingBelowBody, 0);
+  assert.equal(ok.global.fontShorthand, EXISTING_FONT_SHORTHAND_DEBT.length);
+  assert.equal(ok.global.weightOver700, 0);
+  assert.equal(ok.existingDebt.length, EXISTING_FONT_SHORTHAND_DEBT.length);
+  assert.ok(ok.existingDebt.some(d => d.file === 'src/features/studio/image.css' && d.value.includes('bold 18px/1')));
+  assert.ok(ok.existingDebt.some(d => d.file === 'src/styles/components/navigation-labels.css' && d.value.includes('.75rem var(--font-mono)')));
   assert.equal(TYPE_ROLES.length, 7);
 
   const mutate = (file, fn) => {
@@ -1236,12 +1243,33 @@ test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt 
     ['src/styles/components/settings-controls.css', 'font-size: var(--type-caption);', 'font-size: var(--control-badge);', 'cỡ chữ < 13px'],
     ['src/styles/components/settings.css', 'font-size: var(--type-title);', 'font-size: var(--type-label);', 'tiêu đề nhỏ hơn thân'],
     ['src/styles/components/settings.css', 'font-weight: 600;', 'font-weight: 700;', 'độ đậm 700'],
+    ['src/styles/components/settings.css', 'font-weight: 600;', 'font-weight: 800;', 'độ đậm > 700'],
+    ['src/styles/components/settings.css', 'font-weight: 600;', 'font-weight: 900;', 'độ đậm > 700'],
+    ['src/styles/components/settings.css', 'font-weight: 600;', 'font-weight: bolder;', 'độ đậm > 700'],
+    ['src/styles/components/navigation-labels.css', 'color: var(--text-secondary);', 'color: var(--text-secondary); font-weight: 800;', 'độ đậm > 700'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-title font-extrabold', 'độ đậm > 700'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-title font-black', 'độ đậm > 700'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-title font-[800]', 'độ đậm > 700'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font: bold 18px/1 system-ui;', 'shorthand font'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font: .75rem var(--font-mono);', 'shorthand font'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font: 800 var(--type-body)/var(--type-body-lh) var(--font-sans);', 'độ đậm > 700'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font: caption;', 'shorthand font'],
+    ['src/styles/components/navigation-labels.css', '.book-edition { font: .75rem var(--font-mono); color: var(--text-secondary); }', '.book-edition { font: .75rem var(--font-mono); color: var(--text-secondary); }\n.extra-short { font: 12px/1.2 var(--font-sans); }', 'shorthand font'],
     ['src/styles/components/settings.css', 'font-family: var(--font-sans);', 'font-family: var(--font-mono);', 'mono trong CSS'],
     ['src/features/settings/SettingsView.tsx', '<span className="settings-row-meta">Thư viện trên máy</span>', '<span className="settings-row-meta font-mono">Thư viện trên máy</span>', 'mono chữ Việt'],
     ['src/features/settings/SyncAndBackupPanel.tsx', 'className="settings-row-meta text-right num"', 'className="settings-row-meta text-right font-mono"', 'mono chữ Việt'],
   ]) {
     const res = await mutate(file, s => s.replace(target, replacement));
     assert.ok(res.issues.some(d => d.rule === rule), `${file} (${replacement}) phải bị chặn bởi ${rule}: ${JSON.stringify(res.issues)}`);
+  }
+
+  // Shorthand font: inherit (reset CSS) vẫn hợp lệ; shorthand có bold/mono ở Cài đặt bị bắt đủ cả luật thành phần.
+  const inheritReset = await mutate('src/styles/components/settings.css', s => s + '\n.reset-inherit { font: inherit; }\n');
+  assert.deepEqual(inheritReset.issues, [], JSON.stringify(inheritReset.issues));
+
+  const shorthandAll = await mutate('src/styles/components/settings.css', s => s.replace('font-size: var(--type-body);', 'font: bold 18px/1 var(--font-mono);'));
+  for (const expectedRule of ['shorthand font', 'cỡ chữ ngoài thang', 'độ đậm 700', 'mono trong CSS']) {
+    assert.ok(shorthandAll.issues.some(d => d.rule === expectedRule), `Thiếu luật ${expectedRule}: ${JSON.stringify(shorthandAll.issues)}`);
   }
 
   // Kiểm âm quá 2 style={{ trong nhóm Cài đặt.

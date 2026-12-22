@@ -1,4 +1,5 @@
 import postcss from 'postcss';
+import parseValue from 'postcss-value-parser';
 import ts from 'typescript';
 import { isMainEntry } from './check-tracked-secrets.mjs';
 import { parseSources, readSources, splitTopLevel } from './ds-source.mjs';
@@ -22,6 +23,19 @@ export const ENFORCED_SURFACES = [
   'src/styles/components/settings.css',
   'src/styles/components/settings-controls.css',
   'src/styles/components/settings-layout.css',
+];
+
+// Nợ shorthand `font:` hiện có ngoài phạm vi Cài đặt (không sửa trong RM-17a; dọn ở các đợt sau).
+export const EXISTING_FONT_SHORTHAND_DEBT = [
+  { file: 'src/features/flashcards/clozeReview.css', selector: '.cloze-session kbd', value: '.8125rem var(--font-mono)' },
+  { file: 'src/features/resources/resources.css', selector: '.rs-entry-code', value: '0.72rem var(--font-mono)' },
+  { file: 'src/features/resources/resources.css', selector: '.rs-step-badge', value: '700 0.72rem/1.2 var(--font-mono)' },
+  { file: 'src/features/resources/resources.css', selector: '.rs-rubric-progress', value: '700 0.78125rem/1 var(--font-mono)' },
+  { file: 'src/features/resources/resources.css', selector: '.rs-recall .rs-row button', value: '600 0.875rem/1.5 var(--font-sans)' },
+  { file: 'src/features/studio/image.css', selector: '.oc-crop, .oc-mask', value: 'bold 18px/1 system-ui' },
+  { file: 'src/styles/components/bookshelf.css', selector: '.book-cover-page-pill', value: '600 10.5px/1.3 var(--font-mono)' },
+  { file: 'src/styles/components/dashboard.css', selector: '.heat-weekdays', value: '11px/18px var(--font-mono)' },
+  { file: 'src/styles/components/navigation-labels.css', selector: '.book-edition', value: '.75rem var(--font-mono)' },
 ];
 
 export const VIETNAMESE_DIACRITIC_RE = /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì-íò-õù-úýĂăĐđĨĩŨũƠơƯưẠ-ỹ\u0300-\u0303\u0306\u0309\u031B\u0323]/;
@@ -51,6 +65,87 @@ const legacyTwSizePx = new Map([
 ]);
 const minBodyPx = TYPE_ROLES.find(r => r.name === 'body').px;
 const headingCssRe = /(?:^|[\s>+~,(])(?:h[1-6]|\.settings-title|\.settings-section-title)(?=$|[\s.#:[>+~),])/;
+const cssWideKeywordRe = /^(?:inherit|initial|unset|revert|revert-layer)$/i;
+const fontSizeUnitRe = /^(?:\d*\.)?\d+(?:px|rem|em|pt|pc|in|cm|mm|q|ex|ch|lh|rlh|[sdl]?v(?:w|h|min|max)|cq(?:w|h|i|b|min|max)|%)$/i;
+const fontSizeKeywordRe = /^(?:xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|smaller|larger)$/i;
+const fontPrefixKeywordRe = /^(?:normal|italic|oblique|small-caps|bold|bolder|lighter|ultra-condensed|extra-condensed|condensed|semi-condensed|semi-expanded|expanded|extra-expanded|ultra-expanded)$/i;
+const angleRe = /^-?(?:\d*\.)?\d+(?:deg|rad|grad|turn)$/i;
+
+function normCssText(raw) {
+  return String(raw ?? '').trim().replace(/\s+/g, ' ');
+}
+
+function weightKind(raw) {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (v === 'bolder') return 'over700';
+  if (v === 'bold') return '700';
+  if (!/^\d+(?:\.\d+)?$/.test(v)) return null;
+  const n = Number.parseFloat(v);
+  if (n > 700) return 'over700';
+  if (n > 600) return '700';
+  return null;
+}
+
+function twWeightKind(base) {
+  if (base === 'font-bold') return '700';
+  if (base === 'font-extrabold' || base === 'font-black') return 'over700';
+  const m = base.match(/^font-\[(.+)\]$/);
+  if (!m) return null;
+  const raw = m[1].trim().replaceAll('_', ' ');
+  const hinted = raw.match(/^(?:number|weight):([\s\S]+)$/);
+  return weightKind(hinted ? hinted[1] : raw);
+}
+
+function parseFontShorthand(raw) {
+  const val = String(raw ?? '').trim();
+  if (!val || cssWideKeywordRe.test(val)) return null;
+  const nodes = parseValue(val).nodes.filter(n => n.type !== 'space' && n.type !== 'comment');
+  const slashIdx = nodes.findIndex(n => n.type === 'div' && n.value === '/');
+  let prefixNodes = [];
+  let sizeNode = null;
+  let familyNodes = [];
+
+  if (slashIdx > 0) {
+    prefixNodes = nodes.slice(0, slashIdx - 1);
+    sizeNode = nodes[slashIdx - 1];
+    familyNodes = nodes.slice(slashIdx + 2);
+  } else {
+    let sizeIdx = -1;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const text = parseValue.stringify(n);
+      if (n.type === 'word' && (fontPrefixKeywordRe.test(text) || /^\d+(?:\.\d+)?$/.test(text) || angleRe.test(text))) {
+        continue;
+      }
+      const isSizeFn = n.type === 'function' && /^(?:var|calc|clamp|min|max)$/i.test(n.value);
+      const isSizeWord = n.type === 'word' && (fontSizeUnitRe.test(text) || fontSizeKeywordRe.test(text));
+      if ((isSizeWord || isSizeFn) && i < nodes.length - 1) {
+        sizeIdx = i;
+        break;
+      }
+    }
+    if (sizeIdx >= 0) {
+      prefixNodes = nodes.slice(0, sizeIdx);
+      sizeNode = nodes[sizeIdx];
+      familyNodes = nodes.slice(sizeIdx + 1);
+    }
+  }
+
+  let weight = null;
+  for (const n of prefixNodes) {
+    if (n.type !== 'word') continue;
+    if (weightKind(n.value)) {
+      weight = n.value;
+      break;
+    }
+  }
+
+  return {
+    weight,
+    size: sizeNode ? parseValue.stringify(sizeNode).trim() : null,
+    family: familyNodes.map(n => parseValue.stringify(n)).join(' ').trim(),
+  };
+}
 
 export function toPx(raw) {
   const match = String(raw ?? '').trim().match(/^(\d*\.?\d+)(px|rem)$/i);
@@ -292,7 +387,9 @@ function emptyStats() {
     sub13Total: 0,
     sub13NonCaption: 0,
     cssFontLiterals: 0,
+    fontShorthand: 0,
     weight700: 0,
+    weightOver700: 0,
     cssMono: 0,
     tsxMono: 0,
     monoWithVi: 0,
@@ -311,6 +408,10 @@ export async function analyzeTypography(files, {
   const input = await parseSources(files);
   const tokenData = tokens(input, []);
   const enforcedSet = strictAll ? new Set(files.keys()) : new Set(enforcedFiles);
+  const remainingShorthandDebt = strictAll
+    ? []
+    : EXISTING_FONT_SHORTHAND_DEBT.map(e => `${e.file}\0${normCssText(e.selector)}\0${normCssText(e.value)}`);
+  const existingDebt = [];
 
   const global = emptyStats();
   const scoped = emptyStats();
@@ -318,6 +419,84 @@ export async function analyzeTypography(files, {
     fn(global);
     if (enforcedSet.has(file)) fn(scoped);
   };
+
+  function checkCssFontSize(file, line, selector, sizeVal, isEnforced) {
+    const site = { file, line, kind: 'css', value: sizeVal, scope: { selector, conditions: [] } };
+    const resolvedValues = [...resolveForSite(tokenData.defs, site)];
+    const isToken = /^var\(\s*(--[\w-]+)\s*\)$/.exec(sizeVal);
+    const tokenName = isToken?.[1] ?? null;
+
+    for (const rv of resolvedValues) {
+      const px = toPx(rv);
+      record(file, s => {
+        s.fontSizes.add(normSizeKey(rv));
+        if (px !== null && px < 13) {
+          s.sub13Total++;
+          if (tokenName !== '--type-caption') s.sub13NonCaption++;
+        }
+        if (px !== null && px < 12) s.cssSub12++;
+      });
+    }
+
+    if (!tokenName || !allowedCssSizeTokens.has(tokenName)) {
+      if (!tokenName) record(file, s => { s.cssFontLiterals++; });
+      if (isEnforced) {
+        issues.push({
+          file, line, rule: 'cỡ chữ ngoài thang',
+          value: `${normCssText(selector)} { font-size: ${sizeVal} } phải dùng var(--type-*)`,
+        });
+      }
+    }
+
+    const firstPx = resolvedValues.map(toPx).find(p => p !== null);
+    if (isEnforced && firstPx !== undefined && firstPx < 13 && tokenName !== '--type-caption') {
+      issues.push({
+        file, line, rule: 'cỡ chữ < 13px',
+        value: `${normCssText(selector)} { font-size: ${sizeVal} (${firstPx}px) } < 13px chỉ dùng var(--type-caption)`,
+      });
+    }
+
+    if (headingCssRe.test(selector) && firstPx !== undefined && firstPx < minBodyPx) {
+      record(file, s => { s.headingBelowBody++; });
+      if (isEnforced) {
+        issues.push({
+          file, line, rule: 'tiêu đề nhỏ hơn thân',
+          value: `${normCssText(selector)} (${firstPx}px) < ${minBodyPx}px`,
+        });
+      }
+    }
+  }
+
+  function checkCssWeight(file, line, selector, prop, rawVal, isEnforced) {
+    const kind = weightKind(rawVal);
+    if (!kind) return;
+    record(file, s => {
+      s.weight700++;
+      if (kind === 'over700') s.weightOver700++;
+    });
+    if (kind === 'over700') {
+      issues.push({
+        file, line, rule: 'độ đậm > 700',
+        value: `${normCssText(selector)} { ${prop}: ${rawVal} } phải dùng <= 600`,
+      });
+    } else if (isEnforced) {
+      issues.push({
+        file, line, rule: 'độ đậm 700',
+        value: `${normCssText(selector)} { ${prop}: ${rawVal} } phải dùng <= 600`,
+      });
+    }
+  }
+
+  function checkCssMono(file, line, selector, prop, familyVal, isEnforced) {
+    if (!/--font-mono|JetBrains Mono/i.test(familyVal)) return;
+    record(file, s => { s.cssMono++; });
+    if (isEnforced) {
+      issues.push({
+        file, line, rule: 'mono trong CSS',
+        value: `${normCssText(selector)} { ${prop}: ${familyVal} } bỏ mono khỏi lớp dùng chữ Việt`,
+      });
+    }
+  }
 
   for (const [file, code] of files) {
     const isEnforced = enforcedSet.has(file);
@@ -331,70 +510,37 @@ export async function analyzeTypography(files, {
         const selector = d.parent?.type === 'rule' ? d.parent.selector.trim() : '';
 
         if (prop === 'font-size') {
-          const site = { file, line, kind: 'css', value: val, scope: { selector, conditions: [] } };
-          const resolvedValues = [...resolveForSite(tokenData.defs, site)];
-          const isToken = /^var\(\s*(--[\w-]+)\s*\)$/.exec(val);
-          const tokenName = isToken?.[1] ?? null;
-
-          for (const rv of resolvedValues) {
-            const px = toPx(rv);
-            record(file, s => {
-              s.fontSizes.add(normSizeKey(rv));
-              if (px !== null && px < 13) {
-                s.sub13Total++;
-                if (tokenName !== '--type-caption') s.sub13NonCaption++;
-              }
-              if (px !== null && px < 12) s.cssSub12++;
-            });
-          }
-
-          if (!tokenName || !allowedCssSizeTokens.has(tokenName)) {
-            if (!tokenName) record(file, s => { s.cssFontLiterals++; });
-            if (isEnforced) {
-              issues.push({
-                file, line, rule: 'cỡ chữ ngoài thang',
-                value: `${selector} { font-size: ${val} } phải dùng var(--type-*)`,
-              });
-            }
-          }
-
-          const firstPx = resolvedValues.map(toPx).find(p => p !== null);
-          if (isEnforced && firstPx !== undefined && firstPx < 13 && tokenName !== '--type-caption') {
-            issues.push({
-              file, line, rule: 'cỡ chữ < 13px',
-              value: `${selector} { font-size: ${val} (${firstPx}px) } < 13px chỉ dùng var(--type-caption)`,
-            });
-          }
-
-          if (headingCssRe.test(selector) && firstPx !== undefined && firstPx < minBodyPx) {
-            record(file, s => { s.headingBelowBody++; });
-            if (isEnforced) {
-              issues.push({
-                file, line, rule: 'tiêu đề nhỏ hơn thân',
-                value: `${selector} (${firstPx}px) < ${minBodyPx}px`,
-              });
-            }
-          }
+          checkCssFontSize(file, line, selector, val, isEnforced);
         }
 
-        if (prop === 'font-weight' && /^(?:700|bold)$/i.test(val)) {
-          record(file, s => { s.weight700++; });
-          if (isEnforced) {
-            issues.push({
-              file, line, rule: 'độ đậm 700',
-              value: `${selector} { font-weight: ${val} } phải dùng <= 600`,
-            });
-          }
+        if (prop === 'font-weight') {
+          checkCssWeight(file, line, selector, prop, val, isEnforced);
         }
 
-        if (prop === 'font-family' && /--font-mono|JetBrains Mono/i.test(val)) {
-          record(file, s => { s.cssMono++; });
-          if (isEnforced) {
+        if (prop === 'font-family') {
+          checkCssMono(file, line, selector, prop, val, isEnforced);
+        }
+
+        if (prop === 'font') {
+          const parsed = parseFontShorthand(val);
+          if (!parsed) return;
+          record(file, s => { s.fontShorthand++; });
+          const normSel = normCssText(selector);
+          const normVal = normCssText(val);
+          const debtKey = `${file}\0${normSel}\0${normVal}`;
+          const debtIdx = isEnforced ? -1 : remainingShorthandDebt.indexOf(debtKey);
+          if (debtIdx >= 0) {
+            remainingShorthandDebt.splice(debtIdx, 1);
+            existingDebt.push({ file, line, rule: 'shorthand font', selector: normSel, value: normVal });
+          } else {
             issues.push({
-              file, line, rule: 'mono trong CSS',
-              value: `${selector} { font-family: ${val} } bỏ mono khỏi lớp dùng chữ Việt`,
+              file, line, rule: 'shorthand font',
+              value: `${normSel} { font: ${val} } phải tách font-size/line-height theo var(--type-*)`,
             });
           }
+          if (parsed.size) checkCssFontSize(file, line, selector, parsed.size, isEnforced);
+          if (parsed.weight) checkCssWeight(file, line, selector, 'font', parsed.weight, isEnforced);
+          if (parsed.family) checkCssMono(file, line, selector, 'font', parsed.family, isEnforced);
         }
       });
       root.walkAtRules('apply', at => {
@@ -429,9 +575,17 @@ export async function analyzeTypography(files, {
             });
             if (isEnforced) issues.push({ file, line, rule: 'cỡ chữ tùy ý', value: `@apply ${raw}` });
           }
-          if (base === 'font-bold') {
-            record(file, s => { s.weight700++; });
-            if (isEnforced) issues.push({ file, line, rule: 'độ đậm 700', value: `@apply ${raw}` });
+          const twWeight = twWeightKind(base);
+          if (twWeight) {
+            record(file, s => {
+              s.weight700++;
+              if (twWeight === 'over700') s.weightOver700++;
+            });
+            if (twWeight === 'over700') {
+              issues.push({ file, line, rule: 'độ đậm > 700', value: `@apply ${raw}` });
+            } else if (isEnforced) {
+              issues.push({ file, line, rule: 'độ đậm 700', value: `@apply ${raw}` });
+            }
           }
         }
       });
@@ -518,9 +672,15 @@ export async function analyzeTypography(files, {
             continue;
           }
 
-          if (base === 'font-bold') {
-            record(file, s => { s.weight700++; });
-            if (isEnforced) {
+          const twWeight = twWeightKind(base);
+          if (twWeight) {
+            record(file, s => {
+              s.weight700++;
+              if (twWeight === 'over700') s.weightOver700++;
+            });
+            if (twWeight === 'over700') {
+              issues.push({ file, line, rule: 'độ đậm > 700', value: raw });
+            } else if (isEnforced) {
               issues.push({ file, line, rule: 'độ đậm 700', value: raw });
             }
           }
@@ -563,6 +723,7 @@ export async function analyzeTypography(files, {
   return {
     issues,
     enforcedFiles: [...enforcedSet].sort(),
+    existingDebt,
     scoped: { ...scoped, fontSizes: [...scoped.fontSizes].sort() },
     global: { ...global, fontSizes: [...global.fontSizes].sort() },
   };
@@ -577,8 +738,8 @@ if (isMainEntry(import.meta.url, process.argv[1])) {
   } else {
     const s = result.scoped;
     const g = result.global;
-    console.log(`RM-17a · Cài đặt (${result.enforcedFiles.length} tệp): cỡ chữ ${s.fontSizes.length} [${s.fontSizes.join(', ')}] · text-[10px]=${s.text10} · text-[11px]=${s.text11} · css<12px=${s.cssSub12} · text-xs=${s.textXs} · legacyTw=${s.legacyTwText} · cssLiteral=${s.cssFontLiterals} · monoCSS=${s.cssMono} · monoVi=${s.monoWithVi} · w700=${s.weight700} · style={{=${s.inlineStyle}`);
-    console.log(`Toàn kho: cỡ chữ ${g.fontSizes.length} · text-[10px]=${g.text10} · text-[11px]=${g.text11} · css<12px=${g.cssSub12} · text-xs=${g.textXs} · <13px=${g.sub13Total} (ngoài caption=${g.sub13NonCaption}) · w700=${g.weight700} · monoCSS=${g.cssMono} · monoTSX=${g.tsxMono} (chữ Việt=${g.monoWithVi}) · style={{=${g.inlineStyle}`);
+    console.log(`RM-17a · Cài đặt (${result.enforcedFiles.length} tệp): cỡ chữ ${s.fontSizes.length} [${s.fontSizes.join(', ')}] · text-[10px]=${s.text10} · text-[11px]=${s.text11} · css<12px=${s.cssSub12} · text-xs=${s.textXs} · legacyTw=${s.legacyTwText} · cssLiteral=${s.cssFontLiterals} · shorthandFont=${s.fontShorthand} · monoCSS=${s.cssMono} · monoVi=${s.monoWithVi} · w700=${s.weight700} · w>700=${s.weightOver700} · style={{=${s.inlineStyle}`);
+    console.log(`Toàn kho: cỡ chữ ${g.fontSizes.length} · text-[10px]=${g.text10} · text-[11px]=${g.text11} · css<12px=${g.cssSub12} · text-xs=${g.textXs} · <13px=${g.sub13Total} (ngoài caption=${g.sub13NonCaption}) · shorthandFont=${g.fontShorthand} (nợ hiện có=${result.existingDebt.length}) · w700=${g.weight700} · w>700=${g.weightOver700} · monoCSS=${g.cssMono} · monoTSX=${g.tsxMono} (chữ Việt=${g.monoWithVi}) · style={{=${g.inlineStyle}`);
     if (result.issues.length) {
       for (const issue of result.issues) {
         console.error(`${issue.file}:${issue.line} [${issue.rule}] ${issue.value}`);
