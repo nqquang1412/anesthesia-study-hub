@@ -1240,8 +1240,6 @@ describe('LibraryView · Windows multi-PDF import', () => {
     const assertCleanSurface = (scope: ParentNode, label: string) => {
       const elements = Array.from(scope.querySelectorAll<HTMLElement>('*'));
       for (const el of elements) {
-        // Nút tạo thẻ hình ảnh (.oc-create) thuộc src/features/studio (#213), ngoài phạm vi d1.
-        if (el.classList.contains('oc-create')) continue;
         const cls = el.getAttribute('class') ?? '';
         expect(cls, `${label} còn lớp nút cũ`).not.toMatch(/\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/);
         expect(cls, `${label} còn disabled:opacity-*`).not.toMatch(/\bdisabled:opacity-/);
@@ -1251,7 +1249,6 @@ describe('LibraryView · Windows multi-PDF import', () => {
       expect(controls.length, `${label} thiếu điều khiển`).toBeGreaterThan(0);
       for (const el of controls) {
         if (
-          el.classList.contains('oc-create') ||
           el.hasAttribute('data-highlight-pin') ||
           el.getAttribute('data-testid') === 'pdf-search-input' ||
           el.getAttribute('data-testid') === 'pdf-peek-original-btn'
@@ -1282,10 +1279,16 @@ describe('LibraryView · Windows multi-PDF import', () => {
     await act(async () => {
       shelf.querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${book1.id}"]`)!.click();
     });
+    const editMenuBtn = shelf.querySelector<HTMLButtonElement>(`button[aria-label="Sửa thông tin ${book1.title}"]`);
+    const deleteMenuBtn = shelf.querySelector<HTMLButtonElement>(`button[aria-label="Xóa sách ${book1.title}"]`);
+    expect(editMenuBtn?.classList.contains('shelf-text-primary')).toBe(true);
+    expect(editMenuBtn?.getAttribute('data-size')).toBe('sm');
+    expect(deleteMenuBtn?.classList.contains('shelf-menu-danger')).toBe(true);
+    expect(deleteMenuBtn?.getAttribute('data-size')).toBe('sm');
     assertCleanSurface(shelf, 'Tủ sách menu thẻ');
 
     await act(async () => {
-      shelf.querySelector<HTMLButtonElement>(`button[aria-label="Sửa thông tin ${book1.title}"]`)!.click();
+      editMenuBtn!.click();
     });
     assertCleanSurface(shelf, 'Tủ sách sửa thông tin');
 

@@ -256,38 +256,27 @@
   border-radius: var(--radius-pill);
 }
 
-/* Giữ mật độ chuột 36/32 px trên màn rộng, tự nâng lên 48 px trên cảm ứng qua --control-min/--control-compact. */
-.pdf-scrubber-bar button,
-.pdf-search-bar button,
+/* Ô nhập, nút không phải .ash-btn và các nút thu gọn trong Reader/Sidebar theo --control-min/--control-compact. */
 .pdf-search-bar input,
 .pdf-scrubber-jump input,
-.pdf-bookmark-form button,
 .pdf-bookmark-form input,
-.pdf-annotation button,
 .pdf-annotation input,
-.pdf-reader .pdf-status-banner button,
 .reader-toc input,
-.reader-toc .lib-sidebar-btn {
+.reader-toc .lib-book-card > button {
   min-height: var(--control-min);
-}
-.pdf-scrubber-bar button,
-.pdf-search-bar button[data-size="icon"],
-.pdf-bookmark-form button[data-size="icon"],
-.pdf-annotation button[data-size="icon"],
-.pdf-reader .pdf-status-banner button,
-.reader-toc button[data-size="icon"] {
-  min-width: var(--control-min);
 }
 .reader-toc .lib-toc-item,
 .reader-toc .lib-toc-toggle,
 .reader-toc .lib-compact-btn,
 .pdf-quick-pill .pdf-quick-swatch,
 .pdf-quick-pill .ash-btn,
+.pdf-quick-pill .ash-btn[data-size="icon"],
 [data-highlight-pin] {
   min-height: var(--control-compact);
 }
 .reader-toc .lib-toc-toggle,
 .pdf-quick-pill .pdf-quick-swatch,
+.pdf-quick-pill .ash-btn[data-size="icon"],
 [data-highlight-pin] {
   min-width: var(--control-compact);
 }
@@ -310,7 +299,7 @@
 .lib-text-accent { color: var(--accent); }
 .lib-text-danger { color: var(--danger); }
 .lib-badge-text { font-size: var(--control-badge); }
-.lib-danger-btn { color: var(--danger); }
+.lib-danger-btn:not(:disabled, [aria-disabled="true"]) { color: var(--danger); }
 .lib-surface-card {
   background: var(--bg-card);
   border-color: var(--border);

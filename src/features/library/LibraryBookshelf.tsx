@@ -430,6 +430,7 @@ export function LibraryBookshelf({
               onClick={dismissMetadata}
               className="ash-btn min-h-touch"
               data-variant="ghost"
+              data-size="sm"
             >
               Hủy
             </button>
@@ -438,6 +439,7 @@ export function LibraryBookshelf({
               disabled={isSavingMeta}
               className="ash-btn min-h-touch text-xs"
               data-variant="primary"
+              data-size="sm"
             >
               {isSavingMeta ? 'Đang lưu...' : 'Lưu thông tin'}
             </button>
@@ -663,6 +665,7 @@ export function LibraryBookshelf({
                           aria-label={`Sửa thông tin ${accessibleTitle}`}
                           className="ash-btn shelf-menu-item shelf-text-primary min-h-touch w-full px-2.5 text-xs"
                           data-variant="ghost"
+                          data-size="sm"
                         >
                           <Pencil size={12} aria-hidden="true" />
                           <span>Sửa thông tin</span>
@@ -678,6 +681,7 @@ export function LibraryBookshelf({
                               onClick={() => void handleConfirmDelete(book.id)}
                               className="ash-btn min-h-touch flex-1 px-2 text-xs"
                               data-variant="danger"
+                              data-size="sm"
                             >
                               <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
                             </button>
@@ -690,6 +694,7 @@ export function LibraryBookshelf({
                               }}
                               className="ash-btn min-h-touch min-w-12 px-2 text-xs"
                               data-variant="secondary"
+                              data-size="sm"
                             >
                               Hủy
                             </button>
@@ -705,6 +710,7 @@ export function LibraryBookshelf({
                             aria-label={`Xóa sách ${accessibleTitle}`}
                             className="ash-btn shelf-menu-item shelf-menu-danger min-h-touch w-full px-2.5 text-xs"
                             data-variant="ghost"
+                            data-size="sm"
                           >
                             <Trash2 size={12} aria-hidden="true" />
                             <span>Xóa sách</span>

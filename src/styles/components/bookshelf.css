@@ -165,6 +165,8 @@
   width: 100%;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-4) var(--radius-10) var(--radius-10) var(--radius-4);
+  overflow: hidden;
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -176,6 +178,12 @@
 }
 .book-add-slot:disabled .book-add-slot-box {
   background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+}
+.book-add-slot:disabled :is(.shelf-text-primary, .shelf-text-muted, .book-add-plus) {
+  color: var(--disabled-fg);
+}
+.book-add-slot:disabled .book-add-plus {
   border-color: var(--disabled-border);
 }
 .book-add-slot-box {
@@ -283,6 +291,15 @@
   justify-content: flex-start;
   text-align: left;
 }
-.shelf-menu-danger {
+.book-card-popover .ash-btn.shelf-text-primary:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+}
+.ash-btn.shelf-menu-danger:not(:disabled, [aria-disabled="true"]) {
   color: var(--danger);
+}
+@media (hover: hover) {
+  .book-card-popover .ash-btn.shelf-menu-danger:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
 }

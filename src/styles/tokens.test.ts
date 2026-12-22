@@ -306,3 +306,107 @@ it('Minor-1 · .ash-seg không rò flex-shrink ngoài Cài đặt và container 
   expect(narrow36CoversWrapSeg).toBe(true);
   expect(narrow17CoversWrapSeg).toBe(true);
 });
+
+it('RM-16d1 · quy tắc kích thước tập trung ngoài @layer cho họ .ash-btn/.ash-seg/.ash-chip thắng .min-h-touch/.min-w-12 trên chuột thuần và tự nâng 48px trên cảm ứng', () => {
+  const isUnlayered = (node: { parent?: { type?: string; name?: string; parent?: unknown } }): boolean => {
+    let cur = node.parent as { type?: string; name?: string; parent?: unknown } | undefined;
+    while (cur) {
+      if (cur.type === 'atrule' && cur.name === 'layer') return false;
+      cur = cur.parent as { type?: string; name?: string; parent?: unknown } | undefined;
+    }
+    return true;
+  };
+  const findUnlayeredDecl = (selectorMatch: (sel: string) => boolean, prop: string): string[] => {
+    const values: string[] = [];
+    sheet.walkRules(rule => {
+      if (!isUnlayered(rule)) return;
+      if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+      if (!rule.selectors.some(selectorMatch)) return;
+      rule.walkDecls(prop, d => { values.push(d.value.trim()); });
+    });
+    return values;
+  };
+
+  // Biến gốc chuột thuần 36/32 px; trên <768px hoặc any-pointer:coarse tự nâng cả hai lên --control-touch (48px).
+  expect(tokensCss).toContain('--control-min: 36px;');
+  expect(tokensCss).toContain('--control-compact: 32px;');
+  let coarseMin: string | null = null;
+  let coarseCompact: string | null = null;
+  sheet.walkAtRules('media', at => {
+    if (!at.params.includes('width < 768px') || !at.params.includes('any-pointer: coarse')) return;
+    at.walkDecls('--control-min', d => { coarseMin = d.value.trim(); });
+    at.walkDecls('--control-compact', d => { coarseCompact = d.value.trim(); });
+  });
+  expect(coarseMin).toBe('var(--control-touch)');
+  expect(coarseCompact).toBe('var(--control-touch)');
+
+  // Khối tập trung ngoài @layer trong buttons.css (thắng @layer utilities .min-h-touch/.min-w-12).
+  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-seg, .ash-chip)', 'min-height')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-seg, .ash-chip)', 'height')).toContain('auto');
+  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-seg, .ash-chip):is(.min-w-12, .min-w-touch)', 'min-width')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-chip)[data-size="sm"]', 'min-height')).toContain('var(--control-compact)');
+  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-chip)[data-size="sm"]:is(.min-w-12, .min-w-touch)', 'min-width')).toContain('var(--control-compact)');
+  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="lg"]', 'min-height')).toContain('max(2.75rem, var(--control-min))');
+  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="icon"]', 'min-width')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="icon"]', 'min-height')).toContain('var(--control-min)');
+
+  // Điều khiển đồng hành ngoài .ash-btn (Thiết lập phiên .setup-toggle, bìa sách .book-cover-more-btn, ô nhập & quick-pill Reader).
+  expect(findUnlayeredDecl(s => s.includes('.setup-toggle'), 'min-height')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.includes('.book-cover-more-btn'), 'min-width')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.includes('.book-cover-more-btn'), 'min-height')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.trim() === '.reader-toc .lib-book-card > button', 'min-height')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.trim() === '.pdf-search-bar input', 'min-height')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.trim() === '.pdf-quick-pill .ash-btn[data-size="icon"]', 'min-height')).toContain('var(--control-compact)');
+  expect(findUnlayeredDecl(s => s.trim() === '.pdf-quick-pill .ash-btn[data-size="icon"]', 'min-width')).toContain('var(--control-compact)');
+});
+
+it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ .book-add-slot:disabled và chặn faux-bold JetBrains Mono', () => {
+  // 1) Major-2: .shelf-menu-danger và .shelf-text-primary trong .book-card-popover thắng .ash-btn[data-variant="ghost"] (0,2,0) và loại disabled.
+  let hasDangerRule = false;
+  let hasPrimaryMenuRule = false;
+  let addSlotRadius = false;
+  let addSlotOverflowHidden = false;
+  let addSlotDisabledTextFg = false;
+  let monoWeight500 = false;
+  const jetBrainsWeights = new Set<number>();
+
+  sheet.walkAtRules('font-face', at => {
+    let family = '';
+    let weight = 0;
+    at.walkDecls('font-family', d => { family = d.value.replace(/['"]/g, '').trim(); });
+    at.walkDecls('font-weight', d => { weight = Number(d.value.trim()); });
+    if (family === 'JetBrains Mono' && Number.isFinite(weight)) jetBrainsWeights.add(weight);
+  });
+
+  sheet.walkRules(rule => {
+    for (const sel of rule.selectors) {
+      const s = sel.trim();
+      if (s.includes('.ash-btn.shelf-menu-danger') && !s.includes(':hover') && s.includes(':not(:disabled, [aria-disabled="true"])')) {
+        rule.walkDecls('color', d => { if (d.value.trim() === 'var(--danger)') hasDangerRule = true; });
+      }
+      if (s.includes('.book-card-popover') && s.includes('.ash-btn.shelf-text-primary') && !s.includes(':hover') && s.includes(':not(:disabled, [aria-disabled="true"])')) {
+        rule.walkDecls('color', d => { if (d.value.trim() === 'var(--text-primary)') hasPrimaryMenuRule = true; });
+      }
+      if (s === '.book-add-slot') {
+        rule.walkDecls('border-radius', d => {
+          if (d.value.trim() === 'var(--radius-4) var(--radius-10) var(--radius-10) var(--radius-4)') addSlotRadius = true;
+        });
+        rule.walkDecls('overflow', d => { if (d.value.trim() === 'hidden') addSlotOverflowHidden = true; });
+      }
+      if (s.includes('.book-add-slot:disabled') && s.includes('.shelf-text-primary')) {
+        rule.walkDecls('color', d => { if (d.value.trim() === 'var(--disabled-fg)') addSlotDisabledTextFg = true; });
+      }
+      if (s.includes('.font-mono') && s.includes('.ash-btn') && s.includes('[aria-pressed="true"]')) {
+        rule.walkDecls('font-weight', d => { if (d.value.trim() === '500') monoWeight500 = true; });
+      }
+    }
+  });
+
+  expect(hasDangerRule).toBe(true);
+  expect(hasPrimaryMenuRule).toBe(true);
+  expect(addSlotRadius).toBe(true);
+  expect(addSlotOverflowHidden).toBe(true);
+  expect(addSlotDisabledTextFg).toBe(true);
+  expect([...jetBrainsWeights].sort((a, b) => a - b)).toEqual([400, 500]);
+  expect(monoWeight500).toBe(true);
+});

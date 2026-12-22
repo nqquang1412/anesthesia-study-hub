@@ -36,6 +36,7 @@ vi.mock('../../lib/tauriApi', () => ({
 
 import { ashApi, type LibraryBook, type PdfPageMetrics } from '../../lib/tauriApi';
 import { LibraryView } from './LibraryView';
+import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
 import { PdfReaderPane } from './PdfReaderPane';
 
 const mockedApi = vi.mocked(ashApi);
@@ -4486,14 +4487,35 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
       }
     });
 
-    it('RM-16d1 · Reader toolbar, popover hiển thị, tìm kiếm và scrubber dùng .ash-btn/.ash-seg, 0 disabled:opacity-* và 0 md:min-h-* đè chạm', async () => {
+    it('RM-16d1 · toàn bộ bề mặt Reader (toolbar, popover, tìm kiếm, đánh dấu, pill bôi chọn, khung highlight, scrubber) dùng .ash-btn/.ash-seg, 0 disabled:opacity-* và 0 md:min-h-* đè chạm', async () => {
+      const assertCleanControls = (scope: ParentNode, label: string) => {
+        const controls = Array.from(scope.querySelectorAll<HTMLElement>('button, input, select, textarea'));
+        expect(controls.length, `${label} thiếu điều khiển`).toBeGreaterThan(0);
+        for (const el of controls) {
+          // 3 nút giữ mốc ds-ratchet/ds-test (nâng 48px qua CSS nền control-states/reader-controls).
+          if (
+            el.hasAttribute('data-highlight-pin') ||
+            el.getAttribute('data-testid') === 'pdf-search-input' ||
+            el.getAttribute('data-testid') === 'pdf-peek-original-btn'
+          ) continue;
+          const cls = el.getAttribute('class') ?? '';
+          expect(cls, `${label} còn lớp nút cũ`).not.toMatch(/\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/);
+          expect(cls, `${label} còn disabled:opacity-*`).not.toMatch(/\bdisabled:opacity-/);
+          expect(cls, `${label} còn md:min-h-* đè chạm`).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/);
+        }
+      };
+
       await act(async () => {
-        root!.render(<PdfReaderPane book={TEST_BOOK} />);
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} onCreateClozeFromHighlight={vi.fn()} />);
+      });
+      await act(async () => {
+        await Promise.resolve();
       });
 
-      // Mở tìm kiếm + popover hiển thị
+      // Mở tìm kiếm, đánh dấu trang và popover hiển thị
       await act(async () => {
         container!.querySelector<HTMLButtonElement>('[data-testid="pdf-search-toggle"]')!.click();
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-bookmark-toggle"]')!.click();
         container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!.click();
       });
 
@@ -4505,21 +4527,100 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
         expect(btn.classList.contains('ash-seg')).toBe(true);
         expect(btn.classList.contains('min-h-touch')).toBe(true);
       }
+      assertCleanControls(container!, 'Reader toolbar + tìm kiếm + đánh dấu + hiển thị');
 
-      const controls = Array.from(container!.querySelectorAll<HTMLElement>('button, input, select, textarea'));
-      expect(controls.length).toBeGreaterThan(0);
-      for (const el of controls) {
-        // .oc-create thuộc src/features/studio (#213); 3 nút còn lại giữ mốc ds-ratchet/ds-test (nâng 48px qua CSS nền).
-        if (
-          el.classList.contains('oc-create') ||
-          el.hasAttribute('data-highlight-pin') ||
-          el.getAttribute('data-testid') === 'pdf-search-input' ||
-          el.getAttribute('data-testid') === 'pdf-peek-original-btn'
-        ) continue;
-        const cls = el.getAttribute('class') ?? '';
-        expect(cls).not.toMatch(/\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/);
-        expect(cls).not.toMatch(/\bdisabled:opacity-/);
-        expect(cls).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/);
+      // Bôi chọn văn bản nội trang -> mở PdfQuickHighlightPill -> kiểm nút đóng X tròn (data-size="icon") -> mở PdfAnnotationSidebar
+      const page0 = container!.querySelector<HTMLElement>('[data-page-canvas="0"]');
+      expect(page0).not.toBeNull();
+      const textSpan = page0!.querySelector<HTMLElement>('.pdf-text-span');
+      expect(textSpan).not.toBeNull();
+      vi.spyOn(page0!, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, right: 600, bottom: 800, width: 600, height: 800, x: 0, y: 0, toJSON: () => ({}),
+      });
+      const range = document.createRange();
+      range.setStart(textSpan!.firstChild!, 0);
+      range.setEnd(textSpan!.firstChild!, textSpan!.textContent!.length);
+      Object.defineProperty(range, 'getClientRects', {
+        configurable: true,
+        value: () => [
+          { left: 60, top: 160, right: 200, bottom: 184, width: 140, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+        ],
+      });
+      const sel = window.getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(range);
+      await act(async () => {
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+
+      const quickPill = container!.querySelector<HTMLElement>('.pdf-quick-pill');
+      expect(quickPill).not.toBeNull();
+      const quickCloseBtn = quickPill!.querySelector<HTMLButtonElement>('button[aria-label="Bỏ chọn văn bản"]');
+      expect(quickCloseBtn?.classList.contains('ash-btn')).toBe(true);
+      expect(quickCloseBtn?.getAttribute('data-size')).toBe('icon');
+      assertCleanControls(quickPill!, 'PdfQuickHighlightPill');
+
+      const openDraftBtn = quickPill!.querySelector<HTMLButtonElement>('[data-testid="touch-highlight-btn-0"]')!;
+      await act(async () => {
+        openDraftBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+        sel.removeAllRanges();
+      });
+      await act(async () => {
+        openDraftBtn.click();
+      });
+
+      const annotationDialog = container!.querySelector<HTMLElement>('.pdf-annotation');
+      expect(annotationDialog).not.toBeNull();
+      const colorButtons = annotationDialog!.querySelectorAll<HTMLButtonElement>('.lib-hl-color-btn');
+      expect(colorButtons).toHaveLength(5);
+      for (const btn of colorButtons) expect(btn.classList.contains('ash-btn')).toBe(true);
+      assertCleanControls(annotationDialog!, 'PdfAnnotationSidebar (tạo mới)');
+
+      // Kiểm trực tiếp PdfAnnotationSidebar ở chế độ sửa (có nút Xóa highlight, thẻ đã chọn, gợi ý và Tạo thẻ Cloze)
+      const editHost = document.createElement('div');
+      document.body.appendChild(editHost);
+      const editRoot = createRoot(editHost);
+      try {
+        await act(async () => {
+          editRoot.render(
+            <PdfAnnotationSidebar
+              highlightDraft={{
+                mode: 'edit',
+                highlightId: 'hl-1',
+                pageIndex: 0,
+                rects: [{ x: 0.1, y: 0.2, w: 0.5, h: 0.03 }],
+                quotedText: 'Propofol khởi mê tĩnh mạch',
+                colorKey: 'amber',
+                noteText: 'Liều 1,5–2,5 mg/kg',
+                termTags: ['Propofol'],
+                suggestedTags: ['Khởi mê'],
+              }}
+              customTagInput=""
+              isSavingHighlight={false}
+              canCreateCloze={true}
+              composingRef={{ current: false }}
+              isComposing={false}
+              onSetComposingState={vi.fn()}
+              onCloseDraft={vi.fn()}
+              onSelectColor={vi.fn()}
+              onNoteChange={vi.fn()}
+              onToggleTag={vi.fn()}
+              onCustomTagInputChange={vi.fn()}
+              onAddCustomTag={vi.fn()}
+              onDeleteHighlight={vi.fn()}
+              onCreateClozeFromDraft={vi.fn()}
+              onSaveHighlight={vi.fn()}
+            />,
+          );
+        });
+        expect(editHost.querySelectorAll('.ash-btn.lib-hl-color-btn')).toHaveLength(5);
+        expect(editHost.querySelector('.ash-btn.lib-danger-btn')).not.toBeNull();
+        expect(editHost.querySelector('.ash-btn.pdf-tag-selected')?.getAttribute('data-size')).toBe('sm');
+        expect(editHost.querySelector('.ash-btn.pdf-tag-suggested')?.getAttribute('data-size')).toBe('sm');
+        assertCleanControls(editHost, 'PdfAnnotationSidebar (chỉnh sửa)');
+      } finally {
+        await act(async () => editRoot.unmount());
+        editHost.remove();
       }
     });
 });
