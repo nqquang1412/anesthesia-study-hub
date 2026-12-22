@@ -9,7 +9,7 @@
   background: var(--bg-card);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: var(--radius-16);
+  border-radius: var(--radius-card);
   padding: 0;
   overflow: auto;
 }
@@ -49,29 +49,27 @@
   flex: 1 1 150px;
 }
 .studio-pane .studio-mode-switch {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-9);
-  background: var(--bg-recessed);
   min-inline-size: 0;
   align-self: flex-start;
   width: fit-content;
+  max-width: 100%;
 }
-.studio-pane .studio-mode-switch .segmented-btn {
-  border: 0;
-  border-radius: var(--radius-7);
-  min-height: 36px;
-  box-shadow: none;
+.studio-pane .studio-notice[data-tone="warn"] {
+  color: var(--warn);
 }
-.studio-pane .studio-mode-switch .segmented-btn.is-active {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  font-weight: 600;
-  box-shadow: var(--shadow-1);
+.studio-pane .studio-notice[data-tone="ok"] {
+  color: var(--ok);
+}
+.studio-pane .studio-cram-hint {
+  color: var(--text-muted);
+}
+.studio-row-actions {
+  margin-top: var(--space-8);
+  margin-left: var(--space-30);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
 }
 .studio-list {
   overflow: auto;
@@ -169,7 +167,6 @@ dialog.exam-insights {
 }
 
 .studio-pane .studio-filters { min-inline-size: 0; }
-.studio-pane .studio-list label { min-height: 48px; }
 .studio-pane .studio-list label > span { min-width: 0; }
 .studio-pane .studio-list article:last-child { border: 0; }
 .studio-pane footer { flex-shrink: 0; }
@@ -218,7 +215,13 @@ dialog.exam-insights {
   overflow-y: auto;
 }
 .studio-report > footer > div { min-width: 0; }
-.studio-cloze { overflow-y: auto; flex: 1 1 0; min-height: 0; }
+.studio-cloze {
+  overflow-y: auto;
+  flex: 1 1 0;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
 .studio-report:has(> .studio-cloze) > :is(.studio-list, footer, .studio-report-head) {
   display: none;
 }
