@@ -51,6 +51,7 @@
   --focus-ring: var(--focus-ring-dark);
   --disabled-bg: var(--bg-recessed);
   --disabled-fg: var(--text-muted);
+  --disabled-border: var(--border);
   --ash-surface-alt: var(--bg-raised);
   --ash-border: var(--border);
   font-family: var(--font-sans);

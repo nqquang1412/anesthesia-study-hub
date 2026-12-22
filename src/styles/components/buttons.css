@@ -67,8 +67,7 @@
     transition: background-color var(--motion-control) var(--ease-standard), transform var(--motion-press) var(--ease-standard);
   }
 
-  .primary-btn:hover:not(:disabled),
-  .settings-btn-primary:hover:not(:disabled) {
+  .primary-btn:hover:not(:disabled) {
     background: var(--accent-hover);
   }
 
@@ -87,5 +86,227 @@
 
   .secondary-btn:hover:not(:disabled) {
     border-color: var(--text-muted);
+  }
+
+  /* Họ điều khiển dùng chung theo PO06: kiềm chế, xanh mực chỉ cho hành động chính, không bóng đổ. */
+  .ash-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--control-gap);
+    min-height: var(--control-min);
+    height: auto;
+    max-width: 100%;
+    padding: var(--space-6) var(--space-16);
+    border-radius: var(--control-radius);
+    border: 1px solid var(--border-input);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: var(--control-label);
+    line-height: 1.35;
+    font-weight: 500;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    touch-action: manipulation;
+    box-shadow: none;
+    transition: background-color var(--motion-hover) var(--ease-standard),
+      border-color var(--motion-hover) var(--ease-standard),
+      color var(--motion-hover) var(--ease-standard),
+      transform var(--motion-press) var(--ease-standard);
+  }
+
+  .ash-btn:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+
+  .ash-btn:active:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(1px);
+  }
+
+  .ash-btn:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .ash-btn[data-variant="primary"] {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-weight: 600;
+  }
+
+  .ash-btn[data-variant="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--btn-primary-fg);
+  }
+
+  .ash-btn[data-variant="secondary"] {
+    background: var(--bg-card);
+    border-color: var(--border-input);
+    color: var(--text-primary);
+  }
+
+  .ash-btn[data-variant="ghost"] {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-secondary);
+    padding: var(--space-6) var(--space-12);
+  }
+
+  .ash-btn[data-variant="ghost"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--text-primary);
+  }
+
+  .ash-btn[data-variant="danger"] {
+    background: var(--danger-action);
+    border-color: var(--danger-action);
+    color: var(--danger-action-fg);
+    font-weight: 600;
+  }
+
+  .ash-btn[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--danger-hover);
+    border-color: var(--danger-hover);
+    color: var(--danger-action-fg);
+  }
+
+  .ash-btn[data-size="sm"] {
+    min-height: var(--control-compact);
+    padding: var(--space-4) var(--space-12);
+  }
+
+  .ash-btn[data-size="md"] {
+    min-height: var(--control-min);
+    padding: var(--space-6) var(--space-16);
+  }
+
+  .ash-btn[data-size="lg"] {
+    min-height: 2.75rem;
+    padding: var(--space-8) var(--space-18);
+  }
+
+  .ash-btn[data-size="icon"] {
+    min-width: var(--control-min);
+    min-height: var(--control-min);
+    padding: var(--space-6);
+    flex: none;
+  }
+
+  .ash-btn:is([aria-pressed="true"], .is-active):not([data-variant="primary"], [data-variant="danger"], :disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-on-soft);
+    font-weight: 600;
+  }
+
+  .ash-btn:is(:disabled, [aria-disabled="true"]) {
+    background: var(--disabled-bg);
+    border-color: var(--disabled-border);
+    color: var(--disabled-fg);
+    cursor: not-allowed;
+    opacity: 1;
+    box-shadow: none;
+    transform: none;
+  }
+
+  /* Nhóm chọn phân đoạn (.ash-seg-group / .ash-seg): vạch nhấn 2 px xanh mực, không đổ bóng. */
+  .ash-seg-group {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border-radius: var(--control-radius);
+    background: var(--bg-recessed);
+    border: 1px solid var(--border);
+  }
+
+  .ash-seg {
+    position: relative;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    min-height: var(--control-min);
+    height: auto;
+    padding: var(--space-6) var(--space-10);
+    border-radius: var(--radius-4);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--control-label);
+    line-height: 1.25;
+    font-weight: 500;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    touch-action: manipulation;
+    box-shadow: none;
+    transition: background-color var(--motion-hover) var(--ease-standard),
+      border-color var(--motion-hover) var(--ease-standard),
+      color var(--motion-hover) var(--ease-standard);
+  }
+
+  .ash-seg:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-primary);
+    background: var(--accent-soft);
+  }
+
+  .ash-seg:active:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(1px);
+  }
+
+  .ash-seg:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+    z-index: var(--z-content);
+  }
+
+  .ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active) {
+    background: var(--bg-card);
+    border-color: var(--border);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: none;
+  }
+
+  .ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active)::after {
+    content: "";
+    position: absolute;
+    left: var(--space-6);
+    right: var(--space-6);
+    bottom: 0;
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    pointer-events: none;
+  }
+
+  .ash-seg:is(:disabled, [aria-disabled="true"]) {
+    background: var(--disabled-bg);
+    border-color: var(--disabled-border);
+    color: var(--disabled-fg);
+    cursor: not-allowed;
+    opacity: 1;
+    box-shadow: none;
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ash-btn,
+    .ash-seg {
+      transition: none;
+      transform: none;
+    }
   }
 }
