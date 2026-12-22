@@ -8,28 +8,42 @@ type VerifiedInfo = Exclude<BuiltinQBankInfo, { status: 'unavailable' }>;
 interface Props {
   busy: boolean;
   onImport: () => void;
+  onAvailabilityChange?: (available: boolean) => void;
 }
 
-export function BuiltinQBankRow({ busy, onImport }: Props) {
+export function BuiltinQBankRow({ busy, onImport, onAvailabilityChange }: Props) {
   const [info, setInfo] = useState<VerifiedInfo | 'invalid' | null>(null);
 
   useEffect(() => {
     let current = true;
+    onAvailabilityChange?.(false);
     // Chỉ Rust xác minh gói. Không suy ra trạng thái cài đặt từ tổng số câu trong kho.
     ashApi.gmhsBuiltinQBankInfo().then((result) => {
-      if (!current || result?.status === 'unavailable') return;
+      if (!current) return;
+      if (result?.status === 'unavailable') {
+        onAvailabilityChange?.(false);
+        return;
+      }
       if (!result || !['available', 'conflict', 'installed'].includes(result.status)
         || !Number.isSafeInteger(result.questionCount) || result.questionCount <= 0
         || typeof result.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(result.sha256)) {
         setInfo('invalid');
+        onAvailabilityChange?.(false);
         return;
       }
       setInfo(result);
+      onAvailabilityChange?.(result.status === 'available');
     }).catch(() => {
-      if (current) setInfo('invalid');
+      if (current) {
+        setInfo('invalid');
+        onAvailabilityChange?.(false);
+      }
     });
-    return () => { current = false; };
-  }, []);
+    return () => {
+      current = false;
+      onAvailabilityChange?.(false);
+    };
+  }, [onAvailabilityChange]);
 
   if (!info) return null;
   if (info === 'invalid') {
@@ -58,7 +72,8 @@ export function BuiltinQBankRow({ busy, onImport }: Props) {
           id="settings-gmhs-builtin"
           type="button"
           disabled={busy}
-          className="settings-btn-primary tabular-nums"
+          className="ash-btn tabular-nums"
+          data-variant="primary"
           aria-describedby="builtin-qbank-hint"
           onClick={onImport}
         >

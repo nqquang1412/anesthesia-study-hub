@@ -4,13 +4,17 @@
 }
 
 /* Chỉ một hành động chính khi bản riêng có sẵn gói đi kèm. */
-.settings-group:has(#settings-gmhs-builtin) #settings-gmhs-saf {
+.settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-card);
-  border-color: var(--border-strong);
+  border-color: var(--border-input);
+  font-weight: 500;
 }
-.settings-group:has(#settings-gmhs-builtin) #settings-gmhs-saf:hover:not(:disabled) {
-  background: var(--bg-raised);
+@media (hover: hover) {
+  .settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
 }
 #settings-import-status:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -27,26 +31,24 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
 }
-.settings-sync-switch .settings-seg-btn[aria-pressed="true"] {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-}
-.settings-sync-switch .settings-seg-btn {
-  min-height: 48px;
+.settings-sync-switch .ash-seg {
   padding: var(--space-6);
   gap: var(--space-6);
 }
 .settings-section[hidden] { display: none; }
 .settings-wrap .settings-row-actions { min-width: 0; }
 .settings-wrap .settings-row-actions button { white-space: normal; overflow-wrap: anywhere; }
-@container settings (max-width: 36rem) {
+@container settings (width < 36rem) {
   .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-sync-switch svg { display: none; }
   .settings-display .settings-row { padding-block: var(--space-12); row-gap: var(--space-8); }
-  .settings-display .settings-segmented { width: 100%; }
+  .settings-wrap .ash-seg-group { width: 100%; }
 }
-@container settings (max-width: 17rem) {
+@container settings (width < 17rem) {
   .settings-tabs,
-  .settings-display .settings-segmented,
-  .settings-wrap .settings-sync-switch { grid-template-columns: minmax(0, 1fr); }
+  .settings-wrap .ash-seg-group,
+  .settings-wrap .settings-sync-switch {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+  }
 }

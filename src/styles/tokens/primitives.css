@@ -42,6 +42,7 @@
   --control-touch: 48px;
   --control-gap: var(--space-8);
   --control-radius: var(--radius-8);
+  --radius-card: var(--radius-12);
   --control-label: 0.8125rem;
   --control-badge: 0.6875rem;
   --reading-size: 1rem;

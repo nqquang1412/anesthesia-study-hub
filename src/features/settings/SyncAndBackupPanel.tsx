@@ -100,7 +100,7 @@ function ApplyDetails({ report }: { report: SyncApplyReport }) {
       {' · '}Tạm hoãn: {report.eventsDeferred}
       {report.eventsDeferred > 0 && (
         deferredSources && deferredSources.length > 0 ? (
-          <div role="status" data-testid="sync-deferred-sources" className="mt-1.5 flex flex-col gap-1" style={{ color: 'var(--text-primary)' }}>
+          <div role="status" data-testid="sync-deferred-sources" className="settings-apply-deferred mt-1.5 flex flex-col gap-1">
             <ul className="m-0 list-disc pl-4">
               {deferredSources.map((src) => (
                 <li key={`${src.kind}:${src.key}`}>
@@ -111,7 +111,7 @@ function ApplyDetails({ report }: { report: SyncApplyReport }) {
             <div>{getDeferredGuidance(deferredSources)}</div>
           </div>
         ) : (
-          <div role="status" style={{ color: 'var(--text-primary)' }}>
+          <div role="status" className="settings-apply-deferred">
             Hãy nhập gói GMHS .zip hoặc bổ sung các sách còn thiếu trong bộ 6 PDF, rồi đồng bộ lại.
           </div>
         )
@@ -180,20 +180,20 @@ function formatBackupTimestampVi(utcIso: string): string {
 
 function getSyncStatusMeta(status: SyncStatusKind | undefined): {
   label: string;
-  color: string;
+  tone: 'ok' | 'warn' | 'danger' | 'muted';
 } {
   switch (status) {
     case 'ready':
-      return { label: 'Sẵn sàng', color: 'var(--ok)' };
+      return { label: 'Sẵn sàng', tone: 'ok' };
     case 'pausedAfterRestore':
-      return { label: 'Tạm dừng sau khôi phục', color: 'var(--warn)' };
+      return { label: 'Tạm dừng sau khôi phục', tone: 'warn' };
     case 'authRequired':
-      return { label: 'Cần đăng nhập lại', color: 'var(--warn)' };
+      return { label: 'Cần đăng nhập lại', tone: 'warn' };
     case 'error':
-      return { label: 'Lỗi đồng bộ', color: 'var(--danger)' };
+      return { label: 'Lỗi đồng bộ', tone: 'danger' };
     case 'disabled':
     default:
-      return { label: 'Chưa kết nối', color: 'var(--text-muted)' };
+      return { label: 'Chưa kết nối', tone: 'muted' };
   }
 }
 
@@ -1171,11 +1171,7 @@ export function SyncAndBackupPanel({
           role="alert"
           data-testid="rescue-mode-banner"
           className="settings-alert"
-          style={{
-            borderColor: 'var(--danger)',
-            backgroundColor: 'var(--danger-soft)',
-            color: 'var(--danger)',
-          }}
+          data-tone="danger-soft"
         >
           {rescueNotice ??
             'Kho dữ liệu đang bị khóa để bảo toàn hiện trường. Chỉ cho phép chọn bản sao lưu để cứu hộ toàn kho.'}
@@ -1183,12 +1179,12 @@ export function SyncAndBackupPanel({
       )}
 
       {!rescueMode && (
-        <div className="settings-segmented settings-sync-switch" role="group" aria-label="Tác vụ đồng bộ và sao lưu">
+        <div className="ash-seg-group settings-sync-switch" role="group" aria-label="Tác vụ đồng bộ và sao lưu">
           {visibleSections.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
-              className="settings-seg-btn"
+              className="ash-seg min-h-touch"
               aria-pressed={section === id}
               aria-controls={`settings-sync-${id}`}
               disabled={(isBusy || isPreflighting || preflightConfirming) && section !== id}
@@ -1206,11 +1202,7 @@ export function SyncAndBackupPanel({
           role="status"
           data-testid="restore-cleanup-warning"
           className="settings-alert"
-          style={{
-            borderColor: 'var(--warn)',
-            backgroundColor: 'var(--warn-soft)',
-            color: 'var(--warn)',
-          }}
+          data-tone="warn-soft"
         >
           {cleanupWarning}
         </div>
@@ -1220,11 +1212,10 @@ export function SyncAndBackupPanel({
         <div
           role="status"
           data-testid="sync-paused-after-restore-banner"
-          className="settings-row"
-          style={{ backgroundColor: 'var(--warn-soft)' }}
+          className="settings-row settings-paused-banner"
         >
           <div className="settings-row-main">
-            <div className="settings-row-label" style={{ color: 'var(--warn)' }}>
+            <div className="settings-row-label">
               Đồng bộ tạm dừng sau khi khôi phục sao lưu
             </div>
             <div className="settings-row-desc">
@@ -1237,7 +1228,8 @@ export function SyncAndBackupPanel({
               disabled={isBusy}
               onClick={handleResumeAfterRestore}
               data-testid="sync-resume-after-restore-btn"
-              className="settings-btn-primary"
+              className="ash-btn"
+              data-variant="primary"
             >
               <FolderSync size={15} strokeWidth={1.5} aria-hidden="true" />
               <span>Tiếp tục từ bản hiện tại</span>
@@ -1249,7 +1241,8 @@ export function SyncAndBackupPanel({
               }
               onClick={e => handleResetFromDrive(e.currentTarget)}
               data-testid="sync-reset-from-drive-btn"
-              className="settings-btn-secondary"
+              className="ash-btn"
+              data-variant="secondary"
             >
               <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
               <span>Tải lại từ Drive</span>
@@ -1264,7 +1257,7 @@ export function SyncAndBackupPanel({
           tabIndex={-1}
           role="status"
           className="settings-alert"
-          style={{ borderColor: 'var(--border-strong)', color: 'var(--ok)' }}
+          data-tone="ok"
         >
           {statusMessage}
         </div>
@@ -1276,7 +1269,7 @@ export function SyncAndBackupPanel({
           tabIndex={-1}
           role="alert"
           className="settings-alert"
-          style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+          data-tone="danger"
         >
           {errorMessage}
         </div>
@@ -1290,7 +1283,8 @@ export function SyncAndBackupPanel({
             type="button"
             disabled={isBusy || loading}
             onClick={() => void refreshPanelState()}
-            className="settings-btn-ghost"
+            className="ash-btn"
+            data-variant="ghost"
             aria-label="Làm mới trạng thái đồng bộ"
           >
             <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
@@ -1306,13 +1300,12 @@ export function SyncAndBackupPanel({
                   {syncStatus?.accountLabel ?? 'Đồng bộ đám mây'}
                 </span>
                 <span
-                  className="inline-flex items-center gap-1.5 text-xs font-medium"
+                  className="settings-status-badge inline-flex items-center gap-1.5 text-xs font-medium"
                   data-testid="sync-status-badge"
-                  style={{ color: syncMeta.color }}
+                  data-tone={syncMeta.tone}
                 >
                   <span
                     className="settings-dot"
-                    style={{ backgroundColor: syncMeta.color }}
                     aria-hidden="true"
                   />
                   <span>{syncMeta.label}</span>
@@ -1339,7 +1332,8 @@ export function SyncAndBackupPanel({
                 {loginAttempt ? (
                   <button
                     type="button"
-                    className="settings-btn-secondary"
+                    className="ash-btn"
+                    data-variant="secondary"
                     data-testid="sync-google-cancel-btn"
                     onClick={() => {
                       void ashApi.syncGoogleCancelSignIn(loginAttempt).catch((error) => {
@@ -1355,7 +1349,8 @@ export function SyncAndBackupPanel({
                     disabled={isBusy}
                     onClick={handleGoogleSignIn}
                     data-testid="sync-google-signin-btn"
-                    className="settings-btn-primary"
+                    className="ash-btn"
+                    data-variant="primary"
                   >
                     <LogIn size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Đăng nhập Google</span>
@@ -1366,7 +1361,8 @@ export function SyncAndBackupPanel({
                     disabled={isBusy || isPausedAfterRestore}
                     onClick={handleGoogleSyncNow}
                     data-testid="sync-google-run-now-btn"
-                    className="settings-btn-primary"
+                    className="ash-btn"
+                    data-variant="primary"
                   >
                     <Cloud size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Đồng bộ ngay</span>
@@ -1378,7 +1374,8 @@ export function SyncAndBackupPanel({
                     disabled={isBusy}
                     onClick={handleGoogleSignOut}
                     data-testid="sync-google-signout-btn"
-                    className="settings-btn-ghost"
+                    className="ash-btn"
+                    data-variant="ghost"
                   >
                     <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Đăng xuất</span>
@@ -1404,7 +1401,7 @@ export function SyncAndBackupPanel({
             <div
               className="settings-inline-note"
               data-testid="sync-cloud-run-report"
-              style={{ color: 'var(--ok)' }}
+              data-tone="ok"
             >
               Đẩy: {formatVi(cloudRunReport.uploadedEvents)} sự kiện, {formatVi(cloudRunReport.uploadedBlobs)} media · Kéo: {formatVi(cloudRunReport.pulledEnvelopes)} gói · Áp dụng: {formatVi(cloudRunReport.applyReport.eventsApplied)}
               <ApplyDetails report={cloudRunReport.applyReport} />
@@ -1425,7 +1422,8 @@ export function SyncAndBackupPanel({
                   disabled={isBusy}
                   onClick={handleLoadRemoteBooks}
                   data-testid="sync-drive-list-books-btn"
-                  className="settings-btn-secondary"
+                  className="ash-btn"
+                  data-variant="secondary"
                 >
                   <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
                   <span>Liệt kê sách</span>
@@ -1452,7 +1450,8 @@ export function SyncAndBackupPanel({
                     disabled={isBusy || !selectedUploadBookId}
                     onClick={handleUploadSelectedBook}
                     data-testid="sync-drive-upload-book-btn"
-                    className="settings-btn-secondary shrink-0"
+                    className="ash-btn shrink-0"
+                    data-variant="secondary"
                   >
                     <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Tải lên Drive</span>
@@ -1463,8 +1462,7 @@ export function SyncAndBackupPanel({
               {bookTransferProgress && (
                 <div
                   data-testid="drive-transfer-progress"
-                  className="mt-2 flex w-full flex-col gap-2 rounded-lg border p-3 text-sm"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-recessed)' }}
+                  className="settings-subpanel settings-subpanel--recessed mt-2 flex w-full flex-col gap-2 rounded-lg border p-3 text-sm"
                 >
                   {bookTransferProgress.isBatch && (
                     <label className="flex w-full flex-col gap-1 text-xs">
@@ -1514,11 +1512,11 @@ export function SyncAndBackupPanel({
                   {bookTransferProgress.isBatch && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {bookTransferProgress.cancelling ? (
-                        <span className="text-xs" style={{ color: 'var(--warn)' }}>
+                        <span className="settings-tone-warn text-xs">
                           Đang dừng sau khi hoàn tất cuốn hiện tại...
                         </span>
                       ) : (
-                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <span className="settings-tone-muted text-xs">
                           Đang xử lý tuần tự từng cuốn để bảo toàn dữ liệu.
                         </span>
                       )}
@@ -1527,7 +1525,8 @@ export function SyncAndBackupPanel({
                         disabled={bookTransferProgress.cancelling}
                         onClick={handleRequestCancelBatch}
                         data-testid="sync-drive-batch-cancel-btn"
-                        className="settings-btn-secondary min-h-[48px]"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
                       >
                         <PauseCircle size={15} strokeWidth={1.5} aria-hidden="true" />
                         <span>
@@ -1546,8 +1545,8 @@ export function SyncAndBackupPanel({
                   {missingOnDrive.length === 0 && missingLocally.length === 0 ? (
                     <div
                       data-testid="drive-books-synced-empty"
-                      className="rounded-lg border px-3 py-2 text-xs"
-                      style={{ borderColor: 'var(--border)', color: 'var(--ok)' }}
+                      className="settings-subpanel rounded-lg border px-3 py-2 text-xs"
+                      data-tone="ok"
                     >
                       {remoteBooks.length === 0 && localBooks.filter((b) => b.fileSizeBytes > 0).length === 0
                         ? 'Chưa có tệp PDF nào trên máy hoặc trên Drive'
@@ -1558,11 +1557,10 @@ export function SyncAndBackupPanel({
                   {missingOnDrive.length > 0 && (
                     <div
                       data-testid="drive-missing-on-drive"
-                      className="flex flex-col gap-2 rounded-lg border p-3"
-                      style={{ borderColor: 'var(--border)' }}
+                      className="settings-subpanel flex flex-col gap-2 rounded-lg border p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        <span className="settings-subpanel-title text-xs font-semibold">
                           Thiếu trên Drive ({formatVi(missingOnDrive.length)})
                         </span>
                         <button
@@ -1570,7 +1568,8 @@ export function SyncAndBackupPanel({
                           disabled={isBusy}
                           onClick={() => handleBatchUploadMissing(missingOnDrive)}
                           data-testid="sync-drive-upload-missing-btn"
-                          className="settings-btn-primary min-h-[48px]"
+                          className="ash-btn min-h-touch"
+                          data-variant="secondary"
                         >
                           <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
                           <span>Tải lên tất cả sách thiếu ({formatVi(missingOnDrive.length)})</span>
@@ -1579,8 +1578,7 @@ export function SyncAndBackupPanel({
                       {missingOnDrive.map((book) => (
                         <div
                           key={book.id}
-                          className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
-                          style={{ borderColor: 'var(--border)' }}
+                          className="settings-subpanel-item flex flex-wrap items-center justify-between gap-2 border-t pt-2"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-medium">{book.title}</div>
@@ -1596,11 +1594,10 @@ export function SyncAndBackupPanel({
                   {missingLocally.length > 0 && (
                     <div
                       data-testid="drive-missing-locally"
-                      className="flex flex-col gap-2 rounded-lg border p-3"
-                      style={{ borderColor: 'var(--border)' }}
+                      className="settings-subpanel flex flex-col gap-2 rounded-lg border p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        <span className="settings-subpanel-title text-xs font-semibold">
                           Thiếu trên thiết bị này ({formatVi(missingLocally.length)})
                         </span>
                         <button
@@ -1608,7 +1605,8 @@ export function SyncAndBackupPanel({
                           disabled={isBusy}
                           onClick={() => handleBatchDownloadMissing(missingLocally)}
                           data-testid="sync-drive-download-missing-btn"
-                          className="settings-btn-primary min-h-[48px]"
+                          className="ash-btn min-h-touch"
+                          data-variant="secondary"
                         >
                           <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                           <span>Tải về tất cả sách thiếu ({formatVi(missingLocally.length)})</span>
@@ -1617,8 +1615,7 @@ export function SyncAndBackupPanel({
                       {missingLocally.map((rb) => (
                         <div
                           key={rb.driveFileId}
-                          className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
-                          style={{ borderColor: 'var(--border)' }}
+                          className="settings-subpanel-item flex flex-wrap items-center justify-between gap-2 border-t pt-2"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-medium">{rb.name}</div>
@@ -1631,7 +1628,8 @@ export function SyncAndBackupPanel({
                             disabled={isBusy}
                             onClick={() => handleDownloadRemoteBook(rb)}
                             data-testid={`sync-drive-download-${rb.driveFileId}`}
-                            className="settings-btn-secondary min-h-[48px]"
+                            className="ash-btn min-h-touch"
+                            data-variant="secondary"
                           >
                             <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                             <span>Tải về</span>
@@ -1644,15 +1642,13 @@ export function SyncAndBackupPanel({
                   {syncedRemoteBooks.length > 0 && (
                     <details
                       data-testid="drive-synced-books"
-                      className="rounded-lg border p-3"
-                      style={{ borderColor: 'var(--border)' }}
+                      className="settings-subpanel rounded-lg border p-3"
                     >
                       <summary
-                        className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold md:min-h-8 [&::-webkit-details-marker]:hidden"
-                        style={{ color: 'var(--text-secondary)' }}
+                        className="settings-subpanel-summary flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold md:min-h-8 [&::-webkit-details-marker]:hidden"
                       >
                         <span>Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})</span>
-                        <span className="font-normal" style={{ color: 'var(--text-muted)' }}>
+                        <span className="settings-tone-muted font-normal">
                           Chạm để xem
                         </span>
                       </summary>
@@ -1660,8 +1656,7 @@ export function SyncAndBackupPanel({
                         {syncedRemoteBooks.map((rb) => (
                           <div
                             key={rb.driveFileId}
-                            className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
-                            style={{ borderColor: 'var(--border)' }}
+                            className="settings-subpanel-item flex flex-wrap items-center justify-between gap-2 border-t pt-2"
                           >
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-sm font-medium">{rb.name}</div>
@@ -1706,7 +1701,8 @@ export function SyncAndBackupPanel({
                 disabled={isBusy}
                 onClick={handleExportLocalSyncZip}
                 data-testid="sync-export-local-btn"
-                className="settings-btn-secondary"
+                className="ash-btn"
+                data-variant="secondary"
               >
                 <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
                 <span>Xuất gói .zip</span>
@@ -1716,7 +1712,8 @@ export function SyncAndBackupPanel({
                 disabled={isBusy}
                 onClick={handleImportLocalSyncZip}
                 data-testid="sync-import-local-btn"
-                className="settings-btn-secondary"
+                className="ash-btn"
+                data-variant="secondary"
               >
                 <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                 <span>Nhập gói .zip</span>
@@ -1734,7 +1731,7 @@ export function SyncAndBackupPanel({
             <div
               className="settings-inline-note"
               data-testid="sync-apply-report"
-              style={{ color: 'var(--ok)' }}
+              data-tone="ok"
             >
               Hợp nhất: {formatVi(applyReport.envelopesProcessed)} gói · +{formatVi(applyReport.eventsApplied)} áp dụng
               <ApplyDetails report={applyReport} />
@@ -1763,7 +1760,8 @@ export function SyncAndBackupPanel({
                     disabled={isBusy || isPreflighting || preflightConfirming}
                     onClick={handleRunDailyAutoBackupCheck}
                     data-testid="backup-daily-check-btn"
-                    className="settings-btn-secondary"
+                    className="ash-btn"
+                    data-variant="secondary"
                   >
                     <Archive size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Sao lưu ngay</span>
@@ -1779,7 +1777,7 @@ export function SyncAndBackupPanel({
                   </div>
                 </div>
                 <div className="settings-row-actions">
-                  <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-2 text-sm">
+                  <label className="inline-flex min-h-touch min-w-12 cursor-pointer items-center justify-center gap-2 text-sm">
                     <input
                       type="checkbox"
                       checked={includePdfsBackup}
@@ -1793,7 +1791,8 @@ export function SyncAndBackupPanel({
                     disabled={isBusy || isPreflighting || preflightConfirming}
                     onClick={handleExportBackupDialog}
                     data-testid="backup-export-dialog-btn"
-                    className="settings-btn-secondary"
+                    className="ash-btn"
+                    data-variant="secondary"
                   >
                     <Upload size={15} aria-hidden="true" /> Xuất bản sao…
                   </button>
@@ -1812,7 +1811,8 @@ export function SyncAndBackupPanel({
               disabled={isBusy || isPreflighting || preflightConfirming}
               onClick={e => void handleRestoreBackupDialog(e.currentTarget)}
               data-testid="backup-restore-dialog-btn"
-              className="settings-btn-secondary min-h-[48px]"
+              className="ash-btn min-h-touch"
+              data-variant="secondary"
             >
               <RotateCcw size={15} aria-hidden="true" /> Khôi phục…
             </button>
@@ -1841,7 +1841,7 @@ export function SyncAndBackupPanel({
               role="alert"
               data-testid="backup-list-error"
               className="settings-alert"
-              style={{ borderColor: 'var(--warn)', color: 'var(--warn)' }}
+              data-tone="warn"
             >
               Không tải được danh sách sao lưu nội bộ ({backupListError}). Bạn vẫn có thể chọn tệp ZIP ngoài ở trên.
             </div>
@@ -1862,12 +1862,7 @@ export function SyncAndBackupPanel({
                       </span>
                       <span
                         data-testid={`backup-kind-${entry.fileName}`}
-                        className="rounded-md border px-1.5 py-0.5 text-[11px] font-medium"
-                        style={{
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-secondary)',
-                          background: 'var(--bg-recessed)',
-                        }}
+                        className="settings-kind-tag"
                       >
                         {formatBackupKindVi(entry.backupKind)}
                       </span>
@@ -1886,7 +1881,8 @@ export function SyncAndBackupPanel({
                       data-testid={`backup-restore-internal-${entry.fileName}`}
                       disabled={isBusy || isPreflighting || preflightConfirming}
                       onClick={(e) => void handlePreflightInternal(entry.fileName, e.currentTarget)}
-                      className="settings-btn-secondary min-h-[48px]"
+                      className="ash-btn min-h-touch"
+                      data-variant="secondary"
                     >
                       <RotateCcw size={15} aria-hidden="true" />
                       <span>Khôi phục</span>
