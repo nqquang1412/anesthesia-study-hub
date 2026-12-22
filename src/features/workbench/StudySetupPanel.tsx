@@ -392,13 +392,13 @@ export function StudySetupPanel({
           </p>
           <div className="flex flex-wrap gap-2">
             {errorMessage && (
-              <button type="button" onClick={onRefresh} className="ash-btn min-h-touch md:min-h-9" data-variant="secondary">
+              <button type="button" onClick={onRefresh} className="ash-btn min-h-touch" data-variant="secondary">
                 <RefreshCw size={14} aria-hidden="true" />
                 <span>Tải lại</span>
               </button>
             )}
             {onOpenSettings && (
-              <button type="button" onClick={onOpenSettings} className="ash-btn min-h-touch md:min-h-9" data-variant="primary">
+              <button type="button" onClick={onOpenSettings} className="ash-btn min-h-touch" data-variant="primary">
                 <Settings size={14} aria-hidden="true" />
                 <span>Thêm bộ câu hỏi (.zip)</span>
               </button>
@@ -557,12 +557,12 @@ export function StudySetupPanel({
                   onChange={(e) => setSavePresetName(e.target.value)}
                   placeholder="Ôn sáng · 20 câu"
                   aria-label="Tên mẫu đề tự lưu"
-                  className="field-input min-h-touch min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px] md:min-h-8"
+                  className="field-input min-h-touch min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px]"
                 />
                 <button
                   type="submit"
                   disabled={invalid || !savePresetName.trim()}
-                  className="ash-btn min-h-touch px-3 text-xs md:min-h-8"
+                  className="ash-btn min-h-touch px-3 text-xs"
                   data-variant="secondary"
                   data-size="sm"
                 >
@@ -571,7 +571,7 @@ export function StudySetupPanel({
                 <button
                   type="button"
                   onClick={() => setIsSavePresetOpen(false)}
-                  className="ash-btn min-h-touch md:min-h-8"
+                  className="ash-btn min-h-touch"
                   data-variant="ghost"
                   data-size="sm"
                 >
@@ -637,7 +637,7 @@ export function StudySetupPanel({
                           markEdited();
                           setSelectedModules([]);
                         }}
-                        className="ash-btn setup-text-primary min-h-touch min-w-12 px-2 text-xs font-medium md:min-h-8 md:min-w-0"
+                        className="ash-btn setup-text-primary min-h-touch min-w-12 px-2 text-xs font-medium"
                         data-variant="ghost"
                         data-size="sm"
                       >
@@ -833,7 +833,7 @@ export function StudySetupPanel({
             </div>
 
             <div className="setup-part">
-              <label className="setup-toggle min-h-touch min-w-12 md:min-h-8">
+              <label className="setup-toggle min-h-touch min-w-12">
                 <input
                   type="checkbox"
                   checked={keepCaseOrder}
@@ -844,7 +844,7 @@ export function StudySetupPanel({
                 />
                 Giữ liền mạch ca lâm sàng tuần tự
               </label>
-              <label className="setup-toggle min-h-touch min-w-12 md:min-h-8">
+              <label className="setup-toggle min-h-touch min-w-12">
                 <input
                   type="checkbox"
                   checked={shuffle}
@@ -1024,7 +1024,7 @@ export function StudySetupPanel({
             )}
             <button
               type="button"
-              className="ash-btn min-h-touch w-full md:min-h-10"
+              className="ash-btn min-h-touch w-full"
               data-variant="primary"
               disabled={isLoading || isSubmitting || invalid || !available}
               aria-describedby={summaryId}
@@ -1088,7 +1088,7 @@ export function StudySetupPanel({
                         type="button"
                         disabled={isLoading}
                         onClick={() => onResumeOrOpenSession(sess)}
-                        className="ash-btn min-h-touch px-3 text-xs md:min-h-8"
+                        className="ash-btn min-h-touch px-3 text-xs"
                         data-variant="secondary"
                         data-size="sm"
                       >

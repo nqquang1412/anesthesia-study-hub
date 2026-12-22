@@ -4108,6 +4108,52 @@ describe('WorkbenchView', () => {
       assertCleanSetup();
     });
 
+    it('RM-16c · không dùng md:min-h-* hay md:min-w-0 đè min-h-touch trên tablet cảm ứng (gồm .setup-toggle, nút và ô nhập)', async () => {
+      const assertNoViewportTouchShrink = (scope: ParentNode, label: string) => {
+        const controls = Array.from(scope.querySelectorAll<HTMLElement>('button, input, label, select, summary'));
+        expect(controls.length, `${label}: thiếu điều khiển`).toBeGreaterThan(0);
+        for (const el of controls) {
+          const cls = el.getAttribute('class') ?? '';
+          expect(cls, `${label} · ${el.tagName}.${cls} bị thu nhỏ min-height theo md/sm/lg trên tablet cảm ứng`)
+            .not.toMatch(/(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/);
+          if (/\bmin-w-(?:12|touch)\b/.test(cls)) {
+            expect(cls, `${label} · ${el.tagName}.${cls} bị bỏ min-width cảm ứng theo md/sm/lg`)
+              .not.toMatch(/(?:^|\s)(?:sm|md|lg|xl|2xl):min-w-0(?=\s|$)/);
+          }
+        }
+      };
+
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, masteredCount: 1 });
+      mockedApi.qbankCountMatchingQuestions.mockResolvedValue({ matchedCount: 4, asOfEpochMs: 1 });
+      mockedApi.studyListSessions.mockResolvedValue([
+        { ...makeTutorState(true).session, id: 'sess-touch', title: 'Phiên gần đây', status: 'submitted' as const, scorePercent: 100 },
+      ]);
+      await act(async () => { root!.render(<WorkbenchView />); });
+      const panel = container!.querySelector('[data-testid="study-setup-panel"]')!;
+
+      // Trạng thái Mẫu đề + form Lưu cấu hình
+      await click(button('Lưu cấu hình hiện tại'));
+      assertNoViewportTouchShrink(panel, 'mẫu đề + lưu mẫu');
+
+      // Trạng thái Bộ lọc + chọn 1 chuyên đề (hiện nút Bỏ chọn) + kiểm đủ 3 nhãn .setup-toggle
+      await click(button('Bộ lọc', '.setup-switch'));
+      await click(container!.querySelector<HTMLButtonElement>('.setup-module-row')!);
+      const toggles = Array.from(panel.querySelectorAll<HTMLLabelElement>('label.setup-toggle'));
+      expect(toggles).toHaveLength(3);
+      for (const toggle of toggles) {
+        expect(toggle.className).toContain('min-h-touch');
+      }
+      assertNoViewportTouchShrink(panel, 'bộ lọc + .setup-toggle');
+
+      // Trạng thái kho trống (hiển thị nút Tải lại và Thêm bộ câu hỏi)
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, totalQuestions: 0, modules: [] });
+      mockedApi.studyListSessions.mockResolvedValue([]);
+      await act(async () => {
+        root!.render(<WorkbenchView key="empty-touch" onOpenSettings={vi.fn()} />);
+      });
+      assertNoViewportTouchShrink(container!, 'kho trống');
+    });
+
     it('đổi giữa mẫu đề và bộ lọc không làm mất lựa chọn hoặc bỏ qua lỗi số câu', async () => {
       await act(async () => { root!.render(<WorkbenchView />); });
       const filters = button('Bộ lọc', '.setup-switch');

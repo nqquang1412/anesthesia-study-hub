@@ -197,6 +197,21 @@ it('họ .ash-btn/.ash-seg/.ash-chip, --radius-card, 1 bán kính pill và --dis
   expect(tokensCss).not.toMatch(/\.preset-badge\b/);
   expect(tokensCss).not.toMatch(/\.setup-seg-(?:btn|track)\b/);
   expect(tokensCss).toContain('.settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):not(:disabled)');
+
+  // .setup-toggle phải bám --control-min để nhận 48px trên tablet cảm ứng (any-pointer: coarse).
+  let setupToggleMinHeight: string | null = null;
+  let coarseControlMin: string | null = null;
+  sheet.walkRules(rule => {
+    if (rule.selectors.some(sel => sel.trim() === '.setup-toggle')) {
+      rule.walkDecls('min-height', d => { setupToggleMinHeight = d.value; });
+    }
+    const parentMedia = rule.parent?.type === 'atrule' && rule.parent.name === 'media' ? rule.parent.params.trim() : '';
+    if (parentMedia.includes('any-pointer: coarse')) {
+      rule.walkDecls('--control-min', d => { coarseControlMin = d.value; });
+    }
+  });
+  expect(setupToggleMinHeight).toBe('var(--control-min)');
+  expect(coarseControlMin).toBe('var(--control-touch)');
 });
 
 it('Major-1 · .ash-chip cho phép xuống dòng theo max-width: 100%, không ép white-space: nowrap', () => {
