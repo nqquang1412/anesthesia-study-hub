@@ -167,12 +167,15 @@ test('V5 AVD · đọc ToggleButton đúng nhóm và nhận lựa chọn trong X
 });
 
 test('V5 AVD · theo ngày AVD qua năm mới, sai số tối đa một đơn vị và đúng mức vừa chấm', () => {
-  const status = 'Đã lưu: Tốt · ôn lại sau 49 ngày — Thứ Sáu, 05/02/2027';
+  const status = 'Đã lưu: Tốt, ôn lại sau 49 ngày — Thứ Sáu, 05/02/2027';
   const check = (label, s = status) => savedSchedule(label,s,'2026-12-18');
   assert.equal(check('Tốt 3 tháng').labelMatch,true);
   assert.equal(check('Tốt 4 tháng').labelMatch,false);
   assert.equal(check('Tốt 49 ngày').dateMatch,true);
   assert.equal(check('Tốt 49 ngày',status.replace('05/02','06/02')).dateMatch,false);
+  assert.equal(check('Tốt 49 ngày', 'Đã lưu, ôn lại 5/2/2027').labelMatch, true);
+  assert.equal(check('Tốt 8 ngày', 'Đã lưu, ôn lại 26/12').labelMatch, true);
+  assert.equal(check('Tốt 49 ngày', 'Đã lưu, ôn lại 26/12').labelMatch, false);
   for (const bad of [null, 'Đang lưu…', status.replace('Tốt','Dễ'), status.replace('Đã lưu','Đã lưu (tự chấm)')]) {
     assert.throws(() => check('Tốt 49 ngày',bad), Missing);
   }
@@ -186,8 +189,8 @@ function tutor({ baseline, drift, missing, wrongDate, wrongLabel, badWarmup, con
   const setup = [node('Bộ lọc'),node('Tất cả','Số lượng câu'),node('Bắt đầu phiên Gia sư')];
   const leaveDialog = [node('Rời phiên Gia sư?', undefined, 'TextView'), node('Ở lại', undefined, 'Button'), node('Về thiết lập', undefined, 'Button')];
   const question = [node('Câu 1/50'),node('Gia sư · Đã làm 0/50'),node('QA-Q001'),node('A synthetic','Các lựa chọn trả lời')];
-  const easy = 'Đã lưu: Dễ · ôn lại sau 82 ngày — Thứ Tư, 10/03/2027';
-  const good = 'Đã lưu: Tốt · ôn lại sau 49 ngày — Thứ Sáu, ' + (wrongDate ? '04' : '05') + '/02/2027';
+  const easy = 'Đã lưu: Dễ, ôn lại sau 82 ngày — Thứ Tư, 10/03/2027';
+  const good = 'Đã lưu: Tốt, ôn lại sau 49 ngày — Thứ Sáu, ' + (wrongDate ? '04' : '05') + '/02/2027';
   const pages = [setup,setup,setup,setup,question,bar(),bar(badWarmup ? easy.replace('10/03','11/03') : easy),
     [node('Về Thiết lập')], ...(confirmLeave ? [leaveDialog] : []),
     setup,setup,setup,question,bar(null,wrongLabel ? 'Tốt 4 tháng' : undefined),

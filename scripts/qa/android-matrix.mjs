@@ -100,7 +100,7 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
     await setupButton(a, /^Bắt đầu phiên Gia sư$/, pause);
     await pause(750);
     const nodes = await a.dump();
-    need(find(nodes, /^Câu \d+\/\d+$/), 'Chưa vào màn câu hỏi Gia sư');
+    need(find(nodes, /^Câu \d+\/\d+(?:$|, )/), 'Chưa vào màn câu hỏi Gia sư');
   });
 
   await snap('explanation', async () => {
@@ -109,7 +109,7 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
     need(opt, 'Thiếu đáp án A để chụp Giải thích');
     a.tapXY(opt.b);
     await pause(500);
-    await a.tap(/^Nộp đáp án/);
+    await a.tap(/^Kiểm tra$/);
     await pause(750);
   });
   await goHome(a, c, pause, closeIme);

@@ -196,7 +196,7 @@ test('visitPortraitTheme chạy 36 mốc thật trên UI giả, vẫn đi tiếp
     if (rx.test('Giấy ngà')) mode = 'hybrid';
     if (rx.test('Thuần tối')) mode = 'obsidian';
     for (const [name, screen] of Object.entries({ 'Cài đặt': 'general', 'Sao lưu': 'backup',
-      'Tìm nhanh': 'palette', 'Bàn học': 'setup', 'Nộp đáp án': 'explanation', 'Thẻ': 'front', 'Hiện đáp án': 'back' })) {
+      'Tìm nhanh': 'palette', 'Bàn học': 'setup', 'Kiểm tra': 'explanation', 'Thẻ': 'front', 'Hiện đáp án': 'back' })) {
       if (rx.test(name)) current = screen;
     }
   };

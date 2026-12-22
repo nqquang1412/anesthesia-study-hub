@@ -35,7 +35,9 @@ export async function auditDocument(theme, screen, version, config, hash) {
     const choices = [...document.querySelectorAll('button.option-btn')];
     if (screen === 'question') return choices.length > 0 && choices.every(b => !b.disabled && b.ariaPressed !== 'true');
     if (screen === 'explanation') return choices.length > 0 && choices.every(b => b.disabled)
-      && choices.some(b => b.ariaPressed === 'true') && !!document.querySelector('.explain-pane .rationale-card');
+      && choices.some(b => b.ariaPressed === 'true')
+      && !!document.querySelector('.option-card.is-done .option-rationale')
+      && !!document.querySelector('[data-testid="study-verdict"]');
     return true;
   };
   if (!correctState()) return { error: 'state' };

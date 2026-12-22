@@ -546,7 +546,7 @@ export function matchesStatus(status, row) {
     ? `${row.cardDays} ngày — ${date}`
     : `10 phút — ${due.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}, ${date}`;
   const prefix = row.source === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
-  const expected = `${prefix}: ${ratings[row.rating - 1]} · ôn lại sau ${schedule}`;
+  const expected = `${prefix}: ${ratings[row.rating - 1]}, ôn lại sau ${schedule}`;
   return row.minutes === (row.cardDays ? row.cardDays * 1440 : 10) &&
     status.text.toLocaleLowerCase('vi-VN') === expected.toLocaleLowerCase('vi-VN');
 }
@@ -556,19 +556,18 @@ async function tutorQuestion(p, c, tag, question) {
   await button(p, 'Bộ lọc').click();
   await button(p.getByRole('group', { name: 'Số lượng câu' }), 'Tất cả').click();
   await button(p, 'Bắt đầu phiên Gia sư').click();
-  const meta = p.locator('.workbench-subbar .question-meta');
-  const code = meta.getByText(/^QA-Q\d+$/);
-  const next = button(p.locator('footer.workbench-action-bar'), 'Câu tiếp theo');
+  const desk = p.locator('.study-desk[data-question-code]');
+  const next = button(p.locator('footer.workbench-action-bar'), 'Câu tiếp');
   const visited = [];
   for (;;) {
-    await code.waitFor();
-    const id = (await code.innerText()).trim();
-    need(!visited.includes(id), `Mã câu lặp khi tìm ${question}`);
+    await desk.waitFor();
+    const id = ((await desk.getAttribute('data-question-code')) ?? '').trim();
+    need(/^QA-Q\d+$/.test(id) && !visited.includes(id), `Mã câu không hợp lệ hoặc lặp khi tìm ${question}`);
     visited.push(id);
     if (id === question) break;
     need(await next.isVisible(), `Hết phiên sau ${visited.length} câu, thiếu ${question}`);
     await next.click();
-    await meta.getByText(id, { exact: true }).waitFor({ state: 'hidden' });
+    await p.locator(`.study-desk[data-question-code="${id}"]`).waitFor({ state: 'hidden' });
   }
   c.step(tag + '-question', { question, visited });
   await submitTutorAnswer(p);
@@ -576,7 +575,7 @@ async function tutorQuestion(p, c, tag, question) {
 
 async function submitTutorAnswer(p) {
   await p.locator('button.option-btn:enabled').first().click();
-  await button(p, /Nộp đáp án/).click();
+  await button(p, /^Kiểm tra$/).click();
 }
 
 async function labels(buttons) {
@@ -760,13 +759,13 @@ export async function captureMatrix(c, run, withSeed, measure) {
     if (!setupReady) return;
     const questionReady = await section('question', async () => {
       await button(p, 'Bắt đầu phiên Gia sư').click();
-      await button(p, /Nộp đáp án/).waitFor();
+      await button(p, /^Kiểm tra$/).waitFor();
       await snap('question', p.locator('button.option-btn:enabled').first());
     });
     if (!questionReady) return;
     await section('explanation', async () => {
       await submitTutorAnswer(p);
-      await snap('explanation', p.locator('.explain-pane .rationale-card').first());
+      await snap('explanation', p.locator('.option-card.is-done .option-rationale').first());
     });
   });
   if (!measure) need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');

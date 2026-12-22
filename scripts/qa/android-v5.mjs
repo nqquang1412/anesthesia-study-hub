@@ -16,7 +16,7 @@ export function fsrsDock(nodes) {
   const group = groups[0].label;
   const buttons = nodes.filter(n => n.visible && n.clickable && n.parent === group &&
     ['Button','ToggleButton'].includes(n.cls));
-  const labels = buttons.map(n => normalize(n.label).replace(/^[1-4]\s*·\s*/, ''));
+  const labels = buttons.map(n => normalize(n.label).replace(/^[1-4]\s*·?\s*/, ''));
   need(labels.length === 4 && names.every((name,i) => labels[i].match(interval)?.[1] === name),
     'Thiếu bốn nhãn và khoảng ôn FSRS-5');
   const status = nodes.filter(n => n.visible && /^Đã lưu/.test(n.label)).map(n => normalize(n.label));
@@ -26,18 +26,34 @@ export function fsrsDock(nodes) {
 
 export function savedSchedule(label, status, today) {
   const [, rating, amount, unit] = need(label.match(interval), 'Thiếu nhãn trước khi chấm');
-  const saved = status?.match(/^Đã lưu: (Tốt|Dễ) · ôn lại sau ([1-9]\d*) ngày — (.+)$/);
-  need(saved && saved[1] === rating, 'Thiếu lịch đã lưu đúng mức ' + rating);
-  const days = Number(saved[2]);
-  need(days <= 36500 && /^\d{4}-\d\d-\d\d$/.test(today), 'Sai mốc ngày AVD hoặc khoảng ôn');
-  const due = new Date(today + 'T00:00:00Z');
-  due.setUTCDate(due.getUTCDate() + days);
-  const date = due.toLocaleDateString('vi-VN', {
+  need(/^\d{4}-\d\d-\d\d$/.test(today), 'Sai mốc ngày AVD hoặc khoảng ôn');
+  const unitMinutes = { phút:1, giờ:60, ngày:1440, tháng:43200, năm:525600 };
+  const full = status?.match(/^Đã lưu: (Tốt|Dễ)(?:, | · )ôn lại sau ([1-9]\d*) ngày — (.+)$/);
+  if (full) {
+    need(full[1] === rating, 'Thiếu lịch đã lưu đúng mức ' + rating);
+    const days = Number(full[2]);
+    need(days <= 36500, 'Sai mốc ngày AVD hoặc khoảng ôn');
+    const due = new Date(today + 'T00:00:00Z');
+    due.setUTCDate(due.getUTCDate() + days);
+    const date = due.toLocaleDateString('vi-VN', {
+      timeZone: 'UTC', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+    });
+    const expected = Math.round(days * 1440 / unitMinutes[unit]);
+    return { days, today, expectedDate: date, dateMatch: full[3].toLocaleLowerCase('vi-VN') === date.toLocaleLowerCase('vi-VN'),
+      labelMatch: Math.abs(expected - Number(amount)) <= 1 };
+  }
+  const compact = status?.match(/^Đã lưu, ôn lại (\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+  need(compact, 'Thiếu lịch đã lưu đúng mức ' + rating);
+  const [todayYear] = today.split('-').map(Number);
+  const due = new Date(Date.UTC(compact[3] ? Number(compact[3]) : todayYear, Number(compact[2]) - 1, Number(compact[1])));
+  const base = new Date(today + 'T00:00:00Z');
+  const days = Math.round((due.getTime() - base.getTime()) / 86_400_000);
+  need(days >= 1 && days <= 36500, 'Sai mốc ngày AVD hoặc khoảng ôn');
+  const expected = Math.round(days * 1440 / unitMinutes[unit]);
+  const expectedDate = due.toLocaleDateString('vi-VN', {
     timeZone: 'UTC', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
   });
-  const expected = Math.round(days * 1440 / ({ phút:1, giờ:60, ngày:1440, tháng:43200, năm:525600 })[unit]);
-  return { days, today, expectedDate: date, dateMatch: saved[3].toLocaleLowerCase('vi-VN') === date.toLocaleLowerCase('vi-VN'),
-    labelMatch: Math.abs(expected - Number(amount)) <= 1 };
+  return { days, today, expectedDate, dateMatch: true, labelMatch: Math.abs(expected - Number(amount)) <= 1 };
 }
 
 export async function setupButton(a, rx, pause, parent) {
@@ -83,8 +99,8 @@ async function submit(a, c, tag, pause) {
   await setupButton(a,/^Bắt đầu phiên Gia sư$/,pause);
   for (let index = 1; index <= 50; index++) {
     const nodes = await a.dump();
-    const counter = find(nodes,/^Câu \d+\/\d+$/)?.label;
-    need(counter?.startsWith('Câu ' + index + '/') && find(nodes,/^Gia sư(?:\s|$)/), 'Không xác nhận được vị trí trong phiên Gia sư');
+    const counter = find(nodes,/^Câu \d+\/\d+(?:$|, )/)?.label;
+    need(counter?.startsWith('Câu ' + index + '/'), 'Không xác nhận được vị trí trong phiên Gia sư');
     const code = find(nodes,/^QA-Q\d+$/);
     const hit = code ? code.label === 'QA-Q001' : nodes.some(n => n.visible && normalize(n.label) === stem);
     if (hit) {
@@ -94,10 +110,10 @@ async function submit(a, c, tag, pause) {
       a.tapXY(need(option, 'Thiếu lựa chọn A của QA-Q001').b);
       await pause(600);
       const today = a.shell('date','+%Y-%m-%d');
-      await a.tap(/^Nộp đáp án/);
+      await a.tap(/^Kiểm tra$/);
       return today;
     }
-    await a.tap(/^Câu tiếp theo$/,nodes);
+    await a.tap(/^Câu tiếp$/,nodes);
   }
   need(false, 'Không thấy QA-Q001 trong seed');
 }

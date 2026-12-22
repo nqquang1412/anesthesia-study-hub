@@ -34,8 +34,8 @@ function verifyScreen(screen,nodes,mode) {
   else {
     const marker = {
       setup:/^(Thiết lập phiên học|Mẫu đề và bộ lọc|Bắt đầu phiên Gia sư|Bộ lọc)$/,
-      question:/^Câu \d+\/\d+$/,
-      explanation:/^(Mức nhớ FSRS-5 cho câu này|Đánh giá FSRS-5 sau câu hỏi|Bạn chọn |Đáp án (chưa )?chính xác)/,
+      question:/^Câu \d+\/\d+(?:$|, )/,
+      explanation:/^(Mức nhớ FSRS-5 cho câu này|Đánh giá FSRS-5 sau câu hỏi|Bạn nhớ câu này ở mức nào\?|Đúng rồi|Chưa đúng, đáp án là |Chưa trả lời, đáp án là |Bạn chọn |Đáp án (chưa )?chính xác)/,
       shelf:/^Mở sách (?:Tr\. [\d.]+ )?Giáo trình.*QA synthetic/,
       front:/^Hiện đáp án/,
       back:/^(Đã hiện đáp án|Chấm mức độ nhớ FSRS-5|1 · Lại )/,
