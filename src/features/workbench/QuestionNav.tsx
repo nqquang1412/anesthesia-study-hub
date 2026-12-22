@@ -68,7 +68,7 @@ export function QuestionNav({
             aria-current={current ? 'step' : undefined}
             title={name}
             onClick={() => onJump(item.itemOrdinal)}
-            className={`q-nav-item is-${status}${item.isFlagged ? ' is-flagged' : ''}`}
+            className={`q-nav-item${overview ? ' min-h-touch' : ''} is-${status}${item.isFlagged ? ' is-flagged' : ''}`}
           >
             <span>{item.itemOrdinal}</span>
             <span className="q-nav-marks" aria-hidden="true">

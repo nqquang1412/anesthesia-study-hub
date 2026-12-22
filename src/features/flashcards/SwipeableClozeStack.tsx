@@ -13,6 +13,7 @@ import type {
   SrsRatingCode,
 } from '../../lib/tauriApi';
 import { parseClozeSegments } from './cloze';
+import './clozeReview.css';
 
 export const SWIPE_TAP_MAX_PX = 6;
 export const SWIPE_COMMIT_THRESHOLD_PX = 56;
@@ -309,23 +310,14 @@ export function SwipeableClozeStack({
           onKeyDown={handleCardKeyDown}
         >
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span
-              className="rounded-md px-2 py-0.5 font-medium"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent-on-soft)',
-              }}
-            >
+            <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
               {card.deckName}
             </span>
-            <span style={{ color: 'var(--text-muted)' }}>
+            <span className="fc-text-muted">
               {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
             </span>
             {card.imageRefs.length > 0 && (
-              <span
-                className="inline-flex items-center gap-1 tabular-nums"
-                style={{ color: 'var(--text-muted)' }}
-              >
+              <span className="fc-text-muted inline-flex items-center gap-1 tabular-nums">
                 <ImageIcon size={12} aria-hidden="true" />
                 <span>{card.imageRefs.length} ảnh</span>
               </span>
@@ -334,10 +326,7 @@ export function SwipeableClozeStack({
 
           <div className="cloze-content reading-copy my-auto flex flex-col gap-3 py-2" aria-live="polite" aria-atomic="true">
             {card.cardType === 'cloze' ? (
-              <div
-                className="text-base leading-7 font-normal"
-                style={{ color: 'var(--text-primary)' }}
-              >
+              <div className="fc-text-primary text-base leading-7 font-normal">
                 <ClozeContentText
                   template={card.clozeTemplate ?? card.front}
                   revealed={isRevealed}
@@ -345,20 +334,11 @@ export function SwipeableClozeStack({
               </div>
             ) : (
               <>
-                <div
-                  className="text-base leading-7 font-medium"
-                  style={{ color: 'var(--text-primary)' }}
-                >
+                <div className="fc-text-primary text-base leading-7 font-medium">
                   {card.front}
                 </div>
                 {isRevealed && (
-                  <div
-                    className="border-t pt-3 text-sm leading-6"
-                    style={{
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
+                  <div className="fc-back-divider border-t pt-3 text-sm leading-6">
                     {card.back}
                   </div>
                 )}
@@ -383,8 +363,7 @@ export function SwipeableClozeStack({
                       key={ref.sha256}
                       src={mediaUrl}
                       alt={ref.caption ?? 'Ảnh minh họa thẻ ghi nhớ'}
-                      className="max-h-28 rounded-lg border object-contain"
-                      style={{ borderColor: 'var(--border)' }}
+                      className="fc-border max-h-28 rounded-lg border object-contain"
                     />
                   );
                 })}
@@ -393,7 +372,7 @@ export function SwipeableClozeStack({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-            <span className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span className="fc-text-muted inline-flex items-center gap-1.5 text-xs">
               <RotateCcw size={12} aria-hidden="true" />
               <span role="status">
                 {isSubmitting
@@ -413,7 +392,9 @@ export function SwipeableClozeStack({
                     e.stopPropagation();
                     onJumpToQuestion(card.sourceQuestionId!);
                   }}
-                  className="ghost-btn min-h-12 px-3 text-xs md:min-h-8"
+                  className="ash-btn min-h-touch"
+                  data-variant="ghost"
+                  data-size="sm"
                 >
                   <ExternalLink size={12} aria-hidden="true" />
                   <span>Mở câu hỏi nguồn</span>
@@ -426,7 +407,9 @@ export function SwipeableClozeStack({
                     e.stopPropagation();
                     onJumpToLibrary(card.bookId!, card.pageIndex!, card.sourceHighlightId);
                   }}
-                  className="ghost-btn min-h-12 px-3 text-xs md:min-h-8"
+                  className="ash-btn min-h-touch"
+                  data-variant="ghost"
+                  data-size="sm"
                 >
                   <BookOpen size={12} aria-hidden="true" />
                   <span>Mở trang PDF nguồn</span>
@@ -438,7 +421,14 @@ export function SwipeableClozeStack({
       </div>
 
       {!isRevealed ? (
-        <button type="button" className="primary-btn min-h-12" disabled={isSubmitting} onClick={() => setRevealed(true)}>
+        <button
+          type="button"
+          className="ash-btn min-h-touch w-full justify-center"
+          data-variant="primary"
+          data-size="lg"
+          disabled={isSubmitting}
+          onClick={() => setRevealed(true)}
+        >
           Hiện đáp án
         </button>
       ) : <div className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
@@ -453,15 +443,12 @@ export function SwipeableClozeStack({
                 if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;
                 void onRate(card.id, item.rating);
               }}
-              className="mobile-rate-btn min-h-12 min-w-12 px-2 py-2 disabled:opacity-50"
+              className="mobile-rate-btn min-h-touch min-w-12 px-2 py-2"
             >
-              <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span className="font-medium">
                 {item.rating} · {item.label}
               </span>
-              <span
-                className="font-mono text-xs tabular-nums"
-                style={{ color: 'var(--text-muted)' }}
-              >
+              <span className="fc-text-muted font-mono text-xs tabular-nums">
                 {intervalLabel}
               </span>
             </button>

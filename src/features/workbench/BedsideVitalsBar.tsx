@@ -1,3 +1,4 @@
+import './workbenchControls.css';
 import { type BedsideVitals } from '../../lib/tauriApi';
 
 export interface BedsideVitalsBarProps {
@@ -75,24 +76,14 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
                 className="inline-flex flex-wrap items-baseline gap-1.5"
                 {...(!neutral ? { 'data-abg-flag': flag } : {})}
               >
-                <span className="font-mono tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                <span className="vital-lab-value font-mono tabular-nums">
                   {row.label}: {row.value}
                 </span>
                 {flag.length > 0 && (
                   <span
                     title={flag}
-                    className="rounded px-1.5 py-0.5 text-[11px] font-medium"
-                    style={
-                      neutral
-                        ? {
-                            color: 'var(--text-muted)',
-                            backgroundColor: 'var(--bg-page)',
-                          }
-                        : {
-                            color: 'var(--warn)',
-                            backgroundColor: 'var(--warn-soft)',
-                          }
-                    }
+                    className="vital-lab-flag"
+                    data-tone={neutral ? 'neutral' : 'warn'}
                   >
                     ({flagLabels.get(flag.toLowerCase()) ?? flag})
                   </span>

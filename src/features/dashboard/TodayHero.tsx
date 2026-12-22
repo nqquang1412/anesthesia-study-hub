@@ -102,7 +102,9 @@ export function TodayHero({
             <p className="today-date text-sm">{dateLabel}</p>
             <button
               type="button"
-              className="icon-btn today-refresh-btn min-h-touch min-w-touch md:min-h-11 md:min-w-11"
+              className="ash-btn today-refresh-btn min-h-touch min-w-touch"
+              data-variant="ghost"
+              data-size="icon"
               onClick={onRefresh}
               disabled={loading}
               aria-busy={loading}
@@ -130,7 +132,8 @@ export function TodayHero({
               <div className="today-acts">
                 <button
                   type="button"
-                  className="primary-btn min-h-touch md:min-h-11"
+                  className="ash-btn min-h-touch"
+                  data-variant="primary"
                   data-testid="dash-cta-resume-exam"
                   onClick={() => onResumeSession(activeExam.id)}
                 >
@@ -148,7 +151,8 @@ export function TodayHero({
               <button
                 key={id}
                 type="button"
-                className={`${index === 0 ? 'primary-btn' : 'secondary-btn'} min-h-touch md:min-h-11`}
+                className="ash-btn min-h-touch"
+                data-variant={index === 0 ? 'primary' : 'secondary'}
                 data-testid={`dash-cta-${id}-due`}
                 onClick={onClick}
               >

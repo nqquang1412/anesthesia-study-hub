@@ -69,6 +69,18 @@
   box-shadow: var(--shadow-1);
 }
 
+.dash-seg-group {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.dash-seg-group .ash-seg {
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
 .heat-grid { display: flex; gap: var(--space-8); align-items: stretch; margin: auto 0; }
 .heat-weekdays { display: grid; color: var(--text-muted); font: 11px/18px var(--font-mono); }
 .heat-grid svg { height: 126px; flex: 1; min-width: 0; cursor: crosshair; }

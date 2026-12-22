@@ -1,3 +1,4 @@
+import './workbenchControls.css';
 import { Maximize2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useModal } from '../../app/useModal';
@@ -57,7 +58,8 @@ export function StudyMediaList({
                 />
                 <button
                   type="button"
-                  className="ghost-btn study-plate-zoom"
+                  className="ash-btn study-plate-zoom"
+                  data-variant="secondary"
                   aria-label={`Phóng to ${alt}`}
                   title="Phóng to hình"
                   onClick={() => setZoomed(media)}
@@ -93,7 +95,8 @@ export function StudyMediaList({
             <button
               type="button"
               data-initial-focus
-              className="ghost-btn"
+              className="ash-btn shrink-0"
+              data-variant="ghost"
               aria-label="Đóng hình phóng to"
               onClick={() => setZoomed(null)}
             >

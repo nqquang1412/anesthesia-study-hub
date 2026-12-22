@@ -68,7 +68,7 @@ it('Back trong luyện OSCE đóng nguồn, hỏi, giữ bước khi hủy và t
   expect(container.textContent).toContain('Bước hiện tại · 2');
   expect(mock).not.toHaveBeenCalled();
   await back();
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
   expect(mock).toHaveBeenCalledWith('osce_pause', { request: expect.objectContaining({ action: 'pause' }) });
   expect(leave).toHaveBeenCalledOnce();
   expect(close).not.toHaveBeenCalled();
@@ -386,7 +386,8 @@ it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial {
   const returnBtn = container.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!;
   expect(bannerEl.textContent).toBe(banner);
   expect(returnBtn.textContent).toContain('Quay lại Thư viện PDF');
-  expect(returnBtn.className).toContain('min-h-[48px]');
+  expect(returnBtn.className).toContain('min-h-touch');
+  expect(returnBtn.className).toContain('ash-btn');
   expect(Boolean(bannerEl.compareDocumentPosition(returnBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   expect(container.querySelector('.rs-tabs button:first-child')?.getAttribute('aria-pressed')).toBe('true');
 
@@ -485,7 +486,7 @@ it('bọc Quay lại trong requestLeave để hỏi xác nhận khi đang có l�
   const confirmDlg = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
   expect(confirmDlg).not.toBeNull();
   await act(async () => {
-    confirmDlg.querySelector<HTMLButtonElement>('.secondary-btn')!.click();
+    confirmDlg.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!.click();
   });
   expect(onReturn).not.toHaveBeenCalled();
 
@@ -495,7 +496,7 @@ it('bọc Quay lại trong requestLeave để hỏi xác nhận khi đang có l�
   });
   const confirmDlg2 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
   await act(async () => {
-    confirmDlg2.querySelector<HTMLButtonElement>('.primary-btn')!.click();
+    confirmDlg2.querySelector<HTMLButtonElement>('[data-confirm="accept"]')!.click();
   });
   expect(mock).toHaveBeenCalledWith('osce_pause', expect.anything());
   expect(onReturn).toHaveBeenCalledTimes(1);
@@ -552,7 +553,7 @@ it('hiển thị hộp thoại xác nhận và gọi resume khi osce_pause từ 
 
   // Xác nhận rời trước khi osce_pause resolve -> chờ osce_pause resolve rồi gọi resume()
   await act(async () => {
-    confirmDlg.querySelector<HTMLButtonElement>('.primary-btn')!.click();
+    confirmDlg.querySelector<HTMLButtonElement>('[data-confirm="accept"]')!.click();
   });
   expect(resume).not.toHaveBeenCalled();
 
@@ -719,7 +720,7 @@ it('gọi onDataChanged khi đổi lịch ôn, sửa lưu hoặc xóa mục OSCE
   // 3. Xóa mục OSCE -> gọi onDataChanged.
   await act(async () => button('Xóa mục').click());
   await act(async () =>
-    document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click(),
+    document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click(),
   );
   expect(mock).toHaveBeenCalledWith('resource_delete', {
     request: expect.objectContaining({ itemId: 'osce-personal-1' }),
@@ -790,7 +791,7 @@ it('Practice gọi onDataChanged ngay khi hoàn thành trạm (done), chấm m�
     root.render(<Practice key="abandon-run" initial={pausedRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
   );
   await act(async () => button('Bỏ lượt').click());
-  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
   expect(mock).toHaveBeenCalledWith('osce_finish', expect.any(Object));
   expect(onDataChanged).toHaveBeenCalledTimes(3);
   expect(close).toHaveBeenCalledTimes(1);
@@ -906,7 +907,7 @@ it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) 
       button('Xóa nháp').click();
     });
     act(() => {
-      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click();
     });
     expect(mock).not.toHaveBeenCalledWith('resource_discard', expect.any(Object));
 
@@ -960,7 +961,7 @@ it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) 
     });
     const guard2 = await beginStoreRestore();
     act(() => {
-      document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click();
+      document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click();
     });
     await act(async () => {
       guard2.commit();
@@ -970,5 +971,157 @@ it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) 
     expect(onDataChanged).not.toHaveBeenCalled();
   } finally {
     __resetStoreGenerationForTest();
+  }
+});
+
+it('RM-16d2 · Tài liệu/OSCE dùng .ash-btn/.ash-seg/.ash-chip, 0 .rs-primary/lớp cũ và <= 1 nút primary mỗi màn', async () => {
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_list') {
+      return {
+        items: [
+          {
+            itemId: 'osce-1',
+            kind: 'osce',
+            title: 'Trạm phản vệ',
+            builtin: true,
+            saved: false,
+            due: Date.now() - 1000,
+            conflict: false,
+          },
+        ],
+        total: 1,
+        drafts: [],
+        pending: 0,
+        packErrors: [],
+        active: 'run-open-1',
+      };
+    }
+    if (op === 'resource_get') {
+      return {
+        itemId: 'osce-1',
+        heads: [
+          {
+            revisionId: 'r1',
+            updated: 1700000000000,
+            deleted: false,
+            payload: {
+              kind: 'osce',
+              title: 'Trạm phản vệ',
+              tags: 'anaphylaxis',
+              scope: 'Giả định',
+              sources: [{ sourceId: 's1', title: 'AAGBI', version: '2021', section: '', page: '', quote: '' }],
+              nodes: [{ id: 'n1', kind: 'end', prompt: 'Bước 1', answer: 'Gọi hỗ trợ. Tiêm Adrenaline.', source: 's1', edges: [] }],
+            },
+          },
+        ],
+        notes: [],
+        history: [],
+        due: Date.now() - 1000,
+      };
+    }
+    return undefined;
+  });
+
+  await act(async () => root.render(<Resources initial="osce-1" openBook={vi.fn()} exit={vi.fn()} />));
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 120));
+  });
+
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('[data-testid="osce-view-mode-toggle"].ash-seg-group .ash-seg')).toHaveLength(2);
+  expect(container.querySelectorAll('.rs-filter-chips .ash-chip').length).toBeGreaterThanOrEqual(4);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+});
+
+it('RM-16d2 · resources.css dùng :where(:not(...)) giữ kiểu tab OSCE/Sổ tay và không ép display:flex lên .ash-btn', async () => {
+  const fsMod = (await import(/* @vite-ignore */ `node:${'fs'}`)) as {
+    readFileSync: (path: string, encoding: string) => string;
+  };
+  const css = fsMod.readFileSync('src/features/resources/resources.css', 'utf8');
+  expect(css).not.toMatch(/\.rs-root\s+button\s*,/);
+  expect(css).not.toMatch(/\.rs-root\s+button:not\(/);
+  expect(css).toContain('.rs-root button:where(:not(.ash-btn, .ash-seg, .ash-chip))');
+  expect(css).toMatch(/\.rs-tabs\s+button\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*min-height:\s*max\(40px,\s*var\(--control-min\)\);[^}]*box-shadow:\s*none;/s);
+});
+
+it('RM-16d2 · kiểm nhánh phụ dialog Nguồn (Resources:81), Editor (Editor:1129), Calculate và Practice (Practice:139)', async () => {
+  // 1. Dialog Nguồn đối chiếu (Resources:81).
+  const body = create('osce').payload;
+  body.sources[0].title = 'AAGBI LAST';
+  const openBook = vi.fn();
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_get') {
+      return { itemId: 'qa-src', heads: [{ revisionId: 'r1', payload: body }], notes: [], history: [] };
+    }
+    if (op === 'resource_sources') {
+      return [{ bookId: 'b-1', bookTitle: 'Miller', pageIndex: 8 }];
+    }
+    return undefined;
+  });
+  await act(async () => root.render(<Resources initial="qa-src" openBook={openBook} exit={vi.fn()} />));
+  await act(async () => button('Xem nguồn').click());
+  const dialog = container.querySelector<HTMLDialogElement>('dialog.rs-sources[open]')!;
+  expect(dialog).not.toBeNull();
+  const findPdfBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.includes('Tìm trong Thư viện PDF'),
+  )!;
+  expect(findPdfBtn.className).toContain('ash-btn');
+  expect(findPdfBtn.dataset.variant).toBe('secondary');
+  await act(async () => findPdfBtn.click());
+  const matchBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.includes('Miller · Trang PDF 9'),
+  )!;
+  expect(matchBtn.className).toContain('ash-btn');
+  expect(matchBtn.dataset.variant).toBe('secondary');
+  expect(dialog.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(dialog.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(0);
+
+  // 2. Trình soạn thảo Editor (Editor:1129).
+  await act(async () =>
+    root.render(<Editor initial={create('drug')} close={vi.fn()} done={vi.fn()} />),
+  );
+  const checkBtn = button('Kiểm tra');
+  const saveActivateBtn = button('Lưu và kích hoạt');
+  expect(checkBtn.className).toContain('ash-btn');
+  expect(checkBtn.dataset.variant).toBe('secondary');
+  expect(saveActivateBtn.className).toContain('ash-btn');
+  expect(saveActivateBtn.dataset.variant).toBe('primary');
+  expect(saveActivateBtn.disabled).toBe(true);
+  expect(saveActivateBtn.className).not.toContain('disabled:opacity-');
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+
+  // 3. Bài tập giả định Calculate (Practice:139) và phiên luyện Practice.
+  await act(async () =>
+    root.render(
+      <Calculate
+        f={ibw.payload.formula as Formula}
+        score={false}
+        itemId={ibw.itemId}
+        revisionId={ibw.revisionId}
+      />,
+    ),
+  );
+  const calcBtn = button('Tính kết quả');
+  const clearBtn = button('Xóa dữ liệu thử');
+  expect(calcBtn.className).toContain('ash-btn');
+  expect(calcBtn.dataset.variant).toBe('primary');
+  expect(clearBtn.className).toContain('ash-btn');
+  expect(clearBtn.dataset.variant).toBe('secondary');
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+
+  const activeRun: Run = {
+    itemId: 'item-p', revisionId: 'r1', title: 'Trạm luyện', runId: 'run-p', seq: 1, status: 'open',
+    step: { revealed: true, ordinal: 1, prompt: 'Câu hỏi', choice: '', elapsed: 0, mark: 'skip' },
+    source: makeSource(), prompt: 'Câu hỏi', answer: 'Đáp án mẫu', scope: 'Giả định', sourceLabel: 'QA',
+    paused: false, scheduled: false, canSkip: true,
+  };
+  await act(async () => root.render(<Practice initial={activeRun} open={vi.fn()} close={vi.fn()} />));
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
+  for (const btn of Array.from(container.querySelectorAll<HTMLButtonElement>('button'))) {
+    expect(btn.className).toContain('ash-btn');
+    expect(btn.className).not.toMatch(/disabled:opacity-|\bmd:(?:min-)?h-/);
   }
 });

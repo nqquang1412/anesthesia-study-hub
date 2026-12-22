@@ -5,7 +5,7 @@
   font-size: .9rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   container-type: inline-size;
 }
 
@@ -34,11 +34,11 @@
   padding: clamp(var(--space-14), 2.3cqi, var(--space-28));
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-14);
+  border-radius: var(--radius-card);
 }
 .exam-layout > aside { background: var(--bg-card); }
 .exam-layout > aside > h3:first-child { margin-top: 0; }
-.exam-layout > aside > .ghost-btn { margin-top: var(--space-10); }
+.exam-layout > aside > .ash-btn { margin-top: var(--space-10); }
 .exam-score { align-items: baseline; gap: var(--space-10); }
 .exam-score strong { font-size: clamp(2rem, 5cqi, 3rem); line-height: 1.15; }
 .exam-score b { font-size: 1.45rem; color: var(--text-secondary); }
@@ -47,7 +47,7 @@
   display: flex;
   height: 12px;
   overflow: hidden;
-  border-radius: var(--radius-5);
+  border-radius: var(--radius-4);
   background: var(--bg-recessed);
 }
 .exam-composition > :first-child { background: var(--monitor-ecg); }
@@ -63,10 +63,10 @@
 .exam-legend > :last-child svg { color: var(--warn); }
 .exam-actions { margin-block: var(--space-16) var(--space-6); }
 .exam-results :is(button, summary), .exam-review-bar button, .exam-report select {
-  min-height: 48px;
-  min-width: 48px;
+  min-width: var(--control-touch);
   height: auto;
   white-space: normal;
+  overflow-wrap: break-word;
 }
 .exam-results .exam-weakest-summary {
   margin-bottom: var(--space-6);
@@ -82,7 +82,7 @@
   display: inline-block;
   max-width: 100%;
   padding: var(--space-1) var(--space-6);
-  border-radius: var(--radius-5);
+  border-radius: var(--radius-4);
   background: var(--warn);
   color: var(--surface-paper-bg);
   font-size: .75rem;
@@ -101,7 +101,7 @@
   background: var(--bg-recessed);
   color: var(--ok);
 }
-.exam-rate > span { display: block; height: 5px; border-radius: var(--radius-3); background: currentColor; }
+.exam-rate > span { display: block; height: 5px; border-radius: var(--radius-4); background: currentColor; }
 /* Viền vẫn hiện ở 0% mà không tô thêm vào phần đúng. */
 .exam-results tr:has(.exam-weakest-badge) .exam-rate {
   color: var(--warn);
@@ -126,7 +126,7 @@
   font-size: .825rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  border-radius: var(--radius-7);
+  border-radius: var(--control-radius);
   padding-inline: var(--space-9);
 }
 .exam-filters button[aria-pressed="true"] {
@@ -138,23 +138,23 @@
 }
 .exam-filters button:hover:enabled { background: var(--bg-recessed); }
 .exam-review-bar { gap: var(--space-4) var(--space-10); }
-.exam-review-bar .question-meta { overflow-wrap: anywhere; }
+.exam-review-bar .question-meta { overflow-wrap: break-word; }
 .exam-review-bar .exam-filters { flex-basis: 100%; }
 .exam-report section { border-top: 1px solid var(--border); margin-top: var(--space-16); }
 .exam-report h4 { margin-top: var(--space-16); font-weight: 600; }
-.exam-report { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.exam-report { font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .exam-scale { font-size: .8rem; }
 .exam-scale meter { flex: 1; min-width: 0; }
-@container (min-width: 840px) {
+@container (width >= 50rem) {
   .exam-layout { grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr); }
 }
-@container (max-width: 540px) {
+@container (width < 36rem) {
   .exam-results > header { gap: var(--space-6) var(--space-10); margin-bottom: var(--space-8); }
   .exam-results > header > span { margin-inline-start: 0; }
-  .exam-results h2 { font-size: 1.05rem; }
+  .exam-results h2 { font-size: var(--reading-size); }
   .exam-actions { gap: var(--space-5); margin-top: var(--space-10); }
   .exam-actions button { flex-grow: 1; }
-  .exam-results table { font-size: .84rem; }
+  .exam-results table { font-size: var(--control-label); }
   .exam-results small { display: block; }
 }
 @media (width < 600px) {

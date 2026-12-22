@@ -7,7 +7,7 @@ dialog.ash-confirm {
   width: min(28rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow: auto;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   padding: 1.25rem;
   overscroll-behavior: contain;
 }
@@ -16,6 +16,3 @@ dialog.ash-confirm::backdrop { background: var(--scrim); }
 .ash-confirm p { margin-block: 0.875rem; white-space: pre-line; line-height: 1.55; }
 .ash-confirm [role=timer] { font-variant-numeric: tabular-nums; }
 .ash-confirm > div { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: flex-end; }
-.ash-confirm button { min-height: var(--control-touch); height: auto; white-space: normal; padding: 0.625rem 1rem; }
-.ash-confirm .primary-btn { color: var(--danger-action-fg); background: var(--danger-action); }
-.ash-confirm .primary-btn:hover { background: var(--danger-hover); }

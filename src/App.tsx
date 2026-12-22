@@ -1108,7 +1108,8 @@ export function App() {
       <span>{restoreRejectedNotice}</span>
       <button
         type="button"
-        className="ghost-btn min-h-touch shrink-0"
+        className="ash-btn min-h-touch shrink-0"
+        data-variant="ghost"
         onClick={() => setRestoreRejectedNotice(null)}
       >
         Đóng
@@ -1134,7 +1135,14 @@ export function App() {
     <main className="p-6">
       {preferenceNotice}
       <p role="alert">Chưa kiểm tra được phiên thi đang làm.</p>
-      <button className="secondary-btn min-h-12" onClick={() => setExamCheck('checking')}>Thử lại</button>
+      <button
+        type="button"
+        className="ash-btn min-h-touch"
+        data-variant="secondary"
+        onClick={() => setExamCheck('checking')}
+      >
+        Thử lại
+      </button>
     </main>
   );
 

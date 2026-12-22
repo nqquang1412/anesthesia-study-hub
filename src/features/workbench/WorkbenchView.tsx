@@ -1,3 +1,4 @@
+import './workbenchControls.css';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useBackLayer } from '../../app/backStack';
 import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
@@ -588,6 +589,7 @@ export function WorkbenchView({
       message: 'Bạn có thể mở lại phiên từ Bàn học.',
       accept: 'Về thiết lập',
       cancel: 'Ở lại',
+      variant: 'primary',
     }).then((ok) => {
       if (
         ok &&
@@ -675,7 +677,8 @@ export function WorkbenchView({
             <p>{session.sessionError}</p>
             <button
               type="button"
-              className="secondary-btn min-h-touch"
+              className="ash-btn min-h-touch"
+              data-variant="secondary"
               onClick={() => void session.loadSessionById(initialSessionId, initialSessionOrdinal, true)}
             >
               Thử mở lại phiên
@@ -785,7 +788,8 @@ export function WorkbenchView({
         </span>
         <button
           type="button"
-          className="secondary-btn"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
           disabled={session.isSessionBusy}
           onClick={() => requestLeave(() => void handleFinishSession(true))}
         >
@@ -829,7 +833,7 @@ export function WorkbenchView({
       {isStrictExam && examNotice && (
         <div className="practice-notice" role="status">
           <span>Bạn đang thi thử. Bài chưa nộp. Hãy dùng nút Nộp bài thi khi làm xong.</span>
-          <button type="button" className="secondary-btn min-h-touch" onClick={() => setExamNotice(false)}>
+          <button type="button" className="ash-btn min-h-touch" data-variant="secondary" onClick={() => setExamNotice(false)}>
             Đã hiểu
           </button>
         </div>
@@ -850,7 +854,9 @@ export function WorkbenchView({
           {hasCluesAvailable && (
             <button
               type="button"
-              className="ghost-btn"
+              className="ash-btn min-h-touch"
+              data-variant="ghost"
+              data-size="sm"
               aria-pressed={session.showClues}
               onClick={() => setShowClues((prev) => !prev)}
             >
@@ -860,7 +866,9 @@ export function WorkbenchView({
           {supportsSplit ? (
             <button
               type="button"
-              className="ghost-btn"
+              className="ash-btn min-h-touch"
+              data-variant="ghost"
+              data-size="sm"
               aria-pressed={evidence.splitOpen && evidence.rightTab === 'pdf'}
               onClick={toggleSplit}
             >
@@ -868,12 +876,12 @@ export function WorkbenchView({
             </button>
           ) : (
             books.length > 0 && (
-              <button type="button" className="ghost-btn" onClick={openMobilePdf}>
+              <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" onClick={openMobilePdf}>
                 PDF
               </button>
             )
           )}
-          <button type="button" className="ghost-btn" disabled={session.isSessionBusy} onClick={openCloze}>
+          <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" disabled={session.isSessionBusy} onClick={openCloze}>
             Tạo Cloze
           </button>
         </ExamReviewBar>
@@ -1050,12 +1058,7 @@ export function WorkbenchView({
           data-testid="mobile-term-popover"
           role="region"
           aria-label="Chi tiết thuật ngữ cá nhân"
-          className="fixed inset-x-3"
-          style={{
-            bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))',
-            zIndex: 'var(--z-popover)',
-            boxShadow: 'var(--shadow-float)',
-          }}
+          className="mobile-term-popover fixed inset-x-3"
         >
           <TermInspectorCard
             term={evidence.selectedTerm}

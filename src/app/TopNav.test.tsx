@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { parse } from 'postcss';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -912,5 +913,75 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         window.dispatchEvent(new Event('resize'));
       });
     }
+  });
+
+  it('RM-16d3 · khung AppShell/TopNav dùng .ash-btn, bỏ disabled:opacity-* và không ngắt giữa từ ở 200%', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    const oldWidth = window.innerWidth;
+    try {
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await renderShell({
+        activeSection: 'dashboard',
+        commandPaletteLocked: true,
+        settingsOverlay: { content: <div>Nội dung</div>, onClose: vi.fn() },
+      });
+
+      const mobileSettings = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Cài đặt"]')!;
+      const mobileSearch = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Tìm nhanh"]')!;
+      const overlayClose = container!.querySelector<HTMLButtonElement>('dialog.settings-overlay button[aria-label="Đóng Cài đặt"]')!;
+      for (const btn of [mobileSettings, mobileSearch, overlayClose]) {
+        expect(btn.classList.contains('ash-btn')).toBe(true);
+        expect(btn.classList.contains('min-h-touch')).toBe(true);
+        expect(btn.dataset.size).toBe('icon');
+        expect(btn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
+      }
+      expect(container!.querySelectorAll('dialog.settings-overlay [style], dialog.settings-overlay[style]')).toHaveLength(0);
+
+      // Mở bảng Hiển thị trên desktop: 4 tùy chọn dùng .ash-btn (0 ghost-btn) + min-h-touch.
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await renderShell({ activeSection: 'dashboard' });
+      await act(async () => container!.querySelector<HTMLButtonElement>('.top-nav-display-btn')!.click());
+      const displayOpts = [...container!.querySelectorAll<HTMLButtonElement>('#top-nav-display-popover button.top-nav-display-opt')];
+      expect(displayOpts).toHaveLength(4);
+      for (const opt of displayOpts) {
+        expect(opt.classList.contains('ash-btn')).toBe(true);
+        expect(opt.classList.contains('min-h-touch')).toBe(true);
+        expect(opt.dataset.variant).toBe('secondary');
+        expect(opt.classList.contains('ghost-btn')).toBe(false);
+        expect(opt.className).not.toMatch(/md:min-h-|disabled:opacity-/);
+      }
+    } finally {
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+      ua.mockRestore();
+    }
+
+    // Kiểm tra hợp đồng CSS RM-16d3 bằng AST PostCSS trên đúng từng rule (không dùng regex xuyên ngoặc):
+    // .ash-btn/.ash-seg/.top-nav-display-opt dùng overflow-wrap: break-word, và hàng Hiển thị thẳng cột 50/50 ở 100% + tự wrap ở 200%.
+    const sheet = parse(tokensCss);
+    const declsOf = (selector: string) => {
+      const map = new Map<string, string>();
+      sheet.walkRules(rule => {
+        if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+        if (rule.selectors.some(sel => sel.trim() === selector)) {
+          rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+        }
+      });
+      return map;
+    };
+    expect(declsOf('.ash-btn').get('overflow-wrap')).toBe('break-word');
+    expect(declsOf('.ash-seg').get('overflow-wrap')).toBe('break-word');
+    expect(declsOf('.top-nav-display-row').get('display')).toBe('flex');
+    expect(declsOf('.top-nav-display-row').get('flex-wrap')).toBe('wrap');
+    expect(declsOf('.top-nav-display-opt').get('overflow-wrap')).toBe('break-word');
+    expect(declsOf('.top-nav-display-opt').get('flex')).toBe('1 1 calc(50% - var(--space-6) / 2)');
   });
 });

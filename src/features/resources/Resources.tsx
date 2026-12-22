@@ -76,7 +76,14 @@ function Sources({
     >
       <header>
         <h3 id="rs-source-heading">Nguồn đối chiếu</h3>
-        <button data-initial-focus onClick={close}>
+        <button
+          type="button"
+          className="ash-btn"
+          data-variant="ghost"
+          data-size="sm"
+          data-initial-focus
+          onClick={close}
+        >
           Đóng nguồn
         </button>
       </header>
@@ -85,12 +92,27 @@ function Sources({
         {body.sources.map((s) => (
           <div key={s.sourceId}>
             <Citation s={s} />
-            <button onClick={() => void find(s.sourceId)}>Tìm trong Thư viện PDF</button>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant="secondary"
+              data-size="sm"
+              onClick={() => void find(s.sourceId)}
+            >
+              Tìm trong Thư viện PDF
+            </button>
             {matches[s.sourceId]?.length === 0 && (
               <p role="status">Chưa khớp sách và trang trong kho.</p>
             )}
             {matches[s.sourceId]?.map((m) => (
-              <button key={m.bookId} onClick={() => openBook(m.bookId, m.pageIndex)}>
+              <button
+                type="button"
+                className="ash-btn"
+                data-variant="secondary"
+                data-size="sm"
+                key={m.bookId}
+                onClick={() => openBook(m.bookId, m.pageIndex)}
+              >
                 {m.bookTitle} · Trang PDF {m.pageIndex + 1}
               </button>
             ))}
@@ -221,7 +243,9 @@ function Article({
     const versions = conflict === 'body' ? d.heads : d.notes;
     return (
       <section className="rs-panel">
-        <button onClick={close}>Danh mục</button>
+        <button type="button" className="ash-btn" data-variant="ghost" data-size="sm" onClick={close}>
+          Danh mục
+        </button>
         <h2>So sánh phiên bản</h2>
         <p>Chọn phiên bản cần giữ để tiếp tục.</p>
         {error && <p role="alert">{error}</p>}
@@ -252,14 +276,28 @@ function Article({
                   {v.payload.text} · {v.payload.saved ? 'Đã lưu' : 'Chưa lưu'}
                 </p>
               )}
-              <button disabled={busy} onClick={() => resolve(false)}>
-                {v.deleted ? 'Xác nhận xóa' : 'Giữ bản này'}
-              </button>
-              {conflict === 'body' && !versions.some((x) => x.deleted) && i === 0 && (
-                <button disabled={busy} onClick={() => resolve(true)}>
-                  Giữ cả hai
+              <div className="rs-row">
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="secondary"
+                  disabled={busy}
+                  onClick={() => resolve(false)}
+                >
+                  {v.deleted ? 'Xác nhận xóa' : 'Giữ bản này'}
                 </button>
-              )}
+                {conflict === 'body' && !versions.some((x) => x.deleted) && i === 0 && (
+                  <button
+                    type="button"
+                    className="ash-btn"
+                    data-variant="ghost"
+                    disabled={busy}
+                    onClick={() => resolve(true)}
+                  >
+                    Giữ cả hai
+                  </button>
+                )}
+              </div>
             </article>
           );
         })}
@@ -271,7 +309,15 @@ function Article({
       <section className="rs-panel ash-paper-surface">
         <div className="rs-article-top">
           <div className="rs-row">
-            <button className="rs-back-btn" onClick={close}>Danh mục</button>
+            <button
+              type="button"
+              className="ash-btn rs-back-btn"
+              data-variant="ghost"
+              data-size="sm"
+              onClick={close}
+            >
+              Danh mục
+            </button>
             <small className="rs-article-kicker">
               {d.pack
                 ? ['Mẫu tích hợp', d.pack.packVersion, d.pack.reviewer, d.pack.reviewedOn]
@@ -282,14 +328,14 @@ function Article({
           </div>
           {osce && (
             <div
-              className="rs-view-seg"
+              className="rs-view-seg ash-seg-group"
               role="group"
               aria-label="Chế độ xem OSCE"
               data-testid="osce-view-mode-toggle"
             >
               <button
                 type="button"
-                className="rs-compact-ctl"
+                className="ash-seg"
                 aria-pressed={osceViewMode === 'flow'}
                 onClick={() => onChangeOsceViewMode('flow')}
               >
@@ -297,7 +343,7 @@ function Article({
               </button>
               <button
                 type="button"
-                className="rs-compact-ctl"
+                className="ash-seg"
                 aria-pressed={osceViewMode === 'rubric'}
                 onClick={() => onChangeOsceViewMode('rubric')}
               >
@@ -320,30 +366,46 @@ function Article({
               <>
                 {due && (
                   <button
+                    type="button"
                     disabled={busy}
-                    className="rs-primary rs-compact-ctl"
+                    className="ash-btn"
+                    data-variant="primary"
+                    data-size="sm"
                     onClick={() => void action('osce_start', { mode: 'scheduled' })}
                   >
                     Ôn theo lịch
                   </button>
                 )}
                 <button
+                  type="button"
                   disabled={busy}
-                  className={`rs-compact-ctl${due ? '' : ' rs-primary'}`}
+                  className="ash-btn"
+                  data-variant={due ? 'secondary' : 'primary'}
+                  data-size="sm"
                   onClick={() => void action('osce_start', { mode: 'free' })}
                 >
                   Luyện tự do
                 </button>
                 <button
+                  type="button"
                   disabled={busy}
-                  className="rs-compact-ctl"
+                  className="ash-btn"
+                  data-variant="secondary"
+                  data-size="sm"
                   onClick={() => void action('resource_schedule', { enabled: d.due == null })}
                 >
                   {d.due == null ? 'Đưa vào lịch ôn' : 'Tạm ngưng lịch'}
                 </button>
               </>
             )}
-            <button className="rs-compact-ctl" aria-haspopup="dialog" onClick={() => show(true)}>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant="ghost"
+              data-size="sm"
+              aria-haspopup="dialog"
+              onClick={() => show(true)}
+            >
               Xem nguồn
             </button>
           </div>
@@ -402,7 +464,14 @@ function Article({
             {readFailed ? (
               <div role="alert">
                 Đã lưu ghi chú nhưng chưa tải được phiên bản mới. Hãy tải lại trước khi sửa tiếp.
-                <button disabled={busy} onClick={() => void saveNote(d)}>
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  disabled={busy}
+                  onClick={() => void saveNote(d)}
+                >
                   Tải lại ghi chú
                 </button>
               </div>
@@ -410,7 +479,9 @@ function Article({
               <small>Ghi chú chưa lưu. Bản nháp chỉ giữ khi còn ở OSCE &amp; Sổ tay.</small>
             )}
             <button
-              className="ime-actions"
+              type="button"
+              className="ash-btn ime-actions"
+              data-variant="secondary"
               disabled={busy || readFailed}
               onClick={() => void saveNote(d, note)}
             >
@@ -422,7 +493,14 @@ function Article({
           <details>
             <summary>Lịch sử trên máy</summary>
             {d.history.map((x) => (
-              <button key={x.id} onClick={() => void action('osce_history', { runId: x.id })}>
+              <button
+                type="button"
+                className="ash-btn"
+                data-variant="ghost"
+                data-size="sm"
+                key={x.id}
+                onClick={() => void action('osce_history', { runId: x.id })}
+              >
                 {date(x.updated)}
               </button>
             ))}
@@ -430,11 +508,21 @@ function Article({
         )}
         <div className="rs-row">
           {!d.pack && (
-            <button onClick={() => edit({ itemId: id, baseRevisionId: rev, payload: b })}>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant="secondary"
+              data-size="sm"
+              onClick={() => edit({ itemId: id, baseRevisionId: rev, payload: b })}
+            >
               Chỉnh sửa
             </button>
           )}
           <button
+            type="button"
+            className="ash-btn"
+            data-variant="secondary"
+            data-size="sm"
             onClick={() =>
               edit({
                 itemId: uid(),
@@ -447,6 +535,10 @@ function Article({
           </button>
           {!d.pack && (
             <button
+              type="button"
+              className="ash-btn"
+              data-variant="ghost"
+              data-size="sm"
               disabled={busy}
               onClick={async () => {
                 if (
@@ -921,15 +1013,12 @@ export function Resources({
         <span>{banner}</span>
       </div>
       {normalizedReturnLabel && onReturnToContext && (
-        <div
-          className="flex flex-none items-center border-b px-4 py-2"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg-page)' }}
-        >
+        <div className="rs-return-bar flex flex-none items-center border-b px-4 py-2">
           <button
             type="button"
             data-testid="resources-return-btn"
-            className="min-h-[48px]"
-            style={{ minHeight: 48 }}
+            className="ash-btn min-h-touch"
+            data-variant="ghost"
             onClick={() => leaveSection(onReturnToContext)}
           >
             <ArrowLeft size={16} aria-hidden="true" />
@@ -939,7 +1028,10 @@ export function Resources({
       )}
       {error && (
         <div role="alert">
-          {error} <button onClick={close}>Về danh mục</button>
+          {error}{' '}
+          <button type="button" className="ash-btn" data-variant="secondary" data-size="sm" onClick={close}>
+            Về danh mục
+          </button>
         </div>
       )}
       {draft ? (
@@ -959,18 +1051,20 @@ export function Resources({
         <>
           <div className="rs-tabs-bar">
             <div className="rs-tabs">
-              <button aria-pressed={osce} onClick={() => changeTab(true)}>
+              <button type="button" aria-pressed={osce} onClick={() => changeTab(true)}>
                 <GitBranch size={16} aria-hidden="true" />
                 Lưu đồ OSCE
               </button>
-              <button aria-pressed={!osce} onClick={() => changeTab(false)}>
+              <button type="button" aria-pressed={!osce} onClick={() => changeTab(false)}>
                 <BookOpen size={16} aria-hidden="true" />
                 Sổ tay
               </button>
             </div>
             <button
               type="button"
-              className="rs-primary rs-compact-ctl rs-create-btn"
+              className="ash-btn rs-create-btn"
+              data-variant={!detail && !catalog?.active ? 'primary' : 'secondary'}
+              data-size="sm"
               onClick={() => startEditing(create(osce ? 'osce' : 'formula'))}
             >
               <Plus size={14} aria-hidden="true" />
@@ -985,7 +1079,13 @@ export function Resources({
               onScroll={(e) => (scroll.current = e.currentTarget.scrollTop)}
             >
               {catalog?.active && (
-                <button className="rs-primary rs-compact-ctl" onClick={() => void resume(catalog.active!)}>
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant={!detail ? 'primary' : 'secondary'}
+                  data-size="sm"
+                  onClick={() => void resume(catalog.active!)}
+                >
                   Mở lại lượt OSCE
                 </button>
               )}
@@ -1021,7 +1121,8 @@ export function Resources({
                   <button
                     key={value}
                     type="button"
-                    className="rs-compact-ctl rs-filter-chip"
+                    className="ash-chip rs-filter-chip"
+                    data-size="sm"
                     data-filter-chip={value || 'all'}
                     aria-pressed={filter === value}
                     onClick={() => changeResults(query, value)}
@@ -1033,7 +1134,9 @@ export function Resources({
               {(query || filter) && (
                 <button
                   type="button"
-                  className="rs-compact-ctl rs-clear-filter-btn"
+                  className="ash-btn rs-clear-filter-btn"
+                  data-variant="ghost"
+                  data-size="sm"
                   onClick={() => {
                     changeResults('', '');
                     searchField.current?.focus({ preventScroll: true });
@@ -1064,10 +1167,16 @@ export function Resources({
               {listError ? (
                 <div role="alert">
                   {listError}
-                  <button onClick={() => {
-                    reportListError('');
-                    reload((x) => x + 1);
-                  }}>
+                  <button
+                    type="button"
+                    className="ash-btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                    onClick={() => {
+                      reportListError('');
+                      reload((x) => x + 1);
+                    }}
+                  >
                     Thử lại
                   </button>
                 </div>
@@ -1136,12 +1245,20 @@ export function Resources({
                   {catalog.total > 50 && (
                     <div className="rs-row">
                       <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="secondary"
+                        data-size="sm"
                         disabled={!offset}
                         onClick={() => changeResults(query, filter, offset - 50)}
                       >
                         Trước
                       </button>
                       <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="secondary"
+                        data-size="sm"
                         disabled={offset + 50 >= catalog.total}
                         onClick={() => changeResults(query, filter, offset + 50)}
                       >
@@ -1152,10 +1269,20 @@ export function Resources({
                   {catalog.drafts.length > 0 && <h3>Nháp trên máy</h3>}
                   {catalog.drafts.map((v) => (
                     <div key={v.itemId} className="rs-row">
-                      <button onClick={() => void openDraft(v)}>
+                      <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                        onClick={() => void openDraft(v)}
+                      >
                         {v.title || 'Chưa đặt tên'}
                       </button>
                       <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="ghost"
+                        data-size="sm"
                         onClick={async () => {
                           if (
                             await confirm({

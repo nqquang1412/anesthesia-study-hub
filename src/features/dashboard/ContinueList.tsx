@@ -132,7 +132,8 @@ export function ContinueList({
               </div>
               <button
                 type="button"
-                className="secondary-btn min-h-touch md:min-h-11"
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
                 disabled={quickStudyLocked}
                 aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
                 title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -151,7 +152,8 @@ export function ContinueList({
               </div>
               <button
                 type="button"
-                className="secondary-btn min-h-touch md:min-h-11"
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
                 disabled={quickStudyLocked}
                 aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
                 title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -177,7 +179,8 @@ export function ContinueList({
             aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
             title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
             onClick={handleOsceClick}
-            className="secondary-btn today-osce-btn min-h-touch md:min-h-11"
+            className="ash-btn today-osce-btn min-h-touch"
+            data-variant="secondary"
           >
             {osceVisibleLabel}
             <span className="sr-only">{osceSrSuffix}</span>

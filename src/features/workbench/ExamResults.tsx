@@ -30,7 +30,7 @@ export function ExamFilters({ groups, selected, disabled, onSelect, overview }: 
   return (
     <div className="exam-filters" role="group" aria-label="Lọc câu xem lại">
       {filters.map(([key, label]) => overview && key === 'missed' ? null : (
-        <button key={key} type="button" aria-pressed={selected === key}
+        <button key={key} type="button" className="min-h-touch" aria-pressed={selected === key}
           disabled={disabled || (!overview && !groups[key].length)}
           onClick={() => onSelect(key)}>
           {label} <span>{groups[key].length}</span>
@@ -80,7 +80,7 @@ export function ExamResults({
   return (
     <section data-testid="submitted-session-summary" className="exam-results" aria-label="Kết quả Thi thử">
       <header>
-        <button type="button" className="ghost-btn" disabled={busy} onClick={onSetup}>
+        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" disabled={busy} onClick={onSetup}>
           <ArrowLeft size={16} aria-hidden="true" /> Về Thiết lập
         </button>
         <h2 ref={heading} tabIndex={-1}>Kết quả Thi thử</h2>
@@ -113,19 +113,19 @@ export function ExamResults({
           {complete && correctCount === totalItems && <p>Không có câu sai hoặc bỏ trống trong lượt thi này.</p>}
           {hasList && <div className="exam-actions">
             {missed.length > 0 && (
-              <button type="button" className="primary-btn" disabled={busy}
+              <button type="button" className="ash-btn min-h-touch" data-variant="primary" disabled={busy}
                 onClick={() => onReview('missed', missed[0].itemOrdinal)}>
                 <RotateCcw size={16} aria-hidden="true" /> Xem lại câu sai &amp; bỏ trống
               </button>
             )}
             {wrong.length > 0 && (
-              <button type="button" className="secondary-btn" data-testid="summary-tutor-missed-btn"
+              <button type="button" className="ash-btn min-h-touch" data-variant="secondary" data-testid="summary-tutor-missed-btn"
                 disabled={busy} aria-describedby="exam-tutor-note"
                 onClick={() => onStartTutorMissed([...new Set(wrong.map(item => item.questionId))])}>
                 Tạo phiên Gia sư từ câu sai
               </button>
             )}
-            <button type="button" className={missed.length ? 'ghost-btn' : 'primary-btn'} disabled={busy}
+            <button type="button" className="ash-btn min-h-touch" data-variant={missed.length ? 'ghost' : 'primary'} disabled={busy}
               onClick={() => onReview('all', navItems[0].itemOrdinal)}>Xem lại tất cả</button>
           </div>}
           {hasList && wrong.length > 0 && <p id="exam-tutor-note">Phiên Gia sư cập nhật FSRS khi trả lời.</p>}
@@ -170,8 +170,8 @@ export function ExamResults({
           ) : <p>Chưa có đủ dữ liệu chuyên đề cho lượt thi này.</p>}
           {hasList && missed.length > 0 && (
             <details ref={extras} className="submitted-summary-details" onToggle={e => setExpanded(e.currentTarget.open)}>
-              <summary>Tạo thẻ và ôn cấp tốc · {missed.length} câu sai hoặc bỏ trống</summary>
-              <button type="button" className="secondary-btn" data-testid="summary-cram-missed-btn" disabled={busy}
+              <summary className="min-h-touch">Tạo thẻ và ôn cấp tốc · {missed.length} câu sai hoặc bỏ trống</summary>
+              <button type="button" className="ash-btn min-h-touch" data-variant="secondary" data-testid="summary-cram-missed-btn" disabled={busy}
                 onClick={() => onStartCramMissed([...new Set(missed.map(item => item.questionId))])}>
                 Ôn cấp tốc, không cập nhật FSRS
               </button>

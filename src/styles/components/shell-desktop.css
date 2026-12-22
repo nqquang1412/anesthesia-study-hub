@@ -257,18 +257,16 @@
 }
 
 .top-nav-display-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-6);
 }
 
 .top-nav-display-opt {
-  justify-content: center;
+  flex: 1 1 calc(50% - var(--space-6) / 2);
+  max-width: 100%;
   padding-inline: var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-8);
-  background: var(--bg-page);
-  color: var(--text-secondary);
+  overflow-wrap: break-word;
 }
 
 .top-nav-display-opt[aria-pressed="true"] {

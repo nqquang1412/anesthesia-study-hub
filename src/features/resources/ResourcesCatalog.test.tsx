@@ -145,7 +145,7 @@ it('Back đóng nguồn trước, giữ nháp ghi chú khi hủy và chỉ rời
   await back();
   expect(note()?.value).toBe('Nháp QA');
   await back();
-  await click(document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!);
+  await click(document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!);
   expect(note()).toBeNull();
   await click(entries()[0]);
   expect(note()?.value).toBe('Gốc A n1');

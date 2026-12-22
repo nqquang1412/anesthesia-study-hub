@@ -117,7 +117,7 @@ async function submit(page, plan, stage) {
   }
   stage('Nộp bài và chờ Kết quả Thi thử');
   await page.locator('.workbench-subbar button:has(span:text-is("Nộp bài thi"))').click();
-  await page.locator('dialog.ash-confirm[open] button.primary-btn:text-is("Xác nhận nộp bài")').click();
+  await page.locator('dialog.ash-confirm[open] button:is([data-confirm="accept"], .primary-btn):text-is("Xác nhận nộp bài")').click();
   await page.locator(results).waitFor();
   await page.locator('dialog.ash-confirm[open]').waitFor({ state: 'hidden' });
   return answers;

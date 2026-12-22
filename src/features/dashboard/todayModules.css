@@ -31,6 +31,8 @@
   border: 0;
   border-bottom: 3px solid transparent;
   padding: var(--space-6) 0;
+  white-space: normal;
+  overflow-wrap: break-word;
   transition: color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard);
 }
 
@@ -99,6 +101,8 @@
   background: transparent;
   color: var(--text-secondary);
   text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
   transition: background-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
 }
 
@@ -115,7 +119,7 @@
 
 .today-modlist-name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .today-modpick {
@@ -232,6 +236,8 @@
   color: var(--text-primary);
   font-weight: 500;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .today-lesson-btn:hover {
@@ -250,7 +256,7 @@
 
 .today-lesson-label {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .today-prog {
