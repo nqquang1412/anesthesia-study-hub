@@ -44,16 +44,13 @@
   --z-modal: 40;
   --z-front: 50;
 
-  --motion-press: 120ms;
-  --motion-hover: 140ms;
-  --motion-control: 150ms;
-  --motion-fade: 160ms;
+  --motion-fast: 100ms;
+  --motion-ui: 150ms;
   --motion-enter: 180ms;
-  --motion-bar: 200ms;
-  --motion-slide: 220ms;
-  --motion-scrim: 240ms;
-  --motion-sheet: 280ms;
+  --motion-exit: 200ms;
+  --motion-sheet: 240ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   /* Thang chữ 9 vai trò (rem đi đôi line-height, theo spec 05-A / PO06; trong trần <= 9). */
   --type-caption: 0.75rem;

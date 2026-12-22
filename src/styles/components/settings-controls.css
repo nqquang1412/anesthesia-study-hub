@@ -66,7 +66,7 @@
   font-size: var(--type-label);
   line-height: var(--type-label-lh);
   outline: none;
-  transition: border-color var(--motion-control) var(--ease-standard), background-color var(--motion-control) var(--ease-standard);
+  transition: border-color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard);
 }
 
 .settings-input.font-mono::placeholder {

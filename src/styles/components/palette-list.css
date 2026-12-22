@@ -50,7 +50,18 @@ dialog.cmd-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-  transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
+}
+
+.cmd-row:active:not(:disabled) {
+  background: var(--surface-active);
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmd-row {
+    transition: none;
+  }
 }
 
 .cmd-row-title { color: var(--text-primary); }

@@ -36,7 +36,7 @@
   background-color: #FFFFFF;
   background-size: 100% 100%;
   background-repeat: no-repeat;
-  transition: filter var(--motion-fade) var(--ease-standard);
+  transition: filter var(--motion-ui) var(--ease-standard);
 }
 
 .pdf-page-surface[data-reading-tone="sepia"] .pdf-page-raster {
@@ -65,7 +65,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pdf-page-raster {
+  .pdf-page-raster,
+  .pdf-link-hotspot {
     transition: none;
   }
 }
@@ -83,7 +84,7 @@
 .pdf-link-hotspot {
   cursor: pointer;
   border-radius: var(--radius-2);
-  transition: background-color var(--motion-press) var(--ease-standard), box-shadow var(--motion-press) var(--ease-standard);
+  transition: background-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .pdf-link-hotspot:hover {

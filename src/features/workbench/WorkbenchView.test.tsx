@@ -1214,6 +1214,21 @@ describe('Kết quả Thi thử (RM-08)', () => {
     expect(container!.querySelector('.exam-results')).not.toBeNull();
   });
 
+  it('Issue #233 · Xem lại bài thi dùng .study-dock để nút FSRS không đè dòng nhắc .fsrs-dock-prompt trên điện thoại', async () => {
+    setViewportDesktop(false);
+    await open();
+    await press('Xem lại tất cả');
+    const reviewFooter = container!.querySelector('footer.workbench-action-bar');
+    expect(reviewFooter).not.toBeNull();
+    expect(reviewFooter!.classList.contains('study-dock')).toBe(true);
+    expect(reviewFooter!.querySelector('.study-dock-inner .study-dock-lead .fsrs-row--dock .fsrs-dock-prompt')).not.toBeNull();
+    expect(reviewFooter!.querySelector('.study-dock-inner .study-steps .study-step-prev .study-step-prev-label')?.textContent).toBe('Trước');
+    expect(reviewFooter!.querySelector('.study-dock-inner .study-steps .study-step-next')).not.toBeNull();
+    // Trên màn hẹp (< 576px), thanh FSRS ở Xem lại dùng chế độ gọn 1 dòng như WorkbenchActionBar.
+    const statusText = reviewFooter!.querySelector('[data-testid="fsrs-saved-status"]')?.textContent ?? '';
+    expect(statusText).toMatch(/^Đã lưu, ôn lại /);
+  });
+
   it('không dựng điểm chuyên đề hoặc thời gian khi thiếu dữ liệu, vẫn xem được bài đạt 100%', async () => {
     await open(Array(5).fill([null, true]));
     expect(container!.textContent).toContain('100%');

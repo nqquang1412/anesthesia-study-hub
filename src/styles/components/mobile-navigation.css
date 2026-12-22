@@ -13,7 +13,6 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-2);
   z-index: var(--z-status);
-  transition: transform var(--motion-slide) var(--ease-standard), opacity var(--motion-slide) var(--ease-standard);
 }
 
 .floating-pill.is-hidden {
@@ -35,7 +34,12 @@
   line-height: var(--type-caption-lh);
   font-weight: 500;
   color: var(--text-muted);
-  transition: background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
+}
+
+.pill-tab:active:not(:disabled) {
+  background: var(--surface-active);
+  color: var(--text-primary);
 }
 
 .pill-tab[aria-current="page"] {
@@ -112,21 +116,6 @@
   }
 }
 
-.sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--scrim);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--motion-scrim) var(--ease-standard);
-  z-index: var(--z-modal);
-}
-
-.sheet-backdrop.is-open {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .bottom-sheet {
   position: fixed;
   left: 0;
@@ -138,7 +127,13 @@
   border-radius: var(--radius-16) var(--radius-16) 0 0;
   box-shadow: var(--shadow-3);
   transform: translateY(100%);
-  transition: transform var(--motion-sheet) var(--ease-standard);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--motion-exit) var(--ease-exit),
+    opacity var(--motion-exit) var(--ease-exit),
+    overlay var(--motion-exit) var(--ease-exit) allow-discrete,
+    display var(--motion-exit) var(--ease-exit) allow-discrete;
   z-index: var(--z-front);
   display: flex;
   flex-direction: column;
@@ -154,8 +149,57 @@ dialog.evidence-sheet {
 }
 dialog.evidence-sheet:not([open]) { display: none; }
 
-.bottom-sheet.is-open {
-  transform: translateY(0);
+.bottom-sheet.is-open,
+dialog.evidence-sheet[open] {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    transform var(--motion-sheet) var(--ease-standard),
+    opacity var(--motion-sheet) var(--ease-standard),
+    overlay var(--motion-sheet) var(--ease-standard) allow-discrete,
+    display var(--motion-sheet) var(--ease-standard) allow-discrete;
+}
+
+@starting-style {
+  dialog.evidence-sheet[open] {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+dialog.evidence-sheet::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--motion-exit) var(--ease-exit),
+    overlay var(--motion-exit) var(--ease-exit) allow-discrete,
+    display var(--motion-exit) var(--ease-exit) allow-discrete;
+}
+
+dialog.evidence-sheet[open]::backdrop {
+  opacity: 1;
+  transition:
+    opacity var(--motion-sheet) var(--ease-standard),
+    overlay var(--motion-sheet) var(--ease-standard) allow-discrete,
+    display var(--motion-sheet) var(--ease-standard) allow-discrete;
+}
+
+@starting-style {
+  dialog.evidence-sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill-tab,
+  .bottom-sheet,
+  .bottom-sheet.is-open,
+  dialog.evidence-sheet,
+  dialog.evidence-sheet[open],
+  dialog.evidence-sheet::backdrop,
+  dialog.evidence-sheet[open]::backdrop {
+    transition: none;
+  }
 }
 
 .sheet-handle {

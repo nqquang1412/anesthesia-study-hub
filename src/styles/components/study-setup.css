@@ -81,6 +81,7 @@
 }
 
 .setup-pool-btn:hover { background: var(--bg-raised); }
+.setup-pool-btn:active:not(:disabled) { border-color: var(--accent); background: var(--accent-soft-active); }
 .setup-pool-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .setup-meter { grid-column: 1 / -1; height: 5px; background: var(--border); border-radius: var(--radius-4); overflow: hidden; }
 .setup-meter span { display: block; height: 100%; background: var(--info); }
@@ -114,11 +115,17 @@
   font-size: var(--type-label);
   line-height: var(--type-label-lh);
   text-align: left;
-  transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
 }
 
 .setup-module-row:hover {
   background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.setup-module-row:active:not(:disabled) {
+  background: var(--accent-soft-active);
+  border-color: var(--accent);
   color: var(--text-primary);
 }
 
@@ -139,7 +146,7 @@
   justify-content: center;
   flex-shrink: 0;
   color: transparent;
-  transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
 }
 
 .setup-module-row[aria-pressed="true"] .setup-check-box {

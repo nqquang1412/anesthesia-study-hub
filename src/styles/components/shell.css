@@ -57,7 +57,7 @@
   padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-12) var(--space-4);
   background: var(--bg-page);
   border-bottom: 1px solid var(--border);
-  transition: transform var(--motion-bar) var(--ease-standard), opacity var(--motion-bar) var(--ease-standard);
+  transition: transform var(--motion-exit) var(--ease-standard), opacity var(--motion-exit) var(--ease-standard);
 }
 
 .mobile-topbar.is-hidden {
@@ -68,6 +68,13 @@
   position: fixed;
   left: 0;
   right: 0;
+  transition-timing-function: var(--ease-exit);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-topbar {
+    transition: none;
+  }
 }
 
 .mobile-topbar-brand {

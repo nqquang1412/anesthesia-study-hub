@@ -48,7 +48,7 @@ it('giữ thứ tự các lớp trong Reader và vỏ ứng dụng', () => {
   );
   increasing(
     layers.get('.mobile-topbar'), layers.get('.floating-pill'), levels.get('var(--z-popover)'),
-    layers.get('.sheet-backdrop'), layers.get('.bottom-sheet'),
+    levels.get('var(--z-modal)'), layers.get('.bottom-sheet'),
   );
 });
 
@@ -643,4 +643,106 @@ it('RM-17d · giữ --today-heading-lg 48px, đồng bộ heatmap/forecast fs200
     }
   });
   expect(Number.parseFloat(clozeSessionLh ?? '0')).toBeGreaterThanOrEqual(1.55);
+});
+
+it('RM-19 · gom <= 5 thời lượng, <= 3 easing, phản hồi :active khác :hover, 0 layout transition và phủ reduced motion', () => {
+  // 1) Token thời lượng (5) & đường cong (2 <= 3), bỏ sạch các biến cũ.
+  const durations = new Map<string, number>();
+  const easings = new Map<string, string>();
+  sheet.walkDecls(/^--motion-/, d => { durations.set(d.prop, Number.parseFloat(d.value)); });
+  sheet.walkDecls(/^--ease-/, d => { easings.set(d.prop, d.value.trim()); });
+  expect(new Set(durations.values()).size).toBeLessThanOrEqual(5);
+  expect(easings.size).toBeLessThanOrEqual(3);
+  expect(durations.get('--motion-ui')).toBeLessThanOrEqual(160);
+  expect(durations.get('--motion-sheet')).toBeGreaterThanOrEqual(220);
+  expect(durations.get('--motion-sheet')).toBeLessThanOrEqual(280);
+  expect(durations.get('--motion-exit')).toBeLessThanOrEqual(210);
+  for (const legacy of ['--motion-press', '--motion-hover', '--motion-control', '--motion-fade', '--motion-bar', '--motion-slide', '--motion-scrim']) {
+    expect(durations.has(legacy), `Biến cũ chưa dọn: ${legacy}`).toBe(false);
+  }
+
+  // 2) Không còn selector chuyển động chết và 0 height/top/margin* trong transition.
+  expect(tokensCss).not.toContain('.sb-active-indicator');
+  expect(tokensCss).not.toContain('.sheet-backdrop');
+  const layoutProps: string[] = [];
+  let floatingPillHasTransition = false;
+  let activeUsesScale = false;
+  sheet.walkRules(rule => {
+    if (rule.selectors.some(s => s.trim() === '.floating-pill')) {
+      rule.walkDecls(/^transition/, () => { floatingPillHasTransition = true; });
+    }
+    if (rule.selectors.some(s => s.includes(':active'))) {
+      rule.walkDecls('transform', d => {
+        if (/\bscale\s*\(/i.test(d.value)) activeUsesScale = true;
+      });
+    }
+    rule.walkDecls(/^transition(?:-property)?$/, d => {
+      if (/\b(?:(?:min-|max-)?height|top|margin(?:-[a-z-]+)?)\b/i.test(d.value)) {
+        layoutProps.push(`${rule.selector}: ${d.prop}: ${d.value}`);
+      }
+    });
+  });
+  expect(floatingPillHasTransition).toBe(false);
+  expect(activeUsesScale).toBe(false);
+  expect(layoutProps).toEqual([]);
+
+  // 3) Màu :active tách biệt hẳn màu :hover ở cả 3 theme.
+  const collectVars = (matcher: (sel: string) => boolean) => {
+    const map = new Map<string, string>();
+    sheet.walkRules(rule => {
+      if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+      if (!rule.selectors.some(matcher)) return;
+      rule.walkDecls(/^--/, d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+  const baseVars = collectVars(s => s.includes(':where(:root)') && !s.includes('color-scheme'));
+  const darkVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="dark"]') && !s.includes('uniform'))]);
+  const lightVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="light"]'))]);
+  const resolveVar = (vars: Map<string, string>, raw: string, depth = 0): string => {
+    if (depth > 8) throw new Error(`Vòng alias: ${raw}`);
+    const m = /^var\((--[\w-]+)\)$/.exec(raw.trim());
+    if (!m) return raw.trim();
+    return resolveVar(vars, vars.get(m[1])!, depth + 1);
+  };
+  for (const vars of [lightVars, darkVars]) {
+    expect(resolveVar(vars, 'var(--accent-active)')).not.toBe(resolveVar(vars, 'var(--accent-hover)'));
+    expect(resolveVar(vars, 'var(--accent-soft-active)')).not.toBe(resolveVar(vars, 'var(--accent-soft)'));
+    expect(resolveVar(vars, 'var(--surface-active)')).not.toBe(resolveVar(vars, 'var(--bg-raised)'));
+    expect(resolveVar(vars, 'var(--danger-active)')).not.toBe(resolveVar(vars, 'var(--danger-hover)'));
+  }
+
+  // 4) Phủ prefers-reduced-motion: reduce cho dialog, sheet, chrome di động và pill.
+  const disabled = new Set<string>();
+  sheet.walkAtRules('media', rule => {
+    if (rule.params !== '(prefers-reduced-motion: reduce)') return;
+    rule.walkDecls(/^(transition|animation)$/, d => {
+      if (d.value !== 'none' || d.parent?.type !== 'rule') return;
+      for (const selector of d.parent.selectors) disabled.add(selector.trim() + '/' + d.prop);
+    });
+  });
+  for (const sel of [
+    '.ash-btn:active:not(:disabled, [aria-disabled="true"])/transition',
+    '.ash-seg:active:not(:disabled, [aria-disabled="true"])/transition',
+    '.ash-chip:active:not(:disabled, [aria-disabled="true"])/transition',
+    '.mobile-topbar/transition',
+    '.pill-tab/transition',
+    '.bottom-sheet/transition',
+    'dialog.evidence-sheet/transition',
+    'dialog.evidence-sheet::backdrop/transition',
+    '.toc-sheet/transition',
+    'dialog.toc-sheet::backdrop/transition',
+    '.pdf-col-snap-bar/transition',
+    '.pdf-scrubber-nav-back/transition',
+    '.pdf-quick-swatch/transition',
+    '.pdf-hl-pin-bar/transition',
+    '.cmd-row/transition',
+    'dialog:not(.is-docked, .bottom-sheet, .toc-sheet)/transition',
+  ]) {
+    expect(disabled.has(sel), `Thiếu reduced-motion cho ${sel}`).toBe(true);
+  }
+
+  // 5) Nút secondary trên Hôm nay và mục Xóa sách trên Tủ sách có :active tách khỏi :hover ngoài @layer.
+  expect(dashboardHeroCss).toMatch(/\.today-page\s+\.ash-btn\[data-variant="secondary"\]:active:not\(:disabled,\s*\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--surface-active\)/s);
+  expect(tokensCss).toMatch(/\.book-card-popover\s+\.ash-btn\.shelf-menu-danger:active:not\(:disabled,\s*\[aria-disabled="true"\]\)\s*\{[^}]*background:\s*var\(--surface-active\)/s);
 });

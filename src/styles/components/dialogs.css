@@ -1,3 +1,60 @@
+/* Chuyển cảnh vào/ra an toàn cho hộp thoại (desktop <= 160ms; đóng tức thì về logic focus/back-stack). */
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet) {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity var(--motion-ui) var(--ease-exit),
+    transform var(--motion-ui) var(--ease-exit),
+    overlay var(--motion-ui) var(--ease-exit) allow-discrete,
+    display var(--motion-ui) var(--ease-exit) allow-discrete;
+}
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity var(--motion-ui) var(--ease-standard),
+    transform var(--motion-ui) var(--ease-standard),
+    overlay var(--motion-ui) var(--ease-standard) allow-discrete,
+    display var(--motion-ui) var(--ease-standard) allow-discrete;
+}
+@starting-style {
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open] {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet)::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--motion-ui) var(--ease-exit),
+    overlay var(--motion-ui) var(--ease-exit) allow-discrete,
+    display var(--motion-ui) var(--ease-exit) allow-discrete;
+}
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open]::backdrop {
+  opacity: 1;
+  transition:
+    opacity var(--motion-ui) var(--ease-standard),
+    overlay var(--motion-ui) var(--ease-standard) allow-discrete,
+    display var(--motion-ui) var(--ease-standard) allow-discrete;
+}
+@starting-style {
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open]::backdrop {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet),
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open],
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)::backdrop,
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open]::backdrop {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
+}
+
 dialog.overlay-fullscreen {
   --dialog-bottom: max(24px, calc(max(var(--dock-inset), var(--android-inset-bottom, 0px)) + 8px));
   --dialog-limit: calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--dialog-bottom));

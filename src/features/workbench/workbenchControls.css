@@ -50,6 +50,13 @@
   }
 }
 
+.study-tools .ash-btn[data-variant="secondary"]:active:not(.study-menu-finish, :disabled, [aria-disabled="true"]),
+.split-pane .split-head .ash-btn[data-variant="secondary"]:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--surface-active);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .vital-lab-value {
   color: var(--text-primary);
 }

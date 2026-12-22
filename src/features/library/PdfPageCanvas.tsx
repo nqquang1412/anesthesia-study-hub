@@ -761,7 +761,7 @@ export function PdfPageCanvas({
                   aria-hidden="true"
                   data-hl-color={hl.colorKey}
                   data-active={isActive ? 'true' : undefined}
-                  className="pdf-hl-pin-bar lib-hl-swatch block h-5 w-2.5 rounded-sm border transition-transform"
+                  className="pdf-hl-pin-bar lib-hl-swatch block h-5 w-2.5 rounded-sm border motion-safe:transition-transform"
                 />
               </button>
             );

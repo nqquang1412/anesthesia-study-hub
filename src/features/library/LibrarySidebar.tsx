@@ -481,7 +481,7 @@ export function LibrarySidebar({
         key={book.id}
         data-library-book-card={book.id}
         data-active={active ? 'true' : undefined}
-        className="lib-book-card flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors"
+        className="lib-book-card flex flex-col gap-1.5 rounded-xl border p-2.5 motion-safe:transition-colors"
       >
         <button
           type="button"
@@ -1046,7 +1046,7 @@ export function LibrarySidebar({
                   data-highlight-card={hl.id}
                   data-selected={isSelected ? 'true' : undefined}
                   data-hl-color={hl.colorKey}
-                  className="lib-hl-card flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors"
+                  className="lib-hl-card flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left motion-safe:transition-colors"
                 >
                   <button
                     type="button"

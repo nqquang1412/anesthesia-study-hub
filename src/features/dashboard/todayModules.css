@@ -33,11 +33,15 @@
   padding: var(--space-6) 0;
   white-space: normal;
   overflow-wrap: break-word;
-  transition: color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard);
+  transition: color var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }
 
 .today-tab-btn:hover {
   color: var(--text-primary);
+}
+
+.today-tab-btn:active:not(:disabled) {
+  color: var(--accent-active);
 }
 
 .today-tab-btn[aria-selected='true'] {
@@ -103,11 +107,16 @@
   text-align: left;
   white-space: normal;
   overflow-wrap: break-word;
-  transition: background-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard), color var(--motion-ui) var(--ease-standard);
 }
 
 .today-modlist-btn:hover {
   background: var(--bg-recessed);
+  color: var(--text-primary);
+}
+
+.today-modlist-btn:active:not(:disabled) {
+  background: var(--surface-active);
   color: var(--text-primary);
 }
 
@@ -244,10 +253,14 @@
   color: var(--accent);
 }
 
+.today-lesson-btn:active:not(:disabled) {
+  color: var(--accent-active);
+}
+
 .today-lesson-chevron {
   flex: none;
   color: var(--text-muted);
-  transition: transform var(--motion-fade) var(--ease-standard);
+  transition: transform var(--motion-ui) var(--ease-standard);
 }
 
 .today-lesson-btn[aria-expanded='true'] .today-lesson-chevron {

@@ -37,10 +37,10 @@
   cursor: pointer;
   touch-action: manipulation;
   box-shadow: none;
-  transition: background-color var(--motion-hover) var(--ease-standard),
-    border-color var(--motion-hover) var(--ease-standard),
-    color var(--motion-hover) var(--ease-standard),
-    transform var(--motion-press) var(--ease-standard);
+  transition: background-color var(--motion-ui) var(--ease-standard),
+    border-color var(--motion-ui) var(--ease-standard),
+    color var(--motion-ui) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
 }
 .ash-chip[data-size="sm"] {
   min-height: var(--control-compact);
@@ -53,9 +53,6 @@
     background: var(--accent-soft);
   }
 }
-.ash-chip:active:not(:disabled, [aria-disabled="true"]) {
-  transform: translateY(1px);
-}
 .ash-chip:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
@@ -66,6 +63,13 @@
   color: var(--accent-on-soft);
   font-weight: 600;
   box-shadow: none;
+}
+.ash-chip:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--accent-soft-active);
+  border-color: var(--accent);
+  color: var(--accent-on-soft);
+  transform: translateY(1px);
+  transition-duration: var(--motion-fast);
 }
 .ash-chip:is(:disabled, [aria-disabled="true"]) {
   background: var(--disabled-bg);
@@ -78,6 +82,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ash-chip {
+    transition: none;
+    transform: none;
+  }
+  .ash-chip:active:not(:disabled, [aria-disabled="true"]) {
     transition: none;
     transform: none;
   }

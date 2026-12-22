@@ -1,7 +1,13 @@
 /* PDF 5-Color Highlight & Search Overlay Tokens */
 .pdf-hl-rect {
   border-radius: var(--radius-2);
-  transition: outline-color var(--motion-hover) var(--ease-standard), background-color var(--motion-hover) var(--ease-standard);
+  transition: outline-color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdf-hl-rect {
+    transition: none;
+  }
 }
 
 .pdf-hl-amber {
