@@ -637,4 +637,278 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       ua.mockRestore();
     }
   });
+
+  it('tự nhận biết tràn nội dung thật bằng ResizeObserver khi textZoom 200% (rem vẫn 16px): thu gọn theo bậc, chống dao động ở biên và đo lại khi cỡ chữ/phông/huy hiệu đổi', async () => {
+    const observers: Array<{ cb: ResizeObserverCallback; targets: Set<Element> }> = [];
+    class FakeResizeObserver {
+      private record: { cb: ResizeObserverCallback; targets: Set<Element> };
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { cb, targets: new Set() };
+        observers.push(this.record);
+      }
+      observe(el: Element) { this.record.targets.add(el); }
+      unobserve(el: Element) { this.record.targets.delete(el); }
+      disconnect() { this.record.targets.clear(); }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    const fireResize = async () => {
+      await act(async () => {
+        for (const obs of observers) {
+          if (obs.targets.size > 0) obs.cb([], {} as ResizeObserver);
+        }
+        await Promise.resolve();
+      });
+    };
+
+    // Mô hình đo hình học thực tế theo data-fit (giống Android WebView textZoom=200 mà rem vẫn 16px).
+    const sim = {
+      available: 1200,
+      brandW: 85,
+      brandH: 56,
+      brandFont: '40px',
+      needByFit: {
+        full: 1351,
+        compact: 1053,
+        stacked: 820,
+        icons: 520,
+        'icons-stacked': 270,
+      } as Record<string, number>,
+      stackedLinksNeed: 820,
+    };
+
+    const installMetrics = (header: HTMLElement) => {
+      const bar = header.querySelector<HTMLElement>('.top-nav-bar')!;
+      const brand = header.querySelector<HTMLElement>('.top-nav-brand')!;
+      const links = header.querySelector<HTMLElement>('.top-nav-links')!;
+      const settingsBtn = header.querySelector<HTMLElement>('.top-nav-settings')!;
+      const fit = () => header.dataset.fit ?? 'full';
+
+      Object.defineProperty(bar, 'clientWidth', { configurable: true, get: () => sim.available });
+      Object.defineProperty(bar, 'scrollWidth', {
+        configurable: true,
+        get: () => {
+          const mode = fit();
+          return Math.max(sim.available, sim.needByFit[mode] ?? sim.available);
+        },
+      });
+      bar.getBoundingClientRect = () =>
+        ({ left: 0, right: sim.available, top: 0, bottom: 48, width: sim.available, height: 48 } as DOMRect);
+
+      Object.defineProperty(brand, 'offsetWidth', { configurable: true, get: () => sim.brandW });
+      Object.defineProperty(brand, 'offsetHeight', { configurable: true, get: () => sim.brandH });
+      brand.getBoundingClientRect = () =>
+        ({ left: 8, right: 8 + sim.brandW, top: 0, bottom: sim.brandH, width: sim.brandW, height: sim.brandH } as DOMRect);
+
+      Object.defineProperty(links, 'clientWidth', {
+        configurable: true,
+        get: () => (fit() === 'stacked' ? Math.max(0, sim.available - 16) : 740),
+      });
+      Object.defineProperty(links, 'scrollWidth', {
+        configurable: true,
+        get: () => (fit() === 'stacked' ? sim.stackedLinksNeed : 740),
+      });
+
+      settingsBtn.getBoundingClientRect = () => {
+        const right = sim.needByFit[fit()] ?? sim.available;
+        return { left: right - 48, right, top: 0, bottom: 48, width: 48, height: 48 } as DOMRect;
+      };
+    };
+
+    // 1) 1200x752 font_scale 2.0 (tràn 151px ở full, 1053px ở compact): tự hạ xuống compact.
+    await renderShell({ activeSection: 'dashboard', serifReading: false });
+    const header = container!.querySelector<HTMLElement>('header.top-nav')!;
+    installMetrics(header);
+    // Đảm bảo ResizeObserver quan sát cả bar và brand (phát hiện textZoom).
+    expect(observers.some(o => o.targets.has(header.querySelector('.top-nav-bar')!) && o.targets.has(header.querySelector('.top-nav-brand')!))).toBe(true);
+
+    await fireResize();
+    expect(header.dataset.fit).toBe('compact');
+
+    // 2) Chống dao động ở biên (hysteresis = 24px):
+    // full cần 1351 -> mở rộng trong vùng chết [1200..1374] KHÔNG được bật lại full!
+    const transitions: Array<string | undefined> = [];
+    const mo = new MutationObserver(() => transitions.push(header.dataset.fit));
+    mo.observe(header, { attributes: true, attributeFilter: ['data-fit'] });
+    for (const w of [1200, 1280, 1350, 1351, 1360, 1374]) {
+      sim.available = w;
+      await fireResize();
+      expect(header.dataset.fit).toBe('compact');
+    }
+    expect(transitions).toHaveLength(0);
+
+    // Vượt qua biên trễ 1351 + 24 = 1375 -> mở lại full.
+    sim.available = 1375;
+    await fireResize();
+    expect(header.dataset.fit).toBeUndefined();
+
+    // Dao động ngược trong vùng [1374..1351] vẫn đủ chỗ cho full -> KHÔNG giật lại compact.
+    transitions.length = 0;
+    for (const w of [1374, 1360, 1352, 1351]) {
+      sim.available = w;
+      await fireResize();
+      expect(header.dataset.fit).toBeUndefined();
+    }
+    expect(transitions).toHaveLength(0);
+
+    // Ca đối kháng: hạ xuống compact ở 1349, rồi phóng lên 1375 nhưng giả lập full bất ngờ cần 1385
+    // -> chỉ thử mở 1 lần rồi dừng hẳn ở compact, không vòng lặp.
+    sim.available = 1349;
+    await fireResize();
+    expect(header.dataset.fit).toBe('compact');
+    sim.needByFit.full = 1385;
+    sim.available = 1375;
+    transitions.length = 0;
+    for (let i = 0; i < 6; i++) await fireResize();
+    expect(header.dataset.fit).toBe('compact');
+    expect(transitions.length).toBeLessThanOrEqual(2);
+    mo.disconnect();
+
+    // 3) Có huy hiệu làm compact vẫn tràn (1225 > 1200) -> tự xuống 2 dòng (stacked);
+    //    hẹp xuống 768 mà hàng chữ 2 vẫn tràn (820 > 752) -> xuống icons;
+    //    hẹp xuống 360 mà 1 dòng icon tràn (520 > 360) -> xuống icons-stacked.
+    sim.available = 1200;
+    sim.needByFit.full = 1407;
+    sim.needByFit.compact = 1225;
+    sim.stackedLinksNeed = 820;
+    await renderShell({
+      activeSection: 'dashboard',
+      navBadges: { workbench: 128, flashcards: 6, resources: 2 },
+    });
+    expect(header.dataset.fit).toBe('stacked');
+
+    sim.available = 768;
+    await fireResize();
+    expect(header.dataset.fit).toBe('icons');
+
+    sim.available = 360;
+    await fireResize();
+    expect(header.dataset.fit).toBe('icons-stacked');
+
+    // 4) Đổi lại cỡ chữ (font_scale 2.0 -> 1.0, brand thu nhỏ ở nguyên 1200px) -> tự phục hồi full.
+    sim.available = 1200;
+    sim.brandW = 44;
+    sim.brandH = 28;
+    sim.needByFit.full = 900;
+    sim.needByFit.compact = 740;
+    await fireResize();
+    expect(header.dataset.fit).toBeUndefined();
+
+    // 5) Đổi phông (serifReading) và đổi huy hiệu / data-kbd đều kích hoạt đo lại.
+    sim.needByFit.full = 1240;
+    sim.needByFit.compact = 980;
+    await renderShell({ activeSection: 'dashboard', serifReading: true, navBadges: { workbench: 128 } });
+    expect(header.dataset.fit).toBe('compact');
+
+    sim.needByFit.full = 920;
+    await renderShell({ activeSection: 'dashboard', serifReading: false, navBadges: {} });
+    expect(header.dataset.fit).toBeUndefined();
+
+    // 6) Đổi data-kbd (hiện/ẩn phím tắt Ctrl+K) và font web nạp xong (loadingdone) đều đo lại.
+    sim.needByFit.full = 1230;
+    sim.needByFit.compact = 980;
+    await act(async () => {
+      document.documentElement.dataset.kbd = document.documentElement.dataset.kbd === '1' ? '0' : '1';
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(header.dataset.fit).toBe('compact');
+
+    sim.needByFit.full = 900;
+    await act(async () => {
+      document.documentElement.style.fontSize = '100%';
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(header.dataset.fit).toBeUndefined();
+    await act(async () => {
+      document.documentElement.style.fontSize = '';
+      await Promise.resolve();
+    });
+
+    // CSS giữ nguyên 3 mốc @container chuẩn và có đủ 4 bậc data-fit dùng token.
+    expect(tokensCss).toContain('data-fit="compact"');
+    expect(tokensCss).toContain('data-fit="stacked"');
+    expect(tokensCss).toContain('data-fit="icons"');
+    expect(tokensCss).toContain('data-fit="icons-stacked"');
+  });
+
+  it('đo lại khi document.fonts loadingdone hoàn tất và khi cửa sổ Windows hẹp vẫn tràn 1 dòng biểu tượng', async () => {
+    const observers: Array<{ cb: ResizeObserverCallback; targets: Set<Element> }> = [];
+    class FakeResizeObserver {
+      private record: { cb: ResizeObserverCallback; targets: Set<Element> };
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { cb, targets: new Set() };
+        observers.push(this.record);
+      }
+      observe(el: Element) { this.record.targets.add(el); }
+      unobserve(el: Element) { this.record.targets.delete(el); }
+      disconnect() { this.record.targets.clear(); }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    const listeners = new Set<() => void>();
+    const fakeFonts = {
+      status: 'loaded',
+      ready: Promise.resolve(),
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    };
+    const oldFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+    const oldPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    const oldWidth = window.innerWidth;
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fakeFonts });
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' });
+    try {
+      await renderShell({ activeSection: 'dashboard' });
+      const header = container!.querySelector<HTMLElement>('header.top-nav')!;
+      const bar = header.querySelector<HTMLElement>('.top-nav-bar')!;
+      let available = 1200;
+      let fullNeed = 1240;
+      Object.defineProperty(bar, 'clientWidth', { configurable: true, get: () => available });
+      Object.defineProperty(bar, 'scrollWidth', {
+        configurable: true,
+        get: () => (header.dataset.fit ? Math.min(available, 960) : fullNeed),
+      });
+      await act(async () => {
+        for (const o of observers) if (o.targets.size > 0) o.cb([], {} as ResizeObserver);
+        await Promise.resolve();
+      });
+      expect(header.dataset.fit).toBe('compact');
+
+      // Webfont tải xong làm chữ gọn lại -> tự mở về full.
+      fullNeed = 900;
+      await act(async () => {
+        for (const fn of listeners) fn();
+        await Promise.resolve();
+      });
+      expect(header.dataset.fit).toBeUndefined();
+
+      // Windows hẹp (<768px) ở 340px vẫn tràn 1 dòng biểu tượng -> nhảy thẳng icons-stacked.
+      available = 340;
+      fullNeed = 420;
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 340, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(header.dataset.narrowWin).toBe('true');
+      expect(header.dataset.fit).toBe('icons-stacked');
+    } finally {
+      if (oldFonts) Object.defineProperty(document, 'fonts', oldFonts);
+      else Reflect.deleteProperty(document, 'fonts');
+      if (oldPlatform) Object.defineProperty(navigator, 'platform', oldPlatform);
+      else Reflect.deleteProperty(navigator, 'platform');
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
+  });
 });

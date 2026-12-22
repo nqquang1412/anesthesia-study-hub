@@ -19,6 +19,7 @@ dialog.restore-preflight[open] {
   min-width: 0;
 }
 dialog.restore-preflight table { table-layout: fixed; }
+dialog.restore-preflight input[type="checkbox"] { accent-color: var(--accent); }
 
 @media (width < 768px) {
   dialog.cmd-dialog {
