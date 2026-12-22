@@ -331,7 +331,7 @@ describe('CSS của AppShell', () => {
   it('giữ phạm vi quét Tailwind và đủ các khai báo font cục bộ', () => {
     expect(tokensCss).toContain('@import "tailwindcss" source("../")');
     expect(tokensCss).toContain('@source "../../index.html"');
-    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(16);
+    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(19);
   });
 
   it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
@@ -1175,24 +1175,111 @@ describe('AppShell', () => {
       expect(zoomBadgeTag).toContain('pdf-tone-zoom-badge');
       expect(zoomBadgeTag).not.toMatch(/\bopacity-/);
 
-      // Xác nhận đóng gói ngoại tuyến phông Literata (400/500/600, latin + vietnamese, kèm OFL) và chuỗi dự phòng serif.
+      // Xác nhận đóng gói ngoại tuyến phông Literata (400/500/600, latin + vietnamese + clinical, kèm OFL) và chuỗi dự phòng serif.
       expect(darkComputed.getPropertyValue('--font-serif').trim())
         .toBe('"Literata", "Georgia", "Cambria", "Times New Roman", serif');
       const literataFaces = [...tokensCss.matchAll(/@font-face\s*\{[^}]*font-family:\s*"Literata"[^}]*\}/g)].map((m) => m[0]);
-      expect(literataFaces).toHaveLength(6);
+      expect(literataFaces).toHaveLength(9);
       for (const face of literataFaces) {
         expect(face).toContain('font-style: normal');
         expect(face).not.toMatch(/italic/i);
       }
-      for (const subset of ['latin', 'vietnamese']) {
+      const builtinZlib = 'zlib';
+      const { brotliDecompressSync } = (await import(/* @vite-ignore */ `node:${builtinZlib}`)) as {
+        brotliDecompressSync: (input: Uint8Array) => Uint8Array;
+      };
+      const { readFileSync: readRawSync } = (await import(/* @vite-ignore */ `node:${builtinFs}`)) as {
+        readFileSync: (path: string) => Uint8Array;
+      };
+      const knownWoff2Tags = [
+        'cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm',
+        'loca', 'glyf', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC', 'gasp', 'hdmx', 'kern',
+        'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB',
+      ];
+      const readWoff2Cmap = (file: string) => {
+        const buf = readRawSync(file);
+        const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+        const numTables = dv.getUint16(12);
+        const compLen = dv.getUint32(20);
+        let pos = 48;
+        const readU128 = () => {
+          let v = 0;
+          for (let i = 0; i < 5; i++) {
+            const b = buf[pos++];
+            v = (v << 7) | (b & 0x7f);
+            if (!(b & 0x80)) return v;
+          }
+          throw new Error('u128');
+        };
+        const tables: Array<{ tag: string; len: number }> = [];
+        for (let t = 0; t < numTables; t++) {
+          const flags = buf[pos++];
+          const idx = flags & 0x3f;
+          const tag = idx === 63
+            ? String.fromCharCode(buf[pos++], buf[pos++], buf[pos++], buf[pos++])
+            : knownWoff2Tags[idx] ?? '????';
+          const origLen = readU128();
+          const tx = (flags >> 6) & 3;
+          let len = origLen;
+          if ((tag === 'glyf' || tag === 'loca') && tx === 0) len = readU128();
+          else if (tag !== 'glyf' && tag !== 'loca' && tx !== 0) len = readU128();
+          tables.push({ tag, len });
+        }
+        const raw = brotliDecompressSync(buf.subarray(pos, pos + compLen));
+        let off = 0;
+        let cmapOff = -1;
+        for (const t of tables) {
+          if (t.tag === 'cmap') { cmapOff = off; break; }
+          off += t.len;
+        }
+        const cps = new Set<number>();
+        const cv = new DataView(raw.buffer, raw.byteOffset + cmapOff);
+        const nSub = cv.getUint16(2);
+        for (let i = 0; i < nSub; i++) {
+          const sub = cv.getUint32(8 + i * 8);
+          const fmt = cv.getUint16(sub);
+          if (fmt === 4) {
+            const segCount = cv.getUint16(sub + 6) / 2;
+            for (let s = 0; s < segCount; s++) {
+              const end = cv.getUint16(sub + 14 + s * 2);
+              const start = cv.getUint16(sub + 16 + segCount * 2 + s * 2);
+              if (start === 0xffff) continue;
+              for (let cp = start; cp <= end; cp++) cps.add(cp);
+            }
+          } else if (fmt === 12) {
+            const nG = cv.getUint32(sub + 12);
+            for (let g = 0; g < nG; g++) {
+              const start = cv.getUint32(sub + 16 + g * 12);
+              const end = cv.getUint32(sub + 20 + g * 12);
+              for (let cp = start; cp <= end; cp++) cps.add(cp);
+            }
+          }
+        }
+        return { size: buf.byteLength, cps };
+      };
+      let clinicalBytes = 0;
+      const clinicalCps = [
+        0x2070, 0x2074, 0x2075, 0x2076, 0x2077, 0x2078, 0x2079,
+        0x2080, 0x2081, 0x2082, 0x2083, 0x2084, 0x2085, 0x2086, 0x2087, 0x2088, 0x2089,
+        0x2264, 0x2265, 0x2248, 0x2192, 0x03BC,
+      ];
+      for (const subset of ['latin', 'vietnamese', 'clinical']) {
         for (const weight of [400, 500, 600]) {
           const rel = `src/assets/fonts/literata-${subset}-${weight}-normal.woff2`;
           expect(existsSync(rel), rel).toBe(true);
+          if (subset === 'clinical') {
+            const { size, cps } = readWoff2Cmap(rel);
+            clinicalBytes += size;
+            for (const cp of clinicalCps) {
+              expect(cps.has(cp), `${rel} thiếu U+${cp.toString(16).toUpperCase()}`).toBe(true);
+            }
+          }
         }
       }
+      expect(clinicalBytes).toBeLessThanOrEqual(40 * 1024);
       expect(existsSync('src/assets/fonts/OFL-Literata.txt')).toBe(true);
       expect(readFileSync('src/assets/fonts/OFL-Literata.txt', 'utf8')).toContain('SIL OPEN FONT LICENSE Version 1.1');
-      // Kiểm unicode-range Literata phủ đủ dấu tổ hợp tiếng Việt, ±, µ và không nhận vơ ₂/≥ để rơi về Georgia/Cambria.
+      // Kiểm unicode-range Literata phủ đủ dấu tổ hợp tiếng Việt và toàn bộ ký hiệu lâm sàng (SpO₂, EtCO₂, PaCO₂, ≤, ≥, ≈, ±, ×, →, µ).
       const inLiterataRange = (cp: number) => literataFaces.some((face) => {
         const range = face.match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
         return range.split(',').some((seg) => {
@@ -1203,11 +1290,11 @@ describe('AppShell', () => {
           return cp >= lo && cp <= hi;
         });
       });
-      for (const cp of [0x0103, 0x0111, 0x01A1, 0x01B0, 0x1EC7, 0x1EF1, 0x0300, 0x0301, 0x0303, 0x0309, 0x0323, 0x00B1, 0x00B5]) {
+      for (const cp of [
+        0x0103, 0x0111, 0x01A1, 0x01B0, 0x1EC7, 0x1EF1, 0x0300, 0x0301, 0x0303, 0x0309, 0x0323,
+        0x00B1, 0x00D7, 0x00B5, 0x03BC, 0x2070, 0x2074, 0x2079, 0x2080, 0x2082, 0x2089, 0x2192, 0x2248, 0x2264, 0x2265,
+      ]) {
         expect(inLiterataRange(cp), `U+${cp.toString(16).toUpperCase()}`).toBe(true);
-      }
-      for (const cp of [0x2082, 0x2265]) {
-        expect(inLiterataRange(cp), `U+${cp.toString(16).toUpperCase()} phải rơi về phông dự phòng`).toBe(false);
       }
 
       // Kiểm âm: hạ chữ < 4,5:1, hạ alpha *-soft, hạ --monitor-* sáng, hạ viền focus PDF, hạ --border-input < 3,0:1 (hoặc trùng --border), hoặc dùng --coral/--monitor-* làm màu chữ đều phải thất bại.
