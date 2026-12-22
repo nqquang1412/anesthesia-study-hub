@@ -1,18 +1,33 @@
 import './dashboard.css';
-import { Studio } from '../studio/Studio';
-import { ArrowRight, BookOpen, GitBranch, Play, RefreshCw, Layers } from 'lucide-react';
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { ResumeSessions } from './ResumeSessions';
-import { formatAccuracyVi, formatPercentVi } from '../../lib/formatAccuracyVi';
-import { buildPdfCoverUrl } from '../../lib/protocol';
-import { ashApi, type DashboardSnapshot, type MasteryBreakdown } from '../../lib/tauriApi';
+import { RefreshCw } from 'lucide-react';
 import {
-  AccuracyTrendChart,
-  ActivityHeatmapChart,
-  FsrsForecastChart,
-  formatDeltaVi,
-  formatIntVi,
-} from './DashboardCharts';
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { Studio } from '../studio/Studio';
+import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
+import { ContinueList } from './ContinueList';
+import { ModuleBook } from './ModuleBook';
+import { Results } from './Results';
+import { ReviewPlan } from './ReviewPlan';
+import { TodayHero } from './TodayHero';
+import {
+  formatTodayDateVi,
+  isExamInProgress,
+  type DashboardTab,
+  type DashboardUiState,
+  type FitMinutes,
+  type LessonLaunchRequest,
+  type LessonSortOrder,
+  type LessonStatusFilter,
+} from './dashboardHelpers';
+
+export type { DashboardUiState, LessonLaunchRequest };
 
 export interface DashboardViewProps {
   onStartMcqDue: () => void;
@@ -20,49 +35,23 @@ export interface DashboardViewProps {
   onOpenWorkbenchDefault: () => void;
   onResumeSession: (sessionId: string) => void;
   onOpenModule: (moduleExternalId: string) => void;
+  onStartLesson?: (request: LessonLaunchRequest) => void;
   onOpenBook: (bookId: string, pageIndex?: number) => void;
   onOpenSettings: () => void;
   onOpenResources?: () => void;
   onOpenOsce?: (stationId?: string) => void;
   onOpenLibrary?: () => void;
-  onQuickStudy?: (count: 5 | 10) => void;
+  onQuickStudy?: (count: number) => void;
   onOpenQuestion?: (questionId: number) => void;
   isStrictExam?: boolean;
+  persistedStateRef?: MutableRefObject<DashboardUiState | null>;
 }
 
-function BookCover({ bookId }: { bookId: string }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className="dash-cover" aria-hidden="true">
-      {failed ? (
-        <BookOpen size={32} />
-      ) : (
-        <img src={buildPdfCoverUrl(bookId)} alt="" onError={() => setFailed(true)} />
-      )}
-    </div>
-  );
-}
-
-const masteryLevels = [
-  ['mastered', 'Thành thạo', 'var(--monitor-ecg)'],
-  ['learning', 'Đang học', 'var(--monitor-spo2)'],
-  ['needsReview', 'Cần ôn', 'var(--monitor-capno)'],
-  ['unseen', 'Chưa làm', 'var(--border-strong)'],
-] as const;
-
-function MasteryDistribution({ counts }: { counts: MasteryBreakdown }) {
-  const description = masteryLevels
-    .map(([key, label]) => `${label} ${formatIntVi(counts[key])}`)
-    .join(' · ');
-  return (
-    <span className="mastery-bar" role="img" aria-label={description} title={description}>
-      {masteryLevels.map(
-        ([key, , background]) =>
-          counts[key] > 0 && <span key={key} style={{ flex: counts[key], background }} />,
-      )}
-    </span>
-  );
-}
+const TABS: ReadonlyArray<{ id: DashboardTab; label: string }> = [
+  { id: 'mod', label: 'Học phần' },
+  { id: 'plan', label: 'Lịch ôn' },
+  { id: 'res', label: 'Kết quả' },
+];
 
 export function DashboardView({
   onStartMcqDue,
@@ -70,6 +59,7 @@ export function DashboardView({
   onOpenWorkbenchDefault,
   onResumeSession,
   onOpenModule,
+  onStartLesson,
   onOpenBook,
   onOpenSettings,
   onOpenResources,
@@ -78,19 +68,95 @@ export function DashboardView({
   onQuickStudy,
   onOpenQuestion,
   isStrictExam = false,
+  persistedStateRef,
 }: DashboardViewProps) {
+  const initial = persistedStateRef?.current;
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const unmountedRef = useRef(false);
   const reqSeqRef = useRef(0);
+  const scrollRestoredRef = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const tabRefs = useRef<Partial<Record<DashboardTab, HTMLButtonElement | null>>>({});
+
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
-  const todayLabel = new Date().toLocaleDateString('vi-VN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
-  });
+  const [dateLabel, setDateLabel] = useState<string>(() => formatTodayDateVi());
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [analysisTab, setAnalysisTab] = useState<'modules' | 'forecast' | 'trend'>('modules');
-  const analysisTabRefs = useRef<Partial<Record<'modules' | 'forecast' | 'trend', HTMLButtonElement | null>>>({});
+
+  const [activeTab, setActiveTab] = useState<DashboardTab>(initial?.tab ?? 'mod');
+  const [selectedModuleId, setSelectedModuleId] = useState<string>(initial?.moduleId ?? '');
+  const [openLessonKey, setOpenLessonKey] = useState<string | null>(
+    initial?.openLessonKey ?? null,
+  );
+  const [query, setQuery] = useState<string>(initial?.query ?? '');
+  const [statusFilter, setStatusFilter] = useState<LessonStatusFilter>(
+    initial?.statusFilter ?? 'all',
+  );
+  const [sortOrder, setSortOrder] = useState<LessonSortOrder>(initial?.sortOrder ?? 'order');
+  const [fitMinutes, setFitMinutes] = useState<FitMinutes>(initial?.fitMinutes ?? 10);
+
+  const uiStateRef = useRef<DashboardUiState>({
+    tab: activeTab,
+    moduleId: selectedModuleId,
+    openLessonKey,
+    query,
+    statusFilter,
+    sortOrder,
+    fitMinutes,
+    scrollTop: initial?.scrollTop ?? 0,
+  });
+
+  uiStateRef.current = {
+    tab: activeTab,
+    moduleId: selectedModuleId,
+    openLessonKey,
+    query,
+    statusFilter,
+    sortOrder,
+    fitMinutes,
+    scrollTop: uiStateRef.current.scrollTop,
+  };
+
+  useEffect(() => {
+    if (persistedStateRef) {
+      persistedStateRef.current = { ...uiStateRef.current };
+    }
+  }, [
+    persistedStateRef,
+    activeTab,
+    selectedModuleId,
+    openLessonKey,
+    query,
+    statusFilter,
+    sortOrder,
+    fitMinutes,
+  ]);
+
+  useEffect(() => {
+    const stage = rootRef.current?.closest<HTMLElement>('.main-stage');
+    if (!stage || !persistedStateRef) return;
+    const onScroll = () => {
+      uiStateRef.current.scrollTop = stage.scrollTop;
+      persistedStateRef.current = { ...uiStateRef.current };
+    };
+    stage.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      uiStateRef.current.scrollTop = stage.scrollTop;
+      persistedStateRef.current = { ...uiStateRef.current };
+      stage.removeEventListener('scroll', onScroll);
+    };
+  }, [persistedStateRef]);
+
+  useLayoutEffect(() => {
+    if (!snapshot || scrollRestoredRef.current) return;
+    scrollRestoredRef.current = true;
+    const targetTop = persistedStateRef?.current?.scrollTop ?? 0;
+    if (targetTop <= 0) return;
+    const stage = rootRef.current?.closest<HTMLElement>('.main-stage');
+    if (stage) {
+      stage.scrollTop = targetTop;
+    }
+  }, [snapshot, persistedStateRef]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -103,6 +169,7 @@ export function DashboardView({
     const reqSeq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
+    setDateLabel(formatTodayDateVi());
     try {
       const tzOffsetMinutes = -new Date().getTimezoneOffset();
       // Với kho lớn, WebView Android có thể mở trước khi Tauri đăng ký AppState.
@@ -157,19 +224,11 @@ export function DashboardView({
     };
   }, [loadSnapshot]);
 
-  const book = snapshot?.recentBook;
-  const due = snapshot?.queue.qbankDueCount ?? 0;
-  const tutorDelta = formatDeltaVi(snapshot?.tutorAccuracy.deltaPercent);
-  const examDelta = formatDeltaVi(snapshot?.examScore.deltaPercent);
-  const retentionDelta = formatDeltaVi(snapshot?.fsrsRetention30d.deltaPercent);
-
   const totalActive = snapshot?.mastery.totalActive ?? 0;
   const qbankPoolTotal = totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
-  const effectiveAnalysisTab = qbankPoolTotal === 0 && analysisTab === 'modules' ? 'forecast' : analysisTab;
-  const visibleAnalysisTabs: readonly ('modules' | 'forecast' | 'trend')[] =
-    qbankPoolTotal > 0 ? ['modules', 'forecast', 'trend'] : ['forecast', 'trend'];
+  const quickStudyLocked = Boolean(isStrictExam) || isExamInProgress(snapshot);
 
-  const handleAnalysisTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (
       event.nativeEvent.isComposing ||
       event.keyCode === 229 ||
@@ -180,568 +239,220 @@ export function DashboardView({
     ) {
       return;
     }
-    const currentIndex = Math.max(0, visibleAnalysisTabs.indexOf(effectiveAnalysisTab));
+    const ids = TABS.map((t) => t.id);
+    const currentIndex = Math.max(0, ids.indexOf(activeTab));
     let nextIndex: number | null = null;
     if (event.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % visibleAnalysisTabs.length;
+      nextIndex = (currentIndex + 1) % ids.length;
     } else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + visibleAnalysisTabs.length) % visibleAnalysisTabs.length;
+      nextIndex = (currentIndex - 1 + ids.length) % ids.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
-      nextIndex = visibleAnalysisTabs.length - 1;
+      nextIndex = ids.length - 1;
     }
     if (nextIndex === null) {
       return;
     }
     event.preventDefault();
-    const nextTab = visibleAnalysisTabs[nextIndex];
-    setAnalysisTab(nextTab);
-    analysisTabRefs.current[nextTab]?.focus();
+    const nextTab = ids[nextIndex];
+    setActiveTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
   };
-  const hasInProgressExam =
-    snapshot?.resumableSessions.some((s) =>
-      s.mode === 'exam' && (s.status === 'in_progress' || s.status === 'inProgress')) ??
-    false;
-  const quickStudyLocked = Boolean(isStrictExam) || hasInProgressExam;
-
-  const flashcardDue = snapshot?.queue.flashcardDueCount ?? 0;
-  const preferFlashcards = due === 0 && flashcardDue > 0;
-  const mcqAction = {
-    id: 'mcq',
-    label: !qbankPoolTotal
-      ? 'Thêm bộ câu hỏi'
-      : due > 20
-        ? 'Ôn tối đa 20 câu MCQ'
-        : due ? `Ôn ${formatIntVi(due)} câu MCQ` : 'Luyện thêm câu hỏi',
-    onClick: !qbankPoolTotal ? onOpenSettings : due ? onStartMcqDue : onOpenWorkbenchDefault,
-    kind: 'MCQ',
-    due,
-    total: `${formatIntVi(qbankPoolTotal)} câu`,
-  };
-  const flashcardAction = {
-    id: 'flashcards',
-    label: flashcardDue ? `Ôn ${formatIntVi(flashcardDue)} thẻ` : 'Mở thẻ ghi nhớ',
-    onClick: onStartFlashcardsDue,
-    kind: 'Thẻ',
-    due: flashcardDue,
-    total: formatIntVi(snapshot?.queue.flashcardTotalCount),
-  };
-  const actions = preferFlashcards ? [flashcardAction, mcqAction] : [mcqAction, flashcardAction];
 
   return (
-    <div className="dash-wrap" data-testid="dashboard-view">
-      <div className="dash-header">
-        <div className="dash-header-meta">
-          <h1 className="dash-today-title">Hôm nay</h1>
-          <span className="panel-sub">{todayLabel}</span>
-        </div>
-        <div className="dash-header-actions">
-          <Studio
-            resume={onResumeSession}
-            onOpenQuestion={onOpenQuestion}
-            isStrictExam={quickStudyLocked}
-          />
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => void loadSnapshot()}
-            disabled={loading}
-            aria-label="Làm mới tổng quan"
-          >
-            <RefreshCw size={15} aria-hidden="true" />
-            <span className="dash-refresh-label">{loading ? 'Đang tải...' : 'Làm mới'}</span>
-          </button>
-        </div>
+    <div ref={rootRef} className="today-page" data-testid="dashboard-view">
+      <div className="today-wrap today-utility-bar">
+        <Studio
+          resume={onResumeSession}
+          onOpenQuestion={onOpenQuestion}
+          isStrictExam={quickStudyLocked}
+        />
+        <button
+          type="button"
+          className="secondary-btn min-h-touch md:min-h-9"
+          onClick={() => void loadSnapshot()}
+          disabled={loading}
+          aria-label="Làm mới tổng quan"
+        >
+          <RefreshCw size={15} aria-hidden="true" />
+          <span className="today-refresh-label">{loading ? 'Đang tải…' : 'Làm mới'}</span>
+        </button>
       </div>
 
       {loading && !snapshot && (
-        <div className="dash-loading" role="status">
-          <p className="panel-sub">Đang tải tổng quan học tập…</p>
-          <div className="hero-row" aria-hidden="true"><div /><div /></div>
+        <div className="today-wrap dash-loading" role="status">
+          <p className="today-meta text-sm">Đang tải tổng quan học tập…</p>
+          <div className="today-skeleton-grid" aria-hidden="true">
+            <div className="today-skeleton-block" />
+            <div className="today-skeleton-block" />
+          </div>
         </div>
       )}
 
       {error && (
-        <div
-          className="chart-panel"
-          role="alert"
-          style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
-        >
-          <span>Không thể tải dữ liệu tổng quan: {error}</span>
+        <div className="today-wrap">
+          <div className="today-alert text-sm" role="alert">
+            <span>Không thể tải dữ liệu tổng quan: {error}</span>
+          </div>
         </div>
       )}
 
       {snapshot && (
         <>
-          <div className="dash-bento-grid">
-            <div className="dash-bento-col">
-              <section className="hero-card dash-queue" aria-label="Hàng đợi ôn tập FSRS hôm nay">
-                <h2 className="panel-title">
-                  <Layers size={17} aria-hidden="true" /> Hàng đợi FSRS-5
-                </h2>
-                {qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0 ? (
-                  <div>
-                    <p className="dash-headline">Bắt đầu với bộ câu hỏi</p>
-                    <p className="panel-sub">Thêm bộ câu hỏi để luyện tập và theo dõi lịch ôn.</p>
-                  </div>
-                ) : (
-                  <div className="dash-queue-summary">
-                    <p className="dash-headline">
-                      {snapshot.queue.totalDueCount === 0
-                        ? 'Chưa có mục đến hạn'
-                        : `${formatIntVi(snapshot.queue.totalDueCount)} mục cần ôn`}
-                    </p>
-                    <div className="dash-queue-counts">
-                      {actions.map(({ id, kind, due, total }) => (
-                        <p key={id}>
-                          <span>{kind}: </span>
-                          <span><strong>{formatIntVi(due)} đến hạn</strong> / {total}</span>
-                        </p>
-                      ))}
-                      {snapshot.queue.suspendedCount > 0 && (
-                        <p className="panel-sub">Tạm hoãn: {formatIntVi(snapshot.queue.suspendedCount)}</p>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <div className="dash-actions">
-                  {actions.map(({ id, label, onClick }, index) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={index === 0 ? 'primary-btn' : 'secondary-btn'}
-                      data-testid={`dash-cta-${id}-due`}
-                      onClick={onClick}
-                    >
-                      {index === 0 && <Play size={14} aria-hidden="true" />}
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </div>
-
-            <div className="dash-bento-col">
-              <ResumeSessions
-                sessions={snapshot.resumableSessions}
-                canReadTopic={!quickStudyLocked && snapshot.modules.length > 0}
-                onResume={onResumeSession}
+          <TodayHero
+            snapshot={snapshot}
+            dateLabel={dateLabel}
+            qbankPoolTotal={qbankPoolTotal}
+            onStartMcqDue={onStartMcqDue}
+            onStartFlashcardsDue={onStartFlashcardsDue}
+            onOpenWorkbenchDefault={onOpenWorkbenchDefault}
+            onOpenSettings={onOpenSettings}
+            continueSlot={
+              <ContinueList
+                snapshot={snapshot}
+                qbankPoolTotal={qbankPoolTotal}
+                quickStudyLocked={quickStudyLocked}
+                fitMinutes={fitMinutes}
+                onSelectFitMinutes={setFitMinutes}
+                onResumeSession={onResumeSession}
+                onOpenBook={onOpenBook}
+                onOpenLibrary={onOpenLibrary}
+                onOpenSettings={onOpenSettings}
+                onOpenOsce={onOpenOsce}
+                onOpenResources={onOpenResources}
+                onQuickStudy={onQuickStudy}
               />
-              <section className="hero-card" data-empty={!book || undefined} aria-label="Đọc tiếp giáo trình">
-                <h2 className="panel-title">
-                  <BookOpen size={17} /> Đọc tiếp giáo trình
-                </h2>
-                {book ? (
-                  <div className="dash-book">
-                    <BookCover key={book.bookId} bookId={book.bookId} />
-                    <div className="min-w-0">
-                      <span className="line-clamp-2 font-semibold" title={book.title}>
-                        {book.title}
-                      </span>
-                      {book.authors && (
-                        <p className="panel-sub truncate" title={book.authors}>
-                          {book.authors}
-                        </p>
-                      )}
-                      <p className="panel-sub mt-1.5">
-                        Trang {formatIntVi(book.pageIndex + 1)}/{formatIntVi(book.pageCount)}
-                      </p>
-                      <progress aria-label="Tiến độ đọc" max={book.pageCount} value={book.pageIndex + 1} />
-                    </div>
-                    <button
-                      type="button"
-                      className="secondary-btn"
-                      onClick={() => onOpenBook(book.bookId, book.pageIndex)}
-                    >
-                      Đọc tiếp <ArrowRight size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <p className="panel-sub">Chưa mở giáo trình PDF gần đây.</p>
-                    <button
-                      type="button"
-                      className="secondary-btn self-start"
-                      onClick={onOpenLibrary ?? onOpenSettings}
-                    >
-                      Mở thư viện <ArrowRight size={14} aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-              </section>
-            </div>
-
-            {(() => {
-              const osce = snapshot.osce ?? null;
-              const osceDueCount = osce?.dueCount ?? 0;
-              const osceScheduledCount = osce?.scheduledCount ?? 0;
-              const osceInProgressCount = osce?.inProgressCount ?? 0;
-              const osceTarget = osce?.nextTarget ?? null;
-              const hasAnyOsceActivity =
-                osceDueCount > 0 || osceScheduledCount > 0 || osceInProgressCount > 0;
-              const osceActionLabel =
-                osceTarget?.status === 'open_run'
-                  ? `Tiếp tục OSCE: ${osceTarget.title}`
-                  : osceTarget?.status === 'due'
-                    ? 'Ôn trạm OSCE đến hạn'
-                    : osceTarget
-                      ? `Mở trạm OSCE: ${osceTarget.title}`
-                      : 'Mở danh mục OSCE';
-              const handleOsceClick = () => {
-                if (osceTarget) {
-                  if (onOpenOsce) {
-                    onOpenOsce(osceTarget.id);
-                  } else {
-                    onOpenResources?.();
-                  }
-                } else if (onOpenOsce) {
-                  onOpenOsce();
-                } else {
-                  onOpenResources?.();
-                }
-              };
-              return (
-                <section
-                  className="hero-addon"
-                  data-testid="dashboard-osce-card"
-                  aria-label="OSCE và Trạm thực hành"
-                >
-                  <div className="dash-addon-row">
-                    <div className="dash-addon-info flex min-w-0 flex-col gap-0.5">
-                      <h2 className="panel-title flex items-center gap-1 text-xs">
-                        <GitBranch size={15} aria-hidden="true" /> OSCE &amp; Trạm thực hành
-                      </h2>
-                      {quickStudyLocked ? (
-                        <p className="panel-sub m-0">
-                          Thi nghiêm ngặt · khóa OSCE &amp; Sổ tay
-                        </p>
-                      ) : !hasAnyOsceActivity ? (
-                        <p className="panel-sub m-0">Chưa có trạm OSCE đến hạn</p>
-                      ) : (
-                        <div className="stat-meta">
-                          <span>{formatIntVi(osceDueCount)} trạm đến hạn</span>
-                          {osceInProgressCount > 0 && (
-                            <span>{formatIntVi(osceInProgressCount)} lượt đang dở</span>
-                          )}
-                          <span>{formatIntVi(osceScheduledCount)} trạm đã lên lịch</span>
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="dash-cta-osce"
-                      disabled={quickStudyLocked}
-                      onClick={handleOsceClick}
-                      className="secondary-btn min-h-[48px] min-w-0 max-w-full whitespace-normal px-3 py-1.5 text-left text-xs font-medium md:min-h-9"
-                    >
-                      <Play size={14} className="shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 break-words">{osceActionLabel}</span>
-                    </button>
-                  </div>
-                </section>
-              );
-            })()}
-
-            <section
-              className="hero-addon"
-              data-testid="dashboard-quick-study"
-              aria-label="Phiên nhanh 5 hoặc 10 câu"
-            >
-              <div className="dash-addon-row">
-                <div className="dash-addon-info flex min-w-0 flex-col gap-0.5">
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    Phiên nhanh
-                  </span>
-                  {(quickStudyLocked || qbankPoolTotal < 10) && (
-                    <p className="panel-sub m-0">
-                      {quickStudyLocked
-                        ? 'Thi nghiêm ngặt · khóa Phiên nhanh'
-                        : qbankPoolTotal === 0
-                          ? 'Chưa có câu hỏi QBank.'
-                          : `Hiện có ${formatIntVi(qbankPoolTotal)} câu khả dụng.`}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {([5, 10] as const).map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      data-testid={`dash-quick-study-${count}`}
-                      disabled={quickStudyLocked || qbankPoolTotal === 0 || !onQuickStudy}
-                      onClick={() => onQuickStudy?.(count)}
-                      className="secondary-btn min-h-[48px] px-3 text-xs font-medium md:min-h-9"
-                    >
-                      <Play size={14} aria-hidden="true" />
-                      <span>{count} câu</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div
-            className={
-              qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0
-                ? 'dash-empty-analytics'
-                : 'dash-analytics'
             }
-          >
-            <section className="kpi-grid" aria-label="Chỉ số độ chính xác và ghi nhớ">
-              <article className="kpi-card">
-                <span className="stat-label">Chính xác Gia sư</span>
-                <div className="stat-figure" data-testid="kpi-tutor-percent">
-                  {formatPercentVi(snapshot.tutorAccuracy.percent)}
-                </div>
-                <div className="stat-meta">
-                  <span>
-                    {formatIntVi(snapshot.tutorAccuracy.correct)} /{' '}
-                    {formatIntVi(snapshot.tutorAccuracy.total)} câu đã nộp
-                  </span>
-                  {tutorDelta !== null && (
-                    <span
-                      style={{
-                        color:
-                          (snapshot.tutorAccuracy.deltaPercent ?? 0) >= 0 ? 'var(--ok)' : 'var(--warn)',
-                        fontWeight: 500,
-                      }}
-                    >
-                      {tutorDelta}
-                    </span>
-                  )}
-                </div>
-              </article>
+          />
 
-              <article className="kpi-card">
-                <span className="stat-label">Thi thử</span>
-                <div className="stat-figure" data-testid="kpi-exam-percent">
-                  {formatPercentVi(snapshot.examScore.percent)}
-                </div>
-                <div className="stat-meta">
-                  <span>
-                    {formatIntVi(snapshot.examScore.correct)} / {formatIntVi(snapshot.examScore.total)}{' '}
-                    câu
-                  </span>
-                  {examDelta !== null && (
-                    <span
-                      style={{
-                        color: (snapshot.examScore.deltaPercent ?? 0) >= 0 ? 'var(--ok)' : 'var(--warn)',
-                        fontWeight: 500,
-                      }}
-                    >
-                      {examDelta}
-                    </span>
-                  )}
-                </div>
-              </article>
-
-              <article className="kpi-card">
-                <span className="stat-label">FSRS 30 ngày</span>
-                <div className="stat-figure" data-testid="kpi-fsrs-retention">
-                  {formatPercentVi(snapshot.fsrsRetention30d.percent)}
-                </div>
-                <div className="stat-meta">
-                  <span>
-                    {formatIntVi(snapshot.fsrsRetention30d.passed)} /{' '}
-                    {formatIntVi(snapshot.fsrsRetention30d.total)} lượt ôn
-                  </span>
-                  {retentionDelta !== null && (
-                    <span
-                      style={{
-                        color:
-                          (snapshot.fsrsRetention30d.deltaPercent ?? 0) >= 0
-                            ? 'var(--ok)'
-                            : 'var(--warn)',
-                        fontWeight: 500,
-                      }}
-                    >
-                      {retentionDelta}
-                    </span>
-                  )}
-                </div>
-              </article>
-            </section>
-
-            <section className="chart-panel dash-analysis-shell" aria-label="Phân tích học tập">
-              <div className="panel-head dash-tabs-head">
+          <section className="today-book" aria-label="Tiến độ học">
+            <div className="today-wrap">
+              <div className="today-bookbar">
                 <div
-                  className="segmented dash-analysis-tabs"
+                  className="today-seg"
                   role="tablist"
-                  aria-label="Phân tích học tập"
-                  onKeyDown={handleAnalysisTabKeyDown}
+                  aria-label="Tiến độ học"
+                  onKeyDown={handleTabKeyDown}
                 >
-                  {qbankPoolTotal > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      ref={(el) => {
-                        analysisTabRefs.current.modules = el;
-                      }}
-                      id="dash-tab-modules"
-                      aria-controls="dash-panel-modules"
-                      aria-selected={effectiveAnalysisTab === 'modules'}
-                      tabIndex={effectiveAnalysisTab === 'modules' ? 0 : -1}
-                      data-testid="dash-tab-modules"
-                      className={`segmented-btn min-h-[48px] md:min-h-9 ${effectiveAnalysisTab === 'modules' ? 'is-active' : ''}`}
-                      onClick={() => setAnalysisTab('modules')}
-                    >
-                      Chuyên đề
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="tab"
-                    ref={(el) => {
-                      analysisTabRefs.current.forecast = el;
-                    }}
-                    id="dash-tab-forecast"
-                    aria-controls="dash-panel-forecast"
-                    aria-selected={effectiveAnalysisTab === 'forecast'}
-                    tabIndex={effectiveAnalysisTab === 'forecast' ? 0 : -1}
-                    data-testid="dash-tab-forecast"
-                    className={`segmented-btn min-h-[48px] md:min-h-9 ${effectiveAnalysisTab === 'forecast' ? 'is-active' : ''}`}
-                    onClick={() => setAnalysisTab('forecast')}
-                  >
-                    Dự báo &amp; Nhịp
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    ref={(el) => {
-                      analysisTabRefs.current.trend = el;
-                    }}
-                    id="dash-tab-trend"
-                    aria-controls="dash-panel-trend"
-                    aria-selected={effectiveAnalysisTab === 'trend'}
-                    tabIndex={effectiveAnalysisTab === 'trend' ? 0 : -1}
-                    data-testid="dash-tab-trend"
-                    className={`segmented-btn min-h-[48px] md:min-h-9 ${effectiveAnalysisTab === 'trend' ? 'is-active' : ''}`}
-                    onClick={() => setAnalysisTab('trend')}
-                  >
-                    Xu hướng 30n
-                  </button>
+                  {TABS.map(({ id, label }) => {
+                    const isSelected = activeTab === id;
+                    return (
+                      <button
+                        key={id}
+                        ref={(el) => {
+                          tabRefs.current[id] = el;
+                        }}
+                        type="button"
+                        role="tab"
+                        id={`dash-tab-${id}`}
+                        data-testid={`dash-tab-${id}`}
+                        aria-selected={isSelected}
+                        aria-controls={`dash-panel-${id}`}
+                        tabIndex={isSelected ? 0 : -1}
+                        className="today-tab-btn min-h-touch md:min-h-11 text-xl"
+                        onClick={() => setActiveTab(id)}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {qbankPoolTotal > 0 && effectiveAnalysisTab === 'modules' && (
-                  <div className="flex items-center gap-2">
-                    <span className="panel-sub">{formatIntVi(totalActive)} câu hoạt động</span>
-                    <button type="button" className="secondary-btn min-h-[48px] md:min-h-9" onClick={onOpenWorkbenchDefault}>
-                      Tạo đề mới <ArrowRight size={14} aria-hidden="true" />
-                    </button>
+                {activeTab === 'mod' && qbankPoolTotal > 0 && snapshot.modules.length > 0 && (
+                  <div className="today-lookup">
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      className="today-input min-h-touch md:min-h-11 text-sm"
+                      aria-label="Tìm bài"
+                      placeholder="Tìm bài"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                    <select
+                      className="today-select min-h-touch md:min-h-11 text-sm"
+                      aria-label="Lọc bài"
+                      value={statusFilter}
+                      onChange={(event) =>
+                        setStatusFilter(event.target.value as LessonStatusFilter)
+                      }
+                    >
+                      <option value="all">Tất cả bài</option>
+                      <option value="due">Có câu đến hạn</option>
+                      <option value="on">Đang học</option>
+                      <option value="new">Chưa học</option>
+                    </select>
+                    <select
+                      className="today-select min-h-touch md:min-h-11 text-sm"
+                      aria-label="Sắp xếp bài"
+                      value={sortOrder}
+                      onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}
+                    >
+                      <option value="order">Theo giáo trình</option>
+                      <option value="weak">Cần ôn nhiều trước</option>
+                    </select>
                   </div>
                 )}
               </div>
 
-              {qbankPoolTotal > 0 && (
-                <div
-                  role="tabpanel"
-                  id="dash-panel-modules"
-                  aria-labelledby="dash-tab-modules"
-                  className="dash-tabpanel"
-                  hidden={effectiveAnalysisTab !== 'modules'}
-                >
-                  <p className="dash-mastery-note" id="dash-mastery-note">
-                    Thành thạo = đúng cả 2 lượt gần nhất trên phiên bản hiện tại của câu hỏi.
-                    Mẫu số là tổng số câu đang hoạt động trong chuyên đề.
-                  </p>
-                  <table className="module-matrix" aria-label="Tiến độ theo chuyên đề" aria-describedby="dash-mastery-note">
-                    <thead className="module-matrix-head">
-                      <tr>
-                        <th scope="col">Chuyên đề</th>
-                        <th scope="col">Đúng / lượt làm</th>
-                        <th scope="col">Đến hạn</th>
-                        <th scope="col">Thành thạo</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.modules.map((mod) => (
-                        <tr key={mod.externalId}>
-                          <th scope="row">
-                            <button
-                              type="button"
-                              className="module-row-btn"
-                              data-testid={`dash-module-${mod.externalId}`}
-                              onClick={() => onOpenModule(mod.externalId)}
-                            >
-                              {mod.code}. {mod.name}
-                              <ArrowRight size={15} aria-hidden="true" />
-                            </button>
-                          </th>
-                          <td>
-                            {formatAccuracyVi({
-                              correct: mod.attemptsCorrect,
-                              total: mod.attemptsTotal,
-                              unit: 'lượt',
-                              percent: mod.accuracyPercent,
-                            })}
-                          </td>
-                          <td>{formatIntVi(mod.dueSrsCount)} câu<span className="module-cell-label"> đến hạn</span></td>
-                          <td>
-                            <span className="module-cell-label">Thành thạo </span>
-                            {mod.totalQuestions > 0 ? (
-                              <>
-                                {formatIntVi(mod.mastered)}/{formatIntVi(mod.totalQuestions)} câu
-                                <span className="mastery-bar" aria-hidden="true">
-                                  <span style={{ width: `${(mod.mastered / mod.totalQuestions) * 100}%` }} />
-                                </span>
-                              </>
-                            ) : 'Chưa có câu hỏi'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
               <div
+                id="dash-panel-mod"
                 role="tabpanel"
-                id="dash-panel-forecast"
-                aria-labelledby="dash-tab-forecast"
-                className="dash-tabpanel"
-                hidden={effectiveAnalysisTab !== 'forecast'}
+                aria-labelledby="dash-tab-mod"
+                hidden={activeTab !== 'mod'}
               >
-                <div className="hero-row">
-                  <section className="chart-panel" aria-label="Mức nắm vững và dự báo FSRS">
-                    <div className="panel-head">
-                      <h2 className="panel-title">Mức nắm vững QBank</h2>
-                      <span className="panel-sub">{formatIntVi(totalActive)} câu hoạt động</span>
-                    </div>
-                    <MasteryDistribution counts={snapshot.mastery} />
-                    <div className="mastery-legend">
-                      {masteryLevels.map(([key, label, background]) => (
-                        <span key={key} className="legend-item">
-                          <span className="legend-dot" style={{ background }} /> {label}{' '}
-                          {formatIntVi(snapshot.mastery[key])}
-                        </span>
-                      ))}
-                    </div>
-                    <FsrsForecastChart
-                      buckets={snapshot.forecast7d}
-                      overdueCount={snapshot.forecastOverdueCount}
-                    />
-                  </section>
-                  <ActivityHeatmapChart
-                    cells={snapshot.heatmap26w}
-                    currentStreakDays={snapshot.currentStreakDays}
-                    longestStreakDays={snapshot.longestStreakDays}
-                  />
-                </div>
+                <ModuleBook
+                  modules={snapshot.modules}
+                  lessons={snapshot.lessons}
+                  qbankPoolTotal={qbankPoolTotal}
+                  quickStudyLocked={quickStudyLocked}
+                  selectedModuleId={selectedModuleId}
+                  onSelectModuleId={(nextId) => {
+                    setSelectedModuleId(nextId);
+                    setOpenLessonKey(null);
+                  }}
+                  openLessonKey={openLessonKey}
+                  onToggleLessonKey={(key) =>
+                    setOpenLessonKey((current) => (current === key ? null : key))
+                  }
+                  query={query}
+                  statusFilter={statusFilter}
+                  sortOrder={sortOrder}
+                  onClearFilters={() => {
+                    setQuery('');
+                    setStatusFilter('all');
+                  }}
+                  onOpenModule={onOpenModule}
+                  onStartLesson={onStartLesson}
+                  onOpenSettings={onOpenSettings}
+                  searchInputRef={searchInputRef}
+                />
               </div>
 
               <div
+                id="dash-panel-plan"
                 role="tabpanel"
-                id="dash-panel-trend"
-                aria-labelledby="dash-tab-trend"
-                className="dash-tabpanel"
-                hidden={effectiveAnalysisTab !== 'trend'}
+                aria-labelledby="dash-tab-plan"
+                hidden={activeTab !== 'plan'}
               >
-                <AccuracyTrendChart points={snapshot.trend30d} />
+                <ReviewPlan snapshot={snapshot} />
               </div>
-            </section>
-          </div>
+
+              <div
+                id="dash-panel-res"
+                role="tabpanel"
+                aria-labelledby="dash-tab-res"
+                hidden={activeTab !== 'res'}
+              >
+                <Results
+                  snapshot={snapshot}
+                  quickStudyLocked={quickStudyLocked}
+                  onOpenModule={onOpenModule}
+                />
+              </div>
+            </div>
+          </section>
         </>
       )}
     </div>

@@ -5,7 +5,11 @@ import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
 import { UiPrefsContext, useUiPrefs } from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
-import { DashboardView } from './features/dashboard/DashboardView';
+import {
+  DashboardView,
+  type DashboardUiState,
+  type LessonLaunchRequest,
+} from './features/dashboard/DashboardView';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
 import { SettingsView, type SettingsTab } from './features/settings/SettingsView';
@@ -115,6 +119,7 @@ export function App() {
   const [libraryReturnContext, setLibraryReturnContext] = useState<WorkbenchReturnContext | null>(null);
   const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
   const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
+  const dashboardStateRef = useRef<DashboardUiState | null>(null);
 
   const settingsTabRef = useRef<SettingsTab>(settingsTab);
   settingsTabRef.current = settingsTab;
@@ -626,8 +631,12 @@ export function App() {
     setActiveSection('workbench');
   }, []);
 
-  const handleQuickStudy = useCallback((count: 5 | 10) => {
+  const handleQuickStudy = useCallback((count: number) => {
     if (navigationLockedRef.current) {
+      return;
+    }
+    const safeCount = Math.trunc(count);
+    if (!Number.isFinite(safeCount) || safeCount < 1) {
       return;
     }
     setSelectedQuestionId(null);
@@ -641,7 +650,7 @@ export function App() {
       mode: 'tutor',
       pool: 'dueSrs',
       quickMode: true,
-      questionLimit: count,
+      questionLimit: safeCount,
       shuffle: true,
       keepCaseOrder: false,
       autoStart: true,
@@ -697,6 +706,34 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
+    setHideMobileChrome(false);
+    setActiveSection('workbench');
+  }, []);
+
+  const handleStartLessonFromDashboard = useCallback((request: LessonLaunchRequest) => {
+    if (navigationLockedRef.current) {
+      return;
+    }
+    setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLibraryReturnContext(null);
+    setResourceReturnContext(null);
+    setLaunchPreset({
+      mode: 'tutor',
+      pool: request.pool,
+      moduleExternalIds: [request.moduleExternalId],
+      lessonExternalIds: [request.lessonExternalId],
+      questionLimit: null,
+      shuffle: true,
+      keepCaseOrder: false,
+      autoStart: true,
+      seq: ++launchSeqRef.current,
+    });
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -957,12 +994,14 @@ export function App() {
             onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
             onResumeSession={handleResumeSessionFromDashboard}
             onOpenModule={handleOpenModuleFromDashboard}
+            onStartLesson={handleStartLessonFromDashboard}
             onOpenBook={handleOpenBookFromDashboard}
             onOpenSettings={handleOpenContentSettings}
             onOpenLibrary={() => handleSelectSection('library')}
             onQuickStudy={handleQuickStudy}
             onOpenQuestion={handleOpenQuestionFromStudio}
             isStrictExam={isExamFocused}
+            persistedStateRef={dashboardStateRef}
           />
         )}
       </SectionDrafts.Provider>

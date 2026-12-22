@@ -268,6 +268,7 @@ interface ActivityHeatmapChartProps {
   cells: HeatmapDayCell[];
   currentStreakDays: number;
   longestStreakDays: number;
+  defaultWeeks?: 12 | 26;
 }
 
 const heatLevels = ['var(--bg-raised)', '#B6E1C7', '#7AC499', '#439966', '#20643F'];
@@ -276,8 +277,9 @@ export function ActivityHeatmapChart({
   cells,
   currentStreakDays,
   longestStreakDays,
+  defaultWeeks = 12,
 }: ActivityHeatmapChartProps) {
-  const [weeksWindow, setWeeksWindow] = useState<12 | 26>(12);
+  const [weeksWindow, setWeeksWindow] = useState<12 | 26>(defaultWeeks);
   const [picked, setPicked] = useState('');
   const [hovered, setHovered] = useState('');
   // Rust trả đủ ngày địa phương theo thứ tự tăng dần, kể cả hôm nay.

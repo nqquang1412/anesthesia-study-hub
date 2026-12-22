@@ -39,16 +39,22 @@ function TutorTopic({ session }: { session: ActiveSessionCard }) {
     return () => { cancelled = true; };
   }, [session.id, session.currentItemOrdinal]);
 
-  return topic ? <p className="dash-session-topic">Chuyên đề câu {session.currentItemOrdinal} · {topic}</p> : null;
+  return topic ? <p className="dash-session-topic text-xs">Chuyên đề câu {session.currentItemOrdinal} · {topic}</p> : null;
 }
 
 interface ResumeSessionsProps {
   sessions: ActiveSessionCard[];
   canReadTopic: boolean;
   onResume: (id: string) => void;
+  embedded?: boolean;
 }
 
-export function ResumeSessions({ sessions, canReadTopic, onResume }: ResumeSessionsProps) {
+export function ResumeSessions({
+  sessions,
+  canReadTopic,
+  onResume,
+  embedded = false,
+}: ResumeSessionsProps) {
   const [expanded, setExpanded] = useState(false);
   const recent = recentSessions(sessions);
   if (!recent.length) return null;
@@ -71,23 +77,30 @@ export function ResumeSessions({ sessions, canReadTopic, onResume }: ResumeSessi
       ? `Phiên ${index + 1} · ` : '';
     return (
       <div className="resumable-card" key={session.id}>
-        <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-sm font-semibold" title={title}>{prefix}{title}</p>
+        <div className="today-item-copy">
+          <p className="today-item-title line-clamp-2 text-sm font-semibold" title={title}>
+            {prefix}{title}
+          </p>
           {canReadTopic && session.mode === 'tutor' && (
             <TutorTopic key={`${session.updatedAtUtc}/${session.currentItemOrdinal}`} session={session} />
           )}
-          <p className="panel-sub">
+          <p className="panel-sub today-meta text-sm">
             {!title.startsWith(mode) && `${mode} · `}{progress}
             {session.remainingMs !== null && ` · Còn ${Math.ceil(session.remainingMs / 60000)} phút`}
             {' · '}{updated}
           </p>
           {session.totalItems > 0 && (
-            <progress aria-label="Số câu đã trả lời" value={session.answeredCount} max={session.totalItems} />
+            <progress
+              className="today-progress"
+              aria-label="Số câu đã trả lời"
+              value={session.answeredCount}
+              max={session.totalItems}
+            />
           )}
         </div>
         <button
           type="button"
-          className="secondary-btn"
+          className="secondary-btn min-h-touch md:min-h-11"
           aria-label={`Tiếp tục: ${prefix}${title} · ${progress} · ${updated}`}
           onClick={() => onResume(session.id)}
         >
@@ -98,28 +111,34 @@ export function ResumeSessions({ sessions, canReadTopic, onResume }: ResumeSessi
   };
 
   return (
-    <section className="dash-sessions" aria-labelledby="dash-sessions-title">
-      <h2 id="dash-sessions-title" className="panel-title">
-        <History size={17} aria-hidden="true" /> Tiếp tục học
-      </h2>
+    <div
+      className={embedded ? 'dash-sessions today-sessions-embedded' : 'dash-sessions'}
+      aria-label={embedded ? 'Phiên đang dở' : undefined}
+      aria-labelledby={embedded ? undefined : 'dash-sessions-title'}
+    >
+      {!embedded && (
+        <h2 id="dash-sessions-title" className="panel-title">
+          <History size={17} aria-hidden="true" /> Tiếp tục học
+        </h2>
+      )}
       {renderSession(recent[0], 0)}
       {recent.length > 1 && (
         <>
           <button
-            className="dash-more-sessions"
+            className="dash-more-sessions ghost-btn min-h-touch md:min-h-8 text-xs"
             type="button"
             aria-expanded={expanded}
             aria-controls="dash-other-sessions"
             onClick={() => setExpanded(!expanded)}
           >
-            <ChevronDown size={16} aria-hidden="true" />
+            <ChevronDown size={15} aria-hidden="true" />
             Và {formatIntVi(recent.length - 1)} phiên khác
           </button>
-          <div id="dash-other-sessions" hidden={!expanded}>
+          <div id="dash-other-sessions" className="today-other-sessions" hidden={!expanded}>
             {expanded && recent.slice(1).map((session, index) => renderSession(session, index + 1))}
           </div>
         </>
       )}
-    </section>
+    </div>
   );
 }
