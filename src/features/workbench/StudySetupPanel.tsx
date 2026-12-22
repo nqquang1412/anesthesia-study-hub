@@ -557,7 +557,7 @@ export function StudySetupPanel({
                   onChange={(e) => setSavePresetName(e.target.value)}
                   placeholder="Ôn sáng · 20 câu"
                   aria-label="Tên mẫu đề tự lưu"
-                  className="field-input min-h-touch min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px]"
+                  className="field-input setup-save-input min-h-touch min-w-0 flex-1"
                 />
                 <button
                   type="submit"
@@ -712,7 +712,7 @@ export function StudySetupPanel({
               )}
               <h3>Số lượng câu</h3>
               <div
-                className="ash-seg-group setup-seg-grid grid-cols-2 sm:grid-cols-4"
+                className="ash-seg-group setup-seg-grid setup-limit-grid"
                 role="group"
                 aria-label="Số lượng câu"
               >
@@ -772,7 +772,7 @@ export function StudySetupPanel({
                 </p>
               )}
               <h3>Độ khó</h3>
-              <div className="ash-seg-group setup-seg-grid grid-cols-3 sm:grid-cols-6" role="group" aria-label="Độ khó">
+              <div className="ash-seg-group setup-seg-grid setup-diff-grid" role="group" aria-label="Độ khó">
                 {[0, 1, 2, 3, 4, 5].map((diff) => (
                   <button
                     key={diff}

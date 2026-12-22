@@ -5,7 +5,7 @@
   gap: var(--space-8);
   min-height: var(--control-min);
   padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-9);
+  border-radius: var(--radius-8);
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-secondary);
@@ -25,7 +25,7 @@
 }
 
 details[open] > .explain-tier-summary {
-  border-radius: var(--radius-9) var(--radius-9) 0 0;
+  border-radius: var(--radius-8) var(--radius-8) 0 0;
 }
 
 .explain-tier-chevron {
@@ -65,11 +65,11 @@ details[open] > .explain-tier-summary .explain-tier-chevron {
   gap: var(--space-8) var(--space-12);
   min-height: var(--control-min);
   padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-11);
+  border-radius: var(--radius-12);
 }
 
 details[open] > .submitted-summary-bar {
-  border-radius: var(--radius-11) var(--radius-11) 0 0;
+  border-radius: var(--radius-12) var(--radius-12) 0 0;
 }
 
 .submitted-summary-head {

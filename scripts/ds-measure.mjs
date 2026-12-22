@@ -3,7 +3,7 @@ import parseValue from 'postcss-value-parser';
 import { parseSources, settings, splitTopLevel } from './ds-source.mjs';
 import { namesIn, resolve, resolveForSite, themes, tokens, variant, widthFeature } from './ds-tokens.mjs';
 
-export const d2 = { media: 6, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
+export const d2 = { media: 6, container: 24, radius: 7, duration: 10, easing: 3, layers: 9 };
 export const containerScale = new Set(['17rem', '36rem', '50rem']);
 export const mediaScale = new Set(['375px', '480px', '600px', '768px', '900px', '1024px']);
 const primitive = 'src/styles/tokens/primitives.css';

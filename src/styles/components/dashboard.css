@@ -40,35 +40,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.segmented {
-  display: inline-flex;
-  align-items: center;
-  background: var(--bg-recessed);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-9);
-  padding: var(--space-2);
-  gap: var(--space-2);
-}
-
-.segmented-btn {
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  padding: var(--space-6) var(--space-10);
-  min-height: 32px;
-  border-radius: var(--radius-7);
-  cursor: pointer;
-  transition: background-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
-}
-
-.segmented-btn.is-active {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-1);
-}
-
 .dash-seg-group {
   display: flex;
   flex-wrap: wrap;
@@ -175,7 +146,7 @@
   justify-content: space-between;
   gap: var(--space-12);
   padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border);
   background: var(--bg-recessed);
   min-height: 48px;

@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 194 token theo giao diện
+## 184 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -120,23 +120,12 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--pdf-hl-teal-light` | Đọc và đánh dấu | `#0F766E` | `#0F766E` | `#0F766E` | — | `src/styles/tokens/primitives.css` |
 | `--pdf-link-focus-halo` | Đọc và đánh dấu | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
 | `--pdf-link-focus-ink` | Đọc và đánh dấu | `#0F172A` | `#0F172A` | `#0F172A` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
-| `--radius-10` | Bo góc | `10px` | `10px` | `10px` | — | `src/styles/tokens/scales.css` |
-| `--radius-11` | Bo góc | `11px` | `11px` | `11px` | — | `src/styles/tokens/scales.css` |
 | `--radius-12` | Bo góc | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
-| `--radius-14` | Bo góc | `14px` | `14px` | `14px` | — | `src/styles/tokens/scales.css` |
 | `--radius-16` | Bo góc | `16px` | `16px` | `16px` | — | `src/styles/tokens/scales.css` |
-| `--radius-18` | Bo góc | `18px` | `18px` | `18px` | — | `src/styles/tokens/scales.css` |
 | `--radius-2` | Bo góc | `2px` | `2px` | `2px` | — | `src/styles/tokens/scales.css` |
-| `--radius-20` | Bo góc | `20px` | `20px` | `20px` | — | `src/styles/tokens/scales.css` |
-| `--radius-3` | Bo góc | `3px` | `3px` | `3px` | — | `src/styles/tokens/scales.css` |
 | `--radius-4` | Bo góc | `4px` | `4px` | `4px` | — | `src/styles/tokens/scales.css` |
-| `--radius-5` | Bo góc | `5px` | `5px` | `5px` | — | `src/styles/tokens/scales.css` |
-| `--radius-6` | Bo góc | `6px` | `6px` | `6px` | — | `src/styles/tokens/scales.css` |
-| `--radius-7` | Bo góc | `7px` | `7px` | `7px` | — | `src/styles/tokens/scales.css` |
 | `--radius-8` | Bo góc | `8px` | `8px` | `8px` | — | `src/styles/tokens/scales.css` |
-| `--radius-9` | Bo góc | `9px` | `9px` | `9px` | — | `src/styles/tokens/scales.css` |
 | `--radius-card` | Bo góc | `12px` | `12px` | `12px` | — | `src/styles/tokens/primitives.css` |
-| `--radius-circle` | Bo góc | `50%` | `50%` | `50%` | — | `src/styles/tokens/scales.css` |
 | `--radius-pill` | Bo góc | `999px` | `999px` | `999px` | — | `src/styles/tokens/scales.css` |
 | `--radius-round` | Bo góc | `999px` | `999px` | `999px` | — | `src/styles/tokens/scales.css` |
 | `--reader-backdrop` | Đọc và đánh dấu | `#EEF2F8` | `#EEF2F8` | `#141B24` | — | `src/styles/components/reader-immersive.css` |
@@ -188,6 +177,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--text-secondary` | Màu chữ | `#44516A` | `#BCC7D8` | `#BCC7D8` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--text-secondary-dark` | Màu chữ | `#BCC7D8` | `#BCC7D8` | `#BCC7D8` | — | `src/styles/tokens/primitives.css` |
 | `--text-secondary-light` | Màu chữ | `#44516A` | `#44516A` | `#44516A` | — | `src/styles/tokens/primitives.css` |
+| `--today-heading-lg` | Biến giao diện | — | — | — | — | `src/features/dashboard/dashboard.css` |
 | `--visible-height` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
 | `--visible-top` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
 | `--warn` | Trạng thái phản hồi | `#814B00` | `#EEB355` | `#EEB355` | `text-[var(--warn)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -271,6 +261,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `#0F1216` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `#E6DEC8` |
 | `--safe-foot` | `:root[data-ime-open] .ash-shell` | `8px` |
+| `--today-heading-lg` | `@media (width >= 1024px) > .today-heading` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` |
 
 ## Biến do IME và viewport cấp khi chạy
 
@@ -360,6 +351,6 @@ Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố
 
 Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.
 
-Trần theo D2 cho width @media là 6 (đạt #186); trần tạm cho radius và duration là 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
+Trần theo D2 cho width @media là 6 (đạt #186) và radius là 7 (đạt #226); trần tạm cho duration là 10. @container có trần riêng 24. Các mục tiêu còn mở gồm duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
 
-Danh sách cho phép dùng chung cho `@media` (thang 6 mốc `{375,480,600,768,900,1024}px`) và `@container` (thang 3 mốc `{17,36,50}rem`): chỉ miễn nợ khi nguồn là tệp CSS viết thường, không chú thích chen, mọi tổ tiên `@media`/`@container` có bề rộng đều chuẩn, và biểu thức bề rộng đúng dạng khoảng không hở `width < N`, `width >= N` hoặc `N <= width < M` (`N < M`). Riêng `@media` cho phép một hay nhiều vế cách nhau bằng dấu phẩy, mỗi vế nối bằng `and` với tối đa một biểu thức `width` (ít nhất một vế có `width`) và phần còn lại chỉ gồm `pointer`, `any-pointer`, `hover`, `any-hover`, `orientation`, `prefers-*` (không media type, `not`, `only`, `or`); riêng `@container` chỉ gồm tên tùy chọn và đúng một biểu thức `width` (không `style()`, `not`, `or`, `and`). Mọi dạng khác (gồm biến thể Tailwind tùy ý và `inline-size`) vẫn bị tính là nợ và chặn; trần 6 mốc `@media` và 24 mốc `@container` giữ nguyên.
+Danh sách cho phép dùng chung cho `@media` (thang 6 mốc `{375,480,600,768,900,1024}px`) và `@container` (thang 3 mốc `{17,36,50}rem`): chỉ miễn nợ khi nguồn là tệp CSS viết thường, không chú thích chen, mọi tổ tiên `@media`/`@container` có bề rộng đều chuẩn, và biểu thức bề rộng đúng dạng khoảng không hở `width < N`, `width >= N` hoặc `N <= width < M` (`N < M`). Riêng `@media` cho phép một hay nhiều vế cách nhau bằng dấu phẩy, mỗi vế nối bằng `and` với tối đa một biểu thức `width` (ít nhất một vế có `width`) và phần còn lại chỉ gồm `pointer`, `any-pointer`, `hover`, `any-hover`, `orientation`, `prefers-*` (không media type, `not`, `only`, `or`); riêng `@container` chỉ gồm tên tùy chọn và đúng một biểu thức `width` (không `style()`, `not`, `or`, `and`). Mọi dạng khác (gồm `sm:`/`max-sm:`/`xl:`/`2xl:`, biến thể Tailwind tùy ý, `@xs:`..`@7xl:`, `@import` kèm width và `inline-size`) vẫn bị tính là nợ và chặn; trần 6 mốc `@media` và 24 mốc `@container` giữ nguyên.

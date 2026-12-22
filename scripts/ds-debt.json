@@ -7,7 +7,7 @@
   "caps": {
     "media": 6,
     "container": 16,
-    "radius": 18,
+    "radius": 7,
     "duration": 10,
     "easing": 3,
     "layers": 9
@@ -133,7 +133,7 @@
     },
     "src/styles/components/dashboard.css": {
       "min-height-48": ["652d7c8ff988194668ca1a73","6ef3c9ad64bfb73469b7466e","898ecdfc11807fd635d30995","e656b339ff0828a7d6088002"],
-      "stylelint": ["0486634de392410971dd6e1a","2c3eed52db4ed51dca5fee02","b18ba22b5cc6a87b996d5e72","bd9001e7a205193937a007ae","e0b3361533dc35b7135ef17b","e1c68d273b59cdf3f4afff9d","eb58d9d9d1ac0fb5bcbe2612","fb43414ebd97bc7b591aac94"]
+      "stylelint": ["2c3eed52db4ed51dca5fee02","b18ba22b5cc6a87b996d5e72","bd9001e7a205193937a007ae","e0b3361533dc35b7135ef17b","e1c68d273b59cdf3f4afff9d","eb58d9d9d1ac0fb5bcbe2612","fb43414ebd97bc7b591aac94"]
     },
     "src/styles/components/evidence-sheet.css": {
       "@container": ["89cdf89813a3047944cb3729"],

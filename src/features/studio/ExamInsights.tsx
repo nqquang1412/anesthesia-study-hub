@@ -57,13 +57,13 @@ export function ExamInsights({ session, item }: { session: string; item: number 
   }
   return (
     <>
-      <button type="button" className="ghost-btn" aria-haspopup="dialog"
+      <button type="button" className="ash-btn min-h-touch" data-variant="secondary" data-size="sm" aria-haspopup="dialog"
         onClick={() => setOpen(true)}>Phân tích bài thi</button>
       <dialog ref={ref} className="exam-insights insight-sheet" aria-label="Phân tích bài thi"
         onCancel={e => { e.preventDefault(); setOpen(false); }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2>Phân tích bài thi · Chỉ trên thiết bị này</h2>
-          <button type="button" data-initial-focus className="ghost-btn" onClick={() => setOpen(false)}>Đóng</button>
+          <button type="button" data-initial-focus className="ash-btn min-h-touch shrink-0" data-variant="ghost" onClick={() => setOpen(false)}>Đóng</button>
         </div>
         {!data && !error && <p role="status">Đang tải phân tích…</p>}
         {error && <p role="alert">{error}</p>}

@@ -188,10 +188,9 @@ it('họ .ash-btn/.ash-seg/.ash-chip, --radius-card, 1 bán kính pill và --dis
     expect(selectors.has(required), `Thiếu selector ${required}`).toBe(true);
   }
 
-  // Giữ nguyên lớp nút cũ cho RM-16b/d; xóa sạch lớp settings cũ, .preset-badge và .setup-seg-*.
-  for (const legacy of ['.primary-btn', '.secondary-btn', '.ghost-btn', '.icon-btn', '.segmented-btn']) {
-    expect(tokensCss).toContain(legacy);
-  }
+  // Đã thu hồi sạch lớp nút/segmented cũ, lớp settings cũ, .preset-badge và .setup-seg-*.
+  expect(tokensCss).not.toMatch(/\.(?:primary|secondary|ghost|icon|segmented)-btn\b/);
+  expect(tokensCss).not.toMatch(/\.segmented\b/);
   expect(tokensCss).not.toMatch(/\.settings-btn-(?:primary|secondary|ghost)\b/);
   expect(tokensCss).not.toMatch(/\.settings-seg-btn\b/);
   expect(tokensCss).not.toMatch(/\.preset-badge\b/);
@@ -444,7 +443,7 @@ it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ
       }
       if (s === '.book-add-slot') {
         rule.walkDecls('border-radius', d => {
-          if (d.value.trim() === 'var(--radius-4) var(--radius-10) var(--radius-10) var(--radius-4)') addSlotRadius = true;
+          if (d.value.trim() === 'var(--radius-4) var(--radius-8) var(--radius-8) var(--radius-4)') addSlotRadius = true;
         });
         rule.walkDecls('overflow', d => { if (d.value.trim() === 'hidden') addSlotOverflowHidden = true; });
       }
@@ -464,4 +463,43 @@ it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ
   expect(addSlotDisabledTextFg).toBe(true);
   expect([...jetBrainsWeights].sort((a, b) => a - b)).toEqual([400, 500]);
   expect(monoWeight500).toBe(true);
+});
+
+it('RM-16d5 · .keycap và .cmd-row .keycap không khóa height hay line-height px cố định để không tràn dọc ở font_scale 2.0', () => {
+  const fixedHeights: string[] = [];
+  const fixedLineHeights: string[] = [];
+  let keycapMinHeight: string | null = null;
+  let keycapLineHeight: number | null = null;
+  let cmdRowKeycapWraps = false;
+  let cmdRowKeycapBreaksWord = false;
+
+  sheet.walkRules(rule => {
+    const targetsKeycap = rule.selectors.some(sel => /\.keycap\b/.test(sel));
+    if (!targetsKeycap) return;
+    rule.walkDecls('height', d => {
+      if (d.value.trim() !== 'auto') fixedHeights.push(`${rule.selector}: ${d.value.trim()}`);
+    });
+    rule.walkDecls('line-height', d => {
+      const val = d.value.trim();
+      if (/^\d+(?:\.\d+)?$/.test(val)) {
+        if (rule.selectors.some(sel => sel.trim() === '.keycap')) keycapLineHeight = Number(val);
+      } else {
+        fixedLineHeights.push(`${rule.selector}: ${val}`);
+      }
+    });
+    if (rule.selectors.some(sel => sel.trim() === '.keycap')) {
+      rule.walkDecls('min-height', d => { keycapMinHeight = d.value.trim(); });
+    }
+    if (rule.selectors.some(sel => sel.trim() === '.cmd-row .keycap')) {
+      rule.walkDecls('white-space', d => { if (d.value.trim() === 'normal') cmdRowKeycapWraps = true; });
+      rule.walkDecls('overflow-wrap', d => { if (d.value.trim() === 'break-word') cmdRowKeycapBreaksWord = true; });
+    }
+  });
+
+  expect(fixedHeights).toEqual([]);
+  expect(fixedLineHeights).toEqual([]);
+  expect(keycapMinHeight).toBe('20px');
+  expect(keycapLineHeight).toBeGreaterThanOrEqual(1.25);
+  expect(cmdRowKeycapWraps).toBe(true);
+  expect(cmdRowKeycapBreaksWord).toBe(true);
 });

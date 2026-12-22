@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { LibraryBook } from '../../lib/tauriApi';
 import { Studio } from './Studio';
+import { ExamInsights } from './ExamInsights';
 import { ImageCreator, ImageEditor } from './ImageEditor';
 import { ImageReview } from './ImageReview';
 
@@ -103,8 +104,11 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
 
     await act(async () => root.render(<Studio resume={vi.fn()} onOpenQuestion={vi.fn()} />));
     assertNoLegacyControls(host);
-    expect(host.querySelector('.studio-trigger')?.classList.contains('ash-btn')).toBe(true);
-    expect(host.querySelector('.studio-trigger')?.getAttribute('data-variant')).toBe('secondary');
+    const trigger = host.querySelector<HTMLButtonElement>('.studio-trigger')!;
+    expect(trigger.classList.contains('ash-btn')).toBe(true);
+    expect(trigger.classList.contains('min-h-touch')).toBe(true);
+    expect(trigger.getAttribute('data-variant')).toBe('secondary');
+    expect(trigger.getAttribute('data-size')).toBeNull();
 
     await clickButton('Điểm yếu');
     const dialog = host.querySelector('dialog[open]')!;
@@ -117,13 +121,23 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     expect(dialog.querySelectorAll('.studio-mode-switch .ash-seg')).toHaveLength(2);
     expect(dialog.querySelectorAll('.ash-filter-chips .ash-chip')).toHaveLength(3);
 
-    // 3 nút thao tác dòng và label dùng min-h-touch.
+    // 3 nút thao tác dòng và label dùng min-h-touch, giữ cỡ gọn data-size="sm" (0 md:min-h-*).
     expect(dialog.querySelector('.studio-list article label')?.className).toContain('min-h-touch');
     for (const label of ['Mở câu hỏi', 'Tạo Cloze', 'Ôn cấp tốc']) {
       const btn = [...dialog.querySelectorAll('.studio-row-actions button')].find(b => b.textContent === label)!;
       expect(btn.className).toContain('ash-btn');
       expect(btn.className).toContain('min-h-touch');
+      expect(btn.className).not.toMatch(/\bmd:min-h-/);
+      expect(btn.getAttribute('data-size')).toBe('sm');
     }
+    const unlayeredPaneBtnMinHeight: string[] = [];
+    parse(studioCss).walkRules(rule => {
+      if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+      if (!rule.selectors.some(s => /\.studio-pane\b/.test(s) && /\bbutton(?![\w-])(?!:not\()/.test(s))) return;
+      rule.walkDecls('min-height', d => { unlayeredPaneBtnMinHeight.push(`${rule.selector} { ${d.prop}: ${d.value} }`); });
+    });
+    expect(unlayeredPaneBtnMinHeight).toEqual([]);
+    expect(studioCss).toContain('button:not(.ash-btn, .ash-seg, .ash-chip)');
 
     // Chuyển sang Thẻ rồi mở kế hoạch Ôn cấp tốc.
     await clickButton('Thẻ');
@@ -302,5 +316,24 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     expect(globalChipDecls.get('max-width')).toBe('100%');
     expect(globalChipDecls.get('white-space')).toBe('normal');
     expect(filterChipsCss).not.toMatch(/white-space\s*:\s*nowrap/);
+  });
+
+  it('RM-16d5 (#226) · studio/ExamInsights dùng .ash-btn và 0 lớp nút cũ ở nút mở lẫn nút Đóng', async () => {
+    ipc.mockResolvedValueOnce({
+      tracked: 1, changed: 0, blank: 0, untagged: 0, tags: {}, transitions: [0, 0, 0, 1], times: {}, items: {},
+    });
+    await act(async () => root.render(<ExamInsights session="s-1" item={1} />));
+    assertNoLegacyControls(host);
+    const trigger = findButton('Phân tích bài thi')!;
+    expect(trigger.className).toContain('ash-btn');
+    expect(trigger.getAttribute('data-variant')).toBe('secondary');
+    expect(trigger.getAttribute('data-size')).toBe('sm');
+
+    await clickButton('Phân tích bài thi');
+    const dialog = host.querySelector<HTMLDialogElement>('dialog.exam-insights[open]')!;
+    assertNoLegacyControls(dialog);
+    const closeBtn = dialog.querySelector<HTMLButtonElement>('[data-initial-focus]')!;
+    expect(closeBtn.className).toContain('ash-btn');
+    expect(closeBtn.getAttribute('data-variant')).toBe('ghost');
   });
 });

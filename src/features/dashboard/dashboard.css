@@ -21,7 +21,7 @@
   margin-top: var(--space-12);
   padding: var(--space-12) var(--space-16);
   border: 1px solid var(--danger);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-8);
   background: var(--danger-soft);
   color: var(--danger);
   display: flex;
@@ -114,6 +114,13 @@
   line-height: 1.14;
   text-wrap: balance;
   color: var(--text-primary);
+}
+
+@media (width >= 1024px) {
+  .today-heading {
+    --today-heading-lg: clamp(2.25rem, 4.6875vw - 0.75rem, 3rem);
+    font-size: var(--today-heading-lg);
+  }
 }
 
 .today-lede {

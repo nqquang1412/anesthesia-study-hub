@@ -18,14 +18,7 @@
   }
 }
 
-:is(.primary-btn, .secondary-btn, .ghost-btn, .icon-btn) {
-  min-height: var(--control-min);
-  height: auto;
-}
-:is(.workbench-subbar, .pdf-reader) :is(.ghost-btn, .secondary-btn, .icon-btn) {
-  min-height: var(--control-compact);
-}
-:is(.icon-btn, .book-cover-more-btn) { min-width: var(--control-min); min-height: var(--control-min); }
+.book-cover-more-btn { min-width: var(--control-min); min-height: var(--control-min); }
 :is(.field-input, .settings-input, .setup-toggle) { min-height: var(--control-min); }
 :is(.ash-shell, dialog) :is(button, input, select, textarea, a, summary, [tabindex]):not(.pdf-link-hotspot):focus-visible {
   outline: 3px solid var(--focus-ring);

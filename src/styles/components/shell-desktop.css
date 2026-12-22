@@ -57,7 +57,7 @@
   gap: var(--space-6);
   padding-inline: var(--space-12);
   border: 0;
-  border-radius: var(--radius-6);
+  border-radius: var(--radius-8);
   background: transparent;
   color: var(--text-secondary);
   font-size: var(--reading-size);
