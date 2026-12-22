@@ -2,14 +2,21 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 147 token theo giao diện
+## 163 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
 | Token | Vai trò | Ivory | Hybrid | Obsidian | Utility | Nguồn |
 | --- | --- | --- | --- | --- | --- | --- |
-| `--accent` | Màu nhấn | `#B84730` | `#F78E74` | `#F78E74` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--accent-soft` | Màu nhấn | `rgba(200, 85, 61, 0.08)` | `rgba(200, 85, 61, 0.14)` | `rgba(200, 85, 61, 0.14)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent` | Màu nhấn | `#1F4AA8` | `#A5C1FF` | `#A5C1FF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-dark` | Màu nhấn | `#A5C1FF` | `#A5C1FF` | `#A5C1FF` | — | `src/styles/tokens/primitives.css` |
+| `--accent-dark-hover` | Màu nhấn | `#C1D4FF` | `#C1D4FF` | `#C1D4FF` | — | `src/styles/tokens/primitives.css` |
+| `--accent-hover` | Màu nhấn | `#173A87` | `#C1D4FF` | `#C1D4FF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-light` | Màu nhấn | `#1F4AA8` | `#1F4AA8` | `#1F4AA8` | — | `src/styles/tokens/primitives.css` |
+| `--accent-light-hover` | Màu nhấn | `#173A87` | `#173A87` | `#173A87` | — | `src/styles/tokens/primitives.css` |
+| `--accent-soft` | Màu nhấn | `#E6EDFA` | `#1F3052` | `#1F3052` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-soft-dark` | Màu nhấn | `#1F3052` | `#1F3052` | `#1F3052` | — | `src/styles/tokens/primitives.css` |
+| `--accent-soft-light` | Màu nhấn | `#E6EDFA` | `#E6EDFA` | `#E6EDFA` | — | `src/styles/tokens/primitives.css` |
 | `--active-pill-bg` | Trạng thái điều khiển | `#FBF9F5` | `#282F3A` | `#282F3A` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--active-pill-border` | Trạng thái điều khiển | `rgba(31, 27, 22, 0.12)` | `rgba(255, 255, 255, 0.12)` | `rgba(255, 255, 255, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--active-pill-shadow` | Trạng thái điều khiển | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -25,8 +32,10 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--bg-sidebar` | Màu nền | `#F3EFE6` | `#111317` | `#111317` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--border` | Bề mặt và viền | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | `rgba(237, 237, 237, 0.08)` | `hover:border-[var(--border)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--border-strong` | Bề mặt và viền | `rgba(31, 27, 22, 0.24)` | `rgba(237, 237, 237, 0.15)` | `rgba(237, 237, 237, 0.15)` | `border-[var(--border-strong)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--btn-primary-bg` | Nút chính | `#C35039` | `#C35039` | `#C35039` | — | `src/styles/components/base.css`<br>`src/styles/tokens/primitives.css` |
-| `--btn-primary-fg` | Nút chính | `#FFFDF9` | `#FFFDF9` | `#FFFDF9` | — | `src/styles/tokens/primitives.css` |
+| `--btn-primary-bg` | Nút chính | `#1F4AA8` | `#A5C1FF` | `#A5C1FF` | — | `src/styles/components/base.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--btn-primary-fg` | Nút chính | `#FFFFFF` | `#0F1B36` | `#0F1B36` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--btn-primary-fg-dark` | Nút chính | `#0F1B36` | `#0F1B36` | `#0F1B36` | — | `src/styles/tokens/primitives.css` |
+| `--btn-primary-fg-light` | Nút chính | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
 | `--control-compact` | Kích thước điều khiển | `32px` | `32px` | `32px` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
 | `--control-gap` | Kích thước điều khiển | `8px` | `8px` | `8px` | `gap-(--control-gap)` | `src/styles/tokens/primitives.css` |
 | `--control-label` | Kích thước điều khiển | `0.8125rem` | `0.8125rem` | `0.8125rem` | — | `src/styles/tokens/primitives.css` |
@@ -36,6 +45,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--coral` | Màu nhấn | `#AF3834` | `#D9534F` | `#D9534F` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--danger` | Trạng thái phản hồi | `#A32C29` | `#FA8884` | `#FA8884` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--danger-action` | Trạng thái phản hồi | `#AD402B` | `#AD402B` | `#AD402B` | — | `src/styles/tokens/primitives.css` |
+| `--danger-action-fg` | Trạng thái phản hồi | `#FFFDF9` | `#FFFDF9` | `#FFFDF9` | — | `src/styles/tokens/primitives.css` |
 | `--danger-hover` | Trạng thái phản hồi | `#953623` | `#953623` | `#953623` | — | `src/styles/tokens/primitives.css` |
 | `--danger-soft` | Trạng thái phản hồi | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.12)` | `rgba(217, 83, 79, 0.12)` | `hover:bg-[var(--danger-soft)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--deck-teal` | Màu bộ thẻ | `#14766c` | `#3fbab1` | `#3fbab1` | — | `src/features/flashcards/clozeReview.css` |
@@ -45,8 +55,13 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--disabled-bg` | Trạng thái điều khiển | `#F3EFE6` | `#14181E` | `#14181E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--disabled-fg` | Trạng thái điều khiển | `#665E53` | `#9FAABA` | `#9FAABA` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--dock-inset` | Vùng an toàn | `env(safe-area-inset-bottom, 0px)` | `env(safe-area-inset-bottom, 0px)` | `env(safe-area-inset-bottom, 0px)` | — | `src/styles/tokens/primitives.css` |
+| `--due` | Trạng thái phản hồi | `#8A4A10` | `#F0B56C` | `#F0B56C` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--due-dark` | Trạng thái phản hồi | `#F0B56C` | `#F0B56C` | `#F0B56C` | — | `src/styles/tokens/primitives.css` |
+| `--due-light` | Trạng thái phản hồi | `#8A4A10` | `#8A4A10` | `#8A4A10` | — | `src/styles/tokens/primitives.css` |
 | `--ease-standard` | Đường cong chuyển động | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | — | `src/styles/tokens/scales.css` |
-| `--focus-ring` | Trạng thái điều khiển | `#1F1B16` | `#EDEDED` | `#EDEDED` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--focus-ring` | Trạng thái điều khiển | `#C2571A` | `#FFC48A` | `#FFC48A` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--focus-ring-dark` | Trạng thái điều khiển | `#FFC48A` | `#FFC48A` | `#FFC48A` | — | `src/styles/tokens/primitives.css` |
+| `--focus-ring-light` | Trạng thái điều khiển | `#C2571A` | `#C2571A` | `#C2571A` | — | `src/styles/tokens/primitives.css` |
 | `--font-mono` | Kiểu chữ | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | — | `src/styles/tokens/semantic.css` |
 | `--font-sans` | Kiểu chữ | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | — | `src/styles/tokens/semantic.css` |
 | `--font-serif` | Kiểu chữ | `"Georgia", "Cambria", "Times New Roman", serif` | `"Georgia", "Cambria", "Times New Roman", serif` | `"Georgia", "Cambria", "Times New Roman", serif` | — | `src/styles/tokens/semantic.css` |
@@ -80,6 +95,9 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--palette-inset` | Giới hạn hộp thoại | `max(28px, calc(env(safe-area-inset-top) + 4px))` | `max(28px, calc(env(safe-area-inset-top) + 4px))` | `max(28px, calc(env(safe-area-inset-top) + 4px))` | — | `src/styles/components/palette-layout.css` |
 | `--pdf-hit` | Đọc và đánh dấu | `#FFBD286E` | `#FFBD286E` | `#FFBD286E` | — | `src/styles/tokens/primitives.css` |
 | `--pdf-hit-edge` | Đọc và đánh dấu | `#AE5908` | `#AE5908` | `#AE5908` | — | `src/styles/tokens/primitives.css` |
+| `--pdf-hl-teal` | Đọc và đánh dấu | `#0F766E` | `#3FBAB1` | `#3FBAB1` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--pdf-hl-teal-dark` | Đọc và đánh dấu | `#3FBAB1` | `#3FBAB1` | `#3FBAB1` | — | `src/styles/tokens/primitives.css` |
+| `--pdf-hl-teal-light` | Đọc và đánh dấu | `#0F766E` | `#0F766E` | `#0F766E` | — | `src/styles/tokens/primitives.css` |
 | `--radius-10` | Bo góc | `10px` | `10px` | `10px` | — | `src/styles/tokens/scales.css` |
 | `--radius-11` | Bo góc | `11px` | `11px` | `11px` | — | `src/styles/tokens/scales.css` |
 | `--radius-12` | Bo góc | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
@@ -137,8 +155,6 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--surface-paper-border` | Bề mặt giấy | `rgba(31, 27, 22, 0.14)` | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
 | `--surface-paper-fg` | Bề mặt giấy | `#1F1B16` | `#1F1B16` | `#EDEDED` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
 | `--surface-paper-recessed` | Bề mặt giấy | `#F3EFE6` | `#F3EFE6` | `#14181E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
-| `--terracotta` | Màu nhấn | `#C8553D` | `#C8553D` | `#C8553D` | — | `src/styles/tokens/primitives.css` |
-| `--terracotta-ink` | Màu nhấn | `#B84730` | `#B84730` | `#B84730` | — | `src/styles/tokens/primitives.css` |
 | `--text-muted` | Màu chữ | `#665E53` | `#9FAABA` | `#9FAABA` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--text-primary` | Màu chữ | `#1F1B16` | `#EDEDED` | `#EDEDED` | `text-[var(--text-primary)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--text-secondary` | Màu chữ | `#5E554A` | `#B8C0CD` | `#B8C0CD` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -162,8 +178,9 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 
 | Token | Khai báo | Giá trị |
 | --- | --- | --- |
-| `--accent` | `var(--terracotta-ink)` | `#B84730` |
-| `--accent-soft` | `rgba(200, 85, 61, 0.08)` | `rgba(200, 85, 61, 0.08)` |
+| `--accent` | `var(--accent-light)` | `#1F4AA8` |
+| `--accent-hover` | `var(--accent-light-hover)` | `#173A87` |
+| `--accent-soft` | `var(--accent-soft-light)` | `#E6EDFA` |
 | `--active-pill-bg` | `var(--surface-paper-bg)` | `#FBF9F5` |
 | `--active-pill-border` | `rgba(31, 27, 22, 0.12)` | `rgba(31, 27, 22, 0.12)` |
 | `--active-pill-shadow` | `var(--shadow-2)` | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` |
@@ -177,17 +194,21 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--bg-sidebar` | `var(--surface-paper-recessed)` | `#F3EFE6` |
 | `--border` | `var(--surface-paper-border)` | `rgba(31, 27, 22, 0.14)` |
 | `--border-strong` | `rgba(31, 27, 22, 0.24)` | `rgba(31, 27, 22, 0.24)` |
+| `--btn-primary-bg` | `var(--accent)` | `#1F4AA8` |
+| `--btn-primary-fg` | `var(--btn-primary-fg-light)` | `#FFFFFF` |
 | `--coral` | `#AF3834` | `#AF3834` |
 | `--danger` | `#A32C29` | `#A32C29` |
 | `--danger-soft` | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.10)` |
 | `--disabled-bg` | `var(--bg-recessed)` | `#F3EFE6` |
 | `--disabled-fg` | `var(--text-muted)` | `#665E53` |
-| `--focus-ring` | `var(--text-primary)` | `#1F1B16` |
+| `--due` | `var(--due-light)` | `#8A4A10` |
+| `--focus-ring` | `var(--focus-ring-light)` | `#C2571A` |
 | `--info` | `#155D89` | `#155D89` |
 | `--info-soft` | `rgba(74, 163, 223, 0.10)` | `rgba(74, 163, 223, 0.10)` |
 | `--inset-top` | `var(--shadow-1)` | `0 1px 2px rgba(24, 22, 19, 0.05)` |
 | `--ok` | `#216442` | `#216442` |
 | `--ok-soft` | `rgba(76, 168, 122, 0.10)` | `rgba(76, 168, 122, 0.10)` |
+| `--pdf-hl-teal` | `var(--pdf-hl-teal-light)` | `#0F766E` |
 | `--shadow-1` | `0 1px 2px rgba(24, 22, 19, 0.05)` | `0 1px 2px rgba(24, 22, 19, 0.05)` |
 | `--shadow-2` | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` |
 | `--shadow-3` | `0 12px 32px rgba(24, 22, 19, 0.12)` | `0 12px 32px rgba(24, 22, 19, 0.12)` |
@@ -202,7 +223,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 
 | Token | Điều kiện và selector | Khai báo |
 | --- | --- | --- |
-| `--btn-primary-bg` | `@media (prefers-contrast: more) > :where(:root), [data-theme]` | `var(--terracotta-ink)` |
+| `--btn-primary-bg` | `@media (prefers-contrast: more) > :where(:root), [data-theme], [data-surface-mode="hybrid"] .ash-paper-surface` | `var(--accent-hover)` |
 | `--control-compact` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
 | `--control-min` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
 | `--dialog-bottom` | `:root[data-ime-open] dialog.overlay-fullscreen` | `8px` |
@@ -232,14 +253,14 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 
 | Chữ | Nền | Ivory | Hybrid | Obsidian | Hybrid trên giấy |
 | --- | --- | --- | --- | --- | --- |
-| `--accent` | `--accent-soft` | — | — | — | — |
-| `--accent` | `--active-pill-bg` | 5,02:1 | 5,83:1 | 5,83:1 | 5,02:1 |
+| `--accent` | `--accent-soft` | 6,86:1 | 7,28:1 | 7,28:1 | 6,86:1 |
+| `--accent` | `--active-pill-bg` | 7,67:1 | 7,49:1 | 7,49:1 | 7,67:1 |
 | `--bg-page` | `--text-primary` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
-| `--btn-primary-fg` | `--btn-primary-bg` | 4,57:1 | 4,57:1 | 4,57:1 | 4,57:1 |
-| `--btn-primary-fg` | `--danger-action` | 5,83:1 | 5,83:1 | 5,83:1 | 5,83:1 |
+| `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--danger` | `--bg-card` | 6,77:1 | 6,78:1 | 6,78:1 | 6,77:1 |
 | `--danger` | `--bg-raised` | 6,27:1 | 5,73:1 | 5,73:1 | 6,27:1 |
 | `--danger` | `--danger-soft` | — | — | — | — |
+| `--danger-action-fg` | `--danger-action` | 5,83:1 | 5,83:1 | 5,83:1 | 5,83:1 |
 | `--disabled-fg` | `--disabled-bg` | 5,56:1 | 7,58:1 | 7,58:1 | 5,56:1 |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
 | `--ok` | `--bg-card` | 6,73:1 | 5,46:1 | 5,46:1 | 6,73:1 |
@@ -251,7 +272,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-muted` | `--bg-page` | 6,07:1 | 7,43:1 | 7,43:1 | 6,07:1 |
 | `--text-muted` | `--bg-raised` | 5,62:1 | 5,73:1 | 5,73:1 | 5,62:1 |
 | `--text-muted` | `--bg-recessed` | 5,56:1 | 7,58:1 | 7,58:1 | 5,56:1 |
-| `--text-primary` | `--accent-soft` | — | — | — | — |
+| `--text-primary` | `--accent-soft` | 14,56:1 | 11,19:1 | 11,19:1 | 14,56:1 |
 | `--text-primary` | `--active-pill-bg` | 16,28:1 | 11,51:1 | 11,51:1 | 16,28:1 |
 | `--text-primary` | `--bg-card` | 16,28:1 | 13,63:1 | 13,63:1 | 16,28:1 |
 | `--text-primary` | `--bg-page` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |

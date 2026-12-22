@@ -17,8 +17,13 @@
   --text-primary: #EDEDED;
   --text-secondary: #B8C0CD;
   --text-muted: #9FAABA;
-  --accent: #F78E74;
-  --accent-soft: rgba(200, 85, 61, 0.14);
+  --accent: var(--accent-dark);
+  --accent-hover: var(--accent-dark-hover);
+  --accent-soft: var(--accent-soft-dark);
+  --btn-primary-bg: var(--accent);
+  --btn-primary-fg: var(--btn-primary-fg-dark);
+  --due: var(--due-dark);
+  --pdf-hl-teal: var(--pdf-hl-teal-dark);
   --ok: var(--monitor-ecg);
   --ok-soft: rgba(76, 168, 122, 0.12);
   --warn: var(--monitor-capno);
@@ -37,7 +42,7 @@
   --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
 
   /* Trạng thái điều khiển và hai alias còn dùng trong PdfSpikeViewer. */
-  --focus-ring: var(--text-primary);
+  --focus-ring: var(--focus-ring-dark);
   --disabled-bg: var(--bg-recessed);
   --disabled-fg: var(--text-muted);
   --ash-surface-alt: var(--bg-raised);

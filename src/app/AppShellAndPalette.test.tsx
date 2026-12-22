@@ -864,8 +864,14 @@ describe('AppShell', () => {
       expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#FBF9F5');
       expect(lightComputed.getPropertyValue('--text-primary').trim()).toBe('#1F1B16');
       expect(lightComputed.getPropertyValue('--bg-card').trim()).toBe('#FBF9F5');
-      expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#B84730');
-      expect(lightComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFDF9');
+      expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#1F4AA8');
+      expect(lightComputed.getPropertyValue('--accent-hover').trim()).toBe('#173A87');
+      expect(lightComputed.getPropertyValue('--accent-soft').trim()).toBe('#E6EDFA');
+      expect(lightComputed.getPropertyValue('--btn-primary-bg').trim()).toBe('#1F4AA8');
+      expect(lightComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFFFF');
+      expect(lightComputed.getPropertyValue('--focus-ring').trim()).toBe('#C2571A');
+      expect(lightComputed.getPropertyValue('--due').trim()).toBe('#8A4A10');
+      expect(lightComputed.getPropertyValue('--pdf-hl-teal').trim()).toBe('#0F766E');
       expect(lightComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#F4F0E9');
 
       // Also verify dark theme overrides light meta color-scheme cleanly
@@ -893,8 +899,15 @@ describe('AppShell', () => {
       expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#161A20');
       expect(darkComputed.getPropertyValue('--bg-card').trim()).toBe('#1D222B');
       expect(darkComputed.getPropertyValue('--text-primary').trim()).toBe('#EDEDED');
-      expect(darkComputed.getPropertyValue('--accent').trim()).toBe('#F78E74');
-      expect(darkComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFDF9');
+      expect(darkComputed.getPropertyValue('--accent').trim()).toBe('#A5C1FF');
+      expect(darkComputed.getPropertyValue('--accent-hover').trim()).toBe('#C1D4FF');
+      expect(darkComputed.getPropertyValue('--accent-soft').trim()).toBe('#1F3052');
+      expect(darkComputed.getPropertyValue('--btn-primary-bg').trim()).toBe('#A5C1FF');
+      expect(darkComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#0F1B36');
+      expect(darkComputed.getPropertyValue('--focus-ring').trim()).toBe('#FFC48A');
+      expect(darkComputed.getPropertyValue('--due').trim()).toBe('#F0B56C');
+      expect(darkComputed.getPropertyValue('--pdf-hl-teal').trim()).toBe('#3FBAB1');
+      expect(darkComputed.getPropertyValue('--danger-action-fg').trim()).toBe('#FFFDF9');
       expect(darkComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#282F3A');
       expect(darkComputed.getPropertyValue('--monitor-ecg').trim()).toBe('#4CA87A');
       expect(darkComputed.getPropertyValue('--monitor-capno').trim()).toBe('#E09F3E');
@@ -904,7 +917,12 @@ describe('AppShell', () => {
       const paper = document.createElement('div');
       paper.className = 'ash-paper-surface';
       shell.appendChild(paper);
-      const checkPaper = (background: string, recessed: string, ink: string) => {
+      const checkPaper = (
+        background: string,
+        recessed: string,
+        ink: string,
+        expectedAccent: { accent: string; hover: string; fg: string; soft: string; focus: string; due: string },
+      ) => {
         const css = getComputedStyle(paper);
         expect(css.getPropertyValue('--surface-paper-bg').trim()).toBe(background);
         expect(css.getPropertyValue('--bg-recessed').trim()).toBe(recessed);
@@ -916,27 +934,54 @@ describe('AppShell', () => {
         expect(css.getPropertyValue('--shadow-float')).toBe(css.getPropertyValue('--shadow-3'));
         const buttonText = css.getPropertyValue('--btn-primary-fg').trim();
         const buttonBackground = css.getPropertyValue('--btn-primary-bg').trim();
-        const hoverBackground = css.getPropertyValue('--terracotta-ink').trim();
-        expect(css.getPropertyValue('--terracotta').trim()).toBe('#C8553D');
-        expect(buttonText).toBe('#FFFDF9');
-        expect(buttonBackground).toBe('#C35039');
-        expect(hoverBackground).toBe('#B84730');
+        const hoverBackground = css.getPropertyValue('--accent-hover').trim();
+        const focusRing = css.getPropertyValue('--focus-ring').trim();
+        const accentSoft = css.getPropertyValue('--accent-soft').trim();
+        expect(css.getPropertyValue('--accent').trim()).toBe(expectedAccent.accent);
+        expect(buttonText).toBe(expectedAccent.fg);
+        expect(buttonBackground).toBe(expectedAccent.accent);
+        expect(hoverBackground).toBe(expectedAccent.hover);
+        expect(accentSoft).toBe(expectedAccent.soft);
+        expect(focusRing).toBe(expectedAccent.focus);
+        expect(css.getPropertyValue('--due').trim()).toBe(expectedAccent.due);
         for (const bg of [buttonBackground, hoverBackground]) {
           expect(contrastRatio(buttonText, bg), `Chữ nút chính trên ${bg}`).toBeGreaterThanOrEqual(4.5);
         }
-        for (const token of ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--ok', '--warn', '--info', '--danger']) {
+        for (const bg of [css.getPropertyValue('--danger-action').trim(), css.getPropertyValue('--danger-hover').trim()]) {
+          expect(contrastRatio(css.getPropertyValue('--danger-action-fg').trim(), bg), `Chữ nút nguy hiểm trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const bg of [background, recessed, accentSoft]) {
+          expect(contrastRatio(focusRing, bg), `Focus ring trên ${bg}`).toBeGreaterThanOrEqual(3.0);
+        }
+        for (const token of ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--due', '--ok', '--warn', '--info', '--danger']) {
           const color = css.getPropertyValue(token).trim();
           for (const bg of [background, recessed]) {
             expect(contrastRatio(color, bg), `${token} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
           }
         }
       };
-      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16');
-      expect(getComputedStyle(paper).getPropertyValue('--accent').trim()).toBe('#B84730');
+      const lightExpected = {
+        accent: '#1F4AA8',
+        hover: '#173A87',
+        fg: '#FFFFFF',
+        soft: '#E6EDFA',
+        focus: '#C2571A',
+        due: '#8A4A10',
+      };
+      const darkExpected = {
+        accent: '#A5C1FF',
+        hover: '#C1D4FF',
+        fg: '#0F1B36',
+        soft: '#1F3052',
+        focus: '#FFC48A',
+        due: '#F0B56C',
+      };
+      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16', lightExpected);
+      expect(getComputedStyle(paper).getPropertyValue('--accent').trim()).toBe('#1F4AA8');
       shell.dataset.surfaceMode = 'uniform';
-      checkPaper('#1D222B', '#14181E', '#EDEDED');
+      checkPaper('#1D222B', '#14181E', '#EDEDED', darkExpected);
       shell.dataset.theme = 'light';
-      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16');
+      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16', lightExpected);
     } finally {
       styleEl.remove();
       meta.remove();

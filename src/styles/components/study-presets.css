@@ -21,8 +21,8 @@
 
 .preset-choice:hover { border-color: var(--border-strong); background: var(--bg-raised); }
 .preset-choice[aria-pressed="true"] {
-  border-color: var(--terracotta);
-  box-shadow: inset 0 0 0 1px var(--terracotta);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
   background: var(--accent-soft);
 }
 

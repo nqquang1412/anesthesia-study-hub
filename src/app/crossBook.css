@@ -40,7 +40,7 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
 .cb-list > p, .cb-page > p { color: var(--text-secondary); margin: var(--space-8); }
 .cb-hit { display: block; text-align: left; width: 100%; border-radius: var(--control-radius); border: 1px solid transparent; padding: var(--space-10) var(--space-12); }
 .cb-hit:hover, .cb-hit[aria-selected=true] { background: var(--bg-raised); }
-.cb-hit[aria-selected=true] { border-color: var(--terracotta); box-shadow: inset 3px 0 var(--terracotta); }
+.cb-hit[aria-selected=true] { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 .cb-hit strong { display: flex; align-items: center; gap: var(--space-6); margin-bottom: var(--space-4); overflow-wrap: anywhere; }
 .cb-hit svg { flex-shrink: 0; }
 .cb-label {
@@ -76,7 +76,7 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
 
 }
 
-.cb-controls button[aria-pressed=true]:hover { background: var(--terracotta-ink); }
+.cb-controls button[aria-pressed=true]:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 
 .cb-toolbar {
   flex: none;

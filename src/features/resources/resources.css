@@ -71,8 +71,8 @@
 .rs-root button:hover:not(:disabled),
 .rs-root button[aria-pressed='true'],
 .rs-root button[aria-current='true'] {
-  border-color: var(--terracotta);
-  box-shadow: inset 0 -2px var(--terracotta);
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
 }
 .rs-root button.rs-primary {
   background: var(--btn-primary-bg);
@@ -80,7 +80,7 @@
   border-color: var(--btn-primary-bg);
 }
 .rs-root :focus-visible {
-  outline: 2px solid var(--text-primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .rs-root label:not(.rs-check) {
@@ -163,7 +163,7 @@
   color: var(--text-primary);
   font-weight: 600;
   border-color: transparent;
-  border-bottom-color: var(--terracotta);
+  border-bottom-color: var(--accent);
   box-shadow: none;
 }
 .rs-create-btn {
@@ -234,7 +234,7 @@
 .rs-root button.rs-filter-chip[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--text-primary);
-  border-color: var(--terracotta);
+  border-color: var(--accent);
   box-shadow: none;
 }
 .rs-clear-filter-btn {
@@ -305,7 +305,7 @@
 }
 .rs-entry[aria-current='true'] {
   background: var(--accent-soft);
-  border-color: var(--terracotta);
+  border-color: var(--accent);
   box-shadow: none;
 }
 .rs-note-details {
@@ -358,7 +358,7 @@
   border-bottom: 1px solid var(--border);
 }
 .rs-root article.rs-node {
-  border-left: 3px solid var(--terracotta);
+  border-left: 3px solid var(--accent);
   padding-left: var(--space-18);
   margin-block: var(--space-16);
 }
@@ -440,7 +440,7 @@
   background: var(--bg-raised);
   border-radius: var(--control-radius);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--terracotta);
+  border-left: 3px solid var(--accent);
 }
 .rs-reading article.rs-node.rs-node-branch {
   border-left-color: var(--warn);
@@ -762,9 +762,12 @@
   position: sticky;
   bottom: 0;
   background: var(--bg-card);
-  border-left: 3px solid var(--terracotta);
+  border-left: 3px solid var(--accent);
   padding: var(--space-10);
   z-index: var(--z-content);
+}
+.rs-root [role='alert'] {
+  border-left-color: var(--danger);
 }
 .rs-sources[open] {
   display: flex;
@@ -890,7 +893,8 @@
 }
 
 .rs-root button.rs-primary:hover:not(:disabled) {
-  background: var(--terracotta-ink);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
   box-shadow: none;
 }
 
