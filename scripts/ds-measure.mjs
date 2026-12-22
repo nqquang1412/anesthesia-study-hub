@@ -13,11 +13,15 @@ const motion = /^(?:transition|animation)(?:-(?:duration|timing-function))?$/;
 const globalValues = /^(?:inherit|initial|unset|revert|revert-layer|none)$/;
 const dimToken = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
 const dimension = new RegExp(`(?<![\\w.-])-?${dimToken}(?![\\w-])`, 'gi');
-const standardWidthSingle = /^width\s*(?:<|>=)\s*(\d+(?:px|rem))$/;
-const standardWidthRange = /^(\d+(?:px|rem))\s*<=\s*width\s*<\s*(\d+(?:px|rem))$/;
-const containerParamsRe = /^(?:([a-z][a-z0-9_-]*)\s+)?\(\s*([^()]+?)\s*\)$/;
-const forbiddenContainerNames = new Set(['not', 'and', 'or', 'none', 'style']);
-const allowedMediaFeature = /^(?:pointer|any-pointer|hover|any-hover|orientation|prefers-[a-z-]+)(?:\s*:\s*[a-z0-9-]+)?$/;
+const trimCssWs = value => value.replace(/^[ \t\r\n\f]+|[ \t\r\n\f]+$/g, '');
+const standardWidthSingle = /^width[ \t\r\n\f]*(?:<|>=)[ \t\r\n\f]*(\d+(?:px|rem))$/;
+const standardWidthRange = /^(\d+(?:px|rem))[ \t\r\n\f]*<=[ \t\r\n\f]*width[ \t\r\n\f]*<[ \t\r\n\f]*(\d+(?:px|rem))$/;
+const containerParamsRe = /^(?:([a-z][a-z0-9_-]*)[ \t\r\n\f]+)?\([ \t\r\n\f]*([^()]+?)[ \t\r\n\f]*\)$/;
+const forbiddenContainerNames = new Set([
+  'not', 'and', 'or', 'none', 'style',
+  'initial', 'inherit', 'unset', 'revert', 'revert-layer', 'default',
+]);
+const allowedMediaFeature = /^(?:pointer|any-pointer|hover|any-hover|orientation|prefers-[a-z-]+)(?:[ \t\r\n\f]*:[ \t\r\n\f]*[a-z0-9-]+)?$/;
 const graphicOnlyToken = /^--(?:coral|monitor-[\w-]+)$/;
 const contrastContexts = [...themes, 'paper'];
 const contrastSurfaces = ['--bg-page', '--bg-card', '--bg-recessed', '--bg-raised'];
@@ -205,7 +209,7 @@ function isStandardAtRule(prop, rawName, rawParams) {
   if (rawName !== prop.slice(1)) return false;
   if (rawParams.includes('/*') || rawParams.includes('*/')) return false;
   if (rawParams !== rawParams.toLowerCase()) return false;
-  const trimmed = rawParams.trim();
+  const trimmed = trimCssWs(rawParams);
   if (!trimmed) return false;
 
   if (prop === '@container') {
@@ -213,21 +217,21 @@ function isStandardAtRule(prop, rawName, rawParams) {
     if (!match) return false;
     const [, name, inner] = match;
     if (name && forbiddenContainerNames.has(name)) return false;
-    return isStandardWidthExpr(inner.trim(), containerScale);
+    return isStandardWidthExpr(trimCssWs(inner), containerScale);
   }
 
   if (prop === '@media') {
     const branches = trimmed.split(',');
     let widthBranches = 0;
     for (const rawBranch of branches) {
-      const branch = rawBranch.trim();
+      const branch = trimCssWs(rawBranch);
       if (!branch) return false;
-      const clauses = branch.split(/\s+and\s+/);
+      const clauses = branch.split(/[ \t\r\n\f]+and[ \t\r\n\f]+/);
       let branchWidthCount = 0;
       for (const rawClause of clauses) {
-        const match = rawClause.trim().match(/^\(\s*([^()]+?)\s*\)$/);
+        const match = trimCssWs(rawClause).match(/^\([ \t\r\n\f]*([^()]+?)[ \t\r\n\f]*\)$/);
         if (!match) return false;
-        const inner = match[1].trim();
+        const inner = trimCssWs(match[1]);
         if (isStandardWidthExpr(inner, mediaScale)) {
           branchWidthCount++;
           if (branchWidthCount > 1) return false;

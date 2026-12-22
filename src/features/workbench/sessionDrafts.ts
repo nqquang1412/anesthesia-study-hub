@@ -51,6 +51,10 @@ export function clearDrafts(id: string) {
   queues.delete(id);
 }
 
+export function clearAllDrafts() {
+  queues.clear();
+}
+
 export function submissionSummary(state: StudySessionStateDto) {
   const { navItems, session } = state;
   if (navItems.length !== session.totalItems ||

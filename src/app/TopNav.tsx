@@ -145,9 +145,11 @@ export function TopNav({
     };
     document.addEventListener('pointerdown', handleOutside);
     document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('focusin', handleOutside);
     return () => {
       document.removeEventListener('pointerdown', handleOutside);
       document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('focusin', handleOutside);
     };
   }, [displayOpen]);
 
@@ -235,12 +237,6 @@ export function TopNav({
           <div
             ref={displayAnchorRef}
             className="top-nav-display-anchor"
-            onBlur={(event) => {
-              const next = event.relatedTarget as Node | null;
-              if (displayOpen && next && displayAnchorRef.current && !displayAnchorRef.current.contains(next)) {
-                setDisplayOpen(false);
-              }
-            }}
           >
             <button
               ref={displayButtonRef}

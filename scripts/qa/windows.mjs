@@ -53,6 +53,11 @@ export const desktopNavButton = (p, name) => {
   ]).join(', ')).first();
 };
 
+export async function waitDesktopNavReady(page) {
+  await page.locator(desktopNavSelector).waitFor();
+  need((await page.locator('aside.sidebar').count()) === 0, 'Còn sót aside.sidebar trong DOM');
+}
+
 // T55: ZIP có sẵn khi chưa có DB khiến ứng dụng vào cứu hộ (missing_live_database).
 // Như stageBackup trên AVD, chỉ đặt ZIP sau khi ứng dụng tự khởi tạo kho.
 export async function stageEmptyBackup(page, work, stage) {
@@ -204,10 +209,7 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
     const page = pages[0];
     page.setDefaultTimeout(6500);
     if (empty) await stageEmptyBackup(page, work, stage);
-    else {
-      await page.locator(desktopNavSelector).waitFor();
-      need(await page.locator('aside.sidebar').count() === 0, 'Còn sót aside.sidebar trong DOM');
-    }
+    else await waitDesktopNavReady(page);
     stage('Đọc viewport và theme', { pages: pages.length });
     Object.assign(r.env, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })),
       { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
