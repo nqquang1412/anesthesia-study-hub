@@ -12,7 +12,7 @@
     "layers": 9
   },
   "styles": {
-    "src/app/AppShell.tsx": 10,
+    "src/app/AppShell.tsx": 3,
     "src/app/CommandPalette.tsx": 6,
     "src/app/CrossBookSearch.tsx": 1,
     "src/components/PdfSpikeViewer.tsx": 4,
@@ -100,9 +100,8 @@
       "min-height-48": ["523588fa12206268423f1364"]
     },
     "src/app/AppShell.tsx": {
-      "min-height-48": ["19f77db6fc66b3158f4fe687","2cae4dfc33ef089f34ec062f","36142eed526d1f24b305a19e","8373422efddee48a9e4f36a0","bf8cc2bae6b2e7976d408a21"],
       "spacing-mixed": ["0d72c4b31db32215d317cb13","f3034d1d17c467dcc7faac65"],
-      "style": ["16af3d3019d45d06527d2644","34c8914850700a4ea5d54845","553c05bbf305d45f364d017e","5b5e950571252a277ccc2976","6249534cc7d9e120d753de5e","8b75d3da45693b2b5145c653","941daff0fba4910edfd6c934","d0f12f775a2b621b7445717b","d74dd3dfde4598683c032ba6","d91104c8b4c58b6ff71f1342"]
+      "style": ["16af3d3019d45d06527d2644","6249534cc7d9e120d753de5e","d0f12f775a2b621b7445717b"]
     },
     "src/app/CommandPalette.tsx": {
       "min-height-48": ["4e2324927addd19fe528c2f2"],
@@ -408,9 +407,6 @@
       "@media": ["79d636cdc4451cc20766662b"],
       "min-height-48": ["bea0436b1ef60f7b002eb6fb"]
     },
-    "src/styles/components/navigation-labels.css": {
-      "min-height-48": ["28ab578f26b87ed56ba2cc83"]
-    },
     "src/styles/components/palette-layout.css": {
       "@media": ["d20865650d04e429b8b4ec8e"]
     },
@@ -456,16 +452,12 @@
       "spacing-mixed": ["dd7f95acd72aa3df37409951"],
       "stylelint": ["081ce9c2ea2e03380aab2094","33225e096f2cb3463a77089c","502f7c766bc9694c86519f0f","bb109319ca4673cf1b99b6f3","eb232fb306de25fff1ea55d8","f35c59ca2d78881aec8b7b35","fd63e005ee44117aad15b91e"]
     },
-    "src/styles/components/shell-desktop.css": {
-      "@media": ["aeaec7cd2e78679c46e8a751","f7af30e583dfe9a54a0d7eb9"]
-    },
     "src/styles/components/shell-insets.css": {
       "hex": ["56ba08567d3a6b8970bd3ce4","f5c7dea88667fbdd7e7adf20"],
       "stylelint": ["15710e381db6b2804466f3e3","44174af0a7ba7fac241e1501"]
     },
     "src/styles/components/shell.css": {
-      "spacing": ["afe71c5bde89e86aa74b7142"],
-      "stylelint": ["219b0bae7de1ef02ebbd02c8","4cd8375d71e04306a0f7e14e","b8d73497b3bd334758a5b939","c29e3ec2353ab708adca97c0","d457b80d7ec3011d8aa83692","d867b436e1a74dfe77847a7d"]
+      "stylelint": ["b8d73497b3bd334758a5b939"]
     },
     "src/styles/components/source-pane.css": {
       "@container": ["0bd30b650c5179f11e567658","33e7eb02fa4b7d1f7c130d5f"],

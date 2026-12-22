@@ -24,7 +24,7 @@
   min-height: var(--control-min);
   height: auto;
 }
-:is(.workbench-subbar, .sidebar, .pdf-reader) :is(.ghost-btn, .secondary-btn, .icon-btn) {
+:is(.workbench-subbar, .pdf-reader) :is(.ghost-btn, .secondary-btn, .icon-btn) {
   min-height: var(--control-compact);
 }
 .icon-btn { min-width: var(--control-min); }

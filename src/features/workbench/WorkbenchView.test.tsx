@@ -656,12 +656,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
   it.each([
     ['tiếp tục', resume],
     ['ôn đến hạn', '[data-testid="dash-cta-mcq-due"]'],
-  ])('V11e · Gia sư (%s) ẩn topbar, Back từ Cài đặt trả về thiết lập rồi về Tổng quan', async (_, start) => {
-    expect(window.__ashHandleBack!()).toBe(false);
-    await click('.pill-tab[aria-haspopup]');
-    expect(find('.mobile-destinations[open]')).toBeTruthy();
-    await back();
-    expect(find('.mobile-destinations[open]')).toBeNull();
+  ])('V11e · Gia sư (%s) ẩn topbar, Back từ Cài đặt trả về thiết lập rồi về Hôm nay', async (_, start) => {
     expect(window.__ashHandleBack!()).toBe(false);
     await click(start);
     expect(find('.option-btn')).toBeTruthy();
@@ -1723,7 +1718,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     const click = (selector: string) => act(async () => {
       document.querySelector<HTMLButtonElement>(selector)!.click();
     });
-    await click('.sb-nav [aria-label="Cài đặt"]');
+    await click('.top-nav [aria-label="Cài đặt"]');
     const group = '[aria-labelledby="single-key-label"]';
     const selected = () => document.querySelector(group + ' [aria-pressed="true"]')?.textContent;
     expect(selected()).toBe('Bật');
@@ -1733,7 +1728,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     expect(selected()).toBe(enabled ? 'Bật' : 'Tắt');
     expect(localStorage.getItem('ash-single-key-shortcuts')).toBe(String(enabled));
     localStorage.removeItem('ash-single-key-shortcuts');
-    await click('.sb-nav [aria-label="Tổng quan"]');
+    await click('.top-nav [aria-label="Hôm nay"]');
     await click('button[aria-label^="Tiếp tục:"]');
     const option = container!.querySelector<HTMLButtonElement>('.option-btn')!;
     expect(option.hasAttribute('aria-keyshortcuts')).toBe(enabled);
@@ -1746,7 +1741,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     ] as const) {
       expect(await keyAtFocus(key, init)).toBe(false);
     }
-    expect(container!.querySelector('.sb-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
     expect(document.querySelector('[data-palette][open]')).toBeNull();
     expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
     expect(container!.querySelector('mark.clue-mark, .inline-cloze-drawer')).toBeNull();
@@ -1775,7 +1770,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     mockedApi.studySubmitTutorItem.mockResolvedValue(makeTutorState(true));
     await act(async () => root!.render(<App />));
     await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label^="Tiếp tục:"]')!.click());
-    const nav = container!.querySelector<HTMLButtonElement>('.sb-nav [aria-label="Bàn học"]')!;
+    const nav = container!.querySelector<HTMLButtonElement>('.top-nav [aria-label="Bàn học"]')!;
     const a = container!.querySelector<HTMLButtonElement>('.option-btn')!;
     expect(a.getAttribute('aria-keyshortcuts')).toBe('1');
     expect(a.title).toContain('(1)');
@@ -1917,7 +1912,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
   it('Enter từ thanh điều hướng chỉ nộp khi đã chọn và bỏ qua bộ gõ, ô nhập', async () => {
     const [a, b] = await open();
     const nav = document.createElement('nav');
-    nav.className = 'sb-nav';
+    nav.className = 'top-nav';
     const button = document.createElement('button');
     button.setAttribute('aria-current', 'page');
     const other = document.createElement('button');
@@ -2006,7 +2001,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
       { entity_kind: 'qbank_question', entity_id: '101', title_nfc: 'Đề thử 101', snippet: '', rank: 1 },
     ]);
     await act(async () => root!.render(<App />));
-    container!.querySelector<HTMLButtonElement>('.sb-nav [aria-label="Tổng quan"]')!.focus();
+    container!.querySelector<HTMLButtonElement>('.top-nav [aria-label="Hôm nay"]')!.focus();
     expect(await keyAtFocus('k', { ctrlKey: true })).toBe(true);
     const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
     await act(async () => {
@@ -2028,7 +2023,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(await keyAtFocus('Enter')).toBe(true);
     expect(a.disabled).toBe(true);
     expect(a.getAttribute('aria-pressed')).toBe('true');
-    expect(container!.querySelector('.sb-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
 

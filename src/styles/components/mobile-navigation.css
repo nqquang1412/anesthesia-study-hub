@@ -15,10 +15,6 @@
   transition: transform var(--motion-slide) var(--ease-standard), opacity var(--motion-slide) var(--ease-standard);
 }
 
-.floating-pill[data-tablet-tabs="6"] {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
 .floating-pill.is-hidden {
   display: none;
 }
@@ -46,8 +42,7 @@
   color: var(--text-primary);
 }
 
-.pill-tab[aria-current="page"] svg,
-.sb-row[aria-current="page"] svg {
+.pill-tab[aria-current="page"] svg {
   color: var(--accent);
 }
 

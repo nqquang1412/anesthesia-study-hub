@@ -48,15 +48,21 @@ export async function openBackup(a, c, pause) {
   await goHome(a, c, pause, closeIme);
   const navNodes = await a.dump();
   const directCfg = navNodes.find(n => n.visible && n.clickable && n.parent !== 'Thanh tiêu đề di động' && /^Cài đặt$/.test(n.label));
+  const moreBtn = navNodes.find(n => n.visible && n.clickable && /^Thêm$/.test(n.label));
+  const topbarCfg = navNodes.find(n => n.visible && n.clickable && /^Cài đặt$/.test(n.label));
   if (directCfg) {
     a.tapXY(directCfg.b);
     await pause(650);
-  } else {
-    await a.tap(/^Thêm$/, navNodes);
+  } else if (moreBtn) {
+    a.tapXY(moreBtn.b);
     const more = await a.dump();
     const cfg = more.find(n => n.visible && n.clickable && n.parent === 'Thêm mục điều hướng' && /^Cài đặt$/.test(n.label));
     need(cfg, 'Thiếu Cài đặt trong Thêm');
     a.tapXY(cfg.b);
+    await pause(650);
+  } else {
+    need(topbarCfg, 'Thiếu nút Cài đặt');
+    a.tapXY(topbarCfg.b);
     await pause(650);
   }
   await a.tap(/^Đồng bộ & Sao lưu$/);
@@ -132,7 +138,8 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
 
   await snap('osce', async () => {
     const navNodes = await a.dump();
-    const directOsce = navNodes.find(n => n.visible && n.clickable && /^(OSCE|OSCE & Sổ tay)$/.test(n.label));
+    const directOsce = navNodes.find(n => n.visible && n.clickable &&
+      (/^(OSCE|OSCE & Sổ tay)$/.test(n.label) || /^(OSCE|OSCE & Sổ tay)$/.test(n.desc || '')));
     if (directOsce) {
       a.tapXY(directOsce.b);
       await pause(600);

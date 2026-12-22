@@ -42,7 +42,6 @@ export interface UseWorkbenchEvidenceOptions {
   previewDetail: QBankPreviewDetail | null;
   previewChecked: boolean;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
-  onSplitViewChange?: (isSplitOpen: boolean) => void;
 }
 
 export function useWorkbenchEvidence({
@@ -59,7 +58,6 @@ export function useWorkbenchEvidence({
   previewDetail,
   previewChecked,
   onJumpToLibrary,
-  onSplitViewChange,
 }: UseWorkbenchEvidenceOptions) {
   const termLookupSeqRef = useRef(0);
   const citationSeqRef = useRef(0);
@@ -205,7 +203,6 @@ export function useWorkbenchEvidence({
     return () => {
       splitterCleanupRef.current?.();
       splitterCleanupRef.current = null;
-      onSplitViewChange?.(false);
       const openId = desktopOpenedBookIdRef.current;
       desktopOpenedBookIdRef.current = null;
       if (
@@ -216,11 +213,7 @@ export function useWorkbenchEvidence({
         closeBookSafely(openId);
       }
     };
-  }, [activeLibraryBookIdRef, onSplitViewChange]);
-
-  useEffect(() => {
-    onSplitViewChange?.(isDesktop && !isStrictExam && splitOpen);
-  }, [isDesktop, isStrictExam, splitOpen, onSplitViewChange]);
+  }, [activeLibraryBookIdRef]);
 
   useEffect(() => {
     if (!isWideSplit && splitOpen && rightTab === 'explanation') {

@@ -233,7 +233,6 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | Chữ | Nền | Ivory | Hybrid | Obsidian | Hybrid trên giấy |
 | --- | --- | --- | --- | --- | --- |
 | `--accent` | `--accent-soft` | — | — | — | — |
-| `--accent` | `--active-pill-bg` | 5,02:1 | 5,83:1 | 5,83:1 | 5,02:1 |
 | `--bg-page` | `--text-primary` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 4,57:1 | 4,57:1 | 4,57:1 | 4,57:1 |
 | `--btn-primary-fg` | `--danger-action` | 5,83:1 | 5,83:1 | 5,83:1 | 5,83:1 |

@@ -21,7 +21,7 @@ public final class AxHold {
             if (cls.endsWith(".Button")) {
                 boolean shelf = label.equals("Thư viện") || label.equals("Thư viện PDF");
                 if (shelf) library++;
-                if (shelf || label.equals("Tổng quan") || label.equals("Cài đặt")) nav++;
+                if (shelf || label.equals("Hôm nay") || label.equals("Tổng quan") || label.equals("Cài đặt")) nav++;
             }
             if (label.startsWith("Mở sách Giáo trình") && label.contains("QA synthetic")) qaBooks++;
         }
