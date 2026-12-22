@@ -278,7 +278,8 @@
   font-weight: 600;
 }
 
-/* Thu gọn theo chỗ thật bằng thang chuẩn @container (50rem, 36rem, 17rem). */
+/* Thu gọn theo chỗ thật bằng thang chuẩn @container (50rem, 36rem, 17rem)
+   kèm bậc data-fit đo từ nội dung thật khi WebView phóng textZoom mà rem vẫn 16px. */
 @container topnav (width < 50rem) {
   .top-nav-bar {
     padding-inline: var(--space-8);
@@ -308,6 +309,45 @@
     justify-content: center;
     gap: 0;
   }
+}
+
+:where(.top-nav[data-fit="compact"], .top-nav[data-fit="stacked"]) .top-nav-bar {
+  padding-inline: var(--space-8);
+  gap: var(--space-8);
+}
+:where(.top-nav[data-fit="compact"], .top-nav[data-fit="stacked"]) .top-nav-tools {
+  gap: var(--space-4);
+}
+:where(.top-nav[data-fit="compact"], .top-nav[data-fit="stacked"]) :is(.top-nav-sub, .top-nav-search .keycap, .top-nav-display-label),
+.top-nav:where([data-fit="compact"], [data-fit="stacked"]) .sync-status-text {
+  display: none;
+}
+:where(.top-nav[data-fit="compact"], .top-nav[data-fit="stacked"]) :is(.top-nav-link, .top-nav-display-btn, .top-nav-settings) {
+  padding-inline: var(--space-8);
+}
+:where(.top-nav[data-fit="compact"], .top-nav[data-fit="stacked"]) .top-nav-search-box {
+  padding: 0;
+}
+.top-nav:where([data-fit="compact"], [data-fit="stacked"]) .sync-status-pill {
+  min-height: var(--space-32);
+  min-width: var(--space-32);
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+
+:where(.top-nav[data-fit="stacked"]) .top-nav-bar {
+  flex-wrap: wrap;
+  row-gap: 0;
+  column-gap: var(--space-8);
+}
+:where(.top-nav[data-fit="stacked"]) .top-nav-links {
+  order: 3;
+  flex: 1 0 100%;
+  justify-content: space-between;
+}
+:where(.top-nav[data-fit="stacked"]) .top-nav-link {
+  padding-inline: var(--space-6);
 }
 
 /* Cửa sổ Windows dưới 768px luôn dùng đích dạng biểu tượng trên thanh trên. */
@@ -371,6 +411,35 @@
   }
 }
 
+:where(.top-nav[data-fit="icons"], .top-nav[data-fit="icons-stacked"]) .top-nav-bar {
+  padding-inline: var(--space-8);
+  gap: var(--space-4);
+}
+:where(.top-nav[data-fit="icons"], .top-nav[data-fit="icons-stacked"]) :is(.top-nav-label, .top-nav-badge, .top-nav-sub, .top-nav-search .keycap, .top-nav-display-label),
+.top-nav:where([data-fit="icons"], [data-fit="icons-stacked"]) .sync-status-text,
+.top-nav:where([data-fit="icons"], [data-fit="icons-stacked"]) .sync-status-pill:not([data-urgent="true"]) {
+  display: none;
+}
+:where(.top-nav[data-fit="icons"], .top-nav[data-fit="icons-stacked"]) .top-nav-search-box {
+  padding: 0;
+}
+.top-nav:where([data-fit="icons"], [data-fit="icons-stacked"]) .sync-status-pill[data-urgent="true"] {
+  min-height: var(--space-32);
+  min-width: var(--space-32);
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+:where(.top-nav[data-fit="icons"], .top-nav[data-fit="icons-stacked"]) .top-nav-ico {
+  display: block;
+}
+:where(.top-nav[data-fit="icons"], .top-nav[data-fit="icons-stacked"]) :is(.top-nav-link, .top-nav-display-btn, .top-nav-settings) {
+  padding-inline: var(--space-8);
+}
+:where(.top-nav[data-fit="icons"], .top-nav[data-fit="icons-stacked"]) .top-nav-tools {
+  gap: var(--space-4);
+}
+
 @container topnav (width < 17rem) {
   .top-nav-bar {
     padding-inline: var(--space-4);
@@ -388,6 +457,28 @@
   .top-nav-tools {
     gap: var(--space-2);
   }
+}
+
+.top-nav:where([data-fit="icons-stacked"]) .top-nav-bar {
+  flex-wrap: wrap;
+  padding-inline: var(--space-4);
+  row-gap: 0;
+  column-gap: var(--space-2);
+}
+.top-nav:where([data-fit="icons-stacked"]) .top-nav-links {
+  order: 3;
+  flex: 1 0 100%;
+  justify-content: space-between;
+}
+.top-nav:where([data-fit="icons-stacked"]) .top-nav-link {
+  flex: 1 1 0;
+  padding-inline: 0;
+}
+.top-nav:where([data-fit="icons-stacked"]) :is(.top-nav-display-btn, .top-nav-settings) {
+  padding-inline: var(--space-4);
+}
+.top-nav:where([data-fit="icons-stacked"]) .top-nav-tools {
+  gap: var(--space-2);
 }
 
 :root:not([data-kbd="1"]) .top-nav-search-box {
