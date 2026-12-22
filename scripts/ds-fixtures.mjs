@@ -31,7 +31,7 @@ export function fixture() {
       @container (360px < width <= 500px) { .demo { display: grid; } }
     `],
     [tsx, `const Demo = () => <div data-testid="old" style={{ zIndex: 'var(--z-overlay)' }}
-       className="min-h-touch sm:z-(--z-overlay) text-[var(--ink)]" />;`],
+       className="min-h-touch md:z-(--z-overlay) text-[var(--ink)]" />;`],
     [dialog, `function RestorePreflightDialog() {
       return <dialog data-testid="restore-preflight-dialog">
         <div data-testid="restore-preflight-meta" className="meta" style={{ background: 'var(--bg-surface)' }} />

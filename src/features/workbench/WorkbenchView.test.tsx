@@ -4397,14 +4397,14 @@ describe('WorkbenchView', () => {
     const limitGroup = container!.querySelector(
       'div[role="group"][aria-label="Số lượng câu"]',
     ) as HTMLElement;
-    expect(limitGroup.className).toContain('grid-cols-2');
-    expect(limitGroup.className).toContain('sm:grid-cols-4');
+    expect(limitGroup.className).toContain('setup-limit-grid');
+    expect(limitGroup.className).not.toMatch(/(?:^|\s)sm:/);
 
     const diffGroup = container!.querySelector(
       'div[role="group"][aria-label="Độ khó"]',
     ) as HTMLElement;
-    expect(diffGroup.className).toContain('grid-cols-3');
-    expect(diffGroup.className).toContain('sm:grid-cols-6');
+    expect(diffGroup.className).toContain('setup-diff-grid');
+    expect(diffGroup.className).not.toMatch(/(?:^|\s)sm:/);
 
     const diffBtns = Array.from(diffGroup.querySelectorAll('button'));
     expect(diffBtns).toHaveLength(6);
@@ -4422,7 +4422,8 @@ describe('WorkbenchView', () => {
       'input[aria-label="Tên mẫu đề tự lưu"]',
     ) as HTMLInputElement;
     expect(presetNameInput.className).toContain('min-w-0');
-    expect(presetNameInput.className).toContain('sm:min-w-[220px]');
+    expect(presetNameInput.className).toContain('setup-save-input');
+    expect(presetNameInput.className).not.toMatch(/(?:^|\s)sm:/);
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Bắt đầu phiên Gia sư'),

@@ -53,3 +53,6 @@
 @container (width < 17rem) {
   .setup-switch svg { display: none; }
 }
+@media (600px <= width < 768px), (width >= 1024px) {
+  .setup-save-input { min-width: 220px; }
+}

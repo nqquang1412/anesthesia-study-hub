@@ -121,7 +121,7 @@ export function TodayHero({
               {loading ? 'Đang làm mới Hôm nay…' : ''}
             </span>
           </div>
-          <h1 className="today-heading text-3xl lg:text-4xl xl:text-5xl" tabIndex={-1}>
+          <h1 className="today-heading text-3xl lg:text-4xl" tabIndex={-1}>
             {headline}
           </h1>
           <p className="today-lede text-base">{lede}</p>

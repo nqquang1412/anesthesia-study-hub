@@ -762,10 +762,25 @@ function utilities(input, use) {
       if (site.prop === '@source' && name === 'min-h-touch') continue;
       classes.push(item);
       for (const variant of variants) {
+        const namedMedia = variant.match(/^(?:not-)?(?:(?:min|max)-)?(sm|xl|2xl)$/i);
+        if (namedMedia) {
+          const width = ({ sm: '640px', xl: '1280px', '2xl': '1536px' })[namedMedia[1].toLowerCase()];
+          input.widths.push({ ...item, prop: '@media', value: `(width: ${width})` });
+          continue;
+        }
+        const namedContainer = variant.match(/^(?:not-)?@(?:(?:min|max)-)?(3xs|2xs|xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)(?:\/[\w-]+)?$/i);
+        if (namedContainer) {
+          const width = ({
+            '3xs': '16rem', '2xs': '18rem', xs: '20rem', sm: '24rem', md: '28rem', lg: '32rem',
+            xl: '36rem', '2xl': '42rem', '3xl': '48rem', '4xl': '56rem', '5xl': '64rem', '6xl': '72rem', '7xl': '80rem',
+          })[namedContainer[1].toLowerCase()];
+          input.widths.push({ ...item, prop: '@container', value: `(width: ${width})` });
+          continue;
+        }
         const match = variant.match(/^(?:not-)?(?:(@)(?:(?:min|max)-)?|(?:min|max)-)\[([^\]]+)\](?:\/[\w-]+)?$/i);
         if (match) {
-          const rawWidth = decodeTwValue(match[2]).trim();
-          if (/^(?:(?:\d*\.)?\d+[a-z%]+|(?:calc|min|max|clamp|var)\(.+\))$/i.test(rawWidth)) {
+          const { value: rawWidth } = stripHint(decodeTwValue(match[2]).trim());
+          if (/^(?:(?:\d*\.)?\d+[a-z%]+|(?:calc|min|max|clamp|var|env)\(.+\))$/i.test(rawWidth)) {
             input.widths.push({ ...item, prop: match[1] ? '@container' : '@media', value: `(width: ${rawWidth})` });
           }
           continue;

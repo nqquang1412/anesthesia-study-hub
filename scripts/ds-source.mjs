@@ -108,6 +108,18 @@ async function css(file, code, out) {
         ...(ancestors.length ? { ancestorWidths: ancestors } : {}),
       });
     }
+    if (prop === '@import') {
+      const mediaPart = rawParams.replace(/^(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')\s*/i, '');
+      if (/(?<![\w-])(?:min-|max-)?(?:width|inline-size)(?![\w-])/i.test(mediaPart)) {
+        out.widths.push({
+          ...site,
+          prop: '@media',
+          rawName,
+          rawParams: mediaPart,
+          value: compact(mediaPart),
+        });
+      }
+    }
     if (prop === '@apply' || prop === '@source' || prop === '@utility') out.classes.push(site);
     out.text.push(site);
   });
@@ -258,7 +270,7 @@ function typescript(file, code, out) {
     if (ts.isStringLiteralLike(n) || ts.isTemplateExpression(n) || concatenation) {
       let text = literal(n);
       if (ts.isTemplateExpression(n)) text = n.head.text + n.templateSpans.map(s => '${…}' + s.literal.text).join('');
-      if (text != null && /#|var\s*\(|--|z-|rounded|duration-|ease-|min-h-|\[|pdf-tone-zoom-badge/i.test(text)) {
+      if (text != null && /#|var\s*\(|--|z-|rounded|duration-|ease-|min-h-|\[|pdf-tone-zoom-badge|(?:^|[\s:])(?:not-)?(?:(?:min|max)-)?(?:sm|xl|2xl):|(?:^|[\s:])(?:not-)?@(?:(?:min|max)-)?(?:3xs|2xs|xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)(?:\/[\w-]+)?:/i.test(text)) {
         const site = at(n, 'string', text);
         const role = stringRole(n);
         if (role !== 'text') {

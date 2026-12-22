@@ -294,7 +294,7 @@ test('catalog tra đúng alias theo theme, variant cục bộ và tỉ số màu
   assert.match(doc, /--alias.*#112233.*#000000.*#222222/);
   assert.match(doc, /--alias.*--bg.*21,00:1/);
   assert.match(doc, /--fg.*forced-colors.*Highlight/);
-  assert.match(doc, /--z-overlay.*sm:z-\(--z-overlay\)/);
+  assert.match(doc, /--z-overlay.*md:z-\(--z-overlay\)/);
   assert.match(doc, /--control-touch.*min-h-touch/);
 });
 
@@ -967,7 +967,7 @@ test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (
     [css, '@media (width < 768px)) { .bad { display: block; } }', 'width chưa phân giải'],
     [css, '@media width < 768px { .bad { display: block; } }', 'width chưa phân giải'],
     [css, '@media ((width < 768px) and foo(width < 820px)) { .bad { display: block; } }', 'width chưa phân giải'],
-    // --- @media Tailwind tùy ý ---
+  // --- @media Tailwind tùy ý và có tên ngoài 6 mốc (sm/max-sm/xl/2xl, length:, env(), @import) ---
     [tsx, 'const tm1 = <div className="max-[768px]:block" />;', '@media'],
     [tsx, 'const tm2 = <div className="min-[768px]:block" />;', '@media'],
     [tsx, 'const tm3 = <div className="max-[820px]:block" />;', '@media'],
@@ -975,6 +975,21 @@ test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (
     [tsx, 'const tm5 = <div className="[@media(max-inline-size:800px)]:flex" />;', '@media'],
     [tsx, 'const tm6 = <div className="[@media(360px<=inline-size<800px)]:flex" />;', '@media'],
     [tsx, 'const tm7 = <div className="max-[var(--space-4)]:block" />;', 'width chưa phân giải'],
+    [tsx, 'const tm8 = <div className="sm:flex" />;', '@media'],
+    [tsx, 'const tm9 = <div className="max-sm:hidden" />;', '@media'],
+    [tsx, 'const tm10 = <div className="not-sm:block" />;', '@media'],
+    [tsx, 'const tm11 = <div className="xl:text-5xl" />;', '@media'],
+    [tsx, 'const tm12 = <div className="max-xl:hidden" />;', '@media'],
+    [tsx, 'const tm13 = <div className="2xl:grid" />;', '@media'],
+    [tsx, 'const tm14 = <div className="max-2xl:grid" />;', '@media'],
+    [tsx, 'const tm15 = <div className="hover:sm:flex" />;', '@media'],
+    [tsx, 'const tm16 = <div className="max-[length:820px]:flex" />;', '@media'],
+    [tsx, 'const tm17 = <div className="max-[env(safe-area-inset-left)]:flex" />;', 'width chưa phân giải'],
+    [tsx, 'const tc9 = <div className="@md:flex" />;', '@container'],
+    [tsx, 'const tc10 = <div className="@lg/topnav:flex" />;', '@container'],
+    [tsx, 'const tc11 = <div className="@max-sm:block" />;', '@container'],
+    [tsx, 'const tc12 = <div className="@[length:36rem]:flex" />;', '@container'],
+    [css, '@import "./x.css" (max-width: 820px);', '@media'],
   ];
   assert.ok(rejectedCases.length >= 70, `expected >=70 adversarial cases, got ${rejectedCases.length}`);
   for (const [file, snippet, expectedRule] of rejectedCases) {
@@ -1009,10 +1024,24 @@ test('Danh sách cho phép dùng chung cho @container (3 mốc rem) và @media (
   const dirtyStyle = await changed(tsx, s => s + '\nconst badInline = <div style={{ color: "var(--ink)" }} />;');
   assert.ok(check(dirtyStyle, snapshot(dirtyStyle), lock).some(d => d.rule === 'style'));
 
-  // 5. Trần 6 mốc @media và trần 24 mốc @container giữ nguyên.
+  // 5. Trần 6 mốc @media và trần 24 mốc @container giữ nguyên; sm:/xl:/2xl: cộng vào trần media còn md:/lg: và @import thường vẫn hợp lệ.
   const over6 = await changed(css, s => baseCss(s) + '\n@media (width < 820px) { .seventh { display: block; } }');
   assert.equal(over6.counts.media, 7);
   assert.ok(check(over6, snapshot(over6), stdLock).some(d => d.rule === 'media'));
+
+  const smFiles = fixture();
+  smFiles.set(css, baseCss(smFiles.get(css)));
+  smFiles.set(tsx, smFiles.get(tsx) + '\nconst badSm = <div className="sm:flex" />;');
+  const overSm = await measure(smFiles);
+  assert.equal(overSm.counts.media, 7);
+  assert.ok(check(overSm, snapshot(overSm), stdLock).some(d => d.rule === 'media'));
+  assert.ok(check(overSm, snapshot(overSm), stdLock).some(d => d.rule === '@media'));
+
+  const okStdTw = fixture();
+  okStdTw.set(css, baseCss(okStdTw.get(css)) + '\n@import "./max-width.css";');
+  okStdTw.set(tsx, okStdTw.get(tsx) + '\nconst okBp = <div className="md:flex lg:text-4xl" />;');
+  const okStdRes = await measure(okStdTw);
+  assert.deepEqual(check(okStdRes, snapshot(okStdRes), stdLock), []);
 
   const over24 = Array.from({ length: 20 }, (_, i) => `@container c${i} (inline-size < ${410 + i}px) { .c${i} { display: block; } }`).join('\n');
   const capped24 = await changed(css, s => baseCss(s) + '\n' + over24);
