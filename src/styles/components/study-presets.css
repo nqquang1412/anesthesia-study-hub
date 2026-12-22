@@ -13,7 +13,7 @@
   height: 100%;
   gap: var(--space-6);
   padding: var(--space-12);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-card);
   border: 1px solid var(--border);
   text-align: left;
   transition: border-color var(--motion-control) var(--ease-standard), background-color var(--motion-control) var(--ease-standard);
@@ -26,17 +26,6 @@
   background: var(--accent-soft);
 }
 
-.preset-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--btn-primary-fg);
-  background: var(--btn-primary-bg);
-  border-radius: var(--radius-4);
-  padding: var(--space-2) var(--space-6);
-  margin-bottom: var(--space-6);
-}
-
-.preset-choice:has(+ .preset-delete) .preset-badge { margin-right: 38px; margin-bottom: var(--space-12); }
 .preset-delete {
   position: absolute;
   top: 1px;
@@ -45,13 +34,13 @@
   height: 36px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-8);
+  border-radius: var(--control-radius);
 }
 
 .preset-delete:hover { background: var(--bg-raised); color: var(--danger); }
-@container (max-width: 510px) {
+@container (width < 36rem) {
   .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .setup-filters .setup-seg-track[aria-label="Độ khó"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .setup-filters .setup-seg-grid[aria-label="Độ khó"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container (max-width: 360px) {
   .preset-grid { grid-template-columns: minmax(0, 1fr); }
@@ -60,7 +49,7 @@
   .setup-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (width < 768px) {
-  .study-setup button, .study-setup .field-input { min-width: 48px; min-height: 48px; }
+  .study-setup button, .study-setup .field-input { min-width: var(--control-touch); min-height: var(--control-min); }
   .setup-filters, .setup-launch { padding: var(--space-14); }
   .preset-grid { grid-template-columns: minmax(0, 1fr); }
   .preset-choice { gap: var(--space-4); }

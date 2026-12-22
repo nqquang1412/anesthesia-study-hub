@@ -274,13 +274,11 @@ export function StudySetupPanel({
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? `custom-${crypto.randomUUID()}`
         : `custom-${Date.now()}`;
-    const limitBadge = questionLimit === null ? 'Tất cả' : `${questionLimit}c`;
     const newPreset: StudyPreset = {
       id: newId,
       category: 'custom',
       name: trimmedName,
       subtitle: `${mode === 'exam' ? `Thi thử ${safeMinutes} phút` : 'Gia sư'} · ${scopeSummary}${difficultySummary} · ${limitSummary}`,
-      badge: mode === 'exam' ? `${limitBadge}/${safeMinutes}p` : `${limitBadge}`,
       mode,
       pool,
       moduleExternalIds: [...selectedModules],
@@ -360,10 +358,7 @@ export function StudySetupPanel({
   if (isLoading && !catalog) {
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-7">
-        <div
-          className="rounded-xl border border-dashed p-6 text-sm"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-        >
+        <div className="setup-loading-card rounded-xl border border-dashed p-6 text-sm">
           Đang tải bộ lọc QBank và danh sách phiên học...
         </div>
       </div>
@@ -376,7 +371,7 @@ export function StudySetupPanel({
         <p role="alert" className="mb-3 text-sm">
           Không tải được bộ lọc và phiên học. {errorMessage}
         </p>
-        <button type="button" className="secondary-btn" onClick={onRefresh}>
+        <button type="button" className="ash-btn" data-variant="secondary" onClick={onRefresh}>
           Tải lại
         </button>
       </div>
@@ -386,27 +381,24 @@ export function StudySetupPanel({
   if (totalQuestions === 0 && sessions.length === 0) {
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 md:px-7">
-        <section
-          className="bg-[var(--bg-card)] flex flex-col items-start gap-3 rounded-xl border p-6"
-          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-        >
+        <section className="setup-empty-card flex flex-col items-start gap-3 rounded-xl border p-6">
           <div className="flex items-center gap-2 text-base font-semibold">
-            <Stethoscope size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <Stethoscope size={18} className="setup-empty-icon" aria-hidden="true" />
             <span>Thêm bộ câu hỏi đầu tiên</span>
           </div>
-          <p className="m-0 text-sm" style={{ color: 'var(--text-secondary)' }}>
+          <p className="setup-text-secondary m-0 text-sm">
             {errorMessage ??
               'Chọn bộ câu hỏi gây mê hồi sức định dạng .zip để bắt đầu luyện tập hoặc thi thử'}
           </p>
           <div className="flex flex-wrap gap-2">
             {errorMessage && (
-              <button type="button" onClick={onRefresh} className="secondary-btn min-h-12 md:min-h-9">
+              <button type="button" onClick={onRefresh} className="ash-btn min-h-touch md:min-h-9" data-variant="secondary">
                 <RefreshCw size={14} aria-hidden="true" />
                 <span>Tải lại</span>
               </button>
             )}
             {onOpenSettings && (
-              <button type="button" onClick={onOpenSettings} className="primary-btn min-h-12 md:min-h-9">
+              <button type="button" onClick={onOpenSettings} className="ash-btn min-h-touch md:min-h-9" data-variant="primary">
                 <Settings size={14} aria-hidden="true" />
                 <span>Thêm bộ câu hỏi (.zip)</span>
               </button>
@@ -425,7 +417,7 @@ export function StudySetupPanel({
       {practice && (
         <div className="practice-notice mb-4">
           <span>Luyện nháp · {practice.title} · {practice.answeredCount}/{practice.totalItems} câu</span>
-          <button className="secondary-btn" type="button" disabled={isLoading}
+          <button className="ash-btn" data-variant="secondary" type="button" disabled={isLoading}
             onClick={() => onResumeOrOpenSession(practice)}>
             {practice.status === 'submitted' ? 'Xem lại bản nháp' : 'Tiếp tục luyện nháp'}
           </button>
@@ -435,7 +427,8 @@ export function StudySetupPanel({
         <h1 className="dash-title">Thiết lập phiên học</h1>
         <button
           type="button"
-          className="secondary-btn"
+          className="ash-btn"
+          data-variant="secondary"
           onClick={onOpenQuickPreview}
           disabled={isLoading || (practice?.mode === 'exam' && practice.status === 'inProgress')}
         >
@@ -446,15 +439,14 @@ export function StudySetupPanel({
       <section
         data-testid="setup-quick-study"
         aria-label="Phiên nhanh 5 đến 10 phút"
-        className="mb-4 flex flex-col gap-2 rounded-xl border p-3.5"
-        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+        className="setup-quick-card mb-4 flex flex-col gap-2 rounded-xl border p-3.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
-            <h2 className="m-0 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <h2 className="setup-text-primary m-0 text-sm font-semibold">
               Phiên nhanh 5–10 phút
             </h2>
-            <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <p className="setup-text-secondary m-0 text-xs">
               {activeExamLocked
                 ? 'Đang có bài thi thử chưa nộp — khóa Phiên nhanh cho đến khi nộp bài.'
                 : totalQuestions === 0
@@ -472,7 +464,8 @@ export function StudySetupPanel({
                 data-testid={`setup-quick-study-${count}`}
                 disabled={isLoading || isSubmitting || activeExamLocked || totalQuestions === 0}
                 onClick={() => onStartSession(createQuickStudyInput(count), false)}
-                className="secondary-btn min-h-[48px] px-3.5 text-xs font-medium"
+                className="ash-btn min-h-touch px-3.5 text-xs font-medium"
+                data-variant="secondary"
               >
                 <Play size={14} aria-hidden="true" />
                 <span>
@@ -486,20 +479,20 @@ export function StudySetupPanel({
 
       <div className="setup-layout">
         <section className="setup-filters bg-[var(--bg-card)]" aria-label="Mẫu đề và bộ lọc">
-          <div className="setup-switch" role="group" aria-label="Cách chọn câu hỏi">
-            <button type="button" aria-pressed={!showFilters} aria-controls={`${summaryId}-presets`}
+          <div className="ash-seg-group setup-switch" role="group" aria-label="Cách chọn câu hỏi">
+            <button type="button" className="ash-seg min-h-touch" aria-pressed={!showFilters} aria-controls={`${summaryId}-presets`}
               onClick={() => setShowFilters(false)}>
               Mẫu đề
             </button>
-            <button ref={filterSwitch} type="button" aria-pressed={showFilters} aria-controls={`${summaryId}-filters`}
+            <button ref={filterSwitch} type="button" className="ash-seg min-h-touch" aria-pressed={showFilters} aria-controls={`${summaryId}-filters`}
               onClick={() => setShowFilters(true)}>
               <ListFilter size={16} aria-hidden="true" /> Bộ lọc
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Phân loại mẫu đề">
-            <div className="setup-seg-track min-w-[min(100%,11rem)] flex-1 grid-cols-2" role="radiogroup" aria-label="Chế độ làm bài">
+            <div className="ash-seg-group setup-mode-group" role="radiogroup" aria-label="Chế độ làm bài">
               {(['tutor', 'exam'] as const).map((value) => (
-                <label key={value} className="setup-seg-btn setup-mode">
+                <label key={value} className={`ash-seg setup-mode ${mode === value ? 'is-active' : ''}`}>
                   <input
                     type="radio"
                     name="study-mode"
@@ -518,7 +511,8 @@ export function StudySetupPanel({
             {!showFilters && (
               <button
                 type="button"
-                className={`ghost-btn min-h-12 ${showCustom ? 'is-active' : ''}`}
+                className="ash-btn min-h-touch"
+                data-variant="ghost"
                 aria-pressed={showCustom}
                 aria-controls={`${summaryId}-presets`}
                 onClick={() => setShowCustom((current) => !current)}
@@ -529,7 +523,8 @@ export function StudySetupPanel({
           </div>
           <button
             type="button"
-            className="secondary-btn setup-jump"
+            className="ash-btn setup-jump"
+            data-variant="secondary"
             onClick={() => {
               summaryRef.current?.focus({ preventScroll: true });
               summaryRef.current?.scrollIntoView({ block: 'start' });
@@ -543,7 +538,8 @@ export function StudySetupPanel({
               <button
                 type="button"
                 data-testid="save-custom-preset-btn"
-                className="ghost-btn"
+                className="ash-btn"
+                data-variant="ghost"
                 aria-expanded={isSavePresetOpen}
                 onClick={() => setIsSavePresetOpen((open) => !open)}
               >
@@ -553,8 +549,7 @@ export function StudySetupPanel({
             {isSavePresetOpen && (
               <form
                 onSubmit={handleSaveCustomPreset}
-                className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5"
-                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-page)' }}
+                className="setup-save-form flex flex-wrap items-center gap-2 rounded-lg border p-2.5"
               >
                 <input
                   type="text"
@@ -562,19 +557,23 @@ export function StudySetupPanel({
                   onChange={(e) => setSavePresetName(e.target.value)}
                   placeholder="Ôn sáng · 20 câu"
                   aria-label="Tên mẫu đề tự lưu"
-                  className="field-input min-h-12 min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px] md:min-h-8"
+                  className="field-input min-h-touch min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px] md:min-h-8"
                 />
                 <button
                   type="submit"
                   disabled={invalid || !savePresetName.trim()}
-                  className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+                  className="ash-btn min-h-touch px-3 text-xs md:min-h-8"
+                  data-variant="secondary"
+                  data-size="sm"
                 >
                   Lưu mẫu
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsSavePresetOpen(false)}
-                  className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                  className="ash-btn min-h-touch md:min-h-8"
+                  data-variant="ghost"
+                  data-size="sm"
                 >
                   Hủy
                 </button>
@@ -623,9 +622,9 @@ export function StudySetupPanel({
               {catalog.modules.length > 0 && (
                 <div className="flex flex-col gap-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    <span className="setup-text-secondary text-xs font-medium">
                       Chuyên đề ·{' '}
-                      <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                      <span className="setup-text-muted font-mono tabular-nums">
                         {selectedModules.length > 0
                           ? `Đã chọn ${selectedModules.length} (${formatViNumber(moduleTotal)} câu)`
                           : `Tất cả ${catalog.modules.length} chuyên đề`}
@@ -638,8 +637,9 @@ export function StudySetupPanel({
                           markEdited();
                           setSelectedModules([]);
                         }}
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg px-2 text-xs font-medium md:min-h-8 md:min-w-0"
-                        style={{ color: 'var(--text-primary)' }}
+                        className="ash-btn setup-text-primary min-h-touch min-w-12 px-2 text-xs font-medium md:min-h-8 md:min-w-0"
+                        data-variant="ghost"
+                        data-size="sm"
                       >
                         Bỏ chọn ({selectedModules.length})
                       </button>
@@ -662,18 +662,12 @@ export function StudySetupPanel({
                             {active ? <Check size={11} strokeWidth={2.5} /> : null}
                           </span>
                           <span className="leading-snug">
-                            <span
-                              className="font-mono tabular-nums mr-1.5 text-[11px]"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
+                            <span className="setup-meta-text font-mono tabular-nums mr-1.5">
                               {paddedCode}.
                             </span>
                             <span>{mod.name}</span>
                           </span>
-                          <span
-                            className="font-mono tabular-nums text-[11px]"
-                            style={{ color: active ? 'var(--text-secondary)' : 'var(--text-muted)' }}
-                          >
+                          <span className="setup-module-count font-mono tabular-nums">
                             {formatViNumber(mod.questionCount)}
                           </span>
                         </button>
@@ -687,7 +681,7 @@ export function StudySetupPanel({
               {matching.supported && (
                 <details className="setup-lessons">
                   <summary>Chọn bài · {selectedLessons.length || 'Tất cả'}</summary>
-                  {selectedLessons.length > 0 && <button className="ghost-btn" type="button" onClick={() => {
+                  {selectedLessons.length > 0 && <button className="ash-btn" data-variant="ghost" data-size="sm" type="button" onClick={() => {
                     markEdited();
                     setSelectedLessons([]);
                   }}>Bỏ chọn bài</button>}
@@ -718,7 +712,7 @@ export function StudySetupPanel({
               )}
               <h3>Số lượng câu</h3>
               <div
-                className="setup-seg-track grid-cols-2 sm:grid-cols-4"
+                className="ash-seg-group setup-seg-grid grid-cols-2 sm:grid-cols-4"
                 role="group"
                 aria-label="Số lượng câu"
               >
@@ -726,7 +720,7 @@ export function StudySetupPanel({
                   <button
                     type="button"
                     key={limit ?? 'all'}
-                    className="setup-seg-btn"
+                    className="ash-seg"
                     aria-pressed={questionLimit === limit}
                     onClick={() => {
                       markEdited();
@@ -758,7 +752,8 @@ export function StudySetupPanel({
                 </label>
                 <button
                   type="button"
-                  className="secondary-btn setup-due-all"
+                  className="ash-btn setup-due-all"
+                  data-variant="secondary"
                   aria-pressed={pool === 'dueSrs' && questionLimit === null}
                   onClick={() => {
                     markEdited();
@@ -777,12 +772,12 @@ export function StudySetupPanel({
                 </p>
               )}
               <h3>Độ khó</h3>
-              <div className="setup-seg-track grid-cols-3 sm:grid-cols-6" role="group" aria-label="Độ khó">
+              <div className="ash-seg-group setup-seg-grid grid-cols-3 sm:grid-cols-6" role="group" aria-label="Độ khó">
                 {[0, 1, 2, 3, 4, 5].map((diff) => (
                   <button
                     key={diff}
                     type="button"
-                    className="setup-seg-btn"
+                    className="ash-seg"
                     aria-pressed={
                       diff ? selectedDifficulties.includes(diff) : selectedDifficulties.length === 0
                     }
@@ -838,7 +833,7 @@ export function StudySetupPanel({
             </div>
 
             <div className="setup-part">
-              <label className="setup-toggle min-h-12 min-w-12 md:min-h-8">
+              <label className="setup-toggle min-h-touch min-w-12 md:min-h-8">
                 <input
                   type="checkbox"
                   checked={keepCaseOrder}
@@ -849,7 +844,7 @@ export function StudySetupPanel({
                 />
                 Giữ liền mạch ca lâm sàng tuần tự
               </label>
-              <label className="setup-toggle min-h-12 min-w-12 md:min-h-8">
+              <label className="setup-toggle min-h-touch min-w-12 md:min-h-8">
                 <input
                   type="checkbox"
                   checked={shuffle}
@@ -877,21 +872,23 @@ export function StudySetupPanel({
                 <h3 className="flex items-center gap-2">
                   <Clock size={14} /> Thời lượng bài thi (phút)
                 </h3>
-                <div className="flex flex-wrap items-center gap-1">
-                  {EXAM_MINUTE_PRESETS.map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      className="setup-seg-btn"
-                      aria-pressed={examMinutes === mins}
-                      onClick={() => {
-                        markEdited();
-                        setMinutesText(String(mins));
-                      }}
-                    >
-                      {mins}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="ash-seg-group setup-minutes-group" role="group" aria-label="Mốc thời lượng thi thử">
+                    {EXAM_MINUTE_PRESETS.map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        className="ash-seg"
+                        aria-pressed={examMinutes === mins}
+                        onClick={() => {
+                          markEdited();
+                          setMinutesText(String(mins));
+                        }}
+                      >
+                        {mins}
+                      </button>
+                    ))}
+                  </div>
                   <input
                     aria-label="Số phút thi thử"
                     type="number"
@@ -922,7 +919,8 @@ export function StudySetupPanel({
               </p>
               <button
                 type="button"
-                className="ghost-btn setup-edit-filters"
+                className="ash-btn setup-edit-filters"
+                data-variant="ghost"
                 onClick={() => {
                   setShowFilters(true);
                   filterSwitch.current?.focus({ preventScroll: true });
@@ -947,7 +945,7 @@ export function StudySetupPanel({
             </div>
             {matching.supported && (
               <div className="setup-part">
-                <label className="setup-toggle min-h-12">
+                <label className="setup-toggle min-h-touch">
                   <input type="checkbox" checked={practiceOnly} onChange={(e) => setPracticeOnly(e.target.checked)} />
                   Luyện nháp
                 </label>
@@ -980,14 +978,15 @@ export function StudySetupPanel({
             ) : available === undefined ? (
               <p role="status">Đang đếm câu phù hợp…</p>
             ) : available === null ? (
-              <div role="alert">Không thể đếm câu phù hợp. <button className="secondary-btn" type="button" onClick={matching.refresh}>Thử đếm lại</button></div>
+              <div role="alert">Không thể đếm câu phù hợp. <button className="ash-btn" data-variant="secondary" data-size="sm" type="button" onClick={matching.refresh}>Thử đếm lại</button></div>
             ) : available === 0 ? (
               <div role="status">
                 <p>Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc bỏ bớt bộ lọc.</p>
                 {!errorMessage && (
                   <button
                     type="button"
-                    className="ghost-btn mt-2"
+                    className="ash-btn mt-2"
+                    data-variant="ghost"
                     disabled={isLoading}
                     onClick={onRefresh}
                   >
@@ -1014,7 +1013,8 @@ export function StudySetupPanel({
                 </p>
                 <button
                   type="button"
-                  className="ghost-btn mt-2"
+                  className="ash-btn mt-2"
+                  data-variant="ghost"
                   onClick={onRefresh}
                   disabled={isLoading}
                 >
@@ -1024,7 +1024,8 @@ export function StudySetupPanel({
             )}
             <button
               type="button"
-              className="primary-btn min-h-12 w-full md:min-h-10"
+              className="ash-btn min-h-touch w-full md:min-h-10"
+              data-variant="primary"
               disabled={isLoading || isSubmitting || invalid || !available}
               aria-describedby={summaryId}
               onClick={handleLaunch}
@@ -1043,15 +1044,14 @@ export function StudySetupPanel({
           {/* Recent Sessions Column */}
           <section
             aria-label="Các phiên học gần đây"
-            className="flex flex-col gap-2.5 rounded-xl border p-4 md:p-5"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+            className="setup-recent-card flex flex-col gap-2.5 rounded-xl border p-4 md:p-5"
           >
-            <h2 className="m-0 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <h2 className="setup-text-primary m-0 text-sm font-semibold">
               Phiên học gần đây
             </h2>
 
             {sessions.length === 0 ? (
-              <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <p className="setup-text-muted m-0 text-xs">
                 Chưa có phiên học nào được lưu.
               </p>
             ) : (
@@ -1059,49 +1059,38 @@ export function StudySetupPanel({
                 {sessions.map((sess) => (
                   <article
                     key={sess.id}
-                    className="flex flex-col gap-2 rounded-lg border p-3"
-                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-page)' }}
+                    className="setup-session-card flex flex-col gap-2 rounded-lg border p-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div
-                          className="truncate text-xs font-medium"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
+                        <div className="setup-text-primary truncate text-xs font-medium">
                           {sess.title}
                         </div>
-                        <div
-                          className="font-mono tabular-nums mt-0.5 text-[11px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
+                        <div className="setup-meta-text font-mono tabular-nums mt-0.5">
                           {sess.mode === 'exam' ? 'Thi thử' : 'Chấm từng câu'} · {formatSessionStatusLabel(sess)}
                         </div>
                       </div>
                       {sess.scorePercent !== null && (
                         <span
-                          className="font-mono tabular-nums rounded px-1.5 py-0.5 text-[11px] font-medium"
-                          style={{
-                            backgroundColor: sess.scorePercent === 100 ? 'var(--ok-soft)' : 'var(--bg-recessed)',
-                            color: sess.scorePercent === 100 ? 'var(--ok)' : 'var(--text-secondary)',
-                          }}
+                          className="setup-session-score font-mono tabular-nums rounded px-1.5 py-0.5 font-medium"
+                          data-perfect={sess.scorePercent === 100 ? 'true' : undefined}
                         >
                           {Math.round(sess.scorePercent)}%
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span
-                        className="font-mono tabular-nums"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
+                    <div className="setup-session-count flex items-center justify-between gap-2">
+                      <span className="font-mono tabular-nums">
                         {sess.answeredCount} / {sess.totalItems} câu
                       </span>
                       <button
                         type="button"
                         disabled={isLoading}
                         onClick={() => onResumeOrOpenSession(sess)}
-                        className="secondary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+                        className="ash-btn min-h-touch px-3 text-xs md:min-h-8"
+                        data-variant="secondary"
+                        data-size="sm"
                       >
                         {sess.status === 'paused'
                           ? 'Tiếp tục'
