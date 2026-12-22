@@ -176,10 +176,11 @@ export function ImageEditorCanvas({ url, tool, crop, cropping, rects, active, pr
         </div>
       </div>
       <div className="oc-zoom" role="group" aria-label="Kích thước ảnh">
-        <button className="ghost-btn" aria-label="Thu nhỏ" disabled={zoom <= 1}
+        <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Thu nhỏ" disabled={zoom <= 1}
           onClick={() => setZoom(zoom - .5)}>−</button>
-        <button className="ghost-btn" aria-label="Vừa khung" onClick={() => setZoom(1)}>{zoom * 100}%</button>
-        <button className="ghost-btn" aria-label="Phóng to" disabled={zoom >= 4}
+        <button type="button" className="ash-btn" data-variant="ghost" aria-label={`Vừa khung · ${zoom * 100}%`}
+          title="Vừa khung" onClick={() => setZoom(1)}>{zoom * 100}%</button>
+        <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Phóng to" disabled={zoom >= 4}
           onClick={() => setZoom(zoom + .5)}>+</button>
       </div>
     </>

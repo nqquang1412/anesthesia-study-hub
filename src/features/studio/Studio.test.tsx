@@ -261,7 +261,7 @@ it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ d�
   await click('Điểm yếu');
 
   const openBtn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Mở câu hỏi')!;
-  expect(openBtn.className).toContain('min-h-[48px]');
+  expect(openBtn.className).toContain('min-h-touch');
 
   await click('Tạo Cloze');
   expect(ashApi.qbankGetPreviewQuestion).toHaveBeenCalledWith(101);
