@@ -14,17 +14,28 @@
   --active-pill-shadow: var(--shadow-2);
   --border: rgba(237, 237, 237, 0.08);
   --border-strong: rgba(237, 237, 237, 0.15);
+  --border-input: var(--border-input-dark);
   --text-primary: #EDEDED;
   --text-secondary: #B8C0CD;
   --text-muted: #9FAABA;
-  --accent: #F78E74;
-  --accent-soft: rgba(200, 85, 61, 0.14);
-  --ok: var(--monitor-ecg);
+  --accent: var(--accent-dark);
+  --accent-hover: var(--accent-dark-hover);
+  --accent-soft: var(--accent-soft-dark);
+  --accent-on-soft: var(--accent-hover);
+  --btn-primary-bg: var(--accent);
+  --btn-primary-fg: var(--btn-primary-fg-dark);
+  --due: var(--due-dark);
+  --pdf-hl-teal: var(--pdf-hl-teal-dark);
+  --monitor-ecg: var(--monitor-ecg-dark);
+  --monitor-capno: var(--monitor-capno-dark);
+  --monitor-spo2: var(--monitor-spo2-dark);
+  --ok: var(--ok-dark);
   --ok-soft: rgba(76, 168, 122, 0.12);
-  --warn: var(--monitor-capno);
+  --warn: var(--warn-dark);
   --warn-soft: rgba(224, 159, 62, 0.12);
-  --info: var(--monitor-spo2);
+  --info: var(--info-dark);
   --info-soft: rgba(74, 163, 223, 0.12);
+  /* Hợp đồng phi văn bản: --coral chỉ dùng cho swatch, biểu đồ và viền; chữ nhỏ dùng --danger. */
   --coral: var(--monitor-alert);
   --danger: #FA8884;
   --danger-soft: rgba(217, 83, 79, 0.12);
@@ -34,10 +45,10 @@
   --inset-top: var(--shadow-1);
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Inter", ui-monospace, monospace;
-  --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
+  --font-serif: "Literata", "Georgia", "Cambria", "Times New Roman", serif;
 
   /* Trạng thái điều khiển và hai alias còn dùng trong PdfSpikeViewer. */
-  --focus-ring: var(--text-primary);
+  --focus-ring: var(--focus-ring-dark);
   --disabled-bg: var(--bg-recessed);
   --disabled-fg: var(--text-muted);
   --ash-surface-alt: var(--bg-raised);

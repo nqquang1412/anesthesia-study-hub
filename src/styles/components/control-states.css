@@ -27,7 +27,7 @@
 }
 .icon-btn { min-width: var(--control-min); }
 :is(.field-input, .settings-input) { min-height: var(--control-min); }
-:is(.ash-shell, dialog) :is(button, input, select, textarea, a, summary, [tabindex]):focus-visible {
+:is(.ash-shell, dialog) :is(button, input, select, textarea, a, summary, [tabindex]):not(.pdf-link-hotspot):focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -41,6 +41,6 @@
   box-shadow: none;
 }
 @media (forced-colors: active) {
-  :root, [data-theme], .ash-paper-surface { --focus-ring: Highlight; }
+  :root, [data-theme], .ash-paper-surface { --focus-ring: Highlight; --pdf-link-focus-ink: Highlight; }
   button:disabled { color: GrayText; }
 }

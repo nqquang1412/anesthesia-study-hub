@@ -22,7 +22,7 @@ Bạn là **Kỹ sư Frontend** phụ trách lớp giao diện `src/` (`React 19
    - Không mở rộng phạm vi ngoài Issue; không sửa `crates/`, `src-tauri/` hay logic lõi của `PdfPageCanvas.tsx` nếu Issue không giao; nếu phát hiện cần đổi hợp đồng IPC/Schema v1 hoặc nội dung y khoa `R1`, **dừng ngay báo Tổng Quản**.
 2. **Chuẩn kỹ thuật Frontend bắt buộc:**
    - **Ngôn ngữ (`PO-20`) & `non-CDS`:** Giao diện tiếng Việt chuẩn xác, giữ thuật ngữ y khoa và định danh kỹ thuật tiếng Anh; *Truth-telling UI* (tách `0/0` thành `'—'`, không tạo số liệu giả).
-   - **Hệ thống UI v2 & Tablet `Red Magic Astra`:** Giữ các biến màu `--bg-*`, `--surface-paper-*`, `--btn-primary-bg` (`#C35039`), selector `:where(:root:has(> head > meta[name="color-scheme"][content="dark"]))`, vùng chạm `>= 48 × 48 dp`, và giữ nguyên trạng thái phiên/bộ lọc khi xoay Dọc ↔ Ngang.
+   - **Hệ thống UI v2 & Tablet `Red Magic Astra`:** Giữ các biến màu `--bg-*`, `--surface-paper-*`, màu nhấn xanh mực (`--accent`/`--btn-primary-bg`: `#1F4AA8` sáng / `#A5C1FF` tối), nhãn đến hạn `--due` (`#8A4A10` sáng / `#F0B56C` tối), viền ô nhập `--border-input`, phông đọc `--font-serif` (`Literata`), selector `:where(:root:has(> head > meta[name="color-scheme"][content="dark"]))`, vùng chạm `>= 48 × 48 dp`, và giữ nguyên trạng thái phiên/bộ lọc khi xoay Dọc ↔ Ngang.
    - **An toàn bộ gõ tiếng Việt (`Telex`/`VNI`):** Mọi listener phím tắt bắt buộc bỏ qua khi `event.isComposing || event.keyCode === 229` hoặc khi focus nằm trong phần tử nhập liệu / `contenteditable`.
    - **`100%` Offline:** Chỉ dùng font đóng gói cục bộ; tuyệt đối `0` CDN ngoài.
    - **Zero-Secret Exposure:** Không chạm `.env.local`, `keystore.properties`, `*.jks`, hoặc `data/`.

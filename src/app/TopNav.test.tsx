@@ -18,6 +18,7 @@ vi.mock('../lib/tauriApi', () => ({
 }));
 
 import { AppShell } from './AppShell';
+import { LOCKED_TOOLTIP } from './TopNav';
 import { handleBack } from './backStack';
 import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -95,14 +96,14 @@ async function renderShell(overrides: Partial<React.ComponentProps<typeof AppShe
 }
 
 describe('TopNav và khung điều hướng mới (#192)', () => {
-  it('hiển thị thanh trên với ASH, 5 đích, nhãn truy cập đầy đủ, badge đến hạn, phụ đề rút gọn, tìm nhanh, Sync và Cài đặt Alt+6', async () => {
+  it('hiển thị thanh trên với ASH, 5 đích, nhãn truy cập đầy đủ, badge > 99 (99+ / số thật), aria-hidden badge, tìm nhanh, Sync và Cài đặt Alt+6', async () => {
     const onSelect = vi.fn();
     await renderShell({
       activeSection: 'resources',
       onSelectSection: onSelect,
       breadcrumbTitle: 'OSCE & Sổ tay',
       breadcrumbSub: "Miller's Anesthesia, 9th ed.",
-      navBadges: { workbench: 12, library: 3, flashcards: 5 },
+      navBadges: { workbench: 128, library: 3, flashcards: 6, resources: 2 },
     });
 
     expect(container!.querySelector('aside.sidebar, .sb-nav, .sb-row, .sb-active-indicator, .top-crumb')).toBeNull();
@@ -121,29 +122,27 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     ]);
     expect(navLinks.map(b => b.getAttribute('aria-label'))).toEqual([
       'Hôm nay',
-      'Bàn học, 12 đến hạn',
+      'Bàn học, 128 đến hạn',
       'Thư viện PDF, 3 đến hạn',
-      'Thẻ ghi nhớ, 5 đến hạn',
-      'OSCE & Sổ tay',
+      'Thẻ ghi nhớ, 6 đến hạn',
+      'OSCE & Sổ tay, 2 đến hạn',
     ]);
-    // Kiểm nhãn nhìn thấy nằm đúng thứ tự trong aria-label khi có badge > 0 (kể cả Thư viện PDF).
+    // WCAG 2.5.3: badge có aria-hidden="true", nhãn nhìn thấy nằm trọn vẹn đúng thứ tự trong aria-label, và số > 99 hiển thị "99+" trong khi aria-label giữ số thật 128.
     for (const btn of navLinks) {
       const visibleLabel = btn.querySelector('.top-nav-label')!.textContent!;
-      const visibleBadge = btn.querySelector('.top-nav-badge')?.textContent;
+      const badgeEl = btn.querySelector('.top-nav-badge');
       const ariaName = btn.getAttribute('aria-label')!;
-      const labelIdx = ariaName.indexOf(visibleLabel);
-      expect(labelIdx).toBeGreaterThanOrEqual(0);
-      if (visibleBadge) {
-        expect(ariaName.indexOf(visibleBadge, labelIdx + visibleLabel.length)).toBeGreaterThan(labelIdx);
-      }
+      expect(ariaName).toContain(visibleLabel);
+      if (badgeEl) expect(badgeEl.getAttribute('aria-hidden')).toBe('true');
     }
     expect(navLinks.map(b => b.getAttribute('aria-keyshortcuts'))).toEqual([
       'Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5',
     ]);
     expect(navLinks[4].getAttribute('aria-current')).toBe('page');
-    expect(navLinks[1].querySelector('.top-nav-badge')?.textContent).toBe('12');
+    expect(navLinks[1].querySelector('.top-nav-badge')?.textContent).toBe('99+');
     expect(navLinks[2].querySelector('.top-nav-badge')?.textContent).toBe('3');
-    expect(navLinks[3].querySelector('.top-nav-badge')?.textContent).toBe('5');
+    expect(navLinks[3].querySelector('.top-nav-badge')?.textContent).toBe('6');
+    expect(navLinks[4].querySelector('.top-nav-badge')?.textContent).toBe('2');
     for (const btn of navLinks) expect(btn.classList.contains('min-h-touch')).toBe(true);
 
     expect(header.querySelector('.top-nav-sub')?.textContent).toBe("Miller's Anesthesia, 9th ed.");
@@ -192,6 +191,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(container!.querySelector('#top-nav-display-popover')).toBeNull();
 
+    // Mở bằng bàn phím (detail=0) đưa tiêu điểm vào tùy chọn đầu tiên.
     trigger.focus();
     await act(async () => trigger.click());
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
@@ -204,6 +204,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(container!.querySelector('dialog[open]')).toBeNull();
 
     const opts = [...popover.querySelectorAll<HTMLButtonElement>('button.top-nav-display-opt')];
+    expect(document.activeElement).toBe(opts[0]);
     expect(opts.map(b => b.textContent?.trim())).toEqual(['Sáng', 'Tối', 'Không chân', 'Có chân']);
     expect(opts.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'true', 'false']);
 
@@ -242,16 +243,32 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     await act(async () => trigger.click());
     expect(container!.querySelector('#top-nav-display-popover')).not.toBeNull();
     const stage = container!.querySelector<HTMLElement>('main')!;
-    stage.focus();
     await act(async () => {
+      stage.focus();
       stage.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     });
     expect(container!.querySelector('#top-nav-display-popover')).toBeNull();
     expect(document.activeElement).toBe(stage);
 
-    // Mở lại rồi gọi handleBack() (nút Back Android) -> đóng bảng và trả focus.
+    // Mở lại bằng bàn phím rồi chuyển tiêu điểm ra Cài đặt -> đóng popover khi focus rời ngoài.
     await act(async () => trigger.click());
     expect(container!.querySelector('#top-nav-display-popover')).not.toBeNull();
+    const settingsBtn = container!.querySelector<HTMLButtonElement>('.top-nav-settings')!;
+    const lastOpt = container!.querySelectorAll<HTMLButtonElement>('#top-nav-display-popover button.top-nav-display-opt')[3];
+    await act(async () => {
+      lastOpt.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: settingsBtn }));
+    });
+    expect(container!.querySelector('#top-nav-display-popover')).toBeNull();
+
+    // Mở bằng chuột (detail=1) không giật tiêu điểm sang tùy chọn đầu.
+    trigger.focus();
+    await act(async () => {
+      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
+    expect(container!.querySelector('#top-nav-display-popover')).not.toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // Gọi handleBack() (nút Back Android) -> đóng bảng và trả focus.
     let handled = false;
     await act(async () => { handled = handleBack(); });
     expect(handled).toBe(true);
@@ -291,13 +308,62 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(tokensCss).toContain('@container topnav (width < 50rem)');
     expect(tokensCss).toContain('@container topnav (width < 36rem)');
     expect(tokensCss).toContain('@container topnav (width < 17rem)');
-    expect(tokensCss).toMatch(/\.top-nav-link\s*\{[\s\S]*padding-inline:\s*var\(--space-12\);[\s\S]*font-size:\s*var\(--reading-size\);/);
-    expect(tokensCss).toMatch(/\.top-nav-display-btn,\s*\.top-nav-settings\s*\{[\s\S]*border:\s*0;[\s\S]*background:\s*transparent;/);
-    expect(tokensCss).toMatch(/\.top-nav-search-box\s*\{[\s\S]*min-height:\s*var\(--space-32\);[\s\S]*border:\s*1px solid var\(--border\);/);
+    expect(tokensCss).toContain('container: pillnav / inline-size;');
+    expect(tokensCss).toContain('@container pillnav (width < 17rem)');
+    expect(tokensCss).toMatch(/\.top-nav-link\s*\{[\s\S]*min-width:\s*40px;[\s\S]*padding-inline:\s*var\(--space-12\);[\s\S]*font-size:\s*var\(--reading-size\);/);
+    expect(tokensCss).toMatch(/\.ash-shell\[data-android-touch\]\s*:is\(\.top-nav-link,\s*\.top-nav-search,\s*\.top-nav-display-btn,\s*\.top-nav-settings\)\s*\{[\s\S]*min-width:\s*var\(--control-touch\);/);
+    expect(tokensCss).toMatch(/\.ash-shell\s*:is\(\.top-nav-link,\s*\.top-nav-settings\):disabled\s*\{[\s\S]*background-color:\s*transparent;[\s\S]*color:\s*var\(--disabled-fg\);/);
+    expect(tokensCss).toMatch(/\.ash-shell\s*\.pill-tab:disabled\s*\{[\s\S]*background-color:\s*transparent;[\s\S]*color:\s*var\(--disabled-fg\);/);
+    expect(tokensCss).toMatch(/\.top-nav-display-btn,\s*\.top-nav-settings\s*\{[\s\S]*min-width:\s*40px;[\s\S]*border:\s*0;[\s\S]*background:\s*transparent;/);
+    expect(tokensCss).toMatch(/\.top-nav-display-popover\s*\{[\s\S]*width:\s*min\(17rem,\s*calc\(100cqi - var\(--space-16\)\)\);/);
+    expect(tokensCss).toMatch(/\.top-nav-search-box\s*\{[\s\S]*min-height:\s*var\(--space-32\);[\s\S]*border:\s*1px solid var\(--border-input\);/);
+    expect(tokensCss).toMatch(/\.top-nav-display-opt\[aria-pressed="true"\]\s*\{[\s\S]*background:\s*var\(--accent-soft\);[\s\S]*color:\s*var\(--accent-on-soft\);/);
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill\s*\{[\s\S]*min-height:\s*var\(--space-32\);/);
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill:not\(\[data-urgent="true"\]\)/);
+    expect(tokensCss).toMatch(/\.top-nav-badge\s*\{[^}]*color:\s*var\(--due\);[^}]*font-variant-numeric:\s*tabular-nums;/);
+    expect(tokensCss).not.toMatch(/\.top-nav-badge\s*\{[^}]*(?:--accent|--font-mono)/);
+    expect(tokensCss).toMatch(/\.pill-tab-badge\s*\{[^}]*background:\s*var\(--due\);[^}]*color:\s*var\(--btn-primary-fg\);[^}]*font-size:\s*var\(--control-badge\);[^}]*font-variant-numeric:\s*tabular-nums;/);
+    expect(tokensCss).not.toMatch(/\.pill-tab-badge\s*\{[^}]*(?:--btn-primary-bg|--accent|--font-mono)/);
+    expect(tokensCss).toMatch(/\.pill-tab-label\s*\{[^}]*white-space:\s*nowrap;/);
     expect(tokensCss).toMatch(/\.top-nav-link\[aria-current="page"\]::after[\s\S]*height:\s*3px;[\s\S]*background:\s*var\(--accent\);/);
     expect(tokensCss).not.toMatch(/\.sidebar\b|\.sb-row\b/);
+  });
+
+  it('huy hiệu --due đạt tương phản >= 4,5:1 trên thanh trên và thanh dưới ở cả ba giao diện, kể cả mục đang chọn', () => {
+    const lum = (hex: string) => {
+      const rgb = hex.replace('#', '').match(/../g)!.map(h => parseInt(h, 16) / 255);
+      const lin = rgb.map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    };
+    const ratio = (a: string, b: string) => {
+      const [lo, hi] = [lum(a), lum(b)].sort((x, y) => x - y);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const palettes = [
+      { name: 'ivory', due: '#8A4A10', onDue: '#FFFFFF', bgPage: '#FBF9F5', bgCard: '#FBF9F5', bgRaised: '#F4F0E9', activePill: '#FBF9F5' },
+      { name: 'hybrid', due: '#F0B56C', onDue: '#0F1B36', bgPage: '#161A20', bgCard: '#1D222B', bgRaised: '#282F3A', activePill: '#282F3A' },
+      { name: 'obsidian', due: '#F0B56C', onDue: '#0F1B36', bgPage: '#161A20', bgCard: '#1D222B', bgRaised: '#282F3A', activePill: '#282F3A' },
+    ];
+    for (const p of palettes) {
+      // Thanh trên (thường, đang chọn, hover): chữ --due trên --bg-page, --bg-card, --bg-raised
+      expect(ratio(p.due, p.bgPage), `${p.name} top-nav page`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(p.due, p.bgCard), `${p.name} top-nav card`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(p.due, p.bgRaised), `${p.name} top-nav hover`).toBeGreaterThanOrEqual(4.5);
+      // Thanh dưới (thường và đang chọn): chữ --btn-primary-fg trên nền --due >= 4,5:1; viên --due nổi trên --bg-card & --active-pill-bg >= 3,0:1
+      expect(ratio(p.onDue, p.due), `${p.name} pill-tab-badge text`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(p.due, p.bgCard), `${p.name} pill-tab-badge vs bar`).toBeGreaterThanOrEqual(3.0);
+      expect(ratio(p.due, p.activePill), `${p.name} pill-tab-badge vs active tab`).toBeGreaterThanOrEqual(3.0);
+    }
+  });
+
+  it('SyncStatusPill trạng thái unknown (lỗi IPC) gắn data-urgent=true để không bị ẩn khi hẹp', async () => {
+    mockedApi.syncGetStatus.mockRejectedValueOnce(new Error('IPC error'));
+    await renderShell();
+    const pill = container!.querySelector<HTMLElement>('.top-nav .sync-status-pill')!;
+    expect(pill.dataset.status).toBe('unknown');
+    expect(pill.dataset.urgent).toBe('true');
+    expect(pill.getAttribute('aria-label')).toBe('Chưa rõ trạng thái Drive');
+    expect(pill.title).toBe('Chưa rõ trạng thái Drive');
   });
 
   it.each([
@@ -338,10 +404,12 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
           activeSection: 'dashboard',
           onSelectSection: onSelect,
           onOpenTopbarSettings: onOpenSettings,
-          navBadges: { workbench: 10, library: 3, flashcards: 5 },
+          serifReading: true,
+          navBadges: { workbench: 128, library: 3, flashcards: 6, resources: 2 },
         });
         const shell = container!.querySelector<HTMLElement>('.ash-shell')!;
         expect(shell.dataset.desktop).toBeUndefined();
+        expect(shell.classList.contains('reading-serif')).toBe(true);
 
         // Ở màn Hôm nay: thanh trên hiện chữ ASH thay vì lặp "Hôm nay".
         const mobileTopbar = container!.querySelector<HTMLElement>('header.mobile-topbar')!;
@@ -351,35 +419,64 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         const pill = container!.querySelector<HTMLElement>('nav.floating-pill')!;
         expect(pill.hasAttribute('data-tablet-tabs')).toBe(false);
         const tabs = [...pill.querySelectorAll<HTMLButtonElement>('button.pill-tab')];
-        expect(tabs.map(b => b.querySelector('.pill-tab-label > span:first-child')?.textContent)).toEqual([
+        expect(tabs.map(b => b.querySelector('.pill-tab-label')?.textContent)).toEqual([
           'Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE',
         ]);
         expect(tabs.map(b => b.getAttribute('aria-label'))).toEqual([
-          'Hôm nay', 'Bàn học, 10 đến hạn', 'Thư viện PDF, 3 đến hạn', 'Thẻ ghi nhớ, 5 đến hạn', 'OSCE & Sổ tay',
+          'Hôm nay', 'Bàn học, 128 đến hạn', 'Thư viện PDF, 3 đến hạn', 'Thẻ ghi nhớ, 6 đến hạn', 'OSCE & Sổ tay, 2 đến hạn',
         ]);
-        expect(tabs[1].querySelector('.pill-tab-badge')?.textContent).toBe('10');
-        expect(tabs[2].querySelector('.pill-tab-badge')?.textContent).toBe('3');
-        expect(tabs[3].querySelector('.pill-tab-badge')?.textContent).toBe('5');
+        // Huy hiệu đặt ở góc biểu tượng (.pill-tab-icon), có aria-hidden="true", >99 hiện "99+".
+        expect(tabs[1].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('99+');
+        expect(tabs[2].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('3');
+        expect(tabs[3].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('6');
+        expect(tabs[4].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('2');
+        expect(tabs[1].querySelector('.pill-tab-label .pill-tab-badge')).toBeNull();
         for (const tab of tabs) {
-          const vis = tab.querySelector('.pill-tab-label > span:first-child')!.textContent!;
-          const badge = tab.querySelector('.pill-tab-badge')?.textContent;
+          const vis = tab.querySelector('.pill-tab-label')!.textContent!;
+          const badge = tab.querySelector('.pill-tab-badge');
           const aria = tab.getAttribute('aria-label')!;
-          const idx = aria.indexOf(vis);
-          expect(idx).toBeGreaterThanOrEqual(0);
-          if (badge) expect(aria.indexOf(badge, idx + vis.length)).toBeGreaterThan(idx);
+          expect(aria).toContain(vis);
+          if (badge) expect(badge.getAttribute('aria-hidden')).toBe('true');
           expect(tab.classList.contains('min-h-touch')).toBe(true);
         }
         expect(pill.querySelector('[aria-haspopup]')).toBeNull();
         expect(container!.querySelector('.mobile-destinations')).toBeNull();
 
         const settingsBtn = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Cài đặt"]')!;
+        const searchBtn = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Tìm nhanh"]')!;
         expect(settingsBtn).not.toBeNull();
         expect(settingsBtn.classList.contains('min-h-touch')).toBe(true);
+        expect(settingsBtn.classList.contains('min-w-12')).toBe(true);
+        expect(searchBtn.classList.contains('min-w-12')).toBe(true);
         expect(settingsBtn.getAttribute('aria-haspopup')).toBe('dialog');
       }
 
-      // Các màn khác vẫn giữ tên màn ở mobile-topbar.
+      // Khi không truyền onOpenTopbarSettings, bấm nút Cài đặt rơi về navigate('settings').
       await resize(390);
+      await renderShell({ activeSection: 'dashboard', onSelectSection: onSelect });
+      await act(async () => container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Cài đặt"]')!.click());
+      expect(onSelect).toHaveBeenLastCalledWith('settings');
+
+      // Khóa Thi thử trên mobile: tất cả nút bị khóa đều có lý do LOCKED_TOOLTIP, aria-disabled và gỡ aria-keyshortcuts.
+      await renderShell({ activeSection: 'workbench', commandPaletteLocked: true });
+      const lockedMobileTabs = [...container!.querySelectorAll<HTMLButtonElement>('nav.floating-pill button.pill-tab:disabled')];
+      expect(lockedMobileTabs).toHaveLength(4);
+      for (const tab of lockedMobileTabs) {
+        expect(tab.getAttribute('aria-disabled')).toBe('true');
+        expect(tab.title).toBe(LOCKED_TOOLTIP);
+        expect(tab.getAttribute('aria-keyshortcuts')).toBeNull();
+      }
+      const lockedTopbarSettings = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Cài đặt"]')!;
+      const lockedTopbarSearch = container!.querySelector<HTMLButtonElement>('header.mobile-topbar button[aria-label="Tìm nhanh"]')!;
+      expect(lockedTopbarSettings.disabled).toBe(true);
+      expect(lockedTopbarSettings.getAttribute('aria-disabled')).toBe('true');
+      expect(lockedTopbarSettings.title).toBe(LOCKED_TOOLTIP);
+      expect(lockedTopbarSearch.disabled).toBe(true);
+      expect(lockedTopbarSearch.getAttribute('aria-disabled')).toBe('true');
+      expect(lockedTopbarSearch.title).toBe(LOCKED_TOOLTIP);
+      expect(lockedTopbarSearch.getAttribute('aria-keyshortcuts')).toBeNull();
+
+      // Các màn khác vẫn giữ tên màn ở mobile-topbar.
       await renderShell({ activeSection: 'library', breadcrumbTitle: 'Thư viện PDF', breadcrumbSub: "Miller's" });
       const libTopbar = container!.querySelector<HTMLElement>('header.mobile-topbar')!;
       expect(libTopbar.querySelector('.mobile-topbar-brand')).toBeNull();
@@ -394,13 +491,17 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       expect(onSelect).toHaveBeenLastCalledWith('resources');
       expect(document.activeElement).toBe(container!.querySelector('main'));
 
-      // Xoay ngang 1200px chuyển sang thanh trên, xoay ngang khi hideMobileChrome vẫn giữ data-study-focus.
+      // Xoay ngang 1200px chuyển sang thanh trên, xoay ngang khi hideMobileChrome giữ data-study-focus và ẩn mobile-topbar + floating-pill.
       await resize(1200);
       expect(container!.querySelector<HTMLElement>('.ash-shell')!.dataset.desktop).toBe('true');
 
       await renderShell({ activeSection: 'workbench', hideMobileChrome: true });
       expect(container!.querySelector<HTMLElement>('.ash-shell')!.dataset.desktop).toBeUndefined();
       expect(container!.querySelector<HTMLElement>('.ash-shell')!.dataset.studyFocus).toBe('true');
+      const hiddenTopbar = container!.querySelector<HTMLElement>('header.mobile-topbar')!;
+      expect(hiddenTopbar.classList.contains('is-hidden')).toBe(true);
+      expect(hiddenTopbar.getAttribute('aria-hidden')).toBe('true');
+      expect(hiddenTopbar.hasAttribute('inert')).toBe(true);
       expect(container!.querySelector('nav.floating-pill')?.hasAttribute('inert')).toBe(true);
     } finally {
       await resize(oldWidth);
@@ -447,7 +548,11 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         'header.top-nav .top-nav-search',
       ];
       for (const sel of lockedButtons) {
-        expect(container!.querySelector<HTMLButtonElement>(sel)!.disabled).toBe(true);
+        const btn = container!.querySelector<HTMLButtonElement>(sel)!;
+        expect(btn.disabled).toBe(true);
+        expect(btn.getAttribute('aria-disabled')).toBe('true');
+        expect(btn.title).toBe(LOCKED_TOOLTIP);
+        expect(btn.getAttribute('aria-keyshortcuts')).toBeNull();
       }
       expect(container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label="Bàn học"]')!.disabled).toBe(false);
       expect(container!.querySelector<HTMLButtonElement>('.top-nav-display-btn')!.disabled).toBe(false);

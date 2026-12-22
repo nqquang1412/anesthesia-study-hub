@@ -1775,7 +1775,7 @@ export function SyncAndBackupPanel({
                         style={{
                           borderColor: 'var(--border)',
                           color: 'var(--text-secondary)',
-                          background: 'var(--bg-surface)',
+                          background: 'var(--bg-recessed)',
                         }}
                       >
                         {formatBackupKindVi(entry.backupKind)}

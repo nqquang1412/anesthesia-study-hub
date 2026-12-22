@@ -952,16 +952,21 @@ function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHas
     node('Xác nhận khôi phục', { clickable: !!empty }),
   ];
   const checked = pre.map(n => n.label === 'Xác nhận khôi phục' ? { ...n, clickable: true } : n);
-  const home = [node('Tổng quan học tập',{ cls:'TextView', clickable:false }),node('Cài đặt'),node('Thêm')];
+  const home = [
+    node('ASH', { cls: 'TextView', parent: 'Thanh tiêu đề di động', clickable: false }),
+    node('Cài đặt', { parent: 'Thanh tiêu đề di động' }),
+  ];
   const pages = [
-    ...(audit ? [xml('settings-content-from-workbench'),xml('dashboard-seeded')] : [home]),
-    audit ? xml('more-sheet-open') : [node('Cài đặt',{ parent:'Thêm mục điều hướng' })],
+    ...(audit ? [xml('settings-content-from-workbench'), xml('dashboard-seeded'), xml('more-sheet-open')] : [home]),
     [node('Đồng bộ & Sao lưu')], [node('Sao lưu')],
     [node('Khôi phục…'), node('other.zip'), node('Khôi phục',{ b:'wrong' }),
       node('ash_ui_audit_seed.zip'), node('Gồm PDF'), node('Khôi phục')],
     pre, ...(!empty ? [checked] : []),
-    audit ? xml('restore-result-after-confirm') : [node(missing === 'result' ? 'Đã khôi phục 6 tệp.' : 'Đã khôi phục 7 tệp.'),
-      node('Tổng quan',{ cls:'Button' })],
+    audit ? xml('restore-result-after-confirm') : [
+      node('Cài đặt', { cls: 'Dialog', clickable: false }),
+      node('Đóng Cài đặt', { cls: 'Button' }),
+      node(missing === 'result' ? 'Đã khôi phục 6 tệp.' : 'Đã khôi phục 7 tệp.'),
+    ],
     home,
   ];
   let index = 0, retry = true, uid = '2000';
@@ -1012,7 +1017,7 @@ test('Seed · chỉ khôi phục ZIP trong w4qa, trả UID trước lần dump �
     const remote = '/data/user/0/' + qaPkg + '/files/ash_data/backups/ash_ui_audit_seed.zip';
     assert.deepEqual(h.calls, ['start','root',['push',seed,remote],['sha256sum',remote],
       ['chmod','600',remote],['chown','10123:10123',remote],['restorecon',remote],'unroot',
-      'Thêm','Cài đặt','Đồng bộ & Sao lưu','Sao lưu','Khôi phục', ...(!empty ? ['Tôi đã đối chiếu số liệu'] : []),'Xác nhận khôi phục','Tổng quan']);
+      'Cài đặt','Đồng bộ & Sao lưu','Sao lưu','Khôi phục', ...(!empty ? ['Tôi đã đối chiếu số liệu'] : []),'Xác nhận khôi phục','Đóng Cài đặt']);
     assert.equal(h.shots.length, 0);
   }
 });

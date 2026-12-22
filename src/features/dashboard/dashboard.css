@@ -59,6 +59,8 @@
   .dash-queue-counts p { padding-block: var(--space-12); }
 }
 .dash-queue-counts strong { font-weight: 600; color: var(--text-primary); }
+.dash-due,
+.dash-queue-counts strong.dash-due { color: var(--due); font-weight: 600; }
 .dash-actions button, .dash-sessions button {
   min-height: 48px;
   max-width: 100%;
@@ -116,12 +118,6 @@
 .dash-analysis-tabs { max-width: 100%; flex-wrap: wrap; }
 .dash-tabpanel[hidden] { display: none; }
 .dash-analysis-shell .kpi-card { min-width: 0; }
-/* Giữ màu cột và chú giải đồng nhất trên nền giấy sáng. */
-[data-theme='light'] .dash-wrap {
-  --monitor-ecg: #287951;
-  --monitor-spo2: #2078ad;
-  --monitor-capno: #a8610d;
-}
 .dash-header-meta {
   display: flex;
   align-items: center;
@@ -174,7 +170,7 @@
 }
 .dash-sessions .panel-title svg { color: var(--accent); }
 .dash-sessions .resumable-card + .resumable-card { margin-top: var(--space-8); }
-.dash-sessions progress::-webkit-progress-value { background: var(--terracotta); }
+.dash-sessions progress::-webkit-progress-value { background: var(--accent); }
 .dash-session-topic, .dash-more-sessions, .dash-mastery-note {
   font-size: 0.8125rem;
   color: var(--text-secondary);

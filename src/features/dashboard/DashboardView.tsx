@@ -296,7 +296,7 @@ export function DashboardView({
                       {actions.map(({ id, kind, due, total }) => (
                         <p key={id}>
                           <span>{kind}: </span>
-                          <span><strong>{formatIntVi(due)} đến hạn</strong> / {total}</span>
+                          <span><strong className={due > 0 ? 'dash-due' : undefined}>{formatIntVi(due)} đến hạn</strong> / {total}</span>
                         </p>
                       ))}
                       {snapshot.queue.suspendedCount > 0 && (
@@ -420,7 +420,7 @@ export function DashboardView({
                         <p className="panel-sub m-0">Chưa có trạm OSCE đến hạn</p>
                       ) : (
                         <div className="stat-meta">
-                          <span>{formatIntVi(osceDueCount)} trạm đến hạn</span>
+                          <span className={osceDueCount > 0 ? 'dash-due' : undefined}>{formatIntVi(osceDueCount)} trạm đến hạn</span>
                           {osceInProgressCount > 0 && (
                             <span>{formatIntVi(osceInProgressCount)} lượt đang dở</span>
                           )}
@@ -677,7 +677,7 @@ export function DashboardView({
                               percent: mod.accuracyPercent,
                             })}
                           </td>
-                          <td>{formatIntVi(mod.dueSrsCount)} câu<span className="module-cell-label"> đến hạn</span></td>
+                          <td className={mod.dueSrsCount > 0 ? 'dash-due' : undefined}>{formatIntVi(mod.dueSrsCount)} câu<span className="module-cell-label"> đến hạn</span></td>
                           <td>
                             <span className="module-cell-label">Thành thạo </span>
                             {mod.totalQuestions > 0 ? (
