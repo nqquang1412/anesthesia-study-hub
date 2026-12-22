@@ -93,7 +93,9 @@ function setReviewShortcuts(section: HTMLElement, shortcuts: boolean) {
     }
     card.setAttribute('aria-keyshortcuts', 'Enter Space');
   }
-  const reveal = section.querySelector<HTMLButtonElement>('.swipe-arena + button, .oc-dock > button:first-child:not(:only-child)');
+  const reveal = section.querySelector<HTMLButtonElement>(
+    '.swipe-arena + button, .oc-dock > .ash-btn[data-variant="primary"]',
+  );
   if (reveal) {
     reveal.title = 'Hiện đáp án (Space)';
     reveal.setAttribute('aria-keyshortcuts', 'Space');

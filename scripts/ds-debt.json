@@ -31,7 +31,6 @@
     "src/features/library/PdfReaderToolbar.tsx": 30,
     "src/features/library/PdfSearchBar.tsx": 8,
     "src/features/studio/ImageEditorCanvas.tsx": 1,
-    "src/features/studio/Studio.tsx": 6,
     "src/features/workbench/BedsideVitalsBar.tsx": 1,
     "src/features/workbench/ExamResults.tsx": 4,
     "src/features/workbench/StudySetupPanel.tsx": 1,
@@ -144,11 +143,6 @@
       "style": ["4aa1f3a72e8cddd3c2938e27"],
       "style-expression": ["8996e83257f1e50da047a20a","89e37c7f4e9f24fafd553b65"]
     },
-    "src/features/studio/Studio.tsx": {
-      "min-height-48": ["0b61a296ae41ceb8f59efd9f","462fb173660c76f621a9c421","c7d834aadcb915d55006a8e1"],
-      "spacing": ["593032a2663405dc8c1894d4"],
-      "style": ["15aa861d117703e93678d589","17a9afc0442688591a524f99","65010148ea92287f359f2dd2","6985afa2771db13c447f2886","77e60f3e66c09162338bfe74","b8c0b8e18f51ad775bb83a11"]
-    },
     "src/features/studio/image.css": {
       "@media": ["809b711e42e2481287ea1fd7","98a48b04c0790d785df48f8d"],
       "min-height-48": ["52250bdf664d2677a27cce42"],
@@ -157,7 +151,6 @@
     },
     "src/features/studio/studio.css": {
       "@media": ["8a1948c954c238a69e0645bd","8ded6b77b508f98cc2a7a79a","fea57396c3b59c3ed210ee7a"],
-      "min-height-48": ["b802c16beabbeb3a2561245e"],
       "stylelint": ["040bf48931c7243b07ec2e42","3893c72c926a6c1c6abfdd53","6462b023d288205ffd53617e","64f191ab44b6739ecc2e9a3f"]
     },
     "src/features/workbench/BedsideVitalsBar.tsx": {

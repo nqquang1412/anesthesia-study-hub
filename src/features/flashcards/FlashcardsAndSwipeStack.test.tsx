@@ -484,7 +484,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         container!.querySelector('.oc-picture img')!.dispatchEvent(new Event('load'));
       });
       await loadFace();
-      const reveal = container!.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
+      const reveal = container!.querySelector<HTMLButtonElement>('.oc-dock .ash-btn[data-variant="primary"]')!;
       expect(reveal.getAttribute('aria-keyshortcuts')).toBe('Space');
       expect(reveal.title).toContain('Space');
       await act(async () => reveal.click());

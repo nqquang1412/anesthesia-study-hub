@@ -17,9 +17,9 @@
 }
 .mobile-review .oc-material > * { flex-shrink: 0; }
 .mobile-review .oc-dock { display: flex; gap: var(--space-6); flex-wrap: wrap; }
-.mobile-review .oc-dock > .primary-btn { flex: 1; }
+.mobile-review .oc-dock > :is(.ash-btn[data-variant="primary"], .primary-btn) { flex: 1; }
 .mobile-review .oc-dock > .oc-ratings { flex: 1 1 100%; min-width: 0; }
-.mobile-review .oc-dock > .ghost-btn { margin-inline-start: auto; }
+.mobile-review .oc-dock > :is(.ash-btn[data-variant="ghost"], .ghost-btn) { margin-inline-start: auto; }
 .mobile-review .oc-ratings { grid-template-columns: repeat(auto-fit, minmax(min(4rem, 45%), 1fr)); }
 .mobile-review .oc-zoom button { height: auto; }
 .mobile-review .oc-prompt small { overflow-wrap: anywhere; }
