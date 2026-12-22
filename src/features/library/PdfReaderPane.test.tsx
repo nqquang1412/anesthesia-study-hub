@@ -1166,7 +1166,7 @@ describe('PdfReaderPane', () => {
     const touchBtn = container!.querySelector('[data-testid="touch-highlight-btn-0"]') as HTMLButtonElement;
     expect(touchBtn).not.toBeNull();
     expect(touchBtn.textContent).toContain('Tạo highlight');
-    expect(touchBtn.className).toContain('min-h-12');
+    expect(touchBtn.className).toContain('min-h-touch');
     expect(container!.querySelector('div[role="dialog"]')).toBeNull();
     expect(scrubber()).toBeNull();
 
@@ -1302,7 +1302,7 @@ describe('LibraryView resilience & mobile targets', () => {
 
     const moreBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-book-more-btn"]')!;
     expect(moreBtn).not.toBeNull();
-    expect(moreBtn.className).toContain('min-h-12');
+    expect(moreBtn.className).toContain('min-h-touch');
     await act(async () => {
       moreBtn.click();
     });
@@ -1311,7 +1311,7 @@ describe('LibraryView resilience & mobile targets', () => {
       (b) => b.textContent?.trim() === 'Xóa',
     ) as HTMLButtonElement;
     expect(deleteBtn).toBeDefined();
-    expect(deleteBtn.className).toContain('min-h-12');
+    expect(deleteBtn.className).toContain('min-h-touch');
 
     await act(async () => {
       deleteBtn.click();
@@ -1392,7 +1392,7 @@ describe('LibraryView resilience & mobile targets', () => {
       'button[aria-label="Hủy đổi tên dấu trang"]',
     ) as HTMLButtonElement;
     expect(cancelRenameBtn).not.toBeNull();
-    expect(cancelRenameBtn.className).toContain('min-h-12');
+    expect(cancelRenameBtn.className).toContain('min-h-touch');
     expect(cancelRenameBtn.className).toContain('min-w-12');
 
     await act(async () => {
@@ -2199,7 +2199,7 @@ describe('LibraryView resilience & mobile targets', () => {
     });
 
     const navBackBtn = container!.querySelector('[data-testid="pdf-nav-back-btn"]') as HTMLButtonElement;
-    expect(navBackBtn.className).toContain('min-h-12');
+    expect(navBackBtn.className).toContain('min-h-touch');
     expect(navBackBtn.className).toContain('min-w-12');
 
     // Trigger text selection on page 3 to reveal selection popover
@@ -2305,7 +2305,7 @@ describe('LibraryView resilience & mobile targets', () => {
 
     const clozePillBtn = container!.querySelector('[data-testid="touch-cloze-btn-3"]') as HTMLButtonElement;
     expect(clozePillBtn).not.toBeNull();
-    expect(clozePillBtn.className).toContain('min-h-12');
+    expect(clozePillBtn.className).toContain('min-h-touch');
 
     await act(async () => {
       clozePillBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
@@ -2882,7 +2882,7 @@ describe('LibraryView resilience & mobile targets', () => {
     const heroMoreBtn = heroCard.querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${heroBook.id}"]`)!;
     expect(heroMoreBtn.closest('button')).toBe(heroMoreBtn);
     expect(heroMoreBtn.parentElement?.closest('button')).toBeNull();
-    expect(heroMoreBtn.className).toContain('min-h-12');
+    expect(heroMoreBtn.className).toContain('min-h-touch');
 
     await act(async () => {
       heroMoreBtn.click();
@@ -4483,6 +4483,43 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
         expect(fromShorter.trace.at(-1)?.hasH).toBe(false);
       } finally {
         sim.restore();
+      }
+    });
+
+    it('RM-16d1 · Reader toolbar, popover hiển thị, tìm kiếm và scrubber dùng .ash-btn/.ash-seg, 0 disabled:opacity-* và 0 md:min-h-* đè chạm', async () => {
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} />);
+      });
+
+      // Mở tìm kiếm + popover hiển thị
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-search-toggle"]')!.click();
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!.click();
+      });
+
+      const fitGroup = container!.querySelector<HTMLElement>('.pdf-fit-group');
+      expect(fitGroup?.classList.contains('ash-seg-group')).toBe(true);
+      const fitButtons = Array.from(fitGroup?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+      expect(fitButtons).toHaveLength(4);
+      for (const btn of fitButtons) {
+        expect(btn.classList.contains('ash-seg')).toBe(true);
+        expect(btn.classList.contains('min-h-touch')).toBe(true);
+      }
+
+      const controls = Array.from(container!.querySelectorAll<HTMLElement>('button, input, select, textarea'));
+      expect(controls.length).toBeGreaterThan(0);
+      for (const el of controls) {
+        // .oc-create thuộc src/features/studio (#213); 3 nút còn lại giữ mốc ds-ratchet/ds-test (nâng 48px qua CSS nền).
+        if (
+          el.classList.contains('oc-create') ||
+          el.hasAttribute('data-highlight-pin') ||
+          el.getAttribute('data-testid') === 'pdf-search-input' ||
+          el.getAttribute('data-testid') === 'pdf-peek-original-btn'
+        ) continue;
+        const cls = el.getAttribute('class') ?? '';
+        expect(cls).not.toMatch(/\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/);
+        expect(cls).not.toMatch(/\bdisabled:opacity-/);
+        expect(cls).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl|2xl):(?:min-)?h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=\s|$)/);
       }
     });
 });

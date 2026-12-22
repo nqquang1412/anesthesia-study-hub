@@ -148,7 +148,7 @@
   top: calc(100% + 6px);
   right: 0;
   z-index: var(--z-panel);
-  min-width: 156px;
+  min-width: min(80vw, 11.5rem);
   padding: var(--space-6);
   border-radius: var(--radius-12);
   border: 1px solid var(--border-strong);
@@ -170,8 +170,13 @@
   cursor: pointer;
 }
 .book-add-slot:disabled {
-  opacity: 0.6;
-  cursor: default;
+  opacity: 1;
+  cursor: not-allowed;
+  color: var(--disabled-fg);
+}
+.book-add-slot:disabled .book-add-slot-box {
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
 }
 .book-add-slot-box {
   width: 100%;
@@ -226,4 +231,58 @@
   .book-cover-trigger:hover .book-cover-frame {
     transform: none;
   }
+}
+
+.library-shelf .ash-btn {
+  overflow-wrap: break-word;
+}
+.shelf-text-primary { color: var(--text-primary); }
+.shelf-text-secondary { color: var(--text-secondary); }
+.shelf-text-muted { color: var(--text-muted); }
+.shelf-text-accent { color: var(--accent); }
+.shelf-badge-text { font-size: var(--control-badge); }
+.shelf-status-banner {
+  border-color: var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+.shelf-status-banner[data-error="true"] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.shelf-meta-form {
+  border-color: var(--border-strong);
+  background: var(--bg-card);
+  box-shadow: var(--inset-top);
+}
+.shelf-empty-card {
+  border-color: var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+}
+.shelf-empty-card[data-strong="true"] {
+  border-color: var(--border-strong);
+}
+.book-museum-caption [role="progressbar"] {
+  background: var(--bg-recessed);
+}
+.shelf-progress-label[data-state="recent"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.shelf-progress-label[data-state="read"] {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.shelf-progress-label[data-state="unread"] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.shelf-menu-item {
+  justify-content: flex-start;
+  text-align: left;
+}
+.shelf-menu-danger {
+  color: var(--danger);
 }

@@ -426,8 +426,9 @@ export function LibrarySidebar({
                 aria-expanded={isExpanded}
                 aria-label={isExpanded ? 'Thu gọn mục con' : 'Mở rộng mục con'}
                 onClick={() => toggleTocKey(nodeKey)}
-                className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md hover:bg-[var(--bg-raised)] md:min-h-7 md:min-w-7"
-                style={{ color: 'var(--text-muted)' }}
+                className="ash-btn lib-toc-toggle lib-text-muted min-h-touch min-w-12 shrink-0"
+                data-variant="ghost"
+                data-size="icon"
               >
                 {isExpanded ? (
                   <ChevronDown size={13} aria-hidden="true" />
@@ -451,12 +452,8 @@ export function LibrarySidebar({
                   toggleTocKey(nodeKey);
                 }
               }}
-              className="flex min-h-12 min-w-0 flex-1 items-start justify-between gap-2 rounded-lg border px-2 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
-              style={{
-                background: isActiveToc ? 'var(--active-pill-bg)' : undefined,
-                borderColor: isActiveToc ? 'var(--accent)' : 'transparent',
-                color: clickable ? 'var(--text-primary)' : 'var(--text-muted)',
-              }}
+              className="ash-btn lib-toc-item min-h-touch min-w-0 flex-1 items-start gap-2 text-xs"
+              data-variant="ghost"
             >
               <span
                 className={`min-w-0 flex-1 line-clamp-2 leading-snug ${isActiveToc || (depth === 0 && hasChildren) ? 'font-medium' : ''}`}
@@ -464,10 +461,7 @@ export function LibrarySidebar({
                 {item.title || 'Mục không tiêu đề'}
               </span>
               {item.pageIndex !== null && (
-                <span
-                  className="font-mono tabular-nums shrink-0 pt-0.5 text-[11px]"
-                  style={{ color: isActiveToc ? 'var(--accent)' : 'var(--text-muted)' }}
-                >
+                <span className="lib-toc-page font-mono tabular-nums shrink-0 pt-0.5">
                   {item.pageIndex + 1}
                 </span>
               )}
@@ -486,12 +480,8 @@ export function LibrarySidebar({
       <div
         key={book.id}
         data-library-book-card={book.id}
-        className="flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors"
-        style={{
-          background: active ? 'var(--active-pill-bg)' : 'var(--bg-recessed)',
-          borderColor: active ? 'var(--active-pill-border)' : 'var(--border)',
-          boxShadow: active ? 'var(--active-pill-shadow)' : undefined,
-        }}
+        data-active={active ? 'true' : undefined}
+        className="lib-book-card flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors"
       >
         <button
           type="button"
@@ -499,45 +489,34 @@ export function LibrarySidebar({
             onSelectBook(book.id);
             setBookshelfExpanded(false);
           })}
-          className="flex min-h-12 w-full flex-col justify-center gap-0.5 text-left md:min-h-0"
+          className="flex min-h-touch w-full flex-col justify-center gap-0.5 text-left"
         >
           <span
             title={book.title}
-            className="line-clamp-1 text-xs font-medium"
-            style={{ color: 'var(--text-primary)' }}
+            className="lib-text-primary line-clamp-1 text-xs font-medium"
           >
             {book.title}
           </span>
           <span
             title={authorDisplay}
-            className="line-clamp-1 text-[11px]"
-            style={{ color: 'var(--text-secondary)' }}
+            className="lib-badge-text lib-text-secondary line-clamp-1"
           >
             {authorDisplay}
           </span>
-          <span
-            className="font-mono tabular-nums text-[11px]"
-            style={{ color: 'var(--text-muted)' }}
-          >
+          <span className="lib-badge-text lib-text-muted font-mono tabular-nums">
             {book.pageCount.toLocaleString('vi-VN')} trang · {formatMiB(book.fileSizeBytes)}
           </span>
         </button>
 
         {active && (
-          <div
-            className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5"
-            style={{ borderColor: 'var(--border)' }}
-          >
+          <div className="lib-divider flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5">
             <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={startEditMetadata}
-                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-secondary)',
-                }}
+                className="ash-btn lib-compact-btn lib-badge-text min-h-touch px-2"
+                data-variant="secondary"
+                data-size="sm"
               >
                 <Pencil size={12} aria-hidden="true" />
                 <span>Sửa thông tin</span>
@@ -549,12 +528,9 @@ export function LibrarySidebar({
                   data-testid="library-switch-book-btn"
                   aria-expanded={bookshelfExpanded}
                   onClick={() => setBookshelfExpanded((prev) => !prev)}
-                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className="ash-btn lib-compact-btn lib-badge-text min-h-touch px-2"
+                  data-variant="secondary"
+                  data-size="sm"
                 >
                   <span>Đổi sách ({books.length})</span>
                   <ChevronDown size={12} aria-hidden="true" />
@@ -563,29 +539,23 @@ export function LibrarySidebar({
             </div>
 
             {confirmDeleteId === book.id ? (
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
                   disabled={isDeletingBook}
                   onClick={() => leaveReader(() => void handleConfirmDelete(book.id))}
-                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
-                  style={{
-                    backgroundColor: 'var(--danger-soft)',
-                    borderColor: 'var(--danger)',
-                    color: 'var(--danger)',
-                  }}
+                  className="ash-btn lib-compact-btn lib-badge-text min-h-touch px-2"
+                  data-variant="danger"
+                  data-size="sm"
                 >
                   <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteId(null)}
-                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
-                  }}
+                  className="ash-btn lib-compact-btn lib-badge-text min-h-touch min-w-12 px-2"
+                  data-variant="secondary"
+                  data-size="sm"
                 >
                   Hủy
                 </button>
@@ -594,12 +564,9 @@ export function LibrarySidebar({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteId(book.id)}
-                className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-muted)',
-                }}
+                className="ash-btn lib-compact-btn lib-badge-text lib-danger-btn min-h-touch min-w-12 px-2"
+                data-variant="ghost"
+                data-size="sm"
               >
                 <Trash2 size={12} aria-hidden="true" />
                 <span>Xóa</span>
@@ -614,20 +581,13 @@ export function LibrarySidebar({
   return (
     <aside
       aria-label="Tủ sách và điều hướng tài liệu"
-      className="reader-toc flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-auto border-r p-2"
-      style={{
-        backgroundColor: 'var(--bg-card)',
-        borderColor: 'var(--border)',
-      }}
+      className="reader-toc lib-surface-card flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-auto border-r p-2"
     >
       {(errorMessage || statusMessage) && (
         <div
-          className="rounded-lg border px-2.5 py-1.5 text-xs"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: errorMessage ? 'var(--danger-soft)' : 'var(--bg-recessed)',
-            color: errorMessage ? 'var(--danger)' : 'var(--text-secondary)',
-          }}
+          data-recessed="true"
+          data-error={errorMessage ? 'true' : undefined}
+          className="lib-status-bar rounded-lg border px-2.5 py-1.5 text-xs"
         >
           {errorMessage ?? statusMessage}
         </div>
@@ -635,10 +595,7 @@ export function LibrarySidebar({
 
       {/* Compact 1-Row Book Header (keeps destructive Delete tucked behind overflow menu) */}
       {books.length === 0 ? (
-        <div
-          className="rounded-lg border border-dashed p-3 text-xs"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-        >
+        <div className="lib-divider lib-text-muted rounded-lg border border-dashed p-3 text-xs">
           Chưa có sách PDF nào. Chọn “Nhập giáo trình PDF” để thêm sách.
         </div>
       ) : onOpenBookshelf && selectedBook ? (() => {
@@ -646,40 +603,29 @@ export function LibrarySidebar({
         return (
         <div
           data-library-book-card={selectedBook.id}
-          className="flex flex-col gap-1.5 rounded-xl border p-2"
-          style={{
-            backgroundColor: 'var(--bg-recessed)',
-            borderColor: 'var(--border)',
-          }}
+          className="lib-surface-recessed flex flex-col gap-1.5 rounded-xl border p-2"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-0.5">
               <span
                 title={selectedBook.title}
-                className="line-clamp-1 text-xs font-semibold leading-snug"
-                style={{ color: 'var(--text-primary)' }}
+                className="lib-text-primary line-clamp-1 text-xs font-semibold leading-snug"
               >
                 {selectedBook.title}
               </span>
-              <span
-                className="font-mono tabular-nums text-[11px]"
-                style={{ color: 'var(--text-muted)' }}
-              >
+              <span className="lib-badge-text lib-text-muted font-mono tabular-nums">
                 {selectedBook.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(selectedBook.fileSizeBytes)}
               </span>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={onOpenBookshelf}
                 data-testid="sidebar-open-shelf-btn"
-                className="inline-flex min-h-12 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap md:min-h-8"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
+                className="ash-btn lib-sidebar-btn lib-badge-text min-h-touch px-2"
+                data-variant="secondary"
+                data-size="sm"
               >
                 <ArrowLeft size={11} aria-hidden="true" />
                 <span>Kệ sách ({books.length})</span>
@@ -700,12 +646,9 @@ export function LibrarySidebar({
                     setBookMenuOpen(true);
                   }
                 }}
-                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-8 md:min-w-8"
-                style={{
-                  backgroundColor: bookMenuExpanded ? 'var(--accent-soft)' : 'var(--bg-card)',
-                  borderColor: bookMenuExpanded ? 'var(--accent)' : 'var(--border)',
-                  color: bookMenuExpanded ? 'var(--accent-on-soft)' : 'var(--text-secondary)',
-                }}
+                className={`ash-btn lib-sidebar-btn min-h-touch min-w-12 ${bookMenuExpanded ? 'is-active' : ''}`}
+                data-variant="secondary"
+                data-size="icon"
               >
                 <MoreHorizontal size={15} aria-hidden="true" />
               </button>
@@ -716,19 +659,15 @@ export function LibrarySidebar({
             <div
               role="menu"
               aria-label="Quản lý sách đang đọc"
-              className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5"
-              style={{ borderColor: 'var(--border)' }}
+              className="lib-divider flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5"
             >
               <button
                 type="button"
                 role="menuitem"
                 onClick={startEditMetadata}
-                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium md:min-h-7"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-secondary)',
-                }}
+                className="ash-btn lib-compact-btn lib-badge-text min-h-touch px-2.5"
+                data-variant="secondary"
+                data-size="sm"
               >
                 <Pencil size={12} aria-hidden="true" />
                 <span>Sửa thông tin</span>
@@ -741,12 +680,9 @@ export function LibrarySidebar({
                     role="menuitem"
                     disabled={isDeletingBook}
                     onClick={() => leaveReader(() => void handleConfirmDelete(selectedBook.id))}
-                    className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
-                    style={{
-                      backgroundColor: 'var(--danger-soft)',
-                      borderColor: 'var(--danger)',
-                      color: 'var(--danger)',
-                    }}
+                    className="ash-btn lib-compact-btn lib-badge-text min-h-touch px-2"
+                    data-variant="danger"
+                    data-size="sm"
                   >
                     <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
                   </button>
@@ -757,12 +693,9 @@ export function LibrarySidebar({
                       setConfirmDeleteId(null);
                       setBookMenuOpen(false);
                     }}
-                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
-                    style={{
-                      backgroundColor: 'var(--bg-card)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-muted)',
-                    }}
+                    className="ash-btn lib-compact-btn lib-badge-text min-h-touch min-w-12 px-2"
+                    data-variant="secondary"
+                    data-size="sm"
                   >
                     Hủy
                   </button>
@@ -775,12 +708,9 @@ export function LibrarySidebar({
                     setConfirmDeleteId(selectedBook.id);
                     setBookMenuOpen(false);
                   }}
-                  className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2.5 text-[11px] font-medium md:min-h-7 md:min-w-0"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--danger)',
-                  }}
+                  className="ash-btn lib-compact-btn lib-badge-text lib-danger-btn min-h-touch min-w-12 px-2.5"
+                  data-variant="ghost"
+                  data-size="sm"
                 >
                   <Trash2 size={12} aria-hidden="true" />
                   <span>Xóa</span>
@@ -800,12 +730,9 @@ export function LibrarySidebar({
               data-testid="library-switch-book-btn"
               aria-expanded={true}
               onClick={() => setBookshelfExpanded(false)}
-              className="inline-flex min-h-12 w-full items-center justify-between rounded-lg border px-2.5 text-[11px] font-medium md:min-h-7"
-              style={{
-                backgroundColor: 'var(--bg-recessed)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
-              }}
+              className="ash-btn lib-compact-btn lib-badge-text min-h-touch w-full justify-between px-2.5"
+              data-variant="secondary"
+              data-size="sm"
             >
               <span>Thu gọn danh sách ({books.length} sách)</span>
               <ChevronDown size={13} className="rotate-180" aria-hidden="true" />
@@ -821,11 +748,7 @@ export function LibrarySidebar({
       {editingMeta && selectedBook && (
         <form
           onSubmit={(e) => void handleSaveMetadata(e)}
-          className="flex flex-col gap-2 rounded-xl border p-2.5"
-          style={{
-            borderColor: 'var(--border-strong)',
-            backgroundColor: 'var(--bg-recessed)',
-          }}
+          className="lib-surface-recessed-strong flex flex-col gap-2 rounded-xl border p-2.5"
         >
           <div className="flex items-center justify-between text-xs font-medium">
             <span>Thông tin trích dẫn sách</span>
@@ -833,8 +756,9 @@ export function LibrarySidebar({
               type="button"
               onClick={dismissMeta}
               aria-label="Đóng biểu mẫu sửa sách"
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
-              style={{ color: 'var(--text-muted)' }}
+              className="ash-btn lib-compact-btn min-h-touch min-w-12"
+              data-variant="ghost"
+              data-size="icon"
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -848,12 +772,7 @@ export function LibrarySidebar({
             onCompositionEnd={() => setComposingState(false)}
             placeholder="Tên sách"
             aria-label="Tên sách"
-            className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-input)',
-              color: 'var(--text-primary)',
-            }}
+            className="lib-input min-h-touch rounded-lg border px-2.5 text-xs outline-none"
           />
 
           <input
@@ -864,12 +783,7 @@ export function LibrarySidebar({
             onCompositionEnd={() => setComposingState(false)}
             placeholder="Tác giả"
             aria-label="Tác giả"
-            className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-input)',
-              color: 'var(--text-primary)',
-            }}
+            className="lib-input min-h-touch rounded-lg border px-2.5 text-xs outline-none"
           />
 
           <input
@@ -880,16 +794,11 @@ export function LibrarySidebar({
             onCompositionEnd={() => setComposingState(false)}
             placeholder="Biệt danh trích dẫn (cách nhau dấu phẩy: Millers, Miller 9e)"
             aria-label="Biệt danh trích dẫn"
-            className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-input)',
-              color: 'var(--text-primary)',
-            }}
+            className="lib-input min-h-touch rounded-lg border px-2.5 text-xs outline-none"
           />
 
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="book-offset-input" className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="book-offset-input" className="lib-badge-text lib-text-muted">
               Bù số trang in
             </label>
             <input
@@ -899,27 +808,26 @@ export function LibrarySidebar({
               onChange={(e) => setMetaOffset(e.target.value)}
               onCompositionStart={() => setComposingState(true)}
               onCompositionEnd={() => setComposingState(false)}
-              className="font-mono tabular-nums min-h-12 w-24 rounded-lg border px-2 text-center text-xs outline-none md:min-h-8"
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-input)',
-                color: 'var(--text-primary)',
-              }}
+              className="lib-input font-mono tabular-nums min-h-touch w-24 rounded-lg border px-2 text-center text-xs outline-none"
             />
           </div>
 
-          <div className="flex justify-end gap-1.5">
+          <div className="flex flex-wrap justify-end gap-1.5">
             <button
               type="button"
               onClick={dismissMeta}
-              className="ghost-btn md:h-8"
+              className="ash-btn lib-sidebar-btn min-h-touch"
+              data-variant="ghost"
+              data-size="sm"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSavingMeta}
-              className="primary-btn md:h-8 md:px-3 md:text-xs"
+              className="ash-btn lib-sidebar-btn min-h-touch px-3 text-xs"
+              data-variant="primary"
+              data-size="sm"
             >
               {isSavingMeta ? 'Đang lưu...' : 'Lưu thông tin'}
             </button>
@@ -931,23 +839,14 @@ export function LibrarySidebar({
       <div
         role="tablist"
         aria-label="Điều hướng nội dung sách"
-        className="grid grid-cols-3 gap-1 rounded-xl border p-1"
-        style={{
-          borderColor: 'var(--border)',
-          backgroundColor: 'var(--bg-recessed)',
-        }}
+        className="ash-seg-group"
       >
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'toc'}
           onClick={() => changeTab('toc')}
-          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
-          style={{
-            backgroundColor: activeTab === 'toc' ? 'var(--bg-card)' : 'transparent',
-            boxShadow: activeTab === 'toc' ? 'var(--inset-top)' : undefined,
-            color: activeTab === 'toc' ? 'var(--text-primary)' : 'var(--text-muted)',
-          }}
+          className="ash-seg min-h-touch"
         >
           <ListTree size={13} aria-hidden="true" />
           <span>Mục lục</span>
@@ -958,12 +857,7 @@ export function LibrarySidebar({
           role="tab"
           aria-selected={activeTab === 'bookmarks'}
           onClick={() => changeTab('bookmarks')}
-          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
-          style={{
-            backgroundColor: activeTab === 'bookmarks' ? 'var(--bg-card)' : 'transparent',
-            boxShadow: activeTab === 'bookmarks' ? 'var(--inset-top)' : undefined,
-            color: activeTab === 'bookmarks' ? 'var(--text-primary)' : 'var(--text-muted)',
-          }}
+          className="ash-seg min-h-touch"
         >
           <Bookmark size={13} aria-hidden="true" />
           <span className="tabular-nums">Dấu ({bookmarks.length})</span>
@@ -974,12 +868,7 @@ export function LibrarySidebar({
           role="tab"
           aria-selected={activeTab === 'highlights'}
           onClick={() => changeTab('highlights')}
-          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
-          style={{
-            backgroundColor: activeTab === 'highlights' ? 'var(--bg-card)' : 'transparent',
-            boxShadow: activeTab === 'highlights' ? 'var(--inset-top)' : undefined,
-            color: activeTab === 'highlights' ? 'var(--text-primary)' : 'var(--text-muted)',
-          }}
+          className="ash-seg min-h-touch"
         >
           <Highlighter size={13} aria-hidden="true" />
           <span className="tabular-nums">Ghi chú ({highlights.length})</span>
@@ -989,19 +878,18 @@ export function LibrarySidebar({
       {/* Tab Panel Body */}
       <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto pr-0.5">
         {!selectedBook ? (
-          <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+          <p className="lib-text-muted p-2 text-xs">
             Chọn một sách trong tủ sách để xem mục lục, dấu trang và highlight.
           </p>
         ) : activeTab === 'toc' ? (
           tocItems.length > 0 ? (
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-1.5 pb-0.5">
-                <div className="relative min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+                <div className="relative min-w-28 flex-1">
                   <Search
                     size={12}
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
-                    style={{ color: 'var(--text-muted)' }}
+                    className="lib-text-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
                   />
                   <input
                     type="search"
@@ -1011,12 +899,8 @@ export function LibrarySidebar({
                     onCompositionEnd={() => setComposingState(false)}
                     placeholder="Lọc chương..."
                     aria-label="Lọc mục lục"
-                    className="min-h-12 w-full rounded-lg border pl-7 pr-2.5 text-xs outline-none md:min-h-8"
-                    style={{
-                      backgroundColor: 'var(--bg-recessed)',
-                      borderColor: 'var(--border-input)',
-                      color: 'var(--text-primary)',
-                    }}
+                    data-recessed="true"
+                    className="lib-input min-h-touch w-full rounded-lg border pl-7 pr-2.5 text-xs outline-none"
                   />
                 </div>
                 {expandableTocKeys.length > 0 && !foldedTocQuery && (
@@ -1034,12 +918,9 @@ export function LibrarySidebar({
                         setExpandedTocKeys(all);
                       }
                     }}
-                    className="inline-flex min-h-12 shrink-0 items-center whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium md:min-h-8"
-                    style={{
-                      backgroundColor: 'var(--bg-recessed)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-secondary)',
-                    }}
+                    className="ash-btn lib-sidebar-btn lib-badge-text min-h-touch shrink-0 px-2"
+                    data-variant="secondary"
+                    data-size="sm"
                   >
                     {hasAnyExpandedToc ? 'Thu gọn' : 'Mở tất cả'}
                   </button>
@@ -1049,13 +930,13 @@ export function LibrarySidebar({
               {filteredTocNodes.length > 0 ? (
                 <div ref={tocTreeContainerRef} className="flex flex-col gap-0.5">{renderTocTree(filteredTocNodes)}</div>
               ) : (
-                <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                <p className="lib-text-muted p-2 text-xs">
                   Không tìm thấy mục nào khớp "{tocFilter}".
                 </p>
               )}
             </div>
           ) : (
-            <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="lib-text-muted p-2 text-xs">
               Tài liệu này chưa có mục lục nhúng.
             </p>
           )
@@ -1065,11 +946,7 @@ export function LibrarySidebar({
               {bookmarks.map((bm) => (
                 <div
                   key={bm.id}
-                  className="flex flex-col gap-1.5 rounded-lg border p-2"
-                  style={{
-                    borderColor: 'var(--border)',
-                    backgroundColor: 'var(--bg-recessed)',
-                  }}
+                  className="lib-surface-recessed flex flex-col gap-1.5 rounded-lg border p-2"
                 >
                   {editingBookmarkId === bm.id ? (
                     <form
@@ -1083,22 +960,14 @@ export function LibrarySidebar({
                         onCompositionStart={() => setComposingState(true)}
                         onCompositionEnd={() => setComposingState(false)}
                         aria-label="Sửa nhãn dấu trang"
-                        className="min-h-12 min-w-0 flex-1 rounded border px-2 text-xs outline-none md:min-h-7"
-                        style={{
-                          backgroundColor: 'var(--bg-card)',
-                          borderColor: 'var(--border-input)',
-                          color: 'var(--text-primary)',
-                        }}
+                        className="lib-input min-h-touch min-w-0 flex-1 rounded border px-2 text-xs outline-none"
                       />
                       <button
                         type="submit"
                         aria-label="Lưu nhãn dấu trang"
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded border md:min-h-7 md:min-w-7"
-                        style={{
-                          backgroundColor: 'var(--accent-soft)',
-                          borderColor: 'var(--accent)',
-                          color: 'var(--accent-on-soft)',
-                        }}
+                        className="ash-btn lib-compact-btn is-active min-h-touch min-w-12"
+                        data-variant="secondary"
+                        data-size="icon"
                       >
                         <Check size={13} aria-hidden="true" />
                       </button>
@@ -1106,12 +975,9 @@ export function LibrarySidebar({
                         type="button"
                         onClick={() => dismissBookmark()}
                         aria-label="Hủy đổi tên dấu trang"
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded border px-2 text-[11px] md:min-h-7 md:min-w-0"
-                        style={{
-                          backgroundColor: 'var(--bg-card)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-muted)',
-                        }}
+                        className="ash-btn lib-compact-btn lib-badge-text min-h-touch min-w-12 px-2"
+                        data-variant="secondary"
+                        data-size="sm"
                       >
                         Hủy
                       </button>
@@ -1121,21 +987,17 @@ export function LibrarySidebar({
                       <button
                         type="button"
                         onClick={() => onJumpToPage(bm.pageIndex)}
-                        className="min-h-12 min-w-0 flex-1 text-left text-xs font-medium md:min-h-7"
-                        style={{ color: 'var(--text-primary)' }}
+                        className="lib-compact-btn lib-text-primary min-h-touch min-w-0 flex-1 text-left text-xs font-medium"
                       >
                         {bm.label}
                       </button>
-                      <span
-                        className="font-mono tabular-nums shrink-0 text-[11px]"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <span className="lib-badge-text lib-text-muted font-mono tabular-nums shrink-0">
                         tr. {bm.pageIndex + 1}
                       </span>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end gap-1">
+                  <div className="flex flex-wrap items-center justify-end gap-1">
                     <button
                       type="button"
                       disabled={editingBookmarkId === bm.id}
@@ -1143,8 +1005,9 @@ export function LibrarySidebar({
                         setEditingBookmarkId(bm.id);
                         setEditingBookmarkLabel(bm.label);
                       })}
-                      className="inline-flex min-h-12 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
-                      style={{ color: 'var(--text-secondary)' }}
+                      className="ash-btn lib-compact-btn lib-badge-text min-h-touch px-2"
+                      data-variant="ghost"
+                      data-size="sm"
                     >
                       <Pencil size={11} aria-hidden="true" />
                       <span>Đổi tên</span>
@@ -1155,8 +1018,9 @@ export function LibrarySidebar({
                         if (editingBookmarkId === bm.id) guardBookmark(() => void handleDeleteBookmarkClick(bm.id));
                         else void handleDeleteBookmarkClick(bm.id);
                       }}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded px-2 text-[11px] md:min-h-6 md:min-w-0"
-                      style={{ color: 'var(--danger)' }}
+                      className="ash-btn lib-compact-btn lib-badge-text lib-danger-btn min-h-touch min-w-12 px-2"
+                      data-variant="ghost"
+                      data-size="sm"
                     >
                       <Trash2 size={11} aria-hidden="true" />
                       <span>Xóa</span>
@@ -1166,7 +1030,7 @@ export function LibrarySidebar({
               ))}
             </div>
           ) : (
-            <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="lib-text-muted p-2 text-xs">
               Chưa có dấu trang nào trong sách này.
             </p>
           )
@@ -1180,11 +1044,9 @@ export function LibrarySidebar({
                 <article
                   key={hl.id}
                   data-highlight-card={hl.id}
-                  className="flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors"
-                  style={{
-                    backgroundColor: isSelected ? 'var(--bg-raised)' : 'var(--bg-recessed)',
-                    borderColor: isSelected ? colorMeta.swatchVar : 'var(--border)',
-                  }}
+                  data-selected={isSelected ? 'true' : undefined}
+                  data-hl-color={hl.colorKey}
+                  className="lib-hl-card flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors"
                 >
                   <button
                     type="button"
@@ -1192,36 +1054,27 @@ export function LibrarySidebar({
                     className="flex w-full flex-col gap-1.5 text-left"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium">
+                      <span className="lib-badge-text inline-flex items-center gap-1.5 font-medium">
                         <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: colorMeta.swatchVar }}
+                          data-hl-color={hl.colorKey}
+                          className="lib-hl-swatch h-2.5 w-2.5 rounded-full"
                           aria-hidden="true"
                         />
-                        <span style={{ color: 'var(--text-secondary)' }}>{colorMeta.label}</span>
+                        <span className="lib-text-secondary">{colorMeta.label}</span>
                       </span>
-                      <span
-                        className="font-mono tabular-nums text-[11px]"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <span className="lib-badge-text lib-text-muted font-mono tabular-nums">
                         tr. {hl.pageIndex + 1}
                       </span>
                     </div>
 
-                    <p
-                      className="reading-copy line-clamp-2 text-xs"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
+                    <p className="reading-copy lib-text-primary line-clamp-2 text-xs">
                       {hl.quotedText}
                     </p>
 
                     {hl.noteText && (
                       <p
-                        className="line-clamp-2 border-l-2 pl-2 text-[11px]"
-                        style={{
-                          borderColor: colorMeta.swatchVar,
-                          color: 'var(--text-secondary)',
-                        }}
+                        data-hl-color={hl.colorKey}
+                        className="lib-hl-note lib-badge-text lib-text-secondary line-clamp-2 border-l-2 pl-2"
                       >
                         {hl.noteText}
                       </p>
@@ -1232,11 +1085,7 @@ export function LibrarySidebar({
                         {hl.termTags.map((tag) => (
                           <span
                             key={tag}
-                            className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                            style={{
-                              backgroundColor: 'var(--accent-soft)',
-                              color: 'var(--accent-on-soft)',
-                            }}
+                            className="lib-tag-pill rounded px-1.5 py-0.5 font-medium"
                           >
                             {tag}
                           </span>
@@ -1250,11 +1099,7 @@ export function LibrarySidebar({
                       {linkedCardCount > 0 ? (
                         <span
                           data-testid={`highlight-has-card-${hl.id}`}
-                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                          style={{
-                            backgroundColor: 'var(--ok-soft)',
-                            color: 'var(--ok)',
-                          }}
+                          className="lib-ok-pill rounded px-1.5 py-0.5 font-medium"
                         >
                           {linkedCardCount === 1 ? 'Đã có thẻ' : `Đã có ${linkedCardCount} thẻ`}
                         </span>
@@ -1266,7 +1111,9 @@ export function LibrarySidebar({
                           type="button"
                           data-testid={`sidebar-hl-cloze-${hl.id}`}
                           onClick={() => onCreateClozeFromHighlight(hl)}
-                          className="secondary-btn min-h-12 px-2.5 text-xs md:min-h-7"
+                          className="ash-btn lib-compact-btn min-h-touch px-2.5 text-xs"
+                          data-variant="secondary"
+                          data-size="sm"
                         >
                           <Sparkles size={12} aria-hidden="true" />
                           <span>Tạo Cloze</span>
@@ -1279,7 +1126,7 @@ export function LibrarySidebar({
             })}
           </div>
         ) : (
-          <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+          <p className="lib-text-muted p-2 text-xs">
             Kéo chọn văn bản trên trang PDF để tạo highlight 5 màu và ghi chú lề.
           </p>
         )}

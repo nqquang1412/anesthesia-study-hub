@@ -578,33 +578,27 @@ export function PdfReaderPane({
       data-immersive={effectiveImmersive ? 'true' : undefined}
       data-hud-hidden={effectiveImmersive && !effectiveHudVisible ? 'true' : undefined}
       className="pdf-reader relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border"
-      style={{
-        backgroundColor: 'var(--bg-card)',
-        borderColor: 'var(--border)',
-      }}
     >
       {(temporary?.length === 0 || paneError) && (
         <div className="pdf-status-banner flex flex-col">
           {temporary?.length === 0 && (
-            <span role="status" className="px-3 py-1 text-xs" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+            <span role="status" className="lib-status-bar px-3 py-1 text-xs">
               Không định vị được cụm từ trên trang này.
             </span>
           )}
           {paneError && (
             <div
-              className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-              style={{
-                borderColor: 'var(--border)',
-                backgroundColor: 'var(--danger-soft)',
-                color: 'var(--danger)',
-              }}
+              data-error="true"
+              className="lib-status-bar flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
             >
               <span className="min-w-0 break-words">{paneError}</span>
               <button
                 type="button"
                 onClick={() => setPaneError(null)}
                 aria-label="Ẩn thông báo lỗi"
-                className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
+                className="ash-btn min-h-touch min-w-12 shrink-0"
+                data-variant="ghost"
+                data-size="icon"
               >
                 <X size={14} aria-hidden="true" />
               </button>
@@ -700,12 +694,6 @@ export function PdfReaderPane({
         tabIndex={0}
         onScroll={viewport.handleScroll}
         className="ash-paper-surface min-h-0 flex-1 overflow-auto p-3 md:p-4"
-        style={{
-          backgroundColor: 'var(--bg-recessed)',
-          touchAction: viewport.fitMode === 'trim' ? 'pan-y' : 'pan-x pan-y',
-          overflowAnchor: 'none',
-          outlineOffset: '-3px',
-        }}
       >
         <div
           className="mx-auto flex flex-col items-center gap-4"
@@ -785,7 +773,8 @@ export function PdfReaderPane({
               onClick={viewport.handleNavBack}
               aria-label={portraitBackLabel.name}
               title={portraitBackLabel.title}
-              className="pdf-scrubber-nav-back inline-flex min-h-12 min-w-12 items-center gap-1 rounded-full px-3 text-xs font-medium"
+              className="ash-btn pdf-scrubber-nav-back min-h-touch min-w-12 rounded-full px-3 text-xs"
+              data-variant="secondary"
             >
               <Undo2 size={14} aria-hidden="true" />
               <span className="font-mono tabular-nums">{portraitBackLabel.text}</span>
@@ -849,12 +838,7 @@ export function PdfReaderPane({
           data-testid="pdf-undo-toast"
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute top-14 right-3 z-(--z-modal) rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md"
-          style={{
-            backgroundColor: 'var(--bg-card)',
-            borderColor: 'var(--border-strong)',
-            color: 'var(--text-primary)',
-          }}
+          className="lib-surface-card-strong lib-text-primary pointer-events-none absolute top-14 right-3 z-(--z-modal) rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md"
         >
           {history.undoToast}
         </div>

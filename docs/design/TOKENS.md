@@ -30,13 +30,13 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--bg-card-telemetry` | Màu nền | `#FFFFFF` | `#18202B` | `#18202B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-page` | Màu nền | `#FBFCFD` | `#10151C` | `#10151C` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-page-dark` | Màu nền | `#10151C` | `#10151C` | `#10151C` | — | `src/styles/tokens/primitives.css` |
-| `--bg-raised` | Màu nền | `#F1F5FB` | `#1C2531` | `#1C2531` | `hover:bg-[var(--bg-raised)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--bg-raised` | Màu nền | `#F1F5FB` | `#1C2531` | `#1C2531` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-raised-dark` | Màu nền | `#1C2531` | `#1C2531` | `#1C2531` | — | `src/styles/tokens/primitives.css` |
 | `--bg-recessed` | Màu nền | `#EEF2F8` | `#141B24` | `#141B24` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-recessed-dark` | Màu nền | `#141B24` | `#141B24` | `#141B24` | — | `src/styles/tokens/primitives.css` |
 | `--bg-sidebar` | Màu nền | `#EEF2F8` | `#0C1016` | `#0C1016` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-sidebar-dark` | Màu nền | `#0C1016` | `#0C1016` | `#0C1016` | — | `src/styles/tokens/primitives.css` |
-| `--border` | Bề mặt và viền | `#D9E0EA` | `#2C3746` | `#2C3746` | `divide-(--border)`<br>`hover:border-[var(--border)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--border` | Bề mặt và viền | `#D9E0EA` | `#2C3746` | `#2C3746` | `divide-(--border)` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--border-dark` | Bề mặt và viền | `#2C3746` | `#2C3746` | `#2C3746` | — | `src/styles/tokens/primitives.css` |
 | `--border-input` | Bề mặt và viền | `#7A889E` | `#74849B` | `#74849B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--border-input-dark` | Bề mặt và viền | `#74849B` | `#74849B` | `#74849B` | — | `src/styles/tokens/primitives.css` |
@@ -58,7 +58,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--danger-action` | Trạng thái phản hồi | `#AD402B` | `#AD402B` | `#AD402B` | — | `src/styles/tokens/primitives.css` |
 | `--danger-action-fg` | Trạng thái phản hồi | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
 | `--danger-hover` | Trạng thái phản hồi | `#953623` | `#953623` | `#953623` | — | `src/styles/tokens/primitives.css` |
-| `--danger-soft` | Trạng thái phản hồi | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.12)` | `rgba(217, 83, 79, 0.12)` | `hover:bg-[var(--danger-soft)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--danger-soft` | Trạng thái phản hồi | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.12)` | `rgba(217, 83, 79, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--deck-teal` | Màu bộ thẻ | `#14766c` | `#3fbab1` | `#3fbab1` | — | `src/features/flashcards/clozeReview.css` |
 | `--dialog-bottom` | Giới hạn hộp thoại | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | — | `src/styles/components/dialogs.css` |
 | `--dialog-limit` | Giới hạn hộp thoại | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `max-h-[calc(var(--dialog-limit)/2)]` | `src/styles/components/dialogs.css` |
@@ -296,7 +296,6 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--btn-primary-fg` | `--accent-hover` | 10,54:1 | 11,48:1 | 11,48:1 | 10,54:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--btn-primary-fg` | `--due` | 6,85:1 | 9,37:1 | 9,37:1 | 6,85:1 |
-| `--danger` | `--bg-card` | 7,12:1 | 6,97:1 | 6,97:1 | 7,12:1 |
 | `--danger` | `--bg-raised` | 6,51:1 | 6,57:1 | 6,57:1 | 6,51:1 |
 | `--danger` | `--danger-soft` | — | — | — | — |
 | `--danger-action-fg` | `--danger-action` | 5,92:1 | 5,92:1 | 5,92:1 | 5,92:1 |

@@ -74,7 +74,7 @@ export function PdfAnnotationSidebar({
     <div className="annotation-fields contents">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-xs font-medium">
-          <Highlighter size={14} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+          <Highlighter size={14} className="lib-text-accent" aria-hidden="true" />
           <span>
             {highlightDraft.mode === 'create'
               ? `Đánh dấu đoạn trích (trang ${highlightDraft.pageIndex + 1})`
@@ -85,21 +85,15 @@ export function PdfAnnotationSidebar({
           type="button"
           onClick={dismiss}
           aria-label="Đóng khung ghi chú highlight"
-          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
-          style={{ color: 'var(--text-muted)' }}
+          className="ash-btn min-h-touch min-w-12"
+          data-variant="ghost"
+          data-size="icon"
         >
           <X size={14} aria-hidden="true" />
         </button>
       </div>
 
-      <p
-        className="reading-copy line-clamp-2 rounded-md border px-2.5 py-1.5 text-xs"
-        style={{
-          borderColor: 'var(--border)',
-          backgroundColor: 'var(--bg-card)',
-          color: 'var(--text-secondary)',
-        }}
-      >
+      <p className="reading-copy lib-surface-card lib-text-secondary line-clamp-2 rounded-md border px-2.5 py-1.5 text-xs">
         {highlightDraft.quotedText}
       </p>
 
@@ -114,16 +108,12 @@ export function PdfAnnotationSidebar({
               data-hl-color={option.key}
               aria-pressed={selected}
               onClick={() => onSelectColor(option.key)}
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
-              style={{
-                backgroundColor: selected ? 'var(--bg-card)' : 'var(--bg-recessed)',
-                borderColor: selected ? option.swatchVar : 'var(--border)',
-                color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
-              }}
+              className="ash-btn lib-hl-color-btn min-h-touch px-2.5 text-xs"
+              data-variant="secondary"
             >
               <span
-                className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: option.swatchVar }}
+                data-hl-color={option.key}
+                className="lib-hl-swatch h-3 w-3 rounded-full"
                 aria-hidden="true"
               />
               <span>{option.label}</span>
@@ -141,12 +131,7 @@ export function PdfAnnotationSidebar({
         onCompositionEnd={() => onSetComposingState(false)}
         placeholder="Ghi chú lề lâm sàng (tiếng Việt Telex/VNI an toàn)..."
         aria-label="Ghi chú lề"
-        className="w-full rounded-lg border p-2.5 text-xs outline-none"
-        style={{
-          backgroundColor: 'var(--bg-card)',
-          borderColor: 'var(--border-input)',
-          color: 'var(--text-primary)',
-        }}
+        className="lib-input w-full rounded-lg border p-2.5 text-xs outline-none"
       />
 
       {/* Term Tags + Suggestions */}
@@ -157,12 +142,9 @@ export function PdfAnnotationSidebar({
               key={tag}
               type="button"
               onClick={() => onToggleTag(tag)}
-              className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-xs font-medium md:min-h-8"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderColor: 'var(--accent)',
-                color: 'var(--text-primary)',
-              }}
+              className="ash-btn pdf-tag-selected min-h-touch px-2 text-xs"
+              data-variant="secondary"
+              data-size="sm"
               title="Bấm để gỡ thẻ thuật ngữ"
             >
               <span>{tag}</span>
@@ -179,12 +161,9 @@ export function PdfAnnotationSidebar({
                 key={sug}
                 type="button"
                 onClick={() => onToggleTag(sug)}
-                className="inline-flex min-h-12 items-center gap-1 rounded-md border border-dashed px-2 text-xs md:min-h-8"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-secondary)',
-                }}
+                className="ash-btn pdf-tag-suggested min-h-touch border-dashed px-2 text-xs"
+                data-variant="secondary"
+                data-size="sm"
                 title="Gợi ý thuật ngữ từ trích đoạn"
               >
                 <Plus size={12} aria-hidden="true" />
@@ -217,17 +196,13 @@ export function PdfAnnotationSidebar({
             }}
             placeholder="Thêm thẻ thuật ngữ (ví dụ: Đường thở khó)..."
             aria-label="Thêm thẻ thuật ngữ"
-            className="min-h-12 min-w-0 flex-1 rounded-lg border px-2.5 text-xs outline-none md:min-h-9"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-input)',
-              color: 'var(--text-primary)',
-            }}
+            className="lib-input min-h-touch min-w-0 flex-1 rounded-lg border px-2.5 text-xs outline-none"
           />
           <button
             type="button"
             onClick={onAddCustomTag}
-            className="ghost-btn md:h-9"
+            className="ash-btn min-h-touch"
+            data-variant="ghost"
           >
             <Plus size={13} aria-hidden="true" />
             <span>Thêm thẻ</span>
@@ -241,11 +216,7 @@ export function PdfAnnotationSidebar({
     <div
       role="dialog"
       aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
-      className="pdf-annotation ime-form flex max-h-[50%] max-w-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 pb-24 md:max-h-[45%] md:gap-3 md:py-3 md:pb-3"
-      style={{
-        borderColor: 'var(--border-strong)',
-        backgroundColor: 'var(--bg-sidebar)',
-      }}
+      className="pdf-annotation ime-form lib-surface-sidebar-strong flex max-h-[50%] max-w-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 pb-24 md:max-h-[45%] md:gap-3 md:py-3 md:pb-3"
     >
       {fields}
       <div className="annotation-footer ime-actions flex flex-wrap items-center justify-between gap-2">
@@ -254,14 +225,14 @@ export function PdfAnnotationSidebar({
             type="button"
             disabled={isSavingHighlight}
             onClick={() => onDeleteHighlight(highlightDraft.highlightId!)}
-            className="ghost-btn md:h-9"
-            style={{ color: 'var(--danger)' }}
+            className="ash-btn lib-danger-btn min-h-touch"
+            data-variant="ghost"
           >
             <Trash2 size={13} aria-hidden="true" />
             <span>Xóa highlight</span>
           </button>
         ) : (
-          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span className="lib-badge-text lib-text-muted">
             Thẻ thuật ngữ giúp lọc và ôn tập trong Kho tri thức.
           </span>
         )}
@@ -272,7 +243,8 @@ export function PdfAnnotationSidebar({
               type="button"
               disabled={isSavingHighlight}
               onClick={onCreateClozeFromDraft}
-              className="secondary-btn md:h-9"
+              className="ash-btn min-h-touch"
+              data-variant="secondary"
             >
               {highlightDraft.mode === 'edit' ? 'Tạo thẻ Cloze' : 'Lưu & Tạo Cloze'}
             </button>
@@ -280,7 +252,8 @@ export function PdfAnnotationSidebar({
           <button
             type="button"
             onClick={dismiss}
-            className="ghost-btn md:h-9"
+            className="ash-btn min-h-touch"
+            data-variant="ghost"
           >
             Hủy
           </button>
@@ -288,7 +261,8 @@ export function PdfAnnotationSidebar({
             type="button"
             disabled={isSavingHighlight}
             onClick={onSaveHighlight}
-            className="primary-btn md:h-9"
+            className="ash-btn min-h-touch"
+            data-variant="primary"
           >
             {isSavingHighlight ? 'Đang lưu...' : 'Lưu highlight'}
           </button>
