@@ -28,6 +28,9 @@ vi.mock('../lib/tauriApi', () => ({
     spikeSealUnsealSelfCheck: vi.fn(),
     qbankImportGmhsZip: vi.fn(),
     qbankPickGmhsZipWindows: vi.fn(),
+    qbankCountMatchingQuestions: vi.fn(),
+    qbankGetPreviewQuestion: vi.fn(),
+    flashcardCreateCard: vi.fn(),
     srsGetQueueCounts: vi.fn(),
     flashcardListDecks: vi.fn(),
     flashcardListCards: vi.fn(),
@@ -79,6 +82,9 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
     onFocusedModeChange?: (v: boolean) => void;
     onReturnContextChange?: (ctx: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext) => void;
+    onDataChanged?: () => void;
+    onAutoStartShortfall?: (actualCount: number) => void;
+    onAutoStartEmpty?: () => void;
   }) => (
     <div
       data-testid="mock-workbench"
@@ -89,14 +95,25 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
       data-preset-auto={String(Boolean(props.initialLaunchPreset?.autoStart))}
       data-preset-quick={String(Boolean(props.initialLaunchPreset?.quickMode))}
       data-preset-pool={props.initialLaunchPreset?.pool ?? ''}
-      data-preset-limit={props.initialLaunchPreset?.questionLimit}
+      data-preset-limit={props.initialLaunchPreset?.questionLimit ?? ''}
       data-preset-mode={props.initialLaunchPreset?.mode}
+      data-preset-modules={(props.initialLaunchPreset?.moduleExternalIds ?? []).join(',')}
+      data-preset-lessons={(props.initialLaunchPreset?.lessonExternalIds ?? []).join(',')}
     >
       <button type="button" onClick={() => props.onSessionModeChange?.(true)}>
         mock-session-active-on
       </button>
       <button type="button" onClick={() => props.onSessionModeChange?.(false)}>
         mock-session-active-off
+      </button>
+      <button type="button" onClick={() => props.onDataChanged?.()}>
+        mock-wb-data-changed
+      </button>
+      <button type="button" onClick={() => props.onAutoStartShortfall?.(3)}>
+        mock-wb-shortfall
+      </button>
+      <button type="button" onClick={() => props.onAutoStartEmpty?.()}>
+        mock-wb-empty
       </button>
       <button type="button" onClick={() => props.onFocusedModeChange?.(true)}>
         mock-exam-focus-on
@@ -152,10 +169,21 @@ vi.mock('../features/library/LibraryView', () => ({
 vi.mock('../features/flashcards/FlashcardsView', () => ({
   FlashcardsView: vi.fn((props: {
     initialCardId?: string | null;
+    onDueCountChange?: (dueCount: number) => void;
+    onDataChanged?: () => void;
     onJumpToQuestion?: (questionId: number) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   }) => (
     <div data-testid="mock-flashcards" data-card-id={props.initialCardId ?? ''}>
+      <button type="button" onClick={() => props.onDueCountChange?.(9)}>
+        mock-fc-due-9
+      </button>
+      <button type="button" onClick={() => props.onDueCountChange?.(0)}>
+        mock-fc-due-0
+      </button>
+      <button type="button" onClick={() => props.onDataChanged?.()}>
+        mock-fc-data-changed
+      </button>
       <button type="button" onClick={() => props.onJumpToQuestion?.(77)}>
         mock-jump-question
       </button>
@@ -268,6 +296,10 @@ beforeEach(() => {
     buildMs: 3,
   });
   mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
+  mockedApi.qbankCountMatchingQuestions.mockResolvedValue({
+    matchedCount: 100,
+    asOfEpochMs: 1_765_324_800_000,
+  });
   mockedApi.srsGetQueueCounts.mockResolvedValue(makeAppSmokeSnapshot().queue);
   mockedApi.resourceSearch.mockResolvedValue([]);
   mockedApi.syncGetStatus.mockResolvedValue(offlineStatus);
@@ -2236,7 +2268,7 @@ describe('App integration smoke', () => {
     expect(workbenchAfterDue).not.toBeNull();
     expect(workbenchAfterDue?.getAttribute('data-preset-auto')).toBe('true');
     expect(workbenchAfterDue?.getAttribute('data-preset-pool')).toBe('dueSrs');
-    expect(workbenchAfterDue?.getAttribute('data-preset-limit')).toBe('20');
+    expect(workbenchAfterDue?.getAttribute('data-preset-limit')).toBe('12');
     expect(workbenchAfterDue?.getAttribute('data-preset-mode')).toBe('tutor');
 
     // Return to Dashboard and click Phiên nhanh 5 câu -> launches quickMode autoStart preset
@@ -4109,5 +4141,289 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     });
     expect(container!.querySelectorAll('.top-nav-badge')).toHaveLength(0);
     expect(container!.querySelectorAll('.pill-tab-badge')).toHaveLength(0);
+  });
+
+  it('số trên nút không vượt N (questionLimit: N), còn M<N mở M và báo ngắn, M=0 không mở mà làm mới', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+
+    const base = makeAppSmokeSnapshot();
+    const snap = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 10, flashcardDueCount: 4, totalDueCount: 14 },
+      modules: [
+        {
+          externalId: 'mod-airway',
+          code: 1,
+          name: 'Đường thở',
+          orderIndex: 1,
+          totalQuestions: 10,
+          mastered: 1,
+          learning: 2,
+          needsReview: 3,
+          unseen: 4,
+          dueSrsCount: 3,
+          attemptsTotal: 10,
+          attemptsCorrect: 6,
+          accuracyPercent: 60,
+        },
+      ],
+      lessons: [
+        {
+          externalId: 'les-airway-1',
+          moduleExternalId: 'mod-airway',
+          name: 'Đánh giá đường thở',
+          orderIndex: 1,
+          totalQuestions: 10,
+          mastered: 1,
+          learning: 2,
+          needsReview: 3,
+          unseen: 4,
+          dueSrsCount: 3,
+        },
+      ],
+    };
+    const refreshedSnap = {
+      ...snap,
+      queue: { ...snap.queue, qbankDueCount: 0, flashcardDueCount: 4, totalDueCount: 4 },
+    };
+
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snap);
+    mockedApi.qbankCountMatchingQuestions.mockResolvedValue({
+      matchedCount: 15, // Nhiều hơn 10 trên nút Hero
+      asOfEpochMs: 1_765_324_800_000,
+    });
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    // 1. Nút Hero "Ôn 10 câu hỏi" khi DB tăng lên 15 câu đến hạn -> questionLimit giữ đúng 10 (không bao giờ > N).
+    await clickButton('[data-testid="dash-cta-mcq-due"]');
+    let wb = container!.querySelector('[data-testid="mock-workbench"]')!;
+    expect(wb).not.toBeNull();
+    expect(wb.getAttribute('data-preset-pool')).toBe('dueSrs');
+    expect(wb.getAttribute('data-preset-limit')).toBe('10');
+    expect(container!.textContent).not.toContain('Hiện còn');
+
+    // Quay về Hôm nay.
+    await clickButton('header.top-nav button[aria-label="Hôm nay"]');
+
+    // 2. Lúc bấm Hero "Ôn 10 câu hỏi", kho chỉ còn M = 4 < 10 -> mở M=4 câu và báo ngắn "Hiện còn 4 câu" (không dialog chặn).
+    mockedApi.qbankCountMatchingQuestions.mockResolvedValueOnce({
+      matchedCount: 4,
+      asOfEpochMs: 1_765_324_800_000,
+    });
+    await clickButton('[data-testid="dash-cta-mcq-due"]');
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    wb = container!.querySelector('[data-testid="mock-workbench"]')!;
+    expect(wb).not.toBeNull();
+    expect(wb.getAttribute('data-preset-limit')).toBe('4');
+    expect(
+      Array.from(container!.querySelectorAll('[role="status"]'), (el) => el.textContent).join(' '),
+    ).toContain('Hiện còn 4 câu');
+
+    // 3. Quay về Hôm nay, mở bài "Đánh giá đường thở" -> nút theo bài đếm qua qbankCountMatchingQuestions và truyền questionLimit=N.
+    await clickButton('header.top-nav button[aria-label="Hôm nay"]');
+    mockedApi.qbankCountMatchingQuestions.mockImplementation(async ({ pool }) => ({
+      matchedCount: pool === 'dueSrs' ? 3 : pool === 'incorrect' ? 2 : 4,
+      asOfEpochMs: 1_765_324_800_000,
+    }));
+    await clickButton('#dash-panel-mod .today-lesson-btn');
+    const dueLessonBtn = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.today-lesson-open button'),
+    ).find((b) => b.textContent === 'Ôn 3 câu đến hạn')!;
+    expect(dueLessonBtn).toBeDefined();
+    // Lúc bấm bài còn đúng 3 -> truyền questionLimit: 3 + đúng lessonExternalIds.
+    await act(async () => {
+      dueLessonBtn.click();
+    });
+    wb = container!.querySelector('[data-testid="mock-workbench"]')!;
+    expect(wb.getAttribute('data-preset-limit')).toBe('3');
+    expect(wb.getAttribute('data-preset-lessons')).toBe('les-airway-1');
+    expect(wb.getAttribute('data-preset-modules')).toBe('mod-airway');
+
+    // 4. Quay về Hôm nay, lúc bấm Hero "Ôn 10 câu hỏi" kho còn M = 0 -> KHÔNG mở Workbench, làm mới số và báo ngắn.
+    await clickButton('header.top-nav button[aria-label="Hôm nay"]');
+    const callsBeforeZero = mockedApi.dashboardGetSnapshot.mock.calls.length;
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(refreshedSnap);
+    mockedApi.qbankCountMatchingQuestions.mockResolvedValueOnce({
+      matchedCount: 0,
+      asOfEpochMs: 1_765_324_800_000,
+    });
+    await clickButton('[data-testid="dash-cta-mcq-due"]');
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+    expect(mockedApi.dashboardGetSnapshot.mock.calls.length).toBeGreaterThan(callsBeforeZero);
+    expect(container!.textContent).toContain('4 mục cần ôn');
+    expect(
+      Array.from(container!.querySelectorAll('[role="status"]'), (el) => el.textContent).join(' '),
+    ).toContain('Hiện không còn câu phù hợp');
+  });
+
+  it('tín hiệu đổi dữ liệu chung (M6, M7): QBank, Drive/ZIP sync, Thẻ ghi nhớ và gộp một nhịp', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+
+    const base = makeAppSmokeSnapshot();
+    const snap1 = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 10, flashcardDueCount: 5, totalDueCount: 15 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const snapAfterQbank = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 18, flashcardDueCount: 5, totalDueCount: 23 },
+      osce: { dueCount: 1, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const snapAfterZipSync = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 22, flashcardDueCount: 8, totalDueCount: 30 },
+      osce: { dueCount: 3, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const snapAfterCoalesced = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 7, flashcardDueCount: 3, totalDueCount: 10 },
+      osce: { dueCount: 0, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+
+    const badgeMap = () =>
+      Object.fromEntries(
+        Array.from(container!.querySelectorAll('.top-nav-link'), (btn) => [
+          btn.querySelector('.top-nav-label')?.textContent ?? '',
+          btn.querySelector('.top-nav-badge')?.textContent ?? null,
+        ]),
+      );
+
+    mockedApi.dashboardGetSnapshot.mockReset();
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snap1);
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '10', 'Thẻ ghi nhớ': '5', OSCE: '1' });
+
+    // M7: onDueCountChange trên FlashcardsView cập nhật ngay huy hiệu Thẻ ghi nhớ (9 -> xóa khi 0).
+    await clickButton('header.top-nav button[aria-label^="Thẻ ghi nhớ"]');
+    await clickButton('[data-testid="mock-flashcards"] button:nth-of-type(1)'); // mock-fc-due-9
+    expect(badgeMap()['Thẻ ghi nhớ']).toBe('9');
+    await clickButton('[data-testid="mock-flashcards"] button:nth-of-type(2)'); // mock-fc-due-0
+    expect(badgeMap()['Thẻ ghi nhớ']).toBeNull();
+
+    // Gộp nhiều tín hiệu đổi dữ liệu trong cùng một nhịp thành đúng 1 lần gọi dashboardGetSnapshot.
+    const callsBeforeBurst = mockedApi.dashboardGetSnapshot.mock.calls.length;
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(snapAfterCoalesced);
+    await act(async () => {
+      const fcChangeBtn = container!.querySelector<HTMLButtonElement>(
+        '[data-testid="mock-flashcards"] button:nth-of-type(3)',
+      )!;
+      fcChangeBtn.click();
+      fcChangeBtn.click();
+      fcChangeBtn.click();
+    });
+    expect(mockedApi.dashboardGetSnapshot.mock.calls.length).toBe(callsBeforeBurst + 1);
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '7', 'Thẻ ghi nhớ': '3', OSCE: null });
+
+    // M6: Nhập QBank ở Cài đặt desktop (cause='qbank') phải làm mới navBadges.
+    await clickButton('header.top-nav button[aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-content');
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(snapAfterQbank);
+    mockedApi.qbankPickGmhsZipWindows.mockResolvedValueOnce('D:\\qbank-m6.zip');
+    mockedApi.qbankImportGmhsZip.mockResolvedValueOnce({
+      runId: 'm6',
+      releaseId: 2,
+      catalogId: 'GMHS',
+      catalogVersion: 2,
+      replay: false,
+      newCount: 8,
+      changedCount: 0,
+      unchangedCount: 0,
+      svgAssetCount: 0,
+      srsCardsReset: 0,
+    });
+    await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-ghost');
+    await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-primary');
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '18', 'Thẻ ghi nhớ': '5', OSCE: '1' });
+
+    // Major-2: Nhập gói đồng bộ ZIP (cause=undefined) ở Cài đặt phải làm mới navBadges.
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-zip"]');
+    mockedApi.dashboardGetSnapshot.mockResolvedValueOnce(snapAfterZipSync);
+    mockedApi.syncImportLocalZip.mockResolvedValueOnce({
+      envelopesProcessed: 1,
+      eventsApplied: 4,
+      eventsSkipped: 0,
+      eventsDeferred: 0,
+      blobsImported: 0,
+      fsrsCardsReplayed: 3,
+      sessionsImported: 1,
+    });
+    await clickButton('[data-testid="sync-import-local-btn"]');
+    expect(badgeMap()).toMatchObject({ 'Bàn học': '22', 'Thẻ ghi nhớ': '8', OSCE: '3' });
+  });
+
+  it('nhập QBank ở lớp phủ Cài đặt mobile 390px làm mới Hôm nay và huy hiệu mà vẫn giữ tab và vị trí cuộn', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+
+    const base = makeAppSmokeSnapshot();
+    const snapBefore = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 6, flashcardDueCount: 2, totalDueCount: 8 },
+      osce: { dueCount: 0, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+    const snapAfter = {
+      ...base,
+      queue: { ...base.queue, qbankDueCount: 11, flashcardDueCount: 2, totalDueCount: 13 },
+      osce: { dueCount: 0, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+    };
+
+    mockedApi.dashboardGetSnapshot.mockReset();
+    mockedApi.dashboardGetSnapshot
+      .mockResolvedValueOnce(snapBefore)
+      .mockResolvedValueOnce(snapAfter);
+    mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
+      platform: 'android',
+      dataRoot: '/data/ash',
+      booksDir: '/data/ash/books',
+      maxCacheBytes: 64 * 1024 * 1024,
+      maxOpenDocs: 2,
+    });
+    mockedApi.qbankPickAndImportGmhsZipAndroid.mockResolvedValueOnce({
+      runId: 'mob-1',
+      releaseId: 3,
+      catalogId: 'GMHS',
+      catalogVersion: 3,
+      replay: false,
+      newCount: 5,
+      changedCount: 0,
+      unchangedCount: 0,
+      svgAssetCount: 0,
+      srsCardsReset: 0,
+    });
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(container!.textContent).toContain('8 mục cần ôn');
+
+    // Chuyển sang tab Kết quả và cuộn .main-stage xuống 160px trước khi mở lớp phủ Cài đặt.
+    await clickButton('[data-testid="dash-tab-res"]');
+    const stage = container!.querySelector<HTMLElement>('.main-stage')!;
+    stage.scrollTop = 160;
+    stage.dispatchEvent(new Event('scroll'));
+
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-content');
+    await clickButton('[aria-label="Nhập bộ đề GMHS"] .settings-btn-primary');
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+
+    // Hôm nay và huy hiệu đã cập nhật sang 13/11, tab Kết quả và scrollTop=160 được giữ nguyên.
+    expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('13 mục cần ôn');
+    expect(container!.querySelector('[data-testid="dash-tab-res"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(stage.scrollTop).toBe(160);
+    expect(
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 11 đến hạn"] .pill-tab-badge')?.textContent,
+    ).toBe('11');
   });
 });

@@ -14,7 +14,7 @@ export interface TodayHeroProps {
   activeExam: ActiveSessionCard | null;
   onRefresh: () => void;
   onResumeSession: (sessionId: string) => void;
-  onStartMcqDue: () => void;
+  onStartMcqDue: (limit?: number) => void;
   onStartFlashcardsDue: () => void;
   onOpenWorkbenchDefault: () => void;
   onOpenSettings: () => void;
@@ -45,6 +45,7 @@ export function TodayHero({
   const isEmptyRepo = qbankPoolTotal === 0 && flashcardTotal === 0;
   const preferFlashcards = due === 0 && flashcardDue > 0;
 
+  const dueLimit = due > 0 ? Math.min(20, due) : 0;
   const mcqAction = {
     id: 'mcq',
     label: !qbankPoolTotal
@@ -54,7 +55,11 @@ export function TodayHero({
         : due > 0
           ? `Ôn ${formatIntVi(due)} câu hỏi`
           : 'Luyện thêm câu hỏi',
-    onClick: !qbankPoolTotal ? onOpenSettings : due > 0 ? onStartMcqDue : onOpenWorkbenchDefault,
+    onClick: !qbankPoolTotal
+      ? onOpenSettings
+      : due > 0
+        ? () => onStartMcqDue(dueLimit)
+        : onOpenWorkbenchDefault,
   };
 
   const flashcardAction = {

@@ -60,6 +60,7 @@ function resolveRowQuestionId(row: Row, isCards: boolean): number | null {
 export interface StudioProps {
   resume: (id: string) => void;
   onOpenQuestion?: (questionId: number) => void;
+  onDataChanged?: () => void;
   isStrictExam?: boolean;
   triggerDisabled?: boolean;
 }
@@ -67,6 +68,7 @@ export interface StudioProps {
 export function Studio({
   resume,
   onOpenQuestion,
+  onDataChanged,
   isStrictExam = false,
   triggerDisabled = false,
 }: StudioProps) {
@@ -91,6 +93,7 @@ export function Studio({
             close={() => ref.current?.close ? ref.current.close() : setOpen(false)}
             resume={resume}
             onOpenQuestion={onOpenQuestion}
+            onDataChanged={onDataChanged}
             isStrictExam={isStrictExam}
           />
         )}
@@ -102,11 +105,13 @@ function Report({
   close,
   resume,
   onOpenQuestion,
+  onDataChanged,
   isStrictExam = false,
 }: {
   close: () => void;
   resume: (id: string) => void;
   onOpenQuestion?: (questionId: number) => void;
+  onDataChanged?: () => void;
   isStrictExam?: boolean;
 }) {
   const [page, setPage] = useState<Page>();
@@ -214,6 +219,7 @@ function Report({
       const res = await ashApi.practiceCramQuestions([questionId]);
       if (unmountedRef.current) return;
       if (res?.state?.session?.id) {
+        onDataChanged?.();
         close();
         resume(res.state.session.id);
       }
@@ -281,9 +287,11 @@ function Report({
       });
       if (!expected) setPlan(result);
       else if (cards) {
+        onDataChanged?.();
         setPlan(undefined);
         await act('get');
       } else if (result.session) {
+        onDataChanged?.();
         close();
         resume(result.session);
       }
@@ -649,7 +657,10 @@ function Report({
             seed={clozeSeed}
             compact={true}
             onClose={() => setClozeSeed(null)}
-            onSaved={() => setClozeNotice('Đã lưu thẻ Cloze vào FSRS.')}
+            onSaved={() => {
+              setClozeNotice('Đã lưu thẻ Cloze vào FSRS.');
+              onDataChanged?.();
+            }}
           />
         </div>
       )}

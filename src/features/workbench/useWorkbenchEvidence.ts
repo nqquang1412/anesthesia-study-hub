@@ -42,6 +42,7 @@ export interface UseWorkbenchEvidenceOptions {
   previewDetail: QBankPreviewDetail | null;
   previewChecked: boolean;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  onDataChanged?: () => void;
 }
 
 export function useWorkbenchEvidence({
@@ -58,6 +59,7 @@ export function useWorkbenchEvidence({
   previewDetail,
   previewChecked,
   onJumpToLibrary,
+  onDataChanged,
 }: UseWorkbenchEvidenceOptions) {
   const termLookupSeqRef = useRef(0);
   const citationSeqRef = useRef(0);
@@ -180,8 +182,9 @@ export function useWorkbenchEvidence({
       if (revealedQuestionId !== null && card.sourceQuestionId === revealedQuestionId) {
         setLinkedCards((prev) => [card, ...prev.filter((item) => item.id !== card.id)]);
       }
+      onDataChanged?.();
     },
-    [revealedQuestionId],
+    [revealedQuestionId, onDataChanged],
   );
 
   // Khi chuyển từ lời giải sang PDF ở cột phải, nút gốc bị tháo khỏi DOM.

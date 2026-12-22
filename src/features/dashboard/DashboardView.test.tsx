@@ -15,10 +15,13 @@ vi.mock('../../lib/tauriApi', () => ({
 import { ashApi, type DashboardSnapshot, type StudySessionStateDto } from '../../lib/tauriApi';
 import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi, parseReviewGoal } from './DashboardCharts';
 import { DashboardView, type DashboardUiState } from './DashboardView';
+import { LessonPoolActions } from './ModuleBook';
+import { resolveQuickCountOptions } from './TimeFit';
 import {
   clampQuickStudyCount,
   computeTimeFitCount,
   computeTimeFitPlan,
+  formatRemainingMinutesVi,
   normalizeViSearch,
   QUICK_STUDY_MAX_QUESTIONS,
 } from './dashboardHelpers';
@@ -666,7 +669,7 @@ describe('DashboardView', () => {
     await act(async () => {
       button.click();
     });
-    expect(start).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledExactlyOnceWith(20);
   });
 
   it('giữ hàng đợi trước phiên mới nhất, sách và OSCE khi đổi khổ, không mất focus hay ngày đã chọn', async () => {
@@ -1016,7 +1019,7 @@ describe('DashboardView', () => {
       (container!.querySelector('[data-testid="dash-module-mod-airway"]') as HTMLButtonElement).click();
     });
 
-    expect(onStartMcqDue).toHaveBeenCalledTimes(1);
+    expect(onStartMcqDue).toHaveBeenCalledExactlyOnceWith(12);
     expect(onStartFlashcardsDue).toHaveBeenCalledTimes(1);
     expect(onOpenModule).toHaveBeenCalledWith('mod-airway');
 
@@ -1204,7 +1207,7 @@ describe('DashboardView', () => {
     );
     expect(fitCard.textContent).not.toContain('khóa phiên nhanh');
 
-    // Kho nhỏ hơn 20 câu: báo số câu khả dụng và không vượt tổng số câu của kho
+    // Kho dưới 5 câu (3 câu): ẩn 5/10/20 và chỉ hiện đúng 1 nút "3 câu"
     const smallSnap = makeEmptySnapshot();
     smallSnap.mastery.totalActive = 3;
     smallSnap.queue.qbankTotalCount = 3;
@@ -1228,10 +1231,34 @@ describe('DashboardView', () => {
       container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
     });
     expect(fitCard.textContent).toContain('Hiện có 3 câu khả dụng');
+    expect(container!.querySelector('[data-testid="dash-quick-study-5"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="dash-quick-study-10"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="dash-quick-study-20"]')).toBeNull();
+    const q3 = container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-3"]')!;
+    expect(q3.textContent?.trim()).toBe('3 câu');
     await act(async () => {
-      container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!.click();
+      q3.click();
     });
     expect(onQuickStudy).toHaveBeenLastCalledWith(3);
+
+    // Kho 7 câu: chỉ hiện mốc 5 câu, ẩn 10 câu và 20 câu
+    const sevenSnap = makeEmptySnapshot();
+    sevenSnap.mastery.totalActive = 7;
+    sevenSnap.queue.qbankTotalCount = 7;
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(sevenSnap);
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới Hôm nay"]')!.click();
+    });
+    expect(fitCard.textContent).toContain('Hiện có 7 câu khả dụng');
+    expect(container!.querySelector('[data-testid="dash-quick-study-5"]')?.textContent?.trim()).toBe('5 câu');
+    expect(container!.querySelector('[data-testid="dash-quick-study-10"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="dash-quick-study-20"]')).toBeNull();
+    expect(resolveQuickCountOptions(0)).toEqual([]);
+    expect(resolveQuickCountOptions(1)).toEqual([1]);
+    expect(resolveQuickCountOptions(4)).toEqual([4]);
+    expect(resolveQuickCountOptions(7)).toEqual([5]);
+    expect(resolveQuickCountOptions(15)).toEqual([5, 10]);
+    expect(resolveQuickCountOptions(20)).toEqual([5, 10, 20]);
   });
 
   it('tính số câu Bạn có bao lâu? theo tutorPace, khớp session.rs và chặn ở tổng số câu kho', async () => {
@@ -1580,7 +1607,7 @@ describe('DashboardView', () => {
     const persistedStateRef: { current: DashboardUiState | null } = { current: null };
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValue(snap);
     vi.mocked(ashApi.qbankCountMatchingQuestions).mockImplementation(async ({ pool }) => ({
-      matchedCount: pool === 'incorrect' ? 2 : 5,
+      matchedCount: pool === 'dueSrs' ? 2 : pool === 'incorrect' ? 2 : 5,
       asOfEpochMs: 1_765_324_800_000,
     }));
 
@@ -1631,6 +1658,12 @@ describe('DashboardView', () => {
       'Làm 5 câu mới',
     ]);
     expect(ashApi.qbankCountMatchingQuestions).toHaveBeenCalledWith({
+      pool: 'dueSrs',
+      moduleExternalIds: ['mod-airway'],
+      lessonExternalIds: ['les-capno'],
+      difficulties: [],
+    });
+    expect(ashApi.qbankCountMatchingQuestions).toHaveBeenCalledWith({
       pool: 'incorrect',
       moduleExternalIds: ['mod-airway'],
       lessonExternalIds: ['les-capno'],
@@ -1651,16 +1684,19 @@ describe('DashboardView', () => {
       moduleExternalId: 'mod-airway',
       lessonExternalId: 'les-capno',
       pool: 'dueSrs',
+      questionLimit: 2,
     });
     expect(onStartLesson).toHaveBeenNthCalledWith(2, {
       moduleExternalId: 'mod-airway',
       lessonExternalId: 'les-capno',
       pool: 'incorrect',
+      questionLimit: 2,
     });
     expect(onStartLesson).toHaveBeenNthCalledWith(3, {
       moduleExternalId: 'mod-airway',
       lessonExternalId: 'les-capno',
       pool: 'unanswered',
+      questionLimit: 5,
     });
 
     // Sắp xếp "Cần ôn nhiều trước": Thán đồ (2+2=4) đứng trước Đặt nội khí quản (0+3=3)
@@ -1840,6 +1876,7 @@ describe('DashboardView', () => {
       },
     ];
 
+    let resolveSlowDue!: (v: { matchedCount: number; asOfEpochMs: number }) => void;
     let resolveSlowIncorrect!: (v: { matchedCount: number; asOfEpochMs: number }) => void;
     let resolveSlowUnanswered!: (v: { matchedCount: number; asOfEpochMs: number }) => void;
     let phase: 'upgraded' | 'race-slow' | 'race-fast' | 'error' = 'upgraded';
@@ -1849,18 +1886,25 @@ describe('DashboardView', () => {
       const lessonId = lessonExternalIds?.[0];
       if (phase === 'upgraded') {
         if (lessonId === 'les-upgraded') {
-          return { matchedCount: pool === 'incorrect' ? 3 : 0, asOfEpochMs: 1 };
+          return {
+            matchedCount: pool === 'dueSrs' ? 1 : pool === 'incorrect' ? 3 : 0,
+            asOfEpochMs: 1,
+          };
         }
-        return { matchedCount: pool === 'incorrect' ? 0 : 2, asOfEpochMs: 1 };
+        return { matchedCount: pool === 'unanswered' ? 2 : 0, asOfEpochMs: 1 };
       }
       if (phase === 'race-slow' && lessonId === 'les-upgraded') {
         return new Promise((resolve) => {
-          if (pool === 'incorrect') resolveSlowIncorrect = resolve;
+          if (pool === 'dueSrs') resolveSlowDue = resolve;
+          else if (pool === 'incorrect') resolveSlowIncorrect = resolve;
           else resolveSlowUnanswered = resolve;
         });
       }
       if (phase === 'race-fast' && lessonId === 'les-blank-exam') {
-        return { matchedCount: pool === 'incorrect' ? 1 : 4, asOfEpochMs: 1 };
+        return {
+          matchedCount: pool === 'dueSrs' ? 0 : pool === 'incorrect' ? 1 : 4,
+          asOfEpochMs: 1,
+        };
       }
       throw new Error('count ipc failed');
     });
@@ -1923,6 +1967,7 @@ describe('DashboardView', () => {
     ).toEqual(['Làm lại 1 câu sai', 'Làm 4 câu mới']);
 
     await act(async () => {
+      resolveSlowDue({ matchedCount: 77, asOfEpochMs: 2 });
       resolveSlowIncorrect({ matchedCount: 99, asOfEpochMs: 2 });
       resolveSlowUnanswered({ matchedCount: 88, asOfEpochMs: 2 });
     });
@@ -1931,7 +1976,7 @@ describe('DashboardView', () => {
       Array.from(container!.querySelectorAll('.today-lesson-open button'), (b) => b.textContent),
     ).toEqual(['Làm lại 1 câu sai', 'Làm 4 câu mới']);
 
-    // 4. Đếm lỗi: vẫn giữ nút không ghi số và bấm chạy được.
+    // 4. Đếm lỗi: cả 3 nút giữ nhãn không ghi số và bấm chạy với questionLimit: null.
     phase = 'error';
     await act(async () => {
       lessonBtn('Bài nâng phiên bản câu hỏi').click();
@@ -1941,17 +1986,25 @@ describe('DashboardView', () => {
       container!.querySelectorAll<HTMLButtonElement>('.today-lesson-open button'),
     );
     expect(fallbackButtons.map((b) => b.textContent)).toEqual([
-      'Ôn 1 câu đến hạn',
+      'Ôn câu đến hạn',
       'Làm lại câu sai',
       'Làm câu mới',
     ]);
     await act(async () => {
+      fallbackButtons[0].click();
       fallbackButtons[1].click();
     });
     expect(onStartLesson).toHaveBeenCalledWith({
       moduleExternalId: 'mod-airway',
       lessonExternalId: 'les-upgraded',
+      pool: 'dueSrs',
+      questionLimit: null,
+    });
+    expect(onStartLesson).toHaveBeenCalledWith({
+      moduleExternalId: 'mod-airway',
+      lessonExternalId: 'les-upgraded',
       pool: 'incorrect',
+      questionLimit: null,
     });
   });
 
@@ -2505,5 +2558,210 @@ describe('DashboardView', () => {
     });
     expect(container!.querySelectorAll('#dash-panel-mod tbody tr.today-row')).toHaveLength(1);
     expect(container!.querySelector('.today-lesson-label')?.textContent).toContain('#40');
+  });
+
+  it('Minor-2 (M8): làm tròn lên số phút còn lại của bài thi (30 giây vẫn báo còn 1 phút, không báo 0 phút)', async () => {
+    expect(formatRemainingMinutesVi(30_000)).toBe('còn 1 phút');
+    expect(formatRemainingMinutesVi(1)).toBe('còn 1 phút');
+    expect(formatRemainingMinutesVi(60_000)).toBe('còn 1 phút');
+    expect(formatRemainingMinutesVi(60_001)).toBe('còn 2 phút');
+    expect(formatRemainingMinutesVi(0)).toBe('còn 0 phút');
+    expect(formatRemainingMinutesVi(-5_000)).toBe('còn 0 phút');
+
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [
+      {
+        ...snap.resumableSessions[1],
+        id: 'exam-30s',
+        mode: 'exam',
+        status: 'inProgress',
+        answeredCount: 19,
+        totalItems: 20,
+        remainingMs: 30_000,
+      },
+    ];
+    await renderDashboard(snap);
+    expect(container!.querySelector('.today-lede')?.textContent).toBe('Đã làm 19/20 câu, còn 1 phút.');
+  });
+
+  it('Minor-2 (M2): LessonPoolActions cùng instance xóa nút cũ ngay khi đổi bài (state.key) và hủy phản hồi muộn (cancelled)', async () => {
+    const lessonA = {
+      externalId: 'les-a',
+      moduleExternalId: 'mod-airway',
+      name: 'Bài A',
+      orderIndex: 1,
+      totalQuestions: 10,
+      mastered: 1,
+      learning: 2,
+      needsReview: 3,
+      unseen: 4,
+      dueSrsCount: 2,
+    };
+    const lessonB = {
+      externalId: 'les-b',
+      moduleExternalId: 'mod-airway',
+      name: 'Bài B',
+      orderIndex: 2,
+      totalQuestions: 8,
+      mastered: 0,
+      learning: 1,
+      needsReview: 1,
+      unseen: 6,
+      dueSrsCount: 1,
+    };
+
+    const resolversA: Array<(v: { matchedCount: number; asOfEpochMs: number }) => void> = [];
+    const resolversB: Array<(v: { matchedCount: number; asOfEpochMs: number }) => void> = [];
+    let slowMode = false;
+
+    vi.mocked(ashApi.qbankCountMatchingQuestions).mockImplementation(async ({ pool, lessonExternalIds }) => {
+      const id = lessonExternalIds?.[0];
+      if (!slowMode && id === 'les-a') {
+        return { matchedCount: pool === 'dueSrs' ? 2 : pool === 'incorrect' ? 3 : 4, asOfEpochMs: 1 };
+      }
+      if (slowMode && id === 'les-a') {
+        return new Promise((resolve) => {
+          resolversA.push(resolve);
+        });
+      }
+      if (!slowMode && id === 'les-b') {
+        return new Promise((resolve) => {
+          resolversB.push(resolve);
+        });
+      }
+      return { matchedCount: 1, asOfEpochMs: 2 };
+    });
+
+    const onStartLesson = vi.fn();
+    await act(async () => {
+      root!.render(
+        <LessonPoolActions lesson={lessonA} quickStudyLocked={false} onStartLesson={onStartLesson} />,
+      );
+    });
+    await flushUi();
+    expect(Array.from(container!.querySelectorAll('button'), (b) => b.textContent)).toEqual([
+      'Ôn 2 câu đến hạn',
+      'Làm lại 3 câu sai',
+      'Làm 4 câu mới',
+    ]);
+
+    // 1. Đổi sang Bài B trên CÙNG instance (không đổi key) khi Bài B chưa resolve:
+    // Phải chuyển sang trạng thái đang đếm ngay, không giữ nút cũ của Bài A (bắt lỗi xóa state.key).
+    await act(async () => {
+      root!.render(
+        <LessonPoolActions lesson={lessonB} quickStudyLocked={false} onStartLesson={onStartLesson} />,
+      );
+    });
+    expect(container!.querySelector('.today-lesson-actions')?.getAttribute('aria-busy')).toBe('true');
+    expect(container!.querySelectorAll('button')).toHaveLength(0);
+
+    // 2. Chuyển sang Bài A (treo chậm), rồi chuyển ngay sang Bài B (resolve 1/1/1),
+    // sau đó mới cho Bài A trả 99 -> kết quả muộn của Bài A phải bị hủy (bắt lỗi xóa cancelled).
+    slowMode = true;
+    await act(async () => {
+      root!.render(
+        <LessonPoolActions lesson={lessonA} quickStudyLocked={false} onStartLesson={onStartLesson} />,
+      );
+    });
+    expect(resolversA).toHaveLength(3);
+
+    await act(async () => {
+      root!.render(
+        <LessonPoolActions lesson={lessonB} quickStudyLocked={false} onStartLesson={onStartLesson} />,
+      );
+    });
+    await flushUi();
+    expect(Array.from(container!.querySelectorAll('button'), (b) => b.textContent)).toEqual([
+      'Ôn 1 câu đến hạn',
+      'Làm lại 1 câu sai',
+      'Làm 1 câu mới',
+    ]);
+
+    await act(async () => {
+      for (const resolve of resolversA) {
+        resolve({ matchedCount: 99, asOfEpochMs: 3 });
+      }
+      for (const resolve of resolversB) {
+        resolve({ matchedCount: 88, asOfEpochMs: 3 });
+      }
+    });
+    await flushUi();
+    expect(Array.from(container!.querySelectorAll('button'), (b) => b.textContent)).toEqual([
+      'Ôn 1 câu đến hạn',
+      'Làm lại 1 câu sai',
+      'Làm 1 câu mới',
+    ]);
+  });
+
+  it('refreshSeq làm mới Hôm nay và đếm lại bài đang mở mà không mất tab hay vị trí cuộn', async () => {
+    const stage = document.createElement('div');
+    stage.className = 'main-stage';
+    container!.appendChild(stage);
+    const stageRoot = createRoot(stage);
+
+    const snap1 = makePopulatedSnapshot();
+    snap1.resumableSessions = [];
+    snap1.queue.qbankDueCount = 4;
+    snap1.queue.flashcardDueCount = 2;
+    snap1.queue.totalDueCount = 6;
+    const snap2 = makePopulatedSnapshot();
+    snap2.resumableSessions = [];
+    snap2.queue.qbankDueCount = 4;
+    snap2.queue.flashcardDueCount = 3;
+    snap2.queue.totalDueCount = 7;
+
+    vi.mocked(ashApi.dashboardGetSnapshot)
+      .mockResolvedValueOnce(snap1)
+      .mockResolvedValueOnce(snap2);
+
+    try {
+      await act(async () => {
+        stageRoot.render(
+          <DashboardView
+            refreshSeq={0}
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={vi.fn()}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+          />,
+        );
+      });
+      await flushUi();
+
+      // Chuyển sang tab Lịch ôn và cuộn xuống 180px.
+      await act(async () => {
+        stage.querySelector<HTMLButtonElement>('[data-testid="dash-tab-plan"]')!.click();
+      });
+      stage.scrollTop = 180;
+      stage.dispatchEvent(new Event('scroll'));
+
+      // Tăng refreshSeq -> tải lại dữ liệu nhưng giữ nguyên tab Lịch ôn và scrollTop=180.
+      await act(async () => {
+        stageRoot.render(
+          <DashboardView
+            refreshSeq={1}
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={vi.fn()}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+          />,
+        );
+      });
+      await flushUi();
+
+      expect(stage.querySelector('.today-heading')?.textContent).toBe('7 mục cần ôn');
+      expect(stage.querySelector('[data-testid="dash-tab-plan"]')?.getAttribute('aria-selected')).toBe('true');
+      expect(stage.scrollTop).toBe(180);
+    } finally {
+      await act(async () => {
+        stageRoot.unmount();
+      });
+    }
   });
 });

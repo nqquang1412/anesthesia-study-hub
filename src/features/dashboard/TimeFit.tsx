@@ -1,7 +1,6 @@
 import type { TutorPace } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
 import {
-  clampQuickStudyCount,
   computeTimeFitPlan,
   EXAM_LOCK_NOTE_ID,
   EXAM_LOCK_TITLE,
@@ -22,6 +21,17 @@ export interface TimeFitProps {
 
 const MINUTE_OPTIONS: readonly FitMinutes[] = [5, 10, 20];
 const COUNT_OPTIONS: readonly number[] = [5, 10, 20];
+
+export function resolveQuickCountOptions(qbankPoolTotal: number): number[] {
+  if (!Number.isFinite(qbankPoolTotal) || qbankPoolTotal < 1) {
+    return [];
+  }
+  const pool = Math.trunc(qbankPoolTotal);
+  if (pool < COUNT_OPTIONS[0]) {
+    return [pool];
+  }
+  return COUNT_OPTIONS.filter((count) => count <= pool);
+}
 
 export function TimeFit({
   tutorPace,
@@ -102,6 +112,7 @@ export function TimeFit({
   }
 
   const disabled = locked || qbankPoolTotal === 0 || !onQuickStudy;
+  const countOptions = resolveQuickCountOptions(qbankPoolTotal);
   const fallbackNote =
     qbankPoolTotal === 0
       ? 'Chưa có câu hỏi QBank.'
@@ -115,25 +126,24 @@ export function TimeFit({
         <strong className="today-item-title text-sm">Làm bao nhiêu câu?</strong>
         {fallbackNote && <small className="today-meta text-sm">{fallbackNote}</small>}
       </div>
-      <div className="today-pair today-fit-controls" role="group" aria-label="Chọn số câu luyện nhanh">
-        {COUNT_OPTIONS.map((count) => {
-          const targetCount = clampQuickStudyCount(count, qbankPoolTotal);
-          return (
+      {countOptions.length > 0 && (
+        <div className="today-pair today-fit-controls" role="group" aria-label="Chọn số câu luyện nhanh">
+          {countOptions.map((count) => (
             <button
               key={count}
               type="button"
               className="secondary-btn today-fit-choice min-h-touch md:min-h-11"
               data-testid={`dash-quick-study-${count}`}
-              disabled={disabled || targetCount < 1}
+              disabled={disabled}
               aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}
               title={locked ? EXAM_LOCK_TITLE : undefined}
-              onClick={() => onQuickStudy?.(targetCount)}
+              onClick={() => onQuickStudy?.(count)}
             >
-              {count} câu
+              {formatIntVi(count)} câu
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
     </li>
   );
 }

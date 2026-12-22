@@ -9,6 +9,7 @@ import {
   type LessonLaunchRequest,
   type LessonSortOrder,
   type LessonStatusFilter,
+  type LessonStudyPool,
 } from './dashboardHelpers';
 
 type PoolCountOutcome =
@@ -17,17 +18,20 @@ type PoolCountOutcome =
 
 interface LessonPoolCountState {
   key: string;
+  dueSrs: PoolCountOutcome | null;
   incorrect: PoolCountOutcome | null;
   unanswered: PoolCountOutcome | null;
 }
 
-function LessonPoolActions({
+export function LessonPoolActions({
   lesson,
   quickStudyLocked,
+  refreshEpoch = 0,
   onStartLesson,
 }: {
   lesson: LessonCompetencyRow;
   quickStudyLocked: boolean;
+  refreshEpoch?: number;
   onStartLesson?: (request: LessonLaunchRequest) => void;
 }) {
   const lessonKey = `${lesson.moduleExternalId}::${lesson.externalId}`;
@@ -38,6 +42,7 @@ function LessonPoolActions({
     if (typeof ashApi.qbankCountMatchingQuestions !== 'function') {
       setState({
         key: lessonKey,
+        dueSrs: { status: 'error' },
         incorrect: { status: 'error' },
         unanswered: { status: 'error' },
       });
@@ -50,7 +55,7 @@ function LessonPoolActions({
       difficulties: [] as number[],
     };
 
-    const resolvePool = async (pool: 'incorrect' | 'unanswered'): Promise<PoolCountOutcome> => {
+    const resolvePool = async (pool: LessonStudyPool): Promise<PoolCountOutcome> => {
       try {
         const res = await ashApi.qbankCountMatchingQuestions({ ...baseFilter, pool });
         if (res && Number.isFinite(res.matchedCount) && res.matchedCount >= 0) {
@@ -62,48 +67,58 @@ function LessonPoolActions({
       }
     };
 
-    void Promise.all([resolvePool('incorrect'), resolvePool('unanswered')]).then(
-      ([incorrect, unanswered]) => {
-        if (cancelled) return;
-        setState({ key: lessonKey, incorrect, unanswered });
-      },
-    );
+    void Promise.all([
+      resolvePool('dueSrs'),
+      resolvePool('incorrect'),
+      resolvePool('unanswered'),
+    ]).then(([dueSrs, incorrect, unanswered]) => {
+      if (cancelled) return;
+      setState({ key: lessonKey, dueSrs, incorrect, unanswered });
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [lessonKey, lesson.moduleExternalId, lesson.externalId]);
+  }, [lessonKey, lesson.moduleExternalId, lesson.externalId, refreshEpoch]);
 
   const current = state?.key === lessonKey ? state : null;
   const isLoading = current === null;
 
-  const hasDue = lesson.dueSrsCount > 0;
-  const incorrectLabel =
+  const dueAction =
+    current?.dueSrs?.status === 'ok'
+      ? current.dueSrs.count > 0
+        ? { label: `Ôn ${formatIntVi(current.dueSrs.count)} câu đến hạn`, limit: current.dueSrs.count }
+        : null
+      : current?.dueSrs?.status === 'error' && lesson.dueSrsCount > 0
+        ? { label: 'Ôn câu đến hạn', limit: null }
+        : null;
+
+  const incorrectAction =
     current?.incorrect?.status === 'ok'
       ? current.incorrect.count > 0
-        ? `Làm lại ${formatIntVi(current.incorrect.count)} câu sai`
+        ? { label: `Làm lại ${formatIntVi(current.incorrect.count)} câu sai`, limit: current.incorrect.count }
         : null
       : current?.incorrect?.status === 'error' && lesson.needsReview > 0
-        ? 'Làm lại câu sai'
+        ? { label: 'Làm lại câu sai', limit: null }
         : null;
 
-  const unansweredLabel =
+  const unansweredAction =
     current?.unanswered?.status === 'ok'
       ? current.unanswered.count > 0
-        ? `Làm ${formatIntVi(current.unanswered.count)} câu mới`
+        ? { label: `Làm ${formatIntVi(current.unanswered.count)} câu mới`, limit: current.unanswered.count }
         : null
       : current?.unanswered?.status === 'error' && lesson.unseen > 0
-        ? 'Làm câu mới'
+        ? { label: 'Làm câu mới', limit: null }
         : null;
 
-  const hasAnyAction = hasDue || incorrectLabel !== null || unansweredLabel !== null;
+  const hasAnyAction = dueAction !== null || incorrectAction !== null || unansweredAction !== null;
 
   return (
     <div
       className="today-pair today-lesson-actions min-h-touch md:min-h-11"
       aria-busy={isLoading || undefined}
     >
-      {hasDue && (
+      {dueAction !== null && (
         <button
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
@@ -115,13 +130,14 @@ function LessonPoolActions({
               moduleExternalId: lesson.moduleExternalId,
               lessonExternalId: lesson.externalId,
               pool: 'dueSrs',
+              questionLimit: dueAction.limit,
             })
           }
         >
-          Ôn {formatIntVi(lesson.dueSrsCount)} câu đến hạn
+          {dueAction.label}
         </button>
       )}
-      {incorrectLabel !== null && (
+      {incorrectAction !== null && (
         <button
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
@@ -133,13 +149,14 @@ function LessonPoolActions({
               moduleExternalId: lesson.moduleExternalId,
               lessonExternalId: lesson.externalId,
               pool: 'incorrect',
+              questionLimit: incorrectAction.limit,
             })
           }
         >
-          {incorrectLabel}
+          {incorrectAction.label}
         </button>
       )}
-      {unansweredLabel !== null && (
+      {unansweredAction !== null && (
         <button
           type="button"
           className="secondary-btn min-h-touch md:min-h-11"
@@ -151,10 +168,11 @@ function LessonPoolActions({
               moduleExternalId: lesson.moduleExternalId,
               lessonExternalId: lesson.externalId,
               pool: 'unanswered',
+              questionLimit: unansweredAction.limit,
             })
           }
         >
-          {unansweredLabel}
+          {unansweredAction.label}
         </button>
       )}
       {isLoading && (
@@ -162,7 +180,7 @@ function LessonPoolActions({
           className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm"
           role="status"
         >
-          Đang đếm câu sai và câu mới…
+          Đang đếm câu đến hạn, câu sai và câu mới…
         </span>
       )}
       {!isLoading && !hasAnyAction && (
@@ -191,6 +209,7 @@ export interface ModuleBookProps {
   onStartLesson?: (request: LessonLaunchRequest) => void;
   onOpenSettings: () => void;
   searchInputRef?: RefObject<HTMLInputElement | null>;
+  refreshEpoch?: number;
 }
 
 interface IndexedLesson {
@@ -223,6 +242,7 @@ export function ModuleBook({
   onStartLesson,
   onOpenSettings,
   searchInputRef,
+  refreshEpoch = 0,
 }: ModuleBookProps) {
   const indexedModules = useMemo<IndexedModule[]>(() => {
     const sortedModules = [...modules].sort(
@@ -569,6 +589,7 @@ export function ModuleBook({
                               key={key}
                               lesson={lesson}
                               quickStudyLocked={quickStudyLocked}
+                              refreshEpoch={refreshEpoch}
                               onStartLesson={onStartLesson}
                             />
                           </td>

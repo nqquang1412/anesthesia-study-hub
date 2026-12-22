@@ -53,6 +53,8 @@ export interface UseWorkbenchSessionOptions {
   onSetupViewAbandon: () => void;
   onBeforeSessionOpen: () => void;
   onSessionStateApplied: (next: StudySessionStateDto) => void;
+  onAutoStartShortfall?: (actualCount: number) => void;
+  onAutoStartEmpty?: () => void;
 }
 
 export function useWorkbenchSession({
@@ -70,6 +72,8 @@ export function useWorkbenchSession({
   onSetupViewAbandon,
   onBeforeSessionOpen,
   onSessionStateApplied,
+  onAutoStartShortfall,
+  onAutoStartEmpty,
 }: UseWorkbenchSessionOptions) {
   const confirm = useConfirm();
   const finishing = useRef<AbortController | null>(null);
@@ -378,7 +382,16 @@ export function useWorkbenchSession({
     handleObserveExamClock,
   ]);
 
-  const handleStartSession = async (input: StudyCreateSessionInput, practiceOnly = false) => {
+  const onAutoStartShortfallRef = useRef(onAutoStartShortfall);
+  onAutoStartShortfallRef.current = onAutoStartShortfall;
+  const onAutoStartEmptyRef = useRef(onAutoStartEmpty);
+  onAutoStartEmptyRef.current = onAutoStartEmpty;
+
+  const handleStartSession = async (
+    input: StudyCreateSessionInput,
+    practiceOnly = false,
+    expectedLimitForNotice: number | null = null,
+  ) => {
     if (isCreatingSession) {
       return;
     }
@@ -398,9 +411,24 @@ export function useWorkbenchSession({
       onBeforeSessionOpenRef.current();
       applySessionState(dto);
       onSessionViewEnteredRef.current();
+      if (
+        expectedLimitForNotice !== null &&
+        dto.session.totalItems > 0 &&
+        dto.session.totalItems < expectedLimitForNotice
+      ) {
+        onAutoStartShortfallRef.current?.(dto.session.totalItems);
+      }
     } catch (err) {
       if (!unmountedRef.current) {
-        setSetupError(err instanceof Error ? err.message : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          expectedLimitForNotice !== null &&
+          /NoMatchingQuestions|không có câu hỏi|chưa có câu hỏi phù hợp/i.test(msg)
+        ) {
+          onAutoStartEmptyRef.current?.();
+          return;
+        }
+        setSetupError(msg);
       }
     } finally {
       if (!unmountedRef.current) {
@@ -422,20 +450,26 @@ export function useWorkbenchSession({
       return;
     }
     lastAutoStartSeqRef.current = seq;
-    void handleStartSessionRef.current({
-      mode: initialLaunchPreset.mode ?? 'tutor',
-      title: initialLaunchPreset.title ?? null,
-      pool: initialLaunchPreset.pool ?? 'all',
-      moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
-      lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
-      difficulties: initialLaunchPreset.difficulties ?? [],
-      questionLimit: initialLaunchPreset.questionLimit === undefined ? 20 : initialLaunchPreset.questionLimit,
-      keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
-      shuffle: initialLaunchPreset.shuffle ?? true,
-      timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
-      ...(initialLaunchPreset.questionIds !== undefined ? { questionIds: initialLaunchPreset.questionIds } : {}),
-      ...(initialLaunchPreset.quickMode !== undefined ? { quickMode: initialLaunchPreset.quickMode } : {}),
-    }).finally(() => {
+    const resolvedLimit =
+      initialLaunchPreset.questionLimit === undefined ? 20 : initialLaunchPreset.questionLimit;
+    void handleStartSessionRef.current(
+      {
+        mode: initialLaunchPreset.mode ?? 'tutor',
+        title: initialLaunchPreset.title ?? null,
+        pool: initialLaunchPreset.pool ?? 'all',
+        moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
+        lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
+        difficulties: initialLaunchPreset.difficulties ?? [],
+        questionLimit: resolvedLimit,
+        keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
+        shuffle: initialLaunchPreset.shuffle ?? true,
+        timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
+        ...(initialLaunchPreset.questionIds !== undefined ? { questionIds: initialLaunchPreset.questionIds } : {}),
+        ...(initialLaunchPreset.quickMode !== undefined ? { quickMode: initialLaunchPreset.quickMode } : {}),
+      },
+      false,
+      resolvedLimit,
+    ).finally(() => {
       if (!unmountedRef.current && !setupLoadedRef.current) {
         void loadSetupData({ preserveError: true });
       }

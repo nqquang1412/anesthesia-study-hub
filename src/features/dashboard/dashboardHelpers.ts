@@ -17,6 +17,7 @@ export interface LessonLaunchRequest {
   moduleExternalId: string;
   lessonExternalId: string;
   pool: LessonStudyPool;
+  questionLimit: number | null;
 }
 
 export interface DashboardUiState {

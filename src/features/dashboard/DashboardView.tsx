@@ -32,7 +32,7 @@ import {
 export type { DashboardUiState, LessonLaunchRequest };
 
 export interface DashboardViewProps {
-  onStartMcqDue: () => void;
+  onStartMcqDue: (limit?: number) => void;
   onStartFlashcardsDue: () => void;
   onOpenWorkbenchDefault: () => void;
   onResumeSession: (sessionId: string) => void;
@@ -46,6 +46,8 @@ export interface DashboardViewProps {
   onQuickStudy?: (count: number) => void;
   onOpenQuestion?: (questionId: number) => void;
   onSnapshotLoaded?: (snapshot: DashboardSnapshot) => void;
+  onDataChanged?: () => void;
+  refreshSeq?: number;
   isStrictExam?: boolean;
   persistedStateRef?: MutableRefObject<DashboardUiState | null>;
 }
@@ -71,6 +73,8 @@ export function DashboardView({
   onQuickStudy,
   onOpenQuestion,
   onSnapshotLoaded,
+  onDataChanged,
+  refreshSeq = 0,
   isStrictExam = false,
   persistedStateRef,
 }: DashboardViewProps) {
@@ -80,12 +84,15 @@ export function DashboardView({
   const unmountedRef = useRef(false);
   const reqSeqRef = useRef(0);
   const scrollRestoredRef = useRef(false);
+  const standaloneRefreshQueuedRef = useRef(false);
+  const prevRefreshSeqRef = useRef(refreshSeq);
   const onSnapshotLoadedRef = useRef(onSnapshotLoaded);
   onSnapshotLoadedRef.current = onSnapshotLoaded;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const tabRefs = useRef<Partial<Record<DashboardTab, HTMLButtonElement | null>>>({});
 
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
+  const [snapshotEpoch, setSnapshotEpoch] = useState(0);
   const [dateLabel, setDateLabel] = useState<string>(() => formatTodayDateVi());
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +204,7 @@ export function DashboardView({
         return;
       }
       setSnapshot(data);
+      setSnapshotEpoch((epoch) => epoch + 1);
       onSnapshotLoadedRef.current?.(data);
     } catch (err) {
       if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
@@ -208,6 +216,27 @@ export function DashboardView({
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (refreshSeq === prevRefreshSeqRef.current) return;
+    prevRefreshSeqRef.current = refreshSeq;
+    void loadSnapshot();
+  }, [refreshSeq, loadSnapshot]);
+
+  const handleStudioDataChanged = useCallback(() => {
+    if (onDataChanged) {
+      onDataChanged();
+      return;
+    }
+    if (standaloneRefreshQueuedRef.current) return;
+    standaloneRefreshQueuedRef.current = true;
+    queueMicrotask(() => {
+      standaloneRefreshQueuedRef.current = false;
+      if (!unmountedRef.current) {
+        void loadSnapshot();
+      }
+    });
+  }, [onDataChanged, loadSnapshot]);
 
   useEffect(() => {
     const stamp = () => {
@@ -318,6 +347,7 @@ export function DashboardView({
               <Studio
                 resume={onResumeSession}
                 onOpenQuestion={onOpenQuestion}
+                onDataChanged={handleStudioDataChanged}
                 isStrictExam={quickStudyLocked}
                 triggerDisabled={quickStudyLocked}
               />
@@ -444,6 +474,7 @@ export function DashboardView({
                   onStartLesson={onStartLesson}
                   onOpenSettings={onOpenSettings}
                   searchInputRef={searchInputRef}
+                  refreshEpoch={snapshotEpoch}
                 />
               </div>
 
