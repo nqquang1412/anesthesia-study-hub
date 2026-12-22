@@ -65,7 +65,7 @@ export function OcclusionThumbnail({ card }: { card: FlashcardRecord }) {
   return (
     <div
       ref={frame}
-      className="fc-occlusion-thumb flex h-[72px] w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-lg border text-center text-xs text-balance"
+      className="fc-occlusion-thumb flex h-[72px] w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-lg border text-center text-caption text-balance"
     >
       {card.isSuspended ? 'Tạm ẩn ảnh khi hoãn thẻ' : visible && (
         <MaskedImage key={card.updatedMs} id={card.id} version={card.updatedMs} />

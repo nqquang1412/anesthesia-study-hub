@@ -342,7 +342,7 @@ export function FlashcardEditorModal({
       <div className="fc-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Layers size={16} className="fc-icon-accent" aria-hidden="true" />
-          <h2 className="fc-text-primary m-0 text-sm font-medium">
+          <h2 className="fc-text-primary m-0 text-title font-semibold">
             {editingCard ? 'Chỉnh sửa thẻ ghi nhớ' : 'Tạo thẻ ghi nhớ mới'}
           </h2>
         </div>
@@ -387,13 +387,13 @@ export function FlashcardEditorModal({
             </button>
           </div>
 
-          <label className="flex flex-wrap items-center gap-2 text-xs">
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-label">
             <span className="fc-text-muted">Bộ thẻ</span>
             <select
               aria-label="Chọn bộ thẻ"
               value={deckId}
               onChange={(e) => setDeckId(e.target.value)}
-              className="field-input min-h-touch w-auto max-w-[220px] py-1"
+              className="field-input min-h-touch w-auto max-w-full py-1"
             >
               {decks.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -406,7 +406,7 @@ export function FlashcardEditorModal({
 
         {cardType === 'basic' ? (
           <div className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-xs">
+            <label className="flex flex-col gap-1 text-label">
               <span className="fc-text-secondary font-medium">
                 Mặt trước
               </span>
@@ -429,7 +429,7 @@ export function FlashcardEditorModal({
               />
             </label>
 
-            <label className="flex flex-col gap-1 text-xs">
+            <label className="flex flex-col gap-1 text-label">
               <span className="fc-text-secondary font-medium">
                 Mặt sau
               </span>
@@ -455,7 +455,7 @@ export function FlashcardEditorModal({
         ) : (
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="fc-text-secondary text-xs font-medium">
+              <span className="fc-text-secondary text-label font-medium">
                 Nội dung Cloze
               </span>
               <button
@@ -489,14 +489,14 @@ export function FlashcardEditorModal({
             />
 
             {clozeTemplate.trim().length > 0 && (
-              <div className="fc-page-preview rounded-lg border px-3 py-2 text-xs leading-6">
+              <div className="fc-page-preview rounded-lg border px-3 py-2 text-label leading-6">
                 <ClozeContentText template={clozeTemplate} revealed={true} />
               </div>
             )}
           </div>
         )}
 
-        <label className="flex flex-col gap-1 text-xs">
+        <label className="flex flex-col gap-1 text-label">
           <span className="fc-text-secondary font-medium">
             Ghi chú bổ sung
           </span>
@@ -518,7 +518,7 @@ export function FlashcardEditorModal({
 
         <div className="fc-page-box flex flex-col gap-3 rounded-xl border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="fc-text-secondary text-xs font-medium">
+            <span className="fc-text-secondary text-label font-medium">
               Ảnh đính kèm (tối đa 5 MiB)
             </span>
 
@@ -561,7 +561,7 @@ export function FlashcardEditorModal({
             </div>
           </div>
 
-          <span role="status" aria-busy={isAttachingImage} className="text-sm">
+          <span role="status" aria-busy={isAttachingImage} className="text-body">
             {isAttachingImage ? 'Đang thêm ảnh…' : imageNotice || 'Bạn cũng có thể dán ảnh vào thẻ.'}
           </span>
           {imageRefs.length > 0 && (
@@ -580,7 +580,7 @@ export function FlashcardEditorModal({
                         className="h-24 w-full rounded object-contain"
                       />
                     ) : (
-                      <div className="fc-text-muted flex h-24 items-center justify-center text-xs">
+                      <div className="fc-text-muted flex h-24 items-center justify-center text-label">
                         Mã ảnh không hợp lệ
                       </div>
                     )}
@@ -606,7 +606,7 @@ export function FlashcardEditorModal({
         </div>
 
         {errorMessage && (
-          <p role="alert" className="fc-alert m-0 rounded-lg border px-3 py-2 text-xs">
+          <p role="alert" className="fc-alert m-0 rounded-lg border px-3 py-2 text-label">
             {errorMessage}
           </p>
         )}

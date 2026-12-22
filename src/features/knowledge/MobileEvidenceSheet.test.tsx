@@ -80,6 +80,11 @@ describe('MobileEvidenceSheet', () => {
     expect(container!.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn')).toHaveLength(0);
     expect(container!.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(0);
 
+    const titleHeading = container!.querySelector<HTMLHeadingElement>('h2.evidence-sheet-title')!;
+    expect(titleHeading.classList.contains('text-body')).toBe(true);
+    expect(titleHeading.classList.contains('text-title')).toBe(false);
+    expect(titleHeading.closest('.evidence-sheet-title-wrap')).not.toBeNull();
+
     const openLibBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Mở sách trong Thư viện"]')!;
     expect(openLibBtn.className).toContain('ash-btn');
     expect(openLibBtn.className).toContain('min-h-touch');

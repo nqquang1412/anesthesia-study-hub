@@ -309,7 +309,7 @@ export function SwipeableClozeStack({
           onClick={handleCardClick}
           onKeyDown={handleCardKeyDown}
         >
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-label">
             <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
               {card.deckName}
             </span>
@@ -326,7 +326,7 @@ export function SwipeableClozeStack({
 
           <div className="cloze-content reading-copy my-auto flex flex-col gap-3 py-2" aria-live="polite" aria-atomic="true">
             {card.cardType === 'cloze' ? (
-              <div className="fc-text-primary text-base leading-7 font-normal">
+              <div className="fc-text-primary text-reading leading-7 font-normal">
                 <ClozeContentText
                   template={card.clozeTemplate ?? card.front}
                   revealed={isRevealed}
@@ -334,11 +334,11 @@ export function SwipeableClozeStack({
               </div>
             ) : (
               <>
-                <div className="fc-text-primary text-base leading-7 font-medium">
+                <div className="fc-text-primary text-reading leading-7 font-medium">
                   {card.front}
                 </div>
                 {isRevealed && (
-                  <div className="fc-back-divider border-t pt-3 text-sm leading-6">
+                  <div className="fc-back-divider border-t pt-3 text-body leading-6">
                     {card.back}
                   </div>
                 )}
@@ -372,7 +372,7 @@ export function SwipeableClozeStack({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-            <span className="fc-text-muted inline-flex items-center gap-1.5 text-xs">
+            <span className="fc-text-muted inline-flex items-center gap-1.5 text-label">
               <RotateCcw size={12} aria-hidden="true" />
               <span role="status">
                 {isSubmitting
@@ -448,7 +448,7 @@ export function SwipeableClozeStack({
               <span className="font-medium">
                 {item.rating} · {item.label}
               </span>
-              <span className="fc-text-muted font-mono text-xs tabular-nums">
+              <span className="fc-text-muted num text-label">
                 {intervalLabel}
               </span>
             </button>

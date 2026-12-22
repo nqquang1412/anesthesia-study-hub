@@ -589,7 +589,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     ) as HTMLButtonElement;
     expect(confirmDelBtn.parentElement?.className).toContain('flex-wrap');
 
-    // Tủ >= 2 sách: hiển thị ô tìm kiếm responsive min-w-0 + md:min-w-[210px] (mốc chuẩn 768px)
+    // Tủ >= 2 sách: hiển thị ô tìm kiếm responsive min-w-0 + max-w-full + md:min-w-60 (đủ chỗ placeholder ở 1280px)
     mockedApi.libraryListBooks.mockResolvedValueOnce([book, book2]);
     await act(async () => {
       root!.render(<LibraryView key="two-books" />);
@@ -599,7 +599,9 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     ) as HTMLInputElement;
     const searchLabel = searchInput.closest('label') as HTMLLabelElement;
     expect(searchLabel.className).toContain('min-w-0');
-    expect(searchLabel.className).toContain('md:min-w-[210px]');
+    expect(searchLabel.className).toContain('max-w-full');
+    expect(searchLabel.className).toContain('md:min-w-60');
+    expect(searchLabel.className).not.toContain('md:min-w-[210px]');
     expect(searchLabel.className).not.toContain('sm:');
   });
 });

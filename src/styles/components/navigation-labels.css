@@ -1,2 +1,2 @@
 .bookshelf-grid .book-cover-trigger { overflow-wrap: anywhere; }
-.book-edition { font: .75rem var(--font-mono); color: var(--text-secondary); }
+.book-edition { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: var(--type-caption); line-height: var(--type-caption-lh); color: var(--text-secondary); }

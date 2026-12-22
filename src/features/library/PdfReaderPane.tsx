@@ -582,14 +582,14 @@ export function PdfReaderPane({
       {(temporary?.length === 0 || paneError) && (
         <div className="pdf-status-banner flex flex-col">
           {temporary?.length === 0 && (
-            <span role="status" className="lib-status-bar px-3 py-1 text-xs">
+            <span role="status" className="lib-status-bar px-3 py-1 text-label">
               Không định vị được cụm từ trên trang này.
             </span>
           )}
           {paneError && (
             <div
               data-error="true"
-              className="lib-status-bar flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
+              className="lib-status-bar flex items-center justify-between gap-2 border-b px-4 py-2 text-label"
             >
               <span className="min-w-0 break-words">{paneError}</span>
               <button
@@ -773,11 +773,11 @@ export function PdfReaderPane({
               onClick={viewport.handleNavBack}
               aria-label={portraitBackLabel.name}
               title={portraitBackLabel.title}
-              className="ash-btn pdf-scrubber-nav-back min-h-touch min-w-12 rounded-full px-3 text-xs"
+              className="ash-btn pdf-scrubber-nav-back min-h-touch min-w-12 rounded-full px-3 text-label"
               data-variant="secondary"
             >
               <Undo2 size={14} aria-hidden="true" />
-              <span className="font-mono tabular-nums">{portraitBackLabel.text}</span>
+              <span className="num">{portraitBackLabel.text}</span>
             </button>
           )}
 
@@ -838,7 +838,7 @@ export function PdfReaderPane({
           data-testid="pdf-undo-toast"
           role="status"
           aria-live="polite"
-          className="lib-surface-card-strong lib-text-primary pointer-events-none absolute top-14 right-3 z-(--z-modal) rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md"
+          className="lib-surface-card-strong lib-text-primary pointer-events-none absolute top-14 right-3 z-(--z-modal) rounded-lg border px-2.5 py-1.5 text-label font-medium shadow-md"
         >
           {history.undoToast}
         </div>

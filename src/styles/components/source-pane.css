@@ -64,7 +64,8 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   max-width: 100%;
   min-height: var(--control-min);
   padding-inline: var(--space-6);
-  font-size: var(--control-badge);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   background: var(--bg-card);
   color: var(--text-primary);
   border: 1px solid var(--border-input);

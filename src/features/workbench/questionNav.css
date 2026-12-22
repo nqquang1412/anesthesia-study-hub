@@ -13,7 +13,7 @@
 /* Giữ viền câu hiện tại cả khi các nút tạm bị vô hiệu hóa lúc tải. */
 .q-nav-rail .q-nav-item[aria-current="step"] {
   border-color: var(--accent);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .q-nav-item.is-locked {

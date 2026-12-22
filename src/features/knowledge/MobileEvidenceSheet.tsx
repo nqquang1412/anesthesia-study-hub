@@ -405,7 +405,7 @@ export function MobileEvidenceSheet({
         >
           <div className="sheet-handle" />
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="evidence-sheet-title-wrap flex min-w-0 flex-1 items-center gap-2">
               <BookOpen
                 size={15}
                 className="evidence-sheet-icon"
@@ -414,12 +414,12 @@ export function MobileEvidenceSheet({
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
-                  className="evidence-sheet-title line-clamp-2 break-words text-sm font-medium"
+                  className="evidence-sheet-title line-clamp-2 break-words text-body font-semibold"
                 >
                   {sheetTitle}
                 </h2>
                 {target && (
-                  <p className="evidence-sheet-page font-mono tabular-nums">
+                  <p className="evidence-sheet-page num">
                     Trang {(currentPage ?? target.pageIndex) + 1}
                   </p>
                 )}
@@ -458,7 +458,7 @@ export function MobileEvidenceSheet({
 
         <div className="evidence-body evidence-sheet-body flex min-h-0 flex-1 flex-col overflow-hidden">
           {!isOpen || !target ? null : bookError ? (
-            <div className="evidence-alert rounded-lg border p-3 text-xs">
+            <div className="evidence-alert rounded-lg border p-3 text-label">
               <p role="alert">{bookError}</p>
               <button
                 type="button"
@@ -470,7 +470,7 @@ export function MobileEvidenceSheet({
               </button>
             </div>
           ) : isLoadingBook || !resolvedBook ? (
-            <div className="evidence-placeholder flex h-48 items-center justify-center rounded-lg border border-dashed text-xs">
+            <div className="evidence-placeholder flex h-48 items-center justify-center rounded-lg border border-dashed text-label">
               <span role="status" aria-busy="true">Đang mở tài liệu PDF bằng chứng...</span>
             </div>
           ) : (
@@ -478,7 +478,7 @@ export function MobileEvidenceSheet({
               {statusNotice && (
                 <div
                   role="status"
-                  className="evidence-sheet-status mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+                  className="evidence-sheet-status mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-label"
                 >
                   <span>{statusNotice}</span>
                 </div>

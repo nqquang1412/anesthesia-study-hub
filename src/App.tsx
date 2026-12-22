@@ -1103,7 +1103,7 @@ export function App() {
     <div
       role="alert"
       data-testid="restore-rejected-notice"
-      className="fixed top-14 inset-x-3 z-(--z-front) mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2 text-sm text-[var(--text-primary)] shadow-md"
+      className="fixed top-14 inset-x-3 z-(--z-front) mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2 text-body text-[var(--text-primary)] shadow-md"
     >
       <span>{restoreRejectedNotice}</span>
       <button
@@ -1120,7 +1120,7 @@ export function App() {
   const preferenceNotice = activeNotice && (
     <div
       role="status"
-      className="pointer-events-none fixed top-14 inset-x-3 z-(--z-front) mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-md"
+      className="pointer-events-none fixed top-14 inset-x-3 z-(--z-front) mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-body text-[var(--text-primary)] shadow-md"
     >
       {activeNotice}
     </div>

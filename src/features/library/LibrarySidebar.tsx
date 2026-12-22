@@ -71,7 +71,7 @@ function formatMiB(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return '0,0 MiB';
   }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MiB`;
 }
 
 function foldTocSearch(text: string): string {
@@ -452,7 +452,7 @@ export function LibrarySidebar({
                   toggleTocKey(nodeKey);
                 }
               }}
-              className="ash-btn lib-toc-item min-h-touch min-w-0 flex-1 items-start gap-2 text-xs"
+              className="ash-btn lib-toc-item min-h-touch min-w-0 flex-1 items-start gap-2 text-label"
               data-variant="ghost"
             >
               <span
@@ -461,7 +461,7 @@ export function LibrarySidebar({
                 {item.title || 'Mục không tiêu đề'}
               </span>
               {item.pageIndex !== null && (
-                <span className="lib-toc-page font-mono tabular-nums shrink-0 pt-0.5">
+                <span className="lib-toc-page num shrink-0 pt-0.5">
                   {item.pageIndex + 1}
                 </span>
               )}
@@ -493,7 +493,7 @@ export function LibrarySidebar({
         >
           <span
             title={book.title}
-            className="lib-text-primary line-clamp-1 text-xs font-medium"
+            className="lib-text-primary line-clamp-1 text-label font-medium"
           >
             {book.title}
           </span>
@@ -503,7 +503,7 @@ export function LibrarySidebar({
           >
             {authorDisplay}
           </span>
-          <span className="lib-badge-text lib-text-muted font-mono tabular-nums">
+          <span className="lib-badge-text lib-text-muted num">
             {book.pageCount.toLocaleString('vi-VN')} trang · {formatMiB(book.fileSizeBytes)}
           </span>
         </button>
@@ -587,7 +587,7 @@ export function LibrarySidebar({
         <div
           data-recessed="true"
           data-error={errorMessage ? 'true' : undefined}
-          className="lib-status-bar rounded-lg border px-2.5 py-1.5 text-xs"
+          className="lib-status-bar rounded-lg border px-2.5 py-1.5 text-label"
         >
           {errorMessage ?? statusMessage}
         </div>
@@ -595,7 +595,7 @@ export function LibrarySidebar({
 
       {/* Compact 1-Row Book Header (keeps destructive Delete tucked behind overflow menu) */}
       {books.length === 0 ? (
-        <div className="lib-divider lib-text-muted rounded-lg border border-dashed p-3 text-xs">
+        <div className="lib-divider lib-text-muted rounded-lg border border-dashed p-3 text-label">
           Chưa có sách PDF nào. Chọn “Nhập giáo trình PDF” để thêm sách.
         </div>
       ) : onOpenBookshelf && selectedBook ? (() => {
@@ -609,11 +609,11 @@ export function LibrarySidebar({
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-0.5">
               <span
                 title={selectedBook.title}
-                className="lib-text-primary line-clamp-1 text-xs font-semibold leading-snug"
+                className="lib-text-primary line-clamp-1 text-label font-semibold leading-snug"
               >
                 {selectedBook.title}
               </span>
-              <span className="lib-badge-text lib-text-muted font-mono tabular-nums">
+              <span className="lib-badge-text lib-text-muted num">
                 {selectedBook.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(selectedBook.fileSizeBytes)}
               </span>
             </div>
@@ -750,7 +750,7 @@ export function LibrarySidebar({
           onSubmit={(e) => void handleSaveMetadata(e)}
           className="lib-surface-recessed-strong flex flex-col gap-2 rounded-xl border p-2.5"
         >
-          <div className="flex items-center justify-between text-xs font-medium">
+          <div className="flex items-center justify-between text-label font-medium">
             <span>Thông tin trích dẫn sách</span>
             <button
               type="button"
@@ -772,7 +772,7 @@ export function LibrarySidebar({
             onCompositionEnd={() => setComposingState(false)}
             placeholder="Tên sách"
             aria-label="Tên sách"
-            className="lib-input min-h-touch rounded-lg border px-2.5 text-xs outline-none"
+            className="lib-input min-h-touch rounded-lg border px-2.5 text-label outline-none"
           />
 
           <input
@@ -783,7 +783,7 @@ export function LibrarySidebar({
             onCompositionEnd={() => setComposingState(false)}
             placeholder="Tác giả"
             aria-label="Tác giả"
-            className="lib-input min-h-touch rounded-lg border px-2.5 text-xs outline-none"
+            className="lib-input min-h-touch rounded-lg border px-2.5 text-label outline-none"
           />
 
           <input
@@ -794,7 +794,7 @@ export function LibrarySidebar({
             onCompositionEnd={() => setComposingState(false)}
             placeholder="Biệt danh trích dẫn (cách nhau dấu phẩy: Millers, Miller 9e)"
             aria-label="Biệt danh trích dẫn"
-            className="lib-input min-h-touch rounded-lg border px-2.5 text-xs outline-none"
+            className="lib-input min-h-touch rounded-lg border px-2.5 text-label outline-none"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -808,7 +808,7 @@ export function LibrarySidebar({
               onChange={(e) => setMetaOffset(e.target.value)}
               onCompositionStart={() => setComposingState(true)}
               onCompositionEnd={() => setComposingState(false)}
-              className="lib-input font-mono tabular-nums min-h-touch w-24 rounded-lg border px-2 text-center text-xs outline-none"
+              className="lib-input num min-h-touch w-24 rounded-lg border px-2 text-center text-label outline-none"
             />
           </div>
 
@@ -825,7 +825,7 @@ export function LibrarySidebar({
             <button
               type="submit"
               disabled={isSavingMeta}
-              className="ash-btn lib-sidebar-btn min-h-touch px-3 text-xs"
+              className="ash-btn lib-sidebar-btn min-h-touch px-3 text-label"
               data-variant="primary"
               data-size="sm"
             >
@@ -878,7 +878,7 @@ export function LibrarySidebar({
       {/* Tab Panel Body */}
       <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto pr-0.5">
         {!selectedBook ? (
-          <p className="lib-text-muted p-2 text-xs">
+          <p className="lib-text-muted p-2 text-label">
             Chọn một sách trong tủ sách để xem mục lục, dấu trang và highlight.
           </p>
         ) : activeTab === 'toc' ? (
@@ -900,7 +900,7 @@ export function LibrarySidebar({
                     placeholder="Lọc chương..."
                     aria-label="Lọc mục lục"
                     data-recessed="true"
-                    className="lib-input min-h-touch w-full rounded-lg border pl-7 pr-2.5 text-xs outline-none"
+                    className="lib-input min-h-touch w-full rounded-lg border pl-7 pr-2.5 text-label outline-none"
                   />
                 </div>
                 {expandableTocKeys.length > 0 && !foldedTocQuery && (
@@ -930,13 +930,13 @@ export function LibrarySidebar({
               {filteredTocNodes.length > 0 ? (
                 <div ref={tocTreeContainerRef} className="flex flex-col gap-0.5">{renderTocTree(filteredTocNodes)}</div>
               ) : (
-                <p className="lib-text-muted p-2 text-xs">
+                <p className="lib-text-muted p-2 text-label">
                   Không tìm thấy mục nào khớp "{tocFilter}".
                 </p>
               )}
             </div>
           ) : (
-            <p className="lib-text-muted p-2 text-xs">
+            <p className="lib-text-muted p-2 text-label">
               Tài liệu này chưa có mục lục nhúng.
             </p>
           )
@@ -960,7 +960,7 @@ export function LibrarySidebar({
                         onCompositionStart={() => setComposingState(true)}
                         onCompositionEnd={() => setComposingState(false)}
                         aria-label="Sửa nhãn dấu trang"
-                        className="lib-input min-h-touch min-w-0 flex-1 rounded border px-2 text-xs outline-none"
+                        className="lib-input min-h-touch min-w-0 flex-1 rounded border px-2 text-label outline-none"
                       />
                       <button
                         type="submit"
@@ -987,11 +987,11 @@ export function LibrarySidebar({
                       <button
                         type="button"
                         onClick={() => onJumpToPage(bm.pageIndex)}
-                        className="lib-compact-btn lib-text-primary min-h-touch min-w-0 flex-1 text-left text-xs font-medium"
+                        className="lib-compact-btn lib-text-primary min-h-touch min-w-0 flex-1 text-left text-label font-medium"
                       >
                         {bm.label}
                       </button>
-                      <span className="lib-badge-text lib-text-muted font-mono tabular-nums shrink-0">
+                      <span className="lib-badge-text lib-text-muted num shrink-0">
                         tr. {bm.pageIndex + 1}
                       </span>
                     </div>
@@ -1030,7 +1030,7 @@ export function LibrarySidebar({
               ))}
             </div>
           ) : (
-            <p className="lib-text-muted p-2 text-xs">
+            <p className="lib-text-muted p-2 text-label">
               Chưa có dấu trang nào trong sách này.
             </p>
           )
@@ -1062,12 +1062,12 @@ export function LibrarySidebar({
                         />
                         <span className="lib-text-secondary">{colorMeta.label}</span>
                       </span>
-                      <span className="lib-badge-text lib-text-muted font-mono tabular-nums">
+                      <span className="lib-badge-text lib-text-muted num">
                         tr. {hl.pageIndex + 1}
                       </span>
                     </div>
 
-                    <p className="reading-copy lib-text-primary line-clamp-2 text-xs">
+                    <p className="reading-copy lib-text-primary line-clamp-2 text-label">
                       {hl.quotedText}
                     </p>
 
@@ -1111,7 +1111,7 @@ export function LibrarySidebar({
                           type="button"
                           data-testid={`sidebar-hl-cloze-${hl.id}`}
                           onClick={() => onCreateClozeFromHighlight(hl)}
-                          className="ash-btn lib-compact-btn min-h-touch px-2.5 text-xs"
+                          className="ash-btn lib-compact-btn min-h-touch px-2.5 text-label"
                           data-variant="secondary"
                           data-size="sm"
                         >
@@ -1126,7 +1126,7 @@ export function LibrarySidebar({
             })}
           </div>
         ) : (
-          <p className="lib-text-muted p-2 text-xs">
+          <p className="lib-text-muted p-2 text-label">
             Kéo chọn văn bản trên trang PDF để tạo highlight 5 màu và ghi chú lề.
           </p>
         )}

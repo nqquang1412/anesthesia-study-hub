@@ -19,7 +19,8 @@
   border: 1px solid var(--border);
   background: var(--bg-card);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 500;
 }
 

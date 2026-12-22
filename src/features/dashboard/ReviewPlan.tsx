@@ -37,8 +37,8 @@ function MasterySummary({ counts }: { counts: MasteryBreakdown }) {
   return (
     <div className="today-mastery-box">
       <div className="panel-head">
-        <h2 className="today-panel-heading text-xl">Mức nắm vững QBank</h2>
-        <span className="today-meta text-xs">{formatIntVi(total)} câu hoạt động</span>
+        <h2 className="today-panel-heading text-headline">Mức nắm vững QBank</h2>
+        <span className="today-meta text-label">{formatIntVi(total)} câu hoạt động</span>
       </div>
       <svg
         viewBox="0 0 100 6"

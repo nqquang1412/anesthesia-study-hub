@@ -119,7 +119,7 @@ export function PdfQuickHighlightPill({
           }
           onClearNativeSelection();
         }}
-        className="ash-btn min-h-touch px-2.5 text-xs"
+        className="ash-btn min-h-touch px-2.5 text-label"
         data-variant="ghost"
         data-size="sm"
       >
@@ -152,7 +152,7 @@ export function PdfQuickHighlightPill({
             onOpenHighlightDraft(captured);
           }
         }}
-        className="ash-btn min-h-touch min-w-12 shrink-0 px-3 text-xs font-medium"
+        className="ash-btn min-h-touch min-w-12 shrink-0 px-3 text-label font-medium"
         data-variant="secondary"
         data-size="sm"
       >
@@ -186,7 +186,7 @@ export function PdfQuickHighlightPill({
               onQuickCreateCloze(captured);
             }
           }}
-          className="ash-btn min-h-touch min-w-12 shrink-0 px-3 text-xs font-medium"
+          className="ash-btn min-h-touch min-w-12 shrink-0 px-3 text-label font-medium"
           data-variant="primary"
           data-size="sm"
         >

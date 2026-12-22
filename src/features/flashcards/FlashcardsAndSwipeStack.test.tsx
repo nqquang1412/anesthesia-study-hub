@@ -1986,5 +1986,11 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     const clozeCss = fsMod.readFileSync('src/features/flashcards/clozeReview.css', 'utf8');
     expect(clozeCss).toMatch(/\.mobile-rate-btn\):disabled\s*\{[^}]*color:\s*var\(--disabled-fg\)/s);
     expect(clozeCss).toMatch(/\.mobile-rate-btn\):disabled\s+:is\(\.fc-text-primary,\s*\.fc-text-muted\)\s*\{[^}]*color:\s*var\(--disabled-fg\)/s);
+    expect(clozeCss).toMatch(/\.cloze-session\s+\.cloze-content\s*>\s*:first-child\s*\{[^}]*line-height:\s*1\.6;/s);
+
+    // 5. FlashcardEditorModal chọn bộ thẻ dùng max-w-full (không cắt 'Bộ thẻ mặc định' ở fs200).
+    const editorSrc = fsMod.readFileSync('src/features/flashcards/FlashcardEditorModal.tsx', 'utf8');
+    expect(editorSrc).not.toContain('max-w-[220px]');
+    expect(editorSrc).toMatch(/aria-label="Chọn bộ thẻ"[\s\S]*?max-w-full/);
   });
 });

@@ -39,5 +39,12 @@ export function cssSection(css: string, start: string, end?: string): string {
 }
 
 // Đọc nguồn trước khi Vitest thay stylesheet bằng module rỗng.
+export function readSourceCss(relPath: string): string {
+  if (!/^src\/[\w./-]+\.css$/.test(relPath) || relPath.includes('..')) {
+    throw new Error(`Đường dẫn CSS không hợp lệ: ${relPath}`);
+  }
+  return readFileSync(relPath, 'utf8');
+}
+
 export const tokensCss = expandCssImports(file => readFileSync(`src/styles/${file}`, 'utf8'));
 export const keyboardHintsCss = cssSection(tokensCss, ':root:not([data-kbd="1"])', 'dialog.cmd-dialog');

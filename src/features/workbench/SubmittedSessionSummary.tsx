@@ -37,7 +37,7 @@ export function MissedItems({
             className="submitted-missed-item flex flex-wrap items-center justify-between gap-2"
           >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="font-mono tabular-nums text-xs font-medium">
+              <span className="num text-label font-medium">
                 Câu #{item.itemOrdinal} · {item.externalId}
               </span>
               <span
@@ -54,7 +54,7 @@ export function MissedItems({
                 disabled={isSessionBusy}
                 aria-label={`Xem giải thích / PDF câu ${item.itemOrdinal}`}
                 onClick={() => onJumpToItem(item.itemOrdinal)}
-                className="ash-btn min-h-touch text-xs"
+                className="ash-btn min-h-touch text-label"
                 data-variant="secondary"
                 data-size="sm"
               >
@@ -66,7 +66,7 @@ export function MissedItems({
                 disabled={isSessionBusy || loadingClozeOrdinal !== null}
                 aria-label={`${isLoadingCloze ? 'Đang tải' : 'Tạo Cloze'} câu ${item.itemOrdinal}`}
                 onClick={() => onCreateClozeForItem(item)}
-                className="ash-btn min-h-touch text-xs"
+                className="ash-btn min-h-touch text-label"
                 data-variant="secondary"
                 data-size="sm"
               >
@@ -110,7 +110,7 @@ export function SubmittedSessionSummary({
   const missedQuestionIds = Array.from(new Set(missedItems.map((item) => item.questionId)));
 
   const countBadges = (
-    <div className="font-mono tabular-nums flex flex-wrap items-center gap-1.5 text-xs">
+    <div className="num flex flex-wrap items-center gap-1.5 text-label">
       <span
         data-testid="summary-correct-count"
         className="submitted-count-badge"
@@ -144,12 +144,12 @@ export function SubmittedSessionSummary({
       {missedItems.length === 0 ? (
         <div className="submitted-summary-bar">
           <div className="submitted-summary-head">
-            <h2 className="submitted-summary-title text-xs font-semibold">
+            <h2 className="submitted-summary-title text-body font-semibold">
               Tổng kết
             </h2>
             {countBadges}
           </div>
-          <p className="submitted-summary-empty text-xs">
+          <p className="submitted-summary-empty text-label">
             Không có câu sai hoặc bỏ trống trong phiên này.
           </p>
         </div>
@@ -161,7 +161,7 @@ export function SubmittedSessionSummary({
         >
           <summary className="submitted-summary-bar explain-tier-summary">
             <span className="submitted-summary-head">
-              <span className="submitted-summary-title text-xs font-semibold">
+              <span className="submitted-summary-title text-label font-semibold">
                 Tổng kết
               </span>
               {countBadges}
@@ -184,7 +184,7 @@ export function SubmittedSessionSummary({
                   data-testid="summary-cram-missed-btn"
                   disabled={isSessionBusy}
                   onClick={() => onStartCramMissed(missedQuestionIds)}
-                  className="ash-btn min-h-touch text-xs"
+                  className="ash-btn min-h-touch text-label"
                   data-variant="secondary"
                 >
                   <RotateCcw size={14} aria-hidden="true" />
@@ -195,7 +195,7 @@ export function SubmittedSessionSummary({
                   data-testid="summary-tutor-missed-btn"
                   disabled={isSessionBusy}
                   onClick={() => onStartTutorMissed(missedQuestionIds)}
-                  className="ash-btn min-h-touch text-xs"
+                  className="ash-btn min-h-touch text-label"
                   data-variant="secondary"
                 >
                   <Play size={14} aria-hidden="true" />
@@ -208,7 +208,7 @@ export function SubmittedSessionSummary({
       )}
 
       {followupError && (
-        <p role="alert" className="submitted-summary-error text-xs">
+        <p role="alert" className="submitted-summary-error text-label">
           {followupError}
         </p>
       )}

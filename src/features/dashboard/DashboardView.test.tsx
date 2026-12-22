@@ -2854,4 +2854,47 @@ describe('DashboardView', () => {
     await flushUi();
     assertCleanDashboard('Tab Kết quả');
   });
+
+  it('RM-17d · Hôm nay giữ phân cấp hero/h2/tab rõ ràng (text-display hero, text-headline học phần, text-subhead 20px cho tab và h2 phụ)', async () => {
+    const snap = makePopulatedSnapshot();
+    await renderDashboard(snap);
+
+    const hero = container!.querySelector<HTMLHeadingElement>('h1.today-heading')!;
+    const continueTitle = container!.querySelector<HTMLHeadingElement>('h2.today-col-title')!;
+    const tabs = Array.from(container!.querySelectorAll<HTMLButtonElement>('button.today-tab-btn'));
+    const modHead = container!.querySelector<HTMLHeadingElement>('h2.today-modhead-title')!;
+
+    expect(hero.classList.contains('text-display')).toBe(true);
+    expect(continueTitle.classList.contains('text-subhead')).toBe(true);
+    expect(tabs.length).toBe(3);
+    for (const tab of tabs) {
+      expect(tab.classList.contains('text-subhead')).toBe(true);
+      expect(tab.classList.contains('text-headline')).toBe(false);
+    }
+    expect(modHead.classList.contains('text-headline')).toBe(true);
+
+    // Tab Lịch ôn: tiêu đề Nhịp học tập và Dự báo dùng text-subhead (20px) như main.
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-plan"]')!.click();
+    });
+    await flushUi();
+    const planTitles = Array.from(container!.querySelectorAll<HTMLHeadingElement>('#dash-panel-plan h2.panel-title'));
+    expect(planTitles.length).toBeGreaterThanOrEqual(2);
+    for (const h of planTitles) {
+      expect(h.classList.contains('text-subhead')).toBe(true);
+    }
+
+    // Tab Kết quả: tiêu đề cột dùng text-subhead (20px), chỉ số nổi bật giữ text-headline (22px).
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-res"]')!.click();
+    });
+    await flushUi();
+    const resHeadings = Array.from(container!.querySelectorAll<HTMLHeadingElement>('#dash-panel-res h2.today-panel-heading'));
+    expect(resHeadings.length).toBe(2);
+    for (const h of resHeadings) {
+      expect(h.classList.contains('text-subhead')).toBe(true);
+    }
+    const rateFig = container!.querySelector<HTMLElement>('#dash-panel-res .today-rate-figure');
+    expect(rateFig?.classList.contains('text-headline')).toBe(true);
+  });
 });

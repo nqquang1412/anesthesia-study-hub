@@ -414,7 +414,7 @@ export function InlineClozeDrawer({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Layers size={14} className="fc-icon-accent" aria-hidden="true" />
-          <span className="fc-text-primary truncate text-xs font-medium">
+          <span className="fc-text-primary truncate text-label font-medium">
             {headerContext}
           </span>
         </div>
@@ -541,12 +541,12 @@ export function InlineClozeDrawer({
                           : `Ẩn từ ${display} làm chỗ trống Cloze`
                       }
                       onClick={() => handleToggleToken(tok.start, tok.end)}
-                      className={`cloze-token-chip min-h-touch px-2.5 text-xs ${
+                      className={`cloze-token-chip min-h-touch px-2.5 text-label ${
                         isBlank ? 'is-blank' : ''
                       }`}
                     >
                       {isBlank && tok.blankIndex !== undefined && (
-                        <span className="fc-micro font-mono opacity-80">
+                        <span className="fc-micro num opacity-80">
                           c{tok.blankIndex}:
                         </span>
                       )}
@@ -559,7 +559,7 @@ export function InlineClozeDrawer({
           )}
 
           {segments.some((s) => s.kind === 'blank') && (
-            <div className="fc-page-preview rounded-lg border px-3 py-2 text-xs leading-6">
+            <div className="fc-page-preview rounded-lg border px-3 py-2 text-label leading-6">
               {segments.map((seg, idx) =>
                 seg.kind === 'blank' ? (
                   <span key={`seg-${idx}`} className="cloze-blank mx-0.5">
@@ -574,7 +574,7 @@ export function InlineClozeDrawer({
         </>
       ) : (
         <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 text-xs">
+          <label className="flex flex-col gap-1 text-label">
             <span className="fc-text-muted">Mặt trước (Câu hỏi / Khái niệm)</span>
             <textarea
               ref={basicFrontRef}
@@ -597,7 +597,7 @@ export function InlineClozeDrawer({
               className="field-textarea"
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs">
+          <label className="flex flex-col gap-1 text-label">
             <span className="fc-text-muted">Mặt sau (Đáp án / Giải thích)</span>
             <textarea
               rows={compact ? 2 : 3}
@@ -622,7 +622,7 @@ export function InlineClozeDrawer({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-label">
           <span className="fc-text-muted shrink-0">
             Bộ thẻ
           </span>
@@ -633,7 +633,7 @@ export function InlineClozeDrawer({
               setSelectedDeckId(e.target.value);
               setSavedCard(null);
             }}
-            className="field-input min-h-touch w-auto max-w-[220px] py-1"
+            className="field-input min-h-touch w-auto max-w-full py-1"
           >
             {decks.map((deck) => (
               <option key={deck.id} value={deck.id}>
@@ -663,13 +663,13 @@ export function InlineClozeDrawer({
       </div>
 
       {errorMessage && (
-        <p role="alert" className="fc-text-danger m-0 text-xs">
+        <p role="alert" className="fc-text-danger m-0 text-label">
           {errorMessage}
         </p>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={`text-xs ${savedCard ? 'fc-text-ok' : 'fc-text-muted'}`}>
+        <span className={`text-label ${savedCard ? 'fc-text-ok' : 'fc-text-muted'}`}>
           {savedCard ? (
             <span className="inline-flex items-center gap-1.5">
               <Check size={13} aria-hidden="true" />

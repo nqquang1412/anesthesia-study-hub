@@ -303,7 +303,7 @@ export function DashboardView({
     <div ref={rootRef} className="today-page" data-testid="dashboard-view">
       {loading && !snapshot && (
         <div className="today-wrap dash-loading" role="status">
-          <p className="today-meta text-sm">Đang tải trang Hôm nay…</p>
+          <p className="today-meta text-body">Đang tải trang Hôm nay…</p>
           <div className="today-skeleton-grid" aria-hidden="true">
             <div className="today-skeleton-block" />
             <div className="today-skeleton-block" />
@@ -313,7 +313,7 @@ export function DashboardView({
 
       {error && (
         <div className="today-wrap">
-          <div className="today-alert text-sm" role="alert">
+          <div className="today-alert text-body" role="alert">
             <span>Không thể tải dữ liệu Hôm nay: {error}</span>
             {!snapshot && (
               <button
@@ -398,7 +398,7 @@ export function DashboardView({
                         aria-selected={isSelected}
                         aria-controls={`dash-panel-${id}`}
                         tabIndex={isSelected ? 0 : -1}
-                        className="today-tab-btn min-h-touch md:min-h-11 text-xl"
+                        className="today-tab-btn min-h-touch md:min-h-11 text-subhead"
                         onClick={() => setActiveTab(id)}
                       >
                         {label}
@@ -412,14 +412,14 @@ export function DashboardView({
                     <input
                       ref={searchInputRef}
                       type="search"
-                      className="today-input min-h-touch md:min-h-11 text-sm"
+                      className="today-input min-h-touch md:min-h-11 text-label"
                       aria-label="Tìm bài"
                       placeholder="Tìm bài"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
                     <select
-                      className="today-select min-h-touch md:min-h-11 text-sm"
+                      className="today-select min-h-touch md:min-h-11 text-label"
                       aria-label="Lọc bài"
                       value={statusFilter}
                       onChange={(event) =>
@@ -433,7 +433,7 @@ export function DashboardView({
                     </select>
                     {snapshot.lessons.length > 0 && (
                       <select
-                        className="today-select min-h-touch md:min-h-11 text-sm"
+                        className="today-select min-h-touch md:min-h-11 text-label"
                         aria-label="Sắp xếp bài"
                         value={sortOrder}
                         onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}

@@ -1087,7 +1087,7 @@ test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm �
   const dimZoom = new Map(realFiles);
   dimZoom.set(
     'src/features/library/PdfReaderToolbar.tsx',
-    dimZoom.get('src/features/library/PdfReaderToolbar.tsx').replace('className="pdf-tone-zoom-badge font-mono tabular-nums"', 'className="pdf-tone-zoom-badge font-mono tabular-nums opacity-80"'),
+    dimZoom.get('src/features/library/PdfReaderToolbar.tsx').replace('className="pdf-tone-zoom-badge num"', 'className="pdf-tone-zoom-badge num opacity-80"'),
   );
   const dimZoomResult = await measure(dimZoom);
   assert.ok(dimZoomResult.issues.some(d => d.rule === 'tương phản chữ' && d.value.includes('.pdf-tone-zoom-badge')));
@@ -1119,8 +1119,8 @@ test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm �
     ['src/styles/components/study-setup.css', 'border: 1px solid var(--border-input);', 'border: 1px solid var(--border-strong);'],
     ['src/styles/components/flashcards.css', 'border: 1px solid var(--border-input);', 'border: 1px solid var(--border-strong);'],
     ['src/features/resources/resources.css', 'border-color: var(--border-input);', 'border-color: var(--border-strong);'],
-    ['src/features/library/PdfSearchBar.tsx', "borderColor: 'var(--border-input)'", "borderColor: 'var(--border-strong)'"],
-    ['src/features/library/PdfSearchBar.tsx', "            borderColor: 'var(--border-input)',\n", ''],
+    ['src/styles/components/reader-controls.css', 'input.pdf-search-input {\n  background: var(--bg-card);\n  border-color: var(--border-input);', 'input.pdf-search-input {\n  background: var(--bg-card);\n  border-color: var(--border-strong);'],
+    ['src/features/library/PdfSearchBar.tsx', 'className="pdf-search-input min-h-touch', 'style={{ borderColor: \'var(--border-strong)\' }} className="pdf-search-input min-h-touch'],
   ]) {
     const mutated = new Map(realFiles);
     const prev = mutated.get(targetFile);
@@ -1143,8 +1143,8 @@ test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm �
   hardRgbaPeek.set(
     'src/features/library/PdfReaderToolbar.tsx',
     hardRgbaPeek.get('src/features/library/PdfReaderToolbar.tsx').replace(
-      "backgroundColor: peekOriginal ? 'var(--ok-soft)' : 'var(--bg-recessed)'",
-      "backgroundColor: peekOriginal ? 'rgba(76, 168, 122, 0.45)' : 'var(--bg-recessed)'",
+      'data-testid="pdf-peek-original-btn"',
+      "data-testid=\"pdf-peek-original-btn\" style={{ backgroundColor: 'rgba(76, 168, 122, 0.45)', color: 'var(--ok)' }}",
     ),
   );
   assert.ok((await measure(hardRgbaPeek)).issues.some(d => d.rule === 'tương phản chữ' && d.value.includes('rgba(76, 168, 122, 0.45)')));
@@ -1201,12 +1201,11 @@ test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt 
   assert.equal(ok.scoped.weightOver700, 0);
   assert.equal(ok.scoped.inlineStyle, 0);
   assert.equal(ok.scoped.headingBelowBody, 0);
-  assert.equal(ok.global.fontShorthand, EXISTING_FONT_SHORTHAND_DEBT.length);
+  assert.equal(ok.global.fontShorthand, 0);
   assert.equal(ok.global.weightOver700, 0);
-  assert.equal(ok.existingDebt.length, EXISTING_FONT_SHORTHAND_DEBT.length);
-  assert.ok(!ok.existingDebt.some(d => d.file === 'src/features/studio/image.css'));
-  assert.ok(ok.existingDebt.some(d => d.file === 'src/styles/components/navigation-labels.css' && d.value.includes('.75rem var(--font-mono)')));
-  assert.equal(TYPE_ROLES.length, 7);
+  assert.equal(ok.existingDebt.length, 0);
+  assert.equal(EXISTING_FONT_SHORTHAND_DEBT.length, 0);
+  assert.equal(TYPE_ROLES.length, 9);
 
   const mutate = (file, fn) => {
     const copy = new Map(realFiles);
@@ -1240,7 +1239,7 @@ test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt 
     ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-title font-bold', 'độ đậm 700'],
     ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-label font-semibold', 'tiêu đề nhỏ hơn thân'],
     ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font-size: 0.875rem;', 'cỡ chữ ngoài thang'],
-    ['src/styles/components/settings-controls.css', 'font-size: var(--type-caption);', 'font-size: var(--control-badge);', 'cỡ chữ < 13px'],
+    ['src/styles/components/settings-controls.css', 'font-size: var(--type-caption);', 'font-size: 0.6875rem;', 'cỡ chữ < 13px'],
     ['src/styles/components/settings.css', 'font-size: var(--type-title);', 'font-size: var(--type-label);', 'tiêu đề nhỏ hơn thân'],
     ['src/styles/components/settings.css', 'font-weight: 600;', 'font-weight: 700;', 'độ đậm 700'],
     ['src/styles/components/settings.css', 'font-weight: 600;', 'font-weight: 800;', 'độ đậm > 700'],
@@ -1254,7 +1253,7 @@ test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt 
     ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font: .75rem var(--font-mono);', 'shorthand font'],
     ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font: 800 var(--type-body)/var(--type-body-lh) var(--font-sans);', 'độ đậm > 700'],
     ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font: caption;', 'shorthand font'],
-    ['src/styles/components/navigation-labels.css', '.book-edition { font: .75rem var(--font-mono); color: var(--text-secondary); }', '.book-edition { font: .75rem var(--font-mono); color: var(--text-secondary); }\n.extra-short { font: 12px/1.2 var(--font-sans); }', 'shorthand font'],
+    ['src/styles/components/navigation-labels.css', 'color: var(--text-secondary); }', 'color: var(--text-secondary); }\n.extra-short { font: 12px/1.2 var(--font-sans); }', 'shorthand font'],
     ['src/styles/components/settings.css', 'font-family: var(--font-sans);', 'font-family: var(--font-mono);', 'mono trong CSS'],
     ['src/features/settings/SettingsView.tsx', '<span className="settings-row-meta">Thư viện trên máy</span>', '<span className="settings-row-meta font-mono">Thư viện trên máy</span>', 'mono chữ Việt'],
     ['src/features/settings/SyncAndBackupPanel.tsx', 'className="settings-row-meta text-right num"', 'className="settings-row-meta text-right font-mono"', 'mono chữ Việt'],
@@ -1318,7 +1317,7 @@ test('RM-17b · kiểm dương thang chữ nhóm Studio/Trình sửa ảnh và k
     ['src/features/studio/studio.css', 'font-size: var(--type-headline);', 'font-size: var(--type-label);', 'tiêu đề nhỏ hơn thân'],
     ['src/features/studio/image.css', 'font-size: var(--type-title);\n  line-height: 1;\n  font-weight: 600;', 'font: bold 18px/1 system-ui;', 'độ đậm 700'],
     ['src/features/studio/image.css', 'font-size: var(--type-title);\n  line-height: 1;\n  font-weight: 600;', 'font: bold 18px/1 system-ui;', 'cỡ chữ ngoài thang'],
-    ['src/features/studio/image.css', 'font-size: var(--type-caption);', 'font-size: var(--control-badge);', 'cỡ chữ < 13px'],
+    ['src/features/studio/image.css', 'font-size: var(--type-caption);', 'font-size: 0.6875rem;', 'cỡ chữ < 13px'],
     ['src/features/studio/image.css', 'font-family: var(--font-sans);', 'font-family: var(--font-mono);', 'mono trong CSS'],
   ]) {
     const res = await mutate(file, s => s.replace(target, replacement));
@@ -1395,4 +1394,71 @@ test('RM-17c · kiểm dương thang chữ nhóm Thiết lập phiên và kiểm
     s => s.replace('<h1 className="dash-title">Thiết lập phiên học</h1>', '<h1 className="dash-title" style={{ margin: 0 }}>Thiết lập phiên học</h1>'),
   );
   assert.ok(extraSetupStyle.issues.some(d => d.rule === 'style={{ Thiết lập phiên'));
+});
+
+test('RM-17d · khóa thang chữ toàn kho (<= 9 cỡ chữ, <= 60 caption <13px, 0 text-xs/legacy, 0 weight 700, 0 shorthand font, 0 mono chữ Việt, <= 60 style={{)', async () => {
+  const realFiles = readSources();
+  const ok = await analyzeTypography(realFiles);
+  assert.deepEqual(ok.issues, [], JSON.stringify(ok.issues));
+  assert.ok(ok.global.fontSizes.length <= 9, `cỡ chữ toàn kho ${ok.global.fontSizes.length} > 9`);
+  assert.equal(ok.global.text10, 0);
+  assert.equal(ok.global.text11, 0);
+  assert.equal(ok.global.cssSub12, 0);
+  assert.equal(ok.global.arbitraryTextSize, 0);
+  assert.equal(ok.global.textXs, 0);
+  assert.equal(ok.global.legacyTwText, 0);
+  assert.equal(ok.global.cssFontLiterals, 0);
+  assert.equal(ok.global.sub13NonCaption, 0);
+  assert.ok(ok.global.sub13Total <= 60, `caption < 13px ${ok.global.sub13Total} > 60`);
+  assert.equal(ok.global.fontShorthand, 0);
+  assert.equal(ok.global.weight700, 0);
+  assert.equal(ok.global.weightOver700, 0);
+  assert.equal(ok.global.cssMono, 0);
+  assert.equal(ok.global.monoWithVi, 0);
+  assert.equal(ok.global.headingBelowBody, 0);
+  assert.ok(ok.global.inlineStyle <= 60, `style={{ ${ok.global.inlineStyle} > 60`);
+
+  const mutate = (file, fn) => {
+    const copy = new Map(realFiles);
+    const prev = copy.get(file);
+    const next = fn(prev);
+    assert.notEqual(next, prev, `Đột biến không đổi ${file}`);
+    copy.set(file, next);
+    return analyzeTypography(copy);
+  };
+
+  for (const [file, target, replacement, rule] of [
+    ['src/features/workbench/WorkbenchQuestionPane.tsx', 'className="study-core-heading text-title"', 'className="study-core-heading text-lg"', 'cỡ chữ cũ Tailwind'],
+    ['src/features/workbench/WorkbenchQuestionPane.tsx', 'className="study-tip-heading text-body font-semibold"', 'className="study-tip-heading text-label font-semibold"', 'tiêu đề nhỏ hơn thân'],
+    ['src/features/workbench/WorkbenchQuestionPane.tsx', '<span className="num">Đã có {linkedCards.length} thẻ</span>', '<span className="font-mono">Đã có {linkedCards.length} thẻ</span>', 'mono chữ Việt'],
+    ['src/features/workbench/WorkbenchSubbar.tsx', 'className="study-exam-clock num"', 'className="study-exam-clock font-mono"', 'mono chữ Việt'],
+    ['src/features/dashboard/TodayHero.tsx', 'className="today-heading text-display"', 'className="today-heading text-[11px]"', 'cỡ chữ tùy ý'],
+    ['src/features/resources/resources.css', 'font-weight: 600;', 'font-weight: 700;', 'độ đậm 700'],
+    ['src/features/workbench/examResults.css', 'font-weight: 600;', 'font-weight: 650;', 'độ đậm 700'],
+    ['src/styles/components/bookshelf.css', 'font-size: var(--type-caption);', 'font: 600 10.5px/1.3 var(--font-mono);', 'shorthand font'],
+    ['src/styles/components/workbench.css', 'font-family: var(--font-serif);', 'font-family: var(--font-mono);', 'mono trong CSS'],
+  ]) {
+    const res = await mutate(file, s => s.replace(target, replacement));
+    assert.ok(res.issues.some(d => d.rule === rule), `${file} (${replacement}) phải bị chặn bởi ${rule}: ${JSON.stringify(res.issues)}`);
+  }
+
+  // Kiểm âm vượt trần 9 cỡ chữ toàn kho (thêm 1 cỡ ngoài 9 vai trò phải báo).
+  const over9Sizes = await mutate(
+    'src/styles/components/navigation-labels.css',
+    s => s + '\n.x1 { font-size: 14px; }\n',
+  );
+  assert.ok(over9Sizes.issues.some(d => d.rule === 'số cỡ chữ toàn kho'));
+
+  // Kiểm âm vượt trần 60 caption < 13px toàn kho.
+  const extraCaps = Array.from({ length: 25 }, (_, i) => `.cap-extra-${i} { font-size: var(--type-caption); }`).join('\n');
+  const over60Caps = await mutate('src/styles/components/navigation-labels.css', s => s + '\n' + extraCaps + '\n');
+  assert.ok(over60Caps.issues.some(d => d.rule === 'caption < 13px'));
+
+  // Kiểm âm vượt trần 60 style={{ toàn kho.
+  const extraStyles = Array.from({ length: 40 }, (_, i) => `<span key="${i}" style={{ opacity: 1 }} />`).join('');
+  const over60Styles = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('</section>', `${extraStyles}</section>`),
+  );
+  assert.ok(over60Styles.issues.some(d => d.rule === 'style={{ toàn kho'));
 });

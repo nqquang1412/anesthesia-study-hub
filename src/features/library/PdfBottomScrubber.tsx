@@ -101,7 +101,7 @@ export function PdfBottomScrubber({
       >
         {activeScrubPage !== null && (
           <div data-testid="pdf-scrubber-bubble" role="status" className="pdf-scrubber-bubble">
-            <span className="font-mono tabular-nums font-medium">
+            <span className="num font-medium">
               Tr. {activeScrubPage + 1} / {pageCount}
             </span>
             {scrubChapterTitle && (
@@ -115,7 +115,7 @@ export function PdfBottomScrubber({
           disabled={visiblePage <= 0}
           onClick={() => onChangePage(visiblePage - 1)}
           aria-label="Trang trước"
-          className="ash-btn lib-text-primary min-h-touch min-w-12 shrink-0 px-2 text-xs"
+          className="ash-btn lib-text-primary min-h-touch min-w-12 shrink-0 px-2 text-label"
           data-variant="ghost"
           data-size="icon"
         >
@@ -177,9 +177,9 @@ export function PdfBottomScrubber({
             }}
             aria-label="Nhảy tới số trang hoặc nhãn trang in"
             title="Nhập số trang PDF hoặc nhãn trang in (ví dụ: iv, 42)"
-            className="lib-input font-mono tabular-nums min-h-touch w-14 rounded-lg border px-1.5 text-center text-xs outline-none"
+            className="lib-input num min-h-touch w-14 rounded-lg border px-1.5 text-center text-label outline-none"
           />
-          <span className="pdf-page-count lib-text-muted font-mono tabular-nums text-xs">
+          <span className="pdf-page-count lib-text-muted num text-label">
             / {pageCount}
             {printedSuffix && <span className="pdf-scrubber-printed-label">{printedSuffix}</span>}
           </span>
@@ -190,7 +190,7 @@ export function PdfBottomScrubber({
           disabled={visiblePage >= pageCount - 1}
           onClick={() => onChangePage(visiblePage + 1)}
           aria-label="Trang sau"
-          className="ash-btn lib-text-primary min-h-touch min-w-12 shrink-0 px-2 text-xs"
+          className="ash-btn lib-text-primary min-h-touch min-w-12 shrink-0 px-2 text-label"
           data-variant="ghost"
           data-size="icon"
         >
@@ -203,7 +203,7 @@ export function PdfBottomScrubber({
           <div className="pdf-whisper-track">
             <div className="pdf-whisper-fill" style={{ width: `${progressPct}%` }} />
           </div>
-          <span className="lib-badge-text font-mono tabular-nums">
+          <span className="lib-badge-text num">
             {visiblePage + 1} / {pageCount}
             {printedSuffix}
           </span>

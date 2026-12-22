@@ -36,12 +36,12 @@ export function ExamReviewBar({
           title="Ẩn/hiện danh sách câu hỏi" onClick={onToggleNav}>
           <PanelLeft size={16} aria-hidden="true" /> Câu {activeItem.itemOrdinal}/{session.totalItems}
         </button>
-        <span role="heading" aria-level={2} tabIndex={-1} className="text-sm font-semibold">
+        <span role="heading" aria-level={2} tabIndex={-1} className="text-body font-semibold">
           <span className="sr-only">Xem lại câu {activeItem.itemOrdinal}. </span>
           {status === 'correct' ? 'Đúng' : status === 'wrong' ? 'Sai' : status === 'unanswered' ? 'Bỏ trống' : 'Xem lại'}
           {current?.isFlagged && ' · Cờ'}
         </span>
-        <span className="question-meta text-xs">{activeItem.moduleName} · {activeItem.externalId}</span>
+        <span className="question-meta text-label">{activeItem.moduleName} · {activeItem.externalId}</span>
       </div>
       <div className="flex items-center gap-1">
         <ExamInsights key={session.id} state={state} />
@@ -75,7 +75,7 @@ export function ExamReviewActions({
           onClick={() => onJump(previous.itemOrdinal)}>
           <ChevronLeft size={16} aria-hidden="true" /> Trước
         </button>
-        <span role="status" className="tabular-nums text-xs">{index + 1}/{items.length} câu</span>
+        <span role="status" className="num text-label">{index + 1}/{items.length} câu</span>
         {next ? (
           <button type="button" className="ash-btn min-h-touch" data-variant="primary" disabled={busy}
             onClick={() => onJump(next.itemOrdinal)}>

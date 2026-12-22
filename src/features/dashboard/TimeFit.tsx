@@ -76,8 +76,8 @@ export function TimeFit({
     return (
       <li className="today-next-fit" data-testid="dashboard-quick-study">
         <div className="today-fit-copy">
-          <strong className="today-item-title text-sm">Bạn có bao lâu?</strong>
-          <small className="today-meta text-sm">{description}</small>
+          <strong className="today-item-title text-body">Bạn có bao lâu?</strong>
+          <small className="today-meta text-label">{description}</small>
         </div>
         <div className="today-pair today-fit-controls" role="group" aria-label="Thời gian học">
           {MINUTE_OPTIONS.map((mins) => (
@@ -125,8 +125,8 @@ export function TimeFit({
   return (
     <li className="today-next-fit" data-testid="dashboard-quick-study">
       <div className="today-fit-copy">
-        <strong className="today-item-title text-sm">Làm bao nhiêu câu?</strong>
-        {fallbackNote && <small className="today-meta text-sm">{fallbackNote}</small>}
+        <strong className="today-item-title text-body">Làm bao nhiêu câu?</strong>
+        {fallbackNote && <small className="today-meta text-label">{fallbackNote}</small>}
       </div>
       {countOptions.length > 0 && (
         <div className="today-pair today-fit-controls" role="group" aria-label="Chọn số câu luyện nhanh">

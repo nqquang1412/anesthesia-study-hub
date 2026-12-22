@@ -76,7 +76,7 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
                 className="inline-flex flex-wrap items-baseline gap-1.5"
                 {...(!neutral ? { 'data-abg-flag': flag } : {})}
               >
-                <span className="vital-lab-value font-mono tabular-nums">
+                <span className="vital-lab-value num">
                   {row.label}: {row.value}
                 </span>
                 {flag.length > 0 && (

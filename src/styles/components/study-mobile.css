@@ -84,7 +84,7 @@
     padding: var(--space-4) var(--space-2);
     gap: var(--space-2);
   }
-  .fsrs-row--dock .rate-btn span { white-space: normal; overflow-wrap: anywhere; }
+  .fsrs-row--dock .rate-btn span { white-space: normal; overflow-wrap: break-word; word-break: normal; }
   @media (max-height: 600px) {
     .workbench-subbar, .workbench-action-bar { max-height: 26dvh; overflow-y: auto; }
   }

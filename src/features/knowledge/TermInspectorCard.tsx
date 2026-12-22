@@ -77,14 +77,14 @@ export function TermInspectorCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="term-inspector-title text-sm font-semibold">
+            <h3 className="term-inspector-title text-body font-semibold">
               {term}
             </h3>
             <span className="keycap term-inspector-badge">
               Kho cá nhân
             </span>
           </div>
-          <p className="term-inspector-muted font-mono tabular-nums mt-0.5 text-xs">
+          <p className="term-inspector-muted num mt-0.5 text-label">
             {isLoading ? 'Đang tra cứu...' : `${items.length} dẫn chứng nguyên văn`}
           </p>
         </div>
@@ -104,17 +104,17 @@ export function TermInspectorCard({
       </div>
 
       {errorMessage && (
-        <div className="term-inspector-alert rounded-lg border px-3 py-2 text-xs">
+        <div className="term-inspector-alert rounded-lg border px-3 py-2 text-label">
           {errorMessage}
         </div>
       )}
 
       {isLoading ? (
-        <div className="term-inspector-placeholder rounded-lg border border-dashed p-3 text-xs">
+        <div className="term-inspector-placeholder rounded-lg border border-dashed p-3 text-label">
           Đang tra cứu dẫn chứng từ highlight, thẻ ghi nhớ và dấu trang...
         </div>
       ) : items.length === 0 ? (
-        <div className="term-inspector-placeholder flex flex-col items-start gap-2.5 rounded-lg border border-dashed p-3 text-xs">
+        <div className="term-inspector-placeholder flex flex-col items-start gap-2.5 rounded-lg border border-dashed p-3 text-label">
           <span>Chưa có dẫn chứng cá nhân cho thuật ngữ này trong highlight, thẻ ghi nhớ hoặc dấu trang.</span>
           {onCreateFlashcardFromTerm && (
             <button
@@ -142,13 +142,13 @@ export function TermInspectorCard({
                 className="term-inspector-item flex flex-col gap-2 rounded-lg border p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="term-inspector-secondary inline-flex items-center gap-1.5 text-xs font-medium">
+                  <span className="term-inspector-secondary inline-flex items-center gap-1.5 text-label font-medium">
                     <SourceIcon kind={item.sourceKind} />
                     <span>{meta.label}</span>
                   </span>
 
                   {(item.bookTitle || item.pageIndex !== null) && (
-                    <span className="term-inspector-micro font-mono tabular-nums truncate">
+                    <span className="term-inspector-micro num truncate">
                       {item.bookTitle ?? 'Sách PDF'}
                       {item.pageIndex !== null ? ` · tr. ${item.pageIndex + 1}` : ''}
                     </span>
@@ -166,7 +166,7 @@ export function TermInspectorCard({
                     <span className="term-inspector-micro">
                       {meta.quoteLabel}
                     </span>
-                    <p className="term-inspector-primary reading-copy m-0 text-xs">
+                    <p className="term-inspector-primary reading-copy m-0 text-label">
                       {item.quoteText}
                     </p>
                   </div>
@@ -177,7 +177,7 @@ export function TermInspectorCard({
                     <span className="term-inspector-micro">
                       {meta.noteLabel}
                     </span>
-                    <p className="term-inspector-secondary m-0 text-xs">
+                    <p className="term-inspector-secondary m-0 text-label">
                       {item.noteText}
                     </p>
                   </div>

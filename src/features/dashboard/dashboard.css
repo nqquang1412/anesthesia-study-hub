@@ -118,7 +118,7 @@
 
 @media (width >= 1024px) {
   .today-heading {
-    --today-heading-lg: clamp(2.25rem, 4.6875vw - 0.75rem, 3rem);
+    --today-heading-lg: var(--type-hero);
     font-size: var(--today-heading-lg);
   }
 }

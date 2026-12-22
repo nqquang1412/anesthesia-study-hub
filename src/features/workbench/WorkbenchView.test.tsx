@@ -5999,9 +5999,10 @@ describe('WorkbenchView', () => {
     const longHeading = container!.querySelector<HTMLHeadingElement>('h1.study-stem')!;
     expect(longHeading.classList.contains('is-long')).toBe(true);
     expect(longHeading.classList.contains('reading-copy')).toBe(true);
+    expect(longHeading.classList.contains('text-reading')).toBe(true);
     expect(container!.querySelector('.study-plate')).toBeNull();
 
-    // 2. Câu ngắn có hình -> cỡ tiêu đề text-2xl (không is-long), bấm ảnh mở hộp phóng lớn
+    // 2. Câu ngắn có hình -> cỡ tiêu đề text-headline (không is-long), bấm ảnh mở hộp phóng lớn
     const shortWithMedia = {
       ...makeTutorItem(false, 1),
       media: [
@@ -6023,7 +6024,7 @@ describe('WorkbenchView', () => {
     });
     const shortHeading = container!.querySelector<HTMLHeadingElement>('h1.study-stem')!;
     expect(shortHeading.classList.contains('is-long')).toBe(false);
-    expect(shortHeading.classList.contains('text-2xl')).toBe(true);
+    expect(shortHeading.classList.contains('text-headline')).toBe(true);
     const mediaBtn = container!.querySelector<HTMLButtonElement>('.study-plate-zoom')!;
     expect(mediaBtn).not.toBeNull();
     await act(async () => { mediaBtn.click(); });

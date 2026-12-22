@@ -99,7 +99,7 @@ export function TodayHero({
       <div className="today-lead">
         <div className="today-words">
           <div className="today-date-row">
-            <p className="today-date text-sm">{dateLabel}</p>
+            <p className="today-date text-label">{dateLabel}</p>
             <button
               type="button"
               className="ash-btn today-refresh-btn min-h-touch min-w-touch"
@@ -121,10 +121,10 @@ export function TodayHero({
               {loading ? 'Đang làm mới Hôm nay…' : ''}
             </span>
           </div>
-          <h1 className="today-heading text-3xl lg:text-4xl" tabIndex={-1}>
+          <h1 className="today-heading text-display" tabIndex={-1}>
             {headline}
           </h1>
-          <p className="today-lede text-base">{lede}</p>
+          <p className="today-lede text-reading">{lede}</p>
         </div>
         {quickStudyLocked ? (
           <>
@@ -141,7 +141,7 @@ export function TodayHero({
                 </button>
               </div>
             )}
-            <p id={EXAM_LOCK_NOTE_ID} className="today-meta today-exam-hint text-sm" role="status">
+            <p id={EXAM_LOCK_NOTE_ID} className="today-meta today-exam-hint text-label" role="status">
               Các mục khác mở lại sau khi bạn nộp bài.
             </p>
           </>

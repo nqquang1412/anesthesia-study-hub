@@ -275,14 +275,14 @@ export function AppShell({
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 pl-1">
           {activeSection === 'dashboard' ? (
-            <span className="mobile-topbar-brand text-xl">ASH</span>
+            <span className="mobile-topbar-brand text-headline">ASH</span>
           ) : (
             <>
               <SectionIcon section={activeSection} size={16} />
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{breadcrumbTitle}</div>
+                <div className="truncate text-body font-medium">{breadcrumbTitle}</div>
                 {breadcrumbSub && (
-                  <div className="mobile-topbar-sub truncate text-xs">
+                  <div className="mobile-topbar-sub truncate text-label">
                     {breadcrumbSub}
                   </div>
                 )}
@@ -374,7 +374,7 @@ export function AppShell({
       <dialog ref={settingsDialog} aria-modal="true" aria-labelledby="settings-title"
         className="settings-overlay fixed inset-x-0 m-0 w-full max-w-none max-h-none overflow-y-auto overscroll-contain border-0 p-0">
         <header className="settings-overlay-head sticky top-0 z-(--z-overlay) flex items-center justify-between gap-2 border-b px-4">
-          <h1 id="settings-title" className="m-0 text-base font-semibold">Cài đặt</h1>
+          <h1 id="settings-title" className="m-0 text-title font-semibold">Cài đặt</h1>
           <button type="button" data-initial-focus aria-label="Đóng Cài đặt"
             className="ash-btn min-h-touch min-w-12" data-variant="ghost" data-size="icon" onClick={settingsOverlay.onClose}>
             <X size={20} aria-hidden="true" />
@@ -384,7 +384,7 @@ export function AppShell({
       </dialog>
     )}
     {restoreNotice && !covered && (
-      <div role="status" className="restore-notice-toast pointer-events-none fixed inset-x-3 z-(--z-front) mx-auto w-fit rounded-lg border px-4 py-3 text-sm shadow-md">
+      <div role="status" className="restore-notice-toast pointer-events-none fixed inset-x-3 z-(--z-front) mx-auto w-fit rounded-lg border px-4 py-3 text-body shadow-md">
         {restoreNotice === 'driveReset'
           ? 'Đã tải lại dữ liệu từ Google Drive.'
           : 'Đã khôi phục dữ liệu từ bản sao lưu.'}
