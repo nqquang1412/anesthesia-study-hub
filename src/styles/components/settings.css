@@ -65,7 +65,7 @@
   bottom: -1px;
   height: 2px;
   border-radius: var(--radius-2);
-  background: var(--terracotta);
+  background: var(--accent);
 }
 
 .settings-section {

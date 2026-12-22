@@ -100,7 +100,7 @@
 
 .option-btn.is-selected {
   background: var(--accent-soft);
-  border-color: var(--terracotta);
+  border-color: var(--accent);
   box-shadow: var(--shadow-2);
 }
 

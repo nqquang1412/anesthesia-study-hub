@@ -144,7 +144,7 @@ export function PdfAnnotationSidebar({
         className="w-full rounded-lg border p-2.5 text-xs outline-none"
         style={{
           backgroundColor: 'var(--bg-card)',
-          borderColor: 'var(--border-strong)',
+          borderColor: 'var(--border-input)',
           color: 'var(--text-primary)',
         }}
       />
@@ -220,7 +220,7 @@ export function PdfAnnotationSidebar({
             className="min-h-12 min-w-0 flex-1 rounded-lg border px-2.5 text-xs outline-none md:min-h-9"
             style={{
               backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
+              borderColor: 'var(--border-input)',
               color: 'var(--text-primary)',
             }}
           />

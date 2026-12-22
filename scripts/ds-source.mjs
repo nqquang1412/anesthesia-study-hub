@@ -241,7 +241,7 @@ function typescript(file, code, out) {
     if (ts.isStringLiteralLike(n) || ts.isTemplateExpression(n) || concatenation) {
       let text = literal(n);
       if (ts.isTemplateExpression(n)) text = n.head.text + n.templateSpans.map(s => '${…}' + s.literal.text).join('');
-      if (text != null && /#|var\s*\(|--|z-|rounded|duration-|ease-|min-h-|\[/i.test(text)) {
+      if (text != null && /#|var\s*\(|--|z-|rounded|duration-|ease-|min-h-|\[|pdf-tone-zoom-badge/i.test(text)) {
         const site = at(n, 'string', text);
         const role = stringRole(n);
         if (role !== 'text') {
