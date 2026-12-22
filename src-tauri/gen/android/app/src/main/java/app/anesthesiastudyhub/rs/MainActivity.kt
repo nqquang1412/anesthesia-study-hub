@@ -1,5 +1,6 @@
 package app.anesthesiastudyhub.rs
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -15,8 +16,11 @@ import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
 import app.anesthesiastudyhub.bridge.SystemBarHost
 import app.anesthesiastudyhub.bridge.applySystemBarTone
+import app.anesthesiastudyhub.bridge.readStartupThemeFromPrefsFile
+import app.anesthesiastudyhub.bridge.syncApplicationNightMode
 import app.anesthesiastudyhub.bridge.systemBarBackgroundColor
 import app.tauri.plugin.PluginManager
+import java.io.File
 
 class MainActivity : TauriActivity(), SystemBarHost {
   private lateinit var requests: ActivityRequests
@@ -29,10 +33,13 @@ class MainActivity : TauriActivity(), SystemBarHost {
     var createdBefore = false
   }
 
+  private fun startupThemeFromPrefs(): String =
+    readStartupThemeFromPrefsFile(File(filesDir, "ash_data/ui-prefs.json"))
+
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     currentWebView = webView
-    val initialTone = surfaceTone ?: getSharedPreferences("ash-display", MODE_PRIVATE).getString("theme", "dark")
+    val initialTone = surfaceTone ?: startupThemeFromPrefs()
     webView.setBackgroundColor(systemBarBackgroundColor(initialTone))
     // Insets và đáy WebView phải cùng hệ tọa độ cửa sổ. IME đã bao gồm thanh
     // điều hướng, không cộng thêm systemBars hay trừ lại phần đã resize.
@@ -90,6 +97,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
   }
 
   override fun updateSystemBars(theme: String, surfaceTone: String?) {
+    syncApplicationNightMode(theme)
     if (this.surfaceTone == null) refreshInsets?.invoke()
     val request = ++barRequest
     fun apply(tone: String) {
@@ -118,14 +126,21 @@ class MainActivity : TauriActivity(), SystemBarHost {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) {
       refreshInsets?.invoke()
-      applySystemBarTone(surfaceTone ?: getSharedPreferences("ash-display", MODE_PRIVATE).getString("theme", "dark"))
+      applySystemBarTone(surfaceTone ?: startupThemeFromPrefs())
     }
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    applySystemBarTone(surfaceTone ?: startupThemeFromPrefs())
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    applySystemBarTone(getSharedPreferences("ash-display", MODE_PRIVATE).getString("theme", "dark"))
+    val initialTheme = startupThemeFromPrefs()
+    syncApplicationNightMode(initialTheme)
+    applySystemBarTone(initialTheme)
     requests = ViewModelProvider(this)[ActivityRequests::class.java]
     requests.attach(this)
     // Rust đăng ký lần đầu. PluginManager sống theo tiến trình, còn cả lớp

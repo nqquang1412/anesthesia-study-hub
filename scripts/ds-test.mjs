@@ -915,4 +915,9 @@ test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm �
     controlClobbersPdf.get('src/styles/components/control-states.css').replace(':not(.pdf-link-hotspot):focus-visible', ':focus-visible'),
   );
   assert.ok((await measure(controlClobbersPdf)).issues.some(d => d.rule === 'tương phản viền' && d.value.includes('control-states.css')));
+
+  // Kiểm âm 8 (Minor 1 #199): --bg-sidebar phải nằm trong vòng kiểm tương phản chữ, viền ô nhập và đồ họa Monitor.
+  const lowSidebarContrast = new Map(realFiles);
+  lowSidebarContrast.set(primitive, lowSidebarContrast.get(primitive).replace('--bg-sidebar-dark: #0C1016;', '--bg-sidebar-dark: #4B5563;'));
+  assert.ok((await measure(lowSidebarContrast)).issues.some(d => d.rule === 'tương phản chữ' && d.value.includes('--bg-sidebar')));
 });

@@ -138,6 +138,11 @@ function nextSequence() {
   return lastSequence;
 }
 
+function readStartupTheme(): 'light' | 'dark' | null {
+  const value = (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__;
+  return value === 'light' || value === 'dark' ? value : null;
+}
+
 export function useUiPrefs() {
   const [platform] = useState(() => {
     if (/Android/i.test(navigator.userAgent) && isTauri()) return 'android';
@@ -151,9 +156,10 @@ export function useUiPrefs() {
   const initial = useRef(local);
   const blocked = useRef(false);
   const [prefs, setPrefs] = useState<UiPrefs>(() => {
+    const injected = readStartupTheme();
     const meta = document.querySelector('meta[name="color-scheme"]')?.getAttribute('content');
     return {
-      colorScheme: !native && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark',
+      colorScheme: injected ?? (!native && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark'),
       surfaceMode: local.surfaceMode ?? (viewportWidth() < 768 ? 'uniform' : 'hybrid'),
       readingSerif: local.readingSerif ?? false,
       singleKeyShortcuts: local.singleKeyShortcuts ?? true,

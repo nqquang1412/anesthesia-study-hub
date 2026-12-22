@@ -10,9 +10,13 @@
     </style>
     <script>
       try {
-        var savedTheme = localStorage.getItem('ash-color-scheme');
+        var injected = window.__ASH_STARTUP_THEME__;
+        var savedTheme = (injected === 'light' || injected === 'dark')
+          ? injected
+          : localStorage.getItem('ash-color-scheme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
           document.querySelector('meta[name="color-scheme"]').setAttribute('content', savedTheme);
+          document.documentElement.setAttribute('data-theme', savedTheme);
         }
       } catch (_e) {}
     </script>

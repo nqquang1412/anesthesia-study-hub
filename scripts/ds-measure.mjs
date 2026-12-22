@@ -357,7 +357,7 @@ function checkContrast(input, data, issues) {
   const textTokens = defs.has('--due') ? [...contrastTextTokens, '--due'] : contrastTextTokens;
   const surfaces = defs.has('--bg-sidebar') ? [...contrastSurfaces, '--bg-sidebar'] : contrastSurfaces;
   for (const theme of contrastContexts) {
-    for (const bg of contrastSurfaces) {
+    for (const bg of surfaces) {
       for (const fg of textTokens) requireRatio('tương phản chữ', theme, fg, bg, 4.5);
       requireRatio('tương phản viền', theme, '--border-input', bg, 3.0);
       if (defs.has('--focus-ring')) requireRatio('tương phản viền', theme, '--focus-ring', bg, 3.0);

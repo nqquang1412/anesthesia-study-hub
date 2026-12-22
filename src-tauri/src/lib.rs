@@ -213,12 +213,13 @@ fn restore_main_window(
         return Ok(());
     };
 
-    let bg = commands::ui_prefs::startup_background_color(
+    let startup = commands::ui_prefs::startup_theme(
         &app.state::<AppState>().storage_layout.root,
     );
     // Chỉ gắn lại WebView. AppState và các worker vẫn thuộc lần setup đầu tiên.
     tauri::WebviewWindowBuilder::from_config(app, main)?
-        .background_color(bg)
+        .background_color(startup.background_color())
+        .initialization_script(startup.initialization_script())
         .activity_id(activity_id)
         .build()?;
     Ok(())
@@ -340,11 +341,12 @@ pub fn run() {
             legacy::start(app.handle(), webview_directory)?;
             #[cfg(not(windows))]
             {
-                let bg = commands::ui_prefs::startup_background_color(
+                let startup = commands::ui_prefs::startup_theme(
                     &app.state::<AppState>().storage_layout.root,
                 );
                 tauri::WebviewWindowBuilder::from_config(app.handle(), main_window_config(app.config())?)?
-                    .background_color(bg)
+                    .background_color(startup.background_color())
+                    .initialization_script(startup.initialization_script())
                     .build()?;
             }
             Ok(())

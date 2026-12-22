@@ -62,6 +62,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   expect(listeners.size).toBe(0);
+  delete (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__;
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -519,4 +520,32 @@ it('Windows báo lỗi di trú cả khi chưa thể ghi cờ và không lấy gi
   expect(prefs.dailyReviewGoal).toBeNull();
   expect(prefs.ready).toBe(true);
   expect(ipc.mock.calls).toEqual([['ui_prefs_get']]);
+});
+
+it('Windows khởi tạo ngay giao diện từ __ASH_STARTUP_THEME__ cho phép, không nháy tối trước khi GET xong', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__ = 'light';
+  let resolve!: (value: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  await mount();
+  expect(prefs.ready).toBe(false);
+  expect(prefs.colorScheme).toBe('light');
+  await act(async () => resolve({ ...file, colorScheme: 'light', surfaceMode: 'hybrid' }));
+  expect(prefs.ready).toBe(true);
+  expect(prefs.colorScheme).toBe('light');
+
+  // Giá trị ngoài danh sách cho phép bị bỏ qua và rơi về dark mặc định.
+  (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__ = 'sepia';
+  ipc.mockResolvedValueOnce({ ...file, exists: false });
+  await mount(1);
+  expect(prefs.colorScheme).toBe('dark');
+});
+
+it('Android ưu tiên __ASH_STARTUP_THEME__=dark từ Rust khi tệp hỏng, kể cả khi localStorage còn lưu light', async () => {
+  localStorage.setItem('ash-color-scheme', 'light');
+  (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__ = 'dark';
+  ipc.mockResolvedValueOnce({ ...file, corrupt: true });
+  await mount();
+  expect(prefs.colorScheme).toBe('dark');
+  expect(prefs.notice).toContain('bị hỏng');
 });
