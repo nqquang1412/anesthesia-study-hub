@@ -70,6 +70,8 @@ function makeEmptySnapshot(): DashboardSnapshot {
       totalActive: 0,
     },
     modules: [],
+    lessons: [],
+    tutorPace: null,
     trend30d: [],
     heatmap26w: [],
     currentStreakDays: 0,
@@ -205,6 +207,8 @@ function makePopulatedSnapshot(): DashboardSnapshot {
         accuracyPercent: null,
       },
     ],
+    lessons: [],
+    tutorPace: null,
     trend30d: [
       {
         dateYmd: '2026-12-08',

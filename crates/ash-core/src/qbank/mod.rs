@@ -22,9 +22,9 @@ pub use preview::{
     get_active_question_preview, list_active_questions_preview,
 };
 pub use session::{
-    BedsideVitals, ClinicalCaseStepContext, CreateStudySessionInput, QBankFilterCatalog,
-    QBankFilterLessonDto, QBankFilterModuleDto, QuestionPoolFilter, StudyMode, StudySessionError,
-    StudySessionItemDetailDto, StudySessionItemNavDto, StudySessionOptionDto,
+    BedsideVitals, ClinicalCaseStepContext, CreateStudySessionInput, PreviousAttemptDto,
+    QBankFilterCatalog, QBankFilterLessonDto, QBankFilterModuleDto, QuestionPoolFilter, StudyMode,
+    StudySessionError, StudySessionItemDetailDto, StudySessionItemNavDto, StudySessionOptionDto,
     StudySessionSrsStateDto, StudySessionStateDto, StudySessionStatus, StudySessionSummaryDto,
     VitalsLabRow, create_study_session, finish_or_abandon_session, get_qbank_filter_catalog,
     get_study_session_state, find_active_in_progress_exam_id, has_active_in_progress_exam,

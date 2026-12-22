@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, BinaryHeap, HashMap};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,8 @@ const TREND_DAYS: i64 = 30;
 const HEATMAP_WEEKS: i64 = 26;
 const HEATMAP_DAYS: i64 = HEATMAP_WEEKS * 7; // 182 days
 const FORECAST_DAYS: i64 = 7;
+const TUTOR_PACE_MIN_SAMPLES: usize = 20;
+const TUTOR_PACE_MAX_SAMPLES: usize = 100;
 
 #[derive(Debug, Error)]
 pub enum AnalyticsError {
@@ -121,6 +124,28 @@ pub struct ModuleCompetencyRow {
     pub accuracy_percent: Option<f64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LessonCompetencyRow {
+    pub external_id: String,
+    pub module_external_id: String,
+    pub name: String,
+    pub order_index: i64,
+    pub total_questions: i64,
+    pub mastered: i64,
+    pub learning: i64,
+    pub needs_review: i64,
+    pub unseen: i64,
+    pub due_srs_count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TutorPace {
+    pub median_focus_ms: i64,
+    pub sample_size: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DailyTrendPoint {
@@ -190,6 +215,8 @@ pub struct DashboardSnapshot {
     pub fsrs_retention_30d: RetentionMetric,
     pub mastery: MasteryBreakdown,
     pub modules: Vec<ModuleCompetencyRow>,
+    pub lessons: Vec<LessonCompetencyRow>,
+    pub tutor_pace: Option<TutorPace>,
     pub trend_30d: Vec<DailyTrendPoint>,
     pub heatmap_26w: Vec<HeatmapDayCell>,
     pub current_streak_days: i64,
@@ -206,6 +233,37 @@ enum QuestionMasteryState {
     Learning,
     NeedsReview,
     Unseen,
+}
+
+fn row_str<'a>(row: &'a rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<&'a str> {
+    row.get_ref(idx)?.as_str().map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e))
+    })
+}
+
+fn row_opt_str<'a>(row: &'a rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<Option<&'a str>> {
+    row.get_ref(idx)?.as_str_or_null().map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e))
+    })
+}
+
+fn compute_tutor_pace(mut samples: Vec<i64>) -> Option<TutorPace> {
+    let n = samples.len();
+    if n < TUTOR_PACE_MIN_SAMPLES {
+        return None;
+    }
+    samples.sort_unstable();
+    let median_focus_ms = if n % 2 == 1 {
+        samples[n / 2]
+    } else {
+        let lo = samples[n / 2 - 1];
+        let hi = samples[n / 2];
+        lo + (hi - lo) / 2
+    };
+    Some(TutorPace {
+        median_focus_ms,
+        sample_size: n as i64,
+    })
 }
 
 fn pct(numerator: i64, denominator: i64) -> Option<f64> {
@@ -677,7 +735,8 @@ pub fn query_dashboard_snapshot(
     // 4. Mastery Policy v1 on active `question_heads` & their `active_revision_id`.
     struct ActiveQuestionMeta {
         question_id: i64,
-        module_external_id: String,
+        module_idx: usize,
+        lesson_idx: Option<usize>,
     }
     struct ModuleAcc {
         external_id: String,
@@ -693,11 +752,28 @@ pub fn query_dashboard_snapshot(
         due_srs_count: i64,
         attempts_correct: i64,
         attempts_total: i64,
+        lesson_indices: HashMap<String, usize>,
+    }
+    struct LessonAcc {
+        external_id: String,
+        module_external_id: String,
+        module_idx: usize,
+        latest_release_id: i64,
+        name: String,
+        order_index: i64,
+        total_questions: i64,
+        mastered: i64,
+        learning: i64,
+        needs_review: i64,
+        unseen: i64,
+        due_srs_count: i64,
     }
 
     let mut active_questions: Vec<ActiveQuestionMeta> = Vec::new();
-    let mut question_module_map: HashMap<i64, String> = HashMap::new();
-    let mut modules_map: BTreeMap<String, ModuleAcc> = BTreeMap::new();
+    let mut question_module_map: HashMap<i64, usize> = HashMap::new();
+    let mut module_idx_by_ext: HashMap<String, usize> = HashMap::new();
+    let mut modules_vec: Vec<ModuleAcc> = Vec::new();
+    let mut lessons_vec: Vec<LessonAcc> = Vec::new();
 
     {
         let mut stmt = tx.prepare(
@@ -708,6 +784,9 @@ pub fn query_dashboard_snapshot(
                 m.code,
                 m.name,
                 m.order_index,
+                l.external_id,
+                l.name,
+                l.order_index,
                 CASE
                     WHEN sc.question_id IS NOT NULL AND sc.is_suspended = 0 AND sc.due_epoch_ms <= ?1 THEN 1
                     ELSE 0
@@ -719,6 +798,10 @@ pub fn query_dashboard_snapshot(
              JOIN qbank_modules AS m
                ON m.release_id = r.origin_release_id
               AND m.external_id = r.module_external_id
+             LEFT JOIN qbank_lessons AS l
+               ON l.release_id = r.origin_release_id
+              AND l.module_external_id = r.module_external_id
+              AND l.external_id = r.lesson_external_id
              LEFT JOIN srs_cards AS sc
                ON sc.question_id = qh.question_id
               AND sc.card_kind = 'qbank'
@@ -728,42 +811,99 @@ pub fn query_dashboard_snapshot(
         while let Some(row) = rows.next()? {
             let question_id: i64 = row.get(0)?;
             let release_id: i64 = row.get(1)?;
-            let mod_ext: String = row.get(2)?;
+            let mod_ext = row_str(row, 2)?;
             let mod_code: i64 = row.get(3)?;
-            let mod_name: String = row.get(4)?;
+            let mod_name = row_str(row, 4)?;
             let mod_order: i64 = row.get(5)?;
-            let is_due: i64 = row.get(6)?;
+            let les_ext = row_opt_str(row, 6)?;
+            let les_name = row_opt_str(row, 7)?;
+            let les_order: Option<i64> = row.get(8)?;
+            let is_due: i64 = row.get(9)?;
 
-            let mod_acc = modules_map.entry(mod_ext.clone()).or_insert_with(|| ModuleAcc {
-                external_id: mod_ext.clone(),
-                latest_release_id: release_id,
-                code: mod_code,
-                name: mod_name.clone(),
-                order_index: mod_order,
-                total_questions: 0,
-                mastered: 0,
-                learning: 0,
-                needs_review: 0,
-                unseen: 0,
-                due_srs_count: 0,
-                attempts_correct: 0,
-                attempts_total: 0,
-            });
+            let module_idx = if let Some(&idx) = module_idx_by_ext.get(mod_ext) {
+                idx
+            } else {
+                let idx = modules_vec.len();
+                let owned = mod_ext.to_owned();
+                module_idx_by_ext.insert(owned.clone(), idx);
+                modules_vec.push(ModuleAcc {
+                    external_id: owned,
+                    latest_release_id: release_id,
+                    code: mod_code,
+                    name: mod_name.to_owned(),
+                    order_index: mod_order,
+                    total_questions: 0,
+                    mastered: 0,
+                    learning: 0,
+                    needs_review: 0,
+                    unseen: 0,
+                    due_srs_count: 0,
+                    attempts_correct: 0,
+                    attempts_total: 0,
+                    lesson_indices: HashMap::new(),
+                });
+                idx
+            };
+
+            let mod_acc = &mut modules_vec[module_idx];
             mod_acc.total_questions += 1;
             if is_due != 0 {
                 mod_acc.due_srs_count += 1;
             }
-            if release_id >= mod_acc.latest_release_id {
+            if release_id > mod_acc.latest_release_id {
                 mod_acc.latest_release_id = release_id;
                 mod_acc.code = mod_code;
-                mod_acc.name = mod_name;
+                mod_acc.name.clear();
+                mod_acc.name.push_str(mod_name);
                 mod_acc.order_index = mod_order;
             }
 
-            question_module_map.insert(question_id, mod_ext.clone());
+            let lesson_idx = if let (Some(l_ext), Some(l_name), Some(l_order)) =
+                (les_ext, les_name, les_order)
+            {
+                let idx = if let Some(&existing_idx) = mod_acc.lesson_indices.get(l_ext) {
+                    existing_idx
+                } else {
+                    let new_idx = lessons_vec.len();
+                    let owned_les = l_ext.to_owned();
+                    mod_acc.lesson_indices.insert(owned_les.clone(), new_idx);
+                    lessons_vec.push(LessonAcc {
+                        external_id: owned_les,
+                        module_external_id: mod_acc.external_id.clone(),
+                        module_idx,
+                        latest_release_id: release_id,
+                        name: l_name.to_owned(),
+                        order_index: l_order,
+                        total_questions: 0,
+                        mastered: 0,
+                        learning: 0,
+                        needs_review: 0,
+                        unseen: 0,
+                        due_srs_count: 0,
+                    });
+                    new_idx
+                };
+                let les_acc = &mut lessons_vec[idx];
+                les_acc.total_questions += 1;
+                if is_due != 0 {
+                    les_acc.due_srs_count += 1;
+                }
+                if release_id > les_acc.latest_release_id {
+                    les_acc.latest_release_id = release_id;
+                    les_acc.name.clear();
+                    les_acc.name.push_str(l_name);
+                    les_acc.order_index = l_order;
+                }
+                Some(idx)
+            } else {
+                None
+            };
+
+            question_module_map.insert(question_id, module_idx);
             active_questions.push(ActiveQuestionMeta {
                 question_id,
-                module_external_id: mod_ext,
+                module_idx,
+                lesson_idx,
             });
         }
     }
@@ -808,25 +948,36 @@ pub fn query_dashboard_snapshot(
             Some([Some(true), Some(true)]) => QuestionMasteryState::Mastered,
             Some([Some(true), Some(false) | None]) => QuestionMasteryState::Learning,
         };
-        let mod_acc = modules_map
-            .get_mut(&q.module_external_id)
-            .expect("module accumulator inserted for every active question");
+        let mod_acc = &mut modules_vec[q.module_idx];
+        let les_acc = q.lesson_idx.map(|idx| &mut lessons_vec[idx]);
         match state {
             QuestionMasteryState::Mastered => {
                 mastery.mastered += 1;
                 mod_acc.mastered += 1;
+                if let Some(les) = les_acc {
+                    les.mastered += 1;
+                }
             }
             QuestionMasteryState::Learning => {
                 mastery.learning += 1;
                 mod_acc.learning += 1;
+                if let Some(les) = les_acc {
+                    les.learning += 1;
+                }
             }
             QuestionMasteryState::NeedsReview => {
                 mastery.needs_review += 1;
                 mod_acc.needs_review += 1;
+                if let Some(les) = les_acc {
+                    les.needs_review += 1;
+                }
             }
             QuestionMasteryState::Unseen => {
                 mastery.unseen += 1;
                 mod_acc.unseen += 1;
+                if let Some(les) = les_acc {
+                    les.unseen += 1;
+                }
             }
         }
     }
@@ -856,19 +1007,23 @@ pub fn query_dashboard_snapshot(
 
     let mut day_buckets: HashMap<i64, DayBucketAcc> = HashMap::new();
     let mut active_days: BTreeSet<i64> = BTreeSet::new();
+    let mut tutor_pace_heap: BinaryHeap<Reverse<(i64, i64, i64)>> =
+        BinaryHeap::with_capacity(TUTOR_PACE_MAX_SAMPLES + 1);
 
     {
         let mut stmt = tx.prepare(
-            "SELECT question_id, mode, is_correct, is_unanswered, submitted_epoch_ms
+            "SELECT id, question_id, mode, is_correct, is_unanswered, submitted_epoch_ms, active_focus_ms
              FROM answer_attempts",
         )?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
-            let question_id: i64 = row.get(0)?;
-            let mode: String = row.get(1)?;
-            let is_correct = row.get::<_, i64>(2)? != 0;
-            let is_unanswered = row.get::<_, i64>(3)? != 0;
-            let submitted_ms: i64 = row.get(4)?;
+            let attempt_id: i64 = row.get(0)?;
+            let question_id: i64 = row.get(1)?;
+            let mode = row_str(row, 2)?;
+            let is_correct = row.get::<_, i64>(3)? != 0;
+            let is_unanswered = row.get::<_, i64>(4)? != 0;
+            let submitted_ms: i64 = row.get(5)?;
+            let active_focus_ms: i64 = row.get(6)?;
 
             let in_recent_30d = submitted_ms >= recent_30d_start_ms && submitted_ms <= now_ms;
             let in_prev_30d = submitted_ms >= prev_30d_start_ms && submitted_ms < recent_30d_start_ms;
@@ -888,6 +1043,16 @@ pub fn query_dashboard_snapshot(
                         tutor_p30_total += 1;
                         if is_correct {
                             tutor_p30_correct += 1;
+                        }
+                    }
+                    if active_focus_ms > 0 {
+                        let candidate = (submitted_ms, attempt_id, active_focus_ms);
+                        if tutor_pace_heap.len() < TUTOR_PACE_MAX_SAMPLES {
+                            tutor_pace_heap.push(Reverse(candidate));
+                        } else if let Some(mut smallest) = tutor_pace_heap.peek_mut()
+                            && (candidate.0, candidate.1) > (smallest.0.0, smallest.0.1)
+                        {
+                            *smallest = Reverse(candidate);
                         }
                     }
                 }
@@ -910,9 +1075,8 @@ pub fn query_dashboard_snapshot(
                 }
             }
 
-            if let Some(mod_ext) = question_module_map.get(&question_id)
-                && let Some(mod_acc) = modules_map.get_mut(mod_ext)
-            {
+            if let Some(&mod_idx) = question_module_map.get(&question_id) {
+                let mod_acc = &mut modules_vec[mod_idx];
                 mod_acc.attempts_total += 1;
                 if is_correct && !is_unanswered {
                     mod_acc.attempts_correct += 1;
@@ -928,6 +1092,13 @@ pub fn query_dashboard_snapshot(
             }
         }
     }
+
+    let tutor_pace = compute_tutor_pace(
+        tutor_pace_heap
+            .into_iter()
+            .map(|Reverse((_, _, focus_ms))| focus_ms)
+            .collect(),
+    );
 
     let mut srs_r30_passed = 0i64;
     let mut srs_r30_total = 0i64;
@@ -1128,9 +1299,35 @@ pub fn query_dashboard_snapshot(
         }
     }
 
-    // 7. Sort dynamic module competency rows deterministically.
-    let mut modules: Vec<ModuleCompetencyRow> = modules_map
-        .into_values()
+    // 7. Sort dynamic module and lesson competency rows deterministically.
+    lessons_vec.sort_by(|a, b| {
+        let mod_a = &modules_vec[a.module_idx];
+        let mod_b = &modules_vec[b.module_idx];
+        mod_a
+            .order_index
+            .cmp(&mod_b.order_index)
+            .then_with(|| mod_a.external_id.cmp(&mod_b.external_id))
+            .then_with(|| a.order_index.cmp(&b.order_index))
+            .then_with(|| a.external_id.cmp(&b.external_id))
+    });
+    let lessons: Vec<LessonCompetencyRow> = lessons_vec
+        .into_iter()
+        .map(|l| LessonCompetencyRow {
+            external_id: l.external_id,
+            module_external_id: l.module_external_id,
+            name: l.name,
+            order_index: l.order_index,
+            total_questions: l.total_questions,
+            mastered: l.mastered,
+            learning: l.learning,
+            needs_review: l.needs_review,
+            unseen: l.unseen,
+            due_srs_count: l.due_srs_count,
+        })
+        .collect();
+
+    let mut modules: Vec<ModuleCompetencyRow> = modules_vec
+        .into_iter()
         .map(|m| ModuleCompetencyRow {
             external_id: m.external_id,
             code: m.code,
@@ -1168,6 +1365,8 @@ pub fn query_dashboard_snapshot(
         fsrs_retention_30d,
         mastery,
         modules,
+        lessons,
+        tutor_pace,
         trend_30d,
         heatmap_26w,
         current_streak_days,

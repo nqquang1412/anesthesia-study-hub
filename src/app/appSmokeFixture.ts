@@ -67,6 +67,8 @@ export function makeAppSmokeSnapshot(): DashboardSnapshot {
       totalActive: 42,
     },
     modules: [],
+    lessons: [],
+    tutorPace: null,
     trend30d: [],
     heatmap26w: [],
     currentStreakDays: 3,
