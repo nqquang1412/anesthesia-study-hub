@@ -110,7 +110,7 @@ function PresetChoice({ preset, catalog, loading, selectedMatch, onApply }: {
           moduleExternalIds.length ? ' · Chỉ dùng chuyên đề hiện có' : ' · Áp dụng cho tất cả chuyên đề'
         )}
       </span>
-      <span className="mt-auto text-sm font-medium tabular-nums">
+      <span className="mt-auto text-label font-medium num">
         {loading || count === undefined ? 'Đang đếm…'
           : count === null ? 'Chưa đếm được' : `Khớp ${formatViNumber(count)} câu`}
       </span>
@@ -358,7 +358,7 @@ export function StudySetupPanel({
   if (isLoading && !catalog) {
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-7">
-        <div className="setup-loading-card rounded-xl border border-dashed p-6 text-sm">
+        <div className="setup-loading-card rounded-xl border border-dashed p-6 text-body">
           Đang tải bộ lọc QBank và danh sách phiên học...
         </div>
       </div>
@@ -368,7 +368,7 @@ export function StudySetupPanel({
   if (!catalog) {
     return (
       <div className="mx-auto max-w-4xl p-5">
-        <p role="alert" className="mb-3 text-sm">
+        <p role="alert" className="mb-3 text-body">
           Không tải được bộ lọc và phiên học. {errorMessage}
         </p>
         <button type="button" className="ash-btn" data-variant="secondary" onClick={onRefresh}>
@@ -382,11 +382,11 @@ export function StudySetupPanel({
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 md:px-7">
         <section className="setup-empty-card flex flex-col items-start gap-3 rounded-xl border p-6">
-          <div className="flex items-center gap-2 text-base font-semibold">
+          <div className="flex items-center gap-2 text-title font-semibold">
             <Stethoscope size={18} className="setup-empty-icon" aria-hidden="true" />
             <span>Thêm bộ câu hỏi đầu tiên</span>
           </div>
-          <p className="setup-text-secondary m-0 text-sm">
+          <p className="setup-text-secondary m-0 text-body">
             {errorMessage ??
               'Chọn bộ câu hỏi gây mê hồi sức định dạng .zip để bắt đầu luyện tập hoặc thi thử'}
           </p>
@@ -416,7 +416,7 @@ export function StudySetupPanel({
     >
       {practice && (
         <div className="practice-notice mb-4">
-          <span>Luyện nháp · {practice.title} · {practice.answeredCount}/{practice.totalItems} câu</span>
+          <span className="num">Luyện nháp · {practice.title} · {practice.answeredCount}/{practice.totalItems} câu</span>
           <button className="ash-btn" data-variant="secondary" type="button" disabled={isLoading}
             onClick={() => onResumeOrOpenSession(practice)}>
             {practice.status === 'submitted' ? 'Xem lại bản nháp' : 'Tiếp tục luyện nháp'}
@@ -443,10 +443,10 @@ export function StudySetupPanel({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
-            <h2 className="setup-text-primary m-0 text-sm font-semibold">
+            <h2 className="setup-text-primary m-0 text-title font-semibold">
               Phiên nhanh 5–10 phút
             </h2>
-            <p className="setup-text-secondary m-0 text-xs">
+            <p className="setup-text-secondary m-0 text-label">
               {activeExamLocked
                 ? 'Đang có bài thi thử chưa nộp — khóa Phiên nhanh cho đến khi nộp bài.'
                 : totalQuestions === 0
@@ -464,7 +464,7 @@ export function StudySetupPanel({
                 data-testid={`setup-quick-study-${count}`}
                 disabled={isLoading || isSubmitting || activeExamLocked || totalQuestions === 0}
                 onClick={() => onStartSession(createQuickStudyInput(count), false)}
-                className="ash-btn min-h-touch px-3.5 text-xs font-medium"
+                className="ash-btn min-h-touch px-3.5 font-medium num"
                 data-variant="secondary"
               >
                 <Play size={14} aria-hidden="true" />
@@ -562,7 +562,7 @@ export function StudySetupPanel({
                 <button
                   type="submit"
                   disabled={invalid || !savePresetName.trim()}
-                  className="ash-btn min-h-touch px-3 text-xs"
+                  className="ash-btn min-h-touch px-3"
                   data-variant="secondary"
                   data-size="sm"
                 >
@@ -616,15 +616,15 @@ export function StudySetupPanel({
               <div className="panel-head">
                 <h2 className="panel-title">Bộ lọc câu hỏi</h2>
                 {!unsupported && !unavailable.length && typeof available === 'number' && (
-                  <span className="panel-sub">{matching.supported ? 'Khớp' : 'Tối đa'} {formatViNumber(available)} câu</span>
+                  <span className="panel-sub num">{matching.supported ? 'Khớp' : 'Tối đa'} {formatViNumber(available)} câu</span>
                 )}
               </div>
               {catalog.modules.length > 0 && (
                 <div className="flex flex-col gap-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="setup-text-secondary text-xs font-medium">
+                    <span className="setup-text-secondary text-label font-medium">
                       Chuyên đề ·{' '}
-                      <span className="setup-text-muted font-mono tabular-nums">
+                      <span className="setup-text-muted num">
                         {selectedModules.length > 0
                           ? `Đã chọn ${selectedModules.length} (${formatViNumber(moduleTotal)} câu)`
                           : `Tất cả ${catalog.modules.length} chuyên đề`}
@@ -637,7 +637,7 @@ export function StudySetupPanel({
                           markEdited();
                           setSelectedModules([]);
                         }}
-                        className="ash-btn setup-text-primary min-h-touch min-w-12 px-2 text-xs font-medium"
+                        className="ash-btn setup-text-primary min-h-touch min-w-12 px-2 font-medium num"
                         data-variant="ghost"
                         data-size="sm"
                       >
@@ -662,12 +662,12 @@ export function StudySetupPanel({
                             {active ? <Check size={11} strokeWidth={2.5} /> : null}
                           </span>
                           <span className="leading-snug">
-                            <span className="setup-meta-text font-mono tabular-nums mr-1.5">
+                            <span className="setup-meta-text num mr-1.5">
                               {paddedCode}.
                             </span>
                             <span>{mod.name}</span>
                           </span>
-                          <span className="setup-module-count font-mono tabular-nums">
+                          <span className="setup-module-count num">
                             {formatViNumber(mod.questionCount)}
                           </span>
                         </button>
@@ -697,7 +697,7 @@ export function StudySetupPanel({
                           {selectedLessons.includes(lesson.externalId) && <Check size={11} strokeWidth={2.5} />}
                         </span>
                         <span className="leading-snug">{lesson.name}</span>
-                        <span className="font-mono tabular-nums">{formatViNumber(lesson.questionCount)}</span>
+                        <span className="setup-module-count num">{formatViNumber(lesson.questionCount)}</span>
                       </button>
                     ))}
                   </div>
@@ -816,7 +816,7 @@ export function StudySetupPanel({
                       <span>
                         {active && <Check size={14} className="inline" />} {option.label}
                       </span>
-                      <span className="font-mono">{formatViNumber(count)}</span>
+                      <span className="num">{formatViNumber(count)}</span>
                       {option.id !== 'all' && (
                         <span className="setup-meter" aria-hidden="true">
                           <span style={{ width: `${(100 * count) / Math.max(1, totalQuestions)}%` }} />
@@ -1046,12 +1046,12 @@ export function StudySetupPanel({
             aria-label="Các phiên học gần đây"
             className="setup-recent-card flex flex-col gap-2.5 rounded-xl border p-4 md:p-5"
           >
-            <h2 className="setup-text-primary m-0 text-sm font-semibold">
+            <h2 className="setup-text-primary m-0 text-title font-semibold">
               Phiên học gần đây
             </h2>
 
             {sessions.length === 0 ? (
-              <p className="setup-text-muted m-0 text-xs">
+              <p className="setup-text-muted m-0 text-label">
                 Chưa có phiên học nào được lưu.
               </p>
             ) : (
@@ -1063,16 +1063,16 @@ export function StudySetupPanel({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="setup-text-primary truncate text-xs font-medium">
+                        <div className="setup-text-primary truncate text-label font-medium">
                           {sess.title}
                         </div>
-                        <div className="setup-meta-text font-mono tabular-nums mt-0.5">
+                        <div className="setup-meta-text mt-0.5">
                           {sess.mode === 'exam' ? 'Thi thử' : 'Chấm từng câu'} · {formatSessionStatusLabel(sess)}
                         </div>
                       </div>
                       {sess.scorePercent !== null && (
                         <span
-                          className="setup-session-score font-mono tabular-nums rounded px-1.5 py-0.5 font-medium"
+                          className="setup-session-score num rounded px-1.5 py-0.5 font-medium"
                           data-perfect={sess.scorePercent === 100 ? 'true' : undefined}
                         >
                           {Math.round(sess.scorePercent)}%
@@ -1081,14 +1081,14 @@ export function StudySetupPanel({
                     </div>
 
                     <div className="setup-session-count flex items-center justify-between gap-2">
-                      <span className="font-mono tabular-nums">
+                      <span className="num">
                         {sess.answeredCount} / {sess.totalItems} câu
                       </span>
                       <button
                         type="button"
                         disabled={isLoading}
                         onClick={() => onResumeOrOpenSession(sess)}
-                        className="ash-btn min-h-touch px-3 text-xs"
+                        className="ash-btn min-h-touch px-3"
                         data-variant="secondary"
                         data-size="sm"
                       >

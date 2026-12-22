@@ -19,6 +19,12 @@
   transition: border-color var(--motion-control) var(--ease-standard), background-color var(--motion-control) var(--ease-standard);
 }
 
+.preset-choice strong {
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
+}
+
 .preset-choice:hover { border-color: var(--border-strong); background: var(--bg-raised); }
 .preset-choice[aria-pressed="true"] {
   border-color: var(--accent);

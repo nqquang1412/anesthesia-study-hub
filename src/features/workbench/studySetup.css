@@ -12,7 +12,11 @@
 .study-setup .setup-launch { gap: var(--space-10); }
 .study-setup .setup-launch .setup-part { gap: var(--space-6); padding-top: var(--space-10); }
 .study-setup .setup-launch-summary { display: grid; gap: var(--space-4); }
-.study-setup .setup-launch-summary strong { font-size: 0.875rem; }
+.study-setup .setup-launch-summary strong {
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
+}
 .study-setup .setup-pools {
   display: grid;
   gap: var(--space-6);
