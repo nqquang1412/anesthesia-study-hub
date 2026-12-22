@@ -56,11 +56,17 @@ export function App() {
     isTauri() ? 'checking' : 'ready',
   );
   const [storeLockError, setStoreLockError] = useState<string | null>(null);
+  const storeLockErrorRef = useRef<string | null>(storeLockError);
+  storeLockErrorRef.current = storeLockError;
+  const [restoreRejectedNotice, setRestoreRejectedNotice] = useState<string | null>(null);
   const [activeSection, setSection] = useState<AppSection>('dashboard');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsOpenRef = useRef(settingsOpen);
-  settingsOpenRef.current = settingsOpen;
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const hasBlockingProgress = () =>
+    document.querySelector('dialog[data-blocking-progress][open]') !== null;
+  const closeSettings = useCallback(() => {
+    if (hasBlockingProgress()) return;
+    setSettingsOpen(false);
+  }, []);
   const setActiveSection = useCallback((section: AppSection) => {
     setSettingsOpen(false);
     setSection(section);
@@ -218,8 +224,9 @@ export function App() {
   }, [navigationLocked, isExamFocused]);
 
   const handleSelectSection = useCallback((nextSection: AppSection, tab: SettingsTab = 'general') => {
+    if (hasBlockingProgress()) return;
     leaveSection(() => {
-      if (navigationLockedRef.current) {
+      if (navigationLockedRef.current || hasBlockingProgress()) {
         return;
       }
       setStation(undefined);
@@ -731,18 +738,20 @@ export function App() {
   );
 
   const handleSettingsDataChanged = useCallback(
-    (cause?: 'restore' | 'qbank', activeExamSessionId?: string | null) => {
+    (cause?: 'restore' | 'driveReset' | 'qbank', activeExamSessionId?: string | null) => {
       if (cause === 'qbank') {
         setQbankRevision(revision => revision + 1);
         return;
       }
-      if (cause !== 'restore') {
+      if (cause !== 'restore' && cause !== 'driveReset') {
         return;
       }
       invalidateStoreGeneration();
       clearAllDrafts();
       activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
+      const wasLocked = storeLockErrorRef.current !== null;
       setStoreLockError(null);
+      setRestoreRejectedNotice(null);
       setSessionActive(false);
       setReviewFocus(false);
       setPracticingOsce(false);
@@ -769,7 +778,7 @@ export function App() {
         setIsExamFocused(false);
         setInitialSessionId(null);
         setInitialSessionOrdinal(null);
-        if (!settingsOpenRef.current) {
+        if (wasLocked) {
           setActiveSection('settings');
         }
       }
@@ -790,6 +799,22 @@ export function App() {
     return true;
   });
 
+  const restoreRejectedBanner = restoreRejectedNotice && (
+    <div
+      role="alert"
+      data-testid="restore-rejected-notice"
+      className="fixed top-14 inset-x-3 z-(--z-front) mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2 text-sm text-[var(--text-primary)] shadow-md"
+    >
+      <span>{restoreRejectedNotice}</span>
+      <button
+        type="button"
+        className="ghost-btn min-h-touch shrink-0"
+        onClick={() => setRestoreRejectedNotice(null)}
+      >
+        Đóng
+      </button>
+    </div>
+  );
   const preferenceNotice = notice && (
     <div
       role="status"
@@ -815,12 +840,14 @@ export function App() {
   if (storeLockError !== null) {
     return (
       <main data-testid="app-rescue-mode" className="mx-auto max-w-3xl p-6">
+        {restoreRejectedBanner}
         {preferenceNotice}
         <SyncAndBackupPanel
           rescueMode={true}
           rescueNotice={storeLockError}
           onDataChanged={handleSettingsDataChanged}
           onRecoveryRequired={handleRecoveryRequired}
+          onRestoreRejected={setRestoreRejectedNotice}
         />
       </main>
     );
@@ -864,6 +891,7 @@ export function App() {
       rescueNotice={storeLockError}
       onDataChanged={handleSettingsDataChanged}
       onRecoveryRequired={handleRecoveryRequired}
+      onRestoreRejected={setRestoreRejectedNotice}
     />
   );
   const shell = (
@@ -878,7 +906,7 @@ export function App() {
         setSettingsTabSeq(seq => seq + 1);
       }}
       settingsOverlay={settingsOpen ? {
-        content: <>{settingsView}{preferenceNotice}</>,
+        content: <>{settingsView}{restoreRejectedBanner}{preferenceNotice}</>,
         onClose: closeSettings,
       } : undefined}
       theme={theme}
@@ -890,7 +918,7 @@ export function App() {
       hideMobileChrome={effectiveHideMobileChrome}
       commandPaletteLocked={navigationLocked}
       onOpenCommandPalette={() => {
-        if (navigationLockedRef.current) {
+        if (navigationLockedRef.current || hasBlockingProgress()) {
           return;
         }
         setPaletteOpen(true);
@@ -983,6 +1011,7 @@ export function App() {
       </SectionDrafts.Provider>
 
       {activeSection === 'settings' && settingsView}
+      {!settingsOpen && restoreRejectedBanner}
       {!settingsOpen && preferenceNotice}
 
       <CommandPalette

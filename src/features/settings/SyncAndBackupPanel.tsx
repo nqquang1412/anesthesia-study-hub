@@ -1,5 +1,6 @@
 import { formatVi } from './formatVi';
 import { useConfirm } from '../../app/ConfirmDialog';
+import { useModal } from '../../app/useModal';
 import {
   Archive,
   Cloud,
@@ -12,7 +13,7 @@ import {
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type AutoBackupOutcome,
@@ -43,9 +44,12 @@ export interface SyncAndBackupPanelProps {
   platform?: string;
   rescueMode?: boolean;
   rescueNotice?: string | null;
-  onDataChanged?: (cause?: 'restore', activeExamSessionId?: string | null) => void;
+  onDataChanged?: (cause?: 'restore' | 'driveReset', activeExamSessionId?: string | null) => void;
   onRecoveryRequired?: (errorMessage: string) => void;
+  onRestoreRejected?: (errorMessage: string | null) => void;
 }
+
+const blockProgressDismiss = () => {};
 
 type BookTransferProgress = {
   direction: 'upload' | 'download';
@@ -217,6 +221,7 @@ export function SyncAndBackupPanel({
   rescueMode = false,
   rescueNotice = null,
   onRecoveryRequired,
+  onRestoreRejected,
 }: SyncAndBackupPanelProps) {
   const [section, setSection] = useState<typeof syncSections[number]['id']>(() =>
     rescueMode ? 'backup' : 'drive',
@@ -227,11 +232,21 @@ export function SyncAndBackupPanel({
   const preflightInFlightRef = useRef(false);
   const restoreInFlightRef = useRef(false);
   const restoreTriggerRef = useRef<HTMLElement | null>(null);
+  const pendingResetFocusRef = useRef<HTMLElement | null>(null);
+  const statusMessageRef = useRef<HTMLDivElement | null>(null);
+  const errorMessageRef = useRef<HTMLDivElement | null>(null);
+  const onRestoreRejectedRef = useRef(onRestoreRejected);
+  onRestoreRejectedRef.current = onRestoreRejected;
+  const recheckReasonRef = useRef<string | null>(null);
   const busyRef = useRef(false);
   const cancelRequestedRef = useRef(false);
   const confirm = useConfirm();
   const [loginAttempt, setLoginAttempt] = useState<string | null>(null);
   const [bookTransferProgress, setBookTransferProgress] = useState<BookTransferProgress | null>(null);
+  const [isResettingFromDrive, setIsResettingFromDrive] = useState<boolean>(false);
+  const resetProgressDialogRef = useModal(isResettingFromDrive, blockProgressDismiss);
+  const resetProgressTitleId = useId();
+  const resetProgressDescId = useId();
 
   const [syncStatus, setSyncStatus] = useState<SyncDeviceStatusDto | null>(null);
   const [verifiedBackups, setVerifiedBackups] = useState<BackupEntrySummary[]>([]);
@@ -254,6 +269,7 @@ export function SyncAndBackupPanel({
   const [preflightRechecking, setPreflightRechecking] = useState<boolean>(false);
   const [preflightDialogError, setPreflightDialogError] = useState<string | null>(null);
   const [preflightRecheckRequired, setPreflightRecheckRequired] = useState<boolean>(false);
+  recheckReasonRef.current = preflightRecheckRequired ? preflightDialogError : null;
   const [cleanupWarning, setCleanupWarning] = useState<string | null>(null);
 
   const [localExportResult, setLocalExportResult] = useState<LocalSyncExportResult | null>(null);
@@ -274,12 +290,30 @@ export function SyncAndBackupPanel({
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
+      if (recheckReasonRef.current) {
+        const pendingReason = recheckReasonRef.current;
+        recheckReasonRef.current = null;
+        onRestoreRejectedRef.current?.(pendingReason);
+      }
       const pendingToken = activePreflightRef.current?.token;
-      if (pendingToken && typeof ashApi.backupCancelRestorePreflight === 'function') {
+      if (pendingToken && !restoreInFlightRef.current && typeof ashApi.backupCancelRestorePreflight === 'function') {
         void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (isResettingFromDrive || isBusy || !pendingResetFocusRef.current) {
+      return;
+    }
+    const trigger = pendingResetFocusRef.current;
+    pendingResetFocusRef.current = null;
+    if (trigger.isConnected && !trigger.matches(':disabled') && !trigger.closest('[inert], [hidden]')) {
+      trigger.focus({ preventScroll: true });
+    } else {
+      (statusMessageRef.current ?? errorMessageRef.current)?.focus({ preventScroll: true });
+    }
+  }, [isResettingFromDrive, isBusy]);
 
   const refreshPanelState = useCallback(
     async (opts?: { clearError?: boolean; rescueOverride?: boolean }) => {
@@ -510,22 +544,39 @@ export function SyncAndBackupPanel({
           message: `Có ${pending} thay đổi chưa gửi. Tải lại có thể làm mất các thay đổi cục bộ này. Hãy sao lưu trước khi tiếp tục.`,
           accept: 'Tải lại từ Drive', cancel: 'Giữ dữ liệu trên máy', trigger,
         })) return;
-        const after = await ashApi.syncGetStatus();
         if (unmountedRef.current) return;
-        if (after.pendingOutboxCount !== pending || after.syncStatus !== before.syncStatus ||
-            after.deviceId !== before.deviceId || after.driveFolderId !== before.driveFolderId ||
-            after.accountLabel !== before.accountLabel || !after.hasSealedToken) {
-          throw new Error('Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.');
+        pendingResetFocusRef.current = trigger;
+        setIsResettingFromDrive(true);
+        let restoreGuard: Awaited<ReturnType<typeof beginStoreRestore>> | null = null;
+        let committed = false;
+        try {
+          restoreGuard = await beginStoreRestore();
+          if (unmountedRef.current) return;
+          const after = await ashApi.syncGetStatus();
+          if (unmountedRef.current) return;
+          if (after.pendingOutboxCount !== pending || after.syncStatus !== before.syncStatus ||
+              after.deviceId !== before.deviceId || after.driveFolderId !== before.driveFolderId ||
+              after.accountLabel !== before.accountLabel || !after.hasSealedToken) {
+            throw new Error('Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.');
+          }
+          const report = await ashApi.syncResetFromDrive();
+          committed = true;
+          restoreGuard.commit();
+          if (!unmountedRef.current) {
+            setLastReport(report);
+            setStatusMessage(`Đã tải lại ${formatVi(report.eventsApplied)} sự kiện từ Google Drive`);
+          }
+          onDataChanged?.('driveReset');
+        } finally {
+          if (!committed) restoreGuard?.abort();
+          if (!unmountedRef.current) {
+            setIsResettingFromDrive(false);
+          }
         }
-        const report = await ashApi.syncResetFromDrive();
-        if (unmountedRef.current) {
-          return;
-        }
-        setLastReport(report);
-        setStatusMessage(`Đã tải lại ${formatVi(report.eventsApplied)} sự kiện từ Google Drive`);
-        onDataChanged?.();
       } finally {
-        await refreshPanelState({ clearError: false });
+        if (!unmountedRef.current) {
+          await refreshPanelState({ clearError: false });
+        }
       }
     });
 
@@ -900,6 +951,7 @@ export function SyncAndBackupPanel({
     setStatusMessage(null);
     setErrorMessage(null);
     setCleanupWarning(null);
+    onRestoreRejected?.(null);
     const reqSeq = ++preflightReqSeqRef.current;
     try {
       const dto = await loader();
@@ -952,12 +1004,22 @@ export function SyncAndBackupPanel({
 
   const handleCancelPreflight = () => {
     const pendingToken = activePreflightRef.current?.token;
+    const recheckReason = preflightRecheckRequired ? preflightDialogError : null;
+    recheckReasonRef.current = null;
     activePreflightRef.current = null;
     setActivePreflight(null);
     setPreflightDialogError(null);
     setPreflightRecheckRequired(false);
-    setStatusMessage('Đã hủy khôi phục sao lưu');
-    if (pendingToken && typeof ashApi.backupCancelRestorePreflight === 'function') {
+    if (recheckReason) {
+      if (onRestoreRejected) {
+        onRestoreRejected(recheckReason);
+      } else {
+        setErrorMessage(recheckReason);
+      }
+    } else {
+      setStatusMessage('Đã hủy khôi phục sao lưu');
+    }
+    if (pendingToken && !restoreInFlightRef.current && typeof ashApi.backupCancelRestorePreflight === 'function') {
       void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
     }
     restoreFocusToTrigger();
@@ -972,6 +1034,7 @@ export function SyncAndBackupPanel({
     setPreflightConfirming(true);
     setPreflightDialogError(null);
     setCleanupWarning(null);
+    onRestoreRejected?.(null);
     const restoreGuard = await beginStoreRestore();
     let committed = false;
     try {
@@ -993,28 +1056,44 @@ export function SyncAndBackupPanel({
             : `Đã khôi phục ${formatVi(res.restoredFiles)} tệp.`,
         );
       }
+      onRestoreRejected?.(null);
       onDataChanged?.('restore', res.activeExamSessionId ?? null);
       if (!unmountedRef.current) {
         await refreshPanelState({ clearError: true, rescueOverride: false });
       }
     } catch (err) {
       restoreGuard.abort();
-      if (unmountedRef.current) {
-        return;
-      }
       const raw = extractErrorRawString(err);
       const code = parseRestoreErrorCode(raw);
       const formatted = formatRestoreErrorVi(err);
+      if (unmountedRef.current) {
+        if (isStoreLockedError(raw)) {
+          onRecoveryRequired?.(raw);
+        } else if (code === 'live_store_changed_recheck') {
+          onRestoreRejected?.(formatted);
+        }
+        return;
+      }
       if (isStoreLockedError(raw)) {
         setActivePreflight(null);
         setPreflightRecheckRequired(false);
         setErrorMessage(formatted);
         onRecoveryRequired?.(raw);
       } else if (code === 'live_store_changed_recheck') {
-        setPreflightRecheckRequired(true);
-        setPreflightDialogError(formatted);
+        if (activePreflightRef.current) {
+          setPreflightRecheckRequired(true);
+          setPreflightDialogError(formatted);
+        } else if (onRestoreRejected) {
+          onRestoreRejected(formatted);
+        } else {
+          setErrorMessage(formatted);
+        }
       } else if (code === 'overwrite_ack_required') {
-        setPreflightDialogError(formatted);
+        if (activePreflightRef.current) {
+          setPreflightDialogError(formatted);
+        } else {
+          setErrorMessage(formatted);
+        }
       } else {
         setActivePreflight(null);
         setPreflightRecheckRequired(false);
@@ -1180,7 +1259,10 @@ export function SyncAndBackupPanel({
       )}
 
       {statusMessage && (
-        <div role="status"
+        <div
+          ref={statusMessageRef}
+          tabIndex={-1}
+          role="status"
           className="settings-alert"
           style={{ borderColor: 'var(--border-strong)', color: 'var(--ok)' }}
         >
@@ -1190,6 +1272,8 @@ export function SyncAndBackupPanel({
 
       {errorMessage && (
         <div
+          ref={errorMessageRef}
+          tabIndex={-1}
           role="alert"
           className="settings-alert"
           style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
@@ -1814,6 +1898,36 @@ export function SyncAndBackupPanel({
           </div>
         </div>
       </section>
+
+      {isResettingFromDrive && (
+        <dialog
+          ref={resetProgressDialogRef}
+          data-testid="sync-reset-progress-dialog"
+          data-blocking-progress=""
+          className="ash-confirm"
+          role="alertdialog"
+          aria-modal="true"
+          aria-busy="true"
+          aria-labelledby={resetProgressTitleId}
+          aria-describedby={resetProgressDescId}
+          onCancel={(e) => {
+            e.preventDefault();
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') {
+              e.preventDefault();
+            }
+          }}
+        >
+          <h2 id={resetProgressTitleId} tabIndex={-1} data-initial-focus>
+            Đang tải lại từ Google Drive
+          </h2>
+          <p id={resetProgressDescId} role="status" aria-live="polite" aria-atomic="true">
+            Đang tải lại dữ liệu từ Google Drive. Việc này có thể mất vài phút nếu mạng chậm. Hãy giữ ứng dụng mở.
+          </p>
+        </dialog>
+      )}
 
       <RestorePreflightDialog
         preflight={activePreflight}

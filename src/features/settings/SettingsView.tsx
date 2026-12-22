@@ -37,8 +37,9 @@ export interface SettingsViewProps {
   onTabChange?: (tab: SettingsTab) => void;
   rescueMode?: boolean;
   rescueNotice?: string | null;
-  onDataChanged?: (cause?: 'restore' | 'qbank', activeExamSessionId?: string | null) => void;
+  onDataChanged?: (cause?: 'restore' | 'driveReset' | 'qbank', activeExamSessionId?: string | null) => void;
   onRecoveryRequired?: (errorMessage: string) => void;
+  onRestoreRejected?: (errorMessage: string | null) => void;
 }
 
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
@@ -75,8 +76,10 @@ export function SettingsView({
   rescueNotice = null,
   onDataChanged,
   onRecoveryRequired,
+  onRestoreRejected,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => (rescueMode ? 'sync' : initialTab));
+  const [restoreRejectedMessage, setRestoreRejectedMessage] = useState<string | null>(null);
   const prefs = useContext(UiPrefsContext);
   const shortcuts = prefs?.singleKeyShortcuts ?? true;
 
@@ -372,6 +375,7 @@ export function SettingsView({
             }}
             aria-controls={`settings-panel-${tab.id}`}
             onClick={() => {
+              if (document.querySelector('dialog[data-blocking-progress][open]')) return;
               setActiveTab(tab.id);
               onTabChange?.(tab.id);
             }}
@@ -381,6 +385,23 @@ export function SettingsView({
           </button>
         ))}
       </div>
+
+      {restoreRejectedMessage && (
+        <div
+          role="alert"
+          data-testid="settings-restore-rejected-alert"
+          className="settings-alert flex items-center justify-between gap-3"
+        >
+          <span>{restoreRejectedMessage}</span>
+          <button
+            type="button"
+            className="ghost-btn min-h-touch shrink-0"
+            onClick={() => setRestoreRejectedMessage(null)}
+          >
+            Đóng
+          </button>
+        </div>
+      )}
 
       {activeTab === 'content' && importError && (
         <div
@@ -735,20 +756,28 @@ export function SettingsView({
             rescueMode={rescueMode}
             rescueNotice={rescueNotice}
             onRecoveryRequired={onRecoveryRequired}
-            onDataChanged={(cause, activeExamSessionId) => {
-              if (unmountedRef.current) return;
-              if (cause === 'restore') {
-                // Kết quả nhập thuộc kho cũ, không áp dụng cho bản vừa khôi phục.
-                setImportSummary(null);
-                setImportMs(null);
-                setImportError(null);
-                setImportStatus('Sẵn sàng');
+            onRestoreRejected={(msg) => {
+              if (onRestoreRejected) {
+                onRestoreRejected(msg);
+              } else if (!unmountedRef.current) {
+                setRestoreRejectedMessage(msg);
               }
-              if (!rescueMode || cause === 'restore') {
-                refreshQBankStats();
-                refreshKnowledgeStats();
-                refreshMetrics();
-                refreshSummaryCounts();
+            }}
+            onDataChanged={(cause, activeExamSessionId) => {
+              if (!unmountedRef.current) {
+                if (cause === 'restore') {
+                  // Kết quả nhập thuộc kho cũ, không áp dụng cho bản vừa khôi phục.
+                  setImportSummary(null);
+                  setImportMs(null);
+                  setImportError(null);
+                  setImportStatus('Sẵn sàng');
+                }
+                if (!rescueMode || cause === 'restore') {
+                  refreshQBankStats();
+                  refreshKnowledgeStats();
+                  refreshMetrics();
+                  refreshSummaryCounts();
+                }
               }
               onDataChanged?.(cause, activeExamSessionId);
             }}

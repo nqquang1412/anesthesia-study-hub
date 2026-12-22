@@ -330,6 +330,7 @@ describe('SyncAndBackupPanel', () => {
     await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
     expect(onDataChanged).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).toHaveBeenCalledWith('driveReset');
 
     await act(async () => {
       (container!.querySelector('[data-testid="sync-resume-after-restore-btn"]') as HTMLButtonElement).click();
