@@ -34,6 +34,11 @@ import {
 import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 import { clearAllDrafts } from './features/workbench/sessionDrafts';
+import {
+  getStoreGeneration,
+  invalidateStoreGeneration,
+  isStoreGenerationCurrent,
+} from './lib/storeGeneration';
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -120,8 +125,7 @@ export function App() {
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
   const [initialBookId, setInitialBookId] = useState<string | null>(null);
   const [libraryMountKey, setLibraryMountKey] = useState<number>(0);
-  const [restoreMountKey, setRestoreMountKey] = useState<number>(0);
-  const restoreEpochRef = useRef(0);
+  const [restoreMountKey, setRestoreMountKey] = useState<number>(() => getStoreGeneration());
   const [jumpTarget, setJumpTarget] = useState<LibraryJumpTarget | null>(null);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
   const [previewInitialChecked, setPreviewInitialChecked] = useState<boolean>(false);
@@ -169,10 +173,10 @@ export function App() {
   }, []);
 
   const applyDashboardSnapshotToBadges = useCallback(
-    (snapshot: DashboardSnapshot | null, expectedRestoreEpoch?: number) => {
+    (snapshot: DashboardSnapshot | null, expectedGeneration?: number) => {
       if (
-        expectedRestoreEpoch !== undefined &&
-        expectedRestoreEpoch !== restoreEpochRef.current
+        expectedGeneration !== undefined &&
+        !isStoreGenerationCurrent(expectedGeneration)
       ) {
         return;
       }
@@ -201,7 +205,7 @@ export function App() {
 
   const refreshNavBadges = useCallback(() => {
     const seq = ++badgeRefreshSeqRef.current;
-    const epoch = restoreEpochRef.current;
+    const storeGen = getStoreGeneration();
     const tzOffsetMinutes = -new Date().getTimezoneOffset();
     if (typeof ashApi.dashboardGetSnapshot !== 'function') {
       setNavBadges(undefined);
@@ -209,11 +213,11 @@ export function App() {
     }
     void Promise.resolve(ashApi.dashboardGetSnapshot(tzOffsetMinutes)).then(
       (data) => {
-        if (badgeRefreshSeqRef.current !== seq || restoreEpochRef.current !== epoch) return;
-        applyDashboardSnapshotToBadges(data ?? null, epoch);
+        if (badgeRefreshSeqRef.current !== seq || !isStoreGenerationCurrent(storeGen)) return;
+        applyDashboardSnapshotToBadges(data ?? null, storeGen);
       },
       () => {
-        if (badgeRefreshSeqRef.current !== seq || restoreEpochRef.current !== epoch) return;
+        if (badgeRefreshSeqRef.current !== seq || !isStoreGenerationCurrent(storeGen)) return;
         setNavBadges(undefined);
       },
     );
@@ -231,7 +235,7 @@ export function App() {
         return;
       }
       dataRefreshQueuedRef.current = true;
-      const queuedEpoch = restoreEpochRef.current;
+      const queuedGen = getStoreGeneration();
       queueMicrotask(() => {
         dataRefreshQueuedRef.current = false;
         const badgesOnly = dataRefreshBadgesOnlyRef.current;
@@ -239,7 +243,7 @@ export function App() {
         if (
           appUnmountedRef.current ||
           isExamFocusedRef.current ||
-          queuedEpoch !== restoreEpochRef.current
+          !isStoreGenerationCurrent(queuedGen)
         ) {
           return;
         }
@@ -801,7 +805,7 @@ export function App() {
         return;
       }
 
-      const capturedEpoch = restoreEpochRef.current;
+      const capturedGen = getStoreGeneration();
       let finalLimit: number | null = requestedLimit;
       let shortfallNotice: string | null = null;
 
@@ -818,7 +822,7 @@ export function App() {
           if (
             appUnmountedRef.current ||
             navigationLockedRef.current ||
-            capturedEpoch !== restoreEpochRef.current
+            !isStoreGenerationCurrent(capturedGen)
           ) {
             return;
           }
@@ -838,7 +842,7 @@ export function App() {
           if (
             appUnmountedRef.current ||
             navigationLockedRef.current ||
-            capturedEpoch !== restoreEpochRef.current
+            !isStoreGenerationCurrent(capturedGen)
           ) {
             return;
           }
@@ -1018,11 +1022,10 @@ export function App() {
         notifyDataChanged();
         return;
       }
+      const nextGeneration = invalidateStoreGeneration();
       clearAllDrafts();
       activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
       dashboardStateRef.current = null;
-      const nextRestoreEpoch = restoreEpochRef.current + 1;
-      restoreEpochRef.current = nextRestoreEpoch;
       badgeRefreshSeqRef.current += 1;
       setNavBadges(undefined);
       setDashboardExamInProgress(false);
@@ -1042,7 +1045,7 @@ export function App() {
       setStation(undefined);
       setLaunchPreset(null);
       setLibraryMountKey((k) => k + 1);
-      setRestoreMountKey(nextRestoreEpoch);
+      setRestoreMountKey(nextGeneration);
       if (activeExamSessionId) {
         setIsExamFocused(true);
         setInitialSessionId(activeExamSessionId);

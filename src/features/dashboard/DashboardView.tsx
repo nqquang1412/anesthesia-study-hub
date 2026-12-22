@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 import { Studio } from '../studio/Studio';
+import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
 import { ContinueList } from './ContinueList';
 import { ModuleBook } from './ModuleBook';
@@ -180,6 +181,7 @@ export function DashboardView({
 
   const loadSnapshot = useCallback(async () => {
     const reqSeq = ++reqSeqRef.current;
+    const storeGen = getStoreGeneration();
     setLoading(true);
     setError(null);
     setDateLabel(formatTodayDateVi());
@@ -197,21 +199,21 @@ export function DashboardView({
             throw err;
           }
           await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
-          if (unmountedRef.current || reqSeqRef.current !== reqSeq) return;
+          if (unmountedRef.current || reqSeqRef.current !== reqSeq || !isStoreGenerationCurrent(storeGen)) return;
         }
       }
-      if (unmountedRef.current || reqSeqRef.current !== reqSeq) {
+      if (unmountedRef.current || reqSeqRef.current !== reqSeq || !isStoreGenerationCurrent(storeGen)) {
         return;
       }
       setSnapshot(data);
       setSnapshotEpoch((epoch) => epoch + 1);
       onSnapshotLoadedRef.current?.(data);
     } catch (err) {
-      if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
+      if (!unmountedRef.current && reqSeqRef.current === reqSeq && isStoreGenerationCurrent(storeGen)) {
         setError(String(err));
       }
     } finally {
-      if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
+      if (!unmountedRef.current && reqSeqRef.current === reqSeq && isStoreGenerationCurrent(storeGen)) {
         setLoading(false);
       }
     }

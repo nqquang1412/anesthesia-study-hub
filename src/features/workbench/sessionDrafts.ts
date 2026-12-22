@@ -1,4 +1,9 @@
 import type { StudySessionStateDto } from '../../lib/tauriApi';
+import {
+  getStoreGeneration,
+  isStoreGenerationCurrent,
+  runStoreWrite,
+} from '../../lib/storeGeneration';
 
 type Write = () => Promise<void>;
 interface Queue {
@@ -10,17 +15,32 @@ interface Queue {
 // Các IPC chỉ tuần tự trong cùng phiên. Ghi mới thay thế lỗi của cùng trường.
 const queues = new Map<string, Queue>();
 
-export function writeDraft(id: string, field: string, write: Write) {
+export function writeDraft(
+  id: string,
+  field: string,
+  write: Write,
+  isStillValid?: () => boolean,
+) {
+  const gen = getStoreGeneration();
   const queue: Queue = queues.get(id) ?? {
     tail: Promise.resolve(), failed: new Map(), reported: false,
   };
   queues.set(id, queue);
-  const result = queue.tail.then(write);
+  const stillLive = () =>
+    queues.get(id) === queue &&
+    isStoreGenerationCurrent(gen) &&
+    (isStillValid ? isStillValid() : true);
+  const result = queue.tail.then(() => {
+    if (!stillLive()) return;
+    return runStoreWrite(gen, write, stillLive).then(() => undefined);
+  });
   const tail = result.then(() => {
-    queue.failed.delete(field);
+    if (queues.get(id) === queue) queue.failed.delete(field);
   }, () => {
-    queue.failed.set(field, write);
-    queue.reported = false;
+    if (stillLive()) {
+      queue.failed.set(field, write);
+      queue.reported = false;
+    }
   }).then(() => {
     if (queue.tail === tail && !queue.failed.size && queues.get(id) === queue) queues.delete(id);
   });

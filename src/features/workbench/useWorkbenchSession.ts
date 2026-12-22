@@ -14,6 +14,7 @@ import type { WorkbenchLaunchPreset } from './WorkbenchView';
 import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
 import { useConfirm } from '../../app/ConfirmDialog';
 import { clearDrafts, flushDrafts, submissionSummary, writeDraft } from './sessionDrafts';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { type WorkbenchViewMode, formatCountdownMs, makeOverrideIdempotencyKey } from './workbenchHelpers';
 
 const isPractice = (id: string) => id.startsWith('practice:');
@@ -28,14 +29,26 @@ function practiceState(response: PracticeResponse | null, expectedId?: string) {
 
 // Serialize draft changes with navigation and submission, including across remounts.
 let pendingPractice = Promise.resolve();
-function practiceApply(id: string, action: PracticeAction) {
-  const result = pendingPractice.then(() => ashApi.practiceApply(id, action));
+function practiceApply(id: string, action: PracticeAction, storeGeneration = getStoreGeneration(), alreadyTracked = false) {
+  const result = pendingPractice.then(async () => {
+    if (!isStoreGenerationCurrent(storeGeneration)) {
+      throw new Error('Phiên luyện nháp không còn khả dụng.');
+    }
+    if (alreadyTracked) {
+      return ashApi.practiceApply(id, action);
+    }
+    const res = await runStoreWrite(storeGeneration, () => ashApi.practiceApply(id, action));
+    if (!res.executed) {
+      throw new Error('Phiên luyện nháp không còn khả dụng.');
+    }
+    return res.value;
+  });
   pendingPractice = result.then(() => undefined, () => undefined);
   return result;
 }
 
-async function changePractice(id: string, action: PracticeAction) {
-  return practiceState(await practiceApply(id, action), id);
+async function changePractice(id: string, action: PracticeAction, storeGeneration = getStoreGeneration(), alreadyTracked = false) {
+  return practiceState(await practiceApply(id, action, storeGeneration, alreadyTracked), id);
 }
 
 export interface UseWorkbenchSessionOptions {
@@ -309,11 +322,23 @@ export function useWorkbenchSession({
         return;
       }
       const seq = sessionSeqRef.current;
+      const gen = getStoreGeneration();
       observeInFlightRef.current = true;
       try {
-        const dto = isPractice(sessionId) ? await changePractice(sessionId, { type: 'observeClock' })
-          : await ashApi.studyObserveClock(sessionId);
+        let dto: StudySessionStateDto;
+        if (isPractice(sessionId)) {
+          dto = await changePractice(sessionId, { type: 'observeClock' }, gen);
+        } else {
+          const res = await runStoreWrite(
+            gen,
+            () => ashApi.studyObserveClock(sessionId),
+            () => !unmountedRef.current,
+          );
+          if (!res.executed) return;
+          dto = res.value;
+        }
         if (unmountedRef.current || submitting.current || seq !== sessionSeqRef.current ||
+            !isStoreGenerationCurrent(gen) ||
             dto.session.id !== lastSessionIdRef.current || !countdownAnchorRef.current) return;
         if (dto.session.status === 'submitted') {
           applySessionState(dto);
@@ -602,20 +627,21 @@ export function useWorkbenchSession({
     const ordinal = activeItem.itemOrdinal;
     const practice = isPractice(id);
     const field = ordinal + (practice ? ':item' : flag === null ? ':option' : ':flag');
+    const gen = getStoreGeneration();
     void writeDraft(id, field, async () => {
       if (practice) {
         const next = await changePractice(id, {
           type: 'updateDraft', itemOrdinal: ordinal, selectedOptionOrdinal: option ?? selectedOptionOrdinal,
           isFlagged: flag ?? activeItem.isFlagged,
-        });
-        if (!unmountedRef.current && id === lastSessionIdRef.current && next.session.status === 'submitted') {
+        }, gen, true);
+        if (!unmountedRef.current && isStoreGenerationCurrent(gen) && id === lastSessionIdRef.current && next.session.status === 'submitted') {
           applySessionState(next);
         }
       } else {
         await ashApi.studyUpdateItemDraft(id, ordinal, option, flag);
       }
-    }).catch(() => {
-      if (!unmountedRef.current && lastSessionIdRef.current === id) {
+    }, () => !unmountedRef.current).catch(() => {
+      if (!unmountedRef.current && isStoreGenerationCurrent(gen) && lastSessionIdRef.current === id) {
         setSessionError('Chưa lưu được đáp án hoặc cờ. Hãy thử lại.');
       }
     });
