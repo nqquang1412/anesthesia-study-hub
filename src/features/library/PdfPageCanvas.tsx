@@ -18,16 +18,15 @@ export type HighlightColorKey = 'amber' | 'teal' | 'emerald' | 'cobalt' | 'rose'
 export interface HighlightColorOption {
   key: HighlightColorKey;
   label: string;
-  swatchVar: string;
   className: string;
 }
 
 export const HIGHLIGHT_COLOR_OPTIONS: readonly HighlightColorOption[] = [
-  { key: 'amber', label: 'Vàng hổ phách', swatchVar: 'var(--warn)', className: 'pdf-hl-amber' },
-  { key: 'teal', label: 'Xanh ngọc', swatchVar: 'var(--pdf-hl-teal)', className: 'pdf-hl-teal' },
-  { key: 'emerald', label: 'Lục bảo', swatchVar: 'var(--ok)', className: 'pdf-hl-emerald' },
-  { key: 'cobalt', label: 'Xanh lam', swatchVar: 'var(--info)', className: 'pdf-hl-cobalt' },
-  { key: 'rose', label: 'San hô', swatchVar: 'var(--coral)', className: 'pdf-hl-rose' },
+  { key: 'amber', label: 'Vàng hổ phách', className: 'pdf-hl-amber' },
+  { key: 'teal', label: 'Xanh ngọc', className: 'pdf-hl-teal' },
+  { key: 'emerald', label: 'Lục bảo', className: 'pdf-hl-emerald' },
+  { key: 'cobalt', label: 'Xanh lam', className: 'pdf-hl-cobalt' },
+  { key: 'rose', label: 'San hô', className: 'pdf-hl-rose' },
 ];
 
 export const QUAD_TILE_THRESHOLD_PERMILLE = 1750;

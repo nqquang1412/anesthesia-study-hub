@@ -5,10 +5,10 @@
   border-radius: 0;
 }
 .pdf-reader[data-immersive="true"][data-reading-tone="night"] {
-  --reader-backdrop: #0F1216;
+  --reader-backdrop: var(--reader-backdrop-night);
 }
 .pdf-reader[data-immersive="true"][data-reading-tone="sepia"] {
-  --reader-backdrop: #E6DEC8;
+  --reader-backdrop: var(--reader-backdrop-sepia);
 }
 .pdf-reader[data-immersive="true"]::before,
 .pdf-reader[data-immersive="true"]::after {
@@ -51,11 +51,11 @@
   gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-pill);
-  background: rgba(16, 21, 28, 0.88);
+  background: var(--reader-glass-pill-bg);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  border: 1px solid var(--reader-glass-pill-border);
+  box-shadow: var(--reader-glass-pill-shadow);
   transition: opacity var(--motion-enter) var(--ease-standard), transform var(--motion-enter) var(--ease-standard);
 }
 .pdf-scrubber-nav-back {
@@ -63,12 +63,12 @@
   left: 14px;
   bottom: 76px;
   z-index: var(--z-panel);
-  background: rgba(16, 21, 28, 0.88);
+  background: var(--reader-glass-pill-bg);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: var(--text-primary-dark);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  border: 1px solid var(--reader-glass-pill-border);
+  color: var(--text-primary);
+  box-shadow: var(--reader-glass-pill-shadow);
   transition: opacity var(--motion-enter) var(--ease-standard), transform var(--motion-enter) var(--ease-standard);
 }
 @media (width < 480px) {
@@ -85,7 +85,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--text-secondary-dark);
+  color: var(--text-secondary);
   padding: var(--space-6) var(--space-14);
   font-size: var(--type-label);
   line-height: var(--type-label-lh);
@@ -96,16 +96,6 @@
 .pdf-col-snap-btn[aria-pressed="true"] {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
-}
-:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-bar,
-:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-scrubber-nav-back {
-  background: rgba(251, 252, 253, 0.94);
-  border-color: var(--surface-paper-border);
-  color: var(--surface-paper-fg);
-  box-shadow: 0 8px 20px rgba(20, 33, 61, 0.14);
-}
-:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-btn {
-  color: var(--text-secondary-light);
 }
 .pdf-reader[data-immersive="true"] :is(.pdf-col-snap-bar, .pdf-scrubber-nav-back)[data-hud-hidden="true"] {
   opacity: 0;
@@ -133,16 +123,11 @@
 .pdf-reader[data-immersive="true"] .pdf-hud-top,
 .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
 .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
-  background: rgba(16, 21, 28, 0.86) !important;
+  background: var(--reader-glass-bg) !important;
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
-  background: rgba(251, 252, 253, 0.92) !important;
-  border-color: var(--surface-paper-border);
-  box-shadow: 0 8px 22px rgba(20, 33, 61, 0.12);
+  border: 1px solid var(--reader-glass-border);
+  box-shadow: var(--reader-glass-shadow);
 }
 @media (prefers-reduced-transparency: reduce) {
   .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
