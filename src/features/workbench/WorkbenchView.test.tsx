@@ -5,7 +5,7 @@ import { App } from '../../App';
 import { makeAppSmokeSnapshot } from '../../app/appSmokeFixture';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -2451,6 +2451,81 @@ describe('Phóng hình trong câu hỏi (#269)', () => {
     await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
     expect(box()).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  const openAt = async (inline: number, natural: [number, number], frame: { width: number }) => {
+    const state = makeTutorState(false);
+    state.activeItem.media = [{ ordinal: 1, assetSha256: SVG_SHA, width: natural[0], height: natural[1], caption: 'EtCO2' }];
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    const size = function (this: HTMLImageElement) {
+      if (this.className !== 'study-lightbox-img') return new DOMRect(0, 0, inline, 1);
+      return new DOMRect(0, 0, this.hasAttribute('data-fit') ? Math.min(natural[0], frame.width) : Number.parseFloat(this.style.width), 1);
+    };
+    const spy = vi.spyOn(HTMLImageElement.prototype, 'getBoundingClientRect').mockImplementation(size);
+    onTestFinished(() => spy.mockRestore());
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    const image = () => container!.querySelector<HTMLImageElement>('.study-lightbox-img')!;
+    const open = () => act(async () => container!.querySelector<HTMLButtonElement>('.study-plate-zoom')!.click());
+    await open();
+    const tool = (name: string) => container!.querySelector<HTMLButtonElement>(`.study-lightbox [aria-label="${name} hình"]`)!;
+    const walk = async (name: string) => {
+      const widths = [image().getBoundingClientRect().width];
+      while (tool(name).getAttribute('aria-disabled') !== 'true' && widths.length < 12) {
+        await act(async () => tool(name).click());
+        widths.push(image().getBoundingClientRect().width);
+      }
+      return widths;
+    };
+    return { image, open, walk };
+  };
+  const rises = (widths: number[]) => widths.every((width, i) => i === 0 || width > widths[i - 1]);
+
+  it.each<[string, number, [number, number], number]>([
+    ['640×480, hình ngang', 253, [640, 360], 576],
+    ['640×480, hình dọc', 253, [360, 640], 576],
+    ['cột rất hẹp', 120, [640, 360], 576],
+    ['1280, hình ngang', 564, [640, 360], 1177],
+    ['1280, hình rất rộng', 564, [2000, 600], 1177],
+    ['390', 328, [640, 360], 341],
+  ])('%s: Phóng to luôn lớn hơn, Thu nhỏ luôn nhỏ hơn', async (_label, inline, natural, frame) => {
+    const { walk } = await openAt(inline, natural, { width: frame });
+    const down = await walk('Thu nhỏ');
+    expect(down.at(-1)).toBe(Math.min(natural[0], frame));
+    expect(rises([...down].reverse())).toBe(true);
+    const up = await walk('Phóng to');
+    expect(up.length).toBeGreaterThan(1);
+    expect(rises(up)).toBe(true);
+  });
+
+  it('mở rộng cửa sổ khi đang phóng thì Thu nhỏ vẫn nhỏ hơn', async () => {
+    const frame = { width: 300 };
+    const { image, walk } = await openAt(200, [900, 500], frame);
+    await walk('Thu nhỏ');
+    await act(async () => container!.querySelector<HTMLButtonElement>('.study-lightbox [aria-label="Phóng to hình"]')!.click());
+    expect(image().style.width).toBe('400px');
+    frame.width = 850;
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(rises((await walk('Thu nhỏ')).reverse())).toBe(true);
+  });
+
+  it.each(['đóng bằng Esc', 'mất pointer capture'])('đang kéo hình mà %s thì chuột không kéo tiếp', async (how) => {
+    const { image, open } = await openAt(320, [640, 360], { width: 600 });
+    const body = () => container!.querySelector<HTMLElement>('.study-lightbox-body')!;
+    const pointer = (type: string, clientX: number) => act(async () => {
+      image().dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, pointerType: 'mouse', clientX }));
+    });
+    await pointer('pointerdown', 300);
+    await pointer('pointermove', 250);
+    expect(body().scrollLeft).toBe(50);
+    if (how === 'mất pointer capture') await pointer('lostpointercapture', 250);
+    else {
+      await keyAtFocus('Escape');
+      expect(container!.querySelector('.study-lightbox')).toBeNull();
+      await open();
+    }
+    const before = body().scrollLeft;
+    await pointer('pointermove', 50);
+    expect(body().scrollLeft).toBe(before);
   });
 });
 

@@ -15,6 +15,8 @@ export interface SvgMediaItem {
 
 // Mức phóng tính theo bề ngang của hình trong câu hỏi. Mức 1 là vừa khung.
 const MAX_ZOOM = 4;
+// Mức đầu sau vừa khung phải lớn hơn thấy rõ. Ở cửa sổ nhỏ, 2 lần có khi còn hẹp hơn khung.
+const MIN_STEP = 1.1;
 // Nhãn trục cỡ 12 trong hình gốc cần phóng chừng này mới đạt 16 dp.
 const READABLE_SCALE = 1.4;
 
@@ -28,6 +30,7 @@ export function StudyMediaList({
   const [zoomed, setZoomed] = useState<SvgMediaItem | null>(null);
   const [level, setLevel] = useState(2);
   const [baseWidth, setBaseWidth] = useState(0);
+  const [fitWidth, setFitWidth] = useState(0);
   const image = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const dialogRef = useModal(zoomed !== null);
@@ -36,9 +39,33 @@ export function StudyMediaList({
     setZoomed(null);
   }, [externalId, mediaList]);
 
+  const firstZoom = Math.max(2, baseWidth ? Math.floor((fitWidth * MIN_STEP) / baseWidth) + 1 : 2);
+  const maxZoom = Math.max(MAX_ZOOM, firstZoom);
+  const shown = level === 1 ? 1 : Math.min(maxZoom, Math.max(firstZoom, level));
+
+  // Đo bề ngang lúc vừa khung, đo lại khi cửa sổ đổi cỡ.
   useLayoutEffect(() => {
-    if (zoomed && image.current) image.current.style.width = level === 1 ? '' : `${baseWidth * level}px`;
-  }, [zoomed, level, baseWidth]);
+    drag.current = null;
+    if (!zoomed) return;
+    const measure = () => {
+      const img = image.current;
+      if (!img) return;
+      const { width } = img.style;
+      const fit = img.hasAttribute('data-fit');
+      img.style.width = '';
+      img.toggleAttribute('data-fit', true);
+      setFitWidth(img.getBoundingClientRect().width);
+      img.toggleAttribute('data-fit', fit);
+      img.style.width = width;
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [zoomed]);
+
+  useLayoutEffect(() => {
+    if (zoomed && image.current) image.current.style.width = shown === 1 ? '' : `${baseWidth * shown}px`;
+  }, [zoomed, shown, baseWidth]);
 
   if (mediaList.length === 0) {
     return null;
@@ -135,8 +162,8 @@ export function StudyMediaList({
                 data-variant="ghost"
                 aria-label="Thu nhỏ hình"
                 title="Thu nhỏ"
-                aria-disabled={level <= 1}
-                onClick={() => setLevel((value) => Math.max(1, value - 1))}
+                aria-disabled={shown === 1}
+                onClick={() => setLevel(shown <= firstZoom ? 1 : shown - 1)}
               >
                 <ZoomOut size={20} aria-hidden="true" />
               </button>
@@ -146,8 +173,8 @@ export function StudyMediaList({
                 data-variant="ghost"
                 aria-label="Phóng to hình"
                 title="Phóng to"
-                aria-disabled={level >= MAX_ZOOM}
-                onClick={() => setLevel((value) => Math.min(MAX_ZOOM, value + 1))}
+                aria-disabled={shown === maxZoom}
+                onClick={() => setLevel(shown === 1 ? firstZoom : Math.min(maxZoom, shown + 1))}
               >
                 <ZoomIn size={20} aria-hidden="true" />
               </button>
@@ -164,7 +191,7 @@ export function StudyMediaList({
               </button>
             </div>
             <span className="sr-only" role="status">
-              {level === 1 ? 'Vừa khung' : `Phóng ${level} lần`}
+              {shown === 1 ? 'Vừa khung' : `Phóng ${shown} lần`}
             </span>
           </header>
           <div
@@ -176,6 +203,7 @@ export function StudyMediaList({
             onPointerMove={moveDrag}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
+            onLostPointerCapture={endDrag}
           >
             {zoomedUrl && (
               <img
@@ -186,7 +214,7 @@ export function StudyMediaList({
                 height={zoomed.height}
                 draggable={false}
                 className="study-lightbox-img"
-                data-fit={level === 1 || undefined}
+                data-fit={shown === 1 ? '' : undefined}
               />
             )}
           </div>
