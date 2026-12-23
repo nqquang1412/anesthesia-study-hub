@@ -426,13 +426,12 @@ export function Preview({
           </thead>
           <tbody>
             {b.nodes.map((n, i) => {
-              const stepCode = String(i + 1).padStart(2, '0');
               const tag = incomingBranchTag.get(n.id) ?? (n.kind === 'end' ? 'Bàn giao' : '');
               const bullets = stepBullets[i];
               return (
                 <tr className="rs-node" id={`rs-step-${n.id}`} key={n.id}>
                   <td data-col="Bước" className="rs-rubric-step-cell">
-                    <span className="rs-step-badge">{stepCode}</span>
+                    <span className="rs-step-badge">{i + 1}</span>
                     {tag && <span className="rs-rubric-tag">{tag}</span>}
                   </td>
                   <td data-col="Tình huống" className="rs-rubric-prompt-cell">
@@ -444,7 +443,7 @@ export function Preview({
                           return (
                             <span key={j} className="rs-rubric-branch-chip">
                               {e.label}
-                              {targetIdx != null ? ` → ${String(targetIdx + 1).padStart(2, '0')}` : ''}
+                              {targetIdx != null ? ` → ${targetIdx + 1}` : ''}
                             </span>
                           );
                         })}
@@ -517,7 +516,6 @@ export function Preview({
         consumedIds.add(second.id);
       }
 
-      const stepCode = String(i + 1).padStart(2, '0');
       const altSource =
         b.sources.length > 1 && n.source !== primarySourceId
           ? b.sources.find((s) => s.sourceId === n.source)?.title
@@ -535,15 +533,14 @@ export function Preview({
             className={`rs-node${n.kind === 'end' ? ' rs-node-end' : ''}${n.kind === 'branch' ? ' rs-node-branch' : ''}`}
           >
             <div className="rs-step-head">
-              <span className="rs-step-badge">{stepCode}</span>
+              <span className="rs-step-badge">{i + 1}</span>
               <h3>{n.prompt}</h3>
               {altSource && <small className="rs-step-source">{altSource}</small>}
             </div>
             {renderBullets(n.answer)}
             {showSingleEdge && singleNext && (
               <p className="rs-step-next">
-                {singleNext.label || 'Tiếp'} → Bước{' '}
-                {String((indexById.get(singleNext.target) ?? i + 1) + 1).padStart(2, '0')}
+                {singleNext.label || 'Tiếp'} → Bước {(indexById.get(singleNext.target) ?? i + 1) + 1}
                 {singleNext.reason ? ` · ${singleNext.reason}` : ''}
               </p>
             )}
@@ -569,8 +566,7 @@ export function Preview({
                       }}
                     >
                       <span className="rs-decision-label">
-                        {e.label || 'Nhánh'} → Bước{' '}
-                        {targetIdx != null ? String(targetIdx + 1).padStart(2, '0') : '?'}
+                        {e.label || 'Nhánh'} → Bước {targetIdx != null ? targetIdx + 1 : '?'}
                       </span>
                       {e.reason && <small>{e.reason}</small>}
                     </button>
@@ -593,13 +589,13 @@ export function Preview({
                   <article
                     key={branchNode.id}
                     id={`rs-step-${branchNode.id}`}
-                    className={`rs-node rs-branch-col${colIdx === 1 ? ' is-alt' : ''}`}
+                    className="rs-node rs-branch-col"
                   >
                     <div className="rs-branch-col-head">
                       <span className="rs-branch-col-tag">
                         {branchMeta.label || `Nhánh ${colIdx + 1}`}
                       </span>
-                      <span className="rs-step-badge">{String(branchIdx + 1).padStart(2, '0')}</span>
+                      <span className="rs-step-badge">{branchIdx + 1}</span>
                     </div>
                     <h3>{branchNode.prompt}</h3>
                     {branchSource && <small className="rs-step-source">{branchSource}</small>}

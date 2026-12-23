@@ -149,9 +149,15 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-4) var(--space-14);
   border-bottom: 1px solid var(--border);
   background: var(--bg-page);
+}
+/* Lề phải lấy từ .rs-panel, chừa cùng chỗ cho thanh cuộn, để nút tạo khớp mép nội dung. */
+.rs-root .rs-tabs-bar {
+  padding-block: var(--space-8);
+  padding-inline-start: var(--space-14);
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 .rs-tabs {
   flex: 1 1 auto;
@@ -192,6 +198,7 @@
 }
 .rs-create-btn {
   flex: none;
+  margin-inline-start: auto;
   border-radius: var(--radius-8);
 }
 .rs-layout,
@@ -211,6 +218,9 @@
   overscroll-behavior: contain;
   min-height: 0;
   scroll-padding-block: 24px;
+}
+.rs-reading > .rs-panel {
+  scrollbar-gutter: stable;
 }
 .rs-reading > .rs-panel > :is(
   .rs-article-top,
@@ -611,12 +621,7 @@
   gap: var(--space-10);
 }
 .rs-reading .rs-node.rs-branch-col {
-  border-left-width: 1px;
-  border-left-color: var(--border-strong);
-  border-top: 3px solid var(--warn);
-}
-.rs-reading .rs-node.rs-branch-col.is-alt {
-  border-top-color: var(--info);
+  border-left: 1px solid var(--border);
 }
 .rs-branch-col-head {
   display: flex;
@@ -632,12 +637,7 @@
   font-size: var(--type-caption);
   line-height: var(--type-caption-lh);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--warn);
-}
-.rs-branch-col.is-alt .rs-branch-col-tag {
-  color: var(--info);
+  color: var(--text-secondary);
 }
 .rs-branch-col h3 {
   margin: 0 0 var(--space-6);
@@ -981,6 +981,7 @@
   }
   .rs-menu {
     padding-bottom: 84px;
+    scrollbar-gutter: stable;
   }
   .rs-entry-chev {
     display: inline-block;

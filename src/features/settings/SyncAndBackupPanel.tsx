@@ -194,7 +194,8 @@ function getSyncStatusMeta(status: SyncStatusKind | undefined): {
 function formatBackupKindVi(kind: BackupKind | undefined): string {
   switch (kind) {
     case 'auto':
-      return 'Tự động';
+      // Bản tự lưu khi mở ứng dụng và bản từ "Sao lưu ngay" chung một nhóm, dữ liệu không phân biệt nguồn.
+      return 'Hằng ngày';
     case 'preRestore':
       return 'Trước khôi phục';
     case 'manual':
@@ -1311,8 +1312,39 @@ export function SyncAndBackupPanel({
     () => pickLatestVerifiedBackup(verifiedBackups),
     [verifiedBackups],
   );
-  const latestBackupIsAutoOnly =
-    verifiedBackups.length > 0 && verifiedBackups.every((b) => b.backupKind === 'auto');
+  const earlierBackups = verifiedBackups.filter((entry) => entry !== latestBackup);
+
+  const renderBackupKind = (entry: BackupEntrySummary) => (
+    <span data-testid={`backup-kind-${entry.fileName}`} className="settings-kind-tag">
+      {formatBackupKindVi(entry.backupKind)}
+    </span>
+  );
+  const renderBackupFile = (entry: BackupEntrySummary) => (
+    <div className="settings-row-meta wrap-anywhere">
+      <bdi className="font-mono wrap-anywhere">
+        {extractSafeFileName(entry.fileName) ?? entry.fileName}
+      </bdi>
+    </div>
+  );
+  const renderBackupRestore = (entry: BackupEntrySummary) => (
+    <div className="settings-row-actions flex items-center gap-3">
+      <div className="settings-row-meta text-right num">
+        {formatBytesVi(entry.archiveBytes)} · {entry.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
+      </div>
+      <button
+        type="button"
+        data-testid={`backup-restore-internal-${entry.fileName}`}
+        disabled={isBusy || isPreflighting || preflightConfirming}
+        {...busyButtonProps(displayInternalFile === entry.fileName)}
+        onClick={(e) => void handlePreflightInternal(entry.fileName, e.currentTarget)}
+        className="ash-btn min-h-touch"
+        data-variant="secondary"
+      >
+        <RotateCcw size={16} aria-hidden="true" />
+        <span>Khôi phục</span>
+      </button>
+    </div>
+  );
 
   const visibleSections = rescueMode
     ? syncSections.filter((s) => s.id === 'backup')
@@ -1957,11 +1989,7 @@ export function SyncAndBackupPanel({
             <div className="settings-row-main">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="settings-row-label">Sao lưu gần nhất</span>
-                {latestBackup && (
-                  <span className="settings-kind-tag" data-testid="backup-latest-kind">
-                    {formatBackupKindVi(latestBackup.backupKind)}
-                  </span>
-                )}
+                {latestBackup && renderBackupKind(latestBackup)}
               </div>
               {loading && !backupListError && verifiedBackups.length === 0 ? (
                 <div className="settings-row-desc">Đang kiểm tra…</div>
@@ -1971,13 +1999,10 @@ export function SyncAndBackupPanel({
                 <>
                   <div className="settings-row-desc num" data-testid="backup-latest-time">
                     {formatBackupTimestampVi(latestBackup.createdAtUtc)}
-                    {' · '}
-                    {formatBytesVi(latestBackup.archiveBytes)}
                   </div>
+                  {renderBackupFile(latestBackup)}
                   <div className="settings-row-meta" data-testid="backup-latest-source">
-                    {latestBackupIsAutoOnly
-                      ? 'Chỉ gồm bản tự động · Chưa tính tệp đã xuất ra ngoài'
-                      : 'Chưa tính tệp đã xuất ra ngoài'}
+                    Chưa tính tệp đã xuất ra ngoài
                   </div>
                 </>
               ) : (
@@ -1986,6 +2011,7 @@ export function SyncAndBackupPanel({
                 </div>
               )}
             </div>
+            {latestBackup && renderBackupRestore(latestBackup)}
           </div>
 
           {!rescueMode && (
@@ -2149,57 +2175,32 @@ export function SyncAndBackupPanel({
             </div>
           )}
 
-          <div
-            data-testid="verified-backups-list"
-            className="settings-subpanel-item border-t"
-          >
-            {verifiedBackups.length === 0 ? (
+          {earlierBackups.length > 0 && (
+            <div
+              data-testid="verified-backups-list"
+              className="settings-subpanel-item border-t"
+              role="group"
+              aria-labelledby="backup-earlier-label"
+            >
               <div className="settings-row">
-                <div className="settings-row-desc">Chưa có bản sao lưu nào</div>
+                <div className="settings-row-label" id="backup-earlier-label">Các bản trước</div>
               </div>
-            ) : (
-              verifiedBackups.map((entry) => (
+              {earlierBackups.map((entry) => (
                 <div key={entry.fileName} className="settings-row">
                   <div className="settings-row-main">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="settings-row-label">
+                      <span className="settings-row-label num">
                         {formatBackupTimestampVi(entry.createdAtUtc)}
                       </span>
-                      <span
-                        data-testid={`backup-kind-${entry.fileName}`}
-                        className="settings-kind-tag"
-                      >
-                        {formatBackupKindVi(entry.backupKind)}
-                      </span>
+                      {renderBackupKind(entry)}
                     </div>
-                    <div className="settings-row-meta wrap-anywhere">
-                      <bdi className="font-mono wrap-anywhere">
-                        {extractSafeFileName(entry.fileName) ?? entry.fileName}
-                      </bdi>
-                    </div>
+                    {renderBackupFile(entry)}
                   </div>
-                  <div className="settings-row-actions flex items-center gap-3">
-                    <div className="settings-row-meta text-right num">
-                      {formatBytesVi(entry.archiveBytes)} ·{' '}
-                      {entry.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
-                    </div>
-                    <button
-                      type="button"
-                      data-testid={`backup-restore-internal-${entry.fileName}`}
-                      disabled={isBusy || isPreflighting || preflightConfirming}
-                      {...busyButtonProps(displayInternalFile === entry.fileName)}
-                      onClick={(e) => void handlePreflightInternal(entry.fileName, e.currentTarget)}
-                      className="ash-btn min-h-touch"
-                      data-variant="secondary"
-                    >
-                      <RotateCcw size={16} aria-hidden="true" />
-                      <span>Khôi phục</span>
-                    </button>
-                  </div>
+                  {renderBackupRestore(entry)}
                 </div>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
