@@ -42,7 +42,9 @@ import {
   sanitizeBookLabel,
 } from '../../lib/restoreErrors';
 import { RestorePreflightDialog } from './RestorePreflightDialog';
-import { beginStoreRestore } from '../../lib/storeGeneration';
+import { beginStoreRestore, getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
+import { busyButtonProps, useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { InlineStatus } from '../../components/InlineStatus';
 
 export interface SyncAndBackupPanelProps {
   platform?: string;
@@ -206,6 +208,25 @@ const syncSections = [
   { id: 'backup', label: 'Sao lưu', icon: Archive },
 ] as const;
 
+type SyncBusyOp =
+  | 'refresh'
+  | 'exportLocalZip'
+  | 'importLocalZip'
+  | 'googleSignIn'
+  | 'googleSignOut'
+  | 'googleSyncNow'
+  | 'resumeAfterRestore'
+  | 'resetFromDrive'
+  | 'loadRemoteBooks'
+  | 'uploadBook'
+  | 'downloadBook'
+  | 'batchUpload'
+  | 'batchDownload'
+  | 'dailyAutoBackup'
+  | 'exportBackupZip'
+  | 'preflightExternal'
+  | 'preflightInternal';
+
 export function SyncAndBackupPanel({
   onDataChanged,
   platform,
@@ -220,8 +241,7 @@ export function SyncAndBackupPanel({
   const unmountedRef = useRef(false);
   const refreshSeqRef = useRef(0);
   const preflightReqSeqRef = useRef(0);
-  const preflightInFlightRef = useRef(false);
-  const restoreInFlightRef = useRef(false);
+  const resettingFromDriveRef = useRef(false);
   const restoreTriggerRef = useRef<HTMLElement | null>(null);
   const pendingResetFocusRef = useRef<HTMLElement | null>(null);
   const statusMessageRef = useRef<HTMLDivElement | null>(null);
@@ -229,7 +249,6 @@ export function SyncAndBackupPanel({
   const onRestoreRejectedRef = useRef(onRestoreRejected);
   onRestoreRejectedRef.current = onRestoreRejected;
   const recheckReasonRef = useRef<string | null>(null);
-  const busyRef = useRef(false);
   const cancelRequestedRef = useRef(false);
   const confirm = useConfirm();
   const [loginAttempt, setLoginAttempt] = useState<string | null>(null);
@@ -245,7 +264,10 @@ export function SyncAndBackupPanel({
   const [localBooks, setLocalBooks] = useState<LibraryBook[]>([]);
   const [remoteBooks, setRemoteBooks] = useState<RemoteBookEntry[] | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [isBusy, setIsBusy] = useState<boolean>(false);
+  const [activeDownloadId, setActiveDownloadId] = useState<string | null>(null);
+  const [lastDownloadId, setLastDownloadId] = useState<string | null>(null);
+  const [activeInternalFile, setActiveInternalFile] = useState<string | null>(null);
+  const [lastInternalFile, setLastInternalFile] = useState<string | null>(null);
 
   const [includePdfsBackup, setIncludePdfsBackup] = useState<boolean>(false);
   const [selectedUploadBookId, setSelectedUploadBookId] = useState<string>('');
@@ -256,12 +278,30 @@ export function SyncAndBackupPanel({
   const activePreflightRef = useRef<RestorePreflightDto | null>(null);
   activePreflightRef.current = activePreflight;
   const [isPreflighting, setIsPreflighting] = useState<boolean>(false);
-  const [preflightConfirming, setPreflightConfirming] = useState<boolean>(false);
   const [preflightRechecking, setPreflightRechecking] = useState<boolean>(false);
   const [preflightDialogError, setPreflightDialogError] = useState<string | null>(null);
   const [preflightRecheckRequired, setPreflightRecheckRequired] = useState<boolean>(false);
   recheckReasonRef.current = preflightRecheckRequired ? preflightDialogError : null;
   const [hasCleanupWarning, setHasCleanupWarning] = useState(false);
+
+  const restoreAction = useBusyAction({ ignoreStoreGenerationChange: () => true });
+  const preflightConfirming = restoreAction.pending;
+  const opAction = useBusyAction<SyncBusyOp>({
+    resetImmediate: Boolean(errorMessage),
+    ignoreStoreGenerationChange: () => restoreAction.isBusy() || resettingFromDriveRef.current,
+    onStoreGenerationChange: () => {
+      preflightReqSeqRef.current += 1;
+      if (!unmountedRef.current) {
+        setIsPreflighting(false);
+        setPreflightRechecking(false);
+        setActiveDownloadId(null);
+        setActiveInternalFile(null);
+      }
+    },
+  });
+  const isBusy = opAction.pending && !isPreflighting;
+  const activeOp = opAction.activeKey;
+  const lastOp = opAction.lastKey;
 
   const [localExportResult, setLocalExportResult] = useState<LocalSyncExportResult | null>(null);
   const [lastReport, setLastReport] = useState<SyncApplyReport | SyncRunReport | null>(null);
@@ -287,11 +327,11 @@ export function SyncAndBackupPanel({
         onRestoreRejectedRef.current?.(pendingReason);
       }
       const pendingToken = activePreflightRef.current?.token;
-      if (pendingToken && !restoreInFlightRef.current && typeof ashApi.backupCancelRestorePreflight === 'function') {
+      if (pendingToken && !restoreAction.isBusy() && typeof ashApi.backupCancelRestorePreflight === 'function') {
         void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
       }
     };
-  }, []);
+  }, [restoreAction.isBusy]);
 
   useEffect(() => {
     if (isResettingFromDrive || isBusy || !pendingResetFocusRef.current) {
@@ -395,35 +435,36 @@ export function SyncAndBackupPanel({
     void refreshPanelState();
   }, [refreshPanelState]);
 
-  const runBusy = async (action: () => Promise<void>) => {
-    if (busyRef.current || restoreInFlightRef.current || preflightInFlightRef.current) {
+  const runBusy = async (op: SyncBusyOp, action: () => Promise<void>) => {
+    if (restoreAction.isBusy()) {
       return;
     }
-    busyRef.current = true;
-    setIsBusy(true);
-    setStatusMessage(null);
-    setErrorMessage(null);
-    setHasCleanupWarning(false);
-    try {
-      await action();
-    } catch (err) {
-      if (!unmountedRef.current) {
-        const raw = extractErrorRawString(err);
-        if (isStoreLockedError(raw)) {
-          onRecoveryRequired?.(raw);
+    const gen = getStoreGeneration();
+    await opAction.run(op, async () => {
+      setStatusMessage(null);
+      setErrorMessage(null);
+      setHasCleanupWarning(false);
+      try {
+        await action();
+      } catch (err) {
+        opAction.resetVisual();
+        if (!unmountedRef.current && (isStoreGenerationCurrent(gen) || resettingFromDriveRef.current)) {
+          const raw = extractErrorRawString(err);
+          if (isStoreLockedError(raw)) {
+            onRecoveryRequired?.(raw);
+          }
+          setErrorMessage(formatRestoreErrorVi(err));
         }
-        setErrorMessage(formatRestoreErrorVi(err));
+      } finally {
+        if (!unmountedRef.current) {
+          setActiveDownloadId(null);
+        }
       }
-    } finally {
-      busyRef.current = false;
-      if (!unmountedRef.current) {
-        setIsBusy(false);
-      }
-    }
+    });
   };
 
   const handleExportLocalSyncZip = () =>
-    void runBusy(async () => {
+    void runBusy('exportLocalZip', async () => {
       const res = await ashApi.syncExportLocalZip();
       if (unmountedRef.current) {
         return;
@@ -440,7 +481,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleImportLocalSyncZip = () =>
-    void runBusy(async () => {
+    void runBusy('importLocalZip', async () => {
       const report = await ashApi.syncImportLocalZip();
       if (unmountedRef.current) {
         return;
@@ -458,7 +499,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleGoogleSignIn = () =>
-    void runBusy(async () => {
+    void runBusy('googleSignIn', async () => {
       const attempt = platform === 'windows' ? crypto.randomUUID() : undefined;
       setLoginAttempt(attempt ?? null);
       let updated: SyncDeviceStatusDto;
@@ -483,7 +524,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleGoogleSignOut = () =>
-    void runBusy(async () => {
+    void runBusy('googleSignOut', async () => {
       const updated = await ashApi.syncGoogleSignOut();
       if (unmountedRef.current) {
         return;
@@ -495,7 +536,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleGoogleSyncNow = () =>
-    void runBusy(async () => {
+    void runBusy('googleSyncNow', async () => {
       try {
         const report = await ashApi.syncGoogleRunNow();
         if (unmountedRef.current) {
@@ -512,7 +553,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleResumeAfterRestore = () =>
-    void runBusy(async () => {
+    void runBusy('resumeAfterRestore', async () => {
       const updated = await ashApi.syncResumeAfterRestore();
       if (unmountedRef.current) {
         return;
@@ -522,7 +563,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleResetFromDrive = (trigger: HTMLButtonElement) =>
-    void runBusy(async () => {
+    void runBusy('resetFromDrive', async () => {
       try {
         const before = await ashApi.syncGetStatus();
         const pending = before.pendingOutboxCount;
@@ -537,6 +578,7 @@ export function SyncAndBackupPanel({
         })) return;
         if (unmountedRef.current) return;
         pendingResetFocusRef.current = trigger;
+        resettingFromDriveRef.current = true;
         setIsResettingFromDrive(true);
         let restoreGuard: Awaited<ReturnType<typeof beginStoreRestore>> | null = null;
         let committed = false;
@@ -560,6 +602,7 @@ export function SyncAndBackupPanel({
           onDataChanged?.('driveReset');
         } finally {
           if (!committed) restoreGuard?.abort();
+          resettingFromDriveRef.current = false;
           if (!unmountedRef.current) {
             setIsResettingFromDrive(false);
           }
@@ -572,7 +615,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleLoadRemoteBooks = () =>
-    void runBusy(async () => {
+    void runBusy('loadRemoteBooks', async () => {
       const list = await ashApi.syncDriveListBooks();
       if (unmountedRef.current) {
         return;
@@ -582,7 +625,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleUploadSelectedBook = () =>
-    void runBusy(async () => {
+    void runBusy('uploadBook', async () => {
       if (!selectedUploadBookId) {
         return;
       }
@@ -627,7 +670,9 @@ export function SyncAndBackupPanel({
     });
 
   const handleDownloadRemoteBook = (book: RemoteBookEntry) =>
-    void runBusy(async () => {
+    void runBusy('downloadBook', async () => {
+      setActiveDownloadId(book.driveFileId);
+      setLastDownloadId(book.driveFileId);
       let imported: Awaited<ReturnType<typeof ashApi.syncDriveDownloadBook>>;
       let transferring = true;
       setBookTransferProgress({
@@ -700,7 +745,7 @@ export function SyncAndBackupPanel({
   };
 
   const handleBatchUploadMissing = (booksToUpload: LibraryBook[]) =>
-    void runBusy(async () => {
+    void runBusy('batchUpload', async () => {
       if (booksToUpload.length === 0) {
         return;
       }
@@ -784,7 +829,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleBatchDownloadMissing = (booksToDownload: RemoteBookEntry[]) =>
-    void runBusy(async () => {
+    void runBusy('batchDownload', async () => {
       if (booksToDownload.length === 0) {
         return;
       }
@@ -886,7 +931,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleRunDailyAutoBackupCheck = () =>
-    void runBusy(async () => {
+    void runBusy('dailyAutoBackup', async () => {
       const outcome = await ashApi.backupRunDailyAutoCheck();
       if (unmountedRef.current) {
         return;
@@ -901,7 +946,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleExportBackupDialog = () =>
-    void runBusy(async () => {
+    void runBusy('exportBackupZip', async () => {
       const res = await ashApi.backupExportZipDialog(includePdfsBackup);
       if (unmountedRef.current) {
         return;
@@ -930,63 +975,70 @@ export function SyncAndBackupPanel({
 
   const startPreflightRequest = async (
     loader: () => Promise<RestorePreflightDto | null>,
-    opts?: { trigger?: HTMLElement | null; isRecheck?: boolean },
+    opts?: { trigger?: HTMLElement | null; isRecheck?: boolean; internalFileName?: string },
   ) => {
-    if (busyRef.current || restoreInFlightRef.current || preflightInFlightRef.current) {
+    if (restoreAction.isBusy()) {
       return;
     }
-    if (opts?.trigger) {
-      restoreTriggerRef.current = opts.trigger;
-    }
-    preflightInFlightRef.current = true;
-    setIsPreflighting(true);
-    if (opts?.isRecheck) {
-      setPreflightRechecking(true);
-    }
-    setStatusMessage(null);
-    setErrorMessage(null);
-    setHasCleanupWarning(false);
-    onRestoreRejected?.(null);
-    const reqSeq = ++preflightReqSeqRef.current;
-    try {
-      const dto = await loader();
-      if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
-        if (dto?.token && typeof ashApi.backupCancelRestorePreflight === 'function') {
-          void Promise.resolve(ashApi.backupCancelRestorePreflight(dto.token)).catch(() => {});
+    const op: SyncBusyOp = opts?.internalFileName ? 'preflightInternal' : 'preflightExternal';
+    await opAction.run(op, async () => {
+      if (opts?.trigger) {
+        restoreTriggerRef.current = opts.trigger;
+      }
+      setIsPreflighting(true);
+      if (opts?.internalFileName) {
+        setActiveInternalFile(opts.internalFileName);
+        setLastInternalFile(opts.internalFileName);
+      }
+      if (opts?.isRecheck) {
+        setPreflightRechecking(true);
+      }
+      setStatusMessage(null);
+      setErrorMessage(null);
+      setHasCleanupWarning(false);
+      onRestoreRejected?.(null);
+      const reqSeq = ++preflightReqSeqRef.current;
+      try {
+        const dto = await loader();
+        if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
+          if (dto?.token && typeof ashApi.backupCancelRestorePreflight === 'function') {
+            void Promise.resolve(ashApi.backupCancelRestorePreflight(dto.token)).catch(() => {});
+          }
+          return;
         }
-        return;
-      }
-      if (!dto) {
-        setStatusMessage('Đã hủy khôi phục sao lưu');
-        if (!activePreflightRef.current) {
-          restoreFocusToTrigger();
+        if (!dto) {
+          setStatusMessage('Đã hủy khôi phục sao lưu');
+          if (!activePreflightRef.current) {
+            restoreFocusToTrigger();
+          }
+          return;
         }
-        return;
+        setPreflightDialogError(null);
+        setPreflightRecheckRequired(false);
+        setActivePreflight(dto);
+      } catch (err) {
+        opAction.resetVisual();
+        if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
+          return;
+        }
+        const raw = extractErrorRawString(err);
+        if (isStoreLockedError(raw)) {
+          onRecoveryRequired?.(raw);
+        }
+        const formatted = formatRestoreErrorVi(err);
+        if (activePreflightRef.current) {
+          setPreflightDialogError(formatted);
+        } else {
+          setErrorMessage(formatted);
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setIsPreflighting(false);
+          setPreflightRechecking(false);
+          setActiveInternalFile(null);
+        }
       }
-      setPreflightDialogError(null);
-      setPreflightRecheckRequired(false);
-      setActivePreflight(dto);
-    } catch (err) {
-      if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
-        return;
-      }
-      const raw = extractErrorRawString(err);
-      if (isStoreLockedError(raw)) {
-        onRecoveryRequired?.(raw);
-      }
-      const formatted = formatRestoreErrorVi(err);
-      if (activePreflightRef.current) {
-        setPreflightDialogError(formatted);
-      } else {
-        setErrorMessage(formatted);
-      }
-    } finally {
-      preflightInFlightRef.current = false;
-      if (!unmountedRef.current) {
-        setIsPreflighting(false);
-        setPreflightRechecking(false);
-      }
-    }
+    });
   };
 
   const handleRestoreBackupDialog = async (trigger: HTMLButtonElement) => {
@@ -994,10 +1046,16 @@ export function SyncAndBackupPanel({
   };
 
   const handlePreflightInternal = async (fileName: string, trigger: HTMLButtonElement) => {
-    await startPreflightRequest(() => ashApi.backupPreflightInternal(fileName), { trigger });
+    await startPreflightRequest(() => ashApi.backupPreflightInternal(fileName), {
+      trigger,
+      internalFileName: fileName,
+    });
   };
 
   const handleCancelPreflight = () => {
+    if (restoreAction.isBusy() || opAction.isBusy()) {
+      return;
+    }
     const pendingToken = activePreflightRef.current?.token;
     const recheckReason = preflightRecheckRequired ? preflightDialogError : null;
     recheckReasonRef.current = null;
@@ -1014,7 +1072,7 @@ export function SyncAndBackupPanel({
     } else {
       setStatusMessage('Đã hủy khôi phục sao lưu');
     }
-    if (pendingToken && !restoreInFlightRef.current && typeof ashApi.backupCancelRestorePreflight === 'function') {
+    if (pendingToken && !restoreAction.isBusy() && typeof ashApi.backupCancelRestorePreflight === 'function') {
       void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
     }
     restoreFocusToTrigger();
@@ -1022,86 +1080,84 @@ export function SyncAndBackupPanel({
 
   const handleConfirmPreflight = async (overwriteAck: boolean) => {
     const current = activePreflightRef.current;
-    if (!current || restoreInFlightRef.current) {
+    if (!current || opAction.isBusy()) {
       return;
     }
-    restoreInFlightRef.current = true;
-    setPreflightConfirming(true);
-    setPreflightDialogError(null);
-    setHasCleanupWarning(false);
-    onRestoreRejected?.(null);
-    const restoreGuard = await beginStoreRestore();
-    let committed = false;
-    try {
-      const res = await ashApi.backupConfirmRestore(current.token, overwriteAck);
-      committed = true;
-      restoreGuard.commit();
-      // Vé đã được tiêu thụ: xóa ref trước onDataChanged để unmount từ Rescue Mode không hủy lại vé vừa confirm.
-      activePreflightRef.current = null;
-      if (!unmountedRef.current) {
-        setActivePreflight(null);
-        setPreflightRecheckRequired(false);
-        setDialogRestoreResult(res);
-        if (res.cleanupWarning) {
-          setHasCleanupWarning(true);
-        }
-        setStatusMessage(
-          res.recoveredFromLockedStore
-            ? `Đã cứu hộ toàn kho thành công (${formatVi(res.restoredFiles)} tệp).`
-            : `Đã khôi phục ${formatVi(res.restoredFiles)} tệp.`,
-        );
-      }
+    await restoreAction.run(async () => {
+      setPreflightDialogError(null);
+      setHasCleanupWarning(false);
       onRestoreRejected?.(null);
-      onDataChanged?.('restore', res.activeExamSessionId ?? null);
-      if (!unmountedRef.current) {
-        await refreshPanelState({ clearError: true, rescueOverride: false });
-      }
-    } catch (err) {
-      restoreGuard.abort();
-      const raw = extractErrorRawString(err);
-      const code = parseRestoreErrorCode(raw);
-      const formatted = formatRestoreErrorVi(err);
-      if (unmountedRef.current) {
+      let restoreGuard: Awaited<ReturnType<typeof beginStoreRestore>> | null = null;
+      let committed = false;
+      try {
+        restoreGuard = await beginStoreRestore();
+        const res = await ashApi.backupConfirmRestore(current.token, overwriteAck);
+        committed = true;
+        restoreGuard.commit();
+        // Vé đã được tiêu thụ: xóa ref trước onDataChanged để unmount từ Rescue Mode không hủy lại vé vừa confirm.
+        activePreflightRef.current = null;
+        if (!unmountedRef.current) {
+          setActivePreflight(null);
+          setPreflightRecheckRequired(false);
+          setDialogRestoreResult(res);
+          if (res.cleanupWarning) {
+            setHasCleanupWarning(true);
+          }
+          setStatusMessage(
+            res.recoveredFromLockedStore
+              ? `Đã cứu hộ toàn kho thành công (${formatVi(res.restoredFiles)} tệp).`
+              : `Đã khôi phục ${formatVi(res.restoredFiles)} tệp.`,
+          );
+        }
+        onRestoreRejected?.(null);
+        onDataChanged?.('restore', res.activeExamSessionId ?? null);
+        if (!unmountedRef.current) {
+          await refreshPanelState({ clearError: true, rescueOverride: false });
+        }
+      } catch (err) {
+        restoreGuard?.abort();
+        restoreAction.resetVisual();
+        const raw = extractErrorRawString(err);
+        const code = parseRestoreErrorCode(raw);
+        const formatted = formatRestoreErrorVi(err);
+        if (unmountedRef.current) {
+          if (isStoreLockedError(raw)) {
+            onRecoveryRequired?.(raw);
+          } else if (code === 'live_store_changed_recheck') {
+            onRestoreRejected?.(formatted);
+          }
+          return;
+        }
         if (isStoreLockedError(raw)) {
+          setActivePreflight(null);
+          setPreflightRecheckRequired(false);
+          setErrorMessage(formatted);
           onRecoveryRequired?.(raw);
         } else if (code === 'live_store_changed_recheck') {
-          onRestoreRejected?.(formatted);
-        }
-        return;
-      }
-      if (isStoreLockedError(raw)) {
-        setActivePreflight(null);
-        setPreflightRecheckRequired(false);
-        setErrorMessage(formatted);
-        onRecoveryRequired?.(raw);
-      } else if (code === 'live_store_changed_recheck') {
-        if (activePreflightRef.current) {
-          setPreflightRecheckRequired(true);
-          setPreflightDialogError(formatted);
-        } else if (onRestoreRejected) {
-          onRestoreRejected(formatted);
+          if (activePreflightRef.current) {
+            setPreflightRecheckRequired(true);
+            setPreflightDialogError(formatted);
+          } else if (onRestoreRejected) {
+            onRestoreRejected(formatted);
+          } else {
+            setErrorMessage(formatted);
+          }
+        } else if (code === 'overwrite_ack_required') {
+          if (activePreflightRef.current) {
+            setPreflightDialogError(formatted);
+          } else {
+            setErrorMessage(formatted);
+          }
         } else {
+          setActivePreflight(null);
+          setPreflightRecheckRequired(false);
           setErrorMessage(formatted);
+          restoreFocusToTrigger();
         }
-      } else if (code === 'overwrite_ack_required') {
-        if (activePreflightRef.current) {
-          setPreflightDialogError(formatted);
-        } else {
-          setErrorMessage(formatted);
-        }
-      } else {
-        setActivePreflight(null);
-        setPreflightRecheckRequired(false);
-        setErrorMessage(formatted);
-        restoreFocusToTrigger();
+      } finally {
+        if (!committed) restoreGuard?.abort();
       }
-    } finally {
-      if (!committed) restoreGuard.abort();
-      restoreInFlightRef.current = false;
-      if (!unmountedRef.current) {
-        setPreflightConfirming(false);
-      }
-    }
+    });
   };
 
   const syncMeta = getSyncStatusMeta(syncStatus?.syncStatus);
@@ -1155,6 +1211,29 @@ export function SyncAndBackupPanel({
   const visibleSections = rescueMode
     ? syncSections.filter((s) => s.id === 'backup')
     : syncSections;
+
+  const displayOp = opAction.displayKey;
+  const displayDownloadId = displayOp === 'downloadBook' ? (activeDownloadId ?? lastDownloadId) : null;
+  const displayInternalFile =
+    displayOp === 'preflightInternal' ? (activeInternalFile ?? lastInternalFile) : null;
+  const isLocalZipBusy = isBusy && (activeOp === 'exportLocalZip' || activeOp === 'importLocalZip');
+  const localZipLabel =
+    (activeOp ?? lastOp) === 'exportLocalZip'
+      ? 'Đang xuất gói đồng bộ (.zip)…'
+      : 'Đang nhập gói đồng bộ (.zip)…';
+  const isBackupZipBusy =
+    (isBusy && (activeOp === 'dailyAutoBackup' || activeOp === 'exportBackupZip')) ||
+    (isPreflighting && !activePreflight);
+  const backupZipOp = activeOp ?? lastOp;
+  const backupZipLabel =
+    backupZipOp === 'dailyAutoBackup'
+      ? 'Đang tạo bản sao lưu…'
+      : backupZipOp === 'exportBackupZip'
+        ? 'Đang xuất bản sao lưu (.zip)…'
+        : 'Đang kiểm tra bản sao lưu (.zip)…';
+  const showRefreshBusy = useDelayedBusy(loading && !isBusy && !isPreflighting, {
+    resetImmediate: Boolean(errorMessage),
+  });
 
   return (
     <div
@@ -1222,6 +1301,7 @@ export function SyncAndBackupPanel({
             <button
               type="button"
               disabled={isBusy}
+              {...busyButtonProps(displayOp === 'resumeAfterRestore')}
               onClick={handleResumeAfterRestore}
               data-testid="sync-resume-after-restore-btn"
               className="ash-btn"
@@ -1235,6 +1315,7 @@ export function SyncAndBackupPanel({
               disabled={
                 isBusy || !syncStatus?.oauthConfigured || !syncStatus?.hasSealedToken
               }
+              {...busyButtonProps(displayOp === 'resetFromDrive')}
               onClick={e => handleResetFromDrive(e.currentTarget)}
               data-testid="sync-reset-from-drive-btn"
               className="ash-btn"
@@ -1278,6 +1359,7 @@ export function SyncAndBackupPanel({
           <button
             type="button"
             disabled={isBusy || loading}
+            {...busyButtonProps(showRefreshBusy)}
             onClick={() => void refreshPanelState()}
             className="ash-btn"
             data-variant="ghost"
@@ -1343,6 +1425,7 @@ export function SyncAndBackupPanel({
                   <button
                     type="button"
                     disabled={isBusy}
+                    {...busyButtonProps(displayOp === 'googleSignIn')}
                     onClick={handleGoogleSignIn}
                     data-testid="sync-google-signin-btn"
                     className="ash-btn"
@@ -1355,6 +1438,7 @@ export function SyncAndBackupPanel({
                   <button
                     type="button"
                     disabled={isBusy || isPausedAfterRestore}
+                    {...busyButtonProps(displayOp === 'googleSyncNow')}
                     onClick={handleGoogleSyncNow}
                     data-testid="sync-google-run-now-btn"
                     className="ash-btn"
@@ -1368,6 +1452,7 @@ export function SyncAndBackupPanel({
                   <button
                     type="button"
                     disabled={isBusy}
+                    {...busyButtonProps(displayOp === 'googleSignOut')}
                     onClick={handleGoogleSignOut}
                     data-testid="sync-google-signout-btn"
                     className="ash-btn"
@@ -1419,6 +1504,7 @@ export function SyncAndBackupPanel({
                 <button
                   type="button"
                   disabled={isBusy}
+                  {...busyButtonProps(displayOp === 'loadRemoteBooks')}
                   onClick={handleLoadRemoteBooks}
                   data-testid="sync-drive-list-books-btn"
                   className="ash-btn"
@@ -1447,6 +1533,7 @@ export function SyncAndBackupPanel({
                   <button
                     type="button"
                     disabled={isBusy || !selectedUploadBookId}
+                    {...busyButtonProps(displayOp === 'uploadBook')}
                     onClick={handleUploadSelectedBook}
                     data-testid="sync-drive-upload-book-btn"
                     className="ash-btn shrink-0"
@@ -1565,6 +1652,7 @@ export function SyncAndBackupPanel({
                         <button
                           type="button"
                           disabled={isBusy}
+                          {...busyButtonProps(displayOp === 'batchUpload')}
                           onClick={() => handleBatchUploadMissing(missingOnDrive)}
                           data-testid="sync-drive-upload-missing-btn"
                           className="ash-btn min-h-touch"
@@ -1602,6 +1690,7 @@ export function SyncAndBackupPanel({
                         <button
                           type="button"
                           disabled={isBusy}
+                          {...busyButtonProps(displayOp === 'batchDownload')}
                           onClick={() => handleBatchDownloadMissing(missingLocally)}
                           data-testid="sync-drive-download-missing-btn"
                           className="ash-btn min-h-touch"
@@ -1625,6 +1714,7 @@ export function SyncAndBackupPanel({
                           <button
                             type="button"
                             disabled={isBusy}
+                            {...busyButtonProps(displayDownloadId === rb.driveFileId)}
                             onClick={() => handleDownloadRemoteBook(rb)}
                             data-testid={`sync-drive-download-${rb.driveFileId}`}
                             className="ash-btn min-h-touch"
@@ -1699,6 +1789,7 @@ export function SyncAndBackupPanel({
               <button
                 type="button"
                 disabled={isBusy}
+                {...busyButtonProps(displayOp === 'exportLocalZip')}
                 onClick={handleExportLocalSyncZip}
                 data-testid="sync-export-local-btn"
                 className="ash-btn"
@@ -1710,6 +1801,7 @@ export function SyncAndBackupPanel({
               <button
                 type="button"
                 disabled={isBusy}
+                {...busyButtonProps(displayOp === 'importLocalZip')}
                 onClick={handleImportLocalSyncZip}
                 data-testid="sync-import-local-btn"
                 className="ash-btn"
@@ -1720,6 +1812,15 @@ export function SyncAndBackupPanel({
               </button>
             </div>
           </div>
+
+          <InlineStatus
+            busy={isLocalZipBusy}
+            busyLabel={localZipLabel}
+            progress
+            progressLabel={localZipLabel}
+            resetImmediate={Boolean(errorMessage)}
+            testId="sync-local-zip-progress"
+          />
 
           {localExportResult && (
             <div className="settings-inline-note break-all">
@@ -1759,6 +1860,7 @@ export function SyncAndBackupPanel({
                   <button
                     type="button"
                     disabled={isBusy || isPreflighting || preflightConfirming}
+                    {...busyButtonProps(displayOp === 'dailyAutoBackup')}
                     onClick={handleRunDailyAutoBackupCheck}
                     data-testid="backup-daily-check-btn"
                     className="ash-btn"
@@ -1790,6 +1892,7 @@ export function SyncAndBackupPanel({
                   <button
                     type="button"
                     disabled={isBusy || isPreflighting || preflightConfirming}
+                    {...busyButtonProps(displayOp === 'exportBackupZip')}
                     onClick={handleExportBackupDialog}
                     data-testid="backup-export-dialog-btn"
                     className="ash-btn"
@@ -1810,6 +1913,7 @@ export function SyncAndBackupPanel({
             <button
               type="button"
               disabled={isBusy || isPreflighting || preflightConfirming}
+              {...busyButtonProps(displayOp === 'preflightExternal')}
               onClick={e => void handleRestoreBackupDialog(e.currentTarget)}
               data-testid="backup-restore-dialog-btn"
               className="ash-btn min-h-touch"
@@ -1818,6 +1922,17 @@ export function SyncAndBackupPanel({
               <RotateCcw size={16} aria-hidden="true" /> Khôi phục…
             </button>
           </div>
+
+          <InlineStatus
+            busy={isBackupZipBusy}
+            busyLabel={backupZipLabel}
+            progress
+            progressLabel={backupZipLabel}
+            reserveSpace
+            reserveLabel="Đang kiểm tra bản sao lưu (.zip)…"
+            resetImmediate={Boolean(errorMessage)}
+            testId="backup-zip-progress"
+          />
 
           {(autoBackupOutcome || dialogBackupResult || dialogRestoreResult) && (
             <div className="settings-inline-note">
@@ -1881,6 +1996,7 @@ export function SyncAndBackupPanel({
                       type="button"
                       data-testid={`backup-restore-internal-${entry.fileName}`}
                       disabled={isBusy || isPreflighting || preflightConfirming}
+                      {...busyButtonProps(displayInternalFile === entry.fileName)}
                       onClick={(e) => void handlePreflightInternal(entry.fileName, e.currentTarget)}
                       className="ash-btn min-h-touch"
                       data-variant="secondary"
@@ -1937,6 +2053,7 @@ export function SyncAndBackupPanel({
         onRecheckInternal={(fileName) =>
           void startPreflightRequest(() => ashApi.backupPreflightInternal(fileName), {
             isRecheck: true,
+            internalFileName: fileName,
           })
         }
         onRepickExternal={() =>

@@ -653,7 +653,9 @@ describe('DashboardView', () => {
         />,
       );
     });
-    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('offline');
+    const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('Không thể tải dữ liệu Hôm nay');
+    expect(alertText).not.toContain('offline');
     expect(container!.querySelector('.today-hero')).toBeNull();
     // Major-5: tên truy cập của nút "Thử lại" phải chứa chữ nhìn thấy "Thử lại" (WCAG 2.5.3).
     const retryBtn = container!.querySelector<HTMLButtonElement>('[role="alert"] button')!;

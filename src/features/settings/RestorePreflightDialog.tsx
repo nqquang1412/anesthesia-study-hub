@@ -3,6 +3,8 @@ import { AlertTriangle, CheckCircle2, FileArchive, HardDrive, RefreshCw, ShieldA
 import { openModal } from '../../app/useModal';
 import { androidHost, useViewportWidth } from '../../app/layout';
 import { formatBytesVi } from '../../lib/restoreErrors';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { InlineStatus } from '../../components/InlineStatus';
 import type { RestorePreflightDto, StoreCountsSummary } from '../../lib/tauriApi';
 import { formatVi } from './formatVi';
 
@@ -59,6 +61,8 @@ export function RestorePreflightDialog({
   const titleId = useId();
   const descId = useId();
   const isBusy = confirming || rechecking;
+  const showConfirmBusy = useDelayedBusy(confirming, { resetImmediate: Boolean(confirmError) });
+  const showRecheckBusy = useDelayedBusy(rechecking, { resetImmediate: Boolean(confirmError) });
 
   // Luôn reset checkbox ACK mỗi khi mở vé Preflight mới hoặc kiểm tra lại.
   useEffect(() => {
@@ -127,6 +131,7 @@ export function RestorePreflightDialog({
     <dialog
       ref={dialogRef}
       data-testid="restore-preflight-dialog"
+      data-blocking-progress={isBusy ? '' : undefined}
       aria-labelledby={titleId}
       aria-describedby={descId}
       onCancel={(e) => {
@@ -346,6 +351,7 @@ export function RestorePreflightDialog({
                     type="button"
                     data-testid="restore-preflight-recheck-btn"
                     disabled={isBusy}
+                    {...busyButtonProps(showRecheckBusy)}
                     onClick={() => onRecheckInternal(preflight.sourceFileName!)}
                     className="ash-btn min-h-touch"
                     data-variant="secondary"
@@ -359,6 +365,7 @@ export function RestorePreflightDialog({
                       type="button"
                       data-testid="restore-preflight-repick-btn"
                       disabled={isBusy}
+                      {...busyButtonProps(showRecheckBusy)}
                       onClick={onRepickExternal}
                       className="ash-btn min-h-touch"
                       data-variant="secondary"
@@ -391,6 +398,23 @@ export function RestorePreflightDialog({
             </span>
           </label>
         )}
+        <InlineStatus
+          busy={isBusy}
+          busyLabel={
+            confirming
+              ? 'Đang khôi phục dữ liệu từ tệp ZIP…'
+              : 'Đang kiểm tra lại bản sao lưu…'
+          }
+          progress
+          progressLabel={
+            confirming
+              ? 'Tiến trình khôi phục tệp ZIP'
+              : 'Tiến trình kiểm tra tệp ZIP'
+          }
+          resetImmediate={Boolean(confirmError)}
+          className="mt-3"
+          testId="restore-preflight-progress"
+        />
       </div>
 
       {/* Khi xoay ngang, cho chữ xuống dòng trong từng nút để dành chỗ cho nội dung.
@@ -400,7 +424,12 @@ export function RestorePreflightDialog({
           ref={cancelBtnRef}
           type="button"
           data-testid="restore-preflight-cancel-btn"
-          onClick={onCancel}
+          disabled={isBusy}
+          onClick={() => {
+            if (!isBusy) {
+              onCancel();
+            }
+          }}
           className="ash-btn min-h-touch"
           data-variant="secondary"
         >
@@ -410,6 +439,7 @@ export function RestorePreflightDialog({
           type="button"
           data-testid="restore-preflight-confirm-btn"
           disabled={!canConfirm}
+          {...busyButtonProps(showConfirmBusy)}
           onClick={() => onConfirm(preflight.requiresOverwriteAck ? ackChecked : false)}
           className="ash-btn min-h-touch"
           data-variant="primary"

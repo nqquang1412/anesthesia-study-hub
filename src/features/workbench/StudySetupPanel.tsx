@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useMatchingCount } from './useMatchingCount';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { InlineStatus } from '../../components/InlineStatus';
 import './studySetup.css';
 import { type FormEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -149,6 +151,7 @@ export function StudySetupPanel({
 }: StudySetupPanelProps) {
   const [practiceOnly, setPracticeOnly] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const showSubmitBusy = useDelayedBusy(isSubmitting, { resetImmediate: Boolean(errorMessage) });
   const filterSwitch = useRef<HTMLButtonElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
   const summaryId = useId();
@@ -359,9 +362,11 @@ export function StudySetupPanel({
   if (isLoading && !catalog) {
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-7">
-        <div className="setup-loading-card rounded-xl border border-dashed p-6 text-body">
-          Đang tải bộ lọc QBank và danh sách phiên học...
-        </div>
+        <InlineStatus
+          busy={true}
+          busyLabel="Đang tải bộ lọc QBank và danh sách phiên học…"
+          testId="study-setup-loading"
+        />
       </div>
     );
   }
@@ -1031,6 +1036,7 @@ export function StudySetupPanel({
               className="ash-btn min-h-touch w-full"
               data-variant="primary"
               disabled={isLoading || isSubmitting || invalid || !available}
+              {...busyButtonProps(showSubmitBusy)}
               aria-describedby={summaryId}
               onClick={handleLaunch}
             >

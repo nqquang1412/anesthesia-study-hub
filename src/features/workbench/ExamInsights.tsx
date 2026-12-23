@@ -1,7 +1,10 @@
 import './workbenchControls.css';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useModal } from '../../app/useModal';
+import { InlineStatus } from '../../components/InlineStatus';
+import { formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { useBusyAction, type BusyActionState } from '../../lib/useDelayedBusy';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
 import { seconds } from './examStatistics';
 
@@ -36,7 +39,11 @@ interface InsightsProps {
 
 export function ExamInsights({ state, overview }: InsightsProps) {
   const [open, setOpen] = useState(false);
-  const ref = useModal(open);
+  const saveAction = useBusyAction();
+  const tryClose = useCallback(() => {
+    if (!saveAction.isBusy()) setOpen(false);
+  }, [saveAction.isBusy]);
+  const ref = useModal(open, tryClose);
   const { session, activeItem } = state;
   if (session.mode !== 'exam' || session.status !== 'submitted' ||
       session.id.startsWith('practice:') || (!overview && activeItem.isLocked)) return null;
@@ -46,45 +53,61 @@ export function ExamInsights({ state, overview }: InsightsProps) {
         data-size={overview ? undefined : 'sm'}
         onClick={() => setOpen(true)}>Phân tích bài thi</button>
       <dialog ref={ref} className="exam-insights insight-sheet exam-report" aria-label="Phân tích bài thi"
-        onCancel={event => { event.preventDefault(); setOpen(false); }}>
+        data-blocking-progress={saveAction.pending ? '' : undefined}
+        onCancel={event => { event.preventDefault(); tryClose(); }}>
         <header className="flex items-center justify-between gap-2">
           <h2>Phân tích bài thi</h2>
           <button type="button" className="ash-btn min-h-touch shrink-0" data-variant="ghost" data-initial-focus
-            onClick={() => setOpen(false)}>Đóng</button>
+            disabled={saveAction.pending}
+            onClick={tryClose}>Đóng</button>
         </header>
-        {open && <ReportBody key={session.id} state={state} overview={overview} />}
+        {open && <ReportBody key={session.id} state={state} overview={overview} saveAction={saveAction} />}
       </dialog>
     </>
   );
 }
 
-function ReportBody({ state: { session, activeItem }, overview }: InsightsProps) {
+function ReportBody({
+  state: { session, activeItem },
+  overview,
+  saveAction,
+}: InsightsProps & { saveAction: BusyActionState }) {
   const [report, setReport] = useState<Report>();
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const liveRef = useRef(true);
   useEffect(() => {
-    let live = true;
+    liveRef.current = true;
     void invoke<Report>('studio_exam', { session: session.id })
-      .then(data => { if (live) setReport(data); })
-      .catch(reason => { if (live) setError(String(reason)); });
-    return () => { live = false; };
+      .then(data => { if (liveRef.current) setReport(data); })
+      .catch(reason => { if (liveRef.current) setError(formatRestoreErrorVi(reason)); });
+    return () => { liveRef.current = false; };
   }, [session.id]);
 
   async function save(tag: string) {
-    setPending(true);
-    setError('');
-    try {
-      setReport(await invoke<Report>('studio_exam', {
-        session: session.id, item: activeItem.sessionItemId, tag: tag || null,
-      }));
-    } catch (reason) {
-      setError(String(reason));
-    } finally {
-      setPending(false);
-    }
+    await saveAction.run(async () => {
+      setError('');
+      try {
+        const next = await invoke<Report>('studio_exam', {
+          session: session.id, item: activeItem.sessionItemId, tag: tag || null,
+        });
+        if (liveRef.current) setReport(next);
+      } catch (reason) {
+        saveAction.resetVisual();
+        if (liveRef.current) setError(formatRestoreErrorVi(reason));
+      }
+    });
   }
 
-  if (!report) return error ? <p role="alert">{error}</p> : <p role="status">Đang tải phân tích…</p>;
+  if (!report) {
+    return (
+      <InlineStatus
+        busy={!error}
+        busyLabel="Đang tải phân tích…"
+        error={error || null}
+        errorFormatted
+      />
+    );
+  }
   const { items, tracked, changed, times } = report;
   const current = items[activeItem.sessionItemId];
   const timed = Object.entries(times).filter(([, [ms, n]]) => ms > 0 && n > 0);
@@ -104,7 +127,7 @@ function ReportBody({ state: { session, activeItem }, overview }: InsightsProps)
           )}
           {current?.wrong && (
             <label>Nguyên nhân sai{' '}
-              <select className="min-h-touch" disabled={pending} value={current.tag ?? ''} onChange={e => void save(e.target.value)}>
+              <select className="min-h-touch" disabled={saveAction.pending} value={current.tag ?? ''} onChange={e => void save(e.target.value)}>
                 <option value="">Chưa phân loại</option>
                 {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>

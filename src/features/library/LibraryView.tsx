@@ -14,6 +14,8 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { formatImportErrorVi, formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { InlineStatus } from '../../components/InlineStatus';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
@@ -99,12 +101,14 @@ function LibraryContent({
   );
 
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(true);
-  const [isImporting, setIsImporting] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<{ message: string; bookId?: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPostImportSync, setShowPostImportSync] = useState<boolean>(false);
-  const [isSyncingAfterImport, setIsSyncingAfterImport] = useState<boolean>(false);
+  const importAction = useBusyAction({ resetImmediate: Boolean(errorMessage) });
+  const postImportSyncAction = useBusyAction({ resetImmediate: Boolean(errorMessage) });
+  const isImporting = importAction.pending;
+  const isSyncingAfterImport = postImportSyncAction.pending;
 
   const [shelfReturn, setShelfReturn] = useState<ShelfReturn | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
@@ -197,6 +201,9 @@ function LibraryContent({
   }, [jumpTarget, loadBooks]);
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
+  const showLoadingBooksText = useDelayedBusy(isLoadingBooks && !selectedBook, {
+    resetImmediate: Boolean(errorMessage),
+  });
   const touchHost = !desktopHost();
 
   useEffect(() => {
@@ -332,80 +339,70 @@ function LibraryContent({
   };
 
   const handleImportPdf = async () => {
-    if (isImporting) {
-      return;
-    }
-    setIsImporting(true);
-    setImportNotice(null);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    setShowPostImportSync(false);
-    try {
-      if (isAndroidPlatform(platform)) {
-        const batch = await ashApi.libraryPickAndImportPdfsAndroid().catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
-          if (!/^(?:plugin invoke failed:\s*)?Người dùng đã hủy chọn tệp PDF[.!]?$/i.test(message)) {
-            throw err;
+    await importAction.run(async () => {
+      setImportNotice(null);
+      setErrorMessage(null);
+      setStatusMessage(null);
+      setShowPostImportSync(false);
+      try {
+        if (isAndroidPlatform(platform)) {
+          const batch = await ashApi.libraryPickAndImportPdfsAndroid().catch((err: unknown) => {
+            const message = err instanceof Error ? err.message : String(err);
+            if (!/^(?:plugin invoke failed:\s*)?Người dùng đã hủy chọn tệp PDF[.!]?$/i.test(message)) {
+              throw err;
+            }
+            if (!unmountedRef.current) {
+              setStatusMessage('Đã hủy chọn tệp.');
+            }
+            return null;
+          });
+          if (unmountedRef.current || !batch) {
+            return;
           }
-          if (!unmountedRef.current) {
-            setStatusMessage('Đã hủy chọn tệp.');
-          }
-          return null;
-        });
+          await applyBatchImportResult(batch);
+          return;
+        }
+
+        const pickedPaths = await ashApi.libraryPickPdfFiles();
+        if (unmountedRef.current || !pickedPaths || pickedPaths.length === 0) {
+          return;
+        }
+        const batch = await ashApi.libraryImportPdfPaths(pickedPaths);
         if (unmountedRef.current || !batch) {
           return;
         }
         await applyBatchImportResult(batch);
-        return;
+      } catch (err) {
+        importAction.resetVisual();
+        if (!unmountedRef.current) {
+          setErrorMessage(formatImportErrorVi(err, 'pdf'));
+        }
       }
-
-      const pickedPaths = await ashApi.libraryPickPdfFiles();
-      if (unmountedRef.current || !pickedPaths || pickedPaths.length === 0) {
-        return;
-      }
-      const batch = await ashApi.libraryImportPdfPaths(pickedPaths);
-      if (unmountedRef.current || !batch) {
-        return;
-      }
-      await applyBatchImportResult(batch);
-    } catch (err) {
-      if (!unmountedRef.current) {
-        setErrorMessage(formatImportErrorVi(err, 'pdf'));
-      }
-    } finally {
-      if (!unmountedRef.current) {
-        setIsImporting(false);
-      }
-    }
+    });
   };
 
   const handleSyncAfterImport = async () => {
-    if (isSyncingAfterImport) {
-      return;
-    }
-    setIsSyncingAfterImport(true);
-    setErrorMessage(null);
-    try {
-      const report = await ashApi.syncGoogleRunNow();
-      if (unmountedRef.current) {
-        return;
+    await postImportSyncAction.run(async () => {
+      setErrorMessage(null);
+      try {
+        const report = await ashApi.syncGoogleRunNow();
+        if (unmountedRef.current) {
+          return;
+        }
+        setShowPostImportSync(false);
+        await loadBooks();
+        if (!unmountedRef.current) {
+          setStatusMessage(
+            `Đã đồng bộ metadata & ghi chú (+${report?.applyReport?.eventsApplied ?? 0} cập nhật).`,
+          );
+        }
+      } catch (err) {
+        postImportSyncAction.resetVisual();
+        if (!unmountedRef.current) {
+          setErrorMessage(formatRestoreErrorVi(err));
+        }
       }
-      setShowPostImportSync(false);
-      await loadBooks();
-      if (!unmountedRef.current) {
-        setStatusMessage(
-          `Đã đồng bộ metadata & ghi chú (+${report?.applyReport?.eventsApplied ?? 0} cập nhật).`,
-        );
-      }
-    } catch (err) {
-      if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      if (!unmountedRef.current) {
-        setIsSyncingAfterImport(false);
-      }
-    }
+    });
   };
 
   const handleUpdateBookMetadata = async (
@@ -428,7 +425,7 @@ function LibraryContent({
       return true;
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatRestoreErrorVi(err));
       }
       return false;
     }
@@ -462,7 +459,7 @@ function LibraryContent({
       return true;
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatRestoreErrorVi(err));
       }
       return false;
     }
@@ -486,7 +483,7 @@ function LibraryContent({
       return true;
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatRestoreErrorVi(err));
       }
       return false;
     }
@@ -502,7 +499,7 @@ function LibraryContent({
       return true;
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatRestoreErrorVi(err));
       }
       return false;
     }
@@ -640,7 +637,7 @@ function LibraryContent({
       )}
       {showPostImportSync && (
         <button type="button" data-testid="library-post-import-sync-btn"
-          disabled={isSyncingAfterImport}
+          {...postImportSyncAction.buttonProps()}
           onClick={() => void handleSyncAfterImport()}
           className="ash-btn min-h-touch px-3 text-label"
           data-variant="secondary">
@@ -840,17 +837,31 @@ function LibraryContent({
             <div className="lib-surface-card-strong flex h-full min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center">
               <BookOpen size={20} className="lib-text-muted" aria-hidden="true" />
               <div className="flex flex-col gap-1">
-                <p className="lib-text-primary text-body font-medium">
-                  {isLoadingBooks ? 'Đang tải tủ sách PDF...' : 'Chưa có sách PDF đang mở'}
-                </p>
+                {isLoadingBooks ? (
+                  <p className="lib-text-primary text-body font-medium" role="status">
+                    {showLoadingBooksText ? 'Đang tải tủ sách PDF…' : '\u00A0'}
+                  </p>
+                ) : (
+                  <p className="lib-text-primary text-body font-medium">
+                    Chưa có sách PDF đang mở
+                  </p>
+                )}
                 <p className="lib-text-muted text-label">
                   Nhập sách giáo khoa gây mê hồi sức định dạng PDF để đọc đa trang, đánh dấu 5 màu và lập chỉ mục thuật ngữ.
                 </p>
               </div>
+              <InlineStatus
+                busy={isImporting}
+                busyLabel="Đang nhập giáo trình PDF…"
+                progress
+                progressLabel="Tiến trình nhập giáo trình PDF"
+                resetImmediate={Boolean(errorMessage)}
+                testId="library-reader-import-progress"
+              />
               {!isLoadingBooks && (
                 <button
                   type="button"
-                  disabled={isImporting}
+                  {...importAction.buttonProps()}
                   onClick={() => void handleImportPdf()}
                   className="ash-btn min-h-touch"
                   data-variant="primary"

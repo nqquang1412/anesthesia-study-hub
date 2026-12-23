@@ -17,6 +17,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import './clozeReview.css';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { InlineStatus } from '../../components/InlineStatus';
 import {
   ashApi,
   type FlashcardDeckRecord,
@@ -228,6 +230,7 @@ export function FlashcardsView({
   const [deckDescInput, setDeckDescInput] = useState<string>('');
   const [deckColorInput, setDeckColorInput] = useState<string>('teal');
   const [isSavingDeck, setIsSavingDeck] = useState<boolean>(false);
+  const showLoadMoreBusy = useDelayedBusy(isLoadingMore, { resetImmediate: Boolean(errorMessage) });
   const [confirmDeleteDeckId, setConfirmDeleteDeckId] = useState<string | null>(null);
   const [confirmDeleteCardId, setConfirmDeleteCardId] = useState<string | null>(null);
 
@@ -1034,9 +1037,11 @@ export function FlashcardsView({
       )}
 
       {isLoading ? (
-        <div role="status" className="fc-card-muted rounded-xl border p-8 text-center text-body">
-          Đang tải dữ liệu thẻ ghi nhớ...
-        </div>
+        <InlineStatus
+          busy={true}
+          busyLabel="Đang tải dữ liệu thẻ ghi nhớ…"
+          testId="flashcards-loading"
+        />
       ) : mode === 'review' ? (
         activeReviewItem ? (
           linked ? (
@@ -1572,6 +1577,7 @@ export function FlashcardsView({
                   <button
                     type="button"
                     disabled={isLoadingMore}
+                    {...busyButtonProps(showLoadMoreBusy)}
                     onClick={() => {
                       const nextLimit = browseLimit + BROWSE_PAGE_SIZE;
                       setBrowseLimit(nextLimit);

@@ -1326,7 +1326,8 @@ describe('LibraryView resilience & mobile targets', () => {
     });
 
     expect(mockedApi.libraryDeleteBook).toHaveBeenCalledWith(TEST_BOOK.id);
-    expect(container!.textContent).toContain('Book referenced by flashcards');
+    expect(container!.textContent).toContain('Không thể hoàn tất thao tác.');
+    expect(container!.textContent).not.toContain('Book referenced by flashcards');
   });
 
   it('guards_page_tap_chrome_toggle_to_mobile_and_provides_bookmark_rename_cancel', async () => {

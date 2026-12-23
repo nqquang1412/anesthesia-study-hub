@@ -1,7 +1,13 @@
 import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
+import { InlineStatus } from '../../components/InlineStatus';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
-import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import {
+  getStoreGeneration,
+  isStoreGenerationCurrent,
+  runStoreWrite,
+} from '../../lib/storeGeneration';
+import { busyButtonProps, useBusyAction } from '../../lib/useDelayedBusy';
 import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
@@ -55,14 +61,27 @@ function Sources({
   const dialog = useModal(true);
   const [matches, set] = useState<Record<string, Match[]>>({}),
     [error, tell] = useState('');
+  const liveRef = useRef(true);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+    };
+  }, []);
+  const findAction = useBusyAction<string>({ resetImmediate: Boolean(error) });
   async function find(source: string) {
-    tell('');
-    try {
-      const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
-      set((prev) => ({ ...prev, [source]: found }));
-    } catch (e) {
-      tell(message(e));
-    }
+    await findAction.run(source, async () => {
+      tell('');
+      try {
+        const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
+        if (liveRef.current) {
+          set((prev) => ({ ...prev, [source]: found }));
+        }
+      } catch (e) {
+        findAction.resetVisual();
+        if (liveRef.current) tell(message(e));
+      }
+    });
   }
   return (
     <dialog
@@ -97,6 +116,7 @@ function Sources({
               className="ash-btn"
               data-variant="secondary"
               data-size="sm"
+              {...findAction.buttonProps(s.sourceId)}
               onClick={() => void find(s.sourceId)}
             >
               Tìm trong Thư viện PDF
@@ -135,6 +155,7 @@ function Article({
   onChangeOsceViewMode,
   noteDrafts,
   noteState,
+  showNoteBusy,
   saveNote,
   edit,
   openBook,
@@ -149,6 +170,7 @@ function Article({
   onChangeOsceViewMode: (mode: OsceViewMode) => void;
   noteDrafts: Map<string, PersonalNote>;
   noteState?: NoteState;
+  showNoteBusy: boolean;
   saveNote: (previous: Detail, note?: PersonalNote) => Promise<void>;
   edit: (d: Draft) => void;
   openBook: Props['openBook'];
@@ -173,10 +195,11 @@ function Article({
   const key = noteKey(d);
   const original = d.notes[0]?.payload ?? { text: '', saved: false };
   const [note, setNote] = useState(() => noteDrafts.get(key) ?? original),
-    [error, tell] = useState(''),
-    [acting, lock] = useState(false);
+    [error, tell] = useState('');
+  const opAction = useBusyAction<string>({ resetImmediate: Boolean(error) });
   const [sources, show] = useState(false);
-  const busy = acting || noteState === 'pending';
+  const busy = opAction.pending || noteState === 'pending';
+  const displayActingKey = opAction.displayKey;
   const readFailed = noteState === 'retry';
   const hasNoteContent = Boolean(
     note.text.trim() ||
@@ -199,45 +222,45 @@ function Article({
   const osce = b.kind === 'osce',
     due = d.due != null && d.due <= Date.now();
   const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
-  async function action(op: string, data: object = {}) {
-    if (busy || !isStoreGenerationCurrent(mountGen)) return;
-    lock(true);
-    tell('');
-    try {
-      const payload = {
-        itemId: id,
-        revisionId: rev,
-        baseRevisionId: rev,
-        ...data,
-      };
-      if (op === 'osce_history') {
-        const result = await request<Run>(op, payload);
-        if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
-        run(result);
-        return;
+  async function action(op: string, data: object = {}, actionKey = op) {
+    if (noteState === 'pending' || !isStoreGenerationCurrent(mountGen)) return;
+    await opAction.run(actionKey, async () => {
+      tell('');
+      try {
+        const payload = {
+          itemId: id,
+          revisionId: rev,
+          baseRevisionId: rev,
+          ...data,
+        };
+        if (op === 'osce_history') {
+          const result = await request<Run>(op, payload);
+          if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+          run(result);
+          return;
+        }
+        const res = await runStoreWrite(
+          mountGen,
+          () => request<Run>(op, payload),
+          () => liveRef.current,
+        );
+        if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        const result = res.value;
+        if (op.startsWith('osce_')) {
+          onDataChanged?.();
+          run(result);
+        } else if (op === 'resource_delete' || op === 'resource_resolve_conflict') {
+          onDataChanged?.();
+          close();
+        } else {
+          onDataChanged?.();
+          await refresh(d);
+        }
+      } catch (e) {
+        opAction.resetVisual();
+        if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
       }
-      const res = await runStoreWrite(
-        mountGen,
-        () => request<Run>(op, payload),
-        () => liveRef.current,
-      );
-      if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
-      const result = res.value;
-      if (op.startsWith('osce_')) {
-        onDataChanged?.();
-        run(result);
-      } else if (op === 'resource_delete' || op === 'resource_resolve_conflict') {
-        onDataChanged?.();
-        close();
-      } else {
-        onDataChanged?.();
-        await refresh(d);
-      }
-    } catch (e) {
-      if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
-    } finally {
-      if (liveRef.current) lock(false);
-    }
+    });
   }
   if (conflict) {
     const versions = conflict === 'body' ? d.heads : d.notes;
@@ -251,12 +274,16 @@ function Article({
         {error && <p role="alert">{error}</p>}
         {versions.map((v, i) => {
           const resolve = (both: boolean) =>
-            void action('resource_resolve_conflict', {
-              channel: conflict,
-              parents: versions.map((x) => x.revisionId),
-              keep: v.revisionId,
-              both,
-            });
+            void action(
+              'resource_resolve_conflict',
+              {
+                channel: conflict,
+                parents: versions.map((x) => x.revisionId),
+                keep: v.revisionId,
+                both,
+              },
+              `conflict:${v.revisionId}:${both ? 'both' : 'one'}`,
+            );
           return (
             <article key={v.revisionId}>
               <h3>
@@ -282,6 +309,7 @@ function Article({
                   className="ash-btn"
                   data-variant="secondary"
                   disabled={busy}
+                  {...busyButtonProps(displayActingKey === `conflict:${v.revisionId}:one`)}
                   onClick={() => resolve(false)}
                 >
                   {v.deleted ? 'Xác nhận xóa' : 'Giữ bản này'}
@@ -292,6 +320,7 @@ function Article({
                     className="ash-btn"
                     data-variant="ghost"
                     disabled={busy}
+                    {...busyButtonProps(displayActingKey === `conflict:${v.revisionId}:both`)}
                     onClick={() => resolve(true)}
                   >
                     Giữ cả hai
@@ -371,7 +400,8 @@ function Article({
                     className="ash-btn"
                     data-variant="primary"
                     data-size="sm"
-                    onClick={() => void action('osce_start', { mode: 'scheduled' })}
+                    {...busyButtonProps(displayActingKey === 'osce_start:scheduled')}
+                    onClick={() => void action('osce_start', { mode: 'scheduled' }, 'osce_start:scheduled')}
                   >
                     Ôn theo lịch
                   </button>
@@ -382,7 +412,8 @@ function Article({
                   className="ash-btn"
                   data-variant={due ? 'secondary' : 'primary'}
                   data-size="sm"
-                  onClick={() => void action('osce_start', { mode: 'free' })}
+                  {...busyButtonProps(displayActingKey === 'osce_start:free')}
+                  onClick={() => void action('osce_start', { mode: 'free' }, 'osce_start:free')}
                 >
                   Luyện tự do
                 </button>
@@ -392,6 +423,7 @@ function Article({
                   className="ash-btn"
                   data-variant="secondary"
                   data-size="sm"
+                  {...busyButtonProps(displayActingKey === 'resource_schedule')}
                   onClick={() => void action('resource_schedule', { enabled: d.due == null })}
                 >
                   {d.due == null ? 'Đưa vào lịch ôn' : 'Tạm ngưng lịch'}
@@ -473,6 +505,7 @@ function Article({
                   data-variant="secondary"
                   data-size="sm"
                   disabled={busy}
+                  {...busyButtonProps(showNoteBusy)}
                   onClick={() => void saveNote(d)}
                 >
                   Tải lại ghi chú
@@ -486,6 +519,7 @@ function Article({
               className="ash-btn ime-actions"
               data-variant="secondary"
               disabled={busy || readFailed}
+              {...busyButtonProps(showNoteBusy)}
               onClick={() => void saveNote(d, note)}
             >
               Lưu ghi chú
@@ -505,7 +539,9 @@ function Article({
                 data-variant="ghost"
                 data-size="sm"
                 key={x.id}
-                onClick={() => void action('osce_history', { runId: x.id })}
+                disabled={busy}
+                {...busyButtonProps(displayActingKey === `osce_history:${x.id}`)}
+                onClick={() => void action('osce_history', { runId: x.id }, `osce_history:${x.id}`)}
               >
                 {date(x.updated)}
               </button>
@@ -546,6 +582,7 @@ function Article({
               data-variant="ghost"
               data-size="sm"
               disabled={busy}
+              {...busyButtonProps(displayActingKey === 'resource_delete')}
               onClick={async () => {
                 if (
                   await confirm({
@@ -626,8 +663,25 @@ export function Resources({
     [practice, run] = useState<Run>(),
     [error, tell] = useState('');
   const [listError, reportListError] = useState('');
+  const lastCatalogMetaRef = useRef('10 mục');
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
+  const noteAction = useBusyAction<string>({
+    onStoreGenerationChange: () => {
+      if (!live.current) return;
+      setNoteStates((old) => {
+        let changed = false;
+        const next = new Map(old);
+        for (const [k, v] of next) {
+          if (v === 'pending') {
+            next.delete(k);
+            changed = true;
+          }
+        }
+        return changed ? next : old;
+      });
+    },
+  });
   const mountGen = useRef(getStoreGeneration()).current;
   const opening = useRef<{ itemId: string; seq: number; updates: Map<string, Detail> } | null>(null);
   const autoSelectPendingRef = useRef(!initialId);
@@ -765,9 +819,10 @@ export function Resources({
   async function saveNote(previous: Detail, note?: PersonalNote) {
     const key = noteKey(previous);
     if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
-    if (noteStates.get(key) === 'pending' || (note && noteStates.get(key) === 'retry')) return;
+    if (note && noteStates.get(key) === 'retry') return;
     function state(value?: NoteState) {
-      if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
+      if (!live.current) return;
+      if (value !== undefined && !isStoreGenerationCurrent(mountGen)) return;
       setNoteStates((old) => {
         const next = new Map(old);
         if (value) next.set(key, value);
@@ -775,38 +830,53 @@ export function Resources({
         return next;
       });
     }
-    state('pending');
-    if (note) {
-      try {
-        const res = await runStoreWrite(
-          mountGen,
-          () =>
-            request('resource_note', {
-              itemId: previous.itemId,
-              revisionId: previous.heads[0].revisionId,
-              baseRevisionId: previous.notes[0]?.revisionId ?? null,
-              payload: note,
-            }),
-          () => live.current,
-        );
-        if (!res.executed) {
+    await noteAction.run(previous.itemId, async () => {
+      state('pending');
+      if (note) {
+        try {
+          const res = await runStoreWrite(
+            mountGen,
+            () =>
+              request('resource_note', {
+                itemId: previous.itemId,
+                revisionId: previous.heads[0].revisionId,
+                baseRevisionId: previous.notes[0]?.revisionId ?? null,
+                payload: note,
+              }),
+            () => live.current,
+          );
+          if (!res.executed) {
+            state();
+            return;
+          }
+        } catch (e) {
+          noteAction.resetVisual();
+          if (!isStoreGenerationCurrent(mountGen)) {
+            state();
+            return;
+          }
+          state({ error: message(e) });
+          return;
+        }
+        if (!live.current || !isStoreGenerationCurrent(mountGen)) {
           state();
           return;
         }
-      } catch (e) {
-        state({ error: message(e) });
-        return;
+        if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
       }
-      if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
-      if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
-    }
-    try {
-      await refresh(previous, true);
-      state();
-    } catch {
-      // Đã ghi thành công; thử lại chỉ được đọc, không được ghi trên base cũ.
-      state('retry');
-    }
+      try {
+        await refresh(previous, true);
+        state();
+      } catch {
+        // Đã ghi thành công; thử lại chỉ được đọc, không được ghi trên base cũ.
+        noteAction.resetVisual();
+        if (!isStoreGenerationCurrent(mountGen)) {
+          state();
+          return;
+        }
+        state('retry');
+      }
+    });
   }
   async function resume(runId: string) {
     if (!isStoreGenerationCurrent(mountGen)) return;
@@ -1152,11 +1222,21 @@ export function Resources({
                 </button>
               )}
               <div className="rs-menu-meta">
-                <small>
-                  {catalog
+                {(() => {
+                  const metaText = catalog
                     ? `${catalog.total} mục${catalog.pending > 0 ? ` · ${catalog.pending} chờ Drive` : ''}`
-                    : 'Đang tải…'}
-                </small>
+                    : null;
+                  if (metaText) lastCatalogMetaRef.current = metaText;
+                  return (
+                    <small
+                      className="rs-menu-count"
+                      data-reserve={lastCatalogMetaRef.current}
+                      aria-hidden={!catalog || undefined}
+                    >
+                      <span>{metaText ?? '\u00A0'}</span>
+                    </small>
+                  );
+                })()}
                 <select
                   aria-label="Lọc học liệu"
                   className="rs-compact-ctl rs-filter-select"
@@ -1170,24 +1250,45 @@ export function Resources({
                   {osce && <option value="due">Đến hạn</option>}
                 </select>
               </div>
-              {listError ? (
-                <div role="alert">
-                  {listError}
-                  <button
-                    type="button"
-                    className="ash-btn"
-                    data-variant="secondary"
-                    data-size="sm"
-                    onClick={() => {
-                      reportListError('');
-                      reload((x) => x + 1);
-                    }}
+              <div className="rs-catalog-stage">
+                <InlineStatus
+                  busy={!catalog && !listError}
+                  busyLabel="Đang tải danh mục…"
+                  error={listError || null}
+                  errorFormatted
+                  className="rs-catalog-busy-status"
+                  action={
+                    listError ? (
+                      <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                        onClick={() => {
+                          reportListError('');
+                          reload((x) => x + 1);
+                        }}
+                      >
+                        Thử lại
+                      </button>
+                    ) : undefined
+                  }
+                />
+                {!listError && !catalog && (
+                  <div
+                    className="rs-skeleton-list"
+                    aria-hidden="true"
+                    data-testid="resources-catalog-skeleton"
                   >
-                    Thử lại
-                  </button>
-                </div>
-              ) : !catalog && <p role="status">Đang tải danh mục…</p>}
-              {catalog && (
+                    {[0, 1, 2, 3, 4, 5].map((row) => (
+                      <div key={row} className="rs-skeleton-entry">
+                        <span className="rs-skeleton-line rs-skeleton-title" />
+                        <span className="rs-skeleton-line rs-skeleton-meta" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {catalog && (
                 <>
                   {catalog.packErrors.map((reason) => (
                     <p role="alert" key={reason}>
@@ -1324,6 +1425,7 @@ export function Resources({
                   ))}
                 </>
               )}
+              </div>
             </nav>
             {detail ? (
               <Article
@@ -1333,6 +1435,7 @@ export function Resources({
                 onChangeOsceViewMode={changeOsceViewMode}
                 noteDrafts={noteDrafts.current}
                 noteState={noteStates.get(noteKey(detail))}
+                showNoteBusy={noteAction.isBusyKey(detail.itemId)}
                 saveNote={saveNote}
                 edit={startEditing}
                 openBook={openBook}

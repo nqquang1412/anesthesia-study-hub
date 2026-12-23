@@ -17,6 +17,26 @@ const inFlight = new Set<Promise<unknown>>();
 let gatePromise: Promise<void> | null = null;
 let releaseGate: (() => void) | null = null;
 let drainWaiters: Array<() => void> = [];
+const generationListeners = new Set<(nextGeneration: number) => void>();
+
+function notifyGenerationChanged(nextGeneration: number) {
+  for (const listener of [...generationListeners]) {
+    try {
+      listener(nextGeneration);
+    } catch {
+      // Không để lỗi từ bộ nghe giao diện làm gián đoạn cam kết đổi thế hệ kho.
+    }
+  }
+}
+
+export function subscribeStoreGeneration(
+  listener: (nextGeneration: number) => void,
+): () => void {
+  generationListeners.add(listener);
+  return () => {
+    generationListeners.delete(listener);
+  };
+}
 
 function notifyDrained() {
   if (inFlight.size > 0) return;
@@ -93,6 +113,7 @@ export function getInFlightStoreWriteCount(): number {
 /** Đánh dấu kho đã thay thế (dùng khi đường gọi không đi qua beginStoreRestore). */
 export function invalidateStoreGeneration(): number {
   generation += 1;
+  notifyGenerationChanged(generation);
   return generation;
 }
 
@@ -150,6 +171,7 @@ export async function beginStoreRestore(
       settled = true;
       generation += 1;
       unlock();
+      notifyGenerationChanged(generation);
       return generation;
     },
     abort() {
