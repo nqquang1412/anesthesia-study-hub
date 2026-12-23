@@ -126,7 +126,6 @@
     },
     "src/styles/components/ime.css": {
       "min-height-48": ["86eeb7044ef3cd7700e13a1c","e8210ddf14fb517d9f512b96","f84a33e074294744a7755bba"],
-      "spacing": ["4eed88665ebf1e4e03c68193"],
       "spacing-mixed": ["fb4d9a4494d0c86badf3e842"]
     },
     "src/styles/components/mobile-navigation.css": {

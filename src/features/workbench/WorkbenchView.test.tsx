@@ -2992,6 +2992,41 @@ describe('WorkbenchView', () => {
     expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
   });
 
+  it('phím bấm trong khung tạo thẻ không nộp câu, không chọn đáp án và không bật phím tắt của Bàn học', async () => {
+    const state = makeTutorState(false, 1);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
+    expect(container!.querySelector('.option-btn[aria-pressed="true"]')).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })); });
+    const drawer = container!.querySelector<HTMLElement>('.inline-cloze-drawer')!;
+    const press = async (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      await act(async () => { document.activeElement!.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    const chip = drawer.querySelector<HTMLButtonElement>('.cloze-tap-tokens button')!;
+    chip.focus();
+    await act(async () => chip.click());
+    // Bật chỗ trống không làm tiêu điểm rơi ra ngoài khung.
+    expect(document.activeElement).toBe(chip);
+    mockedApi.studyUpdateItemDraft.mockClear();
+
+    const save = [...drawer.querySelectorAll('button')].find((b) => b.textContent === 'Lưu vào FSRS')!;
+    save.focus();
+    await act(async () => save.click());
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+    expect(drawer.textContent).toContain('Đã lưu ✓');
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    for (const key of ['Enter', '1', '2', '3', '4', 'a', 'b', 'c', 'd', 'e', 'h', ' ']) {
+      expect(await press(key), `phím ${key}`).toBe(false);
+    }
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
+    expect(drawer.textContent).toContain('Đã lưu ✓');
+  });
+
   it('wires_create_cloze_into_LibraryView_and_TermInspectorCard', async () => {
     await act(async () => {
       root!.render(
@@ -3281,12 +3316,12 @@ describe('WorkbenchView', () => {
       saveBtn.click();
     });
 
-    // LibraryView updates statusMessage on save -> re-renders, must NOT wipe savedCard or cloze edits
+    // LibraryView updates statusMessage on save -> re-renders, must NOT wipe savedCard
     expect(container!.textContent).toContain('Đã tạo thẻ Cloze vào Bộ thẻ mặc định.');
-    expect(drawer.textContent).toContain('Đã lưu vào Bộ thẻ mặc định');
-    expect((drawer.querySelector('textarea') as HTMLTextAreaElement).value).toContain(
-      '{{c1::Dantrolene}}',
-    );
+    expect(drawer.textContent).toContain('Đã lưu ✓·Tạo thẻ khác');
+    const cleared = (drawer.querySelector('textarea') as HTMLTextAreaElement).value;
+    expect(cleared).toContain('Dantrolene');
+    expect(cleared).not.toContain('{{c1::');
   });
 
   it('accumulates_active_focus_ms_across_unsubmitted_item_revisits_and_clamps_correctly', async () => {

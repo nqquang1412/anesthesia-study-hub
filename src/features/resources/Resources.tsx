@@ -1,4 +1,5 @@
 import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
+import { desktopHost } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import { InlineStatus } from '../../components/InlineStatus';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
@@ -473,7 +474,7 @@ function Article({
                   ? 'Đã lưu'
                   : note.text.trim()
                     ? 'Có ghi chú'
-                    : 'Trống · chạm để ghi chú'}
+                    : desktopHost() ? 'Trống · bấm để ghi chú' : 'Trống · chạm để ghi chú'}
               </small>
               <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
             </span>

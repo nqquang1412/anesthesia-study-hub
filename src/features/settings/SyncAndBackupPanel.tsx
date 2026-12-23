@@ -1,5 +1,6 @@
 import { formatVi } from './formatVi';
 import { useConfirm } from '../../app/ConfirmDialog';
+import { desktopHost } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import {
   Archive,
@@ -1843,7 +1844,7 @@ export function SyncAndBackupPanel({
                       >
                         <span>Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})</span>
                         <span className="settings-tone-muted inline-flex items-center gap-1.5 font-normal">
-                          <span>Chạm để xem</span>
+                          <span>{desktopHost() ? 'Bấm để xem' : 'Chạm để xem'}</span>
                           <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
                         </span>
                       </summary>

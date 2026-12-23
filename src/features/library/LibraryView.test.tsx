@@ -1006,6 +1006,35 @@ describe('LibraryView · trở về tủ sách', () => {
     expect(onDataChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('chọn highlight khác trên trang PDF hỏi trước khi bỏ thẻ chưa lưu', async () => {
+    const book = makeBook('book-switch', 'Miller Anesthesia');
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
+    mockedApi.libraryListHighlights.mockResolvedValue(['Ketamine', 'Propofol'].map((drug, i) => ({
+      id: `hl-${drug}`, bookId: book.id, pageIndex: 0, rects: [{ x: 0.1, y: 0.2 + i / 5, w: 0.3, h: 0.04 }],
+      colorKey: 'teal', quotedText: `Liều ${drug}`, noteText: '', termTags: [], createdMs: 1000, updatedMs: 1000,
+    })));
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} />));
+    const open = async (drug: string) => {
+      await act(async () => container!.querySelector<HTMLButtonElement>(`[data-highlight-pin="hl-${drug}"]`)!.click());
+      await act(async () => [...container!.querySelectorAll<HTMLButtonElement>('.annotation-footer button')]
+        .find((b) => b.textContent === 'Tạo thẻ Cloze')!.click());
+    };
+    const template = () => container!.querySelector<HTMLTextAreaElement>('[aria-label="Nội dung thẻ Cloze"]')!.value;
+    const answer = (key: string) => act(async () =>
+      document.querySelector<HTMLButtonElement>(`.ash-confirm [data-confirm="${key}"]`)!.click());
+
+    await open('Ketamine');
+    await act(async () => [...container!.querySelectorAll<HTMLButtonElement>('.cloze-tap-tokens button')]
+      .find((b) => b.textContent === 'Ketamine')!.click());
+    await open('Propofol');
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Bỏ thẻ chưa lưu?');
+    await answer('cancel');
+    expect(template()).toBe('Liều {{c1::Ketamine}}');
+    await open('Propofol');
+    await answer('accept');
+    expect(template()).toBe('Liều Propofol');
+  });
+
   it('tạo thẻ ảnh từ thanh công cụ PDF trong LibraryView gọi onDataChanged ngay sau khi lưu', async () => {
     const book = makeBook('book-img-card', 'Miller Anesthesia');
     mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
