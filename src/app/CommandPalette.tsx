@@ -613,12 +613,15 @@ export function CommandPalette({
             : items[activeIndex] ? 'cmd-result-' + activeIndex : undefined}
           value={query}
           onChange={(e) => {
-            ftsSeqRef.current++;
-            resourceSeqRef.current++;
-            setFtsHits([]);
-            setResourceHits([]);
-            setFtsDoneKey('');
-            setResourceDoneKey('');
+            // Chỉ thêm hay bớt dấu cách thì từ khóa không đổi, nên giữ kết quả và lượt tìm đang chạy.
+            if (e.target.value.trim() !== query.trim()) {
+              ftsSeqRef.current++;
+              resourceSeqRef.current++;
+              setFtsHits([]);
+              setResourceHits([]);
+              setFtsDoneKey('');
+              setResourceDoneKey('');
+            }
             movedRef.current = false;
             setActiveId(null);
             setQuery(e.target.value);
