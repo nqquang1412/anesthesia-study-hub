@@ -199,6 +199,83 @@ it('Esc bỏ qua IME, 229, phím lặp, ô nhập và con của contenteditable'
   expect(back).toHaveBeenCalledTimes(1);
 });
 
+it('Esc trong ô nhập đóng khung, hỏi khi có nháp, không đóng khi đang ghép chữ (#271)', async () => {
+  const route = vi.fn(() => true);
+  const screen = vi.fn(() => 'handled' as const);
+  function Screen() {
+    const [open, setOpen] = useState(true);
+    const [text, setText] = useState('');
+    const dialog = useModal(true);
+    useBackNavigation(route);
+    useBackLayer(true, screen);
+    useDraftBack(open, !!text, () => setOpen(false));
+    return <>
+      {open && <section className="inline-cloze-drawer">
+        <textarea value={text} onChange={e => setText(e.target.value)} />
+        <input type="search" defaultValue="mê" /><select /><input type="checkbox" />
+      </section>}
+      <dialog ref={dialog} />
+    </>;
+  }
+  act(() => root.render(<Screen />));
+  host.querySelector('dialog')!.open = false;
+  const area = host.querySelector('textarea')!;
+  const esc = async (el: Element, init: KeyboardEventInit = {}) => {
+    (el as HTMLElement).focus();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init });
+    await act(async () => { el.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  expect(await esc(area, { isComposing: true })).toBe(false);
+  expect(await esc(area, { keyCode: 229 })).toBe(false);
+  area.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  expect(await esc(area)).toBe(false);
+  area.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  // Esc đầu tiên trong ô tìm kiếm có chữ thuộc về trình duyệt.
+  expect(await esc(host.querySelector('[type=search]')!)).toBe(false);
+  expect(host.querySelector('section')).toBeTruthy();
+
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Đường thở');
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(await esc(area)).toBe(true);
+  expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+  expect(area.value).toBe('Đường thở');
+  await act(async () => { document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="cancel"]')!.click(); });
+  expect(document.activeElement).toBe(area);
+  await esc(area);
+  await act(async () => { document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click(); });
+  expect(host.querySelector('section')).toBeNull();
+  expect(screen).not.toHaveBeenCalled();
+  expect(route).not.toHaveBeenCalled();
+});
+
+it('Esc trong ô nhập ngoài khung không rời phiên, ô có Esc riêng giữ quyền xử lý (#271)', () => {
+  const route = vi.fn(() => true);
+  const screen = vi.fn(() => 'handled' as const);
+  const own = vi.fn();
+  function Screen() {
+    useBackNavigation(route);
+    useBackLayer(true, screen);
+    const dialog = useModal(true);
+    return <><select className="study-qpick" /><input type="text" /><textarea />
+      <dialog ref={dialog}>
+        <div className="pdf-toolbar"><form><input id="page" onKeyDown={own} /></form></div>
+        <input className="pdf-search-input" onKeyDown={own} />
+      </dialog></>;
+  }
+  act(() => root.render(<Screen />));
+  for (const el of host.querySelectorAll<HTMLElement>('input, select, textarea')) {
+    el.focus();
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  }
+  expect(own).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('dialog')!.open).toBe(true);
+  expect(screen).not.toHaveBeenCalled();
+  expect(route).not.toHaveBeenCalled();
+});
+
 it('không khóa Back nếu ô đang ghép chữ mất focus hoặc bị gỡ trước compositionend', () => {
   const back = vi.fn(() => false);
   function Screen({ open }: { open: boolean }) {
