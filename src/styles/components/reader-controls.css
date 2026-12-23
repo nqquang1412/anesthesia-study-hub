@@ -51,7 +51,7 @@
   border-radius: 0 var(--radius-16) var(--radius-16) 0;
   border-left: 0;
   padding: calc(var(--safe-head, env(safe-area-inset-top, 0px)) + var(--space-8)) var(--space-12) calc(var(--safe-foot, env(safe-area-inset-bottom, 0px)) + var(--space-12)) calc(env(safe-area-inset-left, 0px) + var(--space-12));
-  background: rgba(16, 21, 28, 0.94);
+  background: var(--reader-sheet-bg);
   -webkit-backdrop-filter: blur(12px) saturate(1.15);
   backdrop-filter: blur(12px) saturate(1.15);
   opacity: 0;
@@ -62,9 +62,6 @@
     opacity var(--motion-exit) var(--ease-exit),
     overlay var(--motion-exit) var(--ease-exit) allow-discrete,
     display var(--motion-exit) var(--ease-exit) allow-discrete;
-}
-:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .toc-sheet {
-  background: rgba(251, 252, 253, 0.96);
 }
 @media (prefers-reduced-transparency: reduce) {
   .toc-sheet {
@@ -283,7 +280,7 @@ dialog.toc-sheet[open]::backdrop {
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--reader-bubble-shadow);
   font-size: var(--type-label);
   line-height: var(--type-label-lh);
   pointer-events: none;
@@ -306,7 +303,7 @@ dialog.toc-sheet[open]::backdrop {
   flex: 1 1 auto;
   height: 2px;
   border-radius: var(--radius-pill);
-  background: rgba(128, 128, 128, 0.25);
+  background: var(--reader-whisper-track);
   overflow: hidden;
 }
 .pdf-whisper-fill {
@@ -474,26 +471,31 @@ input.pdf-search-input {
   background: var(--surface-active);
 }
 .lib-hl-card[data-selected="true"] { background: var(--bg-raised); }
-.lib-hl-card[data-selected="true"][data-hl-color="amber"] { border-color: var(--warn); }
-.lib-hl-card[data-selected="true"][data-hl-color="teal"] { border-color: var(--pdf-hl-teal); }
-.lib-hl-card[data-selected="true"][data-hl-color="emerald"] { border-color: var(--ok); }
-.lib-hl-card[data-selected="true"][data-hl-color="cobalt"] { border-color: var(--info); }
-.lib-hl-card[data-selected="true"][data-hl-color="rose"] { border-color: var(--coral); }
-.lib-hl-swatch[data-hl-color="amber"] { background: var(--warn); }
-.lib-hl-swatch[data-hl-color="teal"] { background: var(--pdf-hl-teal); }
-.lib-hl-swatch[data-hl-color="emerald"] { background: var(--ok); }
-.lib-hl-swatch[data-hl-color="cobalt"] { background: var(--info); }
-.lib-hl-swatch[data-hl-color="rose"] { background: var(--coral); }
-.lib-hl-note[data-hl-color="amber"] { border-color: var(--warn); }
-.lib-hl-note[data-hl-color="teal"] { border-color: var(--pdf-hl-teal); }
-.lib-hl-note[data-hl-color="emerald"] { border-color: var(--ok); }
-.lib-hl-note[data-hl-color="cobalt"] { border-color: var(--info); }
-.lib-hl-note[data-hl-color="rose"] { border-color: var(--coral); }
-.lib-hl-color-btn[aria-pressed="true"][data-hl-color="amber"] { border-color: var(--warn); }
-.lib-hl-color-btn[aria-pressed="true"][data-hl-color="teal"] { border-color: var(--pdf-hl-teal); }
-.lib-hl-color-btn[aria-pressed="true"][data-hl-color="emerald"] { border-color: var(--ok); }
-.lib-hl-color-btn[aria-pressed="true"][data-hl-color="cobalt"] { border-color: var(--info); }
-.lib-hl-color-btn[aria-pressed="true"][data-hl-color="rose"] { border-color: var(--coral); }
+.lib-hl-card[data-selected="true"][data-hl-color="amber"] { border-color: var(--hl-amber-edge); }
+.lib-hl-card[data-selected="true"][data-hl-color="teal"] { border-color: var(--hl-teal-edge); }
+.lib-hl-card[data-selected="true"][data-hl-color="emerald"] { border-color: var(--hl-emerald-edge); }
+.lib-hl-card[data-selected="true"][data-hl-color="cobalt"] { border-color: var(--hl-cobalt-edge); }
+.lib-hl-card[data-selected="true"][data-hl-color="rose"] { border-color: var(--hl-rose-edge); }
+.lib-hl-swatch[data-hl-color="amber"] { background: var(--hl-amber-swatch); }
+.lib-hl-swatch[data-hl-color="teal"] { background: var(--hl-teal-swatch); }
+.lib-hl-swatch[data-hl-color="emerald"] { background: var(--hl-emerald-swatch); }
+.lib-hl-swatch[data-hl-color="cobalt"] { background: var(--hl-cobalt-swatch); }
+.lib-hl-swatch[data-hl-color="rose"] { background: var(--hl-rose-swatch); }
+.lib-hl-swatch:not(.pdf-hl-pin-bar)[data-hl-color="amber"] { box-shadow: inset 0 0 0 1px var(--hl-amber-edge); }
+.lib-hl-swatch:not(.pdf-hl-pin-bar)[data-hl-color="teal"] { box-shadow: inset 0 0 0 1px var(--hl-teal-edge); }
+.lib-hl-swatch:not(.pdf-hl-pin-bar)[data-hl-color="emerald"] { box-shadow: inset 0 0 0 1px var(--hl-emerald-edge); }
+.lib-hl-swatch:not(.pdf-hl-pin-bar)[data-hl-color="cobalt"] { box-shadow: inset 0 0 0 1px var(--hl-cobalt-edge); }
+.lib-hl-swatch:not(.pdf-hl-pin-bar)[data-hl-color="rose"] { box-shadow: inset 0 0 0 1px var(--hl-rose-edge); }
+.lib-hl-note[data-hl-color="amber"] { border-color: var(--hl-amber-edge); }
+.lib-hl-note[data-hl-color="teal"] { border-color: var(--hl-teal-edge); }
+.lib-hl-note[data-hl-color="emerald"] { border-color: var(--hl-emerald-edge); }
+.lib-hl-note[data-hl-color="cobalt"] { border-color: var(--hl-cobalt-edge); }
+.lib-hl-note[data-hl-color="rose"] { border-color: var(--hl-rose-edge); }
+.lib-hl-color-btn[aria-pressed="true"][data-hl-color="amber"] { border-color: var(--hl-amber-edge); }
+.lib-hl-color-btn[aria-pressed="true"][data-hl-color="teal"] { border-color: var(--hl-teal-edge); }
+.lib-hl-color-btn[aria-pressed="true"][data-hl-color="emerald"] { border-color: var(--hl-emerald-edge); }
+.lib-hl-color-btn[aria-pressed="true"][data-hl-color="cobalt"] { border-color: var(--hl-cobalt-edge); }
+.lib-hl-color-btn[aria-pressed="true"][data-hl-color="rose"] { border-color: var(--hl-rose-edge); }
 .pdf-quick-swatch {
   background: var(--bg-recessed);
   border-color: var(--border);
@@ -503,11 +505,11 @@ input.pdf-search-input {
   background: var(--surface-active);
   border-color: var(--accent);
 }
-.pdf-quick-swatch[data-preferred="true"][data-hl-color="amber"] { border-color: var(--warn); }
-.pdf-quick-swatch[data-preferred="true"][data-hl-color="teal"] { border-color: var(--pdf-hl-teal); }
-.pdf-quick-swatch[data-preferred="true"][data-hl-color="emerald"] { border-color: var(--ok); }
-.pdf-quick-swatch[data-preferred="true"][data-hl-color="cobalt"] { border-color: var(--info); }
-.pdf-quick-swatch[data-preferred="true"][data-hl-color="rose"] { border-color: var(--coral); }
+.pdf-quick-swatch[data-preferred="true"][data-hl-color="amber"] { border-color: var(--hl-amber-edge); }
+.pdf-quick-swatch[data-preferred="true"][data-hl-color="teal"] { border-color: var(--hl-teal-edge); }
+.pdf-quick-swatch[data-preferred="true"][data-hl-color="emerald"] { border-color: var(--hl-emerald-edge); }
+.pdf-quick-swatch[data-preferred="true"][data-hl-color="cobalt"] { border-color: var(--hl-cobalt-edge); }
+.pdf-quick-swatch[data-preferred="true"][data-hl-color="rose"] { border-color: var(--hl-rose-edge); }
 .pdf-tag-selected {
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -522,11 +524,15 @@ input.pdf-search-input {
   right: 8%;
 }
 .pdf-hl-pin-bar {
-  border-color: var(--border-strong);
   transition: transform var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }
+.pdf-hl-pin-bar[data-hl-color="amber"] { border-color: var(--hl-amber-edge); }
+.pdf-hl-pin-bar[data-hl-color="teal"] { border-color: var(--hl-teal-edge); }
+.pdf-hl-pin-bar[data-hl-color="emerald"] { border-color: var(--hl-emerald-edge); }
+.pdf-hl-pin-bar[data-hl-color="cobalt"] { border-color: var(--hl-cobalt-edge); }
+.pdf-hl-pin-bar[data-hl-color="rose"] { border-color: var(--hl-rose-edge); }
 .pdf-hl-pin-bar[data-active="true"] {
-  border-color: var(--text-primary);
+  border-color: var(--reader-page-ink);
   transform: scale(1.15);
 }
 @media (prefers-reduced-motion: reduce) {

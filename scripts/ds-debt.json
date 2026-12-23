@@ -73,9 +73,6 @@
     "src/features/library/PdfReaderToolbar.tsx": {
       "style": ["dcb89efabbc1fd099315105c"]
     },
-    "src/features/library/pdfReadingTone.ts": {
-      "hex": ["21ea49dec121946ce98c3130","88791fa0f7c785b9783a2afb","8b301b1fcff4f561062a7c32","a55bebf650bd5629caeff1fe","bdfcd06cd99237987a472757","ea7243a99e0687fe08417a43"]
-    },
     "src/features/resources/resources.css": {
       "@container": ["6aecd847696b6075ce452c98","7abdb754746a061328f63612","9567fc1d1f5420065acc4086","9814583caa76fa560e6763aa","9dbaf3c64a66a6590b52351a"],
       "spacing": ["e6822ce8bf3d9fc743e282db"],
@@ -147,19 +144,10 @@
     "src/styles/components/palette-list.css": {
       "min-height-48": ["29ab5fc6a0a0089b6329b376"]
     },
-    "src/styles/components/reader-highlights.css": {
-      "hex": ["20c2d00dafe4a314123b897a","23ff779c158eab42ee33e6e5","79783b772e9676369124a78c","a8cd60a75357c59365e46d1e","faa125ee979712bcb2dfd89e"],
-      "stylelint": ["1732c85fec9d7110e681a44a","43edb7fb88b30a9808f7a1a9","6676029f178b883af5eb0320","b7eefb3638819a0d23e8c553","fd60e9fbc218f6e8d5bdf602"]
-    },
     "src/styles/components/reader-immersive.css": {
       "@container": ["23c0defd9938f42a17116311","5b118a2dd8c67c7aeb71bc9a","7885479e262c77f8891a29fe","963308f8e17fa52f413f2a37","fb2a49b43f5759713ced5998"],
-      "hex": ["38dd7fcb76a6a03db8963d0e","f183a0c2407b246df3aa87f1"],
       "min-height-48": ["d6e18756371efd699dca8834"],
       "spacing-mixed": ["58aca118beb8fd7342a323bd","9c1c8c5345809a6d54f55ffd"]
-    },
-    "src/styles/components/reader-page.css": {
-      "hex": ["3b2ac268b990159b1650eee7","4c897c9352162e549dbb54e3","5d3a13d98a77393915608be3","67c3808699eb4d235d59473a","73a73a8b542e9c570ab6a8f8","8682cf6b481689339218d4d7","8c4fde3b0dae6b92d90a0d83","de875a3b06e0a21d7475191d","dfc10c6c3601678337fd06e8"],
-      "stylelint": ["04e74230a2246e092311d3db","1becbdfee73e1f54c23b669b","1bff614e8a262daea2e4d9ff","258f5afdf76b98d3f01ff80f","30f462182e6792227a307f39","45947a08e76cc9d598b9f3b0","5ffcbfe9f0dafb7ed46cddb9","8588e5cce515475f63605a88","86eb025a05fec0a849da2b19","99843b92273430aaa1eb0c5c","c5cea0960a7c7a3fddf15eb4","f0f422dfa1054e50dc81c8fd"]
     },
     "src/styles/components/settings-controls.css": {
       "spacing-mixed": ["e8d27d9f58c6e406eeb5b729"]
