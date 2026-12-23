@@ -27,6 +27,13 @@
     padding: var(--space-6) var(--space-12);
   }
 
+  /* Mép phải mờ dần một ô khi còn câu phía sau. Cuộn hết thì chỉ còn phần đệm trống dưới dải mờ. */
+  .ash-shell[data-android-touch] .workbench-body > .q-nav-rail {
+    padding-inline: var(--space-24) var(--control-touch);
+    scroll-padding-inline: var(--space-24) var(--control-touch);
+    mask-image: linear-gradient(to right, transparent, var(--text-primary) var(--space-24), var(--text-primary) calc(100% - var(--control-touch)), transparent);
+  }
+
   .q-nav-item {
     width: auto;
     min-width: 48px;
