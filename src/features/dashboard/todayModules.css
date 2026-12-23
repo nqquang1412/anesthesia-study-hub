@@ -139,7 +139,7 @@
   color: var(--text-primary);
   border: 1px solid var(--border-input);
   border-radius: var(--radius-8);
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-8);
 }
 
 .today-modbody {
