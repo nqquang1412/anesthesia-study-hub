@@ -2317,6 +2317,58 @@ describe('Nhóm chọn và tiêu đề (#269)', () => {
   });
 });
 
+describe('Phóng hình trong câu hỏi (#269)', () => {
+  it.each([[320, 3], [600, 2]])('hình rộng %i mở ở mức %i, phóng tới 4 lần, kéo bằng chuột, Esc và Back trả tiêu điểm về nút', async (width, first) => {
+    const state = makeTutorState(false);
+    state.activeItem.media = [{ ordinal: 1, assetSha256: SVG_SHA, width: 640, height: 360, caption: 'EtCO2' }];
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    const button = container!.querySelector<HTMLButtonElement>('.study-plate-zoom')!;
+    vi.spyOn(container!.querySelector('.study-plate-img')!, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, width, 180));
+    const box = () => container!.querySelector<HTMLDialogElement>('dialog.study-lightbox');
+    const image = () => box()!.querySelector<HTMLImageElement>('.study-lightbox-img')!;
+    const press = (name: string) => act(async () => box()!.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!.click());
+    const openBox = async () => { button.focus(); await act(async () => button.click()); };
+
+    await openBox();
+    expect(image().style.width).toBe(`${width * first}px`);
+    await press('Phóng to hình');
+    await press('Phóng to hình');
+    await press('Phóng to hình');
+    expect(image().style.width).toBe(`${width * 4}px`);
+    expect(box()!.querySelector('[aria-label="Phóng to hình"]')!.getAttribute('aria-disabled')).toBe('true');
+    expect(box()!.querySelector('[role="status"]')!.textContent).toBe('Phóng 4 lần');
+
+    const body = box()!.querySelector<HTMLElement>('.study-lightbox-body')!;
+    const pointer = (type: string, clientX: number, clientY: number, pointerType = 'mouse') => act(async () => {
+      image().dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, pointerType, clientX, clientY }));
+    });
+    await pointer('pointerdown', 200, 150);
+    await pointer('pointermove', 120, 100);
+    expect([body.scrollLeft, body.scrollTop]).toEqual([80, 50]);
+    await pointer('pointerup', 120, 100);
+    await pointer('pointermove', 0, 0);
+    expect(body.scrollLeft).toBe(80);
+    await pointer('pointerdown', 200, 150, 'touch');
+    await pointer('pointermove', 0, 0, 'touch');
+    expect(body.scrollLeft).toBe(80);
+
+    for (let i = 0; i < 4; i++) await press('Thu nhỏ hình');
+    expect(image().hasAttribute('data-fit')).toBe(true);
+    expect(image().style.width).toBe('');
+
+    await keyAtFocus('Escape');
+    expect(box()).toBeNull();
+    expect(document.activeElement).toBe(button);
+    await openBox();
+    expect(image().style.width).toBe(`${width * first}px`);
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(box()).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+});
+
 describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
   const rows = [101, 102, 103].map((questionId) => ({
     questionId, externalId: 'QA-' + questionId, moduleName: 'QA', lessonName: 'Mẫu',
@@ -6407,7 +6459,7 @@ describe('WorkbenchView', () => {
     await act(async () => { mediaBtn.click(); });
     const lightbox = container!.querySelector<HTMLDialogElement>('dialog.study-lightbox');
     expect(lightbox?.open).toBe(true);
-    expect(lightbox?.querySelector('img')?.getAttribute('src')).toContain('scale=2000');
+    expect(lightbox?.querySelector('img')?.getAttribute('src')).toContain('scale=3000');
     await act(async () => {
       lightbox!.querySelector<HTMLButtonElement>('[aria-label="Đóng hình phóng to"]')!.click();
     });

@@ -641,14 +641,21 @@
 }
 
 .study-lightbox {
-  width: min(94vw, 64rem);
+  width: fit-content;
+  min-width: min(94vw, 40rem);
+  max-width: 94vw;
   max-height: calc(var(--visible-height, 100dvh) - var(--space-32));
   margin: auto;
-  padding: var(--space-16);
+  padding: var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-12);
   background: var(--bg-card);
   color: var(--text-primary);
+}
+
+.study-lightbox[open] {
+  display: flex;
+  flex-direction: column;
 }
 
 .study-lightbox::backdrop {
@@ -659,21 +666,47 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-12);
-  margin-bottom: var(--space-12);
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+  flex-shrink: 0;
+}
+
+.study-lightbox-tools {
+  display: flex;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+.study-lightbox-tools > .ash-btn {
+  min-width: var(--control-touch);
+  padding-inline: var(--space-8);
 }
 
 .study-lightbox-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  max-height: calc(var(--visible-height, 100dvh) - 9rem);
-  display: flex;
-  justify-content: center;
+  overscroll-behavior: contain;
+}
+
+.study-lightbox-body:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
 }
 
 .study-lightbox-img {
-  max-width: 100%;
+  max-width: none;
   height: auto;
+  margin-inline: auto;
   display: block;
+  cursor: grab;
+}
+
+.study-lightbox-img:active { cursor: grabbing; }
+
+.study-lightbox-img[data-fit] {
+  max-width: 100%;
+  cursor: auto;
 }
 
 .study-verdict-group {
