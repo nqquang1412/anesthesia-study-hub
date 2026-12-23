@@ -1959,6 +1959,80 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
       expect(setupPanel()).toBeTruthy();
     });
 
+    describe('Kết thúc phiên Gia sư', () => {
+      const topFinish = () => container!.querySelector('.study-finish-tutor');
+      const dockFinish = () => Array.from(container!.querySelectorAll('.workbench-action-bar button'))
+        .find((item) => item.textContent?.trim() === 'Kết thúc');
+      const finishBox = () => {
+        onlyBox('Kết thúc phiên Gia sư?');
+        expect(dialog()?.textContent).not.toMatch(/ghi chú|thẻ|chưa lưu/);
+      };
+
+      it.each<[string, number, boolean, () => Element | null | undefined]>([
+        ['thanh trên, chỉ thẻ', 1, false, topFinish],
+        ['thanh trên, cả hai', 1, true, topFinish],
+        ['thanh dưới ở câu cuối, cả hai', 2, true, dockFinish],
+      ])('%s: một hộp, quay lại, lỗi hay kết thúc xong đều còn nháp', async (_label, ordinal, hasNote, finish) => {
+        const make = await open();
+        if (ordinal === 2) {
+          await click(nav(2));
+          await cite(0);
+        }
+        if (hasNote) await draft();
+        await draftCard();
+        const stillThere = () => {
+          expect(dialog()).toBeNull();
+          expect(clozeText()?.value).toBe('Thẻ {{c1::dở}}');
+          if (hasNote) expect(note()?.value).toBe('Nháp dở');
+        };
+        await click(finish());
+        finishBox();
+        await answer('cancel');
+        stillThere();
+        expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+
+        mockedApi.studyFinishOrAbandonSession.mockRejectedValueOnce(new Error('Chưa kết thúc được'));
+        await click(finish());
+        finishBox();
+        await answer('accept');
+        expect(container!.textContent).toContain('Chưa kết thúc được');
+        stillThere();
+
+        // Rust trả lại đúng câu đang mở sau khi kết thúc.
+        const done = make(ordinal);
+        done.session.status = 'submitted';
+        mockedApi.studyFinishOrAbandonSession.mockResolvedValueOnce(done);
+        await click(finish());
+        finishBox();
+        await answer('accept');
+        expect(finish()).toBeFalsy();
+        stillThere();
+
+        // Rời hẳn phiên đã kết thúc mới hỏi, và chỉ hỏi một lần.
+        await leave();
+        onlyBox(hasNote ? mixed : 'Nếu bỏ, bạn sẽ mất thẻ chưa lưu.');
+        await answer('accept');
+        expect(dialog()).toBeNull();
+        expect(setupPanel()).toBeTruthy();
+      });
+
+      it.each(['ghi chú', 'thẻ'])('đang lưu %s thì chưa kết thúc', async (saving) => {
+        await open();
+        await both();
+        if (saving === 'thẻ') {
+          mockedApi.flashcardCreateCard.mockReturnValueOnce(new Promise(() => {}));
+          await click(button('Lưu vào FSRS'));
+        } else {
+          mockedApi.libraryUpdateHighlight.mockReturnValueOnce(new Promise(() => {}));
+          await click(button('Lưu highlight'));
+        }
+        await click(topFinish());
+        expect(dialog()).toBeNull();
+        expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+        kept();
+      });
+    });
+
     it('Bỏ phiên nháp gộp vào hộp của phiên, lỗi khi bỏ thì nháp vẫn còn', async () => {
       const state = makeTutorState(true);
       state.session.id = 'practice:one';

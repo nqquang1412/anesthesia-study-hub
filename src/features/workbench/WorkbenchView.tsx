@@ -647,6 +647,10 @@ export function WorkbenchView({
         evidence.syncAfterSessionStateApplied(submittedExam);
       }
     });
+  // Kết thúc giữ nguyên câu đang mở, nên ghi chú và thẻ nháp vẫn còn: chỉ chờ lưu xong, không hỏi bỏ.
+  const finishSession = () => {
+    if (unsavedDrafts() !== null) void handleFinishSession(false);
+  };
   const backToResults = () =>
     leaveSplit(() => {
       if (session.isSessionBusy) return;
@@ -1047,7 +1051,7 @@ export function WorkbenchView({
             else preview.handleTogglePreviewOptionStrike(ord);
           }}
           onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
-          onFinishSession={() => requestLeave(() => void handleFinishSession(false))}
+          onFinishSession={finishSession}
         />
       )}
 
@@ -1179,7 +1183,7 @@ export function WorkbenchView({
           onReturnToSetup={requestSetup}
           onSubmitTutorItem={() => void handleSubmitTutorItem()}
           onLockExamCaseStep={() => void handleLockExamCaseStep()}
-          onFinishSession={() => requestLeave(() => void handleFinishSession(false))}
+          onFinishSession={finishSession}
           onCheckPreview={preview.handleCheckPreview}
           onSelectPreviewQuestion={selectPreview}
         />
