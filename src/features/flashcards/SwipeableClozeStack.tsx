@@ -79,6 +79,7 @@ export interface SwipeableClozeStackProps {
   isSubmitting?: boolean;
   onRevealChange?: (revealed: boolean) => void;
   onCommitStateChange?: (committing: boolean) => void;
+  onKeyboardRate?: () => void;
   onRate: (cardId: string, rating: SrsRatingCode) => void | boolean | Promise<void | boolean>;
   manageCard?: React.ReactNode;
   onJumpToQuestion?: (questionId: number) => void;
@@ -106,6 +107,7 @@ export function SwipeableClozeStack({
   isSubmitting = false,
   onRevealChange,
   onCommitStateChange,
+  onKeyboardRate,
   onRate,
   manageCard,
   onJumpToQuestion,
@@ -118,12 +120,15 @@ export function SwipeableClozeStack({
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [commitState, setCommitState] = useState<{
+    token: number;
     cardId: string;
     direction: 'left' | 'right';
   } | null>(null);
 
   const unmountedRef = useRef<boolean>(false);
   const committingRef = useRef<boolean>(false);
+  const commitTokenRef = useRef<number>(0);
+  const rateBtnPointerDownRef = useRef<boolean>(false);
   const onCommitStateChangeRef = useRef(onCommitStateChange);
   onCommitStateChangeRef.current = onCommitStateChange;
   const pointerStartRef = useRef<{
@@ -154,14 +159,15 @@ export function SwipeableClozeStack({
     setInternalRevealed(false);
     setDragOffset({ x: 0, y: 0 });
     setIsDragging(false);
-    setCommitState((curr) => (curr && curr.cardId !== topCardId ? null : curr));
+    commitTokenRef.current += 1;
+    setCommitState(null);
     if (committingRef.current) {
       committingRef.current = false;
       onCommitStateChangeRef.current?.(false);
     }
     pointerStartRef.current = null;
     lastPointerTapAtRef.current = 0;
-  }, [topCardId]);
+  }, [topCardId, topItem]);
 
   const setRevealed = (next: boolean) => {
     if (next) revealedAt.current = performance.now();
@@ -178,13 +184,16 @@ export function SwipeableClozeStack({
   const { card, intervalPreviews } = topItem;
   const cardTypeLabel = describeClozeCardLabel(topItem);
 
-  const clearCommitFor = (targetCardId: string) => {
+  const clearCommitFor = (token: number) => {
+    if (commitTokenRef.current !== token) {
+      return;
+    }
     if (committingRef.current) {
       committingRef.current = false;
       onCommitStateChangeRef.current?.(false);
     }
     if (!unmountedRef.current) {
-      setCommitState((curr) => (curr?.cardId === targetCardId ? null : curr));
+      setCommitState((curr) => (curr?.token === token ? null : curr));
     }
   };
 
@@ -294,36 +303,36 @@ export function SwipeableClozeStack({
 
     const direction: 'left' | 'right' = rating === 1 ? 'left' : 'right';
     const commitCardId = card.id;
+    const token = ++commitTokenRef.current;
     committingRef.current = true;
     onCommitStateChangeRef.current?.(true);
     // Gắn is-committing vào DOM trước khi gọi onRate để thẻ bay ra theo hướng vuốt và khóa tương tác ngay.
     flushSync(() => {
       setIsDragging(false);
       setDragOffset({ x: 0, y: 0 });
-      setCommitState({ cardId: commitCardId, direction });
+      setCommitState({ token, cardId: commitCardId, direction });
     });
 
     let result: void | boolean | Promise<void | boolean>;
     try {
       result = onRate(commitCardId, rating);
     } catch {
-      clearCommitFor(commitCardId);
+      clearCommitFor(token);
       return;
     }
 
     if (result && typeof (result as Promise<unknown>).then === 'function') {
+      // Luôn nhả is-committing khi Promise kết thúc (trả true, trả false, undefined hay reject).
       void (result as Promise<void | boolean>).then(
-        (resolved) => {
-          if (resolved !== true) {
-            clearCommitFor(commitCardId);
-          }
+        () => {
+          clearCommitFor(token);
         },
         () => {
-          clearCommitFor(commitCardId);
+          clearCommitFor(token);
         },
       );
     } else {
-      clearCommitFor(commitCardId);
+      clearCommitFor(token);
     }
   };
 
@@ -466,12 +475,10 @@ export function SwipeableClozeStack({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <span className="fc-text-muted inline-flex items-center gap-1.5 text-label">
               <RotateCcw size={12} aria-hidden="true" />
-              <span role="status">
-                {isLocked
-                  ? 'Đang lưu kết quả…'
-                  : isRevealed
-                    ? 'Vuốt trái để ôn lại, vuốt phải nếu nhớ tốt'
-                    : 'Chạm thẻ để lật đáp án'}
+              <span>
+                {isRevealed
+                  ? 'Vuốt trái để ôn lại, vuốt phải nếu nhớ tốt'
+                  : 'Chạm thẻ để lật đáp án'}
               </span>
             </span>
 
@@ -541,9 +548,24 @@ export function SwipeableClozeStack({
                   key={item.rating}
                   type="button"
                   disabled={isLocked}
+                  onPointerDown={() => {
+                    rateBtnPointerDownRef.current = true;
+                  }}
+                  onKeyDown={() => {
+                    rateBtnPointerDownRef.current = false;
+                  }}
                   onClick={e => {
+                    const wasPointer = rateBtnPointerDownRef.current;
+                    rateBtnPointerDownRef.current = false;
                     if (isLocked || committingRef.current) return;
                     if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;
+                    const viaKeyboard =
+                      !wasPointer &&
+                      e.detail === 0 &&
+                      document.activeElement === e.currentTarget;
+                    if (viaKeyboard) {
+                      onKeyboardRate?.();
+                    }
                     void onRate(card.id, item.rating);
                   }}
                   className="mobile-rate-btn min-h-touch min-w-12 px-2 py-2"

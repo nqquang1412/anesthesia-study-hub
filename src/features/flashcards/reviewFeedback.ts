@@ -9,6 +9,7 @@ import { RATING_LABELS_VI, codeToRating } from '../workbench/workbenchHelpers';
 import { parseClozeSegments } from './cloze';
 
 export const SWIPE_COMMIT_ANIMATION_MS = 150;
+export const DUE_QUEUE_BATCH_SIZE = 100;
 
 export interface SessionNextDue {
   dueEpochMs: number;
@@ -16,7 +17,10 @@ export interface SessionNextDue {
 }
 
 export interface FlashcardSessionStats {
-  reviewedCount: number;
+  /** Tổng số lượt chấm thành công trong phiên (kể cả thẻ chấm Lại rồi ôn lại). */
+  reviewTurns: number;
+  /** Các thẻ khác nhau đã được chấm ít nhất 1 lần trong phiên. */
+  reviewedCardIds: string[];
   counts: Record<SrsRating, number>;
   nextDueByCard: Record<string, SessionNextDue>;
 }
@@ -24,11 +28,13 @@ export interface FlashcardSessionStats {
 export interface ReviewProgress {
   current: number;
   total: number;
+  hasMoreUnknown: boolean;
 }
 
 export function emptySessionStats(): FlashcardSessionStats {
   return {
-    reviewedCount: 0,
+    reviewTurns: 0,
+    reviewedCardIds: [],
     counts: { again: 0, hard: 0, good: 0, easy: 0 },
     nextDueByCard: {},
   };
@@ -37,22 +43,46 @@ export function emptySessionStats(): FlashcardSessionStats {
 /**
  * Quy tắc tiến độ x/N trong một phiên ôn của bộ thẻ đang chọn:
  * - x = số lượt chấm thành công trong phiên + 1
- * - N = số lượt chấm thành công trong phiên + số thẻ còn trong hàng đợi
+ * - N = số lượt chấm thành công trong phiên + số thẻ còn lại (dùng tổng thật từ backend
+ *   nếu có khi lô chạm trần 100, nếu không dùng số trong lô hiện tại kèm dấu "+").
  * Khi hàng đợi thay đổi (chấm Lại rồi quay lại hàng sau tải lại, thẻ mới vào hàng,
  * bỏ qua/tạm hoãn/xóa thẻ, tải lại), N cập nhật trực tiếp nên luôn đảm bảo 1 <= x <= N.
  */
 export function computeReviewProgress(
-  reviewedCount: number,
+  reviewTurns: number,
   queueLength: number,
+  options?: {
+    hasMoreBatch?: boolean;
+    exactBackendRemaining?: number | null;
+  },
 ): ReviewProgress | null {
   if (queueLength <= 0) {
     return null;
   }
-  const done = Math.max(0, Math.trunc(reviewedCount));
+  const done = Math.max(0, Math.trunc(reviewTurns));
+  const hasMoreBatch = Boolean(options?.hasMoreBatch);
+  const exactRemaining = options?.exactBackendRemaining;
+  if (
+    hasMoreBatch &&
+    typeof exactRemaining === 'number' &&
+    Number.isFinite(exactRemaining) &&
+    exactRemaining >= queueLength
+  ) {
+    return {
+      current: done + 1,
+      total: done + Math.trunc(exactRemaining),
+      hasMoreUnknown: false,
+    };
+  }
   return {
     current: done + 1,
     total: done + queueLength,
+    hasMoreUnknown: hasMoreBatch,
   };
+}
+
+export function formatReviewProgressVi(progress: ReviewProgress): string {
+  return `Thẻ ${progress.current}/${progress.total}${progress.hasMoreUnknown ? '+' : ''}`;
 }
 
 function resolvePersistedSchedule(
@@ -108,8 +138,12 @@ export function recordSessionReview(
   const nextDueByCard = schedule
     ? { ...prev.nextDueByCard, [cardId]: schedule }
     : prev.nextDueByCard;
+  const reviewedCardIds = prev.reviewedCardIds.includes(cardId)
+    ? prev.reviewedCardIds
+    : [...prev.reviewedCardIds, cardId];
   return {
-    reviewedCount: prev.reviewedCount + 1,
+    reviewTurns: prev.reviewTurns + 1,
+    reviewedCardIds,
     counts: {
       ...prev.counts,
       [rating]: prev.counts[rating] + 1,
@@ -203,7 +237,7 @@ export function formatSessionNextDueVi(nextDue: SessionNextDue | null): string {
 }
 
 export function formatRatingDistributionVi(stats: FlashcardSessionStats): string {
-  if (stats.reviewedCount <= 0) {
+  if (stats.reviewTurns <= 0) {
     return '—';
   }
   return `Lại ${stats.counts.again} · Khó ${stats.counts.hard} · Tốt ${stats.counts.good} · Dễ ${stats.counts.easy}`;

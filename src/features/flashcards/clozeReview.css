@@ -233,12 +233,6 @@
   color: var(--ok);
 }
 
-.fc-review-feedback[data-state='error'] {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
 .fc-review-feedback + .cloze-session {
   padding-top: var(--space-4);
 }
