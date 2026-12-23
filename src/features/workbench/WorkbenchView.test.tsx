@@ -5723,10 +5723,10 @@ describe('WorkbenchView', () => {
     expect(mockedApi.knowledgeLookupTerm).toHaveBeenCalledWith('dantrolene');
     expect(container!.querySelector('.split-pane')).not.toBeNull();
     expect(container!.querySelector('.split-head')?.textContent).not.toContain('Giải thích');
-    // Điểm cốt lõi, Mẹo người hướng dẫn, Lệch nguồn và thẻ liên kết ở dưới
+    // Điểm cốt lõi, Điểm lâm sàng cốt lõi, Lệch nguồn và thẻ liên kết ở dưới
     const core = container!.querySelector('.study-core')!;
     expect(core.textContent).toContain('Điểm cốt lõi');
-    expect(core.textContent).toContain('Mẹo người hướng dẫn');
+    expect(core.querySelector('.study-tip-heading')!.textContent).toBe('Điểm lâm sàng cốt lõi');
     expect(core.querySelector('.explain-discrepancy')?.textContent).toContain(
       'Cần đối chiếu liều khởi đầu theo Miller 9e.',
     );
@@ -6886,9 +6886,16 @@ describe('WorkbenchView', () => {
       root!.render(<WorkbenchView initialSessionId="sess-minor7" />);
     });
 
-    // Khi không có Điểm cốt lõi, tiêu đề Mẹo người hướng dẫn là <h2> (không nhảy cấp h1 -> h3)
+    // Khi không có Điểm cốt lõi, tiêu đề Điểm lâm sàng cốt lõi là <h2> (không nhảy cấp h1 -> h3)
     const tipHeading = container!.querySelector('.study-tip-heading')!;
     expect(tipHeading.tagName).toBe('H2');
+    expect(tipHeading.textContent).toBe('Điểm lâm sàng cốt lõi');
+    // Cùng cỡ với đoạn sau nó (--reading-size), không bị lớp riêng ghi đè.
+    expect(tipHeading.classList.contains('text-reading')).toBe(true);
+    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+    const { readFileSync } = (await loadBuiltin('fs')) as { readFileSync: (path: string, encoding: 'utf8') => string };
+    const workbenchCss = readFileSync('src/styles/components/workbench.css', 'utf8');
+    expect(workbenchCss.match(/\.study-tip-heading\s*\{[^}]*\}/)![0]).not.toContain('font-size');
 
     // Màn >= 50rem: menu Thêm mở dạng bảng nhỏ .is-popover (không modal), Escape đóng & trả focus, bấm ngoài đóng
     const trigger = () => container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!;

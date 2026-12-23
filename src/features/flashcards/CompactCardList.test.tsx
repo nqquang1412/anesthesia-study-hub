@@ -7,12 +7,13 @@ import type { FlashcardDeckRecord, FlashcardRecord } from '../../lib/tauriApi';
 
 let store: FlashcardRecord[] = [];
 let decks: FlashcardDeckRecord[] = [];
-const api = vi.hoisted(() => ({ remove: vi.fn(), list: vi.fn() }));
+const api = vi.hoisted(() => ({ remove: vi.fn(), list: vi.fn(), counts: vi.fn() }));
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
     flashcardListDecks: async () => decks.map((d) => ({ ...d, cardCount: store.filter((c) => c.deckId === d.id).length })),
     flashcardListCards: api.list,
     flashcardGetDueQueue: async () => [],
+    srsGetQueueCounts: api.counts,
     flashcardDeleteCard: api.remove,
     flashcardSetSuspended: async (_: string, isSuspended: boolean) => ({ isSuspended }),
   },
@@ -61,8 +62,10 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
   decks = [deck('a')];
   store = Array.from({ length: 6 }, (_, i) => card(i + 1));
-  api.list.mockReset().mockImplementation(async (deckId: string | null, limit: number) =>
-    store.filter((c) => !deckId || c.deckId === deckId).slice(0, limit));
+  api.counts.mockReset().mockResolvedValue(null);
+  // Như ash-core: mỗi lượt đọc trả tối đa 500 thẻ.
+  api.list.mockReset().mockImplementation(async (deckId: string | null, limit: number, offset: number) =>
+    store.filter((c) => !deckId || c.deckId === deckId).slice(offset, offset + Math.min(limit, 500)));
   api.remove.mockReset().mockImplementation(async (id: string) => { store = store.filter((c) => c.id !== id); });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
@@ -314,4 +317,136 @@ it('trang tải trước lúc xóa về sau không đưa thẻ đã xóa trở l
   await click(text('Xác nhận xóa 1 thẻ'));
   await act(async () => { removed(); finish(); });
   expect(rows().some((r) => r.dataset.cardId === 'c1')).toBe(false);
+});
+
+const NOT_FOUND = 'Không tìm thấy thẻ nào khớp';
+const rowIds = () => rows().map((r) => r.dataset.cardId);
+
+it('#266 · tìm và lọc thấy thẻ ngoài phần đã tải, chỉ báo không có khi đã đọc hết kho', async () => {
+  store = Array.from({ length: 1203 }, (_, i) => card(i + 1));
+  store[1201] = card(1202, { front: 'Ngộ độc thuốc tê', isSuspended: true });
+  await openList();
+  expect(api.list).toHaveBeenCalledTimes(1);
+
+  let finish!: () => void;
+  api.list.mockImplementationOnce((_: unknown, limit: number, offset: number) => new Promise((resolve) => {
+    finish = () => resolve(store.slice(offset, offset + limit));
+  }));
+  await typeSearch('ngo doc');
+  expect(rows()).toHaveLength(0);
+  expect(box.textContent).not.toContain(NOT_FOUND);
+  await act(async () => finish());
+  expect(rowIds()).toEqual(['c1202']);
+
+  await typeSearch('không có thật');
+  expect(box.textContent).toContain(NOT_FOUND);
+  await typeSearch('');
+  // Xóa chữ tìm không đổ cả kho ra màn.
+  expect(rows()).toHaveLength(200);
+  await click(text('Tạm hoãn'));
+  expect(rowIds()).toEqual(['c1202']);
+});
+
+it('#266 · chỉ lọc trạng thái cũng đọc hết kho', async () => {
+  store = Array.from({ length: 700 }, (_, i) => card(i + 1, { isSuspended: i === 650 }));
+  await openList();
+  await click(text('Tạm hoãn'));
+  expect(rowIds()).toEqual(['c651']);
+});
+
+it('#266 · nhiều kết quả thì hiện từng 200 thẻ; chọn tất cả chỉ xóa thẻ đang hiện', async () => {
+  store = Array.from({ length: 450 }, (_, i) => card(i + 1));
+  await openList();
+  await typeSearch('câu');
+  expect(rows()).toHaveLength(200);
+  expect(box.textContent).toContain('Đang hiển thị 200 / 450 thẻ');
+  await key('a', { ctrlKey: true });
+  await key('Delete');
+  await click(text('Xác nhận xóa 200 thẻ'));
+  expect(api.remove.mock.calls.map(([id]) => id)).toEqual(Array.from({ length: 200 }, (_, i) => `c${i + 1}`));
+  expect(rows()[0].dataset.cardId).toBe('c201');
+  expect(picked()).toEqual([]);
+  await click(text('Tải thêm thẻ'));
+  expect(rows()).toHaveLength(250);
+});
+
+it('#266 · bỏ tìm giữa chừng thì ngừng đọc, trang về sau bị bỏ', async () => {
+  store = Array.from({ length: 1500 }, (_, i) => card(i + 1));
+  await openList();
+  let finish!: () => void;
+  api.list.mockImplementationOnce((_: unknown, limit: number, offset: number) => new Promise((resolve) => {
+    finish = () => resolve(store.slice(offset, offset + limit));
+  }));
+  await typeSearch('Câu 14');
+  const reads = api.list.mock.calls.length;
+  await typeSearch('');
+  await act(async () => finish());
+  expect(api.list).toHaveBeenCalledTimes(reads);
+  expect(rows()).toHaveLength(200);
+  expect(text('Tải thêm thẻ')).toBeDefined();
+});
+
+it('#266 · kho đổi giữa hai trang vẫn không sót thẻ', async () => {
+  store = Array.from({ length: 900 }, (_, i) => card(i + 1));
+  store[700] = card(701, { front: 'Thẻ cần tìm' });
+  await openList();
+  // Nơi khác xóa thẻ đầu kho nên mọi vị trí lùi một bậc.
+  store = store.slice(1);
+  await typeSearch('cần tìm');
+  expect(rowIds()).toEqual(['c701']);
+  await typeSearch('Câu 200');
+  expect(rowIds()).toEqual(['c200']);
+});
+
+it('#266 · đang đọc tiếp mà xóa thẻ thì chỉ xóa thẻ đã xác nhận và vẫn đọc hết kho', async () => {
+  store = Array.from({ length: 900 }, (_, i) => card(i + 1));
+  await openList();
+  api.list.mockImplementationOnce(() => new Promise(() => {}));
+  await typeSearch('câu 1');
+  await click(rows()[0]);
+  await click(rows()[1], { ctrlKey: true });
+  await click(text('Xóa 2 thẻ'));
+  await click(text('Xác nhận xóa 2 thẻ'));
+  expect(api.remove.mock.calls.map(([id]) => id)).toEqual(['c1', 'c10']);
+  await typeSearch('Câu 899');
+  expect(rowIds()).toEqual(['c899']);
+});
+
+it('#266 · lỗi khi đọc tiếp: không báo không có thẻ, không tự lặp, bấm Tìm tiếp thì tìm ra', async () => {
+  store = Array.from({ length: 900 }, (_, i) => card(i + 1));
+  await openList();
+  api.list.mockRejectedValueOnce(new Error('Kho đang bận'));
+  await typeSearch('Câu 899');
+  expect(api.list).toHaveBeenCalledTimes(2);
+  expect(box.querySelector('[role="alert"]')!.textContent).toContain('Kho đang bận');
+  expect(box.textContent).not.toContain(NOT_FOUND);
+  await click(text('Tìm tiếp'));
+  expect(rowIds()).toEqual(['c899']);
+  expect(box.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('#266 · tải thêm đi qua được mốc 500 thẻ', async () => {
+  store = Array.from({ length: 650 }, (_, i) => card(i + 1));
+  await openList();
+  for (const count of [400, 600, 650]) {
+    await click(text('Tải thêm thẻ'));
+    expect(rows()).toHaveLength(count);
+  }
+  expect(new Set(rowIds()).size).toBe(650);
+  expect(text('Tải thêm thẻ')).toBeUndefined();
+});
+
+it('#266 · kho chỉ còn thẻ OSCE vẫn có thanh công cụ và Tạo thẻ mới, kể cả khi đang chọn bộ trống', async () => {
+  decks = [deck('a'), deck('b')];
+  store = [card(1, { sourceRef: { osce: { itemId: 's1' } } } as Partial<FlashcardRecord>)];
+  // srsGetQueueCounts không đếm thẻ OSCE.
+  api.counts.mockResolvedValue({ flashcardTotalCount: 0, flashcardDueCount: 0, flashcardSuspendedCount: 0, suspendedCount: 0 });
+  await act(async () => root.render(<FlashcardsView />));
+  const modes = () => box.querySelector('.flashcards-modes')!;
+  expect(modes().classList.contains('hidden')).toBe(false);
+  expect(modes().textContent).toContain('Tạo thẻ mới');
+  expect(text('Quản lý thẻ (1)')).toBeDefined();
+  expect(box.textContent).not.toContain('Tạo thẻ ghi nhớ đầu tiên');
+  await click(box.querySelectorAll('.flashcards-decks button')[2]);
+  expect(modes().classList.contains('hidden')).toBe(false);
 });

@@ -339,7 +339,7 @@ export function FlashcardEditorModal({
       onKeyDown={handleDialogKeyDown}
       onPaste={handlePaste}
     >
-      <div className="fc-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+      <div className="flashcard-editor-head fc-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Layers size={16} className="fc-icon-accent" aria-hidden="true" />
           <h2 className="fc-text-primary m-0 text-title font-semibold">
@@ -612,7 +612,7 @@ export function FlashcardEditorModal({
         )}
       </div>
 
-      <div className="fc-border flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
+      <div className="flashcard-editor-foot fc-border flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
         <button
           type="button"
           onClick={dismiss}
