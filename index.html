@@ -20,6 +20,19 @@
           if (meta) meta.setAttribute('content', savedTheme);
           document.documentElement.setAttribute('data-theme', savedTheme);
         }
+        if (!/Android/i.test(navigator.userAgent)) {
+          var pickScale = function (v) {
+            if (typeof v === 'string' && !/^\d+$/.test(v.trim())) return null;
+            var n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : NaN;
+            return Number.isInteger(n) && n >= 100 && n <= 200 ? n : null;
+          };
+          var readScale = function (fn) { try { return pickScale(fn()); } catch (_e) { return null; } };
+          var savedScale = readScale(function () { return sessionStorage.getItem('ash-session-font-scale'); })
+            || readScale(function () { return window.__ASH_STARTUP_FONT_SCALE__; });
+          if (savedScale && savedScale !== 100) {
+            document.documentElement.style.fontSize = savedScale + '%';
+          }
+        }
       })();
     </script>
     <title>Anesthesia Study Hub</title>

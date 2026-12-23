@@ -107,9 +107,11 @@ fn open_main(app: &AppHandle, directory: PathBuf) -> tauri::Result<()> {
     let config = crate::main_window_config(app.config()).map_err(std::io::Error::other)?;
     let root = app.state::<AppState>().storage_layout.root.clone();
     let startup = super::startup_theme(&root);
+    let font_scale = super::startup_font_scale(&root);
     let mut builder = WebviewWindowBuilder::from_config(app, config)?
         .data_directory(directory)
         .background_color(startup.map_or(super::STARTUP_BG_DARK, super::StartupTheme::background_color))
+        .initialization_script(super::startup_font_scale_script(font_scale))
         .visible(false);
     if let Some(theme) = startup {
         builder = builder.initialization_script(theme.initialization_script());

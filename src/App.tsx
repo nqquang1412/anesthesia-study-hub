@@ -2,7 +2,13 @@ import { useBackNavigation } from './app/backStack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SectionDrafts, useSectionDrafts } from './app/ConfirmDialog';
 import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
-import { UiPrefsContext, useUiPrefs } from './lib/uiPrefs';
+import {
+  normalizeUiFontScale,
+  stepUiFontScale,
+  UI_FONT_SCALE_DEFAULT,
+  UiPrefsContext,
+  useUiPrefs,
+} from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
 import {
@@ -94,8 +100,20 @@ export function App() {
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
   const {
-    colorScheme: theme, surfaceMode, readingSerif: serifReading, save, notice, ready: prefsReady, context,
+    colorScheme: theme,
+    surfaceMode,
+    readingSerif: serifReading,
+    uiFontScale: rawUiFontScale,
+    save,
+    notice,
+    ready: prefsReady,
+    context,
   } = useUiPrefs();
+  const uiFontScale = normalizeUiFontScale(rawUiFontScale);
+  const uiFontScaleRef = useRef<number>(uiFontScale);
+  uiFontScaleRef.current = uiFontScale;
+  const windowsPrefsRef = useRef<boolean>(context.windows);
+  windowsPrefsRef.current = context.windows;
   useEffect(() => {
     if (!isTauri()) return;
     const update = () => {
@@ -467,6 +485,34 @@ export function App() {
         return;
       }
       if (
+        windowsPrefsRef.current &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !paletteOpenRef.current &&
+        document.querySelector('.pdf-reader') === null &&
+        !(activeSectionRef.current === 'library' && activeBookRef.current !== null)
+      ) {
+        if (event.key === '=' || event.key === '+') {
+          event.preventDefault();
+          const next = stepUiFontScale(uiFontScaleRef.current, 1);
+          if (next !== uiFontScaleRef.current) void save({ uiFontScale: next });
+          return;
+        }
+        if (event.key === '-' || event.key === '_') {
+          event.preventDefault();
+          const next = stepUiFontScale(uiFontScaleRef.current, -1);
+          if (next !== uiFontScaleRef.current) void save({ uiFontScale: next });
+          return;
+        }
+        if (event.key === '0' && !event.shiftKey) {
+          event.preventDefault();
+          if (uiFontScaleRef.current !== UI_FONT_SCALE_DEFAULT) {
+            void save({ uiFontScale: UI_FONT_SCALE_DEFAULT });
+          }
+          return;
+        }
+      }
+      if (
         !event.shiftKey &&
         !navigationLockedRef.current &&
         !paletteOpenRef.current &&
@@ -487,7 +533,7 @@ export function App() {
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [handleSelectSection]);
+  }, [handleSelectSection, save]);
 
   const toggleTheme = useCallback(() => save({ colorScheme: theme === 'dark' ? 'light' : 'dark' }), [save, theme]);
 
