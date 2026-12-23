@@ -397,6 +397,24 @@ describe('InlineClozeDrawer', () => {
     expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Cần ít nhất một chỗ trống');
   });
 
+  it.each([
+    { platform: 'Win32', ua: 'Windows NT 10.0', hint: 'Chọn từ/liều để ẩn' },
+    { platform: 'Linux armv8l', ua: 'Android 16', hint: 'Chạm 1 lần vào từ/liều để ẩn' },
+  ])('chữ hướng dẫn theo máy: $platform', async ({ platform, ua, hint }) => {
+    const spies = [
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform),
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua),
+    ];
+    try {
+      const seed = { quotedText: 'Liều Dantrolene', sourceKind: 'libraryHighlight' as const };
+      await act(async () => root!.render(<InlineClozeDrawer seed={seed} onClose={vi.fn()} />));
+      expect(container!.textContent).toContain(hint);
+      expect(/chạm/i.test(container!.innerHTML)).toBe(platform !== 'Win32');
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
   it('lưu lỗi giữ nguyên phần đã nhập và cho lưu lại', async () => {
     mockedApi.flashcardCreateCard.mockRejectedValueOnce(new Error('Kho đang bận'));
     const seed = { quotedText: 'Liều {{c1::Dantrolene}}', extraNote: 'Sốt cao', sourceKind: 'libraryHighlight' as const };

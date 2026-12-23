@@ -534,6 +534,31 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     }
   });
 
+  it.each([
+    { host: 'Windows 640', platform: 'Win32', ua: 'Windows NT 10.0', width: 640, swipe: false },
+    { host: 'Android 390', platform: 'Linux armv8l', ua: 'Android 16', width: 390, swipe: true },
+    { host: 'Android 800', platform: 'Linux armv8l', ua: 'Android 16', width: 800, swipe: false },
+  ])('chọn bố cục ôn thẻ theo máy: $host', async ({ platform, ua, width, swipe }) => {
+    const spies = [
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform),
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua),
+    ];
+    try {
+      setViewportWidth(width);
+      await act(async () => root!.render(<FlashcardsView />));
+      expect(container!.querySelector('.swipe-arena') !== null).toBe(swipe);
+      expect(container!.querySelector('.mobile-review') !== null).toBe(swipe);
+      expect(/vuốt|chạm/i.test(container!.innerHTML)).toBe(swipe);
+      const manage = Array.from(container!.querySelectorAll('button')).find((b) =>
+        /^(Về kho thẻ|Quản lý thẻ \()/.test(b.textContent ?? ''))!;
+      await act(async () => manage.click());
+      expect(container!.querySelector('.flashcards-list')).toBeTruthy();
+      expect(container!.innerHTML).not.toMatch(/vuốt|chạm/i);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
   it('vào ôn tập di động gỡ xác nhận xóa bộ, quay lại kho không hiện lại xác nhận', async () => {
     setViewportDesktop(false);
     await act(async () => root!.render(<FlashcardsView initialCardId="fc-basic-2" />));

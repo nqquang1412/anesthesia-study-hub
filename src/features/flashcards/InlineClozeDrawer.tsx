@@ -1,4 +1,5 @@
 import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
+import { desktopHost } from '../../app/layout';
 import { useBackLayer } from '../../app/backStack';
 import { Layers, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -113,6 +114,7 @@ export function InlineClozeDrawer({
   onSaved,
 }: InlineClozeDrawerProps) {
   const confirm = useConfirm();
+  const pick = desktopHost() ? 'chọn' : 'chạm';
   const mountGen = useRef(getStoreGeneration()).current;
   const unmountedRef = useRef(false);
   const containerRef = useRef<HTMLElement | null>(null);
@@ -336,7 +338,7 @@ export function InlineClozeDrawer({
     } else if (!hasValidClozeMarkup(clozeTemplate) && clozeTemplate.trim().length > 0) {
       next = wrapSelectionAsCloze(clozeTemplate, 0, clozeTemplate.length);
     } else {
-      setErrorMessage('Hãy bôi đen hoặc chạm từ cần che trước khi bọc.');
+      setErrorMessage(`Hãy bôi đen hoặc ${pick} từ cần che trước khi bọc.`);
       return;
     }
 
@@ -592,14 +594,14 @@ export function InlineClozeDrawer({
               composingRef.current = false;
             }}
             aria-label="Nội dung thẻ Cloze"
-            placeholder="Nhập nội dung Cloze tiếng Việt có dấu, chạm từ bên dưới hoặc bôi đen và bấm Bọc {{c1::...}}"
+            placeholder={`Nhập nội dung Cloze tiếng Việt có dấu, ${pick} từ bên dưới hoặc bôi đen và bấm Bọc {{c1::...}}`}
             className="field-textarea"
           />
 
           {interactiveTokens.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <span className="fc-micro fc-text-muted">
-                Chạm 1 lần vào từ/liều để ẩn hoặc bỏ ẩn chỗ trống Cloze:
+                {pick === 'chọn' ? 'Chọn từ/liều' : 'Chạm 1 lần vào từ/liều'} để ẩn hoặc bỏ ẩn chỗ trống Cloze:
               </span>
               <div
                 data-testid="cloze-tap-tokens"
@@ -678,7 +680,7 @@ export function InlineClozeDrawer({
                 composingRef.current = false;
               }}
               aria-label="Mặt sau thẻ cơ bản"
-              placeholder="Nhập đáp án hoặc điểm lâm sàng..."
+              placeholder="Nhập đáp án hoặc điểm lâm sàng cốt lõi..."
               className="field-textarea"
             />
           </label>

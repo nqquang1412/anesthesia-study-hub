@@ -1,6 +1,6 @@
 import { useBackLayer } from '../../app/backStack';
 import { useDraftBack } from '../../app/ConfirmDialog';
-import { viewportWidth } from '../../app/layout';
+import { desktopHost, viewportWidth } from '../../app/layout';
 import {
   BookOpen,
   Clock,
@@ -88,6 +88,8 @@ function queryIsDesktop(): boolean {
   if (typeof window === 'undefined') {
     return true;
   }
+  // Cửa sổ Windows hẹp vẫn dùng chuột và phím. Android chỉ xét bề rộng như trước.
+  if (desktopHost()) return true;
   if (typeof window.matchMedia === 'function') {
     const mql = window.matchMedia('(min-width: 768px)');
     if (mql && typeof mql.matches === 'boolean') {
