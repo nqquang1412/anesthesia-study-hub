@@ -225,7 +225,8 @@
 ) {
   max-inline-size: 68ch;
 }
-.rs-reading > .rs-panel > :is(.rs-rubric-wrap, .rs-calculator) {
+.rs-reading > .rs-panel > :is(.rs-rubric-wrap, .rs-exercise),
+.rs-reading > .rs-panel .rs-calculator {
   max-inline-size: min(100%, 66rem);
 }
 .rs-reading > .rs-panel :is(

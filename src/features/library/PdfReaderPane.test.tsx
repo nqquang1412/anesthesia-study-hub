@@ -3402,6 +3402,7 @@ describe('LibraryView resilience & mobile targets', () => {
       const bottomNavBackBtn = backToPage12();
       expect(bottomNavBackBtn.classList.contains('pdf-scrubber-nav-back')).toBe(true);
       expect(bottomNavBackBtn.title).toBe('Quay lại vị trí trước (trang 12)');
+      expect(bottomNavBackBtn.querySelector('svg')).toBeNull();
       expect(container!.querySelector('.pdf-hud-top [data-testid="pdf-nav-back-btn"]')).toBeNull();
 
       // Chạm đúp nửa trái trang sách -> Khóa Cột 1/2 (185%, Quad 2×2) + hiện pill chuyển cột
