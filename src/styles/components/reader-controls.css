@@ -561,6 +561,13 @@ input.pdf-search-input {
   border-color: var(--reader-page-ink);
   transform: scale(1.15);
 }
+/* Nút co tới từ dài nhất rồi mới xuống hàng, nên chữ 200% không tràn khỏi nút. */
+.annotation-actions > .ash-btn {
+  flex: 1 1 min-content;
+  min-width: min-content;
+  max-width: max-content;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toc-sheet,
   .toc-sheet[open],

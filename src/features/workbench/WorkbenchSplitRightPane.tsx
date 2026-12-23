@@ -11,6 +11,7 @@ import type {
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
+import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from '../library/PdfReaderPane';
 
 export interface WorkbenchSplitRightPaneProps {
@@ -31,6 +32,7 @@ export interface WorkbenchSplitRightPaneProps {
   resolvedDesktopBook: LibraryBook | null;
   books: LibraryBook[];
   inlineClozeSeed: InlineClozeSeed | null;
+  draftStore: HighlightDraftStore;
   hasJumpToLibrary: boolean;
   hasOpenLibrary: boolean;
   onSplitterPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -75,6 +77,7 @@ export function WorkbenchSplitRightPane({
   resolvedDesktopBook,
   books,
   inlineClozeSeed,
+  draftStore,
   hasJumpToLibrary,
   hasOpenLibrary,
   onSplitterPointerDown,
@@ -311,6 +314,7 @@ export function WorkbenchSplitRightPane({
                 <PdfReaderPane
                   book={resolvedDesktopBook}
                   compact={true}
+                  draftStore={draftStore}
                   onCurrentPageChange={(index) => {
                     setPage({ seq: evidenceTarget.seq, index });
                     onEvidencePageChange?.(evidenceTarget.seq, index);

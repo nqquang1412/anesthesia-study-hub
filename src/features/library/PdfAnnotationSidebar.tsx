@@ -1,7 +1,7 @@
 import { Highlighter, Plus, Trash2, X } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useDraftGuard } from '../../app/ConfirmDialog';
-import { useImperativeHandle, useLayoutEffect, useRef, type MutableRefObject, type Ref } from 'react';
+import { useImperativeHandle, type MutableRefObject, type Ref } from 'react';
 import type { NormalizedRect } from '../../lib/tauriApi';
 import { HIGHLIGHT_COLOR_OPTIONS, type HighlightColorKey } from './PdfPageCanvas';
 
@@ -15,7 +15,16 @@ export interface HighlightDraft {
   noteText: string;
   termTags: string[];
   suggestedTags: string[];
+  // Nội dung lúc mở, để biết nháp đã sửa hay chưa.
+  base: { colorKey: HighlightColorKey; noteText: string; termTags: string[] };
 }
+
+// Nơi giữ nháp khi khung đọc bị dựng lại do đổi bố cục.
+export type HighlightDraftStore = MutableRefObject<{
+  bookId: string;
+  draft: HighlightDraft;
+  customTagInput: string;
+} | null>;
 
 export interface PdfAnnotationSidebarProps {
   highlightDraft: HighlightDraft | null;
@@ -56,11 +65,7 @@ export function PdfAnnotationSidebar({
   onCreateClozeFromDraft,
   onSaveHighlight,
 }: PdfAnnotationSidebarProps) {
-  const original = useRef(highlightDraft);
-  useLayoutEffect(() => {
-    original.current = highlightDraft;
-  }, [highlightDraft?.mode, highlightDraft?.highlightId, highlightDraft?.pageIndex, highlightDraft?.quotedText]);
-  const before = original.current;
+  const before = highlightDraft?.base;
   const dirty = !!highlightDraft && !!before && (
     highlightDraft.noteText !== before.noteText || highlightDraft.colorKey !== before.colorKey ||
     JSON.stringify(highlightDraft.termTags) !== JSON.stringify(before.termTags) || !!customTagInput
@@ -247,7 +252,7 @@ export function PdfAnnotationSidebar({
           </button>
         )}
 
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-(--space-8) max-md:flex-nowrap">
+        <div className="annotation-actions flex min-w-0 flex-1 flex-wrap items-center justify-end gap-(--space-8)">
           {canCreateCloze && (
             <button
               type="button"

@@ -15,6 +15,7 @@ import {
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { InlineClozeDrawer } from '../flashcards/InlineClozeDrawer';
 import { MobileEvidenceSheet } from '../knowledge/MobileEvidenceSheet';
+import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import { StudySetupPanel } from './StudySetupPanel';
 import { ExamResults } from './ExamResults';
@@ -265,7 +266,17 @@ export function WorkbenchView({
   // Nháp trong khung PDF mất khi khung đọc đóng hoặc đổi sách; nháp thẻ Cloze thì không.
   const readerDrafts = useSectionDrafts();
   useSectionDraft(readerDrafts.checkDrafts);
-  const { leaveDrafts: leaveReader, leaveSection: leaveSplit } = readerDrafts;
+  const { leaveDrafts, leaveSection } = readerDrafts;
+  // Đổi bố cục dựng lại khung đọc: nháp chuyển sang khung mới. Người dùng tự rời khung thì bỏ.
+  const draftStore: HighlightDraftStore = useRef(null);
+  const leaveReader = useCallback((next: () => void) => leaveDrafts(() => {
+    draftStore.current = null;
+    next();
+  }), [leaveDrafts]);
+  const leaveSplit = (next: () => void) => leaveSection(() => {
+    draftStore.current = null;
+    next();
+  });
 
   const evidence = useWorkbenchEvidence({
     unmountedRef,
@@ -1025,6 +1036,7 @@ export function WorkbenchView({
             resolvedDesktopBook={evidence.resolvedDesktopBook}
             books={books}
             inlineClozeSeed={evidence.inlineClozeSeed}
+            draftStore={draftStore}
             hasJumpToLibrary={Boolean(onJumpToLibrary)}
             hasOpenLibrary={Boolean(onOpenLibrary)}
             onSplitterPointerDown={evidence.handleSplitterPointerDown}
@@ -1112,6 +1124,7 @@ export function WorkbenchView({
       )}
 
       {!supportsSplit && !isStrictExam && (
+        <SectionDrafts.Provider value={readerDrafts}>
         <MobileEvidenceSheet
           isOpen={evidence.mobileSheetOpen}
           target={evidence.evidenceTarget}
@@ -1122,9 +1135,11 @@ export function WorkbenchView({
           onChangeInlineClozeSeed={evidence.setInlineClozeSeed}
           onInlineCardSaved={evidence.handleInlineCardSaved}
           onEvidencePageChange={evidence.handleEvidencePageChange}
+          draftStore={draftStore}
           onClose={() => evidence.setMobileSheetOpen(false)}
           onOpenInLibrary={onJumpToLibrary ? evidence.handleJumpToLibraryCleanly : undefined}
         />
+        </SectionDrafts.Provider>
       )}
     </div>
   );

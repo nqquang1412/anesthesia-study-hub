@@ -22,7 +22,7 @@ import type {
   PdfTocItem,
 } from '../../lib/tauriApi';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
-import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
+import { type HighlightDraftStore, PdfAnnotationSidebar } from './PdfAnnotationSidebar';
 import { PdfBottomScrubber } from './PdfBottomScrubber';
 import { PdfPageCanvas } from './PdfPageCanvas';
 import {
@@ -92,6 +92,8 @@ export interface PdfReaderPaneProps {
   onPageDoubleTap?: () => void;
   onError?: (message: string) => void;
   onDataChanged?: () => void;
+  /** Giữ nháp highlight qua lần dựng lại khung đọc. */
+  draftStore?: HighlightDraftStore;
 }
 
 export function PdfReaderPane({
@@ -121,6 +123,7 @@ export function PdfReaderPane({
   onPageDoubleTap,
   onError,
   onDataChanged,
+  draftStore,
 }: PdfReaderPaneProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -367,6 +370,7 @@ export function PdfReaderPane({
     recordHistory: history.recordHistory,
     setPaneError,
     reportError,
+    draftStore,
   });
 
   const search = usePdfBookSearch({
@@ -878,7 +882,6 @@ export function PdfReaderPane({
           />
 
           <PdfAnnotationSidebar
-            key={annotations.highlightDraft?.highlightId}
             highlightDraft={annotations.highlightDraft}
             customTagInput={annotations.customTagInput}
             isSavingHighlight={annotations.isSavingHighlight}

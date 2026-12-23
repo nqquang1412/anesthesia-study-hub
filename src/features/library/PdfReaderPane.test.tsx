@@ -4820,6 +4820,7 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
                 noteText: 'Liều 1,5–2,5 mg/kg',
                 termTags: ['Propofol'],
                 suggestedTags: ['Khởi mê'],
+                base: { colorKey: 'amber', noteText: 'Liều 1,5–2,5 mg/kg', termTags: ['Propofol'] },
               }}
               customTagInput=""
               isSavingHighlight={false}

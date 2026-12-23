@@ -1657,7 +1657,10 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
   ).find((item) => item.textContent?.trim() === String(ordinal));
   const tab = (name: 'book' | 'term') => container!.querySelector(`.split-${name}-tab`);
 
-  const open = async (change: (state: StudySessionStateDto) => void = () => {}) => {
+  const open = async (
+    change: (state: StudySessionStateDto) => void = () => {},
+    props: Partial<Parameters<typeof WorkbenchView>[0]> = {},
+  ) => {
     const make = (ordinal: number) => {
       const state = makeTutorState(true, ordinal);
       state.activeItem.referenceSource = 'Miller tr. 15; Miller tr. 16; Morgan tr. 1';
@@ -1670,7 +1673,7 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
       const book = source.startsWith('Morgan') ? OTHER : BOOK_MILLER;
       return { bookId: book.id, bookTitle: book.title, pageIndex: 14, printedPage: '15', confidence: 'exact' };
     });
-    await act(async () => root!.render(<WorkbenchView initialSessionId={make(1).session.id} />));
+    await act(async () => root!.render(<WorkbenchView initialSessionId={make(1).session.id} {...props} />));
     await cite(0);
     return make;
   };
@@ -1773,6 +1776,93 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
     expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
     await answer('cancel');
     expect(note()?.value).toBe('Nháp dở');
+  });
+
+  describe('khung điện thoại', () => {
+    const sheetNote = () => container!.querySelector<HTMLTextAreaElement>('.evidence-sheet textarea[aria-label="Ghi chú lề"]');
+    const android = () => {
+      const spy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15)');
+      return () => spy.mockRestore();
+    };
+    let restoreAgent = () => {};
+    beforeEach(() => { restoreAgent = android(); });
+    afterEach(() => restoreAgent());
+    const draftInSheet = async () => {
+      await click(container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]'));
+      await type(sheetNote()!, 'Nháp dở');
+    };
+    const pointer = (type: string, clientY: number) => container!.querySelector('.evidence-sheet-head')!
+      .dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, clientY }));
+    const resize = (width: number) => act(async () => {
+      setViewportWidth(width);
+      window.dispatchEvent(new Event('resize'));
+    });
+    const jump = vi.fn();
+
+    it.each<[string, () => Promise<void>]>([
+      ['nút đóng', () => click(button('Đóng khung bằng chứng PDF'))],
+      ['Back', () => act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); })],
+      ['vuốt xuống', () => act(async () => {
+        pointer('pointerdown', 10);
+        pointer('pointermove', 200);
+        pointer('pointerup', 200);
+      })],
+      ['chạm nền', () => act(async () => {
+        const sheet = container!.querySelector<HTMLElement>('.evidence-sheet')!;
+        vi.spyOn(sheet, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 390, 700));
+        sheet.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 20 }));
+      })],
+      ['mở trong Thư viện', () => click(button('Mở sách trong Thư viện'))],
+    ])('%s hỏi trước khi bỏ nháp', async (label, leave) => {
+      setViewportWidth(390);
+      jump.mockClear();
+      await open(() => {}, { onJumpToLibrary: jump });
+      await draftInSheet();
+      await leave();
+      expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+      expect(jump).not.toHaveBeenCalled();
+      await answer('cancel');
+      expect(sheetNote()?.value).toBe('Nháp dở');
+      await leave();
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(sheetNote()).toBeNull();
+      expect(jump).toHaveBeenCalledTimes(label === 'mở trong Thư viện' ? 1 : 0);
+      // Nháp đã bỏ thì không hiện lại khi mở sách lần nữa.
+      if (label !== 'Back') await cite(0);
+      expect(sheetNote()).toBeNull();
+    });
+
+    it('xoay qua lại giữ nháp, không hỏi, bỏ rồi thì không hiện lại', async () => {
+      await open();
+      await draft();
+      for (const width of [390, 1280, 390]) {
+        await resize(width);
+        expect(dialog()).toBeNull();
+        expect((width === 390 ? sheetNote() : note())?.value).toBe('Nháp dở');
+      }
+      // Nháp dựng lại vẫn được coi là chưa lưu.
+      await click(button('Đóng khung bằng chứng PDF'));
+      expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+      await answer('accept');
+      await resize(1280);
+      await cite(0);
+      expect(note()).toBeNull();
+    });
+
+    it('xoay khi đang lưu không dựng lại nháp nên không lưu trùng', async () => {
+      await open();
+      await draft();
+      let finish!: () => void;
+      mockedApi.libraryUpdateHighlight.mockReturnValueOnce(new Promise((resolve) => {
+        finish = () => resolve({} as LibraryHighlight);
+      }));
+      await click(button('Lưu highlight'));
+      await resize(390);
+      expect(sheetNote()).toBeNull();
+      await act(async () => finish());
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+    });
   });
 
   it.each(leaving)('%s không mất nháp thẻ Cloze và không hỏi', async (_label, leave) => {
