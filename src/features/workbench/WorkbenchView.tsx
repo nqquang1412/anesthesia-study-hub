@@ -939,6 +939,7 @@ export function WorkbenchView({
           {...reviewProps}
           navOpen={navRailOpen}
           onToggleNav={() => setNavRailOpen((prev) => !prev)}
+          compact={narrow && largeTextZoom}
           onFilter={(next) => {
             const items = groups[next];
             const target =

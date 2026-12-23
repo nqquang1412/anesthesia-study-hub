@@ -149,6 +149,10 @@
 .exam-review-bar { gap: var(--space-4) var(--space-10); }
 .exam-review-bar .question-meta { overflow-wrap: break-word; }
 .exam-review-bar .exam-filters { flex-basis: 100%; }
+/* Ô lọc đứng chung hàng với công cụ cuối, để thanh không phải cuộn. */
+.exam-review-bar[data-compact] > div + div { display: contents; }
+.exam-review-bar[data-compact] { justify-content: flex-start; max-height: 40dvh; }
+.exam-review-bar .exam-filter-select { flex: 1 1 0; width: auto; }
 .exam-report section { border-top: 1px solid var(--border); margin-top: var(--space-16); }
 .exam-report h4 { margin-top: var(--space-16); font-weight: 600; }
 .exam-report { font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
