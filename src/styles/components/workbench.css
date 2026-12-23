@@ -216,15 +216,21 @@
   color: var(--due);
 }
 
+/* Nền nổi và vạch nhấn như mục đang mở ở thanh trên. Màu tô chính dành cho nút hành động. */
 .study-qs-btn[aria-current="step"] {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+  background: var(--active-pill-bg);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
-.study-qs-btn[aria-current="step"] .study-qs-mark,
-.study-qs-btn[aria-current="step"] .study-qs-flag {
-  color: var(--btn-primary-fg);
+.study-qs-btn[aria-current="step"]::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--space-4) 0;
+  height: 3px;
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+  background: var(--accent);
 }
 
 .study-qs-gap {
@@ -887,9 +893,13 @@
 }
 
 .split-head > :first-child { flex: 1; }
-.split-head button { min-width: 0; white-space: nowrap; }
+.split-head button { min-width: 0; }
+.split-head button:not(.split-book-tab) { white-space: nowrap; }
 .split-head button[aria-pressed="true"] { border-color: var(--accent); }
-.split-head button span { overflow: hidden; text-overflow: ellipsis; }
+.split-head button:not(.split-book-tab) span { overflow: hidden; text-overflow: ellipsis; }
+/* Tên sách xuống dòng cho đủ. Tên quá dài thì cuộn trong tab, nút đóng luôn còn chỗ. */
+.split-tabs { max-height: 30dvh; overflow-y: auto; }
+.split-book-tab { text-align: start; overflow-wrap: anywhere; }
 
 .split-head {
   height: 42px;

@@ -8278,15 +8278,27 @@ describe('WorkbenchView', () => {
     expect(bookTab).not.toBeNull();
     expect(bookTab.title).toBe("Miller's Anesthesia, 9th ed. · tr. 1");
     expect(bookTab.getAttribute('aria-label')).toBe("Miller's Anesthesia, 9th ed. · tr. 1");
-    expect(bookTab.querySelector('.truncate')?.textContent).toBe("Miller's Anesthesia, 9th ed.");
-    expect(bookTab.querySelector('.shrink-0.whitespace-pre.tabular-nums')?.textContent).toBe(' · tr. 1');
+    expect(bookTab.textContent).toBe("Miller's Anesthesia, 9th ed. · tr. 1");
+    expect(bookTab.querySelector('.truncate')).toBeNull();
     expect(termTab.textContent).toBe('Thuật ngữ');
     expect(termTab.title).toBe('Thuật ngữ');
     // Không đặt max-w-36 cố định theo rem lên tab Thuật ngữ khi textZoom phóng chữ mà rem vẫn 16px
     expect(termTab.className).not.toContain('max-w-36');
     expect(sizeSelect).not.toBeNull();
-    expect(sizeSelect.options.length).toBeGreaterThan(0);
-    expect(sizeSelect.options[0].textContent).toMatch(/\d+ px/);
+    expect(Array.from(sizeSelect.options, (o) => o.textContent)).toEqual(['Hẹp', 'Vừa', 'Rộng']);
+    expect(sizeSelect.selectedOptions[0].textContent).toBe('Vừa');
+    const splitter = container!.querySelector('.splitter')!;
+    const pick = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sizeSelect, value);
+        sizeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      return splitter.getAttribute('aria-valuenow');
+    };
+    expect(await pick('0')).toBe(splitter.getAttribute('aria-valuemin'));
+    expect(sizeSelect.selectedOptions[0].textContent).toBe('Hẹp');
+    expect(await pick('2')).toBe(splitter.getAttribute('aria-valuemax'));
+    expect(sizeSelect.selectedOptions[0].textContent).toBe('Rộng');
   });
 
   it('gọi onDataChanged ngay khi chấm câu Gia sư, ghi đè FSRS và vào Tổng kết; chặn ghi qua cổng thế hệ kho', async () => {

@@ -123,6 +123,11 @@ export function WorkbenchSplitRightPane({
     return null;
   }
 
+  // Kéo tay có thể dừng ở bề rộng bất kỳ. Ô chọn ghi mức gần nhất.
+  const widths = [MIN_QUESTION, Math.round((MIN_QUESTION + layout.max) / 2), layout.max];
+  const distances = widths.map((px) => Math.abs(px - layout.question));
+  const nearestWidth = distances.indexOf(Math.min(...distances));
+
   return (
     <>
       {isSideBySideSplit && (layout.canResize ? (
@@ -183,11 +188,9 @@ export function WorkbenchSplitRightPane({
                   data-size="sm"
                 >
                   <BookOpen size={12} aria-hidden="true" />
-                  <span className="inline-flex min-w-0 max-w-full items-baseline">
-                    <span className="min-w-0 truncate">{bookTitle}</span>
-                    {pageSuffix && (
-                      <span className="shrink-0 whitespace-pre tabular-nums">{pageSuffix}</span>
-                    )}
+                  <span className="min-w-0">
+                    {bookTitle}
+                    {pageSuffix && <span className="tabular-nums">{pageSuffix}</span>}
                   </span>
                 </button>
               );
@@ -212,25 +215,12 @@ export function WorkbenchSplitRightPane({
               <select
                 className="split-size"
                 aria-label="Đặt độ rộng câu hỏi"
-                value={layout.question}
-                onChange={(e) => onResize((Number(e.target.value) * 100) / layout.available)}
+                value={nearestWidth}
+                onChange={(e) => onResize((widths[Number(e.target.value)] * 100) / layout.available)}
               >
-                {Array.from(
-                  new Set([
-                    MIN_QUESTION,
-                    layout.question,
-                    layout.max,
-                    ...[0.4, 0.5, 0.6]
-                      .map((k) => Math.round(k * layout.available))
-                      .filter((v) => v > MIN_QUESTION && v < layout.max),
-                  ]),
-                )
-                  .sort((a, b) => a - b)
-                  .map((px) => (
-                    <option key={px} value={px}>
-                      {px} px
-                    </option>
-                  ))}
+                {['Hẹp', 'Vừa', 'Rộng'].map((label, index) => (
+                  <option key={label} value={index}>{label}</option>
+                ))}
               </select>
             )}
             {isSideBySideSplit && (
