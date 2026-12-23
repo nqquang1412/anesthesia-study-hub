@@ -15,6 +15,8 @@ Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 
 ## 1. Quy chuẩn hiển thị
 
+> **Phần lịch sử (từ W3, 12/2026):** bảng màu và mô tả Sidebar Desktop trong tài liệu này không còn đúng với app. Màu nhấn hiện là xanh mực, điều hướng Desktop là thanh ngang trên cùng. Giá trị màu, cỡ chữ và khoảng cách đang dùng xem [danh mục token](./TOKENS.md).
+
 ### Bề mặt và màu sắc
 
 Khung Obsidian Slate dành cho điều hướng, thanh công cụ và thống kê. Giấy Warm Archival Ivory dành cho nội dung đọc và hành động ưu tiên. Trong chế độ tối, người trực đêm có thể tắt nền giấy sáng ở **Cài đặt → Chung**.

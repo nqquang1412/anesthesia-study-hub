@@ -31,6 +31,7 @@
 - **Độ chính xác số liệu (`Truth-telling UI`):** Tách biệt độ chính xác *Tutor* (câu đã chấm) và điểm *Exam* (tính câu bỏ trống = `0`); luôn hiện phân số tường minh (`0/0` hiển thị `'—'`, không suy ra xu hướng từ 1 điểm dữ liệu).
 - **Ngôn ngữ & Bộ gõ (`PO-20`, `Telex`/`VNI`):** UI tiếng Việt giữ nguyên thuật ngữ chuyên môn tiếng Anh; mọi phím tắt (`1–4`, `H`, `C`, `Enter`, `Alt+1..6`, `Ctrl+K`, `Ctrl+\`) phải bỏ qua khi `event.isComposing || event.keyCode === 229` hoặc khi đang focus phần tử nhập liệu.
 - **Hệ thống Giao diện & Tiếp cận (`UI v2.1`):**
+  - Giá trị màu, cỡ chữ và khoảng cách đang dùng: [danh mục token](./design/TOKENS.md), sinh từ mã nguồn.
   - Ba chế độ nền **Sáng (`Ivory`)**, **Tối lai (`Hybrid`)** và **Thuần tối (`Obsidian`)**; độ tương phản chữ đo kiểm tối thiểu `>= 4,5:1`; giữ vùng chạm mobile `>= 48×48 dp` và hỗ trợ cỡ chữ phóng đại đến `200%`.
   - Hỗ trợ cây tiếp cận (`UI Automation`, `TalkBack`) không crash và không làm rối focus; tự bật tắt cờ thanh trạng thái/điều hướng sáng tối trên Android (`LIGHT_STATUS_BARS`, `LIGHT_NAVIGATION_BARS`).
   - Điều hướng mobile ngoài phiên dùng `4` tab chính + nút **Thêm** để truy cập OSCE/Sổ tay và Cài đặt; trong phiên học tập trung ẩn thanh điều hướng dưới đáy.
