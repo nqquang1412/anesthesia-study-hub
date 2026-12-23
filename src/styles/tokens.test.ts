@@ -1059,7 +1059,12 @@ it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô ch�
           <div class="ash-shell" data-theme="${tc.theme}" data-surface-mode="${tc.surfaceMode}">
             <div class="library-layout">
               <aside class="reader-toc">
-                ${keys.map(k => `<span class="lib-hl-swatch" data-loc="sidebar" data-hl-color="${k}"></span>`).join('')}
+                ${keys.map(k => `
+                  <article class="lib-hl-card" data-selected="true" data-hl-color="${k}">
+                    <span class="lib-hl-swatch" data-loc="sidebar" data-hl-color="${k}"></span>
+                    <p class="lib-hl-note" data-hl-color="${k}"></p>
+                  </article>
+                `).join('')}
               </aside>
               <section class="pdf-reader" data-reading-tone="${tone.readingTone}"${tone.peekOriginal ? ' data-peek-original="true"' : ''}>
                 <div class="ash-paper-surface">
@@ -1070,10 +1075,18 @@ it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô ch�
                   </div>
                 </div>
                 <div class="pdf-quick-pill">
-                  ${keys.map(k => `<span class="lib-hl-swatch" data-loc="pill" data-hl-color="${k}"></span>`).join('')}
+                  ${keys.map(k => `
+                    <button type="button" class="pdf-quick-swatch" data-preferred="true" data-hl-color="${k}">
+                      <span class="lib-hl-swatch" data-loc="pill" data-hl-color="${k}"></span>
+                    </button>
+                  `).join('')}
                 </div>
                 <div class="pdf-annotation">
-                  ${keys.map(k => `<span class="lib-hl-swatch" data-loc="drawer" data-hl-color="${k}"></span>`).join('')}
+                  ${keys.map(k => `
+                    <button type="button" class="lib-hl-color-btn" aria-pressed="true" data-hl-color="${k}">
+                      <span class="lib-hl-swatch" data-loc="drawer" data-hl-color="${k}"></span>
+                    </button>
+                  `).join('')}
                 </div>
               </section>
             </div>
@@ -1081,12 +1094,23 @@ it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô ch�
         `;
 
         const tag = `${tc.name}/${tone.label}`;
+        const shellEl = host.querySelector('.ash-shell')!;
+        const chromeBgs = {
+          card: parseColor(resolveProp(shellEl, '--bg-card')).slice(0, 3) as [number, number, number],
+          raised: parseColor(resolveProp(shellEl, '--bg-raised')).slice(0, 3) as [number, number, number],
+          recessed: parseColor(resolveProp(shellEl, '--bg-recessed')).slice(0, 3) as [number, number, number],
+          sidebar: parseColor(resolveProp(shellEl, '--bg-sidebar')).slice(0, 3) as [number, number, number],
+        };
         const swatchesByLoc: Record<string, [number, number, number][]> = { sidebar: [], pill: [], drawer: [] };
 
         for (const k of keys) {
           const sidebarEl = host.querySelector(`[data-loc="sidebar"][data-hl-color="${k}"]`)!;
           const pillEl = host.querySelector(`[data-loc="pill"][data-hl-color="${k}"]`)!;
           const drawerEl = host.querySelector(`[data-loc="drawer"][data-hl-color="${k}"]`)!;
+          const cardEl = host.querySelector(`.lib-hl-card[data-hl-color="${k}"]`)!;
+          const noteEl = host.querySelector(`.lib-hl-note[data-hl-color="${k}"]`)!;
+          const colorBtnEl = host.querySelector(`.lib-hl-color-btn[data-hl-color="${k}"]`)!;
+          const quickBtnEl = host.querySelector(`.pdf-quick-swatch[data-hl-color="${k}"]`)!;
           const rectEl = host.querySelector(`[data-hl-rect="${k}"]`)!;
           const pinIdleEl = host.querySelector(`[data-pin-idle="${k}"]`)!;
           const pinActiveEl = host.querySelector(`[data-pin-active="${k}"]`)!;
@@ -1108,6 +1132,21 @@ it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô ch�
           swatchesByLoc.sidebar.push(swRgb);
           swatchesByLoc.pill.push(parseColor(swPill).slice(0, 3) as [number, number, number]);
           swatchesByLoc.drawer.push(parseColor(swDrawer).slice(0, 3) as [number, number, number]);
+
+          // Kiểm tương phản >= 3:1 cho cả 4 viền trong khung giao diện trên nền thật của giao diện.
+          const chromeBorders: [string, Element, [number, number, number][]][] = [
+            ['.lib-hl-card[data-selected]', cardEl, [chromeBgs.raised, chromeBgs.sidebar]],
+            ['.lib-hl-note', noteEl, [chromeBgs.raised, chromeBgs.recessed]],
+            ['.lib-hl-color-btn[aria-pressed]', colorBtnEl, [chromeBgs.card, chromeBgs.sidebar]],
+            ['.pdf-quick-swatch[data-preferred]', quickBtnEl, [chromeBgs.recessed, chromeBgs.card]],
+          ];
+          for (const [elLabel, el, bgs] of chromeBorders) {
+            const borderRgb = parseColor(resolveProp(el, 'border-color')).slice(0, 3) as [number, number, number];
+            for (const bgRgb of bgs) {
+              const cr = contrastRgb(borderRgb, bgRgb);
+              expect(cr, `${tag}: viền ${elLabel} (${k}) = ${cr.toFixed(2)}:1 < 3.0:1`).toBeGreaterThanOrEqual(3.0);
+            }
+          }
 
           const fill = resolveProp(rectEl, `--hl-${k}-fill`);
           expect(parseColor(resolveProp(rectEl, 'background-color')), `${tag}: nền lớp tô ${k}`).toEqual(parseColor(fill));
@@ -1168,10 +1207,18 @@ it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô ch�
       expect(contrastRgb(fg, bg)).toBeGreaterThanOrEqual(4.5);
     }
 
-    // 4) Không lặp khai báo --hl-* ở vùng con .pdf-page-surface; hỗ trợ prefers-contrast: more và forced-colors: active.
+    // 4) Không lặp --hl-*-fill/--hl-*-swatch trên .pdf-page-surface (chỉ đặt --hl-*-edge theo nền giấy);
+    // hỗ trợ prefers-contrast: more và forced-colors: active.
     const hlCss = readSourceCss('src/styles/components/reader-highlights.css');
-    expect(hlCss).not.toContain('.pdf-page-surface');
     const hlSheet = parse(hlCss);
+    const pageSurfaceProps: string[] = [];
+    hlSheet.walkRules(rule => {
+      if (rule.selector.includes('.pdf-page-surface')) {
+        rule.walkDecls(d => { pageSurfaceProps.push(d.prop); });
+      }
+    });
+    expect(pageSurfaceProps.length).toBeGreaterThan(0);
+    expect(pageSurfaceProps.every(p => /^--hl-[a-z]+-edge$/.test(p))).toBe(true);
     const moreContrastBorders = new Map<string, string>();
     const forcedColorDecls: string[] = [];
     hlSheet.walkAtRules('media', rule => {

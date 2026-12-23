@@ -10,24 +10,20 @@
   }
 }
 
-/* Đặt bộ token --hl-* và mực trang tại một nơi duy nhất theo tông đang hiển thị (gồm Màu gốc). */
+/* Fill, swatch và mực trang bám tông đang hiện tại một nguồn duy nhất ở khung Reader (gồm Màu gốc);
+   --hl-*-edge ở khung giao diện giữ theo giao diện (semantic/modes), chỉ đổi theo tông giấy trên .pdf-page-surface. */
 .library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])),
 .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"]) {
   --hl-amber-fill: var(--hl-amber-fill-dark);
   --hl-amber-swatch: var(--hl-amber-swatch-dark);
-  --hl-amber-edge: var(--hl-amber-edge-dark);
   --hl-teal-fill: var(--hl-teal-fill-dark);
   --hl-teal-swatch: var(--hl-teal-swatch-dark);
-  --hl-teal-edge: var(--hl-teal-edge-dark);
   --hl-emerald-fill: var(--hl-emerald-fill-dark);
   --hl-emerald-swatch: var(--hl-emerald-swatch-dark);
-  --hl-emerald-edge: var(--hl-emerald-edge-dark);
   --hl-cobalt-fill: var(--hl-cobalt-fill-dark);
   --hl-cobalt-swatch: var(--hl-cobalt-swatch-dark);
-  --hl-cobalt-edge: var(--hl-cobalt-edge-dark);
   --hl-rose-fill: var(--hl-rose-fill-dark);
   --hl-rose-swatch: var(--hl-rose-swatch-dark);
-  --hl-rose-edge: var(--hl-rose-edge-dark);
   --reader-page-ink: var(--reader-tone-night-fg);
 }
 
@@ -35,24 +31,35 @@
 .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"]) {
   --hl-amber-fill: var(--hl-amber-fill-light);
   --hl-amber-swatch: var(--hl-amber-swatch-light);
-  --hl-amber-edge: var(--hl-amber-edge-light);
   --hl-teal-fill: var(--hl-teal-fill-light);
   --hl-teal-swatch: var(--hl-teal-swatch-light);
-  --hl-teal-edge: var(--hl-teal-edge-light);
   --hl-emerald-fill: var(--hl-emerald-fill-light);
   --hl-emerald-swatch: var(--hl-emerald-swatch-light);
-  --hl-emerald-edge: var(--hl-emerald-edge-light);
   --hl-cobalt-fill: var(--hl-cobalt-fill-light);
   --hl-cobalt-swatch: var(--hl-cobalt-swatch-light);
-  --hl-cobalt-edge: var(--hl-cobalt-edge-light);
   --hl-rose-fill: var(--hl-rose-fill-light);
   --hl-rose-swatch: var(--hl-rose-swatch-light);
-  --hl-rose-edge: var(--hl-rose-edge-light);
   --reader-page-ink: var(--reader-tone-original-fg);
 }
 
 .pdf-reader[data-reading-tone="sepia"]:not([data-peek-original="true"]) {
   --reader-page-ink: var(--reader-tone-sepia-fg);
+}
+
+.pdf-page-surface[data-reading-tone="night"]:not([data-peek-original="true"]) {
+  --hl-amber-edge: var(--hl-amber-edge-dark);
+  --hl-teal-edge: var(--hl-teal-edge-dark);
+  --hl-emerald-edge: var(--hl-emerald-edge-dark);
+  --hl-cobalt-edge: var(--hl-cobalt-edge-dark);
+  --hl-rose-edge: var(--hl-rose-edge-dark);
+}
+
+.pdf-page-surface:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"]) {
+  --hl-amber-edge: var(--hl-amber-edge-light);
+  --hl-teal-edge: var(--hl-teal-edge-light);
+  --hl-emerald-edge: var(--hl-emerald-edge-light);
+  --hl-cobalt-edge: var(--hl-cobalt-edge-light);
+  --hl-rose-edge: var(--hl-rose-edge-light);
 }
 
 .pdf-hl-amber {
