@@ -127,7 +127,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(navLinks.map(b => b.getAttribute('aria-label'))).toEqual([
       'Hôm nay',
       'Bàn học 99+, 128 đến hạn',
-      'Thư viện 3 đến hạn, Thư viện PDF',
+      'Thư viện 3 đến hạn',
       'Thẻ ghi nhớ 6 đến hạn',
       'OSCE 2 đến hạn, OSCE & Sổ tay',
     ]);
@@ -463,12 +463,12 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         expect(pill.hasAttribute('data-tablet-tabs')).toBe(false);
         const tabs = [...pill.querySelectorAll<HTMLButtonElement>('button.pill-tab')];
         expect(tabs.map(b => b.querySelector('.pill-tab-label')?.textContent)).toEqual([
-          'Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE',
+          'Hôm nay', 'Học', 'Thư viện', 'Thẻ', 'OSCE',
         ]);
         expect(tabs.map(b => b.getAttribute('aria-label'))).toEqual([
           'Hôm nay',
-          'Bàn học 99+, 128 đến hạn',
-          'Thư viện 3 đến hạn, Thư viện PDF',
+          'Học 99+, 128 đến hạn, Bàn học',
+          'Thư viện 3 đến hạn',
           'Thẻ 6 đến hạn, Thẻ ghi nhớ',
           'OSCE 2 đến hạn, OSCE & Sổ tay',
         ]);
@@ -528,10 +528,10 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       expect(lockedTopbarSearch.getAttribute('aria-keyshortcuts')).toBeNull();
 
       // Các màn khác vẫn giữ tên màn ở mobile-topbar.
-      await renderShell({ activeSection: 'library', breadcrumbTitle: 'Thư viện PDF', breadcrumbSub: "Miller's" });
+      await renderShell({ activeSection: 'library', breadcrumbTitle: 'Thư viện', breadcrumbSub: "Miller's" });
       const libTopbar = container!.querySelector<HTMLElement>('header.mobile-topbar')!;
       expect(libTopbar.querySelector('.mobile-topbar-brand')).toBeNull();
-      expect(libTopbar.textContent).toContain('Thư viện PDF');
+      expect(libTopbar.textContent).toContain('Thư viện');
       expect(libTopbar.textContent).toContain("Miller's");
 
       // Bấm OSCE trực tiếp trên thanh dưới trả tiêu điểm về main.
@@ -592,7 +592,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       await renderShell({ activeSection: 'workbench', commandPaletteLocked: true });
       const lockedButtons = [
         'header.top-nav button[aria-label="Hôm nay"]',
-        'header.top-nav button[aria-label="Thư viện PDF"]',
+        'header.top-nav button[aria-label="Thư viện"]',
         'header.top-nav button[aria-label="Thẻ ghi nhớ"]',
         'header.top-nav button[aria-label="OSCE & Sổ tay"]',
         'header.top-nav button[aria-label="Cài đặt"]',
@@ -1004,9 +1004,9 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(topWb.textContent).toBe('Bàn học 10');
     expect(topFc.textContent).toBe('Thẻ ghi nhớ 6');
 
-    const pillWb = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Bàn học 10 đến hạn"]')!;
+    const pillWb = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Học 10 đến hạn, Bàn học"]')!;
     const pillFc = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Thẻ 6 đến hạn, Thẻ ghi nhớ"]')!;
-    expect(pillWb.textContent).toBe('Bàn học 10');
+    expect(pillWb.textContent).toBe('Học 10');
     expect(pillFc.textContent).toBe('Thẻ 6');
     expect(pillWb.firstElementChild?.classList.contains('pill-tab-label')).toBe(true);
     expect(pillFc.firstElementChild?.classList.contains('pill-tab-label')).toBe(true);

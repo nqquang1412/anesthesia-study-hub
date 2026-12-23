@@ -48,7 +48,7 @@ export function destination(nodes) {
   if (find(nodes,pdf)) return 'reader';
   if (find(nodes,/^Tủ sách của bạn$/) && find(nodes,book)) return 'shelf';
   if (find(nodes,/^Danh sách thẻ ghi nhớ$/) || find(nodes,/^Quản lý thẻ \(0\)$/)) return 'cards';
-  if (title(nodes) === 'Luyện câu hỏi' && find(nodes,/^Thiết lập phiên học$/)) return 'workbench';
+  if ((title(nodes) === 'Bàn học' || title(nodes) === 'Luyện câu hỏi') && find(nodes,/^Thiết lập phiên học$/)) return 'workbench';
   if (title(nodes) === 'OSCE & Sổ tay') return 'resources';
   return null;
 }
@@ -157,7 +157,7 @@ async function prepare(a, row, shot, pause) {
     await selectCard(a,row,shot,pause);
   } else {
     // phoneL ẩn topbar trong câu hỏi. Đổi số câu tại Thiết lập để nhận ra phiên bị đặt lại.
-    await a.tap(/^(Học|Bàn học)$/);
+    await a.tap(/^(?:Học|Bàn học)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Bàn học)?$)/);
     const setup = await a.dump();
     need(destination(setup) === 'workbench' && find(setup,summary), 'Thiếu Thiết lập phiên học');
     const limit = find(setup,summary).label.endsWith('· 5 câu') ? 10 : 5;

@@ -622,7 +622,7 @@ export function LibrarySidebar({
                 data-size="sm"
               >
                 <ArrowLeft size={12} aria-hidden="true" />
-                <span>Kệ sách ({books.length})</span>
+                <span>Tủ sách ({books.length})</span>
               </button>
 
               <button

@@ -326,7 +326,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                       ) : (
                         <>
                           <p className="oc-answer">{q.answer || 'Chưa nhập đáp án'}</p>
-                          {q.pearl && <aside><strong>Clinical Pearl</strong><p>{q.pearl}</p></aside>}
+                          {q.pearl && <aside><strong>Điểm lâm sàng cốt lõi</strong><p>{q.pearl}</p></aside>}
                         </>
                       )}
                       <button type="button" className="ash-btn" data-variant="secondary" onClick={() => setPreview(undefined)}>Tiếp tục sửa</button>
@@ -339,7 +339,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                             <textarea key={q.id} value={q.answer} onChange={e =>
                               setTexts({ ...texts, [q.id]: { answer: e.target.value, pearl: q.pearl } })} />
                           </label>
-                          <label>Clinical Pearl (tùy chọn)
+                          <label>Điểm lâm sàng cốt lõi (Clinical Pearl, tùy chọn)
                             <textarea key={q.id} value={q.pearl ?? ''} onChange={e =>
                               setTexts({ ...texts, [q.id]: { answer: q.answer, pearl: e.target.value } })} />
                           </label>

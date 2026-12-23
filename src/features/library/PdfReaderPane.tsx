@@ -1,7 +1,7 @@
 import { useBackLayer } from '../../app/backStack';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { useDraftBack } from '../../app/ConfirmDialog';
-import { Undo2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   type ReactNode,
   type Ref,
@@ -776,7 +776,6 @@ export function PdfReaderPane({
               className="ash-btn pdf-scrubber-nav-back min-h-touch min-w-12 rounded-full px-3 text-label"
               data-variant="secondary"
             >
-              <Undo2 size={16} aria-hidden="true" />
               <span className="num">{portraitBackLabel.text}</span>
             </button>
           )}

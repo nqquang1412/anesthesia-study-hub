@@ -212,6 +212,33 @@
   min-height: 0;
   scroll-padding-block: 24px;
 }
+.rs-reading > .rs-panel > :is(
+  .rs-article-top,
+  .rs-article-header,
+  .rs-article-scope,
+  .rs-flow-list,
+  article,
+  .rs-math,
+  .rs-note-details,
+  details,
+  .rs-row
+) {
+  max-inline-size: 68ch;
+}
+.rs-reading > .rs-panel > :is(.rs-rubric-wrap, .rs-exercise),
+.rs-reading > .rs-panel .rs-calculator {
+  max-inline-size: min(100%, 66rem);
+}
+.rs-reading > .rs-panel :is(
+  .rs-article-scope,
+  .rs-step-bullets,
+  .rs-step-head h3,
+  .rs-step-next,
+  .rs-rubric-prompt-cell p
+),
+.rs-reading > .rs-panel > article > p {
+  max-inline-size: 64ch;
+}
 .rs-menu {
   padding: var(--space-10);
   border-right: 1px solid var(--border);

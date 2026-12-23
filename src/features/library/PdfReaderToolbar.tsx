@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 import { usePaneWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import {
@@ -35,11 +35,13 @@ export interface NavHistoryEntry {
   scrollOffsetPermille: number;
 }
 
+export const LibrarySidebarPinnedContext = createContext(false);
+
 export function getNavBackLabel(stack: readonly NavHistoryEntry[]) {
   const previous = stack.at(-1);
   if (!previous) return null;
   const page = previous.pageIndex + 1;
-  const text = `Tr. ${page}`;
+  const text = `← Tr. ${page}`;
   return {
     text,
     name: `${text}, quay lại vị trí trước`,
@@ -160,6 +162,7 @@ export function PdfReaderToolbar({
   onCloseBookmarkPopover,
 }: PdfReaderToolbarProps) {
   const shortcuts = useSingleKeyShortcuts();
+  const sidebarPinned = useContext(LibrarySidebarPinnedContext);
   const [more, setMore] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
   const popup = useModal(more);
@@ -184,7 +187,6 @@ export function PdfReaderToolbar({
       className="ash-btn min-h-touch min-w-12 px-2 text-label"
       data-variant="secondary"
     >
-      <Undo2 size={16} aria-hidden="true" />
       <span className="num">{backLabel.text}</span>
     </button>
   );
@@ -362,7 +364,7 @@ export function PdfReaderToolbar({
     <>
       <div
         role="group"
-        aria-label="Công cụ đọc PDF"
+        aria-label={sidebarPinned && bookTitle ? `Công cụ đọc PDF: ${bookTitle}` : 'Công cụ đọc PDF'}
         ref={toolbar}
         data-hud-hidden={(standalone && !hudVisible) || undefined}
         aria-hidden={(standalone && !hudVisible) || undefined}
@@ -371,9 +373,11 @@ export function PdfReaderToolbar({
       >
         <div className={standalone ? 'pdf-hud-left' : 'pdf-navigation'}>
           {toolbarLeftSlot}
-          {standalone && bookTitle && !small && (
+          {standalone && bookTitle && !small && (!sidebarPinned || Boolean(activeChapterTitle)) && (
             <div className="pdf-hud-meta">
-              <span className="pdf-hud-title" title={bookTitle}>{bookTitle}</span>
+              {!sidebarPinned && (
+                <span className="pdf-hud-title" title={bookTitle}>{bookTitle}</span>
+              )}
               {activeChapterTitle && (
                 <span className="pdf-hud-chapter" title={activeChapterTitle}>
                   {activeChapterTitle}

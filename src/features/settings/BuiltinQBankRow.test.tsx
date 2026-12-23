@@ -52,12 +52,13 @@ afterEach(async () => {
   container.remove();
 });
 
-describe('Gói đi kèm trong Cài đặt → Học liệu', () => {
-  it('chỉ kiểm tra khi mở Học liệu; bản thường giữ nguyên luồng tệp', async () => {
+describe('Gói đi kèm trong Cài đặt → Bộ câu hỏi', () => {
+  it('chỉ kiểm tra khi mở Bộ câu hỏi; bản thường giữ nguyên luồng tệp', async () => {
     await act(async () => root.render(<SettingsView />));
     expect(read).not.toHaveBeenCalled();
+    expect(container.querySelector('#settings-tab-content')?.textContent).toBe('Bộ câu hỏi');
     read.mockResolvedValueOnce({ status: 'unavailable', questionCount: 0, sha256: null });
-    await click('Học liệu');
+    await click('Bộ câu hỏi');
     expect(container.textContent).not.toContain('đi kèm');
     expect(button('Chọn tệp .zip')!.disabled).toBe(false);
     expect(write).not.toHaveBeenCalled();
@@ -143,7 +144,7 @@ describe('Gói đi kèm trong Cài đặt → Học liệu', () => {
     await act(async () => resolve(receipt));
     expect(document.activeElement).toBe(button('Chung'));
     expect(container.querySelector('#settings-panel-content')).toBeNull();
-    await click('Học liệu');
+    await click('Bộ câu hỏi');
     expect(status().textContent).toContain('Đã nạp 1.234 câu');
     expect(write).toHaveBeenCalledTimes(1);
   });

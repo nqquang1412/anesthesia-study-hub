@@ -642,7 +642,7 @@ export function App() {
     if (currentTab === 'library') {
       setResourceReturnContext({
         tab: 'library',
-        label: 'Quay lại Thư viện PDF',
+        label: 'Quay lại Thư viện',
         bookId: activeBookRef.current?.id ?? initialBookIdRef.current,
         jumpTarget: jumpTargetRef.current,
       });
@@ -1162,11 +1162,11 @@ export function App() {
     );
   }
 
-  let breadcrumbTitle = 'Luyện câu hỏi';
+  let breadcrumbTitle = 'Bàn học';
   let breadcrumbSub: string | undefined;
 
   if (activeSection === 'library') {
-    breadcrumbTitle = 'Thư viện PDF';
+    breadcrumbTitle = 'Thư viện';
     breadcrumbSub = activeBook?.title;
   } else if (activeSection === 'flashcards') {
     breadcrumbTitle = 'Thẻ ghi nhớ';

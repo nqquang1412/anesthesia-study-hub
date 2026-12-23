@@ -582,7 +582,7 @@ describe('AppShell', () => {
             serifReading={false}
             onToggleSerif={vi.fn()}
             onOpenCommandPalette={vi.fn()}
-            breadcrumbTitle="Thư viện PDF"
+            breadcrumbTitle="Thư viện"
           >
             <div>Nội dung</div>
           </AppShell>,
@@ -623,7 +623,7 @@ describe('AppShell', () => {
             serifReading={false}
             onToggleSerif={vi.fn()}
             onOpenCommandPalette={vi.fn()}
-            breadcrumbTitle="Thư viện PDF"
+            breadcrumbTitle="Thư viện"
           >
             <div>Nội dung</div>
           </AppShell>,
@@ -1207,7 +1207,7 @@ describe('CommandPalette', () => {
     if (action === 'Escape') {
       await press(input, 'Escape');
     } else {
-      const label = action === 'Điều hướng' ? 'Luyện câu hỏi' : 'Chuyển sang giao diện';
+      const label = action === 'Điều hướng' ? 'Bàn học' : 'Chuyển sang giao diện';
       const row = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
         .find(button => button.textContent?.includes(label))!;
       await act(async () => row.click());
@@ -1424,7 +1424,7 @@ describe('CommandPalette', () => {
     const scroll = vi.fn();
     Object.defineProperty(row, 'scrollIntoView', { value: scroll });
     await act(async () => { books(); fts(); });
-    expect(container!.querySelectorAll('.cmd-row')).toHaveLength(24);
+    expect(container!.querySelectorAll('.cmd-row')).toHaveLength(25);
     expect(selected(input)).toBe(row);
     expect(document.activeElement).toBe(focused);
     if (focus === 'hàng đã chọn') {
@@ -1589,7 +1589,7 @@ describe('CommandPalette', () => {
       (btn) => btn.textContent ?? '',
     );
     expect(initialOptions.some((txt) => txt.includes('Hôm nay'))).toBe(true);
-    expect(initialOptions.some((txt) => txt.includes('Luyện câu hỏi'))).toBe(true);
+    expect(initialOptions.some((txt) => txt.includes('Bàn học'))).toBe(true);
     expect(initialOptions.some((txt) => txt.includes('Thẻ ghi nhớ'))).toBe(true);
     expect(initialOptions.some((txt) => txt.toLowerCase().includes('qbank preview'))).toBe(false);
 
@@ -2193,7 +2193,7 @@ describe('App integration smoke', () => {
     expect(wb.getAttribute('data-session-id')).toBe(kind === 'session' ? 'sess-77' : '');
     expect(wb.getAttribute('data-session-ordinal')).toBe(kind === 'session' ? '3' : '');
     expect(wb.getAttribute('data-question-id')).toBe(kind === 'preview' ? '88' : '');
-    await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
+    await clickButton('header.top-nav button[aria-label="Thư viện"]');
     expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
   });
 
@@ -2206,7 +2206,7 @@ describe('App integration smoke', () => {
     await clickButton('header.top-nav button[aria-label^="Bàn học"]');
     await clickButton('[data-testid="mock-jump-library-session"]');
     await clickButton('header.top-nav button[aria-label^="Thẻ ghi nhớ"]');
-    await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
+    await clickButton('header.top-nav button[aria-label="Thư viện"]');
     expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
     await clickButton('header.top-nav button[aria-label^="Bàn học"]');
     const focus = [...container!.querySelectorAll('button')].find(b => b.textContent === 'mock-exam-focus-on')!;
@@ -2510,7 +2510,7 @@ describe('App integration smoke', () => {
     expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
 
     const desktopLibBtn = container!.querySelector(
-      'header.top-nav button[aria-label="Thư viện PDF"]',
+      'header.top-nav button[aria-label="Thư viện"]',
     ) as HTMLButtonElement;
     const desktopCardsBtn = container!.querySelector(
       'header.top-nav button[aria-label="Thẻ ghi nhớ"]',
@@ -2611,7 +2611,7 @@ describe('App integration smoke', () => {
     ).toBe('42');
 
     const libraryNavBtn = container!.querySelector(
-      'header.top-nav button[aria-label="Thư viện PDF"]',
+      'header.top-nav button[aria-label="Thư viện"]',
     ) as HTMLButtonElement;
     await act(async () => {
       libraryNavBtn.click();
@@ -2734,7 +2734,7 @@ describe('App integration smoke', () => {
 
     // All CommandPalette triggers, desktop/mobile nav away from Workbench, and Ctrl+K hotkey must be locked during Strict Exam
     const desktopLibBtn = container!.querySelector(
-      'header.top-nav button[aria-label="Thư viện PDF"]',
+      'header.top-nav button[aria-label="Thư viện"]',
     ) as HTMLButtonElement;
     const desktopSettingsBtn = container!.querySelector(
       'header.top-nav button[aria-label="Cài đặt"]',
@@ -3268,7 +3268,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(container!.textContent).toContain('17 mục cần ôn');
 
     // 2. Bàn học (Workbench): remount sạch + xóa sạch hàng đợi nháp sessionDrafts của kho cũ.
-    await clickButton('nav.floating-pill button[aria-label^="Bàn học"]');
+    await clickButton('nav.floating-pill button[aria-label*="Bàn học"]');
     const wbBefore = container!.querySelector('[data-testid="mock-workbench"]')!;
     await writeDraft('old-store-session', 'opt', () => Promise.reject(new Error('old store failed'))).catch(() => {});
     await openMobileSettingsAndRestore();
@@ -3296,7 +3296,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(resSearchAfter.value).toBe('');
 
     // 5. Thư viện PDF (Library): remount sạch sau khôi phục.
-    await clickButton('nav.floating-pill button[aria-label^="Thư viện PDF"]');
+    await clickButton('nav.floating-pill button[aria-label^="Thư viện"]');
     const libBefore = container!.querySelector('[data-testid="mock-library"]')!;
     await openMobileSettingsAndRestore();
     expect(container!.querySelector('[data-testid="mock-library"]')).not.toBe(libBefore);
@@ -3382,7 +3382,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await act(async () => root!.render(<App />));
     expect(container!.textContent).toContain('60 mục cần ôn');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 41 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Học 41 đến hạn, Bàn học"] .pill-tab-badge')?.textContent,
     ).toBe('41');
 
     // Kích hoạt lượt tải kho cũ đang bay trước khi khôi phục.
@@ -3410,7 +3410,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     // Hôm nay và huy hiệu đã chuyển sang kho mới.
     expect(container!.textContent).toContain('7 mục cần ôn');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 5 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Học 5 đến hạn, Bàn học"] .pill-tab-badge')?.textContent,
     ).toBe('5');
     expect(
       container!.querySelector('nav.floating-pill button[aria-label="Thẻ 2 đến hạn, Thẻ ghi nhớ"] .pill-tab-badge')?.textContent,
@@ -3427,7 +3427,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(container!.textContent).toContain('7 mục cần ôn');
     expect(container!.textContent).not.toContain('121 mục cần ôn');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 5 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Học 5 đến hạn, Bàn học"] .pill-tab-badge')?.textContent,
     ).toBe('5');
     expect(
       container!.querySelector('nav.floating-pill button[aria-label="Thẻ 2 đến hạn, Thẻ ghi nhớ"] .pill-tab-badge')?.textContent,
@@ -4063,7 +4063,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
 
       expect(container!.querySelector('.rs-root')).not.toBeNull();
       const libReturnBtn = container!.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!;
-      expect(libReturnBtn.textContent).toContain('Quay lại Thư viện PDF');
+      expect(libReturnBtn.textContent).toContain('Quay lại Thư viện');
 
       await act(async () => {
         libReturnBtn.click();
@@ -4251,7 +4251,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       expect(container!.querySelector('[data-testid="resources-return-btn"]')).not.toBeNull();
 
       // Switch manually via sidebar to Library, then back to Resources -> no stale Quay lại Tổng quan!
-      await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
+      await clickButton('header.top-nav button[aria-label="Thư viện"]');
       await clickButton('header.top-nav button[aria-label^="OSCE"]');
       expect(container!.querySelector('[data-testid="resources-return-btn"]')).toBeNull();
 
@@ -4600,7 +4600,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     ).not.toBeNull();
     // Thanh dưới di động cũng nhận đúng huy hiệu ở góc biểu tượng (.pill-tab-icon) và rút gọn "99+".
     expect(
-      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Bàn học 99+, 128 đến hạn"] .pill-tab-icon .pill-tab-badge')
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Học 99+, 128 đến hạn, Bàn học"] .pill-tab-icon .pill-tab-badge')
         ?.textContent,
     ).toBe('99+');
     expect(
@@ -4924,7 +4924,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(container!.querySelector('[data-testid="dash-tab-res"]')?.getAttribute('aria-selected')).toBe('true');
     expect(stage.scrollTop).toBe(160);
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 11 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Học 11 đến hạn, Bàn học"] .pill-tab-badge')?.textContent,
     ).toBe('11');
   });
 
@@ -5266,5 +5266,57 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(acceptPrimaryBtn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b/);
     await act(async () => { acceptPrimaryBtn.click(); });
     expect(resolvedPrimary).toBe(true);
+  });
+
+  it('RM-21 (#248) · bảng route thống nhất tên chuẩn, rút gọn phone Học và bảng lệnh vẫn tìm ra tên cũ', async () => {
+    const onSelectSection = vi.fn();
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={vi.fn()}
+          onSelectSection={onSelectSection}
+          onOpenBook={vi.fn()}
+          onOpenQuestion={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+        />,
+      );
+    });
+    const navOptions = () =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('#cmd-results button[role="option"]')).map(
+        (b) => ({
+          title: b.querySelector('.cmd-row-title')?.textContent?.trim(),
+          meta: b.querySelector('.keycap')?.textContent?.trim(),
+        }),
+      );
+    const initial = navOptions();
+    expect(initial.map((r) => r.title)).toEqual(
+      expect.arrayContaining(['Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ ghi nhớ', 'OSCE & Sổ tay', 'Cài đặt']),
+    );
+    expect(initial.some((r) => r.title === 'Luyện câu hỏi' || r.title === 'Thư viện PDF' || r.title === 'Cài đặt & Đồng bộ')).toBe(false);
+    expect(initial.find((r) => r.title === 'OSCE & Sổ tay')?.meta).toBe('OSCE');
+
+    const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+    const setSearch = async (val: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, val);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+
+    for (const [legacyQuery, expectedTitle] of [
+      ['kệ sách', 'Thư viện'],
+      ['tủ sách', 'Thư viện'],
+      ['thư viện pdf', 'Thư viện'],
+      ['luyện câu hỏi', 'Bàn học'],
+      ['học liệu', 'OSCE & Sổ tay'],
+      ['cài đặt & đồng bộ', 'Cài đặt'],
+    ] as const) {
+      await setSearch(legacyQuery);
+      expect(navOptions().some((r) => r.title === expectedTitle), `Tìm "${legacyQuery}" phải ra "${expectedTitle}"`).toBe(true);
+    }
   });
 });

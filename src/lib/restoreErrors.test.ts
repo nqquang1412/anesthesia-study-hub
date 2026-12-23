@@ -27,7 +27,7 @@ it('mọi mã khôi phục đều có hướng xử lý và không đưa chi ti�
       "insufficient_disk_space": "Thiết bị không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.",
       "invalid_backup_archive": "Tệp ZIP sao lưu không hợp lệ hoặc đã bị thay đổi. Hãy chọn bản sao lưu khác.",
       "live_store_changed_recheck": "Dữ liệu trên máy vừa thay đổi. Hãy kiểm tra lại để xem đối chiếu mới nhất.",
-      "not_backup_qbank_zip": "Đây là bộ câu hỏi GMHS. Hãy nhập ở mục Học liệu hoặc chọn tệp ZIP sao lưu toàn kho.",
+      "not_backup_qbank_zip": "Đây là bộ câu hỏi GMHS. Hãy nhập ở Cài đặt, mục Bộ câu hỏi hoặc chọn tệp ZIP sao lưu toàn kho.",
       "not_backup_sync_zip": "Đây là gói đồng bộ. Hãy chọn tệp ZIP sao lưu toàn kho để khôi phục.",
       "overwrite_ack_required": "Kho hiện tại cần xác nhận ghi đè. Hãy đánh dấu ô xác nhận nếu bạn muốn thay thế dữ liệu.",
       "pre_restore_backup_failed": "Không tạo hoặc xác minh được bản sao lưu trước khi khôi phục. Kho hiện tại được giữ nguyên. Hãy kiểm tra dung lượng trống rồi thử lại.",

@@ -46,7 +46,9 @@ export function prepare(build, empty = false, stage = () => {}) {
 
 export const desktopNavSelector = 'header.top-nav nav';
 export const desktopNavButton = (p, name) => {
-  const labels = name === 'Hôm nay' || name === 'Tổng quan' ? ['Hôm nay', 'Tổng quan'] : [name];
+  const labels = name === 'Hôm nay' || name === 'Tổng quan' ? ['Hôm nay', 'Tổng quan']
+    : name === 'Thư viện' || name === 'Thư viện PDF' ? ['Thư viện', 'Thư viện PDF']
+    : [name];
   return p.locator(labels.flatMap(l => [
     `header.top-nav button[aria-label="${l}"]`,
     `header.top-nav button[aria-label^="${l}, "]`,
@@ -324,15 +326,19 @@ const state = p => p.evaluate(() => {
   };
 });
 
+const isWorkbenchSection = section =>
+  typeof section === 'string' && /^Bàn học(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn$)/.test(section);
+
 export function negativeEnterStatus(start, end, event, kind) {
   const ime = kind !== 'unselected';
   const composing = kind === 'ime-composing';
   if (!event || event.key !== 'Enter' || event.trusted !== !composing ||
       event.isComposing !== composing || event.keyCode !== (kind === 'ime-229' ? 229 : 13) ||
-      !start.count || start.submitted || start.section !== 'Bàn học' ||
+      !start.count || start.submitted || !isWorkbenchSection(start.section) ||
       (ime ? start.selected !== 0 || !start.focus?.startsWith('BODY.') : start.selected !== -1) ||
       !end.section) return 'NOT_TESTED';
-  if (end.submitted || end.section !== start.section) return 'PRODUCT_BUG_REPRODUCED';
+  const sameSection = isWorkbenchSection(start.section) ? isWorkbenchSection(end.section) : end.section === start.section;
+  if (end.submitted || !sameSection) return 'PRODUCT_BUG_REPRODUCED';
   return end.count === start.count && end.selected === start.selected ? 'PASS' : 'NOT_TESTED';
 }
 
@@ -410,7 +416,7 @@ async function startEnter(p, mode) {
     if (mode === 'body') await p.evaluate(() => document.activeElement.blur());
   }
   const start = await state(p);
-  need(start.count && start.selected === -1 && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa chọn đáp án');
+  need(start.count && start.selected === -1 && !start.submitted && isWorkbenchSection(start.section), 'Thiếu câu chưa chọn đáp án');
   need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
   // Audit: focus nằm trên nút điều hướng. Sau RM-05 (#133) điều hướng/palette đưa focus về <main>;
   // chấp nhận cả hai, `start.focus` ghi lại trạng thái thực tế.
@@ -422,9 +428,10 @@ async function startEnter(p, mode) {
 
 // AC 005 (07_CONFIRMED_FINDINGS.md, dòng 97 · RM-05). Đo trong WebView, không cộng thời gian CDP.
 export function positiveEnterStatus(start, end, event, ms) {
+  const sameSection = isWorkbenchSection(start.section) ? isWorkbenchSection(end.section) : end.section === start.section;
   if (!event?.trusted || event.key !== 'Enter' || event.isComposing !== false || event.keyCode !== 13 ||
-      !event.sameFocus || !end.section || (!end.count && end.section === start.section)) return 'NOT_TESTED';
-  if (!end.submitted || end.section !== start.section) return 'PRODUCT_BUG_REPRODUCED';
+      !event.sameFocus || !end.section || (!end.count && sameSection)) return 'NOT_TESTED';
+  if (!end.submitted || !sameSection) return 'PRODUCT_BUG_REPRODUCED';
   if (!Number.isFinite(ms) || ms < 0) return 'NOT_TESTED';
   return ms > 200 ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
 }
@@ -737,8 +744,9 @@ export async function captureMatrix(c, run, withSeed, measure) {
       await snap('dashboard', button(p, /Điểm yếu/));
     });
     await section('library', async () => {
-      await nav(p, 'Thư viện PDF');
-      if (await button(p, 'Về tủ sách').isVisible()) await click(button(p, 'Về tủ sách'));
+      await nav(p, 'Thư viện');
+      const backToShelf = button(p, /^(?:Về tủ sách|Tủ sách \(\d+\))$/);
+      if (await backToShelf.isVisible()) await click(backToShelf);
       const book = button(p, /Mở sách.*Giáo trình/);
       await snap('shelf', book);
       await click(book);
