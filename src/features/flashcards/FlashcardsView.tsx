@@ -166,6 +166,12 @@ function setReviewShortcuts(section: HTMLElement, shortcuts: boolean) {
   });
 }
 
+// Hộp vừa đóng có thể còn giữ tiêu điểm tới lần vẽ sau, nên cũng tính là đã rơi.
+function focusLost() {
+  const focused = document.activeElement;
+  return !focused || focused === document.body || !!focused.closest('dialog:not([open])');
+}
+
 function cardSummary(front: string, index: number) {
   const text = cardFrontText(front);
   if (!text) return `Thẻ số ${index + 1}`;
@@ -436,7 +442,7 @@ export function FlashcardsView({
   const focusTarget = (id: string) => (node: HTMLElement | null) => {
     if (node && restoreFocus.current === id) {
       restoreFocus.current = null;
-      if (document.activeElement === document.body) node.focus({ preventScroll: true });
+      if (focusLost()) node.focus({ preventScroll: true });
     }
   };
   const pageRef = useRef<HTMLDivElement>(null);
@@ -449,7 +455,7 @@ export function FlashcardsView({
     const page = pageRef.current;
     const focused = document.activeElement;
     // Vào ôn trên điện thoại thì phần đầu trang bị ẩn cùng nút đang giữ tiêu điểm.
-    const lost = (saved && focused === document.body) ||
+    const lost = (saved && focusLost()) ||
       (mobileReview && !!page?.querySelector(':scope > header')?.contains(focused));
     if (!page || !lost || document.querySelector('dialog[open]')) return;
     (page.querySelector<HTMLElement>('.swipe-front-card, .cloze-card, .flashcards-list') ??
