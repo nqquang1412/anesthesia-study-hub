@@ -1634,4 +1634,387 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     expect(alertText).toContain('tệp đang bị khóa');
     expect(alertText).not.toContain('không hợp lệ hoặc sai chữ ký toàn vẹn');
   });
+
+  describe('Issue #247 (RM-29) · phản hồi xuất, khôi phục và sao lưu gần nhất', () => {
+    it('hiện tên tệp thật khi xuất (Windows/Android SAF), không lộ đường dẫn/URI và nói rõ khi không lấy được tên', async () => {
+      await act(async () => root!.render(<SyncAndBackupPanel />));
+      await openSection('backup');
+
+      // 1) Windows: backend trả displayName và archivePath đầy đủ -> chỉ hiện tên tệp
+      mockedApi.backupExportZipDialog.mockResolvedValueOnce({
+        archivePath: 'D:\\Users\\dr.ngoc\\Backups\\gmhs_ca_nhan.zip',
+        displayName: 'gmhs_ca_nhan.zip',
+        archiveSha256: '1'.repeat(64),
+        archiveBytes: 646_656,
+        fileCount: 8,
+        includesPdfs: false,
+        prunedCount: 0,
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-export-dialog-btn"]')!.click();
+      });
+      const winBox = container!.querySelector('[data-testid="backup-export-result"]')!;
+      expect(winBox.querySelector('[data-testid="backup-export-filename"]')?.textContent).toBe(
+        'gmhs_ca_nhan.zip',
+      );
+      expect(container!.textContent).toContain('gmhs_ca_nhan.zip');
+      expect(container!.textContent).not.toContain('D:\\Users\\dr.ngoc');
+
+      // 2) Fallback Windows khi DTO cũ không có displayName -> rút đúng tên tệp từ archivePath
+      mockedApi.backupExportZipDialog.mockResolvedValueOnce({
+        archivePath: 'C:\\Backups\\legacy_win_backup.zip',
+        archiveSha256: '2'.repeat(64),
+        archiveBytes: 120_000,
+        fileCount: 4,
+        includesPdfs: true,
+        prunedCount: 0,
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-export-dialog-btn"]')!.click();
+      });
+      expect(container!.querySelector('[data-testid="backup-export-filename"]')?.textContent).toBe(
+        'legacy_win_backup.zip',
+      );
+      expect(container!.textContent).not.toContain('C:\\Backups');
+
+      // 3) Android SAF trả tên tệp người dùng tự đổi -> hiện đúng tên thật
+      mockedApi.backupExportZipDialog.mockResolvedValueOnce({
+        archivePath: 'ban_sao_thang_12.zip',
+        displayName: 'ban_sao_thang_12.zip',
+        archiveSha256: '3'.repeat(64),
+        archiveBytes: 256_000,
+        fileCount: 5,
+        includesPdfs: false,
+        prunedCount: 0,
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-export-dialog-btn"]')!.click();
+      });
+      expect(container!.querySelector('[data-testid="backup-export-filename"]')?.textContent).toBe(
+        'ban_sao_thang_12.zip',
+      );
+
+      // 4) Android SAF không lấy được tên (displayName vắng & archivePath rỗng) -> báo thật, không đoán
+      mockedApi.backupExportZipDialog.mockResolvedValueOnce({
+        archivePath: '',
+        archiveSha256: '4'.repeat(64),
+        archiveBytes: 256_000,
+        fileCount: 5,
+        includesPdfs: false,
+        prunedCount: 0,
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-export-dialog-btn"]')!.click();
+      });
+      expect(container!.querySelector('[data-testid="backup-export-filename"]')).toBeNull();
+      expect(container!.querySelector('[data-testid="backup-export-filename-missing"]')?.textContent).toContain(
+        'Hệ thống không trả về tên tệp đã lưu',
+      );
+      expect(container!.querySelector('[role="status"]')?.textContent).toContain(
+        'Chưa lấy được tên tệp từ hệ thống',
+      );
+
+      // 5) Nếu có URI lọt vào displayName -> từ chối, không rò content://
+      mockedApi.backupExportZipDialog.mockResolvedValueOnce({
+        archivePath: 'content://com.android.externalstorage.documents/document/primary%3Asecret.zip',
+        displayName: 'content://com.android.externalstorage.documents/document/primary%3Asecret.zip',
+        archiveSha256: '5'.repeat(64),
+        archiveBytes: 128_000,
+        fileCount: 3,
+        includesPdfs: false,
+        prunedCount: 0,
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-export-dialog-btn"]')!.click();
+      });
+      expect(container!.querySelector('[data-testid="backup-export-filename"]')).toBeNull();
+      expect(container!.textContent).not.toContain('content://');
+    });
+
+    it('hiện đủ 4 số liệu khớp preflight và tên bản bảo hiểm sau khôi phục (cả nguồn đếm trực tiếp và fallback preflight)', async () => {
+      await act(async () => root!.render(<SyncAndBackupPanel />));
+      await openSection('backup');
+
+      // Case 1: Backend trả restoredCounts thật từ kho vừa khôi phục + preRestoreBackupFile
+      mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(
+        makePreflight({
+          token: 'tok-counts-real',
+          displayName: 'D:\\SecretDir\\gmhs_restore_source.zip',
+          backupCounts: {
+            questionCount: 120,
+            flashcardCount: 45,
+            srsReviewCount: 310,
+            bookCount: 3,
+            hasInProgressExam: false,
+          },
+          isLiveStoreEmpty: false,
+          requiresOverwriteAck: true,
+        }),
+      );
+      mockedApi.backupConfirmRestore.mockResolvedValueOnce(
+        makeRestoreResult({
+          restoredFiles: 9,
+          restoredPdfs: 2,
+          preRestoreBackupFile: 'D:\\data\\backups\\ash_backup_pre_restore_20261223.zip',
+          restoredCounts: {
+            questionCount: 120,
+            flashcardCount: 45,
+            srsReviewCount: 310,
+            bookCount: 3,
+            hasInProgressExam: false,
+          },
+        }),
+      );
+
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!.click();
+      });
+      await act(async () => {
+        document.querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!.click();
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
+      });
+
+      const restoreBox = container!.querySelector('[data-testid="backup-restore-result"]')!;
+      expect(restoreBox).not.toBeNull();
+      expect(restoreBox.querySelector('[data-testid="backup-restore-counts-source"]')?.textContent).toContain(
+        'Số liệu đếm trực tiếp từ kho vừa khôi phục',
+      );
+      expect(restoreBox.querySelector('[data-testid="backup-restore-source-file"]')?.textContent).toBe(
+        'gmhs_restore_source.zip',
+      );
+      const countsText = restoreBox.querySelector('[data-testid="backup-restore-counts"]')?.textContent ?? '';
+      expect(countsText).toContain('Câu hỏi');
+      expect(countsText).toContain('120');
+      expect(countsText).toContain('Thẻ ghi nhớ');
+      expect(countsText).toContain('45');
+      expect(countsText).toContain('Lượt ôn FSRS-5');
+      expect(countsText).toContain('310');
+      expect(countsText).toContain('Giáo trình PDF');
+      expect(countsText).toContain('3');
+      expect(restoreBox.querySelector('[data-testid="backup-restore-safety-file"]')?.textContent).toContain(
+        'ash_backup_pre_restore_20261223.zip',
+      );
+      expect(restoreBox.textContent).not.toContain('D:\\SecretDir');
+      expect(restoreBox.textContent).not.toContain('D:\\data\\backups');
+
+      // Case 2: Backend không trả restoredCounts và preRestoreBackupFile = null -> ghi rõ nguồn đối chiếu và không bịa bản bảo hiểm
+      mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(
+        makePreflight({
+          token: 'tok-counts-preflight',
+          displayName: 'kho_cu.zip',
+          backupCounts: {
+            questionCount: 15,
+            flashcardCount: 8,
+            srsReviewCount: 20,
+            bookCount: 1,
+            hasInProgressExam: false,
+          },
+          isLiveStoreEmpty: true,
+          requiresOverwriteAck: false,
+        }),
+      );
+      mockedApi.backupConfirmRestore.mockResolvedValueOnce(
+        makeRestoreResult({
+          restoredFiles: 4,
+          restoredPdfs: 0,
+          preRestoreBackupFile: null,
+          restoredCounts: undefined,
+        }),
+      );
+
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!.click();
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
+      });
+
+      const fallbackBox = container!.querySelector('[data-testid="backup-restore-result"]')!;
+      expect(fallbackBox.querySelector('[data-testid="backup-restore-counts-source"]')?.textContent).toContain(
+        'Số liệu theo bảng đối chiếu đã xác nhận',
+      );
+      expect(fallbackBox.querySelector('[data-testid="backup-restore-counts"]')?.textContent).toContain('15');
+      expect(fallbackBox.querySelector('[data-testid="backup-restore-safety-file"]')).toBeNull();
+    });
+
+    it('hiện Sao lưu gần nhất theo dữ liệu thật: chỉ bản tự động, hỗn hợp nội bộ, trống và lỗi đọc', async () => {
+      // 1) Nguồn chỉ gồm bản tự động -> ghi rõ là bản tự động
+      mockedApi.backupListVerified.mockResolvedValueOnce([
+        {
+          fileName: 'ash_backup_auto_20261223T020000_000Z.zip',
+          archivePath: 'D:\\data\\backups\\ash_backup_auto_20261223T020000_000Z.zip',
+          createdAtUtc: '2026-12-23T02:00:00Z',
+          schemaVersion: 1,
+          fileCount: 4,
+          includesPdfs: false,
+          archiveBytes: 98_304,
+          backupKind: 'auto',
+        },
+        {
+          fileName: 'ash_backup_auto_20261222T020000_000Z.zip',
+          archivePath: 'D:\\data\\backups\\ash_backup_auto_20261222T020000_000Z.zip',
+          createdAtUtc: '2026-12-22T02:00:00Z',
+          schemaVersion: 1,
+          fileCount: 4,
+          includesPdfs: false,
+          archiveBytes: 90_000,
+          backupKind: 'auto',
+        },
+      ]);
+      await act(async () => root!.render(<SyncAndBackupPanel key="latest-auto" />));
+      await openSection('backup');
+      const autoSummary = container!.querySelector('[data-testid="backup-latest-summary"]')!;
+      expect(autoSummary.textContent).toContain('Sao lưu gần nhất');
+      expect(autoSummary.querySelector('[data-testid="backup-latest-kind"]')?.textContent).toBe('Tự động');
+      expect(autoSummary.querySelector('[data-testid="backup-latest-source"]')?.textContent).toContain(
+        'Chỉ tính bản tự động trên máy',
+      );
+      expect(autoSummary.textContent).toContain('ash_backup_auto_20261223T020000_000Z.zip');
+      expect(autoSummary.textContent).not.toContain('D:\\data\\backups');
+
+      // 2) Hỗn hợp nội bộ (bản Trước khôi phục mới hơn dù đứng sau trong mảng)
+      mockedApi.backupListVerified.mockResolvedValueOnce([
+        {
+          fileName: 'ash_backup_auto_20261220T010000_000Z.zip',
+          archivePath: 'D:\\data\\backups\\ash_backup_auto_20261220T010000_000Z.zip',
+          createdAtUtc: '2026-12-20T01:00:00Z',
+          schemaVersion: 1,
+          fileCount: 3,
+          includesPdfs: false,
+          archiveBytes: 65_536,
+          backupKind: 'auto',
+        },
+        {
+          fileName: 'ash_backup_pre_restore_20261223T073000_000Z.zip',
+          archivePath: 'D:\\data\\backups\\ash_backup_pre_restore_20261223T073000_000Z.zip',
+          createdAtUtc: '2026-12-23T07:30:00Z',
+          schemaVersion: 1,
+          fileCount: 5,
+          includesPdfs: true,
+          archiveBytes: 512_000,
+          backupKind: 'preRestore',
+        },
+      ]);
+      await act(async () => root!.render(<SyncAndBackupPanel key="latest-mixed" />));
+      await openSection('backup');
+      const mixedSummary = container!.querySelector('[data-testid="backup-latest-summary"]')!;
+      expect(mixedSummary.querySelector('[data-testid="backup-latest-kind"]')?.textContent).toBe(
+        'Trước khôi phục',
+      );
+      expect(mixedSummary.querySelector('[data-testid="backup-latest-source"]')?.textContent).toContain(
+        'Chỉ tính bản nội bộ trên máy',
+      );
+      expect(mixedSummary.textContent).toContain('ash_backup_pre_restore_20261223T073000_000Z.zip');
+
+      // 3) Kho nội bộ trống
+      mockedApi.backupListVerified.mockResolvedValueOnce([]);
+      await act(async () => root!.render(<SyncAndBackupPanel key="latest-empty" />));
+      await openSection('backup');
+      expect(container!.querySelector('[data-testid="backup-latest-summary"]')?.textContent).toContain(
+        'Chưa có bản sao lưu nội bộ trên máy',
+      );
+
+      // 4) Lỗi đọc thư mục sao lưu nội bộ
+      mockedApi.backupListVerified.mockRejectedValueOnce(new Error('IO denied'));
+      await act(async () => root!.render(<SyncAndBackupPanel key="latest-err" />));
+      await openSection('backup');
+      expect(container!.querySelector('[data-testid="backup-latest-summary"]')?.textContent).toContain(
+        'Không đọc được danh sách sao lưu nội bộ',
+      );
+    });
+
+    it('giữ nguyên kết quả cứu hộ và mở tab Sao lưu khi thoát rescueMode sang chế độ thường (mô phỏng App.tsx)', async () => {
+      mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(
+        makePreflight({
+          token: 'tok-rescue-handoff',
+          displayName: 'rescue_source.zip',
+          liveStoreUnavailable: true,
+          liveCounts: null,
+          rescueCopyRequired: true,
+          requiresOverwriteAck: true,
+          backupCounts: {
+            questionCount: 88,
+            flashcardCount: 24,
+            srsReviewCount: 150,
+            bookCount: 2,
+            hasInProgressExam: false,
+          },
+        }),
+      );
+      mockedApi.backupConfirmRestore.mockResolvedValueOnce(
+        makeRestoreResult({
+          restoredFiles: 6,
+          restoredPdfs: 1,
+          preRestoreBackupFile: null,
+          recoveredFromLockedStore: true,
+          cleanupWarning: 'cleanup warn',
+          restoredCounts: {
+            questionCount: 88,
+            flashcardCount: 24,
+            srsReviewCount: 150,
+            bookCount: 2,
+            hasInProgressExam: false,
+          },
+        }),
+      );
+
+      // Mô phỏng App.tsx: khi đang khóa thì gắn SyncAndBackupPanel(rescueMode=true),
+      // khi onDataChanged('restore', null) nổ thì tháo nhánh rescue và dựng mới SyncAndBackupPanel(rescueMode=false).
+      const { useState } = await import('react');
+      const { invalidateStoreGeneration } = await import('../../lib/storeGeneration');
+      function RescueHost() {
+        const [locked, setLocked] = useState(true);
+        if (locked) {
+          return (
+            <div data-testid="host-rescue">
+              <SyncAndBackupPanel
+                rescueMode={true}
+                rescueNotice="recovery_required:corrupt_live_database:none"
+                onDataChanged={(cause) => {
+                  if (cause === 'restore') {
+                    invalidateStoreGeneration();
+                    setLocked(false);
+                  }
+                }}
+              />
+            </div>
+          );
+        }
+        return (
+          <div data-testid="host-normal">
+            <SyncAndBackupPanel rescueMode={false} />
+          </div>
+        );
+      }
+
+      await act(async () => root!.render(<RescueHost />));
+      expect(container!.querySelector('[data-testid="host-rescue"]')).not.toBeNull();
+
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!.click();
+      });
+      await act(async () => {
+        document.querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!.click();
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
+      });
+
+      // Đã chuyển sang nhánh thường nhưng tab Sao lưu vẫn mở và kết quả cứu hộ không bị mất
+      expect(container!.querySelector('[data-testid="host-normal"]')).not.toBeNull();
+      expect(
+        container!.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-backup"]')?.getAttribute('aria-pressed'),
+      ).toBe('true');
+      const restoreBox = container!.querySelector('[data-testid="backup-restore-result"]')!;
+      expect(restoreBox).not.toBeNull();
+      expect(restoreBox.textContent).toContain('Kết quả cứu hộ toàn kho');
+      expect(restoreBox.textContent).toContain('88');
+      expect(restoreBox.textContent).toContain('24');
+      expect(restoreBox.textContent).toContain('150');
+      expect(restoreBox.textContent).toContain('rescue_source.zip');
+      expect(container!.querySelector('[data-testid="restore-cleanup-warning"]')).not.toBeNull();
+    });
+  });
 });

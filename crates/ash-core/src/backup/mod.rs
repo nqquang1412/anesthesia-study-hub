@@ -7,6 +7,7 @@ pub(crate) mod sqlite_verify;
 pub use preflight::{
     LiveStoreFingerprintResult, PreflightInspectionResult, RestoreSourceKind, StoreCountsSummary,
     compute_live_store_fingerprint, inspect_backup_for_preflight, is_live_store_empty,
+    read_store_counts_summary,
 };
 pub use recovery::{
     CommitPendingMarker, CompletedRollbackCleanup, RECOVERY_RESERVE_BYTES, RescueTransaction,

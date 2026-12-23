@@ -597,8 +597,12 @@ private class SafResultHandler(private val activity: Activity) {
                         output.flush()
                     }
                 }
+                val displayName = queryDisplayName(uri)
                 val ret = JSObject().apply {
                     put("byteLength", totalBytes)
+                    if (displayName != null) {
+                        put("displayName", displayName)
+                    }
                 }
                 invoke.resolve(ret)
             } catch (err: Exception) {

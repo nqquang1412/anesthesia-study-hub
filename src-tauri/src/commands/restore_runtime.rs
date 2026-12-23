@@ -12,8 +12,8 @@ use ash_core::backup::{
     collect_strict_live_assets, compute_live_store_fingerprint, compute_restore_disk_budget,
     create_and_verify_pre_restore_backup, inspect_backup_for_preflight,
     measure_live_store_disk_footprint, path_starts_with_platform, paths_equal_platform,
-    prune_backups_by_kind, quiesce_and_verify_wal_before_close, stage_verified_restore_archive,
-    verify_closed_db_has_no_unmerged_wal,
+    prune_backups_by_kind, quiesce_and_verify_wal_before_close, read_store_counts_summary,
+    stage_verified_restore_archive, verify_closed_db_has_no_unmerged_wal,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -379,6 +379,7 @@ pub struct RestoreExecutionOutput {
     pub active_exam_session_id: Option<String>,
     pub recovered_from_locked_store: bool,
     pub cleanup_warning: Option<String>,
+    pub restored_counts: StoreCountsSummary,
 }
 
 fn sha256_file_hex(path: &Path) -> Result<String, BackupError> {
@@ -453,6 +454,7 @@ struct PostRestoreInitialized {
     knowledge_index: KnowledgeIndex,
     sync_paused: bool,
     active_exam_session_id: Option<String>,
+    restored_counts: StoreCountsSummary,
 }
 
 /// Runs the exact `5.2` post-restore verification pipeline BEFORE the Commit Point (`N4` / `E6`),
@@ -474,12 +476,15 @@ fn run_post_restore_initialization(
         find_active_in_progress_exam_id(&new_conn).map_err(|e| e.to_string())?;
     let knowledge_index = KnowledgeIndex::rebuild_from_db(&new_conn).map_err(|e| e.to_string())?;
     verify_database_integrity(&new_conn).map_err(|e| e.to_string())?;
+    let restored_counts =
+        read_store_counts_summary(&new_conn, None, now_ms).map_err(|e| e.to_string())?;
 
     Ok(PostRestoreInitialized {
         conn: new_conn,
         knowledge_index,
         sync_paused,
         active_exam_session_id,
+        restored_counts,
     })
 }
 
@@ -712,6 +717,7 @@ where
             active_exam_session_id: initialized.active_exam_session_id,
             recovered_from_locked_store: true,
             cleanup_warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+            restored_counts: initialized.restored_counts,
         });
     }
 
@@ -1058,6 +1064,7 @@ where
         active_exam_session_id: initialized.active_exam_session_id,
         recovered_from_locked_store: false,
         cleanup_warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+        restored_counts: initialized.restored_counts,
     })
 }
 

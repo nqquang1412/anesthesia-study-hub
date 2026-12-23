@@ -9,8 +9,9 @@ use crate::protocols::ashmedia::MediaTileCache;
 use crate::qbank_pin::{PRIVATE_LEN, PRIVATE_SHA256};
 use ash_core::backup::{
     AUTO_BACKUP_KEEP_COUNT, AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions,
-    RestoreSourceKind, create_backup_zip, ensure_daily_auto_backup_with_snapshot_and_pins,
-    list_verified_backups, snapshot_database_for_backup,
+    RestoreSourceKind, StoreCountsSummary, create_backup_zip,
+    ensure_daily_auto_backup_with_snapshot_and_pins, list_verified_backups,
+    snapshot_database_for_backup,
 };
 #[cfg(test)]
 use ash_core::backup::restore_backup_zip;
@@ -52,6 +53,8 @@ pub struct SvgSelfCheckResult {
 #[serde(rename_all = "camelCase")]
 pub struct BackupResultDto {
     pub archive_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
     pub archive_sha256: String,
     pub archive_bytes: u64,
     pub file_count: usize,
@@ -70,6 +73,28 @@ pub struct RestoreResultDto {
     pub active_exam_session_id: Option<String>,
     pub recovered_from_locked_store: bool,
     pub cleanup_warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restored_counts: Option<StoreCountsSummary>,
+}
+
+pub(crate) fn sanitize_saved_file_name(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.replace('\0', " ").trim().to_string();
+    if trimmed.is_empty()
+        || trimmed.ends_with('/')
+        || trimmed.ends_with('\\')
+        || trimmed.contains("://")
+    {
+        return None;
+    }
+    let base = trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .map(str::trim)
+        .unwrap_or("");
+    if base.is_empty() || base == "." || base == ".." || base.chars().any(char::is_control) {
+        return None;
+    }
+    Some(base.to_string())
 }
 
 type TempZipCleanupGuard = ScopedDirFileCleanupGuard;
@@ -527,8 +552,11 @@ pub async fn backup_create_archive(
         })?;
 
         // Manual backups are user-managed; NEVER auto-prune on Manual creation (`5.3`, `T28`).
+        let display_name =
+            sanitize_saved_file_name(res.archive_path.file_name().and_then(|n| n.to_str()));
         Ok(BackupResultDto {
             archive_path: res.archive_path.display().to_string(),
+            display_name,
             archive_sha256: res.archive_sha256,
             archive_bytes: res.archive_bytes,
             file_count: res.file_count,
@@ -587,6 +615,7 @@ pub(crate) fn execute_backup_restore(
         active_exam_session_id: out.active_exam_session_id,
         recovered_from_locked_store: out.recovered_from_locked_store,
         cleanup_warning: out.cleanup_warning,
+        restored_counts: Some(out.restored_counts),
     })
 }
 
@@ -727,8 +756,10 @@ pub async fn backup_export_zip_dialog(
         };
         guard.disarm();
         let _ = std::fs::remove_file(&staged_zip);
+        let display_name = sanitize_saved_file_name(saf_res.display_name.as_deref());
         return Ok(Some(BackupResultDto {
-            archive_path: default_name,
+            archive_path: display_name.clone().unwrap_or_default(),
+            display_name,
             archive_sha256: res.archive_sha256,
             archive_bytes: saf_res.byte_length,
             file_count: res.file_count,
@@ -796,8 +827,11 @@ pub async fn backup_export_zip_dialog(
         .await
         .map_err(|e| format!("join backup_export_zip_dialog failed: {e}"))??;
 
+        let display_name =
+            sanitize_saved_file_name(res.archive_path.file_name().and_then(|n| n.to_str()));
         Ok(Some(BackupResultDto {
             archive_path: res.archive_path.display().to_string(),
+            display_name,
             archive_sha256: res.archive_sha256,
             archive_bytes: res.archive_bytes,
             file_count: res.file_count,
@@ -998,6 +1032,7 @@ pub async fn backup_confirm_restore(
         active_exam_session_id: out.active_exam_session_id,
         recovered_from_locked_store: out.recovered_from_locked_store,
         cleanup_warning: out.cleanup_warning,
+        restored_counts: Some(out.restored_counts),
     })
 }
 
@@ -1388,6 +1423,178 @@ mod tests {
                 "Không đủ dung lượng trống để chép tệp sao lưu (cần giữ dự phòng 128 MiB)"
             ),
             Some("insufficient_disk_space:0:0".into())
+        );
+    }
+
+    #[test]
+    fn sanitize_saved_file_name_extracts_basename_and_rejects_uris_and_blanks() {
+        assert_eq!(
+            sanitize_saved_file_name(Some("ash_backup_20261223.zip")),
+            Some("ash_backup_20261223.zip".into())
+        );
+        assert_eq!(
+            sanitize_saved_file_name(Some(r"D:\Users\dr\Backups\gmhs_custom.zip")),
+            Some("gmhs_custom.zip".into())
+        );
+        assert_eq!(
+            sanitize_saved_file_name(Some("  /tmp/my backup.zip  ")),
+            Some("my backup.zip".into())
+        );
+        for bad in [
+            None,
+            Some(""),
+            Some("   "),
+            Some("."),
+            Some(".."),
+            Some("dir/"),
+            Some(r"dir\"),
+            Some("content://com.android.externalstorage.documents/document/primary:backup.zip"),
+            Some("file:///storage/emulated/0/backup.zip"),
+            Some("bad\nname.zip"),
+        ] {
+            assert_eq!(sanitize_saved_file_name(bad), None, "expected None for {bad:?}");
+        }
+    }
+
+    #[test]
+    fn backup_and_restore_dtos_serialize_optional_feedback_fields() {
+        let with_name = serde_json::to_value(BackupResultDto {
+            archive_path: r"D:\Backups\custom.zip".into(),
+            display_name: Some("custom.zip".into()),
+            archive_sha256: "a".repeat(64),
+            archive_bytes: 12_345,
+            file_count: 4,
+            includes_pdfs: false,
+            pruned_count: 0,
+        })
+        .unwrap();
+        assert_eq!(with_name["displayName"], "custom.zip");
+
+        let without_name = serde_json::to_value(BackupResultDto {
+            archive_path: String::new(),
+            display_name: None,
+            archive_sha256: "b".repeat(64),
+            archive_bytes: 12_345,
+            file_count: 4,
+            includes_pdfs: false,
+            pruned_count: 0,
+        })
+        .unwrap();
+        assert!(without_name.get("displayName").is_none());
+        assert_eq!(without_name["archivePath"], "");
+
+        let restore_dto = serde_json::to_value(RestoreResultDto {
+            schema_version: 1,
+            restored_files: 6,
+            restored_pdfs: 1,
+            sync_paused: true,
+            pre_restore_backup_file: Some("ash_backup_pre_restore_20261223.zip".into()),
+            active_exam_session_id: None,
+            recovered_from_locked_store: false,
+            cleanup_warning: None,
+            restored_counts: Some(StoreCountsSummary {
+                question_count: 42,
+                flashcard_count: 15,
+                srs_review_count: 90,
+                book_count: 2,
+                has_in_progress_exam: false,
+            }),
+        })
+        .unwrap();
+        assert_eq!(restore_dto["restoredCounts"]["questionCount"], 42);
+        assert_eq!(restore_dto["restoredCounts"]["flashcardCount"], 15);
+        assert_eq!(restore_dto["restoredCounts"]["srsReviewCount"], 90);
+        assert_eq!(restore_dto["restoredCounts"]["bookCount"], 2);
+        assert_eq!(restore_dto["restoredCounts"]["hasInProgressExam"], false);
+    }
+
+    #[test]
+    fn execute_backup_restore_returns_real_restored_counts_from_live_store() {
+        let engine_guard = crate::test_support::acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp_src = tempfile::tempdir().unwrap();
+        let layout_src = resolve_windows_data_root(tmp_src.path()).unwrap();
+        let db_src = DbManager::open(
+            &layout_src.db_dir.join("anesthesia.sqlite"),
+            &layout_src.backups_dir,
+        )
+        .unwrap();
+
+        db_src
+            .with_conn_mut(|conn| {
+                let deck = ash_core::flashcards::create_deck(conn, "Airway", None, None, 1_000)
+                    .map_err(|e| e.to_string())?;
+                ash_core::flashcards::create_flashcard(
+                    conn,
+                    ash_core::flashcards::CreateFlashcardInput {
+                        deck_id: Some(deck.id),
+                        card_type: ash_core::flashcards::FlashcardCardType::Basic,
+                        front: "Propofol".into(),
+                        back: "1.5-2.5 mg/kg".into(),
+                        cloze_template: None,
+                        extra_note: None,
+                        image_refs: vec![],
+                        source_kind: ash_core::flashcards::FlashcardSourceKind::Manual,
+                        source_ref: None,
+                        source_question_id: None,
+                        source_highlight_id: None,
+                    },
+                    1_001,
+                )
+                .map_err(|e| e.to_string())?;
+                Ok(())
+            })
+            .unwrap();
+
+        let backup_zip = tmp_src.path().join("snapshot.zip");
+        db_src
+            .with_conn(|conn| {
+                create_backup_zip(
+                    conn,
+                    &layout_src,
+                    &backup_zip,
+                    BackupOptions {
+                        include_pdfs: false,
+                    },
+                    "2026-12-23T08:00:00Z",
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        drop(db_src);
+
+        let tmp_dst = tempfile::tempdir().unwrap();
+        let layout_dst = resolve_windows_data_root(tmp_dst.path()).unwrap();
+        let db_dst = DbManager::open(
+            &layout_dst.db_dir.join("anesthesia.sqlite"),
+            &layout_dst.backups_dir,
+        )
+        .unwrap();
+        let media_cache = Mutex::new(MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES));
+        let knowledge_index = RwLock::new(KnowledgeIndex::empty());
+        let knowledge_refresh_lock = Mutex::new(());
+
+        let result = execute_backup_restore(
+            &db_dst,
+            &pdf_engine,
+            &media_cache,
+            &knowledge_index,
+            &knowledge_refresh_lock,
+            &layout_dst,
+            &backup_zip,
+        )
+        .expect("restore must succeed");
+
+        assert_eq!(
+            result.restored_counts,
+            Some(StoreCountsSummary {
+                question_count: 0,
+                flashcard_count: 1,
+                srs_review_count: 0,
+                book_count: 0,
+                has_in_progress_exam: false,
+            })
         );
     }
 }
