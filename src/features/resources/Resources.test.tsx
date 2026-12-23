@@ -65,7 +65,7 @@ it('Back trong luyện OSCE đóng nguồn, hỏi, giữ bước khi hủy và t
   await back();
   expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
   await back();
-  expect(container.textContent).toContain('Bước hiện tại · 2');
+  expect(container.textContent).toContain('Bước 2');
   expect(mock).not.toHaveBeenCalled();
   await back();
   await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
@@ -315,7 +315,7 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
   const prompt = container.querySelector('h3')!;
   expect(document.activeElement).toBe(prompt);
   expect(container.textContent).not.toContain('Đáp án ẩn');
-  expect(container.querySelector('.rs-progress')?.textContent).toContain('Đã qua 2 bước');
+  expect(container.querySelector('.rs-progress')?.textContent).toContain('Bước 3');
   expect(button('Bỏ qua')).toBeUndefined();
   const press = (extra: KeyboardEventInit) =>
     prompt.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, ...extra }));
@@ -334,7 +334,7 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
   mock.mockResolvedValueOnce({ ...revealed, paused: true, seq: 4 });
   await act(async () => button('Tạm dừng').click());
   expect(container.textContent).not.toContain('Đáp án ẩn');
-  expect(container.querySelector('.rs-paused')?.textContent).toContain('1,25 giây');
+  expect(container.querySelector('.rs-paused')?.textContent).toContain('· 1 giây');
   mock.mockResolvedValueOnce({ ...revealed, seq: 5 });
   await act(async () => button('Tiếp tục').click());
   expect(button('Nhớ đủ').disabled).toBe(false);
@@ -630,6 +630,13 @@ it('xếp 2 cột rẽ nhánh Lưu đồ OSCE, bỏ Tiếp → Bước lặp và
     const branchGrid = container.querySelector('[data-testid="osce-branch-grid"]')!;
     expect(branchGrid).not.toBeNull();
     expect(branchGrid.querySelectorAll('.rs-branch-col')).toHaveLength(2);
+    // #268: hai cột phân biệt bằng nhãn, cùng lớp; số bước không đệm 0.
+    expect(new Set(Array.from(branchGrid.querySelectorAll('.rs-branch-col'), (n) => n.className)).size).toBe(1);
+    expect(Array.from(branchGrid.querySelectorAll('.rs-branch-col-tag'), (n) => n.textContent)).toEqual([
+      'Co giật', 'Loạn nhịp hoặc tụt huyết áp',
+    ]);
+    const badges = () => Array.from(container.querySelectorAll('.rs-step-badge'), (n) => n.textContent);
+    expect(badges()).toEqual(['1', '2', '3', '4', '5']);
     expect(container.textContent).not.toContain('Tiếp → Bước 2');
 
     // Chuyển sang Bảng chấm -> bảng 3 cột + checkbox tick tăng đếm + Đặt lại
@@ -637,6 +644,10 @@ it('xếp 2 cột rẽ nhánh Lưu đồ OSCE, bỏ Tiếp → Bước lặp và
     expect(localStorage.getItem('ash-osce-view-mode')).toBe('rubric');
     const table = container.querySelector('table.rs-rubric-table')!;
     expect(table).not.toBeNull();
+    expect(badges()).toEqual(['1', '2', '3', '4', '5']);
+    expect(Array.from(table.querySelectorAll('.rs-rubric-branch-chip'), (n) => n.textContent)).toEqual([
+      'Co giật → 3', 'Loạn nhịp hoặc tụt huyết áp → 4',
+    ]);
     const progress = container.querySelector('[data-testid="osce-rubric-progress"]')!;
     expect(progress.textContent).toContain('Đã đạt 0 /');
     const firstCheck = table.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
@@ -761,9 +772,9 @@ it('Practice gọi onDataChanged ngay khi hoàn thành trạm (done), chấm m�
   const onDataChanged = vi.fn();
   const close = vi.fn();
 
-  mock
-    .mockResolvedValueOnce(doneRun)
-    .mockResolvedValueOnce(ratedRun);
+  mock.mockImplementation(async (op) =>
+    op === 'osce_step' ? doneRun : op === 'osce_rate' ? ratedRun : station268(1),
+  );
 
   await act(async () =>
     root.render(<Practice initial={openRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
@@ -786,7 +797,7 @@ it('Practice gọi onDataChanged ngay khi hoàn thành trạm (done), chấm m�
   // 3. Bỏ lượt (abandoned) -> gọi onDataChanged và đóng.
   const pausedRun: Run = { ...openRun, paused: true };
   const abandonRun: Run = { ...openRun, seq: 2, status: 'abandoned' };
-  mock.mockResolvedValueOnce(abandonRun);
+  mock.mockResolvedValue(abandonRun);
   await act(async () =>
     root.render(<Practice key="abandon-run" initial={pausedRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
   );
@@ -974,6 +985,201 @@ it('Resources chặn mọi lệnh ghi qua cổng thế hệ kho (runStoreWrite) 
   }
 });
 
+const doneRun = (extra: Partial<Run> = {}): Run => {
+  const s = (ordinal: number, elapsed: number | null) => ({
+    ordinal, elapsed, prompt: `Câu ${ordinal}`, revealed: true, mark: 'known' as const, choice: '',
+  });
+  return {
+    itemId: 'osce-268', revisionId: 'r1', runId: 'run-1', seq: 9, title: 'QA', scope: 'QA', sourceLabel: 'QA',
+    paused: false, scheduled: false, status: 'done', canSkip: true, prompt: 'Câu 5',
+    step: s(5, 0), steps: [s(1, 7351), s(2, 999), s(3, null), s(4, 65499), s(5, 0)], ...extra,
+  };
+};
+const station268 = (due: number | null) => ({
+  itemId: 'osce-268', due, notes: [], history: [],
+  heads: [{ revisionId: 'r2', updated: 1, deleted: false, payload: create('osce').payload }],
+});
+
+it('#268 · đang luyện chỉ ghi tổng số bước chắc chắn khi không còn nhánh lệch, không lộ bước sau', async () => {
+  const open = doneRun({ status: 'open', steps: undefined, step: { ...doneRun().step, ordinal: 2, revealed: false } });
+  const shown = async (extra: Partial<Run>) => {
+    await act(async () =>
+      root.render(<Practice key={JSON.stringify(extra)} initial={{ ...open, ...extra }} open={vi.fn()} close={vi.fn()} />),
+    );
+    return container.querySelector('#rs-progress')?.textContent;
+  };
+  expect(await shown({ stepTotal: 5, stepTotalExact: true })).toBe('Bước 2/5');
+  expect(await shown({ stepTotal: 6, stepTotalExact: false })).toBe('Bước 2 · tối đa 6');
+  expect(await shown({})).toBe('Bước 2');
+});
+
+it('#268 · tổng kết ghi giây tròn, đưa trạm chưa có lịch vào lịch ôn rồi luyện lại bằng phiên tự do mới', async () => {
+  const onDataChanged = vi.fn();
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_get') return station268(null);
+    if (op === 'osce_start')
+      return doneRun({ runId: 'run-2', seq: 0, status: 'open', steps: undefined, stepTotal: 5, stepTotalExact: true,
+        step: { ...doneRun().step, ordinal: 1, revealed: false } });
+    return true;
+  });
+  await act(async () =>
+    root.render(<Practice initial={doneRun()} open={vi.fn()} close={vi.fn()} onDataChanged={onDataChanged} />),
+  );
+  expect(Array.from(container.querySelectorAll('li p'), (p) => p.textContent!.split(' · ')[1])).toEqual([
+    '7 giây', 'Dưới 1 giây', 'Chưa ghi nhận', '65 giây', 'Dưới 1 giây',
+  ]);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+
+  button('Đưa vào lịch ôn').focus();
+  await act(async () => button('Đưa vào lịch ôn').click());
+  expect(mock).toHaveBeenCalledWith('resource_schedule', {
+    request: expect.objectContaining({ itemId: 'osce-268', baseRevisionId: 'r2', enabled: true }),
+  });
+  expect(button('Đưa vào lịch ôn')).toBeUndefined();
+  expect(container.querySelector('[role=status]')?.textContent).toBe('Đã đưa vào lịch ôn.');
+  expect(document.activeElement).toBe(button('Luyện lại'));
+  expect(onDataChanged).toHaveBeenCalledTimes(1);
+
+  await act(async () => button('Luyện lại').click());
+  expect(mock).toHaveBeenLastCalledWith('osce_start', {
+    request: { requestId: expect.any(String), itemId: 'osce-268', revisionId: 'r2', mode: 'free' },
+  });
+  expect(container.querySelector('#rs-progress')?.textContent).toBe('Bước 1/5');
+  expect(document.activeElement).toBe(container.querySelector('h3'));
+  expect(onDataChanged).toHaveBeenCalledTimes(2);
+});
+
+it('#268 · phiên theo lịch chưa tự chấm giữ bước chấm, chấm xong mới luyện lại; trạm có lịch không mời thêm', async () => {
+  const scheduled = doneRun({ scheduled: true, intervals: [{ rating: 3, labelVi: '3 ngày' }] });
+  mock.mockImplementation(async (op) =>
+    op === 'resource_get' ? station268(1) : { ...scheduled, intervals: undefined, log: 'log', due: 5 },
+  );
+  await act(async () => root.render(<Practice initial={scheduled} open={vi.fn()} close={vi.fn()} />));
+  expect(button('Luyện lại').disabled).toBe(true);
+  expect(document.getElementById(button('Luyện lại').getAttribute('aria-describedby')!)).not.toBeNull();
+  expect(button('Đưa vào lịch ôn')).toBeUndefined();
+  await act(async () => button('Luyện lại').click());
+  expect(mock).not.toHaveBeenCalledWith('osce_start', expect.anything());
+  await act(async () => button('Tốt · 3 ngày').click());
+  expect(button('Luyện lại').disabled).toBe(false);
+  expect(button('Đưa vào lịch ôn')).toBeUndefined();
+});
+
+it('#268 · không mở được phiên mới thì giữ nguyên tổng kết và báo lý do', async () => {
+  mock.mockImplementation(async (op) => {
+    if (op === 'osce_start') throw 'run_active';
+    return station268(1);
+  });
+  await act(async () => root.render(<Practice initial={doneRun()} open={vi.fn()} close={vi.fn()} />));
+  await act(async () => button('Luyện lại').click());
+  expect(container.querySelector('[role=alert]')?.textContent).toContain('lượt luyện đang mở');
+  expect(container.querySelectorAll('ol li')).toHaveLength(5);
+});
+
+const stationNote = () => container.querySelector('#rs-station-note')?.textContent;
+const starts = () => mock.mock.calls.filter(([op]) => op === 'osce_start');
+const renderDone = (extra: Partial<Run> = {}) =>
+  act(async () => root.render(<Practice initial={doneRun(extra)} open={vi.fn()} close={vi.fn()} />));
+
+it('#268 · không đọc được trạm thì báo, thử lại được, và không mở phiên bằng phiên bản cũ', async () => {
+  let fail = true;
+  mock.mockImplementation(async (op) => {
+    if (op !== 'resource_get') return true;
+    if (fail) throw 'database is locked';
+    return station268(null);
+  });
+  await renderDone();
+  expect(stationNote()).toBe('Chưa đọc được lịch ôn của trạm.');
+  expect(container.querySelectorAll('ol li')).toHaveLength(5);
+  expect(container.querySelector('[role=alert]')).toBeNull();
+  expect(button('Đưa vào lịch ôn')).toBeUndefined();
+
+  // Luyện lại tự đọc lại trạm; vẫn lỗi thì không gửi phiên bản của lượt cũ.
+  await act(async () => button('Luyện lại').click());
+  expect(starts()).toHaveLength(0);
+  expect(button('Luyện lại').disabled).toBe(false);
+
+  fail = false;
+  button('Thử lại').focus();
+  await act(async () => button('Thử lại').click());
+  expect(stationNote()).toBeUndefined();
+  expect(button('Thử lại')).toBeUndefined();
+  expect(button('Đưa vào lịch ôn')).toBeDefined();
+  expect(document.activeElement).toBe(button('Luyện lại'));
+});
+
+it('#268 · trạm đã xóa thì nói không còn và không mời thử lại', async () => {
+  mock.mockImplementation(async () => {
+    throw 'missing_resource';
+  });
+  await renderDone();
+  expect(stationNote()).toBe('Trạm này không còn trong kho.');
+  expect(button('Thử lại')).toBeUndefined();
+  expect(button('Đưa vào lịch ôn')).toBeUndefined();
+  expect(button('Luyện lại').disabled).toBe(true);
+  expect(button('Xem trạm và nguồn').disabled).toBe(true);
+  expect(button('Về danh mục').disabled).toBe(false);
+  expect(container.querySelectorAll('ol li')).toHaveLength(5);
+});
+
+it('#268 · trạm có bản mới trong lúc xem tổng kết: xếp lịch và luyện lại đều dùng bản mới nhất', async () => {
+  let rev = 'r2';
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_get') {
+      const d = station268(null);
+      return { ...d, heads: [{ ...d.heads[0], revisionId: rev }] };
+    }
+    if (op === 'osce_start') return doneRun({ runId: 'run-2', status: 'open', steps: undefined });
+    return true;
+  });
+  await renderDone();
+  rev = 'r3';
+  await act(async () => button('Đưa vào lịch ôn').click());
+  expect(mock).toHaveBeenLastCalledWith('resource_schedule', {
+    request: expect.objectContaining({ baseRevisionId: 'r3' }),
+  });
+  rev = 'r4';
+  await act(async () => button('Luyện lại').click());
+  expect(starts().map(([, a]) => (a as { request: { revisionId: string } }).request.revisionId)).toEqual(['r4']);
+});
+
+it('#268 · ghi chú hoặc nội dung đang xung đột thì khóa luyện lại, không mời xếp lịch, vẫn mở được trạm', async () => {
+  const d = station268(null);
+  const note = { revisionId: 'n1', updated: 1, deleted: false, payload: { text: '', saved: false } };
+  for (const [key, conflicted] of Object.entries({
+    note: { ...d, notes: [note, { ...note, revisionId: 'n2' }] },
+    body: { ...d, heads: [d.heads[0], { ...d.heads[0], revisionId: 'r9' }] },
+  })) {
+    mock.mockImplementation(async () => conflicted);
+    await act(async () => root.render(<Practice key={key} initial={doneRun()} open={vi.fn()} close={vi.fn()} />));
+    expect(stationNote()).toContain('Có nhiều phiên bản');
+    expect(button('Luyện lại').disabled).toBe(true);
+    expect(button('Luyện lại').getAttribute('aria-describedby')).toBe('rs-station-note');
+    expect(button('Đưa vào lịch ôn')).toBeUndefined();
+    expect(button('Thử lại')).toBeUndefined();
+    expect(button('Xem trạm và nguồn').disabled).toBe(false);
+  }
+  expect(starts()).toHaveLength(0);
+});
+
+it('#268 · phiên theo lịch chưa chấm vẫn chấm được khi không đọc được trạm', async () => {
+  const scheduled = doneRun({ scheduled: true, intervals: [{ rating: 3, labelVi: '3 ngày' }] });
+  mock.mockImplementation(async (op) => {
+    if (op === 'osce_rate') return { ...scheduled, intervals: undefined, log: 'log', due: 5 };
+    throw 'database is locked';
+  });
+  await renderDone(scheduled);
+  expect(stationNote()).toBe('Chưa đọc được lịch ôn của trạm.');
+  expect(button('Tốt · 3 ngày').disabled).toBe(false);
+  expect(button('Luyện lại').disabled).toBe(true);
+  await act(async () => button('Thử lại').click());
+  expect(button('Tốt · 3 ngày')).toBeDefined();
+  await act(async () => button('Tốt · 3 ngày').click());
+  expect(mock).toHaveBeenCalledWith('osce_rate', { request: expect.objectContaining({ rating: 3 }) });
+  expect(container.textContent).toContain('Đã ghi lượt ôn');
+  expect(button('Luyện lại').disabled).toBe(false);
+});
+
 it('RM-16d2 · Tài liệu/OSCE dùng .ash-btn/.ash-seg/.ash-chip, 0 .rs-primary/lớp cũ và <= 1 nút primary mỗi màn', async () => {
   mock.mockImplementation(async (op) => {
     if (op === 'resource_list') {
@@ -1040,6 +1246,7 @@ it('RM-16d2 · resources.css dùng :where(:not(...)) giữ kiểu tab OSCE/Sổ 
   const css = fsMod.readFileSync('src/features/resources/resources.css', 'utf8');
   expect(css).not.toMatch(/\.rs-root\s+button\s*,/);
   expect(css).not.toMatch(/\.rs-root\s+button:not\(/);
+  expect(css).not.toMatch(/uppercase|is-alt/);
   expect(css).toContain('.rs-root button:where(:not(.ash-btn, .ash-seg, .ash-chip))');
   expect(css).toMatch(/\.rs-tabs\s+button\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*min-height:\s*max\(40px,\s*var\(--control-min\)\);[^}]*box-shadow:\s*none;/s);
   // RM-16d5 (#226): huy hiệu số bước OSCE không bị ngắt giữa hai chữ số ở font_scale 2.0.

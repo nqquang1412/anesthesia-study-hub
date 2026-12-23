@@ -61,6 +61,27 @@ pub(super) fn validate(nodes: &[Node], sources: &HashSet<&String>) -> Result<()>
     }
     Ok(())
 }
+/// Số bước ít nhất và nhiều nhất còn lại sau nút `id`, mỗi nút chỉ tính một lần.
+/// Trả `None` khi lưu đồ hỏng (thiếu đích hoặc có vòng lặp).
+fn remaining<'a>(
+    id: &'a str,
+    nodes: &HashMap<&'a str, &'a Node>,
+    seen: &mut HashMap<&'a str, Option<(usize, usize)>>,
+) -> Option<(usize, usize)> {
+    if let Some(known) = seen.get(id) {
+        return *known;
+    }
+    // Nút đang đi dở giữ `None`: gặp lại nghĩa là vòng lặp.
+    seen.insert(id, None);
+    let mut span: Option<(usize, usize)> = None;
+    for e in &nodes.get(id)?.edges {
+        let (lo, hi) = remaining(&e.target, nodes, seen)?;
+        span = Some(span.map_or((lo + 1, hi + 1), |(a, b)| (a.min(lo + 1), b.max(hi + 1))));
+    }
+    let span = span.unwrap_or((0, 0));
+    seen.insert(id, Some(span));
+    Some(span)
+}
 fn due(c: &Connection, item: &str, now: i64) -> Result<String> {
     let card = revisions::card(c, item)?
         .filter(|v| !v.is_suspended && v.due_epoch_ms.is_some_and(|t| t <= now))
@@ -105,6 +126,13 @@ pub(super) fn read(c: &Connection, q: &Value, now: i64) -> Result<Value> {
         && let Ok(card) = due(c, id, now)
     {
         v["intervals"] = json!(preview_srs_card_intervals(c, &card, now)?);
+    }
+    let by_id = b.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    if let Some((lo, hi)) = remaining(&n.id, &by_id, &mut HashMap::new())
+        && let Some(done) = v["step"]["ordinal"].as_u64()
+    {
+        v["stepTotal"] = json!(done + hi as u64);
+        v["stepTotalExact"] = json!(lo == hi);
     }
     v["canSkip"] = json!(n.kind != "branch");
     v["title"] = json!(b.title);

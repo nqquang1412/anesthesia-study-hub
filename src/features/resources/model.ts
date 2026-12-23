@@ -71,6 +71,9 @@ export type Detail = {
   due: number | null;
   history: { id: string; updated: number }[];
 };
+/** Kênh đang có nhiều phiên bản; phải so sánh xong mới luyện hoặc xếp lịch được. */
+export const conflictOf = (d: Detail) =>
+  d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
 export type Catalog = {
   pending: number;
   packErrors: string[];
@@ -111,6 +114,9 @@ export type Run = {
   scheduled: boolean;
   status: 'open' | 'done' | 'abandoned';
   canSkip: boolean;
+  /** Số bước đã qua cộng đường dài nhất còn lại; chỉ là tổng chắc chắn khi `stepTotalExact`. */
+  stepTotal?: number;
+  stepTotalExact?: boolean;
   step: RecordStep;
   prompt: string;
   answer?: string;
