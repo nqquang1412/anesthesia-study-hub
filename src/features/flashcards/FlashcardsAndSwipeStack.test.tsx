@@ -3196,5 +3196,85 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(summary.querySelector('[data-testid="summary-next-due"]')?.textContent).toContain('Sau 4 ngày');
       expect(summary.querySelector('[data-testid="summary-next-due"]')?.textContent).not.toContain('10 phút');
     });
+
+    describe('#260 · dọn mốc tải và cờ đang tải', () => {
+      // Lô đủ 100 mục cùng một thẻ: chấm một lần là hết lô, khỏi lặp 100 lượt.
+      const fullBatch = (card: FlashcardRecord) => Array.from({ length: 100 }, () => makeReviewItem(card));
+      const button = (text: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.includes(text))!;
+      const click = (el: HTMLElement) => act(async () => el.click());
+      const rateGood = async () => {
+        await click(container!.querySelector<HTMLElement>('[data-testid="flashcard-reveal-btn"]')!);
+        await click(container!.querySelectorAll<HTMLElement>('.fsrs-row .rate-btn')[2]);
+      };
+
+      it('lô toàn thẻ vừa chấm bị lọc hết thì dừng, không quay vòng tải', async () => {
+        let save!: (outcome: SrsReviewOutcome) => void;
+        let queue!: (items: FlashcardReviewItem[]) => void;
+        mockedApi.flashcardGetDueQueue
+          .mockResolvedValueOnce([makeReviewItem(CARD_CLOZE_QBANK)])
+          .mockImplementationOnce(() => new Promise((resolve) => { queue = resolve; }));
+        mockedApi.flashcardReviewCard.mockImplementationOnce(() => new Promise((resolve) => { save = resolve; }));
+        await act(async () => root!.render(<FlashcardsView />));
+        await rateGood();
+        await click(button(DEFAULT_DECK.name));
+        await act(async () => save(makeRealOutcome(CARD_CLOZE_QBANK.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS)));
+        await act(async () => queue(fullBatch(CARD_CLOZE_QBANK)));
+        expect(container!.querySelector('[data-testid="flashcard-session-summary"]')).not.toBeNull();
+        expect(container!.querySelector('[data-testid="flashcards-loading-more-due"]')).toBeNull();
+        expect(button('Ôn tập').textContent).toBe('Ôn tập (0)');
+        expect(mockedApi.flashcardGetDueQueue).toHaveBeenCalledTimes(2);
+      });
+
+      it('lỗi tải lô tiếp: báo lỗi, không tự lặp, bấm thử lại thì ôn tiếp cùng phiên', async () => {
+        mockedApi.flashcardGetDueQueue
+          .mockResolvedValueOnce(fullBatch(CARD_CLOZE_QBANK))
+          .mockRejectedValueOnce(new Error('Kho đang bận'))
+          .mockResolvedValueOnce([makeReviewItem(CARD_BASIC_LIB)]);
+        await act(async () => root!.render(<FlashcardsView />));
+        await rateGood();
+        expect(container!.querySelector('[data-testid="flashcard-next-batch-error"]')).not.toBeNull();
+        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+        expect(container!.textContent).not.toContain('Đã ôn xong');
+        expect(mockedApi.flashcardGetDueQueue).toHaveBeenCalledTimes(2);
+        await click(button('Thử tải tiếp'));
+        expect(container!.querySelector('[role="alert"]')).toBeNull();
+        expect(container!.querySelector('.cloze-card')?.getAttribute('data-card-id')).toBe(CARD_BASIC_LIB.id);
+        expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 2/2');
+      });
+
+      it('lượt tải khác đè lên lô tiếp rồi lỗi: cờ đang tải vẫn hạ và phiên ôn tải lại được', async () => {
+        const many = Array.from({ length: 201 }, (_, i) => ({ ...CARD_BASIC_LIB, id: `fc-${i}` }));
+        mockedApi.flashcardListCards.mockResolvedValueOnce(many).mockRejectedValueOnce(new Error('Kho đang bận'));
+        mockedApi.flashcardGetDueQueue
+          .mockResolvedValueOnce(fullBatch(CARD_CLOZE_QBANK))
+          .mockImplementationOnce(() => new Promise(() => {}))
+          .mockResolvedValue([makeReviewItem(CARD_BASIC_LIB)]);
+        await act(async () => root!.render(<FlashcardsView />));
+        await rateGood();
+        expect(mockedApi.flashcardGetDueQueue).toHaveBeenCalledTimes(2);
+        await click(button('Quản lý thẻ'));
+        await click(button('Tải thêm thẻ'));
+        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+        expect(button('Tải thêm thẻ').disabled).toBe(false);
+        await click(button('Ôn tập'));
+        expect(container!.querySelector('.cloze-card')?.getAttribute('data-card-id')).toBe(CARD_BASIC_LIB.id);
+      });
+
+      it('huy hiệu đến hạn theo cờ còn thẻ: tổng thật khi biết, dấu + khi chỉ biết một lô', async () => {
+        let due = 102;
+        mockedApi.srsGetQueueCounts.mockImplementation(async () => ({ ...makeQueueCounts(), flashcardDueCount: due }));
+        mockedApi.flashcardGetDueQueue.mockResolvedValue(
+          Array.from({ length: 100 }, (_, i) => makeReviewItem({ ...CARD_BASIC_LIB, id: `fc-${i}` })),
+        );
+        await act(async () => root!.render(<FlashcardsView />));
+        expect(button('Ôn tập').textContent).toBe('Ôn tập (102)');
+        due = 101;
+        await rateGood();
+        expect(button('Ôn tập').textContent).toBe('Ôn tập (101)');
+        await click(button(DEFAULT_DECK.name));
+        expect(button('Ôn tập').textContent).toBe('Ôn tập (100+)');
+      });
+    });
   });
 });

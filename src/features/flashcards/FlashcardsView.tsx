@@ -192,9 +192,10 @@ export function FlashcardsView({
   onJumpToLibrary,
 }: FlashcardsViewProps) {
   const unmountedRef = useRef<boolean>(false);
-  const loadSeqRef = useRef<number>(0);
-  const countsSeqRef = useRef<number>(0);
+  // Một trục thời gian chung cho lượt tải, lượt lưu và số đếm.
   const timelineSeqRef = useRef<number>(0);
+  const latestLoadSeqRef = useRef<number>(0);
+  const countsSeqRef = useRef<number>(0);
   const reviewSessionIdRef = useRef<number>(1);
   const lastSavedSeqByCardRef = useRef<Map<string, number>>(new Map());
   const inFlightReviewCardIdsRef = useRef<Set<string>>(new Set());
@@ -202,7 +203,7 @@ export function FlashcardsView({
   const lastAppliedDueLoadSeqRef = useRef<number>(0);
   const consumedCard = useRef(initialCardId ? { id: initialCardId, seq: initialCardSeq } : null);
   const swipeCommittingRef = useRef(false);
-  const swipeExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishSwipeExitRef = useRef<(() => void) | null>(null);
   const reviewIdemSeqRef = useRef<number>(0);
   const windowComposingRef = useRef<boolean>(false);
   const inputComposingRef = useRef<boolean>(false);
@@ -308,10 +309,7 @@ export function FlashcardsView({
           : reviewFeedback.compactText;
 
   const cancelSwipeExitTimer = useCallback(() => {
-    if (swipeExitTimerRef.current !== null) {
-      clearTimeout(swipeExitTimerRef.current);
-      swipeExitTimerRef.current = null;
-    }
+    finishSwipeExitRef.current?.();
   }, []);
 
   const beginNewReviewSession = useCallback(() => {
@@ -414,12 +412,9 @@ export function FlashcardsView({
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
-      if (swipeExitTimerRef.current !== null) {
-        clearTimeout(swipeExitTimerRef.current);
-        swipeExitTimerRef.current = null;
-      }
+      cancelSwipeExitTimer();
     };
-  }, []);
+  }, [cancelSwipeExitTimer]);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -473,6 +468,16 @@ export function FlashcardsView({
     [],
   );
 
+  // Lượt tải mới nhất hạ mọi cờ, kể cả cờ của lượt bị nó đè lên.
+  const finishLoad = useCallback((loadStartSeq: number) => {
+    if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
+      return;
+    }
+    setIsLoading(false);
+    setIsLoadingMore(false);
+    setIsLoadingNextBatch(false);
+  }, []);
+
   const loadWorkspaceData = useCallback(
     async (
       deckFilter: string | null,
@@ -480,8 +485,8 @@ export function FlashcardsView({
       targetCardId: string | null = null,
       isLoadMore: boolean = false,
     ) => {
-      const seq = ++loadSeqRef.current;
       const loadStartSeq = ++timelineSeqRef.current;
+      latestLoadSeqRef.current = loadStartSeq;
       const capturedSessionId = reviewSessionIdRef.current;
       if (isLoadMore) {
         setIsLoadingMore(true);
@@ -516,7 +521,7 @@ export function FlashcardsView({
           const prevCount = nextCards.length;
           currentLimit += BROWSE_PAGE_SIZE;
           const expandedBatch = await ashApi.flashcardListCards(deckFilter, currentLimit + 1, 0);
-          if (unmountedRef.current || seq !== loadSeqRef.current) {
+          if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
             return;
           }
           nextHasMore = expandedBatch.length > currentLimit;
@@ -527,7 +532,7 @@ export function FlashcardsView({
           }
         }
 
-        if (unmountedRef.current || seq !== loadSeqRef.current) {
+        if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
           return;
         }
         const filteredDue = filterSavedSinceLoadStart(rawNextDue, loadStartSeq);
@@ -543,7 +548,6 @@ export function FlashcardsView({
         if (capturedSessionId === reviewSessionIdRef.current) {
           setDueQueue(filteredDue);
           setDueBatchHasMore(batchCapped && filteredDue.length > 0);
-          setIsLoadingNextBatch(false);
           setNextBatchError(null);
         }
         if (nextCounts && loadStartSeq >= countsSeqRef.current) {
@@ -554,26 +558,20 @@ export function FlashcardsView({
           setIsRevealed(false);
         }
       } catch (err) {
-        if (!unmountedRef.current && seq === loadSeqRef.current) {
+        if (!unmountedRef.current && loadStartSeq === latestLoadSeqRef.current) {
           setErrorMessage(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (!unmountedRef.current && seq === loadSeqRef.current) {
-          if (isLoadMore) {
-            setIsLoadingMore(false);
-          } else {
-            setIsLoading(false);
-          }
-        }
+        finishLoad(loadStartSeq);
       }
     },
-    [filterSavedSinceLoadStart],
+    [filterSavedSinceLoadStart, finishLoad],
   );
 
   const loadNextDueBatch = useCallback(
     async (deckFilter: string | null) => {
-      const seq = ++loadSeqRef.current;
       const loadStartSeq = ++timelineSeqRef.current;
+      latestLoadSeqRef.current = loadStartSeq;
       const capturedSessionId = reviewSessionIdRef.current;
       setIsLoadingNextBatch(true);
       setNextBatchError(null);
@@ -589,7 +587,7 @@ export function FlashcardsView({
         ]);
         if (
           unmountedRef.current ||
-          seq !== loadSeqRef.current ||
+          loadStartSeq !== latestLoadSeqRef.current ||
           capturedSessionId !== reviewSessionIdRef.current
         ) {
           return;
@@ -606,7 +604,7 @@ export function FlashcardsView({
       } catch (err) {
         if (
           !unmountedRef.current &&
-          seq === loadSeqRef.current &&
+          loadStartSeq === latestLoadSeqRef.current &&
           capturedSessionId === reviewSessionIdRef.current
         ) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -614,16 +612,10 @@ export function FlashcardsView({
           setErrorMessage(msg);
         }
       } finally {
-        if (
-          !unmountedRef.current &&
-          seq === loadSeqRef.current &&
-          capturedSessionId === reviewSessionIdRef.current
-        ) {
-          setIsLoadingNextBatch(false);
-        }
+        finishLoad(loadStartSeq);
       }
     },
-    [filterSavedSinceLoadStart],
+    [filterSavedSinceLoadStart, finishLoad],
   );
 
   useEffect(() => {
@@ -747,11 +739,15 @@ export function FlashcardsView({
         if (fromSwipe && !prefersReducedMotion()) {
           const remainingMs = SWIPE_COMMIT_ANIMATION_MS - (performance.now() - startedAt);
           if (remainingMs > 0) {
+            // Hết giờ hay bị hủy đều phải kết thúc lời hứa, nếu không lượt lưu treo mãi.
             await new Promise<void>((resolve) => {
-              swipeExitTimerRef.current = setTimeout(() => {
-                swipeExitTimerRef.current = null;
+              const finish = () => {
+                clearTimeout(timer);
+                finishSwipeExitRef.current = null;
                 resolve();
-              }, remainingMs);
+              };
+              const timer = setTimeout(finish, remainingMs);
+              finishSwipeExitRef.current = finish;
             });
           }
         }
@@ -1100,13 +1096,11 @@ export function FlashcardsView({
           decks.reduce((sum, d) => sum + d.cardCount, 0)),
     cards.length,
   );
-  const displayDueCount =
-    selectedDeckId === null &&
-    dueQueue.length >= 100 &&
-    queueCounts &&
-    queueCounts.flashcardDueCount > dueQueue.length
-      ? queueCounts.flashcardDueCount
-      : dueQueue.length;
+  const displayDueCount = !dueBatchHasMore
+    ? dueQueue.length
+    : exactBackendRemaining !== null && exactBackendRemaining >= dueQueue.length
+      ? exactBackendRemaining
+      : `${dueQueue.length}+`;
   const suspendedCount =
     selectedDeckId === null && queueCounts?.flashcardSuspendedCount !== undefined
       ? queueCounts.flashcardSuspendedCount
