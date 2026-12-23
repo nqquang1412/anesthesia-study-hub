@@ -215,7 +215,7 @@ export function useWorkbenchKeyboard({
         // Giữ Enter gốc cho đáp án chưa chọn, các nút chức năng và mục điều hướng KHÁC mục hiện tại.
         // Chỉ mục điều hướng đang chọn (aria-current="page") được coi là "đứng yên" để Enter nộp đáp án.
         if (activeEl?.matches('button, a[href], summary, [role="button"]') &&
-            !activeEl.matches('.option-btn[aria-pressed="true"], .top-nav button[aria-current="page"], .floating-pill button[aria-current="page"]')) {
+            !activeEl.matches('.option-btn[aria-checked="true"], .top-nav button[aria-current="page"], .floating-pill button[aria-current="page"]')) {
           return;
         }
         if (
@@ -231,7 +231,7 @@ export function useWorkbenchKeyboard({
           onSubmitTutorItem();
         } else if (
           viewMode === 'quickPreview' && previewDetail && !previewChecked &&
-          document.querySelector(`${optionSelector}[aria-pressed="true"]`)
+          document.querySelector(`${optionSelector}[aria-checked="true"]`)
         ) {
           event.preventDefault();
           onCheckPreview();

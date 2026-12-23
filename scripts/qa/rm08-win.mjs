@@ -102,7 +102,7 @@ async function submit(page, plan, stage) {
     await page.locator('button.option-btn:enabled').first().waitFor();
     const id = clean(await page.locator('.study-desk[data-question-code]').getAttribute('data-question-code') ?? '');
     const q = need(plan.get(id), 'Mã câu');
-    need(!seen.has(id) && !await page.locator('button.option-btn[aria-pressed=true]').count(), 'Trạng thái câu');
+    need(!seen.has(id) && !await page.locator('button.option-btn[aria-checked=true]').count(), 'Trạng thái câu');
     seen.add(id);
     if (q.outcome !== 'blank') {
       const choices = await page.locator('button.option-btn .option-text').allTextContents();
@@ -110,7 +110,7 @@ async function submit(page, plan, stage) {
       need(indices.length === 1, 'Lựa chọn không duy nhất');
       const choice = page.locator('button.option-btn').nth(indices[0]);
       await choice.click();
-      await choice.and(page.locator('[aria-pressed=true]')).waitFor();
+      await choice.and(page.locator('[aria-checked=true]')).waitFor();
     }
     answers.push({ topic: q.name, outcome: q.outcome });
     if (i < plan.size) await page.locator('.workbench-action-bar button:has(.next-label)').click();

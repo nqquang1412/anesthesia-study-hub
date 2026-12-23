@@ -1948,7 +1948,7 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
     expect(document.activeElement === a).toBe(true);
     expect(a.getBoundingClientRect().top).toBeGreaterThanOrEqual(80);
     expect(a.getBoundingClientRect().bottom).toBeLessThanOrEqual(680);
-    expect(a.getAttribute('aria-pressed')).toBe('false');
+    expect(a.getAttribute('aria-checked')).toBe('false');
     expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
 
     await act(async () => b.click());
@@ -1959,7 +1959,7 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
     await act(async () => jump.click());
     expect(document.activeElement === b).toBe(true);
     expect(b.getBoundingClientRect().bottom).toBeLessThanOrEqual(680);
-    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.getAttribute('aria-checked')).toBe('true');
     expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
@@ -2031,7 +2031,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     }
     // Ca đối chứng không gõ IME chỉ chọn đáp án khi bật.
     expect(await keyAtFocus('1')).toBe(enabled);
-    expect(option.getAttribute('aria-pressed')).toBe(String(enabled));
+    expect(option.getAttribute('aria-checked')).toBe(String(enabled));
     (document.activeElement as HTMLElement).blur();
     document.body.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
     expect(await keyAtFocus('3')).toBe(false);
@@ -2071,7 +2071,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     expect(await keyAtFocus('1')).toBe(true);
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(document.activeElement).toBe(a);
-    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(a.getAttribute('aria-checked')).toBe('true');
     expect(await keyAtFocus('Enter')).toBe(true);
     expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
       state.session.id, 1, 1, expect.any(Number),
@@ -2098,7 +2098,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     expect(await keyAtFocus('Enter')).toBe(false);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     await act(async () => b.click());
-    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.getAttribute('aria-checked')).toBe('true');
     expect(await keyAtFocus('Enter')).toBe(true);
     expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
       'sess-tutor-1', 1, 2, expect.any(Number),
@@ -2109,7 +2109,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     const [, b] = await open(mode);
     expect(await keyAtFocus('2')).toBe(true);
     expect(document.activeElement).toBe(b);
-    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.getAttribute('aria-checked')).toBe('true');
     expect(await keyAtFocus('Enter')).toBe(mode === 'tutor');
     if (mode === 'tutor') {
       expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
@@ -2184,7 +2184,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     expect(await keyAtFocus('Enter')).toBe(false);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     await keyAtFocus('2');
-    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(b);
     expect(await keyAtFocus('Enter')).toBe(true);
   });
@@ -2209,8 +2209,8 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
       expect(await keyAtFocus('2', init)).toBe(false);
       expect(await keyAtFocus('Enter', init)).toBe(false);
       expect(document.activeElement).toBe(target);
-      expect(a.getAttribute('aria-pressed')).toBe('true');
-      expect(b.getAttribute('aria-pressed')).toBe('false');
+      expect(a.getAttribute('aria-checked')).toBe('true');
+      expect(b.getAttribute('aria-checked')).toBe('false');
       expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     }
     button.focus();
@@ -2234,8 +2234,86 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
       await keyAtFocus('Enter', init);
     }
     expect(document.activeElement).toBe(a);
-    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(a.getAttribute('aria-checked')).toBe('true');
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('Nhóm chọn và tiêu đề (#269)', () => {
+  const options = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.option-btn'));
+  const names = () => options().map((o) => o.getAttribute('aria-label'));
+  const stops = () => options().map((o) => o.tabIndex);
+  const headings = () => Array.from(container!.querySelectorAll('h1, h2, h3, [role="heading"]'));
+  const arrow = (key: string, init: KeyboardEventInit = {}) => keyAtFocus(key, init);
+  const open = async (state: StudySessionStateDto) => {
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView key={state.session.id} initialSessionId={state.session.id} />));
+  };
+
+  it('có tên đọc, trạng thái chọn, gạch bỏ và đủ tiêu đề trước khi chấm', async () => {
+    const state = makeTutorState(false);
+    await open(state);
+    const group = container!.querySelector('[role="radiogroup"]')!;
+    expect(group.getAttribute('aria-label')).toBe('Các lựa chọn trả lời');
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(state.activeItem.options.length);
+    expect(names()).toEqual(state.activeItem.options.map((o, i) => `Phương án ${'ABCD'[i]}: ${o.optionText}`));
+    await act(async () => options()[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect(names()[1]).toBe(`Phương án B: ${state.activeItem.options[1].optionText} (đã gạch bỏ)`);
+    await act(async () => options()[0].click());
+    expect(options().map((o) => o.getAttribute('aria-checked')).slice(0, 2)).toEqual(['true', 'false']);
+    expect(container!.querySelectorAll('h1')).toHaveLength(1);
+    expect(headings().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('sau khi chấm vẫn đọc được lựa chọn và kết quả, vẫn đúng một h1', async () => {
+    const state = makeTutorState(true);
+    await open(state);
+    const picked = state.activeItem.options.findIndex((o) => o.ordinal === state.activeItem.selectedOptionOrdinal);
+    const right = state.activeItem.options.findIndex((o) => o.isCorrect);
+    expect(options()[picked].getAttribute('aria-checked')).toBe('true');
+    expect(names()[picked]).toMatch(picked === right ? /\(Bạn chọn đúng\)$/ : /\(Bạn đã chọn, chưa đúng\)$/);
+    if (picked !== right) expect(names()[right]).toMatch(/\(Đáp án đúng\)$/);
+    expect(names().every((name) => name!.startsWith('Phương án '))).toBe(true);
+    expect(container!.querySelectorAll('h1')).toHaveLength(1);
+    expect(headings().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('mũi tên chỉ dời tiêu điểm trong nhóm, ngoài nhóm vẫn để trang cuộn', async () => {
+    await open(makeTutorState(false));
+    const last = options().length - 1;
+    expect(stops().filter((stop) => stop === 0)).toHaveLength(1);
+    await act(async () => options()[0].focus());
+    expect(await arrow('ArrowDown')).toBe(true);
+    expect(document.activeElement).toBe(options()[1]);
+    expect(stops().indexOf(0)).toBe(1);
+    expect(await arrow('ArrowUp')).toBe(true);
+    expect(await arrow('ArrowUp')).toBe(true);
+    expect(document.activeElement).toBe(options()[last]);
+    for (const init of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true }, { altKey: true }]) {
+      expect(await arrow('ArrowDown', init)).toBe(false);
+    }
+    expect(options().some((o) => o.getAttribute('aria-checked') === 'true')).toBe(false);
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    await act(async () => container!.querySelector<HTMLElement>('h1')!.focus());
+    expect(stops().indexOf(0)).toBe(0);
+    expect(await arrow('ArrowDown')).toBe(false);
+    expect(document.activeElement).toBe(container!.querySelector('h1'));
+  });
+
+  // Dữ liệu cố ý mang đáp án: giao diện không được tin rằng backend đã xóa.
+  it.each([false, true])('thi thử chưa nộp không lộ đúng sai qua tên, title hay data (đã khóa bước: %s)', async (locked) => {
+    const state = makeTutorState(true);
+    Object.assign(state.session, { id: `sess-exam-269-${locked}`, mode: 'exam', status: 'inProgress' });
+    state.activeItem.isSubmitted = locked;
+    state.navItems[0].isSubmitted = locked;
+    await open(state);
+    expect(options().length).toBeGreaterThan(0);
+    const nodes = container!.querySelectorAll('.study-desk, .study-desk *, .workbench-subbar *');
+    const attributes = Array.from(nodes).flatMap((node) => Array.from(node.attributes)
+      .filter(({ name }) => !['d', 'style'].includes(name)).map(({ name, value }) => `${name}=${value}`));
+    expect(attributes.filter((text) => /đúng|sai(?![a-z])|correct|wrong|rationale/i.test(text))).toEqual([]);
+    expect(names()).toEqual(state.activeItem.options.map((o, i) => `Phương án ${'ABCD'[i]}: ${o.optionText}`));
+    expect(headings().map((h) => h.textContent).join(' ')).not.toMatch(/đúng|sai|cốt lõi|Mẹo/i);
   });
 });
 
@@ -2302,7 +2380,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(document.activeElement).toBe(a);
     expect(await keyAtFocus('Enter')).toBe(true);
     expect(a.disabled).toBe(true);
-    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(a.getAttribute('aria-checked')).toBe('true');
     expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(
       /^Bàn học(?: \d+ đến hạn)?$/,
     );
@@ -2319,7 +2397,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     await act(async () => b.click());
     expect(await keyAtFocus('Enter')).toBe(true);
     expect(b.disabled).toBe(true);
-    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.getAttribute('aria-checked')).toBe('true');
   });
 
   it('mở lời giải Duyệt nhanh giữ lựa chọn trong khung bị thu hẹp, không ghi bài', async () => {
@@ -2331,7 +2409,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     b.getBoundingClientRect = () => new DOMRect(0, 425, 320, 50);
     await key('Enter');
     expect(b.disabled).toBe(true);
-    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.getAttribute('aria-checked')).toBe('true');
     expect(pane.scrollTop).toBe(45);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
@@ -2345,7 +2423,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     await keyAtFocus('2');
     expect(document.activeElement).toBe(b);
     expect(await keyAtFocus('Enter')).toBe(true);
-    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.getAttribute('aria-checked')).toBe('true');
     expect(b.disabled).toBe(true);
   });
 
@@ -2369,13 +2447,13 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     await act(async () => pending.resolve(question(102)));
     expect(container!.textContent).toContain('Đề thử 102');
     expect(container!.textContent).not.toContain('Giải thích 101');
-    expect(options().map((o) => o.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    expect(options().map((o) => o.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     expect(options().every((o) => !o.disabled)).toBe(true);
     await key('1', true);
-    expect(options()[0].getAttribute('aria-pressed')).toBe('false');
+    expect(options()[0].getAttribute('aria-checked')).toBe('false');
     await key('1');
     await key('Enter');
-    expect(options()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(options()[0].getAttribute('aria-checked')).toBe('true');
     expect(options()[0].disabled).toBe(true);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
@@ -2412,7 +2490,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     await key('Enter');
     await act(async () => pending.resolve(question(102)));
     expect(container!.textContent).toContain('Đề thử 102');
-    expect(options()[1].getAttribute('aria-pressed')).toBe('false');
+    expect(options()[1].getAttribute('aria-checked')).toBe('false');
     expect(options()[1].disabled).toBe(false);
   });
 
@@ -2430,7 +2508,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     });
     expect(container!.textContent).toContain('Đề thử 103');
     expect(container!.textContent).not.toContain('Lỗi đã cũ');
-    expect(options()[1].getAttribute('aria-pressed')).toBe('true');
+    expect(options()[1].getAttribute('aria-checked')).toBe('true');
   });
 
   it('lỗi đọc câu mới không cho kiểm tra câu cũ và có thể quay lại', async () => {
@@ -2468,7 +2546,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     await key('1');
     await act(async () => pending.resolve(rows.slice(0, 2)));
     expect(container!.textContent).toContain('Đề thử 103');
-    expect(options()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(options()[0].getAttribute('aria-checked')).toBe('true');
     expect(mockedApi.qbankGetPreviewQuestion).toHaveBeenCalledTimes(1);
   });
 });
@@ -3242,7 +3320,7 @@ describe('WorkbenchView', () => {
     mockedApi.studyGetSessionState.mockResolvedValue(state);
     await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
     await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
-    expect(container!.querySelector('.option-btn[aria-pressed="true"]')).toBeTruthy();
+    expect(container!.querySelector('.option-btn[aria-checked="true"]')).toBeTruthy();
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })); });
     const drawer = container!.querySelector<HTMLElement>('.inline-cloze-drawer')!;
     const press = async (key: string) => {
@@ -6197,8 +6275,8 @@ describe('WorkbenchView', () => {
     });
 
     const opts = container!.querySelectorAll<HTMLButtonElement>('.option-btn');
-    expect(opts[0].getAttribute('aria-pressed')).toBe('false');
-    expect(opts[1].getAttribute('aria-pressed')).toBe('false');
+    expect(opts[0].getAttribute('aria-checked')).toBe('false');
+    expect(opts[1].getAttribute('aria-checked')).toBe('false');
     expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });

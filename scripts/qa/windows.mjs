@@ -321,7 +321,7 @@ const state = p => p.evaluate(() => {
     focus: el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('header.top-nav, aside') ? el.ariaLabel : ''),
     visible: el.matches(':focus-visible'),
     section: document.querySelector('header.top-nav button[aria-current=page]')?.ariaLabel,
-    selected: opts.findIndex(o => o.ariaPressed === 'true'),
+    selected: opts.findIndex(o => o.ariaChecked === 'true'),
     count: opts.length, submitted: opts.length > 0 && opts.every(o => o.disabled),
   };
 });

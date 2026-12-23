@@ -471,6 +471,7 @@
 
 .study-answer-col {
   grid-column: 2;
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
