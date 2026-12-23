@@ -22,7 +22,7 @@ import type {
   PdfTocItem,
 } from '../../lib/tauriApi';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
-import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
+import { type HighlightDraftStore, PdfAnnotationSidebar } from './PdfAnnotationSidebar';
 import { PdfBottomScrubber } from './PdfBottomScrubber';
 import { PdfPageCanvas } from './PdfPageCanvas';
 import {
@@ -92,6 +92,8 @@ export interface PdfReaderPaneProps {
   onPageDoubleTap?: () => void;
   onError?: (message: string) => void;
   onDataChanged?: () => void;
+  /** Giữ nháp highlight qua lần dựng lại khung đọc. */
+  draftStore?: HighlightDraftStore;
 }
 
 export function PdfReaderPane({
@@ -121,6 +123,7 @@ export function PdfReaderPane({
   onPageDoubleTap,
   onError,
   onDataChanged,
+  draftStore,
 }: PdfReaderPaneProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -367,6 +370,7 @@ export function PdfReaderPane({
     recordHistory: history.recordHistory,
     setPaneError,
     reportError,
+    draftStore,
   });
 
   const search = usePdfBookSearch({
@@ -414,7 +418,18 @@ export function PdfReaderPane({
 
   const searchToggleRef = useRef<HTMLButtonElement>(null);
   const searchingBook = useRef<string | null>(null);
-  const dismissHighlight = useRef<() => void>(null);
+  const draftGuard = useRef<(leave: () => void) => void>(null);
+  const leaveDraft = (leave: () => void) => {
+    if (draftGuard.current) draftGuard.current(leave);
+    else leave();
+  };
+  const selectHighlight = (hl: LibraryHighlight) => {
+    // Chạm lại highlight đang sửa thì giữ nguyên nháp.
+    if (annotations.highlightDraft?.highlightId === hl.id) {
+      setSelectedHighlightId(hl.id);
+      onSelectHighlight?.(hl.id);
+    } else leaveDraft(() => annotations.handleSelectHighlight(hl));
+  };
   const draftOpenRef = useRef<boolean>(false);
   const searchOpen = search.searchOpen;
   // HUD dưới nằm đè lên nội dung ở chế độ cảm ứng. Chỉ trả lại khi đóng
@@ -477,7 +492,7 @@ export function PdfReaderPane({
       },
       dismissActiveLayer: () => {
         if (annotations.highlightDraft) {
-          dismissHighlight.current?.();
+          draftGuard.current?.(annotations.closeHighlightDraft);
           return true;
         }
         if (pendingTouchRef.current || annotations.pendingTouchSelection) {
@@ -747,7 +762,7 @@ export function PdfReaderPane({
                 activeHighlightId={selectedHighlightId}
                 searchRects={pageSearchInfo?.rects}
                 activeSearchRect={pageSearchInfo?.hasActiveHit}
-                onSelectHighlight={effectiveReadOnly ? undefined : annotations.handleSelectHighlight}
+                onSelectHighlight={effectiveReadOnly ? undefined : selectHighlight}
                 onActivateLink={(link, srcPage) => void viewport.handleActivatePdfLink(link, srcPage)}
                 onTextSelection={effectiveReadOnly ? undefined : annotations.handleTextSelection}
                 onTouchSelectionChange={effectiveReadOnly ? undefined : annotations.handleTouchSelectionChange}
@@ -875,7 +890,7 @@ export function PdfReaderPane({
             isComposing={isComposing}
             onSetComposingState={setComposingState}
             onCloseDraft={annotations.closeHighlightDraft}
-            dismissRef={dismissHighlight}
+            guardRef={draftGuard}
             onSelectColor={(colorKey) => {
               annotations.setPreferredColor(colorKey);
               annotations.setHighlightDraft((prev) => (prev ? { ...prev, colorKey } : prev));
@@ -887,7 +902,12 @@ export function PdfReaderPane({
             onCustomTagInputChange={annotations.setCustomTagInput}
             onAddCustomTag={annotations.addCustomTagToDraft}
             onDeleteHighlight={(highlightId) => void annotations.handleDeleteHighlight(highlightId)}
-            onCreateClozeFromDraft={() => void annotations.handleCreateClozeFromDraft()}
+            onCreateClozeFromDraft={() => {
+              const create = () => void annotations.handleCreateClozeFromDraft();
+              // Nháp mới được lưu cùng thẻ; nháp sửa bị đóng mà không lưu.
+              if (annotations.highlightDraft?.mode === 'edit') leaveDraft(create);
+              else create();
+            }}
             onSaveHighlight={() => void annotations.handleSaveHighlight()}
           />
         </>

@@ -1631,6 +1631,251 @@ describe('Đóng PDF của trích dẫn', () => {
   });
 });
 
+describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
+  const OTHER: LibraryBook = { ...BOOK_MILLER, id: '22222222-2222-4222-8222-222222222222', title: 'Morgan' };
+  const note = () => container!.querySelector<HTMLTextAreaElement>('.split-pane textarea[aria-label="Ghi chú lề"]');
+  const clozeText = () => container!.querySelector<HTMLTextAreaElement>('.inline-cloze-drawer textarea');
+  const dialog = () => document.querySelector('.ash-confirm[open]');
+  const click = (target: Element | null | undefined) => act(async () => {
+    expect(target).toBeTruthy();
+    (target as HTMLElement).click();
+  });
+  const answer = (value: 'accept' | 'cancel') => click(document.querySelector(`.ash-confirm [data-confirm="${value}"]`));
+  const button = (text: string) => Array.from(container!.querySelectorAll('button'))
+    .find((item) => item.textContent?.trim() === text || item.getAttribute('aria-label') === text);
+  const type = (field: HTMLTextAreaElement, text: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const citation = (index: number) => container!.querySelectorAll<HTMLButtonElement>('.citation-card-btn')[index];
+  const cite = async (index: number) => {
+    citation(index).focus();
+    await click(citation(index));
+  };
+  const nav = (ordinal: number) => Array.from(
+    container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+  ).find((item) => item.textContent?.trim() === String(ordinal));
+  const tab = (name: 'book' | 'term') => container!.querySelector(`.split-${name}-tab`);
+
+  const open = async (
+    change: (state: StudySessionStateDto) => void = () => {},
+    props: Partial<Parameters<typeof WorkbenchView>[0]> = {},
+  ) => {
+    const make = (ordinal: number) => {
+      const state = makeTutorState(true, ordinal);
+      state.activeItem.referenceSource = 'Miller tr. 15; Miller tr. 16; Morgan tr. 1';
+      change(state);
+      return state;
+    };
+    mockedApi.libraryListBooks.mockResolvedValue([BOOK_MILLER, OTHER]);
+    mockedApi.studyGetSessionState.mockImplementation(async (_id, ordinal) => make(ordinal ?? 1));
+    mockedApi.knowledgeResolveCitation.mockImplementation(async (source) => {
+      const book = source.startsWith('Morgan') ? OTHER : BOOK_MILLER;
+      return { bookId: book.id, bookTitle: book.title, pageIndex: 14, printedPage: '15', confidence: 'exact' };
+    });
+    await act(async () => root!.render(<WorkbenchView initialSessionId={make(1).session.id} {...props} />));
+    await cite(0);
+    return make;
+  };
+  const draft = async () => {
+    await click(container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]'));
+    await type(note()!, 'Nháp dở');
+  };
+
+  const leaving: [string, () => Promise<void>][] = [
+    ['đóng khung', () => click(button('Đóng khung bên cạnh'))],
+    ['Ctrl+\\', () => act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }));
+    })],
+    ['tab Thuật ngữ', () => click(tab('term'))],
+    ['bấm thuật ngữ', () => click(container!.querySelector('button.term-link'))],
+    ['trích dẫn sách khác', () => cite(2)],
+  ];
+  it.each(leaving)('%s hỏi trước khi bỏ nháp, Ở lại giữ nguyên', async (_label, leave) => {
+    await open();
+    await draft();
+    const before = container!.innerHTML;
+    await leave();
+    expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+    await answer('cancel');
+    expect(note()?.value).toBe('Nháp dở');
+    expect(container!.innerHTML).toBe(before);
+    await leave();
+    await answer('accept');
+    expect(dialog()).toBeNull();
+    expect(note()).toBeNull();
+  });
+
+  it.each(leaving)('%s không hỏi khi ghi chú chưa sửa', async (_label, leave) => {
+    await open();
+    await click(container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]'));
+    await leave();
+    expect(dialog()).toBeNull();
+    expect(note()).toBeNull();
+  });
+
+  it.each([
+    ['trích dẫn cùng sách', () => cite(1)],
+    ['tab sách đang mở', () => click(tab('book'))],
+    ['đổi bên', () => click(button('Đổi bên'))],
+    ['sang câu khác', () => click(nav(2))],
+  ])('%s giữ nháp và không hỏi', async (_label, go) => {
+    await open();
+    await draft();
+    await go();
+    expect(dialog()).toBeNull();
+    expect(note()?.value).toBe('Nháp dở');
+  });
+
+  it('kết thúc phiên Gia sư giữ nháp, chỉ hỏi xác nhận kết thúc', async () => {
+    const make = await open();
+    const done = make(1);
+    done.session.status = 'submitted';
+    mockedApi.studyFinishOrAbandonSession.mockResolvedValue(done);
+    await draft();
+    await click(container!.querySelector('.study-finish-tutor'));
+    expect(dialog()?.textContent).toContain('Kết thúc phiên Gia sư?');
+    await answer('accept');
+    expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledTimes(1);
+    expect(note()?.value).toBe('Nháp dở');
+  });
+
+  it('sang bước tình huống còn khóa hỏi trước khi bỏ nháp', async () => {
+    await open((state) => {
+      state.navItems[1].isLocked = true;
+      if (state.activeItem.itemOrdinal === 2) state.activeItem.isLocked = true;
+    });
+    await draft();
+    await click(nav(2));
+    expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+    await answer('cancel');
+    expect(note()?.value).toBe('Nháp dở');
+  });
+
+  it('về thiết lập hỏi trước khi bỏ nháp', async () => {
+    await open();
+    await draft();
+    await click(container!.querySelector('.workbench-subbar button'));
+    await answer('accept');
+    expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+    await answer('cancel');
+    expect(note()?.value).toBe('Nháp dở');
+  });
+
+  it('từ xem lại bài thi về kết quả hỏi trước khi bỏ nháp', async () => {
+    const make = (ordinal: number) => {
+      const state = makeTutorState(true, ordinal);
+      Object.assign(state.session, { id: 'sess-exam-264', mode: 'exam', status: 'submitted' });
+      return state;
+    };
+    mockedApi.studyGetSessionState.mockImplementation(async (_id, ordinal) => make(ordinal ?? 1));
+    await act(async () => root!.render(<WorkbenchView initialSessionId="sess-exam-264" initialSessionOrdinal={1} />));
+    await cite(0);
+    await draft();
+    await click(button('Kết quả'));
+    expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+    await answer('cancel');
+    expect(note()?.value).toBe('Nháp dở');
+  });
+
+  describe('khung điện thoại', () => {
+    const sheetNote = () => container!.querySelector<HTMLTextAreaElement>('.evidence-sheet textarea[aria-label="Ghi chú lề"]');
+    const android = () => {
+      const spy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15)');
+      return () => spy.mockRestore();
+    };
+    let restoreAgent = () => {};
+    beforeEach(() => { restoreAgent = android(); });
+    afterEach(() => restoreAgent());
+    const draftInSheet = async () => {
+      await click(container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]'));
+      await type(sheetNote()!, 'Nháp dở');
+    };
+    const pointer = (type: string, clientY: number) => container!.querySelector('.evidence-sheet-head')!
+      .dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, clientY }));
+    const resize = (width: number) => act(async () => {
+      setViewportWidth(width);
+      window.dispatchEvent(new Event('resize'));
+    });
+    const jump = vi.fn();
+
+    it.each<[string, () => Promise<void>]>([
+      ['nút đóng', () => click(button('Đóng khung bằng chứng PDF'))],
+      ['Back', () => act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); })],
+      ['vuốt xuống', () => act(async () => {
+        pointer('pointerdown', 10);
+        pointer('pointermove', 200);
+        pointer('pointerup', 200);
+      })],
+      ['chạm nền', () => act(async () => {
+        const sheet = container!.querySelector<HTMLElement>('.evidence-sheet')!;
+        vi.spyOn(sheet, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 390, 700));
+        sheet.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 20 }));
+      })],
+      ['mở trong Thư viện', () => click(button('Mở sách trong Thư viện'))],
+    ])('%s hỏi trước khi bỏ nháp', async (label, leave) => {
+      setViewportWidth(390);
+      jump.mockClear();
+      await open(() => {}, { onJumpToLibrary: jump });
+      await draftInSheet();
+      await leave();
+      expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+      expect(jump).not.toHaveBeenCalled();
+      await answer('cancel');
+      expect(sheetNote()?.value).toBe('Nháp dở');
+      await leave();
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(sheetNote()).toBeNull();
+      expect(jump).toHaveBeenCalledTimes(label === 'mở trong Thư viện' ? 1 : 0);
+      // Nháp đã bỏ thì không hiện lại khi mở sách lần nữa.
+      if (label !== 'Back') await cite(0);
+      expect(sheetNote()).toBeNull();
+    });
+
+    it('xoay qua lại giữ nháp, không hỏi, bỏ rồi thì không hiện lại', async () => {
+      await open();
+      await draft();
+      for (const width of [390, 1280, 390]) {
+        await resize(width);
+        expect(dialog()).toBeNull();
+        expect((width === 390 ? sheetNote() : note())?.value).toBe('Nháp dở');
+      }
+      // Nháp dựng lại vẫn được coi là chưa lưu.
+      await click(button('Đóng khung bằng chứng PDF'));
+      expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
+      await answer('accept');
+      await resize(1280);
+      await cite(0);
+      expect(note()).toBeNull();
+    });
+
+    it('xoay khi đang lưu không dựng lại nháp nên không lưu trùng', async () => {
+      await open();
+      await draft();
+      let finish!: () => void;
+      mockedApi.libraryUpdateHighlight.mockReturnValueOnce(new Promise((resolve) => {
+        finish = () => resolve({} as LibraryHighlight);
+      }));
+      await click(button('Lưu highlight'));
+      await resize(390);
+      expect(sheetNote()).toBeNull();
+      await act(async () => finish());
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it.each(leaving)('%s không mất nháp thẻ Cloze và không hỏi', async (_label, leave) => {
+    await open();
+    await click(container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]'));
+    await click(button('Tạo thẻ Cloze'));
+    await type(clozeText()!, 'Thẻ dở');
+    await leave();
+    expect(dialog()).toBeNull();
+    expect(clozeText()?.value).toBe('Thẻ dở');
+  });
+});
+
 describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
   const shortcut = () => container!.querySelector<HTMLButtonElement>('.workbench-action-bar .jump-to-choice');
   const resize = () => act(async () => { window.dispatchEvent(new Event('resize')); });

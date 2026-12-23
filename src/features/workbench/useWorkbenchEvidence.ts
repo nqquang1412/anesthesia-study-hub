@@ -41,6 +41,7 @@ export interface UseWorkbenchEvidenceOptions {
   activeItem: StudySessionStateDto['activeItem'] | null;
   previewDetail: QBankPreviewDetail | null;
   previewChecked: boolean;
+  leaveReader: (next: () => void) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onDataChanged?: () => void;
 }
@@ -58,6 +59,7 @@ export function useWorkbenchEvidence({
   activeItem,
   previewDetail,
   previewChecked,
+  leaveReader,
   onJumpToLibrary,
   onDataChanged,
 }: UseWorkbenchEvidenceOptions) {
@@ -427,8 +429,13 @@ export function useWorkbenchEvidence({
           );
           return;
         }
-        openEvidence(resolved.bookId, resolved.pageIndex, null, resolved.bookTitle);
-        if (isDesktop && index >= 0) citationReturn.current = { seq, index };
+        const open = () => {
+          openEvidence(resolved.bookId, resolved.pageIndex, null, resolved.bookTitle);
+          if (isDesktop && index >= 0) citationReturn.current = { seq, index };
+        };
+        // Cùng sách thì khung đọc chỉ nhảy trang, nháp vẫn còn.
+        if (resolved.bookId === evidenceTarget?.bookId) open();
+        else leaveReader(open);
       } catch (err) {
         if (!unmountedRef.current && citationSeqRef.current === seq) {
           setCitationStatus(err instanceof Error ? err.message : String(err));
@@ -439,7 +446,7 @@ export function useWorkbenchEvidence({
         }
       }
     },
-    [isStrictExam, isResolvingCitation, openEvidence, unmountedRef, isDesktop, splitHostRef],
+    [isStrictExam, isResolvingCitation, openEvidence, evidenceTarget?.bookId, leaveReader, unmountedRef, isDesktop, splitHostRef],
   );
 
   const handleCloseSplitPane = useCallback(() => {

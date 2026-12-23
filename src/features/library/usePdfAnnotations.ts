@@ -1,11 +1,11 @@
-import { type FormEvent, type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type LibraryBookmark,
   type LibraryHighlight,
   type NormalizedRect,
 } from '../../lib/tauriApi';
-import type { HighlightDraft } from './PdfAnnotationSidebar';
+import type { HighlightDraft, HighlightDraftStore } from './PdfAnnotationSidebar';
 import {
   type HighlightColorKey,
   type PageSelectionPayload,
@@ -40,6 +40,7 @@ export interface UsePdfAnnotationsOptions {
   recordHistory: (entry: PdfHistoryEntry) => void;
   setPaneError: (msg: string | null) => void;
   reportError: (msg: string) => void;
+  draftStore?: HighlightDraftStore;
 }
 
 export function usePdfAnnotations({
@@ -65,14 +66,24 @@ export function usePdfAnnotations({
   recordHistory,
   setPaneError,
   reportError,
+  draftStore,
 }: UsePdfAnnotationsOptions) {
   const suggestSeqRef = useRef<number>(0);
   const capturingTouchBtnRef = useRef<boolean>(false);
 
   const [preferredColor, setPreferredColor] = useState<HighlightColorKey>('amber');
-  const [highlightDraft, setHighlightDraft] = useState<HighlightDraft | null>(null);
-  const [customTagInput, setCustomTagInput] = useState<string>('');
+  const [kept] = useState(() => (draftStore?.current?.bookId === bookId ? draftStore.current : null));
+  const [highlightDraft, setHighlightDraft] = useState<HighlightDraft | null>(kept?.draft ?? null);
+  const [customTagInput, setCustomTagInput] = useState<string>(kept?.customTagInput ?? '');
   const [isSavingHighlight, setIsSavingHighlight] = useState<boolean>(false);
+  // Đang lưu thì không giữ, để khung dựng lại không lưu trùng.
+  // Không theo bookId: khi đổi sách, nháp ở đây vẫn thuộc sách cũ cho tới lúc được xóa.
+  useLayoutEffect(() => {
+    if (!draftStore) return;
+    draftStore.current = highlightDraft && !isSavingHighlight
+      ? { bookId, draft: highlightDraft, customTagInput }
+      : null;
+  }, [draftStore, highlightDraft, customTagInput, isSavingHighlight]);
   isSavingHighlightRef.current = isSavingHighlight;
 
   const [pendingTouchSelection, setPendingTouchSelection] =
@@ -133,9 +144,9 @@ export function usePdfAnnotations({
   }, [clearNativeSelection]);
 
   const resetAnnotationsForBook = useCallback(() => {
-    setHighlightDraft(null);
+    if (draftStore?.current?.bookId !== bookId) setHighlightDraft(null);
     setBookmarkPopoverOpen(false);
-  }, []);
+  }, [draftStore, bookId]);
 
   const currentPageBookmark = useMemo(
     () => bookmarks.find((bm) => bm.pageIndex === visiblePage) ?? null,
@@ -165,6 +176,7 @@ export function usePdfAnnotations({
         noteText: '',
         termTags: [],
         suggestedTags: [],
+        base: { colorKey: preferredColor, noteText: '', termTags: [] },
       });
 
       void Promise.resolve(ashApi.librarySuggestTermTags(quotedText))
@@ -187,16 +199,20 @@ export function usePdfAnnotations({
       setSelectedHighlightId(hl.id);
       onSelectHighlightRef.current?.(hl.id);
       setCustomTagInput('');
+      const base = {
+        colorKey: resolveHighlightColorOption(hl.colorKey).key,
+        noteText: hl.noteText,
+        termTags: [...hl.termTags],
+      };
       setHighlightDraft({
         mode: 'edit',
         highlightId: hl.id,
         pageIndex: hl.pageIndex,
         rects: hl.rects,
         quotedText: hl.quotedText,
-        colorKey: resolveHighlightColorOption(hl.colorKey).key,
-        noteText: hl.noteText,
-        termTags: [...hl.termTags],
+        ...base,
         suggestedTags: [],
+        base,
       });
 
       const suggestSeq = ++suggestSeqRef.current;

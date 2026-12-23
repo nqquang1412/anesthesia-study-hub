@@ -8,11 +8,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { requestLeave } from '../../app/ConfirmDialog';
+import { flushSync } from 'react-dom';
+import { requestLeave, useSectionLeave } from '../../app/ConfirmDialog';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { useModal } from '../../app/useModal';
 import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { type PdfEvidenceHandle, PdfReaderPane } from '../library/PdfReaderPane';
 import './knowledge.css';
 
@@ -34,6 +36,7 @@ export interface MobileEvidenceSheetProps {
   onChangeInlineClozeSeed?: (seed: InlineClozeSeed | null) => void;
   onInlineCardSaved?: (card: FlashcardRecord) => void;
   onEvidencePageChange?: (seq: number, pageIndex: number) => void;
+  draftStore?: HighlightDraftStore;
   onClose: () => void;
   onOpenInLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
 }
@@ -57,6 +60,7 @@ export function MobileEvidenceSheet({
   onChangeInlineClozeSeed,
   onInlineCardSaved,
   onEvidencePageChange,
+  draftStore,
   onClose,
   onOpenInLibrary,
 }: MobileEvidenceSheetProps) {
@@ -231,13 +235,13 @@ export function MobileEvidenceSheet({
     }
   }, [isOpen, target?.bookId, resolvedBook]);
 
+  const leaveSection = useSectionLeave();
   const runWithLeaveCheck = useCallback((action: () => void) => {
-    if (inlineClozeSeedRef.current) {
-      requestLeave(action);
-    } else {
+    leaveSection(() => {
+      if (draftStore) draftStore.current = null;
       action();
-    }
-  }, []);
+    });
+  }, [draftStore, leaveSection]);
 
   const closeSheetImmediately = useCallback(() => {
     setInlineClozeSeed(null);
@@ -320,15 +324,18 @@ export function MobileEvidenceSheet({
       return;
     }
     runWithLeaveCheck(() => {
-      setInlineClozeSeed(null);
-      setStatusNotice(null);
       preserveOnJumpRef.current = target.bookId;
+      // Gỡ khung đọc trước, để nơi chuyển màn không hỏi lại nháp vừa bỏ.
+      flushSync(() => {
+        setInlineClozeSeed(null);
+        setStatusNotice(null);
+        onClose();
+      });
       onOpenInLibrary(
         target.bookId,
         currentPage ?? target.pageIndex,
         currentPage === target.pageIndex ? target.highlightId ?? null : null,
       );
-      onClose();
     });
   };
 
@@ -490,6 +497,7 @@ export function MobileEvidenceSheet({
                   readOnly={false}
                   evidenceToolbar={true}
                   evidenceRef={reader}
+                  draftStore={draftStore}
                   onCurrentPageChange={index => {
                     setPage({ seq: target.seq, index });
                     onEvidencePageChange?.(target.seq, index);
@@ -498,7 +506,7 @@ export function MobileEvidenceSheet({
                   jumpSeq={target.seq}
                   activeHighlightId={target.highlightId ?? null}
                   onCreateClozeFromHighlight={(hl) => {
-                    runWithLeaveCheck(() => {
+                    requestLeave(() => {
                       setStatusNotice(null);
                       setInlineClozeSeed({
                         quotedText: hl.quotedText,

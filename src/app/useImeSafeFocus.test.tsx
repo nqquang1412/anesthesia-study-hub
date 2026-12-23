@@ -223,7 +223,7 @@ it('chỉ ghim cả hàng thao tác highlight ngoài vùng cuộn khi mở IME',
     <PdfAnnotationSidebar
       highlightDraft={{
         mode: 'create', pageIndex: 0, rects: [], quotedText: 'QA', colorKey: 'amber',
-        noteText: '', termTags: [], suggestedTags: [],
+        noteText: '', termTags: [], suggestedTags: [], base: { colorKey: 'amber', noteText: '', termTags: [] },
       }}
       customTagInput="" isSavingHighlight={false} canCreateCloze
       composingRef={{ current: false }} isComposing={false} onSetComposingState={vi.fn()}
