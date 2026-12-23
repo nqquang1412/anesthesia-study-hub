@@ -1431,6 +1431,7 @@ export function FlashcardsView({
             <button
               type="button"
               aria-pressed={selectedDeckId === null}
+              disabled={deleteProgress !== null}
               onClick={() => handleSelectDeck(null)}
               className={`ash-chip min-h-touch tabular-nums ${selectedDeckId === null ? 'is-active' : ''}`}
             >
@@ -1442,6 +1443,7 @@ export function FlashcardsView({
                 key={deck.id}
                 type="button"
                 aria-pressed={selectedDeckId === deck.id}
+                disabled={deleteProgress !== null}
                 onClick={() => handleSelectDeck(deck.id)}
                 className={`ash-chip min-h-touch tabular-nums ${selectedDeckId === deck.id ? 'is-active' : ''}`}
               >
@@ -2143,6 +2145,7 @@ export function FlashcardsView({
               <button
                 type="button"
                 aria-pressed={compactList}
+                disabled={deleteProgress !== null}
                 title="Mỗi thẻ một dòng"
                 onClick={() => {
                   setConfirmDeleteCardId(null);
