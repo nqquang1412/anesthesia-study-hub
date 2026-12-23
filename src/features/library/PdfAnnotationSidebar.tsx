@@ -19,12 +19,27 @@ export interface HighlightDraft {
   base: { colorKey: HighlightColorKey; noteText: string; termTags: string[] };
 }
 
-// Nơi giữ nháp khi khung đọc bị dựng lại do đổi bố cục.
-export type HighlightDraftStore = MutableRefObject<{
+/** Nháp đã gửi đi mà chưa biết kết quả, hoặc đã lỗi và đang chờ được hiện lại. */
+export interface SavingDraft {
   bookId: string;
   draft: HighlightDraft;
   customTagInput: string;
+  result: Promise<unknown>;
+  failed?: boolean;
+}
+
+// Nơi giữ nháp khi khung đọc bị dựng lại do đổi bố cục.
+export type HighlightDraftStore = MutableRefObject<{
+  bookId: string;
+  draft: HighlightDraft | null;
+  customTagInput: string;
+  saving: SavingDraft[];
 } | null>;
+
+export function isDraftDirty({ base, ...draft }: HighlightDraft, customTagInput: string): boolean {
+  return draft.noteText !== base.noteText || draft.colorKey !== base.colorKey ||
+    JSON.stringify(draft.termTags) !== JSON.stringify(base.termTags) || !!customTagInput;
+}
 
 export interface PdfAnnotationSidebarProps {
   highlightDraft: HighlightDraft | null;
@@ -65,11 +80,7 @@ export function PdfAnnotationSidebar({
   onCreateClozeFromDraft,
   onSaveHighlight,
 }: PdfAnnotationSidebarProps) {
-  const before = highlightDraft?.base;
-  const dirty = !!highlightDraft && !!before && (
-    highlightDraft.noteText !== before.noteText || highlightDraft.colorKey !== before.colorKey ||
-    JSON.stringify(highlightDraft.termTags) !== JSON.stringify(before.termTags) || !!customTagInput
-  );
+  const dirty = !!highlightDraft && isDraftDirty(highlightDraft, customTagInput);
   const guard = useDraftGuard(dirty, !!highlightDraft && isSavingHighlight);
   const dismiss = () => guard(onCloseDraft);
   useBackLayer(!!highlightDraft, () => {

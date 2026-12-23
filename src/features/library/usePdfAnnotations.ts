@@ -5,7 +5,8 @@ import {
   type LibraryHighlight,
   type NormalizedRect,
 } from '../../lib/tauriApi';
-import type { HighlightDraft, HighlightDraftStore } from './PdfAnnotationSidebar';
+import { useSectionDraft } from '../../app/ConfirmDialog';
+import { type HighlightDraft, type HighlightDraftStore, isDraftDirty, type SavingDraft } from './PdfAnnotationSidebar';
 import {
   type HighlightColorKey,
   type PageSelectionPayload,
@@ -76,14 +77,67 @@ export function usePdfAnnotations({
   const [highlightDraft, setHighlightDraft] = useState<HighlightDraft | null>(kept?.draft ?? null);
   const [customTagInput, setCustomTagInput] = useState<string>(kept?.customTagInput ?? '');
   const [isSavingHighlight, setIsSavingHighlight] = useState<boolean>(false);
-  // Đang lưu thì không giữ, để khung dựng lại không lưu trùng.
+  // Nháp khung trước đã gửi đi. Chưa biết kết quả thì không hiện, để khỏi lưu trùng; lỗi thì trả lại.
+  const [handedOver, setHandedOver] = useState<SavingDraft[]>(() => draftStore?.current?.saving ?? []);
+  const savingRef = useRef<SavingDraft | null>(null);
   // Không theo bookId: khi đổi sách, nháp ở đây vẫn thuộc sách cũ cho tới lúc được xóa.
   useLayoutEffect(() => {
     if (!draftStore) return;
-    draftStore.current = highlightDraft && !isSavingHighlight
-      ? { bookId, draft: highlightDraft, customTagInput }
-      : null;
-  }, [draftStore, highlightDraft, customTagInput, isSavingHighlight]);
+    const own = highlightDraft && isSavingHighlight ? savingRef.current : null;
+    const saving = own ? [...handedOver, own] : handedOver;
+    const draft = isSavingHighlight ? null : highlightDraft;
+    draftStore.current = draft || saving.length > 0 ? { bookId, draft, customTagInput, saving } : null;
+  }, [draftStore, highlightDraft, customTagInput, isSavingHighlight, handedOver]);
+  useSectionDraft(() => handedOver.length === 0 ? 'clean' : handedOver.every((item) => item.failed) ? 'dirty' : 'busy');
+
+  useEffect(() => {
+    let live = true;
+    for (const item of handedOver) {
+      if (item.failed) continue;
+      item.result.then(() => {
+        if (!live) return;
+        setHandedOver((list) => list.filter((other) => other !== item));
+        // Khung này có thể đã tải danh sách trước khi lần lưu kia xong.
+        const shown = highlightsRef.current;
+        void Promise.resolve(ashApi.libraryListHighlights(item.bookId)).then((list) => {
+          if (!unmountedRef.current && highlightsRef.current === shown) applyHighlightsList(list);
+        }).catch(() => {});
+      }, (err) => {
+        if (!live) return;
+        setHandedOver((list) => list.map((other) => other === item ? { ...item, failed: true } : other));
+        reportError(String(err));
+      });
+    }
+    return () => { live = false; };
+  }, [handedOver]);
+
+  useEffect(() => {
+    const lost = handedOver.find((item) => item.failed && item.bookId === bookId);
+    if (!lost || isSavingHighlight) return;
+    if (highlightDraft) {
+      // Highlight khác đang mở thì chờ đóng. Cùng highlight mà đã sửa tiếp thì giữ bản mới.
+      if (!lost.draft.highlightId || lost.draft.highlightId !== highlightDraft.highlightId) return;
+      if (isDraftDirty(highlightDraft, customTagInput)) {
+        setHandedOver((list) => list.filter((item) => item !== lost));
+        return;
+      }
+    }
+    setHandedOver((list) => list.filter((item) => item !== lost));
+    setHighlightDraft(lost.draft);
+    setCustomTagInput(lost.customTagInput);
+    if (lost.draft.highlightId) setSelectedHighlightId(lost.draft.highlightId);
+  }, [handedOver, highlightDraft, customTagInput, isSavingHighlight, bookId]);
+
+  /** Ghi lại nháp đi cùng yêu cầu, phòng khi khung bị dựng lại trước lúc có kết quả. */
+  const sendDraft = <T,>(draft: HighlightDraft | null, request: Promise<T>): Promise<T> => {
+    savingRef.current = draft && { bookId, draft, customTagInput, result: Promise.resolve(request) };
+    // Lần gửi này thay mọi bản cũ của cùng highlight.
+    if (draft?.highlightId) {
+      setHandedOver((list) => list.some((item) => item.draft.highlightId === draft.highlightId)
+        ? list.filter((item) => item.draft.highlightId !== draft.highlightId) : list);
+    }
+    return request;
+  };
   isSavingHighlightRef.current = isSavingHighlight;
 
   const [pendingTouchSelection, setPendingTouchSelection] =
@@ -145,6 +199,8 @@ export function usePdfAnnotations({
 
   const resetAnnotationsForBook = useCallback(() => {
     if (draftStore?.current?.bookId !== bookId) setHighlightDraft(null);
+    setHandedOver((list) => list.every((item) => item.bookId === bookId)
+      ? list : list.filter((item) => item.bookId === bookId));
     setBookmarkPopoverOpen(false);
   }, [draftStore, bookId]);
 
@@ -270,7 +326,7 @@ export function usePdfAnnotations({
     setPaneError(null);
     try {
       if (highlightDraft.mode === 'create') {
-        const created = await ashApi.libraryCreateHighlight({
+        const created = await sendDraft(highlightDraft, ashApi.libraryCreateHighlight({
           bookId,
           pageIndex: highlightDraft.pageIndex,
           rects: highlightDraft.rects,
@@ -278,7 +334,7 @@ export function usePdfAnnotations({
           quotedText: highlightDraft.quotedText,
           noteText: highlightDraft.noteText,
           termTags: highlightDraft.termTags,
-        });
+        }));
         if (unmountedRef.current) {
           return;
         }
@@ -291,11 +347,11 @@ export function usePdfAnnotations({
         const before = highlightsRef.current.find(
           (item) => item.id === highlightDraft.highlightId,
         );
-        const updated = await ashApi.libraryUpdateHighlight(highlightDraft.highlightId, {
+        const updated = await sendDraft(highlightDraft, ashApi.libraryUpdateHighlight(highlightDraft.highlightId, {
           colorKey: highlightDraft.colorKey,
           noteText: highlightDraft.noteText,
           termTags: highlightDraft.termTags,
-        });
+        }));
         if (unmountedRef.current) {
           return;
         }
@@ -319,6 +375,7 @@ export function usePdfAnnotations({
     applyHighlightsList,
     bookId,
     closeHighlightDraft,
+    customTagInput,
     highlightDraft,
     highlightsRef,
     isSavingHighlight,
@@ -350,7 +407,7 @@ export function usePdfAnnotations({
     setIsSavingHighlight(true);
     setPaneError(null);
     try {
-      const created = await ashApi.libraryCreateHighlight({
+      const created = await sendDraft(highlightDraft, ashApi.libraryCreateHighlight({
         bookId,
         pageIndex: highlightDraft.pageIndex,
         rects: highlightDraft.rects,
@@ -358,7 +415,7 @@ export function usePdfAnnotations({
         quotedText: highlightDraft.quotedText,
         noteText: highlightDraft.noteText,
         termTags: highlightDraft.termTags,
-      });
+      }));
       if (unmountedRef.current) {
         return;
       }
@@ -387,6 +444,7 @@ export function usePdfAnnotations({
     bookId,
     bookTitle,
     closeHighlightDraft,
+    customTagInput,
     highlightDraft,
     highlightsRef,
     isSavingHighlight,
@@ -519,7 +577,7 @@ export function usePdfAnnotations({
       setIsSavingHighlight(true);
       setPaneError(null);
       try {
-        await ashApi.libraryDeleteHighlight(highlightId);
+        await sendDraft(highlightDraft, ashApi.libraryDeleteHighlight(highlightId));
         if (unmountedRef.current) {
           return;
         }
@@ -543,6 +601,8 @@ export function usePdfAnnotations({
     [
       applyHighlightsList,
       closeHighlightDraft,
+      customTagInput,
+      highlightDraft,
       highlightsRef,
       isSavingHighlight,
       onSelectHighlightRef,
