@@ -29,7 +29,6 @@
   --btn-primary-bg: var(--accent);
   --btn-primary-fg: var(--btn-primary-fg-light);
   --due: var(--due-light);
-  --pdf-hl-teal: var(--pdf-hl-teal-light);
   /* Biến thể đậm cho chữ nhỏ và đồ họa Monitor (>= 3,0:1) trên nền giấy sáng. */
   --monitor-ecg: var(--monitor-ecg-light);
   --monitor-capno: var(--monitor-capno-light);
@@ -56,9 +55,52 @@
   --ash-border: var(--border);
 }
 
+:where(:root:has(> head > meta[name="color-scheme"][content="light"])),
+[data-theme="light"] {
+  --hl-amber-fill: var(--hl-amber-fill-light);
+  --hl-amber-swatch: var(--hl-amber-swatch-light);
+  --hl-amber-edge: var(--hl-amber-edge-light);
+  --hl-teal-fill: var(--hl-teal-fill-light);
+  --hl-teal-swatch: var(--hl-teal-swatch-light);
+  --hl-teal-edge: var(--hl-teal-edge-light);
+  --hl-emerald-fill: var(--hl-emerald-fill-light);
+  --hl-emerald-swatch: var(--hl-emerald-swatch-light);
+  --hl-emerald-edge: var(--hl-emerald-edge-light);
+  --hl-cobalt-fill: var(--hl-cobalt-fill-light);
+  --hl-cobalt-swatch: var(--hl-cobalt-swatch-light);
+  --hl-cobalt-edge: var(--hl-cobalt-edge-light);
+  --hl-rose-fill: var(--hl-rose-fill-light);
+  --hl-rose-swatch: var(--hl-rose-swatch-light);
+  --hl-rose-edge: var(--hl-rose-edge-light);
+  --reader-page-ink: var(--reader-tone-original-fg);
+  --reader-glass-bg: rgba(251, 252, 253, 0.92);
+  --reader-glass-pill-bg: rgba(251, 252, 253, 0.94);
+  --reader-glass-border: var(--surface-paper-border);
+  --reader-glass-pill-border: var(--surface-paper-border);
+  --reader-glass-shadow: 0 8px 22px rgba(20, 33, 61, 0.12);
+  --reader-glass-pill-shadow: 0 8px 20px rgba(20, 33, 61, 0.14);
+  --reader-sheet-bg: rgba(251, 252, 253, 0.96);
+}
+
 [data-theme="dark"][data-surface-mode="uniform"] {
   --surface-paper-bg: var(--bg-card);
   --surface-paper-recessed: var(--bg-recessed);
   --surface-paper-fg: var(--text-primary);
   --surface-paper-border: var(--border);
+  --hl-amber-fill: var(--hl-amber-fill-dark);
+  --hl-amber-swatch: var(--hl-amber-swatch-dark);
+  --hl-amber-edge: var(--hl-amber-edge-dark);
+  --hl-teal-fill: var(--hl-teal-fill-dark);
+  --hl-teal-swatch: var(--hl-teal-swatch-dark);
+  --hl-teal-edge: var(--hl-teal-edge-dark);
+  --hl-emerald-fill: var(--hl-emerald-fill-dark);
+  --hl-emerald-swatch: var(--hl-emerald-swatch-dark);
+  --hl-emerald-edge: var(--hl-emerald-edge-dark);
+  --hl-cobalt-fill: var(--hl-cobalt-fill-dark);
+  --hl-cobalt-swatch: var(--hl-cobalt-swatch-dark);
+  --hl-cobalt-edge: var(--hl-cobalt-edge-dark);
+  --hl-rose-fill: var(--hl-rose-fill-dark);
+  --hl-rose-swatch: var(--hl-rose-swatch-dark);
+  --hl-rose-edge: var(--hl-rose-edge-dark);
+  --reader-page-ink: var(--reader-tone-night-fg);
 }

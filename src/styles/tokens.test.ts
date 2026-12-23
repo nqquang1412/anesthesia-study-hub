@@ -1,8 +1,12 @@
 import { parse } from 'postcss';
 import { compile } from 'tailwindcss';
 import { expect, it } from 'vitest';
+import { HIGHLIGHT_COLOR_OPTIONS } from '../features/library/PdfPageCanvas';
 import { PDF_READING_TONE_OPTIONS } from '../features/library/pdfReadingTone';
 import { cssSection, readSourceCss, tokensCss } from './testCss';
+
+const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+const { readFileSync } = await loadBuiltin('fs');
 
 const dashboardHeroCss = readSourceCss('src/features/dashboard/dashboard.css');
 const todayAnalyticsCss = readSourceCss('src/features/dashboard/todayAnalytics.css');
@@ -888,4 +892,373 @@ it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :
   // C: Reader Khử lề đưa dải ghim highlight vào trong vùng trang đang hiển thị.
   const trimPinRail = declsOf(tokensCss, '.pdf-reader[data-fit-mode="trim"] .pdf-page-surface > :has(> [data-highlight-pin])');
   expect(trimPinRail.get('right')).toBe('8%');
+});
+
+it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô chọn thật, Màu gốc, vạch lề, forced-colors, prefers-contrast và 0 màu cứng', () => {
+  const parseColor = (raw: string): [number, number, number, number] => {
+    const s = raw.trim();
+    const hex = /^#([\da-f]{6})$/i.exec(s);
+    if (hex) {
+      const n = Number.parseInt(hex[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+    }
+    const rgba = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i.exec(s);
+    if (!rgba) throw new Error(`Không phân tích được màu: ${raw}`);
+    return [Number(rgba[1]), Number(rgba[2]), Number(rgba[3]), rgba[4] === undefined ? 1 : Number(rgba[4])];
+  };
+  const compositeOver = (fgRaw: string, bgRaw: string): [number, number, number] => {
+    const [fr, fg, fb, fa] = parseColor(fgRaw);
+    const [br, bg, bb] = parseColor(bgRaw);
+    return [fr * fa + br * (1 - fa), fg * fa + bg * (1 - fa), fb * fa + bb * (1 - fa)];
+  };
+  const srgbToLab = ([r, g, b]: [number, number, number]): [number, number, number] => {
+    const lin = [r, g, b].map(v => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const x = (lin[0] * 0.4124564 + lin[1] * 0.3575761 + lin[2] * 0.1804375) / 0.95047;
+    const y = (lin[0] * 0.2126729 + lin[1] * 0.7151522 + lin[2] * 0.0721750) / 1.00000;
+    const z = (lin[0] * 0.0193339 + lin[1] * 0.1191920 + lin[2] * 0.9503041) / 1.08883;
+    const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (841 / 108) * t + 4 / 29);
+    const fx = f(x), fy = f(y), fz = f(z);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  };
+  const deltaE2000Lab = ([L1, a1, b1]: [number, number, number], [L2, a2, b2]: [number, number, number]) => {
+    const rad = (d: number) => (d * Math.PI) / 180;
+    const deg = (r: number) => (r * 180) / Math.PI;
+    const C1 = Math.hypot(a1, b1), C2 = Math.hypot(a2, b2);
+    const Cbar = (C1 + C2) / 2;
+    const G = 0.5 * (1 - Math.sqrt(Cbar ** 7 / (Cbar ** 7 + 25 ** 7)));
+    const a1p = (1 + G) * a1, a2p = (1 + G) * a2;
+    const C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2);
+    const h1p = C1p === 0 ? 0 : (deg(Math.atan2(b1, a1p)) + 360) % 360;
+    const h2p = C2p === 0 ? 0 : (deg(Math.atan2(b2, a2p)) + 360) % 360;
+    const dLp = L2 - L1, dCp = C2p - C1p;
+    let dhp = 0;
+    if (C1p * C2p !== 0) {
+      const d = h2p - h1p;
+      dhp = Math.abs(d) <= 180 ? d : d > 180 ? d - 360 : d + 360;
+    }
+    const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin(rad(dhp / 2));
+    const Lbarp = (L1 + L2) / 2, Cbarp = (C1p + C2p) / 2;
+    let hbarp = h1p + h2p;
+    if (C1p * C2p !== 0) {
+      hbarp = Math.abs(h1p - h2p) <= 180
+        ? (h1p + h2p) / 2
+        : h1p + h2p < 360 ? (h1p + h2p + 360) / 2 : (h1p + h2p - 360) / 2;
+    }
+    const T = 1 - 0.17 * Math.cos(rad(hbarp - 30)) + 0.24 * Math.cos(rad(2 * hbarp))
+      + 0.32 * Math.cos(rad(3 * hbarp + 6)) - 0.20 * Math.cos(rad(4 * hbarp - 63));
+    const dTheta = 30 * Math.exp(-(((hbarp - 275) / 25) ** 2));
+    const RC = 2 * Math.sqrt(Cbarp ** 7 / (Cbarp ** 7 + 25 ** 7));
+    const L50 = (Lbarp - 50) ** 2;
+    const SL = 1 + (0.015 * L50) / Math.sqrt(20 + L50);
+    const SC = 1 + 0.045 * Cbarp;
+    const SH = 1 + 0.015 * Cbarp * T;
+    const RT = -Math.sin(rad(2 * dTheta)) * RC;
+    return Math.sqrt((dLp / SL) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2 + RT * (dCp / SC) * (dHp / SH));
+  };
+  const deltaE2000 = (a: [number, number, number], b: [number, number, number]) =>
+    deltaE2000Lab(srgbToLab(a), srgbToLab(b));
+  const relLum = (rgb: [number, number, number]) => rgb.reduce((sum, v, i) => {
+    const c = v / 255;
+    return sum + (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+  const contrastRgb = (a: [number, number, number], b: [number, number, number]) => {
+    const [lo, hi] = [relLum(a), relLum(b)].sort((x, y) => x - y);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  // Kiểm chuẩn hàm CIEDE2000 theo cặp tham chiếu Sharma-Wu-Dalal (2005).
+  expect(deltaE2000Lab([50, 2.6772, -79.7751], [50, 0, -82.7485])).toBeCloseTo(2.0425, 4);
+
+  // 1) Giữ nguyên 5 khóa SQLite, nhãn tiếng Việt và bỏ trường chết swatchVar.
+  const keys = ['amber', 'teal', 'emerald', 'cobalt', 'rose'] as const;
+  expect(HIGHLIGHT_COLOR_OPTIONS.map(o => o.key)).toEqual(keys);
+  expect(HIGHLIGHT_COLOR_OPTIONS.map(o => o.label)).toEqual([
+    'Vàng hổ phách', 'Xanh ngọc', 'Lục bảo', 'Xanh lam', 'San hô',
+  ]);
+  for (const opt of HIGHLIGHT_COLOR_OPTIONS) {
+    expect(opt.className).toBe(`pdf-hl-${opt.key}`);
+    expect('swatchVar' in opt).toBe(false);
+  }
+
+  // 2) Nạp CSS thật vào DOM (jsdom) và đo trực tiếp ở nơi từng ô chọn, lớp tô và vạch lề thật sự nằm
+  // trên đủ 9 tổ hợp (3 giao diện × 3 tông đọc) + 3 ca Đêm bật "Màu gốc" (data-peek-original="true").
+  const readerStyle = document.createElement('style');
+  readerStyle.textContent = [
+    readSourceCss('src/styles/tokens/primitives.css'),
+    readSourceCss('src/styles/tokens/semantic.css'),
+    readSourceCss('src/styles/tokens/modes.css'),
+    readSourceCss('src/styles/components/reader-page.css'),
+    readSourceCss('src/styles/components/reader-controls.css'),
+    readSourceCss('src/styles/components/reader-highlights.css'),
+  ].join('\n');
+  const host = document.createElement('div');
+  document.head.appendChild(readerStyle);
+  document.body.appendChild(host);
+
+  try {
+    const resolveProp = (el: Element, prop: string): string => {
+      const style = getComputedStyle(el);
+      let raw = style.getPropertyValue(prop).trim();
+      for (let depth = 0; depth < 8; depth++) {
+        const m = /^var\(\s*(--[\w-]+)\s*\)$/.exec(raw);
+        if (!m) break;
+        raw = style.getPropertyValue(m[1]).trim();
+      }
+      return raw;
+    };
+
+    const themeConfigs = [
+      { name: 'Ivory', theme: 'light', surfaceMode: 'hybrid' },
+      { name: 'Hybrid', theme: 'dark', surfaceMode: 'hybrid' },
+      { name: 'Obsidian', theme: 'dark', surfaceMode: 'uniform' },
+    ] as const;
+
+    const toneCases = [
+      {
+        label: 'original',
+        readingTone: 'original',
+        peekOriginal: false,
+        expectedInkToken: '--reader-tone-original-fg',
+        papers: [{ label: 'white', bg: '#FFFFFF', ink: '#000000' }],
+      },
+      {
+        label: 'sepia',
+        readingTone: 'sepia',
+        peekOriginal: false,
+        expectedInkToken: '--reader-tone-sepia-fg',
+        papers: [
+          { label: 'sepia', bg: '#F4ECD8', ink: '#14100C' },
+          { label: 'sepia-raster', bg: '#F5F5F1', ink: '#000000' },
+        ],
+      },
+      {
+        label: 'night',
+        readingTone: 'night',
+        peekOriginal: false,
+        expectedInkToken: '--reader-tone-night-fg',
+        papers: [
+          { label: 'night', bg: '#14171C', ink: '#E3DFD6' },
+          { label: 'night-raster', bg: '#0F0F0F', ink: '#E2E2E2' },
+        ],
+      },
+      {
+        label: 'night+peek-original',
+        readingTone: 'night',
+        peekOriginal: true,
+        expectedInkToken: '--reader-tone-original-fg',
+        papers: [{ label: 'peek-white', bg: '#FFFFFF', ink: '#000000' }],
+      },
+    ] as const;
+
+    for (const tc of themeConfigs) {
+      for (const tone of toneCases) {
+        host.innerHTML = `
+          <div class="ash-shell" data-theme="${tc.theme}" data-surface-mode="${tc.surfaceMode}">
+            <div class="library-layout">
+              <aside class="reader-toc">
+                ${keys.map(k => `
+                  <article class="lib-hl-card" data-selected="true" data-hl-color="${k}">
+                    <span class="lib-hl-swatch" data-loc="sidebar" data-hl-color="${k}"></span>
+                    <p class="lib-hl-note" data-hl-color="${k}"></p>
+                  </article>
+                `).join('')}
+              </aside>
+              <section class="pdf-reader" data-reading-tone="${tone.readingTone}"${tone.peekOriginal ? ' data-peek-original="true"' : ''}>
+                <div class="ash-paper-surface">
+                  <div class="pdf-page-surface" data-reading-tone="${tone.readingTone}"${tone.peekOriginal ? ' data-peek-original="true"' : ''}>
+                    ${keys.map(k => `<div class="pdf-hl-rect pdf-hl-${k}" data-hl-rect="${k}"></div>`).join('')}
+                    ${keys.map(k => `<span class="pdf-hl-pin-bar lib-hl-swatch" data-pin-idle="${k}" data-hl-color="${k}"></span>`).join('')}
+                    ${keys.map(k => `<span class="pdf-hl-pin-bar lib-hl-swatch" data-pin-active="${k}" data-hl-color="${k}" data-active="true"></span>`).join('')}
+                  </div>
+                </div>
+                <div class="pdf-quick-pill">
+                  ${keys.map(k => `
+                    <button type="button" class="pdf-quick-swatch" data-preferred="true" data-hl-color="${k}">
+                      <span class="lib-hl-swatch" data-loc="pill" data-hl-color="${k}"></span>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="pdf-annotation">
+                  ${keys.map(k => `
+                    <button type="button" class="lib-hl-color-btn" aria-pressed="true" data-hl-color="${k}">
+                      <span class="lib-hl-swatch" data-loc="drawer" data-hl-color="${k}"></span>
+                    </button>
+                  `).join('')}
+                </div>
+              </section>
+            </div>
+          </div>
+        `;
+
+        const tag = `${tc.name}/${tone.label}`;
+        const shellEl = host.querySelector('.ash-shell')!;
+        const chromeBgs = {
+          card: parseColor(resolveProp(shellEl, '--bg-card')).slice(0, 3) as [number, number, number],
+          raised: parseColor(resolveProp(shellEl, '--bg-raised')).slice(0, 3) as [number, number, number],
+          recessed: parseColor(resolveProp(shellEl, '--bg-recessed')).slice(0, 3) as [number, number, number],
+          sidebar: parseColor(resolveProp(shellEl, '--bg-sidebar')).slice(0, 3) as [number, number, number],
+        };
+        const swatchesByLoc: Record<string, [number, number, number][]> = { sidebar: [], pill: [], drawer: [] };
+
+        for (const k of keys) {
+          const sidebarEl = host.querySelector(`[data-loc="sidebar"][data-hl-color="${k}"]`)!;
+          const pillEl = host.querySelector(`[data-loc="pill"][data-hl-color="${k}"]`)!;
+          const drawerEl = host.querySelector(`[data-loc="drawer"][data-hl-color="${k}"]`)!;
+          const cardEl = host.querySelector(`.lib-hl-card[data-hl-color="${k}"]`)!;
+          const noteEl = host.querySelector(`.lib-hl-note[data-hl-color="${k}"]`)!;
+          const colorBtnEl = host.querySelector(`.lib-hl-color-btn[data-hl-color="${k}"]`)!;
+          const quickBtnEl = host.querySelector(`.pdf-quick-swatch[data-hl-color="${k}"]`)!;
+          const rectEl = host.querySelector(`[data-hl-rect="${k}"]`)!;
+          const pinIdleEl = host.querySelector(`[data-pin-idle="${k}"]`)!;
+          const pinActiveEl = host.querySelector(`[data-pin-active="${k}"]`)!;
+
+          const swSidebar = resolveProp(sidebarEl, `--hl-${k}-swatch`);
+          const swPill = resolveProp(pillEl, `--hl-${k}-swatch`);
+          const swDrawer = resolveProp(drawerEl, `--hl-${k}-swatch`);
+          const swPin = resolveProp(pinIdleEl, `--hl-${k}-swatch`);
+          expect(swPill, `${tag}: pill khác sidebar (${k})`).toBe(swSidebar);
+          expect(swDrawer, `${tag}: drawer khác sidebar (${k})`).toBe(swSidebar);
+          expect(swPin, `${tag}: pin khác sidebar (${k})`).toBe(swSidebar);
+
+          const swColor = parseColor(swSidebar);
+          expect(parseColor(resolveProp(sidebarEl, 'background-color')), `${tag}: nền sidebar ${k}`).toEqual(swColor);
+          expect(parseColor(resolveProp(pillEl, 'background-color')), `${tag}: nền pill ${k}`).toEqual(swColor);
+          expect(parseColor(resolveProp(drawerEl, 'background-color')), `${tag}: nền drawer ${k}`).toEqual(swColor);
+
+          const swRgb = swColor.slice(0, 3) as [number, number, number];
+          swatchesByLoc.sidebar.push(swRgb);
+          swatchesByLoc.pill.push(parseColor(swPill).slice(0, 3) as [number, number, number]);
+          swatchesByLoc.drawer.push(parseColor(swDrawer).slice(0, 3) as [number, number, number]);
+
+          // Kiểm tương phản >= 3:1 cho cả 4 viền trong khung giao diện trên nền thật của giao diện.
+          const chromeBorders: [string, Element, [number, number, number][]][] = [
+            ['.lib-hl-card[data-selected]', cardEl, [chromeBgs.raised, chromeBgs.sidebar]],
+            ['.lib-hl-note', noteEl, [chromeBgs.raised, chromeBgs.recessed]],
+            ['.lib-hl-color-btn[aria-pressed]', colorBtnEl, [chromeBgs.card, chromeBgs.sidebar]],
+            ['.pdf-quick-swatch[data-preferred]', quickBtnEl, [chromeBgs.recessed, chromeBgs.card]],
+          ];
+          for (const [elLabel, el, bgs] of chromeBorders) {
+            const borderRgb = parseColor(resolveProp(el, 'border-color')).slice(0, 3) as [number, number, number];
+            for (const bgRgb of bgs) {
+              const cr = contrastRgb(borderRgb, bgRgb);
+              expect(cr, `${tag}: viền ${elLabel} (${k}) = ${cr.toFixed(2)}:1 < 3.0:1`).toBeGreaterThanOrEqual(3.0);
+            }
+          }
+
+          const fill = resolveProp(rectEl, `--hl-${k}-fill`);
+          expect(parseColor(resolveProp(rectEl, 'background-color')), `${tag}: nền lớp tô ${k}`).toEqual(parseColor(fill));
+
+          const pinIdleBorder = resolveProp(pinIdleEl, 'border-color');
+          const expectedEdge = resolveProp(pinIdleEl, `--hl-${k}-edge`);
+          expect(parseColor(pinIdleBorder), `${tag}: viền vạch lề ${k} phải dùng --hl-${k}-edge`).toEqual(parseColor(expectedEdge));
+
+          const pinActiveBorder = resolveProp(pinActiveEl, 'border-color');
+          const expectedPageInk = resolveProp(pinActiveEl, tone.expectedInkToken);
+          expect(parseColor(pinActiveBorder), `${tag}: viền vạch lề đang chọn phải bám tông trang`).toEqual(parseColor(expectedPageInk));
+
+          const edgeRgb = parseColor(expectedEdge).slice(0, 3) as [number, number, number];
+          const activeInkRgb = parseColor(expectedPageInk).slice(0, 3) as [number, number, number];
+
+          for (const paper of tone.papers) {
+            const paperRgb = parseColor(paper.bg).slice(0, 3) as [number, number, number];
+            const visibleBg = compositeOver(fill, paper.bg);
+            const dE = deltaE2000(swRgb, visibleBg);
+            expect(dE, `${tag}/${paper.label}: ΔE2000(${k}) = ${dE.toFixed(2)} > 10`).toBeLessThanOrEqual(10);
+
+            const visibleInk = compositeOver(fill, paper.ink);
+            const textCr = contrastRgb(visibleInk, visibleBg);
+            expect(textCr, `${tag}/${paper.label}: tương phản chữ ${k} = ${textCr.toFixed(2)} < 4.5`).toBeGreaterThanOrEqual(4.5);
+
+            const edgeCr = contrastRgb(edgeRgb, paperRgb);
+            expect(edgeCr, `${tag}/${paper.label}: viền vạch lề ${k} = ${edgeCr.toFixed(2)} < 3.0`).toBeGreaterThanOrEqual(3.0);
+
+            const activeCr = contrastRgb(activeInkRgb, paperRgb);
+            expect(activeCr, `${tag}/${paper.label}: viền vạch lề đang chọn = ${activeCr.toFixed(2)} < 3.0`).toBeGreaterThanOrEqual(3.0);
+          }
+        }
+
+        for (const [loc, list] of Object.entries(swatchesByLoc)) {
+          for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+              const pairDe = deltaE2000(list[i], list[j]);
+              expect(pairDe, `${tag}/${loc}: ΔE2000 đôi ${keys[i]}-${keys[j]} = ${pairDe.toFixed(2)} < 20`).toBeGreaterThanOrEqual(20);
+            }
+          }
+        }
+      }
+    }
+
+    // 3) pdfReadingTone.ts dùng lại --surface-paper-card và --reader-tone-*, không còn hex, đạt tương phản >= 4,5:1.
+    const readingToneSrc = readFileSync('src/features/library/pdfReadingTone.ts', 'utf8');
+    expect(readingToneSrc).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(/i);
+    const probeRoot = host.querySelector('.ash-shell')!;
+    for (const option of PDF_READING_TONE_OPTIONS) {
+      expect(option.swatchBg).toBe(
+        option.value === 'original' ? 'var(--surface-paper-card)' : `var(--reader-tone-${option.value}-bg)`,
+      );
+      expect(option.swatchFg).toBe(`var(--reader-tone-${option.value}-fg)`);
+      const bgName = /^var\((--[\w-]+)\)$/.exec(option.swatchBg)![1];
+      const fgName = /^var\((--[\w-]+)\)$/.exec(option.swatchFg)![1];
+      const bg = parseColor(resolveProp(probeRoot, bgName)).slice(0, 3) as [number, number, number];
+      const fg = parseColor(resolveProp(probeRoot, fgName)).slice(0, 3) as [number, number, number];
+      expect(contrastRgb(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // 4) Không lặp --hl-*-fill/--hl-*-swatch trên .pdf-page-surface (chỉ đặt --hl-*-edge theo nền giấy);
+    // hỗ trợ prefers-contrast: more và forced-colors: active.
+    const hlCss = readSourceCss('src/styles/components/reader-highlights.css');
+    const hlSheet = parse(hlCss);
+    const pageSurfaceProps: string[] = [];
+    hlSheet.walkRules(rule => {
+      if (rule.selector.includes('.pdf-page-surface')) {
+        rule.walkDecls(d => { pageSurfaceProps.push(d.prop); });
+      }
+    });
+    expect(pageSurfaceProps.length).toBeGreaterThan(0);
+    expect(pageSurfaceProps.every(p => /^--hl-[a-z]+-edge$/.test(p))).toBe(true);
+    const moreContrastBorders = new Map<string, string>();
+    const forcedColorDecls: string[] = [];
+    hlSheet.walkAtRules('media', rule => {
+      if (rule.params.trim() === '(prefers-contrast: more)') {
+        rule.walkDecls('border', d => {
+          if (d.parent?.type === 'rule') moreContrastBorders.set(d.parent.selector.trim(), d.value.trim());
+        });
+      }
+      if (rule.params.trim() === '(forced-colors: active)') {
+        rule.walkDecls(d => {
+          if (d.parent?.type === 'rule') forcedColorDecls.push(`${d.parent.selector.replace(/\s+/g, ' ').trim()} => ${d.prop}: ${d.value.trim()}`);
+        });
+      }
+    });
+    for (const k of keys) {
+      expect(moreContrastBorders.get(`.pdf-hl-${k}`)).toBe(`1px solid var(--hl-${k}-edge)`);
+    }
+    expect(forcedColorDecls).toContain('.pdf-hl-rect, .lib-hl-swatch => forced-color-adjust: none');
+    expect(forcedColorDecls).toContain('.pdf-hl-rect => border: 1px solid currentColor');
+    expect(forcedColorDecls).toContain('.pdf-hl-rect.is-active => outline-color: var(--focus-ring)');
+    expect(forcedColorDecls).toContain('.pdf-hl-pin-bar[data-hl-color] => border-color: currentColor');
+    expect(forcedColorDecls).toContain('.pdf-hl-pin-bar[data-hl-color][data-active="true"] => border-color: var(--focus-ring)');
+
+    // 5) 0 literal màu trong 4 tệp CSS trình đọc và giữ nguyên token che ảnh (--mask-*).
+    const colorLiteralRe = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])|\b(?:rgba?|hsla?|oklch)\s*\(/i;
+    for (const cssFile of [
+      'src/styles/components/reader-highlights.css',
+      'src/styles/components/reader-page.css',
+      'src/styles/components/reader-immersive.css',
+      'src/styles/components/reader-controls.css',
+    ]) {
+      expect(readSourceCss(cssFile), `${cssFile} vẫn còn màu ghi cứng`).not.toMatch(colorLiteralRe);
+    }
+    expect(resolveProp(probeRoot, '--mask-edge')).toBe('#C8553D');
+    expect(resolveProp(probeRoot, '--mask-idle')).toBe('#334953');
+    expect(resolveProp(probeRoot, '--mask-selected')).toBe('#C35039');
+    expect(resolveProp(probeRoot, '--mask-fill')).toBe('#283943');
+    expect(resolveProp(probeRoot, '--mask-shade')).toBe('#11223499');
+  } finally {
+    host.remove();
+    readerStyle.remove();
+  }
 });
