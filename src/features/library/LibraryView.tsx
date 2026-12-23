@@ -14,8 +14,7 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { formatImportErrorVi, formatRestoreErrorVi } from '../../lib/restoreErrors';
-import { subscribeStoreGeneration } from '../../lib/storeGeneration';
-import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
@@ -102,20 +101,14 @@ function LibraryContent({
   );
 
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(true);
-  const [isImporting, setIsImporting] = useState<boolean>(false);
-  const importingRef = useRef<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<{ message: string; bookId?: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPostImportSync, setShowPostImportSync] = useState<boolean>(false);
-  const [isSyncingAfterImport, setIsSyncingAfterImport] = useState<boolean>(false);
-  const syncingAfterImportRef = useRef<boolean>(false);
-  const showPostImportSyncBusy = useDelayedBusy(isSyncingAfterImport, {
-    resetImmediate: Boolean(errorMessage),
-  });
-  const showImportBusy = useDelayedBusy(isImporting, {
-    resetImmediate: Boolean(errorMessage),
-  });
+  const importAction = useBusyAction({ resetImmediate: Boolean(errorMessage) });
+  const postImportSyncAction = useBusyAction({ resetImmediate: Boolean(errorMessage) });
+  const isImporting = importAction.pending;
+  const isSyncingAfterImport = postImportSyncAction.pending;
 
   const [shelfReturn, setShelfReturn] = useState<ShelfReturn | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
@@ -128,19 +121,8 @@ function LibraryContent({
 
   useEffect(() => {
     unmountedRef.current = false;
-    const unsubscribe = subscribeStoreGeneration(() => {
-      importingRef.current = false;
-      syncingAfterImportRef.current = false;
-      if (!unmountedRef.current) {
-        setIsImporting(false);
-        setIsSyncingAfterImport(false);
-      }
-    });
     return () => {
       unmountedRef.current = true;
-      importingRef.current = false;
-      syncingAfterImportRef.current = false;
-      unsubscribe();
     };
   }, []);
 
@@ -357,84 +339,70 @@ function LibraryContent({
   };
 
   const handleImportPdf = async () => {
-    if (importingRef.current || isImporting) {
-      return;
-    }
-    importingRef.current = true;
-    setIsImporting(true);
-    setImportNotice(null);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    setShowPostImportSync(false);
-    try {
-      if (isAndroidPlatform(platform)) {
-        const batch = await ashApi.libraryPickAndImportPdfsAndroid().catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
-          if (!/^(?:plugin invoke failed:\s*)?Người dùng đã hủy chọn tệp PDF[.!]?$/i.test(message)) {
-            throw err;
+    await importAction.run(async () => {
+      setImportNotice(null);
+      setErrorMessage(null);
+      setStatusMessage(null);
+      setShowPostImportSync(false);
+      try {
+        if (isAndroidPlatform(platform)) {
+          const batch = await ashApi.libraryPickAndImportPdfsAndroid().catch((err: unknown) => {
+            const message = err instanceof Error ? err.message : String(err);
+            if (!/^(?:plugin invoke failed:\s*)?Người dùng đã hủy chọn tệp PDF[.!]?$/i.test(message)) {
+              throw err;
+            }
+            if (!unmountedRef.current) {
+              setStatusMessage('Đã hủy chọn tệp.');
+            }
+            return null;
+          });
+          if (unmountedRef.current || !batch) {
+            return;
           }
-          if (!unmountedRef.current) {
-            setStatusMessage('Đã hủy chọn tệp.');
-          }
-          return null;
-        });
+          await applyBatchImportResult(batch);
+          return;
+        }
+
+        const pickedPaths = await ashApi.libraryPickPdfFiles();
+        if (unmountedRef.current || !pickedPaths || pickedPaths.length === 0) {
+          return;
+        }
+        const batch = await ashApi.libraryImportPdfPaths(pickedPaths);
         if (unmountedRef.current || !batch) {
           return;
         }
         await applyBatchImportResult(batch);
-        return;
+      } catch (err) {
+        importAction.resetVisual();
+        if (!unmountedRef.current) {
+          setErrorMessage(formatImportErrorVi(err, 'pdf'));
+        }
       }
-
-      const pickedPaths = await ashApi.libraryPickPdfFiles();
-      if (unmountedRef.current || !pickedPaths || pickedPaths.length === 0) {
-        return;
-      }
-      const batch = await ashApi.libraryImportPdfPaths(pickedPaths);
-      if (unmountedRef.current || !batch) {
-        return;
-      }
-      await applyBatchImportResult(batch);
-    } catch (err) {
-      if (!unmountedRef.current) {
-        setErrorMessage(formatImportErrorVi(err, 'pdf'));
-      }
-    } finally {
-      importingRef.current = false;
-      if (!unmountedRef.current) {
-        setIsImporting(false);
-      }
-    }
+    });
   };
 
   const handleSyncAfterImport = async () => {
-    if (syncingAfterImportRef.current || isSyncingAfterImport) {
-      return;
-    }
-    syncingAfterImportRef.current = true;
-    setIsSyncingAfterImport(true);
-    setErrorMessage(null);
-    try {
-      const report = await ashApi.syncGoogleRunNow();
-      if (unmountedRef.current) {
-        return;
+    await postImportSyncAction.run(async () => {
+      setErrorMessage(null);
+      try {
+        const report = await ashApi.syncGoogleRunNow();
+        if (unmountedRef.current) {
+          return;
+        }
+        setShowPostImportSync(false);
+        await loadBooks();
+        if (!unmountedRef.current) {
+          setStatusMessage(
+            `Đã đồng bộ metadata & ghi chú (+${report?.applyReport?.eventsApplied ?? 0} cập nhật).`,
+          );
+        }
+      } catch (err) {
+        postImportSyncAction.resetVisual();
+        if (!unmountedRef.current) {
+          setErrorMessage(formatRestoreErrorVi(err));
+        }
       }
-      setShowPostImportSync(false);
-      await loadBooks();
-      if (!unmountedRef.current) {
-        setStatusMessage(
-          `Đã đồng bộ metadata & ghi chú (+${report?.applyReport?.eventsApplied ?? 0} cập nhật).`,
-        );
-      }
-    } catch (err) {
-      if (!unmountedRef.current) {
-        setErrorMessage(formatRestoreErrorVi(err));
-      }
-    } finally {
-      syncingAfterImportRef.current = false;
-      if (!unmountedRef.current) {
-        setIsSyncingAfterImport(false);
-      }
-    }
+    });
   };
 
   const handleUpdateBookMetadata = async (
@@ -669,8 +637,7 @@ function LibraryContent({
       )}
       {showPostImportSync && (
         <button type="button" data-testid="library-post-import-sync-btn"
-          disabled={isSyncingAfterImport}
-          {...busyButtonProps(showPostImportSyncBusy)}
+          {...postImportSyncAction.buttonProps()}
           onClick={() => void handleSyncAfterImport()}
           className="ash-btn min-h-touch px-3 text-label"
           data-variant="secondary">
@@ -888,13 +855,13 @@ function LibraryContent({
                 busyLabel="Đang nhập giáo trình PDF…"
                 progress
                 progressLabel="Tiến trình nhập giáo trình PDF"
+                resetImmediate={Boolean(errorMessage)}
                 testId="library-reader-import-progress"
               />
               {!isLoadingBooks && (
                 <button
                   type="button"
-                  disabled={isImporting}
-                  {...busyButtonProps(showImportBusy)}
+                  {...importAction.buttonProps()}
                   onClick={() => void handleImportPdf()}
                   className="ash-btn min-h-touch"
                   data-variant="primary"

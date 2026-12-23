@@ -1,4 +1,5 @@
 import './workbenchControls.css';
+import { useRef } from 'react';
 import { BookOpen, ChevronDown, Layers, Play, RotateCcw } from 'lucide-react';
 import type { StudySessionItemNavDto, StudySessionSummaryDto } from '../../lib/tauriApi';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
@@ -18,12 +19,21 @@ export interface SubmittedSessionSummaryProps {
 }
 
 export function MissedItems({
-  items: missedItems, activeOrdinal, isSessionBusy, loadingClozeOrdinal = null, onJumpToItem, onCreateClozeForItem,
-}: Pick<SubmittedSessionSummaryProps, 'isSessionBusy' | 'loadingClozeOrdinal' | 'onJumpToItem' | 'onCreateClozeForItem'> & {
+  items: missedItems, activeOrdinal, isSessionBusy, loadingClozeOrdinal = null, followupError = null, onJumpToItem, onCreateClozeForItem,
+}: Pick<SubmittedSessionSummaryProps, 'isSessionBusy' | 'loadingClozeOrdinal' | 'followupError' | 'onJumpToItem' | 'onCreateClozeForItem'> & {
   items: readonly StudySessionItemNavDto[];
   activeOrdinal?: number;
 }) {
-  const showClozeBusy = useDelayedBusy(loadingClozeOrdinal !== null);
+  const lastLoadingOrdinalRef = useRef<number | null>(null);
+  if (loadingClozeOrdinal !== null) {
+    lastLoadingOrdinalRef.current = loadingClozeOrdinal;
+  }
+  const showClozeBusy = useDelayedBusy(loadingClozeOrdinal !== null, {
+    resetImmediate: Boolean(followupError),
+  });
+  const displayClozeOrdinal = showClozeBusy
+    ? (loadingClozeOrdinal ?? lastLoadingOrdinalRef.current)
+    : null;
   return (
     <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
       {missedItems.map((item) => {
@@ -66,7 +76,7 @@ export function MissedItems({
               <button
                 type="button"
                 disabled={isSessionBusy || loadingClozeOrdinal !== null}
-                {...busyButtonProps(showClozeBusy && isLoadingCloze)}
+                {...busyButtonProps(displayClozeOrdinal === item.itemOrdinal)}
                 aria-label={`${isLoadingCloze ? 'Đang tải' : 'Tạo Cloze'} câu ${item.itemOrdinal}`}
                 onClick={() => onCreateClozeForItem(item)}
                 className="ash-btn min-h-touch text-label"
@@ -177,7 +187,7 @@ export function SubmittedSessionSummary({
 
           <div className="submitted-summary-body">
             <MissedItems items={missedItems} activeOrdinal={activeOrdinal} isSessionBusy={isSessionBusy}
-              loadingClozeOrdinal={loadingClozeOrdinal} onJumpToItem={onJumpToItem}
+              loadingClozeOrdinal={loadingClozeOrdinal} followupError={followupError} onJumpToItem={onJumpToItem}
               onCreateClozeForItem={onCreateClozeForItem} />
 
             {missedQuestionIds.length > 0 && (

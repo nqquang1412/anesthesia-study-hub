@@ -204,7 +204,7 @@ function Preview({ model, books }: Props) {
   const { current, target } = model;
   const [image, setImage] = useState<{ url: string; rects: NormalizedRect[] }>();
   const [failed, setFailed] = useState(false);
-  const showOpenBusy = useDelayedBusy(model.opening);
+  const showOpenBusy = useDelayedBusy(model.opening, { resetImmediate: Boolean(model.problem) });
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!target) return;

@@ -42,8 +42,8 @@ import {
   sanitizeBookLabel,
 } from '../../lib/restoreErrors';
 import { RestorePreflightDialog } from './RestorePreflightDialog';
-import { beginStoreRestore, subscribeStoreGeneration } from '../../lib/storeGeneration';
-import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { beginStoreRestore, getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
+import { busyButtonProps, useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 
 export interface SyncAndBackupPanelProps {
@@ -241,8 +241,7 @@ export function SyncAndBackupPanel({
   const unmountedRef = useRef(false);
   const refreshSeqRef = useRef(0);
   const preflightReqSeqRef = useRef(0);
-  const preflightInFlightRef = useRef(false);
-  const restoreInFlightRef = useRef(false);
+  const resettingFromDriveRef = useRef(false);
   const restoreTriggerRef = useRef<HTMLElement | null>(null);
   const pendingResetFocusRef = useRef<HTMLElement | null>(null);
   const statusMessageRef = useRef<HTMLDivElement | null>(null);
@@ -250,7 +249,6 @@ export function SyncAndBackupPanel({
   const onRestoreRejectedRef = useRef(onRestoreRejected);
   onRestoreRejectedRef.current = onRestoreRejected;
   const recheckReasonRef = useRef<string | null>(null);
-  const busyRef = useRef(false);
   const cancelRequestedRef = useRef(false);
   const confirm = useConfirm();
   const [loginAttempt, setLoginAttempt] = useState<string | null>(null);
@@ -266,9 +264,6 @@ export function SyncAndBackupPanel({
   const [localBooks, setLocalBooks] = useState<LibraryBook[]>([]);
   const [remoteBooks, setRemoteBooks] = useState<RemoteBookEntry[] | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [isBusy, setIsBusy] = useState<boolean>(false);
-  const [activeOp, setActiveOp] = useState<SyncBusyOp | null>(null);
-  const [lastOp, setLastOp] = useState<SyncBusyOp | null>(null);
   const [activeDownloadId, setActiveDownloadId] = useState<string | null>(null);
   const [lastDownloadId, setLastDownloadId] = useState<string | null>(null);
   const [activeInternalFile, setActiveInternalFile] = useState<string | null>(null);
@@ -283,12 +278,30 @@ export function SyncAndBackupPanel({
   const activePreflightRef = useRef<RestorePreflightDto | null>(null);
   activePreflightRef.current = activePreflight;
   const [isPreflighting, setIsPreflighting] = useState<boolean>(false);
-  const [preflightConfirming, setPreflightConfirming] = useState<boolean>(false);
   const [preflightRechecking, setPreflightRechecking] = useState<boolean>(false);
   const [preflightDialogError, setPreflightDialogError] = useState<string | null>(null);
   const [preflightRecheckRequired, setPreflightRecheckRequired] = useState<boolean>(false);
   recheckReasonRef.current = preflightRecheckRequired ? preflightDialogError : null;
   const [hasCleanupWarning, setHasCleanupWarning] = useState(false);
+
+  const restoreAction = useBusyAction({ ignoreStoreGenerationChange: () => true });
+  const preflightConfirming = restoreAction.pending;
+  const opAction = useBusyAction<SyncBusyOp>({
+    resetImmediate: Boolean(errorMessage),
+    ignoreStoreGenerationChange: () => restoreAction.isBusy() || resettingFromDriveRef.current,
+    onStoreGenerationChange: () => {
+      preflightReqSeqRef.current += 1;
+      if (!unmountedRef.current) {
+        setIsPreflighting(false);
+        setPreflightRechecking(false);
+        setActiveDownloadId(null);
+        setActiveInternalFile(null);
+      }
+    },
+  });
+  const isBusy = opAction.pending && !isPreflighting;
+  const activeOp = opAction.activeKey;
+  const lastOp = opAction.lastKey;
 
   const [localExportResult, setLocalExportResult] = useState<LocalSyncExportResult | null>(null);
   const [lastReport, setLastReport] = useState<SyncApplyReport | SyncRunReport | null>(null);
@@ -306,29 +319,19 @@ export function SyncAndBackupPanel({
 
   useEffect(() => {
     unmountedRef.current = false;
-    const unsubscribe = subscribeStoreGeneration(() => {
-      if (!restoreInFlightRef.current) {
-        preflightInFlightRef.current = false;
-        if (!unmountedRef.current) {
-          setIsPreflighting(false);
-          setPreflightRechecking(false);
-        }
-      }
-    });
     return () => {
       unmountedRef.current = true;
-      unsubscribe();
       if (recheckReasonRef.current) {
         const pendingReason = recheckReasonRef.current;
         recheckReasonRef.current = null;
         onRestoreRejectedRef.current?.(pendingReason);
       }
       const pendingToken = activePreflightRef.current?.token;
-      if (pendingToken && !restoreInFlightRef.current && typeof ashApi.backupCancelRestorePreflight === 'function') {
+      if (pendingToken && !restoreAction.isBusy() && typeof ashApi.backupCancelRestorePreflight === 'function') {
         void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
       }
     };
-  }, []);
+  }, [restoreAction.isBusy]);
 
   useEffect(() => {
     if (isResettingFromDrive || isBusy || !pendingResetFocusRef.current) {
@@ -433,34 +436,31 @@ export function SyncAndBackupPanel({
   }, [refreshPanelState]);
 
   const runBusy = async (op: SyncBusyOp, action: () => Promise<void>) => {
-    if (busyRef.current || restoreInFlightRef.current || preflightInFlightRef.current) {
+    if (restoreAction.isBusy()) {
       return;
     }
-    busyRef.current = true;
-    setIsBusy(true);
-    setActiveOp(op);
-    setLastOp(op);
-    setStatusMessage(null);
-    setErrorMessage(null);
-    setHasCleanupWarning(false);
-    try {
-      await action();
-    } catch (err) {
-      if (!unmountedRef.current) {
-        const raw = extractErrorRawString(err);
-        if (isStoreLockedError(raw)) {
-          onRecoveryRequired?.(raw);
+    const gen = getStoreGeneration();
+    await opAction.run(op, async () => {
+      setStatusMessage(null);
+      setErrorMessage(null);
+      setHasCleanupWarning(false);
+      try {
+        await action();
+      } catch (err) {
+        opAction.resetVisual();
+        if (!unmountedRef.current && (isStoreGenerationCurrent(gen) || resettingFromDriveRef.current)) {
+          const raw = extractErrorRawString(err);
+          if (isStoreLockedError(raw)) {
+            onRecoveryRequired?.(raw);
+          }
+          setErrorMessage(formatRestoreErrorVi(err));
         }
-        setErrorMessage(formatRestoreErrorVi(err));
+      } finally {
+        if (!unmountedRef.current) {
+          setActiveDownloadId(null);
+        }
       }
-    } finally {
-      busyRef.current = false;
-      if (!unmountedRef.current) {
-        setIsBusy(false);
-        setActiveOp(null);
-        setActiveDownloadId(null);
-      }
-    }
+    });
   };
 
   const handleExportLocalSyncZip = () =>
@@ -578,6 +578,7 @@ export function SyncAndBackupPanel({
         })) return;
         if (unmountedRef.current) return;
         pendingResetFocusRef.current = trigger;
+        resettingFromDriveRef.current = true;
         setIsResettingFromDrive(true);
         let restoreGuard: Awaited<ReturnType<typeof beginStoreRestore>> | null = null;
         let committed = false;
@@ -601,6 +602,7 @@ export function SyncAndBackupPanel({
           onDataChanged?.('driveReset');
         } finally {
           if (!committed) restoreGuard?.abort();
+          resettingFromDriveRef.current = false;
           if (!unmountedRef.current) {
             setIsResettingFromDrive(false);
           }
@@ -975,70 +977,68 @@ export function SyncAndBackupPanel({
     loader: () => Promise<RestorePreflightDto | null>,
     opts?: { trigger?: HTMLElement | null; isRecheck?: boolean; internalFileName?: string },
   ) => {
-    if (busyRef.current || restoreInFlightRef.current || preflightInFlightRef.current) {
+    if (restoreAction.isBusy()) {
       return;
     }
-    if (opts?.trigger) {
-      restoreTriggerRef.current = opts.trigger;
-    }
     const op: SyncBusyOp = opts?.internalFileName ? 'preflightInternal' : 'preflightExternal';
-    preflightInFlightRef.current = true;
-    setIsPreflighting(true);
-    setActiveOp(op);
-    setLastOp(op);
-    if (opts?.internalFileName) {
-      setActiveInternalFile(opts.internalFileName);
-      setLastInternalFile(opts.internalFileName);
-    }
-    if (opts?.isRecheck) {
-      setPreflightRechecking(true);
-    }
-    setStatusMessage(null);
-    setErrorMessage(null);
-    setHasCleanupWarning(false);
-    onRestoreRejected?.(null);
-    const reqSeq = ++preflightReqSeqRef.current;
-    try {
-      const dto = await loader();
-      if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
-        if (dto?.token && typeof ashApi.backupCancelRestorePreflight === 'function') {
-          void Promise.resolve(ashApi.backupCancelRestorePreflight(dto.token)).catch(() => {});
+    await opAction.run(op, async () => {
+      if (opts?.trigger) {
+        restoreTriggerRef.current = opts.trigger;
+      }
+      setIsPreflighting(true);
+      if (opts?.internalFileName) {
+        setActiveInternalFile(opts.internalFileName);
+        setLastInternalFile(opts.internalFileName);
+      }
+      if (opts?.isRecheck) {
+        setPreflightRechecking(true);
+      }
+      setStatusMessage(null);
+      setErrorMessage(null);
+      setHasCleanupWarning(false);
+      onRestoreRejected?.(null);
+      const reqSeq = ++preflightReqSeqRef.current;
+      try {
+        const dto = await loader();
+        if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
+          if (dto?.token && typeof ashApi.backupCancelRestorePreflight === 'function') {
+            void Promise.resolve(ashApi.backupCancelRestorePreflight(dto.token)).catch(() => {});
+          }
+          return;
         }
-        return;
-      }
-      if (!dto) {
-        setStatusMessage('Đã hủy khôi phục sao lưu');
-        if (!activePreflightRef.current) {
-          restoreFocusToTrigger();
+        if (!dto) {
+          setStatusMessage('Đã hủy khôi phục sao lưu');
+          if (!activePreflightRef.current) {
+            restoreFocusToTrigger();
+          }
+          return;
         }
-        return;
+        setPreflightDialogError(null);
+        setPreflightRecheckRequired(false);
+        setActivePreflight(dto);
+      } catch (err) {
+        opAction.resetVisual();
+        if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
+          return;
+        }
+        const raw = extractErrorRawString(err);
+        if (isStoreLockedError(raw)) {
+          onRecoveryRequired?.(raw);
+        }
+        const formatted = formatRestoreErrorVi(err);
+        if (activePreflightRef.current) {
+          setPreflightDialogError(formatted);
+        } else {
+          setErrorMessage(formatted);
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setIsPreflighting(false);
+          setPreflightRechecking(false);
+          setActiveInternalFile(null);
+        }
       }
-      setPreflightDialogError(null);
-      setPreflightRecheckRequired(false);
-      setActivePreflight(dto);
-    } catch (err) {
-      if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
-        return;
-      }
-      const raw = extractErrorRawString(err);
-      if (isStoreLockedError(raw)) {
-        onRecoveryRequired?.(raw);
-      }
-      const formatted = formatRestoreErrorVi(err);
-      if (activePreflightRef.current) {
-        setPreflightDialogError(formatted);
-      } else {
-        setErrorMessage(formatted);
-      }
-    } finally {
-      preflightInFlightRef.current = false;
-      if (!unmountedRef.current) {
-        setIsPreflighting(false);
-        setPreflightRechecking(false);
-        setActiveOp(null);
-        setActiveInternalFile(null);
-      }
-    }
+    });
   };
 
   const handleRestoreBackupDialog = async (trigger: HTMLButtonElement) => {
@@ -1053,6 +1053,9 @@ export function SyncAndBackupPanel({
   };
 
   const handleCancelPreflight = () => {
+    if (restoreAction.isBusy() || opAction.isBusy()) {
+      return;
+    }
     const pendingToken = activePreflightRef.current?.token;
     const recheckReason = preflightRecheckRequired ? preflightDialogError : null;
     recheckReasonRef.current = null;
@@ -1069,7 +1072,7 @@ export function SyncAndBackupPanel({
     } else {
       setStatusMessage('Đã hủy khôi phục sao lưu');
     }
-    if (pendingToken && !restoreInFlightRef.current && typeof ashApi.backupCancelRestorePreflight === 'function') {
+    if (pendingToken && !restoreAction.isBusy() && typeof ashApi.backupCancelRestorePreflight === 'function') {
       void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
     }
     restoreFocusToTrigger();
@@ -1077,87 +1080,84 @@ export function SyncAndBackupPanel({
 
   const handleConfirmPreflight = async (overwriteAck: boolean) => {
     const current = activePreflightRef.current;
-    if (!current || restoreInFlightRef.current) {
+    if (!current || opAction.isBusy()) {
       return;
     }
-    restoreInFlightRef.current = true;
-    setPreflightConfirming(true);
-    setPreflightDialogError(null);
-    setHasCleanupWarning(false);
-    onRestoreRejected?.(null);
-    let restoreGuard: Awaited<ReturnType<typeof beginStoreRestore>> | null = null;
-    let committed = false;
-    try {
-      restoreGuard = await beginStoreRestore();
-      const res = await ashApi.backupConfirmRestore(current.token, overwriteAck);
-      committed = true;
-      restoreGuard.commit();
-      // Vé đã được tiêu thụ: xóa ref trước onDataChanged để unmount từ Rescue Mode không hủy lại vé vừa confirm.
-      activePreflightRef.current = null;
-      if (!unmountedRef.current) {
-        setActivePreflight(null);
-        setPreflightRecheckRequired(false);
-        setDialogRestoreResult(res);
-        if (res.cleanupWarning) {
-          setHasCleanupWarning(true);
-        }
-        setStatusMessage(
-          res.recoveredFromLockedStore
-            ? `Đã cứu hộ toàn kho thành công (${formatVi(res.restoredFiles)} tệp).`
-            : `Đã khôi phục ${formatVi(res.restoredFiles)} tệp.`,
-        );
-      }
+    await restoreAction.run(async () => {
+      setPreflightDialogError(null);
+      setHasCleanupWarning(false);
       onRestoreRejected?.(null);
-      onDataChanged?.('restore', res.activeExamSessionId ?? null);
-      if (!unmountedRef.current) {
-        await refreshPanelState({ clearError: true, rescueOverride: false });
-      }
-    } catch (err) {
-      restoreGuard?.abort();
-      const raw = extractErrorRawString(err);
-      const code = parseRestoreErrorCode(raw);
-      const formatted = formatRestoreErrorVi(err);
-      if (unmountedRef.current) {
+      let restoreGuard: Awaited<ReturnType<typeof beginStoreRestore>> | null = null;
+      let committed = false;
+      try {
+        restoreGuard = await beginStoreRestore();
+        const res = await ashApi.backupConfirmRestore(current.token, overwriteAck);
+        committed = true;
+        restoreGuard.commit();
+        // Vé đã được tiêu thụ: xóa ref trước onDataChanged để unmount từ Rescue Mode không hủy lại vé vừa confirm.
+        activePreflightRef.current = null;
+        if (!unmountedRef.current) {
+          setActivePreflight(null);
+          setPreflightRecheckRequired(false);
+          setDialogRestoreResult(res);
+          if (res.cleanupWarning) {
+            setHasCleanupWarning(true);
+          }
+          setStatusMessage(
+            res.recoveredFromLockedStore
+              ? `Đã cứu hộ toàn kho thành công (${formatVi(res.restoredFiles)} tệp).`
+              : `Đã khôi phục ${formatVi(res.restoredFiles)} tệp.`,
+          );
+        }
+        onRestoreRejected?.(null);
+        onDataChanged?.('restore', res.activeExamSessionId ?? null);
+        if (!unmountedRef.current) {
+          await refreshPanelState({ clearError: true, rescueOverride: false });
+        }
+      } catch (err) {
+        restoreGuard?.abort();
+        restoreAction.resetVisual();
+        const raw = extractErrorRawString(err);
+        const code = parseRestoreErrorCode(raw);
+        const formatted = formatRestoreErrorVi(err);
+        if (unmountedRef.current) {
+          if (isStoreLockedError(raw)) {
+            onRecoveryRequired?.(raw);
+          } else if (code === 'live_store_changed_recheck') {
+            onRestoreRejected?.(formatted);
+          }
+          return;
+        }
         if (isStoreLockedError(raw)) {
+          setActivePreflight(null);
+          setPreflightRecheckRequired(false);
+          setErrorMessage(formatted);
           onRecoveryRequired?.(raw);
         } else if (code === 'live_store_changed_recheck') {
-          onRestoreRejected?.(formatted);
-        }
-        return;
-      }
-      if (isStoreLockedError(raw)) {
-        setActivePreflight(null);
-        setPreflightRecheckRequired(false);
-        setErrorMessage(formatted);
-        onRecoveryRequired?.(raw);
-      } else if (code === 'live_store_changed_recheck') {
-        if (activePreflightRef.current) {
-          setPreflightRecheckRequired(true);
-          setPreflightDialogError(formatted);
-        } else if (onRestoreRejected) {
-          onRestoreRejected(formatted);
+          if (activePreflightRef.current) {
+            setPreflightRecheckRequired(true);
+            setPreflightDialogError(formatted);
+          } else if (onRestoreRejected) {
+            onRestoreRejected(formatted);
+          } else {
+            setErrorMessage(formatted);
+          }
+        } else if (code === 'overwrite_ack_required') {
+          if (activePreflightRef.current) {
+            setPreflightDialogError(formatted);
+          } else {
+            setErrorMessage(formatted);
+          }
         } else {
+          setActivePreflight(null);
+          setPreflightRecheckRequired(false);
           setErrorMessage(formatted);
+          restoreFocusToTrigger();
         }
-      } else if (code === 'overwrite_ack_required') {
-        if (activePreflightRef.current) {
-          setPreflightDialogError(formatted);
-        } else {
-          setErrorMessage(formatted);
-        }
-      } else {
-        setActivePreflight(null);
-        setPreflightRecheckRequired(false);
-        setErrorMessage(formatted);
-        restoreFocusToTrigger();
+      } finally {
+        if (!committed) restoreGuard?.abort();
       }
-    } finally {
-      if (!committed) restoreGuard?.abort();
-      restoreInFlightRef.current = false;
-      if (!unmountedRef.current) {
-        setPreflightConfirming(false);
-      }
-    }
+    });
   };
 
   const syncMeta = getSyncStatusMeta(syncStatus?.syncStatus);
@@ -1212,10 +1212,7 @@ export function SyncAndBackupPanel({
     ? syncSections.filter((s) => s.id === 'backup')
     : syncSections;
 
-  const showOpBusy = useDelayedBusy(isBusy || isPreflighting, {
-    resetImmediate: Boolean(errorMessage),
-  });
-  const displayOp = showOpBusy ? (activeOp ?? lastOp) : null;
+  const displayOp = opAction.displayKey;
   const displayDownloadId = displayOp === 'downloadBook' ? (activeDownloadId ?? lastDownloadId) : null;
   const displayInternalFile =
     displayOp === 'preflightInternal' ? (activeInternalFile ?? lastInternalFile) : null;

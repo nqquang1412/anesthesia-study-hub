@@ -6,7 +6,8 @@ import { useModal } from '../../app/useModal';
 import { requestLeave } from '../../app/ConfirmDialog';
 import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
-import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
+import { useBusyAction } from '../../lib/useDelayedBusy';
 import { ashApi, type StudioRowDto } from '../../lib/tauriApi';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
@@ -134,14 +135,10 @@ function Report({
     setPlan(undefined);
     return 'handled';
   });
-  const [busy, setBusy] = useState(false);
+  const studioAction = useBusyAction<string>({ resetImmediate: Boolean(error) });
+  const busy = studioAction.pending;
   const [clozeSeed, setClozeSeed] = useState<InlineClozeSeed | null>(null);
-  const [loadingClozeId, setLoadingClozeId] = useState<number | null>(null);
-  const [crammingQuestionId, setCrammingQuestionId] = useState<number | null>(null);
   const [clozeNotice, setClozeNotice] = useState<string | null>(null);
-  const showClozeBusy = useDelayedBusy(loadingClozeId !== null, { resetImmediate: Boolean(error) });
-  const showCramBusy = useDelayedBusy(crammingQuestionId !== null, { resetImmediate: Boolean(error) });
-  const clozeSeqRef = useRef(0);
   const clozePanel = useRef<HTMLDivElement>(null);
   const clozeTrigger = useRef<HTMLButtonElement | null>(null);
   const unmountedRef = useRef(false);
@@ -173,43 +170,42 @@ function Report({
       setError('Đang trong chế độ Thi thử nghiêm ngặt: khóa tạo thẻ Cloze.');
       return;
     }
-    const seq = ++clozeSeqRef.current;
-    setLoadingClozeId(questionId);
-    setError('');
-    setClozeNotice(null);
-    try {
-      const detail = await ashApi.qbankGetPreviewQuestion(questionId);
-      if (unmountedRef.current || clozeSeqRef.current !== seq) return;
-      if (!detail) {
-        setError(`Không tìm thấy câu hỏi #${questionId}.`);
-        return;
-      }
-      clozeTrigger.current = trigger;
-      setClozeSeed(
-        buildInlineClozeSeed({
-          questionId: detail.questionId,
-          externalId: detail.externalId,
-          stem: detail.stem,
-          attendingTip: detail.attendingTip,
-          keyLearningPoint: detail.keyLearningPoint,
-          options: detail.options,
-          revealed: true,
-        }),
-      );
-    } catch (e) {
-      if (!unmountedRef.current && clozeSeqRef.current === seq) {
-        const msg = e instanceof Error ? e.message : String(e);
-        setError(
-          msg.includes('exam_active')
-            ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi tạo thẻ Cloze.'
-            : formatRestoreErrorVi(e),
+    const gen = getStoreGeneration();
+    await studioAction.run(`cloze:${questionId}`, async () => {
+      setError('');
+      setClozeNotice(null);
+      try {
+        const detail = await ashApi.qbankGetPreviewQuestion(questionId);
+        if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        if (!detail) {
+          studioAction.resetVisual();
+          setError(`Không tìm thấy câu hỏi #${questionId}.`);
+          return;
+        }
+        clozeTrigger.current = trigger;
+        setClozeSeed(
+          buildInlineClozeSeed({
+            questionId: detail.questionId,
+            externalId: detail.externalId,
+            stem: detail.stem,
+            attendingTip: detail.attendingTip,
+            keyLearningPoint: detail.keyLearningPoint,
+            options: detail.options,
+            revealed: true,
+          }),
         );
+      } catch (e) {
+        studioAction.resetVisual();
+        if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
+          const msg = e instanceof Error ? e.message : String(e);
+          setError(
+            msg.includes('exam_active')
+              ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi tạo thẻ Cloze.'
+              : formatRestoreErrorVi(e),
+          );
+        }
       }
-    } finally {
-      if (!unmountedRef.current && clozeSeqRef.current === seq) {
-        setLoadingClozeId(null);
-      }
-    }
+    });
   }
 
   async function handleCramQuestion(questionId: number) {
@@ -217,31 +213,30 @@ function Report({
       setError('Đang trong chế độ Thi thử nghiêm ngặt: khóa ôn cấp tốc.');
       return;
     }
-    if (busy || crammingQuestionId !== null || !!draft) return;
-    setCrammingQuestionId(questionId);
-    setError('');
-    try {
-      const res = await ashApi.practiceCramQuestions([questionId]);
-      if (unmountedRef.current) return;
-      if (res?.state?.session?.id) {
-        onDataChanged?.();
-        close();
-        resume(res.state.session.id);
+    if (draft) return;
+    const gen = getStoreGeneration();
+    await studioAction.run(`cram:${questionId}`, async () => {
+      setError('');
+      try {
+        const res = await ashApi.practiceCramQuestions([questionId]);
+        if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        if (res?.state?.session?.id) {
+          onDataChanged?.();
+          close();
+          resume(res.state.session.id);
+        }
+      } catch (e) {
+        studioAction.resetVisual();
+        if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
+          const msg = e instanceof Error ? e.message : String(e);
+          setError(
+            msg.includes('exam_active')
+              ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi ôn cấp tốc.'
+              : formatRestoreErrorVi(e),
+          );
+        }
       }
-    } catch (e) {
-      if (!unmountedRef.current) {
-        const msg = e instanceof Error ? e.message : String(e);
-        setError(
-          msg.includes('exam_active')
-            ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi ôn cấp tốc.'
-            : formatRestoreErrorVi(e),
-        );
-      }
-    } finally {
-      if (!unmountedRef.current) {
-        setCrammingQuestionId(null);
-      }
-    }
+    });
   }
   useEffect(() => {
     let live = true;
@@ -262,50 +257,59 @@ function Report({
       live = false;
     };
   }, []);
-  async function act(action: string) {
-    setBusy(true);
+  async function runCardAction(action: string, gen: number) {
     setError('');
     try {
-      setCard(
-        await invoke<Card | null>('studio_card_action', {
-          action,
-          session: card?.session,
-          turn: card ? card.turn + card.skipped : 0,
-        }),
-      );
-    } catch (e) {
-      setError(String(e));
-      if (action === 'reveal' && card?.occlusion) throw e;
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function start(expected?: Plan) {
-    setBusy(true);
-    setError('');
-    try {
-      const result = await invoke<Plan>('studio_cram', {
-        cards,
-        ids: [...selected.keys()],
-        expected,
-        filter: { asOf: anchor.current, groups, module, lesson, cards },
+      const next = await invoke<Card | null>('studio_card_action', {
+        action,
+        session: card?.session,
+        turn: card ? card.turn + card.skipped : 0,
       });
-      if (!expected) setPlan(result);
-      else if (cards) {
-        onDataChanged?.();
-        setPlan(undefined);
-        await act('get');
-      } else if (result.session) {
-        onDataChanged?.();
-        close();
-        resume(result.session);
+      if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
+        setCard(next);
       }
     } catch (e) {
-      setPlan(undefined);
-      setError(String(e));
-    } finally {
-      setBusy(false);
+      studioAction.resetVisual();
+      if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
+        setError(formatRestoreErrorVi(e));
+      }
+      if (action === 'reveal' && card?.occlusion) throw e;
     }
+  }
+  async function act(action: string) {
+    const gen = getStoreGeneration();
+    return studioAction.run(`act:${action}`, () => runCardAction(action, gen));
+  }
+  async function start(expected?: Plan) {
+    const gen = getStoreGeneration();
+    await studioAction.run(expected ? 'start:confirm' : 'start:plan', async () => {
+      setError('');
+      try {
+        const result = await invoke<Plan>('studio_cram', {
+          cards,
+          ids: [...selected.keys()],
+          expected,
+          filter: { asOf: anchor.current, groups, module, lesson, cards },
+        });
+        if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        if (!expected) setPlan(result);
+        else if (cards) {
+          onDataChanged?.();
+          setPlan(undefined);
+          await runCardAction('get', gen);
+        } else if (result.session) {
+          onDataChanged?.();
+          close();
+          resume(result.session);
+        }
+      } catch (e) {
+        studioAction.resetVisual();
+        if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
+          setPlan(undefined);
+          setError(formatRestoreErrorVi(e));
+        }
+      }
+    });
   }
   useEffect(() => {
     let stale = false;
@@ -325,7 +329,7 @@ function Report({
       .catch((e) => {
         if (!stale) {
           setPage(undefined);
-          setError(String(e));
+          setError(formatRestoreErrorVi(e));
         }
       })
       .finally(() => {
@@ -398,21 +402,21 @@ function Report({
           <h3>Đã hoàn tất phiên ôn</h3>
         )}
         <footer>
-          <button type="button" className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => void act('close')}>
+          <button type="button" className="ash-btn" data-variant="secondary" {...studioAction.buttonProps('act:close')} onClick={() => void act('close')}>
             {card.id ? 'Bỏ phiên' : 'Đóng kết quả'}
           </button>
           {card.id &&
             !card.occlusion &&
             (card.back === null ? (
-              <button type="button" className="ash-btn" data-variant="primary" disabled={busy} onClick={() => void act('reveal')}>
+              <button type="button" className="ash-btn" data-variant="primary" {...studioAction.buttonProps('act:reveal')} onClick={() => void act('reveal')}>
                 Hiện đáp án
               </button>
             ) : (
               <>
-                <button type="button" className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => void act('again')}>
+                <button type="button" className="ash-btn" data-variant="secondary" {...studioAction.buttonProps('act:again')} onClick={() => void act('again')}>
                   Ôn lại
                 </button>
-                <button type="button" className="ash-btn" data-variant="primary" disabled={busy} onClick={() => void act('known')}>
+                <button type="button" className="ash-btn" data-variant="primary" {...studioAction.buttonProps('act:known')} onClick={() => void act('known')}>
                   Đã nhớ
                 </button>
               </>
@@ -436,7 +440,7 @@ function Report({
             type="button"
             className="ash-btn"
             data-variant="primary"
-            disabled={!plan.items.length || busy}
+            {...studioAction.buttonProps('start:confirm', !plan.items.length)}
             onClick={() => void start(plan)}
           >
             Bắt đầu
@@ -627,14 +631,13 @@ function Report({
                           className="ash-btn min-h-touch text-label"
                           data-variant="secondary"
                           data-size="sm"
-                          disabled={busy || loadingClozeId !== null || isStrictExam}
-                          {...busyButtonProps(showClozeBusy && loadingClozeId === qid)}
+                          {...studioAction.buttonProps(`cloze:${qid}`, isStrictExam)}
                           onClick={event => {
                             const trigger = event.currentTarget;
                             requestLeave(() => void handleOpenCloze(qid, trigger));
                           }}
                         >
-                          {loadingClozeId === qid ? 'Đang tải…' : 'Tạo Cloze'}
+                          {studioAction.activeKey === `cloze:${qid}` ? 'Đang tải…' : 'Tạo Cloze'}
                         </button>
                         <button
                           type="button"
@@ -642,13 +645,12 @@ function Report({
                           className="ash-btn min-h-touch text-label"
                           data-variant="ghost"
                           data-size="sm"
-                          disabled={busy || crammingQuestionId !== null || !!draft || isStrictExam}
-                          {...busyButtonProps(showCramBusy && crammingQuestionId === qid)}
+                          {...studioAction.buttonProps(`cram:${qid}`, !!draft || isStrictExam)}
                           title="Ôn cấp tốc · Không cập nhật FSRS"
                           aria-label={`Ôn cấp tốc câu hỏi ${qid} (Không cập nhật FSRS)`}
                           onClick={() => requestLeave(() => void handleCramQuestion(qid))}
                         >
-                          {crammingQuestionId === qid
+                          {studioAction.activeKey === `cram:${qid}`
                             ? 'Đang mở…'
                             : 'Ôn cấp tốc'}
                         </button>
@@ -715,7 +717,7 @@ function Report({
               className="ash-btn"
               data-variant="primary"
               title="Ôn cấp tốc · Không cập nhật FSRS"
-              disabled={pending || busy || !page || !selected.size || isStrictExam}
+              {...studioAction.buttonProps('start:plan', pending || !page || !selected.size || isStrictExam)}
               onClick={() => void start()}
             >
               Ôn cấp tốc

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/tauriApi';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
-import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { useBusyAction } from '../../lib/useDelayedBusy';
 import { useModal } from '../../app/useModal';
 import { buildPdfTileUrl } from '../../lib/protocol';
 import './studio.css';
@@ -76,7 +76,6 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   const mountGen = useRef(getStoreGeneration()).current;
   const composing = useRef(false);
   const live = useRef(false);
-  const saving = useRef(false);
   const [decks, setDecks] = useState<FlashcardDeckRecord[]>([]);
   const [initial, setInitial] = useState<Group>(() => ({
     group: crypto.randomUUID(), deck: null,
@@ -95,9 +94,9 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   const [tool, setTool] = useState<Tool>(id ? 'select' : 'draw');
   const [scale, setScale] = useState(2000);
   const [preview, setPreview] = useState<Preview>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const showSaveBusy = useDelayedBusy(busy, { resetImmediate: Boolean(error) });
+  const saveAction = useBusyAction({ resetImmediate: Boolean(error) });
+  const busy = saveAction.pending;
   const [confirm, setConfirm] = useState<'save' | 'discard'>();
   const back = useRef<HTMLButtonElement>(null);
 
@@ -176,7 +175,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
     setTool('select');
   }
   function cancel() {
-    if (saving.current) return;
+    if (saveAction.isBusy()) return;
     if (confirm) setConfirm(undefined);
     else if (preview) setPreview(undefined);
     else if (history.past.length || crop?.past.length || scale !== 2000 ||
@@ -186,44 +185,38 @@ function EditorSession({ book, id, page = 0, close }: Props) {
     else close(false);
   }
   async function save() {
-    if (!canSave || saving.current || !isStoreGenerationCurrent(mountGen)) return;
-    saving.current = true;
-    setBusy(true);
-    setError('');
-    const group = { ...initial, questions, deck, onlyTarget, confirmDelete: true,
-      source: { ...initial.source, crop: history.current.crop } };
-    try {
-      const res = await runStoreWrite(
-        mountGen,
-        () => invoke('studio_save_image', { group, scale }),
-        () => live.current,
-      );
-      if (!res.executed || !live.current || !isStoreGenerationCurrent(mountGen)) {
-        if (live.current) {
-          saving.current = false;
-          setBusy(false);
+    if (!canSave || !isStoreGenerationCurrent(mountGen)) return;
+    await saveAction.run(async () => {
+      setError('');
+      const group = { ...initial, questions, deck, onlyTarget, confirmDelete: true,
+        source: { ...initial.source, crop: history.current.crop } };
+      try {
+        const res = await runStoreWrite(
+          mountGen,
+          () => invoke('studio_save_image', { group, scale }),
+          () => live.current,
+        );
+        if (!res.executed || !live.current || !isStoreGenerationCurrent(mountGen)) {
+          return;
         }
-        return;
+        close(true);
+      } catch (e) {
+        saveAction.resetVisual();
+        if (!live.current) return;
+        if (!isStoreGenerationCurrent(mountGen)) {
+          return;
+        }
+        setError(/stale|đã thay đổi/.test(String(e))
+          ? 'Nguồn hoặc nhóm thẻ đã thay đổi. Hãy mở lại để kiểm tra trước khi lưu.'
+          : formatRestoreErrorVi(e));
+        setConfirm(undefined);
       }
-      close(true);
-    } catch (e) {
-      if (!live.current) return;
-      if (!isStoreGenerationCurrent(mountGen)) {
-        saving.current = false;
-        setBusy(false);
-        return;
-      }
-      setError(/stale|đã thay đổi/.test(String(e))
-        ? 'Nguồn hoặc nhóm thẻ đã thay đổi. Hãy mở lại để kiểm tra trước khi lưu.'
-        : formatRestoreErrorVi(e));
-      setConfirm(undefined);
-      saving.current = false;
-      setBusy(false);
-    }
+    });
   }
 
   return (
     <dialog className="studio-dialog oc-editor overlay-fullscreen" aria-label="Chỉnh thẻ ảnh" ref={ref}
+      data-blocking-progress={busy ? '' : undefined}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={e => {
@@ -380,8 +373,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
               type="button"
               className="ash-btn"
               data-variant={confirm === 'discard' ? 'danger' : 'primary'}
-              disabled={busy}
-              {...busyButtonProps(confirm === 'save' && showSaveBusy)}
+              {...(confirm === 'save' ? saveAction.buttonProps() : { disabled: busy })}
               onClick={() => confirm === 'discard' ? close(false) : void save()}
             >
               {confirm === 'discard' ? 'Bỏ thay đổi' : busy ? 'Đang lưu…' : 'Xác nhận lưu'}

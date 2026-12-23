@@ -5,9 +5,8 @@ import {
   getStoreGeneration,
   isStoreGenerationCurrent,
   runStoreWrite,
-  subscribeStoreGeneration,
 } from '../../lib/storeGeneration';
-import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { useBusyAction } from '../../lib/useDelayedBusy';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   create,
@@ -650,12 +649,16 @@ export function Editor({
   const [d, set] = useState(initial);
   const [checked, check] = useState(false),
     [notice, tell] = useState(''),
-    [busyAction, setBusyAction] = useState<'close' | 'validate' | 'save' | 'leave' | null>(null),
-    [lastBusyAction, setLastBusyAction] = useState<'close' | 'validate' | 'save' | 'leave' | null>(null),
+    [noticeIsError, setNoticeIsError] = useState(false),
     [preview, show] = useState(false);
-  const busy = busyAction !== null;
-  const showBusy = useDelayedBusy(busy);
-  const displayBusyAction = showBusy ? (busyAction ?? lastBusyAction) : null;
+  const editorAction = useBusyAction<'close' | 'validate' | 'save' | 'leave'>({
+    resetImmediate: noticeIsError,
+  });
+  const busy = editorAction.pending;
+  const tellNotice = (text: string, isError = false) => {
+    tell(text);
+    setNoticeIsError(isError);
+  };
   useBackLayer(preview, () => {
     show(false);
     return 'handled';
@@ -667,12 +670,8 @@ export function Editor({
     mountGen = useRef(getStoreGeneration()).current;
   useEffect(() => {
     liveRef.current = true;
-    const unsubscribe = subscribeStoreGeneration(() => {
-      if (liveRef.current) setBusyAction(null);
-    });
     return () => {
       liveRef.current = false;
-      unsubscribe();
     };
   }, []);
   function saveDraft(v: Draft): Promise<boolean> {
@@ -696,10 +695,10 @@ export function Editor({
       () =>
         void saveDraft(d).then(
           (savedOk) => {
-            if (savedOk && liveRef.current) tell('Đã lưu nháp trên máy');
+            if (savedOk && liveRef.current) tellNotice('Đã lưu nháp trên máy');
           },
           (e) => {
-            if (liveRef.current) tell(message(e));
+            if (liveRef.current) tellNotice(message(e), true);
           },
         ),
       650,
@@ -710,7 +709,7 @@ export function Editor({
     const leave = async (e: Event) => {
       e.preventDefault();
       if (
-        busy ||
+        editorAction.isBusy() ||
         !(await confirm({
           title: 'Lưu nháp và rời trình sửa?',
           message: 'Bản nháp sẽ được giữ trên máy để bạn sửa tiếp.',
@@ -720,19 +719,19 @@ export function Editor({
         }))
       )
         return;
-      setBusyAction('leave');
-      try {
-        await saveDraft(d);
-        (e as CustomEvent<() => void>).detail?.();
-      } catch (err) {
-        if (liveRef.current) tell(message(err));
-      } finally {
-        if (liveRef.current) setBusyAction(null);
-      }
+      await editorAction.run('leave', async () => {
+        try {
+          await saveDraft(d);
+          (e as CustomEvent<() => void>).detail?.();
+        } catch (err) {
+          editorAction.resetVisual();
+          if (liveRef.current) tellNotice(message(err), true);
+        }
+      });
     };
     window.addEventListener('resource-leave', leave);
     return () => window.removeEventListener('resource-leave', leave);
-  }, [d, busy]);
+  }, [d, confirm, editorAction.isBusy, editorAction.run, editorAction.resetVisual]);
   const b = d.payload;
   function change(edit: (b: Body) => void) {
     const next = structuredClone(d);
@@ -740,30 +739,28 @@ export function Editor({
     history.current = [...history.current.slice(-24), d];
     check(false);
     set(next);
-    tell('');
+    tellNotice('');
   }
   async function submit(validate = false) {
-    if (busy) return;
     const nextAction = validate ? 'validate' : 'save';
-    setBusyAction(nextAction);
-    setLastBusyAction(nextAction);
-    tell('');
-    try {
-      await saveDraft(d);
-      if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
-      const res = await runStoreWrite(
-        mountGen,
-        () => request(validate ? 'resource_validate' : 'resource_save', { ...d, confirmed: checked }),
-        () => liveRef.current,
-      );
-      if (!res.executed || !liveRef.current) return;
-      if (validate) tell('Đã kiểm tra cấu trúc và các ví dụ.');
-      else done(d.itemId);
-    } catch (e) {
-      if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
-    } finally {
-      if (liveRef.current) setBusyAction(null);
-    }
+    await editorAction.run(nextAction, async () => {
+      tellNotice('');
+      try {
+        await saveDraft(d);
+        if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        const res = await runStoreWrite(
+          mountGen,
+          () => request(validate ? 'resource_validate' : 'resource_save', { ...d, confirmed: checked }),
+          () => liveRef.current,
+        );
+        if (!res.executed || !liveRef.current) return;
+        if (validate) tellNotice('Đã kiểm tra cấu trúc và các ví dụ.');
+        else done(d.itemId);
+      } catch (e) {
+        editorAction.resetVisual();
+        if (liveRef.current && isStoreGenerationCurrent(mountGen)) tellNotice(message(e), true);
+      }
+    });
   }
   return (
     <section className="rs-panel rs-editor ime-form">
@@ -773,21 +770,19 @@ export function Editor({
           className="ash-btn"
           data-variant="ghost"
           data-size="sm"
-          disabled={busy}
-          {...busyButtonProps(displayBusyAction === 'close')}
-          onClick={async () => {
-            if (busy) return;
-            setBusyAction('close');
-            setLastBusyAction('close');
-            try {
-              await saveDraft(d);
-              close();
-            } catch (e) {
-              if (liveRef.current) tell(message(e));
-            } finally {
-              if (liveRef.current) setBusyAction(null);
-            }
-          }}
+          {...editorAction.buttonProps('close')}
+          onClick={() =>
+            void editorAction.run('close', async () => {
+              tellNotice('');
+              try {
+                await saveDraft(d);
+                close();
+              } catch (e) {
+                editorAction.resetVisual();
+                if (liveRef.current) tellNotice(message(e), true);
+              }
+            })
+          }
         >
           Đóng và giữ nháp
         </button>
@@ -1161,8 +1156,7 @@ export function Editor({
           type="button"
           className="ash-btn"
           data-variant="secondary"
-          disabled={busy}
-          {...busyButtonProps(displayBusyAction === 'validate')}
+          {...editorAction.buttonProps('validate')}
           onClick={() => void submit(true)}
         >
           Kiểm tra
@@ -1171,8 +1165,7 @@ export function Editor({
           type="button"
           className="ash-btn"
           data-variant="primary"
-          disabled={!checked || busy}
-          {...busyButtonProps(displayBusyAction === 'save')}
+          {...editorAction.buttonProps('save', !checked)}
           onClick={() => void submit()}
         >
           Lưu và kích hoạt

@@ -5,7 +5,7 @@ import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } 
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import { formatBytesVi } from '../../lib/restoreErrors';
-import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { busyButtonProps, useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
@@ -114,16 +114,17 @@ export function LibraryBookshelf({
   const [metaAuthors, setMetaAuthors] = useState<string>('');
   const [metaAliases, setMetaAliases] = useState<string>('');
   const [metaOffset, setMetaOffset] = useState<string>('0');
-  const [isSavingMeta, setIsSavingMeta] = useState<boolean>(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [openMenuBookId, setOpenMenuBookId] = useState<string | null>(null);
-  const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
-  const isDeletingBook = deletingBookId !== null;
   const confirm = useConfirm();
+  const shelfAction = useBusyAction<string>({ resetImmediate: Boolean(errorMessage) });
+  const isSavingMeta = shelfAction.activeKey === 'saveMeta';
+  const deletingBookId = shelfAction.activeKey?.startsWith('delete:')
+    ? shelfAction.activeKey.slice('delete:'.length)
+    : null;
+  const isDeletingBook = deletingBookId !== null;
   const showImportBusy = useDelayedBusy(isImporting, { resetImmediate: Boolean(errorMessage) });
-  const showSaveMetaBusy = useDelayedBusy(isSavingMeta, { resetImmediate: Boolean(errorMessage) });
-  const showDeleteBusy = useDelayedBusy(isDeletingBook, { resetImmediate: Boolean(errorMessage) });
 
   const filteredBooks = useMemo(() => {
     const q = foldBookSearch(searchQuery.trim());
@@ -212,7 +213,7 @@ export function LibraryBookshelf({
 
   const handleSaveMetadata = async (event: FormEvent) => {
     event.preventDefault();
-    if (!editingBookId || composingRef.current || isSavingMeta || deletingEditedBook) {
+    if (!editingBookId || composingRef.current || shelfAction.isBusy() || deletingEditedBook) {
       return;
     }
     const targetBook = books.find((b) => b.id === editingBookId);
@@ -224,24 +225,23 @@ export function LibraryBookshelf({
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
     const parsedOffset = Number.parseInt(metaOffset, 10);
-    setIsSavingMeta(true);
-    try {
+    await shelfAction.run('saveMeta', async () => {
       const ok = await onUpdateBookMetadata(targetBook.id, {
         title: metaTitle.trim() || targetBook.title,
         authors: metaAuthors.trim(),
         citationAliases: parsedAliases,
         pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
       });
-      if (ok !== false) {
+      if (ok === false) {
+        shelfAction.resetVisual();
+      } else {
         closeMetadata();
       }
-    } finally {
-      setIsSavingMeta(false);
-    }
+    });
   };
 
   const handleConfirmDelete = async (bookId: string) => {
-    if (isDeletingBook || isSavingMeta) {
+    if (shelfAction.isBusy()) {
       return;
     }
     if (editingBookId === bookId && metadataDirty) {
@@ -253,17 +253,16 @@ export function LibraryBookshelf({
       });
       if (!accepted) return;
     }
-    setDeletingBookId(bookId);
-    try {
+    await shelfAction.run(`delete:${bookId}`, async () => {
       const ok = await onDeleteBook(bookId);
-      if (ok !== false) {
+      if (ok === false) {
+        shelfAction.resetVisual();
+      } else {
         setEditingBookId(current => current === bookId ? null : current);
         setConfirmDeleteId(null);
         setOpenMenuBookId(null);
       }
-    } finally {
-      setDeletingBookId(null);
-    }
+    });
   };
 
 
@@ -444,8 +443,7 @@ export function LibraryBookshelf({
             </button>
             <button
               type="submit"
-              disabled={isSavingMeta}
-              {...busyButtonProps(showSaveMetaBusy)}
+              {...shelfAction.buttonProps('saveMeta')}
               className="ash-btn min-h-touch text-label"
               data-variant="primary"
               data-size="sm"
@@ -691,8 +689,7 @@ export function LibraryBookshelf({
                               type="button"
                               role="menuitem"
                               data-library-confirm-delete
-                              disabled={isDeletingBook || isSavingMeta}
-                              {...busyButtonProps(showDeleteBusy && deletingBookId === book.id)}
+                              {...shelfAction.buttonProps(`delete:${book.id}`)}
                               onClick={() => void handleConfirmDelete(book.id)}
                               className="ash-btn min-h-touch flex-1 px-2 text-label"
                               data-variant="danger"

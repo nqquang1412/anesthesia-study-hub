@@ -75,16 +75,19 @@ export function InlineStatus({
   if (showBusy) {
     return (
       <div
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        aria-busy={busy ? 'true' : undefined}
         data-state="busy"
         data-testid={testId}
         className={className ? `ash-inline-status ${className}` : 'ash-inline-status'}
       >
         <div className="ash-inline-status-row">
-          <span className="ash-inline-status-text text-label">{busyLabel}</span>
+          <span
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="ash-inline-status-text text-label"
+          >
+            {busyLabel}
+          </span>
           {action}
         </div>
         {progress && (
@@ -99,8 +102,8 @@ export function InlineStatus({
   }
 
   if (busy) {
-    // Vùng live trống trong cửa sổ trì hoãn < 300 ms: không chiếm khoảng trống bố cục, không nháy chữ chờ.
-    return <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" />;
+    // Vùng live trống trong cửa sổ trì hoãn < 300 ms: không chiếm khoảng trống bố cục, không gắn aria-busy.
+    return <span role="status" aria-live="polite" aria-atomic="true" className="sr-only" />;
   }
 
   if (message) {

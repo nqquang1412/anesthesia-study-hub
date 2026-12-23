@@ -6,9 +6,8 @@ import {
   getStoreGeneration,
   isStoreGenerationCurrent,
   runStoreWrite,
-  subscribeStoreGeneration,
 } from '../../lib/storeGeneration';
-import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { busyButtonProps, useBusyAction } from '../../lib/useDelayedBusy';
 import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
@@ -61,37 +60,28 @@ function Sources({
 }) {
   const dialog = useModal(true);
   const [matches, set] = useState<Record<string, Match[]>>({}),
-    [error, tell] = useState(''),
-    [findingSource, setFindingSource] = useState<string | null>(null),
-    [lastFindingSource, setLastFindingSource] = useState<string | null>(null);
-  const findingRef = useRef(false);
+    [error, tell] = useState('');
   const liveRef = useRef(true);
   useEffect(() => {
     liveRef.current = true;
     return () => {
       liveRef.current = false;
-      findingRef.current = false;
     };
   }, []);
-  const showFindBusy = useDelayedBusy(findingSource !== null, { resetImmediate: Boolean(error) });
-  const displayFindingSource = showFindBusy ? (findingSource ?? lastFindingSource) : null;
+  const findAction = useBusyAction<string>({ resetImmediate: Boolean(error) });
   async function find(source: string) {
-    if (findingRef.current) return;
-    findingRef.current = true;
-    setFindingSource(source);
-    setLastFindingSource(source);
-    tell('');
-    try {
-      const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
-      if (liveRef.current) {
-        set((prev) => ({ ...prev, [source]: found }));
+    await findAction.run(source, async () => {
+      tell('');
+      try {
+        const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
+        if (liveRef.current) {
+          set((prev) => ({ ...prev, [source]: found }));
+        }
+      } catch (e) {
+        findAction.resetVisual();
+        if (liveRef.current) tell(message(e));
       }
-    } catch (e) {
-      if (liveRef.current) tell(message(e));
-    } finally {
-      findingRef.current = false;
-      if (liveRef.current) setFindingSource(null);
-    }
+    });
   }
   return (
     <dialog
@@ -126,8 +116,7 @@ function Sources({
               className="ash-btn"
               data-variant="secondary"
               data-size="sm"
-              disabled={findingSource !== null}
-              {...busyButtonProps(displayFindingSource === s.sourceId)}
+              {...findAction.buttonProps(s.sourceId)}
               onClick={() => void find(s.sourceId)}
             >
               Tìm trong Thư viện PDF
@@ -166,6 +155,7 @@ function Article({
   onChangeOsceViewMode,
   noteDrafts,
   noteState,
+  showNoteBusy,
   saveNote,
   edit,
   openBook,
@@ -180,6 +170,7 @@ function Article({
   onChangeOsceViewMode: (mode: OsceViewMode) => void;
   noteDrafts: Map<string, PersonalNote>;
   noteState?: NoteState;
+  showNoteBusy: boolean;
   saveNote: (previous: Detail, note?: PersonalNote) => Promise<void>;
   edit: (d: Draft) => void;
   openBook: Props['openBook'];
@@ -204,24 +195,11 @@ function Article({
   const key = noteKey(d);
   const original = d.notes[0]?.payload ?? { text: '', saved: false };
   const [note, setNote] = useState(() => noteDrafts.get(key) ?? original),
-    [error, tell] = useState(''),
-    [actingKey, setActingKey] = useState<string | null>(null),
-    [lastActingKey, setLastActingKey] = useState<string | null>(null);
-  const actingRef = useRef(false);
-  const acting = actingKey !== null;
+    [error, tell] = useState('');
+  const opAction = useBusyAction<string>({ resetImmediate: Boolean(error) });
   const [sources, show] = useState(false);
-  const busy = acting || noteState === 'pending';
-  const showActionBusy = useDelayedBusy(acting, { resetImmediate: Boolean(error) });
-  const displayActingKey = showActionBusy ? (actingKey ?? lastActingKey) : null;
-  const showNoteBusy = useDelayedBusy(noteState === 'pending', {
-    resetImmediate: typeof noteState === 'object' || noteState === 'retry',
-  });
-  useEffect(() => {
-    return subscribeStoreGeneration(() => {
-      actingRef.current = false;
-      if (liveRef.current) setActingKey(null);
-    });
-  }, []);
+  const busy = opAction.pending || noteState === 'pending';
+  const displayActingKey = opAction.displayKey;
   const readFailed = noteState === 'retry';
   const hasNoteContent = Boolean(
     note.text.trim() ||
@@ -245,47 +223,44 @@ function Article({
     due = d.due != null && d.due <= Date.now();
   const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
   async function action(op: string, data: object = {}, actionKey = op) {
-    if (actingRef.current || busy || !isStoreGenerationCurrent(mountGen)) return;
-    actingRef.current = true;
-    setActingKey(actionKey);
-    setLastActingKey(actionKey);
-    tell('');
-    try {
-      const payload = {
-        itemId: id,
-        revisionId: rev,
-        baseRevisionId: rev,
-        ...data,
-      };
-      if (op === 'osce_history') {
-        const result = await request<Run>(op, payload);
-        if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
-        run(result);
-        return;
+    if (noteState === 'pending' || !isStoreGenerationCurrent(mountGen)) return;
+    await opAction.run(actionKey, async () => {
+      tell('');
+      try {
+        const payload = {
+          itemId: id,
+          revisionId: rev,
+          baseRevisionId: rev,
+          ...data,
+        };
+        if (op === 'osce_history') {
+          const result = await request<Run>(op, payload);
+          if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+          run(result);
+          return;
+        }
+        const res = await runStoreWrite(
+          mountGen,
+          () => request<Run>(op, payload),
+          () => liveRef.current,
+        );
+        if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+        const result = res.value;
+        if (op.startsWith('osce_')) {
+          onDataChanged?.();
+          run(result);
+        } else if (op === 'resource_delete' || op === 'resource_resolve_conflict') {
+          onDataChanged?.();
+          close();
+        } else {
+          onDataChanged?.();
+          await refresh(d);
+        }
+      } catch (e) {
+        opAction.resetVisual();
+        if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
       }
-      const res = await runStoreWrite(
-        mountGen,
-        () => request<Run>(op, payload),
-        () => liveRef.current,
-      );
-      if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
-      const result = res.value;
-      if (op.startsWith('osce_')) {
-        onDataChanged?.();
-        run(result);
-      } else if (op === 'resource_delete' || op === 'resource_resolve_conflict') {
-        onDataChanged?.();
-        close();
-      } else {
-        onDataChanged?.();
-        await refresh(d);
-      }
-    } catch (e) {
-      if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
-    } finally {
-      actingRef.current = false;
-      if (liveRef.current) setActingKey(null);
-    }
+    });
   }
   if (conflict) {
     const versions = conflict === 'body' ? d.heads : d.notes;
@@ -690,6 +665,22 @@ export function Resources({
   const [listError, reportListError] = useState('');
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
+  const noteAction = useBusyAction<string>({
+    onStoreGenerationChange: () => {
+      if (!live.current) return;
+      setNoteStates((old) => {
+        let changed = false;
+        const next = new Map(old);
+        for (const [k, v] of next) {
+          if (v === 'pending') {
+            next.delete(k);
+            changed = true;
+          }
+        }
+        return changed ? next : old;
+      });
+    },
+  });
   const mountGen = useRef(getStoreGeneration()).current;
   const opening = useRef<{ itemId: string; seq: number; updates: Map<string, Detail> } | null>(null);
   const autoSelectPendingRef = useRef(!initialId);
@@ -827,7 +818,7 @@ export function Resources({
   async function saveNote(previous: Detail, note?: PersonalNote) {
     const key = noteKey(previous);
     if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
-    if (noteStates.get(key) === 'pending' || (note && noteStates.get(key) === 'retry')) return;
+    if (note && noteStates.get(key) === 'retry') return;
     function state(value?: NoteState) {
       if (!live.current) return;
       if (value !== undefined && !isStoreGenerationCurrent(mountGen)) return;
@@ -838,49 +829,53 @@ export function Resources({
         return next;
       });
     }
-    state('pending');
-    if (note) {
-      try {
-        const res = await runStoreWrite(
-          mountGen,
-          () =>
-            request('resource_note', {
-              itemId: previous.itemId,
-              revisionId: previous.heads[0].revisionId,
-              baseRevisionId: previous.notes[0]?.revisionId ?? null,
-              payload: note,
-            }),
-          () => live.current,
-        );
-        if (!res.executed) {
+    await noteAction.run(previous.itemId, async () => {
+      state('pending');
+      if (note) {
+        try {
+          const res = await runStoreWrite(
+            mountGen,
+            () =>
+              request('resource_note', {
+                itemId: previous.itemId,
+                revisionId: previous.heads[0].revisionId,
+                baseRevisionId: previous.notes[0]?.revisionId ?? null,
+                payload: note,
+              }),
+            () => live.current,
+          );
+          if (!res.executed) {
+            state();
+            return;
+          }
+        } catch (e) {
+          noteAction.resetVisual();
+          if (!isStoreGenerationCurrent(mountGen)) {
+            state();
+            return;
+          }
+          state({ error: message(e) });
+          return;
+        }
+        if (!live.current || !isStoreGenerationCurrent(mountGen)) {
           state();
           return;
         }
-      } catch (e) {
+        if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
+      }
+      try {
+        await refresh(previous, true);
+        state();
+      } catch {
+        // Đã ghi thành công; thử lại chỉ được đọc, không được ghi trên base cũ.
+        noteAction.resetVisual();
         if (!isStoreGenerationCurrent(mountGen)) {
           state();
           return;
         }
-        state({ error: message(e) });
-        return;
+        state('retry');
       }
-      if (!live.current || !isStoreGenerationCurrent(mountGen)) {
-        state();
-        return;
-      }
-      if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
-    }
-    try {
-      await refresh(previous, true);
-      state();
-    } catch {
-      // Đã ghi thành công; thử lại chỉ được đọc, không được ghi trên base cũ.
-      if (!isStoreGenerationCurrent(mountGen)) {
-        state();
-        return;
-      }
-      state('retry');
-    }
+    });
   }
   async function resume(runId: string) {
     if (!isStoreGenerationCurrent(mountGen)) return;
@@ -937,23 +932,8 @@ export function Resources({
   }
   useEffect(() => {
     live.current = true;
-    const unsubscribe = subscribeStoreGeneration(() => {
-      if (!live.current) return;
-      setNoteStates((old) => {
-        let changed = false;
-        const next = new Map(old);
-        for (const [k, v] of next) {
-          if (v === 'pending') {
-            next.delete(k);
-            changed = true;
-          }
-        }
-        return changed ? next : old;
-      });
-    });
     return () => {
       live.current = false;
-      unsubscribe();
       if (opening.current?.seq !== seq.current) seq.current++;
     };
   }, []);
@@ -1441,6 +1421,7 @@ export function Resources({
                 onChangeOsceViewMode={changeOsceViewMode}
                 noteDrafts={noteDrafts.current}
                 noteState={noteStates.get(noteKey(detail))}
+                showNoteBusy={noteAction.isBusyKey(detail.itemId)}
                 saveNote={saveNote}
                 edit={startEditing}
                 openBook={openBook}

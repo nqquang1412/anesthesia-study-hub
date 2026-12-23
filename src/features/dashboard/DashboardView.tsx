@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { Studio } from '../studio/Studio';
 import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
+import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
 import { ContinueList } from './ContinueList';
 import { ModuleBook } from './ModuleBook';
@@ -210,7 +211,7 @@ export function DashboardView({
       onSnapshotLoadedRef.current?.(data);
     } catch (err) {
       if (!unmountedRef.current && reqSeqRef.current === reqSeq && isStoreGenerationCurrent(storeGen)) {
-        setError(String(err));
+        setError(formatRestoreErrorVi(err));
       }
     } finally {
       if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
@@ -338,6 +339,7 @@ export function DashboardView({
             dateLabel={dateLabel}
             qbankPoolTotal={qbankPoolTotal}
             loading={loading}
+            hasError={Boolean(error)}
             quickStudyLocked={quickStudyLocked}
             activeExam={activeExam}
             onRefresh={() => void loadSnapshot()}

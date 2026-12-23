@@ -3627,15 +3627,22 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await flush();
     expect(mockedApi.backupConfirmRestore).toHaveBeenCalledTimes(1);
 
-    // Rời hẳn tab Cài đặt sang Hôm nay trong khi IPC khôi phục đang xử lý.
+    // Đang backupConfirmRestore: data-blocking-progress chặn rời tab Cài đặt giữa lúc đang ghi kho.
     await clickButton('header.top-nav button[aria-label="Hôm nay"]');
-    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
-    expect(container!.querySelector('[data-testid="settings-view"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="restore-preflight-dialog"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="settings-view"]')).not.toBeNull();
 
     await act(async () => {
       confirmDef.reject('live_store_changed_recheck');
       await flush();
     });
+    expect(container!.querySelector('[data-testid="restore-preflight-error"]')?.textContent).toContain(expectedReason);
+    // Sau khi lỗi và đóng hộp thoại, rời hẳn tab Cài đặt sang Hôm nay vẫn giữ thông báo lý do trên màn nền.
+    await clickButton('[data-testid="restore-preflight-cancel-btn"]');
+    await clickButton('header.top-nav button[aria-label="Hôm nay"]');
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="settings-view"]')).toBeNull();
+
     const alert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]')!;
     expect(alert).not.toBeNull();
     expect(alert.getAttribute('role')).toBe('alert');
@@ -3668,7 +3675,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
     expect(container!.querySelector('[data-testid="restore-rejected-notice"]')?.textContent).toContain(expectedReason);
 
-    // 3) SettingsView độc lập: chuyển từ tab Đồng bộ sang tab Chung trong lúc backupConfirmRestore bị từ chối -> vẫn hiện lý do.
+    // 3) SettingsView độc lập: đang khôi phục thì chặn đổi tab; sau khi bị từ chối và đóng hộp thoại, đổi sang tab Chung vẫn hiện lý do.
     await act(async () => { root!.unmount(); });
     root = createRoot(container!);
     await act(async () => root!.render(<SettingsView initialTab="sync" />));
@@ -3683,11 +3690,14 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     });
     await flush();
     await clickButton('#settings-tab-general');
-    expect(container!.querySelector('[data-testid="sync-and-backup-panel"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="sync-and-backup-panel"]')).not.toBeNull();
     await act(async () => {
       tabSwitchDef.reject('live_store_changed_recheck');
       await flush();
     });
+    await clickButton('[data-testid="restore-preflight-cancel-btn"]');
+    await clickButton('#settings-tab-general');
+    expect(container!.querySelector('[data-testid="sync-and-backup-panel"]')).toBeNull();
     const settingsAlert = container!.querySelector<HTMLElement>('[data-testid="settings-restore-rejected-alert"]')!;
     expect(settingsAlert).not.toBeNull();
     expect(settingsAlert.getAttribute('role')).toBe('alert');

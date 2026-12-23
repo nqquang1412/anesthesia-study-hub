@@ -131,6 +131,7 @@ export function RestorePreflightDialog({
     <dialog
       ref={dialogRef}
       data-testid="restore-preflight-dialog"
+      data-blocking-progress={isBusy ? '' : undefined}
       aria-labelledby={titleId}
       aria-describedby={descId}
       onCancel={(e) => {
@@ -423,7 +424,12 @@ export function RestorePreflightDialog({
           ref={cancelBtnRef}
           type="button"
           data-testid="restore-preflight-cancel-btn"
-          onClick={onCancel}
+          disabled={isBusy}
+          onClick={() => {
+            if (!isBusy) {
+              onCancel();
+            }
+          }}
           className="ash-btn min-h-touch"
           data-variant="secondary"
         >
