@@ -1705,6 +1705,9 @@ describe('CommandPalette', () => {
       await typeQuery(input, 'gây');
       await debounce();
       expect(mockedApi.qbankSearchFts).not.toHaveBeenCalled();
+      // #282: chưa tìm thì không báo số kết quả.
+      expect(status().textContent).toBe('');
+      expect(container!.querySelector('.cmd-meta')!.textContent).toBe('Đang gõ IME');
       await act(async () => { input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); });
       await typeQuery(input, 'gây ');
       await debounce();

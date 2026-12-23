@@ -127,6 +127,25 @@ it('khóa lật đúp, chặn chấm khi chưa tải xong hoặc lỗi giải m�
   expect(host.querySelector('.oc-dock .ash-btn[data-variant="ghost"]')).not.toBeNull();
 });
 
+it.each([
+  ['vào đáp án', false],
+  ['ở lại ô đang nhập', true],
+])('#282 · Hiện đáp án thẻ ảnh giữ tiêu điểm %s', async (_, typing) => {
+  let resolve!: (value: unknown) => void;
+  ipc.mockResolvedValueOnce({ png }).mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+  await mount();
+  await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
+  const reveal = host.querySelector<HTMLButtonElement>('.oc-dock .ash-btn[data-variant="primary"]')!;
+  reveal.focus();
+  await act(async () => reveal.click());
+  const input = document.createElement('input');
+  host.append(input);
+  if (typing) input.focus();
+  await act(async () => resolve({ png, answer: 'Trả lời' }));
+  expect(document.activeElement).toBe(typing ? input : host.querySelector('.oc-answer'));
+  input.remove();
+});
+
 it('Esc ở trình sửa ảnh chỉ tác động tới hộp con và bỏ qua IME', async () => {
   ipc.mockResolvedValue([]);
   const close = vi.fn();

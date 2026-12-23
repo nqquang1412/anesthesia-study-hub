@@ -1259,6 +1259,96 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
   });
 
+  describe('#282 · tiêu điểm không rơi khi giao diện đổi', () => {
+    const find = (label: string) => container!.querySelector<HTMLButtonElement>(`[aria-label^="${label}"]`);
+    const named = (text: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent!.trim() === text)!;
+    const press = (button: HTMLButtonElement) => act(async () => { button.focus(); button.click(); });
+    const browse = () => act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
+
+    it('Hiện đáp án trên điện thoại đưa tiêu điểm sang nhóm chấm, không chọn sẵn mức nhớ', async () => {
+      setViewportDesktop(false);
+      await act(async () => root!.render(<FlashcardsView />));
+      await press(named('Hiện đáp án'));
+      expect(document.activeElement).toBe(container!.querySelector('.mobile-rate-grid'));
+      expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+    });
+
+    it('chạm vào thẻ để lật không dời tiêu điểm khỏi thẻ', async () => {
+      setViewportDesktop(false);
+      await act(async () => root!.render(<FlashcardsView />));
+      const card = container!.querySelector<HTMLElement>('.swipe-front-card')!;
+      await act(async () => { card.focus(); card.click(); });
+      expect(container!.querySelector('.mobile-rate-grid')).toBeTruthy();
+      expect(document.activeElement).toBe(card);
+    });
+
+    it('Xóa thẻ dừng ở Hủy, Hủy trả về nút Xóa, xóa xong sang thẻ còn lại', async () => {
+      mockedApi.flashcardDeleteCard.mockResolvedValue(undefined);
+      await browse();
+      await press(find('Xóa thẻ: Liều cấp cứu')!);
+      expect(document.activeElement).toBe(find('Hủy xóa thẻ: Liều cấp cứu'));
+      await press(find('Hủy xóa thẻ: Liều cấp cứu')!);
+      expect(document.activeElement).toBe(find('Xóa thẻ: Liều cấp cứu'));
+      expect(mockedApi.flashcardDeleteCard).not.toHaveBeenCalled();
+      while (find('Xóa thẻ: ')) {
+        await press(find('Xóa thẻ: ')!);
+        await press(find('Xác nhận xóa thẻ: ')!);
+        expect(document.activeElement).toBe(find('Xóa thẻ: ') ?? container!.querySelector('.flashcards-list'));
+      }
+      expect(mockedApi.flashcardDeleteCard.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it('xóa thẻ xong không giành tiêu điểm của ô đang nhập', async () => {
+      let finish!: () => void;
+      mockedApi.flashcardDeleteCard.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+      await browse();
+      await press(find('Xóa thẻ: Liều cấp cứu')!);
+      await press(find('Xác nhận xóa thẻ: Liều cấp cứu')!);
+      const search = container!.querySelector<HTMLInputElement>('[aria-label="Tìm kiếm thẻ ghi nhớ"]')!;
+      search.focus();
+      await act(async () => finish());
+      expect(find('Xóa thẻ: Liều cấp cứu')).toBeNull();
+      expect(document.activeElement).toBe(search);
+    });
+
+    it('Xóa bộ thẻ dừng ở Hủy, Hủy trả về nút Xóa bộ, xóa xong về nhóm chọn bộ', async () => {
+      mockedApi.flashcardDeleteDeck.mockResolvedValue(undefined);
+      await browse();
+      await press(container!.querySelector<HTMLButtonElement>('.flashcards-decks button:last-child')!);
+      await press(find('Xóa bộ thẻ đang chọn')!);
+      expect(document.activeElement).toBe(find('Hủy xóa bộ thẻ'));
+      await press(find('Hủy xóa bộ thẻ')!);
+      expect(document.activeElement).toBe(find('Xóa bộ thẻ đang chọn'));
+      await press(find('Xóa bộ thẻ đang chọn')!);
+      await press(find('Xác nhận xóa bộ thẻ')!);
+      expect(document.activeElement).toBe(container!.querySelector('.flashcards-decks button'));
+    });
+
+    it('sửa thẻ rồi Lưu thẻ trở về nút Sửa của đúng thẻ sau khi danh sách tải lại', async () => {
+      mockedApi.flashcardUpdateCard.mockResolvedValue(CARD_CLOZE_QBANK);
+      await browse();
+      await press(find('Sửa thẻ: Liều cấp cứu')!);
+      await press(named('Lưu thẻ'));
+      expect(container!.querySelector('dialog[open]')).toBeNull();
+      expect(document.activeElement).toBe(find('Sửa thẻ: Liều cấp cứu'));
+    });
+
+    it('Lưu thẻ mới trên điện thoại làm mở phiên ôn thì tiêu điểm vào thẻ, không ở nút đã ẩn', async () => {
+      setViewportDesktop(false);
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([]);
+      mockedApi.flashcardCreateCard.mockResolvedValue(CARD_CLOZE_QBANK);
+      await act(async () => root!.render(<FlashcardsView />));
+      await press(named('Tạo thẻ mới'));
+      await act(async () => setInputValue(
+        container!.querySelector<HTMLTextAreaElement>('[aria-label="Nội dung Cloze"]')!, 'Liều {{c1::2 mg}}'));
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem(CARD_CLOZE_QBANK)]);
+      await press(named('Lưu thẻ'));
+      expect(container!.querySelector('.mobile-review')).toBeTruthy();
+      expect(document.activeElement).toBe(container!.querySelector('.swipe-front-card'));
+    });
+  });
+
   it('handles_desktop_Space_flip_and_1_to_4_FSRS_rating_while_blocking_IME_inputs_and_modals', async () => {
     setViewportDesktop(true);
 

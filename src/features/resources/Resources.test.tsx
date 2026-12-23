@@ -328,6 +328,9 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
   await act(async () => {
     press({});
   });
+  // #282: đối chiếu xong đọc tiếp từ đáp án, không về câu dẫn; đáp án không kèm lời báo thứ hai.
+  expect(document.activeElement?.textContent).toBe('Đáp án ẩn');
+  expect(document.activeElement?.closest('[role=status], [aria-live]')).toBeNull();
   expect(button('Nhớ đủ').disabled).toBe(true);
   act(() => container.querySelectorAll<HTMLInputElement>('[name=branch]')[1].click());
   expect(container.textContent).toContain('Vì B');
@@ -337,6 +340,7 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
   expect(container.querySelector('.rs-paused')?.textContent).toContain('· 1 giây');
   mock.mockResolvedValueOnce({ ...revealed, seq: 5 });
   await act(async () => button('Tiếp tục').click());
+  expect(document.activeElement).toBe(container.querySelector('h3'));
   expect(button('Nhớ đủ').disabled).toBe(false);
   mock.mockResolvedValueOnce({ ...r, seq: 6, step: { ordinal: 4, revealed: false } });
   await act(async () => button('Nhớ đủ').click());
@@ -348,6 +352,7 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
       mark: 'known',
     }),
   });
+  expect(document.activeElement).toBe(container.querySelector('h3'));
   expect(container.textContent).not.toContain('Đáp án ẩn');
 });
 

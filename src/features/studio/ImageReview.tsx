@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import type { FlashcardReviewItem, SrsRatingCode } from '../../lib/tauriApi';
 import { FSRS_RATING_META, getIntervalLabel } from '../flashcards/SwipeableClozeStack';
@@ -38,6 +38,14 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
   const flipping = useRef(false);
   const [loaded, setLoaded] = useState<string>();
   const revealedAt = useRef(0);
+  const answerRef = useRef<HTMLParagraphElement>(null);
+  const focusAnswer = useRef(false);
+  useLayoutEffect(() => {
+    // Nút lật đã biến mất: đọc tiếp từ đáp án, trừ khi người học đã sang chỗ khác.
+    if (face?.answer === undefined || !focusAnswer.current) return;
+    focusAnswer.current = false;
+    if (document.activeElement === document.body) answerRef.current?.focus({ preventScroll: true });
+  }, [face]);
   const ready = !!url && loaded === url && !error;
   const canRate = ready && face?.answer !== undefined && !busy && !revealing;
   function grade(action: () => void, pointer: boolean) {
@@ -67,8 +75,9 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
       live.current++;
     };
   }, [id, version, review]);
-  async function flip() {
+  async function flip(fromButton = false) {
     if (busy || flipping.current || !ready || !face || face.answer !== undefined) return;
+    focusAnswer.current = fromButton;
     flipping.current = true;
     setRevealing(true);
     const seq = ++live.current;
@@ -145,7 +154,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
             <p>Đang kiểm tra ảnh…</p>
           ) : face.answer !== undefined && (
             <>
-              <p className="oc-answer">{face.answer}</p>
+              <p ref={answerRef} tabIndex={-1} className="oc-answer">{face.answer}</p>
               {face.pearl && (
                 <aside>
                   <strong>Mẹo lâm sàng</strong>
@@ -164,7 +173,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
       </div>
       <div className="oc-dock">
         {!error && face && (face.answer === undefined ? (
-          <button type="button" className="ash-btn" data-variant="primary" disabled={!ready || busy || revealing} onClick={() => void flip()}>
+          <button type="button" className="ash-btn" data-variant="primary" disabled={!ready || busy || revealing} onClick={(e) => void flip(document.activeElement === e.currentTarget)}>
             Hiện đáp án
           </button>
         ) : (

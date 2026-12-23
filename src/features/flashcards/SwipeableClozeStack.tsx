@@ -1,7 +1,9 @@
 import { BookOpen, ExternalLink, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -46,6 +48,20 @@ export function getIntervalLabel(
   rating: SrsRatingCode,
 ): string {
   return previews.find((item) => item.rating === rating)?.labelVi ?? '';
+}
+
+// Nút lật biến mất sau khi bấm: đưa tiêu điểm sang nhóm chấm, chưa chọn sẵn mức nào để tránh chấm nhầm.
+export function useRatingsFocus() {
+  const pending = useRef(false);
+  const attach = useCallback((group: HTMLDivElement | null) => {
+    if (!group || !pending.current) return;
+    pending.current = false;
+    if (document.activeElement === document.body) group.focus();
+  }, []);
+  const fromReveal = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    pending.current = document.activeElement === event.currentTarget;
+  };
+  return { attach, fromReveal };
 }
 
 export function ClozeContentText({
@@ -140,6 +156,7 @@ export function SwipeableClozeStack({
     ticked: boolean;
   } | null>(null);
   const revealedAt = useRef(0);
+  const ratingsFocus = useRatingsFocus();
   const lastPointerTapAtRef = useRef<number>(0);
 
   const isRevealed = controlledRevealed ?? internalRevealed;
@@ -536,7 +553,10 @@ export function SwipeableClozeStack({
           data-variant="primary"
           data-size="lg"
           disabled={isLocked}
-          onClick={() => setRevealed(true)}
+          onClick={(event) => {
+            ratingsFocus.fromReveal(event);
+            setRevealed(true);
+          }}
         >
           Hiện đáp án
         </button>
@@ -550,7 +570,7 @@ export function SwipeableClozeStack({
               {previewBadge}
             </span>
           )}
-          <div className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+          <div ref={ratingsFocus.attach} tabIndex={-1} className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
             {FSRS_RATING_META.map((item) => {
               const intervalLabel = getIntervalLabel(intervalPreviews, item.rating);
               return (

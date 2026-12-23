@@ -240,13 +240,18 @@ export function Practice({
     };
   }, []);
   const title = useRef<HTMLHeadingElement>(null);
+  const answer = useRef<HTMLParagraphElement>(null);
+  const recalling = useRef(false);
   const again = useRef<HTMLButtonElement>(null);
   const stationSeq = useRef(0);
   const active = run.status === 'open' && !run.paused;
   useLayoutEffect(() => {
     latest.current = run;
     if (active && !run.step.revealed && !document.hidden) start.current = performance.now();
-    title.current?.focus();
+    // Vừa đối chiếu thì đọc tiếp từ đáp án, không quay lại câu dẫn.
+    const compared = recalling.current && active && run.step.revealed;
+    recalling.current = active && !run.step.revealed;
+    (compared ? answer : title).current?.focus();
     if (active && document.hidden) pause();
   }, [run, active]);
   function elapsed() {
@@ -735,7 +740,7 @@ export function Practice({
                   </>
                 ) : (
                   <>
-                    <p role="status">{run.answer}</p>
+                    <p ref={answer} tabIndex={-1}>{run.answer}</p>
                     {run.source && (
                       <details>
                         <summary>
