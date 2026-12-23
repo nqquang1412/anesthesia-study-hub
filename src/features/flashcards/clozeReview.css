@@ -132,6 +132,88 @@
 .flashcards-actions .ash-btn { padding-inline: var(--space-8); }
 .flashcards-list .reading-copy { line-height: 1.625; }
 .flashcards-list .reading-copy p { font-size: var(--type-body); line-height: var(--type-body-lh); }
+.fc-compact {
+  /* clip giữ góc bo mà không tạo vùng cuộn, nên thanh thao tác vẫn dính đầu màn. */
+  overflow: clip;
+}
+.fc-compact-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-content);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  min-height: calc(var(--control-compact) + var(--space-12) + 1px);
+  padding: var(--space-6) var(--space-12);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+}
+.fc-compact-bar > [role='status']:empty { display: none; }
+.fc-compact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-inline-start: auto;
+}
+.fc-compact-list {
+  padding-block: var(--space-4);
+  user-select: none;
+}
+/* Focus hiện ở dòng đang trỏ, không viền cả danh sách dài. */
+.flashcards-page .flashcards-list .fc-compact > .fc-compact-list:focus-visible { outline: none; }
+.fc-compact-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  /* Theo cỡ chữ, không theo --control-compact: máy tính có màn cảm ứng vẫn phải thấy đủ 12 dòng. */
+  padding: var(--space-4) var(--space-12);
+  border-inline-start: 3px solid transparent;
+  scroll-margin-block: calc(var(--control-compact) + var(--space-16));
+  color: var(--text-primary);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+  cursor: default;
+}
+.fc-compact-row > * {
+  flex: none;
+  white-space: nowrap;
+}
+.fc-compact-front,
+.fc-compact-deck {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fc-compact-row > .fc-compact-front {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+}
+.fc-compact-row > .fc-compact-deck {
+  flex: 0 1 auto;
+  max-width: 24ch;
+}
+.fc-compact-row .cloze-blank {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+@media (hover: hover) {
+  .fc-compact-row:hover { background: var(--bg-raised); }
+}
+.fc-compact-row[aria-selected='true'] {
+  border-inline-start-color: var(--accent);
+  background: var(--accent-soft);
+}
+.fc-compact-list:focus > [data-active] {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
 .flashcards-page .swipe-arena {
   overflow: clip;
   overflow-clip-margin: 5px;
@@ -275,6 +357,9 @@
   .flashcards-modes [role='group'] { flex: 1 1 250px; }
   .flashcards-modes > button { flex-grow: 1; }
   .flashcards-list [role='group'] { flex: auto; }
+  .fc-compact-row { min-height: var(--control-compact); }
+  .fc-compact-row > .fc-text-muted,
+  .fc-compact-row > .fc-compact-deck { display: none; }
   .fc-summary-metrics { grid-template-columns: minmax(0, 1fr); }
 }
 

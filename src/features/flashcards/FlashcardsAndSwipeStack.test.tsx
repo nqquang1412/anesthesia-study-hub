@@ -1787,7 +1787,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
 
     expect(mockedApi.flashcardListCards).toHaveBeenCalledWith(null, 201, 0);
     expect(container!.querySelectorAll('article')).toHaveLength(200);
-    expect(container!.textContent).toContain('Đang hiển thị 200 / 201 thẻ');
+    expect(container!.textContent).toContain('Đang hiển thị 200 thẻ');
 
     const loadMoreBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Tải thêm thẻ'),

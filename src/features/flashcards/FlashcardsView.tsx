@@ -1,6 +1,6 @@
 import { useBackLayer } from '../../app/backStack';
 import { useDraftBack } from '../../app/ConfirmDialog';
-import { desktopHost, viewportWidth } from '../../app/layout';
+import { androidHost, desktopHost, viewportWidth } from '../../app/layout';
 import {
   BookOpen,
   Clock,
@@ -30,6 +30,7 @@ import {
 import { clampActiveFocusMs, useFocusStopwatch } from '../workbench/useFocusStopwatch';
 import { ImageReview, isImage } from '../studio/ImageReview';
 import { ImageEditor } from '../studio/ImageEditor';
+import { CompactCardList, cardFrontText, cardTypeLabel, stationId } from './CompactCardList';
 import { FlashcardEditorModal } from './FlashcardEditorModal';
 import { OcclusionThumbnail } from './OcclusionThumbnail';
 import {
@@ -83,6 +84,23 @@ function resolveDeckColorVar(token: string | null | undefined): string {
 
 const BROWSE_PAGE_SIZE = 200;
 const MAX_AUTO_EXPAND_BROWSE_LIMIT = 10_000;
+const COMPACT_LIST_KEY = 'ash-flashcards-compact';
+
+function readCompactList(): boolean {
+  try {
+    return localStorage.getItem(COMPACT_LIST_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function storeCompactList(compact: boolean) {
+  try {
+    localStorage.setItem(COMPACT_LIST_KEY, String(compact));
+  } catch {
+    // WebView có thể chặn localStorage. Lựa chọn vẫn dùng trong phiên này.
+  }
+}
 
 function queryIsDesktop(): boolean {
   if (typeof window === 'undefined') {
@@ -135,8 +153,7 @@ function setReviewShortcuts(section: HTMLElement, shortcuts: boolean) {
 }
 
 function cardSummary(front: string, index: number) {
-  const text = front.replace(/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}/gi, '')
-    .replace(/\{\{\.\.\.\}\}/g, '[…]').replace(/\s+/g, ' ').trim();
+  const text = cardFrontText(front);
   if (!text) return `Thẻ số ${index + 1}`;
   const chars = Array.from(text);
   return chars.length > 60 ? chars.slice(0, 59).join('').trimEnd() + '…' : text;
@@ -201,6 +218,8 @@ export function FlashcardsView({
   const inFlightReviewCardIdsRef = useRef<Set<string>>(new Set());
   const submittingSessionRef = useRef<number | null>(null);
   const lastAppliedDueLoadSeqRef = useRef<number>(0);
+  const deletedSeqByCardRef = useRef<Map<string, number>>(new Map());
+  const bulkDeletingRef = useRef(false);
   const consumedCard = useRef(initialCardId ? { id: initialCardId, seq: initialCardSeq } : null);
   const swipeCommittingRef = useRef(false);
   const finishSwipeExitRef = useRef<(() => void) | null>(null);
@@ -211,6 +230,7 @@ export function FlashcardsView({
   const desktopRatePointerDownRef = useRef<boolean>(false);
   const desktopRevealBtnRef = useRef<HTMLButtonElement | null>(null);
   const summaryHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [isDesktop, setIsDesktop] = useState<boolean>(() => queryIsDesktop());
   const shortcuts = useSingleKeyShortcuts();
@@ -224,6 +244,13 @@ export function FlashcardsView({
     deckId: null, targetCardId: initialCardId,
   });
   const selectedDeckId = browseRequest.deckId;
+  const browseRequestRef = useRef(browseRequest);
+  browseRequestRef.current = browseRequest;
+  // Android giữ nguyên bố cục, kể cả máy tính bảng.
+  const android = androidHost();
+  const [compactList, setCompactList] = useState<boolean>(readCompactList);
+  const compact = compactList && isDesktop && !android;
+  const [deleteProgress, setDeleteProgress] = useState<{ done: number; total: number } | null>(null);
   const [cards, setCards] = useState<FlashcardRecord[]>([]);
   const [dueQueue, setDueQueue] = useState<FlashcardReviewItem[]>([]);
   const [queueCounts, setQueueCounts] = useState<SrsQueueCounts | null>(null);
@@ -278,8 +305,7 @@ export function FlashcardsView({
 
   const activeReviewItem = dueQueue[0] ?? null;
   const [imageEdit, setImageEdit] = useState<string>();
-  const station = (source:unknown) => (source as {osce?:{itemId?:string}} | null)?.osce?.itemId;
-  const linked = station(activeReviewItem?.card.sourceRef);
+  const linked = stationId(activeReviewItem?.card.sourceRef);
   const imageActive = mode === 'review' && isImage(activeReviewItem?.card.sourceRef);
   const mobileReview = !isDesktop && mode === 'review' && !!activeReviewItem && !linked && !isLoading;
   const swipeSection = useRef<HTMLElement>(null);
@@ -484,7 +510,7 @@ export function FlashcardsView({
       limit: number = BROWSE_PAGE_SIZE,
       targetCardId: string | null = null,
       isLoadMore: boolean = false,
-    ) => {
+    ): Promise<boolean> => {
       const loadStartSeq = ++timelineSeqRef.current;
       latestLoadSeqRef.current = loadStartSeq;
       const capturedSessionId = reviewSessionIdRef.current;
@@ -522,7 +548,7 @@ export function FlashcardsView({
           currentLimit += BROWSE_PAGE_SIZE;
           const expandedBatch = await ashApi.flashcardListCards(deckFilter, currentLimit + 1, 0);
           if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
-            return;
+            return false;
           }
           nextHasMore = expandedBatch.length > currentLimit;
           nextCards = nextHasMore ? expandedBatch.slice(0, currentLimit) : expandedBatch;
@@ -533,14 +559,17 @@ export function FlashcardsView({
         }
 
         if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
-          return;
+          return false;
         }
-        const filteredDue = filterSavedSinceLoadStart(rawNextDue, loadStartSeq);
+        // Kết quả đọc trước lúc xóa không được đưa thẻ đã xóa trở lại.
+        const notDeleted = (id: string) => (deletedSeqByCardRef.current.get(id) ?? 0) <= loadStartSeq;
+        const filteredDue = filterSavedSinceLoadStart(rawNextDue, loadStartSeq)
+          .filter((item) => notDeleted(item.card.id));
         const batchCapped = rawNextDue.length >= DUE_QUEUE_BATCH_SIZE;
         lastAppliedDueLoadSeqRef.current = loadStartSeq;
 
         setDecks(nextDecks);
-        setCards(nextCards);
+        setCards(nextCards.filter((c) => notDeleted(c.id)));
         setHasMoreCards(nextHasMore);
         if (currentLimit !== limit) {
           setBrowseLimit(currentLimit);
@@ -557,10 +586,12 @@ export function FlashcardsView({
         if (!isLoadMore && submittingSessionRef.current !== reviewSessionIdRef.current) {
           setIsRevealed(false);
         }
+        return true;
       } catch (err) {
         if (!unmountedRef.current && loadStartSeq === latestLoadSeqRef.current) {
           setErrorMessage(err instanceof Error ? err.message : String(err));
         }
+        return false;
       } finally {
         finishLoad(loadStartSeq);
       }
@@ -856,7 +887,7 @@ export function FlashcardsView({
         isModalOpen ||
         mode !== 'review' ||
         !activeReviewItem ||
-        station(activeReviewItem.card.sourceRef) ||
+        stationId(activeReviewItem.card.sourceRef) ||
         isImage(activeReviewItem.card.sourceRef) ||
         isReviewBusy ||
         submittingSessionRef.current === reviewSessionIdRef.current ||
@@ -1030,26 +1061,78 @@ export function FlashcardsView({
     }
   };
 
+  const dropDeletedCards = (ids: ReadonlySet<string>) => {
+    const perDeck = new Map<string, number>();
+    for (const card of cards) {
+      if (ids.has(card.id)) perDeck.set(card.deckId, (perDeck.get(card.deckId) ?? 0) + 1);
+    }
+    setCards((prev) => prev.filter((c) => !ids.has(c.id)));
+    setDueQueue((prev) => prev.filter((item) => !ids.has(item.card.id)));
+    setDecks((prev) => prev.map((d) => perDeck.has(d.id)
+      ? { ...d, cardCount: Math.max(0, d.cardCount - perDeck.get(d.id)!) }
+      : d));
+    refreshCountsSilently();
+  };
+
   const handleDeleteCard = async (cardId: string) => {
     setErrorMessage(null);
     try {
       await ashApi.flashcardDeleteCard(cardId);
+      deletedSeqByCardRef.current.set(cardId, ++timelineSeqRef.current);
       if (unmountedRef.current) {
         return;
       }
       setConfirmDeleteCardId(null);
-      setCards((prev) => prev.filter((c) => c.id !== cardId));
-      setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
+      dropDeletedCards(new Set([cardId]));
       if (focusedCardId === cardId) {
         setFocusedCardId(null);
       }
-      refreshCountsSilently();
       onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     }
+  };
+
+  // Xóa lần lượt đúng các thẻ đã xác nhận. Thẻ lỗi vẫn còn, các thẻ sau vẫn xóa tiếp.
+  const handleDeleteCards = async (ids: string[]): Promise<ReadonlySet<string>> => {
+    const deleted = new Set<string>();
+    if (bulkDeletingRef.current) {
+      return deleted;
+    }
+    bulkDeletingRef.current = true;
+    const request = browseRequestRef.current;
+    let reason = '';
+    setErrorMessage(null);
+    for (const [done, id] of ids.entries()) {
+      if (!unmountedRef.current) setDeleteProgress({ done, total: ids.length });
+      try {
+        await ashApi.flashcardDeleteCard(id);
+        deletedSeqByCardRef.current.set(id, ++timelineSeqRef.current);
+        deleted.add(id);
+      } catch (err) {
+        reason ||= err instanceof Error ? err.message : String(err);
+      }
+    }
+    if (deleted.size > 0) onDataChanged?.();
+    if (unmountedRef.current) {
+      return deleted;
+    }
+    if (deleted.size > 0) {
+      // Còn trang chưa tải thì nạp bù trước, để danh sách không trống trong khi kho vẫn còn thẻ.
+      const refilled = hasMoreCards && browseRequestRef.current === request &&
+        await loadWorkspaceData(request.deckId, browseLimit, null, true);
+      if (!refilled) dropDeletedCards(deleted);
+    }
+    if (reason) {
+      setErrorMessage(
+        `Đã xóa ${deleted.size}/${ids.length} thẻ. Còn ${ids.length - deleted.size} thẻ chưa xóa được: ${reason}`,
+      );
+    }
+    bulkDeletingRef.current = false;
+    setDeleteProgress(null);
+    return deleted;
   };
 
   const filteredCards = useMemo(() => {
@@ -1133,6 +1216,133 @@ export function FlashcardsView({
     </button>
   );
 
+  const emptyList = (
+    <div className="fc-card-muted rounded-xl border p-8 text-center text-body">
+      <p>Không tìm thấy thẻ nào khớp bộ lọc hiện tại.</p>
+      {(statusFilter !== 'all' || searchQuery) && (
+        <button
+          type="button"
+          className="ash-btn min-h-touch mt-3"
+          data-variant="secondary"
+          data-size="sm"
+          onClick={() => {
+            setSearchQuery('');
+            setStatusFilter('all');
+          }}
+        >
+          Xóa bộ lọc
+        </button>
+      )}
+    </div>
+  );
+
+  const renderCardActions = (card: FlashcardRecord, summary: string) => (
+    <>
+      {card.sourceQuestionId !== null && onJumpToQuestion && (
+        <button
+          type="button"
+          onClick={() => onJumpToQuestion(card.sourceQuestionId!)}
+          className="ash-btn min-h-touch"
+          data-variant="ghost"
+          data-size="sm"
+        >
+          <ExternalLink size={12} aria-hidden="true" />
+          <span>Mở câu hỏi nguồn</span>
+        </button>
+      )}
+      {card.bookId !== null && card.pageIndex !== null && onJumpToLibrary && (
+        <button
+          type="button"
+          onClick={() =>
+            onJumpToLibrary(
+              card.bookId!,
+              card.pageIndex!,
+              card.sourceHighlightId,
+            )
+          }
+          className="ash-btn min-h-touch"
+          data-variant="ghost"
+          data-size="sm"
+        >
+          <BookOpen size={12} aria-hidden="true" />
+          <span>Mở trang PDF nguồn</span>
+        </button>
+      )}
+      {stationId(card.sourceRef) ? (
+        <button
+          type="button"
+          className="ash-btn min-h-touch"
+          data-variant="ghost"
+          data-size="sm"
+          onClick={() => onOpenStation?.(stationId(card.sourceRef)!)}
+        >
+          Mở trạm
+        </button>
+      ) : <>
+      <button
+        type="button"
+        aria-label={`Sửa thẻ: ${summary}`}
+        onClick={() => {
+          // Lưu xong danh sách tải lại, vẫn trở về đúng dòng vừa sửa.
+          if (compact) setFocusedCardId(card.id);
+          if (isImage(card.sourceRef)) { setImageEdit(card.id); return; }
+          setEditingCard(card);
+          setIsEditorOpen(true);
+        }}
+        className="ash-btn min-h-touch"
+        data-variant="ghost"
+        data-size="sm"
+      >
+        <Edit3 size={12} aria-hidden="true" />
+        <span>Sửa</span>
+      </button>
+      <button
+        type="button"
+        aria-label={`${card.isSuspended ? 'Kích hoạt lại' : 'Tạm hoãn'} thẻ: ${summary}`}
+        onClick={() => void handleToggleSuspendCard(card)}
+        className="ash-btn min-h-touch"
+        data-variant="ghost"
+        data-size="sm"
+      >
+        {card.isSuspended ? (
+          <>
+            <PlayCircle size={12} aria-hidden="true" />
+            <span>Kích hoạt lại</span>
+          </>
+        ) : (
+          <>
+            <PauseCircle size={12} aria-hidden="true" />
+            <span>Tạm hoãn</span>
+          </>
+        )}
+      </button>
+      </>}
+    </>
+  );
+
+  const loadMoreRow = hasMoreCards && (
+    <div className="fc-card-secondary flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-label">
+      <span className="num">
+        Đang hiển thị {cards.length}{android ? ` / ${deckTotal}` : ''} thẻ
+      </span>
+      <button
+        type="button"
+        disabled={isLoadingMore || deleteProgress !== null}
+        {...busyButtonProps(showLoadMoreBusy)}
+        onClick={() => {
+          const nextLimit = browseLimit + BROWSE_PAGE_SIZE;
+          setBrowseLimit(nextLimit);
+          void loadWorkspaceData(selectedDeckId, nextLimit, null, true);
+        }}
+        className="ash-btn min-h-touch"
+        data-variant="secondary"
+        data-size="sm"
+      >
+        <span>{isLoadingMore ? 'Đang tải...' : 'Tải thêm thẻ'}</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className={mobileReview ? 'flashcards-page mobile-review' : 'flashcards-page mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}
       onLoadCapture={imageActive && activeReviewItem ? event => {
@@ -1169,7 +1379,7 @@ export function FlashcardsView({
             <div
               className={`fc-text-secondary flex flex-wrap items-center gap-3 text-body num ${totalCardsCount === 0 ? 'hidden' : ''}`}
             >
-              <span>{selectedDeck ? 'Trong bộ' : 'Tổng thẻ'}: {deckTotal}</span>
+              {android && <span>{selectedDeck ? 'Trong bộ' : 'Tổng thẻ'}: {deckTotal}</span>}
               <span>Tạm hoãn: {suspendedCount}</span>
             </div>
           </div>
@@ -1893,6 +2103,7 @@ export function FlashcardsView({
                 aria-hidden="true"
               />
               <input
+                ref={searchInputRef}
                 type="search"
                 aria-label="Tìm kiếm thẻ ghi nhớ"
                 value={searchQuery}
@@ -1927,27 +2138,43 @@ export function FlashcardsView({
                 </button>
               ))}
             </div>
+
+            {isDesktop && !android && (
+              <button
+                type="button"
+                aria-pressed={compactList}
+                title="Mỗi thẻ một dòng"
+                onClick={() => {
+                  setConfirmDeleteCardId(null);
+                  setCompactList(!compactList);
+                  storeCompactList(!compactList);
+                }}
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
+              >
+                Gọn
+              </button>
+            )}
           </div>
 
-          {filteredCards.length === 0 ? (
-            <div className="fc-card-muted rounded-xl border p-8 text-center text-body">
-              <p>Không tìm thấy thẻ nào khớp bộ lọc hiện tại.</p>
-              {(statusFilter !== 'all' || searchQuery) && (
-                <button
-                  type="button"
-                  className="ash-btn min-h-touch mt-3"
-                  data-variant="secondary"
-                  data-size="sm"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setStatusFilter('all');
-                  }}
-                >
-                  Xóa bộ lọc
-                </button>
-              )}
-            </div>
-          ) : (
+          {compact ? (
+            <>
+              <CompactCardList
+                key={`${selectedDeckId}|${statusFilter}|${searchQuery}`}
+                cards={filteredCards}
+                showDeck={decks.length > 1}
+                focusedCardId={focusedCardId}
+                fallbackFocusRef={searchInputRef}
+                deleteProgress={deleteProgress}
+                onDelete={handleDeleteCards}
+                onSelectionChange={() => setFocusedCardId(null)}
+                renderActions={(card) => renderCardActions(card, cardSummary(card.front, cards.indexOf(card)))}
+              >
+                {emptyList}
+              </CompactCardList>
+              {filteredCards.length > 0 && loadMoreRow}
+            </>
+          ) : filteredCards.length === 0 ? emptyList : (
             <div className="flex flex-col gap-3">
               {filteredCards.map((card, index) => {
                 const isFocused = focusedCardId === card.id;
@@ -1961,12 +2188,12 @@ export function FlashcardsView({
                     className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}`}
                   >
                     <div className="flex flex-wrap items-center gap-2 text-label">
-                      <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
-                        {card.deckName}
-                      </span>
-                      <span className="fc-text-muted">
-                        {isImageCard ? 'Che vùng ảnh' : card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
-                      </span>
+                      {(android || decks.length > 1) && (
+                        <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
+                          {card.deckName}
+                        </span>
+                      )}
+                      <span className="fc-text-muted">{cardTypeLabel(card)}</span>
                       {card.isSuspended && (
                         <span className="fc-suspended-badge rounded-md px-2 py-0.5 font-medium">
                           Đang tạm hoãn
@@ -2024,83 +2251,8 @@ export function FlashcardsView({
                       )}
                     </div>
                     <div className="flashcards-actions flex flex-wrap items-center gap-2">
-                      {card.sourceQuestionId !== null && onJumpToQuestion && (
-                        <button
-                          type="button"
-                          onClick={() => onJumpToQuestion(card.sourceQuestionId!)}
-                          className="ash-btn min-h-touch"
-                          data-variant="ghost"
-                          data-size="sm"
-                        >
-                          <ExternalLink size={12} aria-hidden="true" />
-                          <span>Mở câu hỏi nguồn</span>
-                        </button>
-                      )}
-                      {card.bookId !== null && card.pageIndex !== null && onJumpToLibrary && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onJumpToLibrary(
-                              card.bookId!,
-                              card.pageIndex!,
-                              card.sourceHighlightId,
-                            )
-                          }
-                          className="ash-btn min-h-touch"
-                          data-variant="ghost"
-                          data-size="sm"
-                        >
-                          <BookOpen size={12} aria-hidden="true" />
-                          <span>Mở trang PDF nguồn</span>
-                        </button>
-                      )}
-                      {station(card.sourceRef) ? (
-                        <button
-                          type="button"
-                          className="ash-btn min-h-touch"
-                          data-variant="ghost"
-                          data-size="sm"
-                          onClick={() => onOpenStation?.(station(card.sourceRef)!)}
-                        >
-                          Mở trạm
-                        </button>
-                      ) : <>
-                      <button
-                        type="button"
-                        aria-label={`Sửa thẻ: ${summary}`}
-                        onClick={() => {
-                          if (isImageCard) { setImageEdit(card.id); return; }
-                          setEditingCard(card);
-                          setIsEditorOpen(true);
-                        }}
-                        className="ash-btn min-h-touch"
-                        data-variant="ghost"
-                        data-size="sm"
-                      >
-                        <Edit3 size={12} aria-hidden="true" />
-                        <span>Sửa</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`${card.isSuspended ? 'Kích hoạt lại' : 'Tạm hoãn'} thẻ: ${summary}`}
-                        onClick={() => void handleToggleSuspendCard(card)}
-                        className="ash-btn min-h-touch"
-                        data-variant="ghost"
-                        data-size="sm"
-                      >
-                        {card.isSuspended ? (
-                          <>
-                            <PlayCircle size={12} aria-hidden="true" />
-                            <span>Kích hoạt lại</span>
-                          </>
-                        ) : (
-                          <>
-                            <PauseCircle size={12} aria-hidden="true" />
-                            <span>Tạm hoãn</span>
-                          </>
-                        )}
-                      </button>
-                      {confirmDeleteCardId === card.id ? (
+                      {renderCardActions(card, summary)}
+                      {!stationId(card.sourceRef) && (confirmDeleteCardId === card.id ? (
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
@@ -2136,35 +2288,13 @@ export function FlashcardsView({
                           <Trash2 size={12} aria-hidden="true" />
                           <span>Xóa</span>
                         </button>
-                      )}
-                      </>}
+                      ))}
                     </div>
                   </article>
                 );
               })}
 
-              {hasMoreCards && (
-                <div className="fc-card-secondary flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-label">
-                  <span className="num">
-                    Đang hiển thị {cards.length} / {deckTotal} thẻ
-                  </span>
-                  <button
-                    type="button"
-                    disabled={isLoadingMore}
-                    {...busyButtonProps(showLoadMoreBusy)}
-                    onClick={() => {
-                      const nextLimit = browseLimit + BROWSE_PAGE_SIZE;
-                      setBrowseLimit(nextLimit);
-                      void loadWorkspaceData(selectedDeckId, nextLimit, null, true);
-                    }}
-                    className="ash-btn min-h-touch"
-                    data-variant="secondary"
-                    data-size="sm"
-                  >
-                    <span>{isLoadingMore ? 'Đang tải...' : 'Tải thêm thẻ'}</span>
-                  </button>
-                </div>
-              )}
+              {loadMoreRow}
             </div>
           )}
         </section>
