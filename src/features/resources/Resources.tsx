@@ -663,6 +663,7 @@ export function Resources({
     [practice, run] = useState<Run>(),
     [error, tell] = useState('');
   const [listError, reportListError] = useState('');
+  const lastCatalogMetaRef = useRef('10 mục');
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
   const noteAction = useBusyAction<string>({
@@ -1221,11 +1222,21 @@ export function Resources({
                 </button>
               )}
               <div className="rs-menu-meta">
-                <small aria-hidden={!catalog || undefined}>
-                  {catalog
+                {(() => {
+                  const metaText = catalog
                     ? `${catalog.total} mục${catalog.pending > 0 ? ` · ${catalog.pending} chờ Drive` : ''}`
-                    : '\u00A0'}
-                </small>
+                    : null;
+                  if (metaText) lastCatalogMetaRef.current = metaText;
+                  return (
+                    <small
+                      className="rs-menu-count"
+                      data-reserve={lastCatalogMetaRef.current}
+                      aria-hidden={!catalog || undefined}
+                    >
+                      <span>{metaText ?? '\u00A0'}</span>
+                    </small>
+                  );
+                })()}
                 <select
                   aria-label="Lọc học liệu"
                   className="rs-compact-ctl rs-filter-select"
@@ -1239,43 +1250,45 @@ export function Resources({
                   {osce && <option value="due">Đến hạn</option>}
                 </select>
               </div>
-              <InlineStatus
-                busy={!catalog && !listError}
-                busyLabel="Đang tải danh mục…"
-                error={listError || null}
-                errorFormatted
-                action={
-                  listError ? (
-                    <button
-                      type="button"
-                      className="ash-btn"
-                      data-variant="secondary"
-                      data-size="sm"
-                      onClick={() => {
-                        reportListError('');
-                        reload((x) => x + 1);
-                      }}
-                    >
-                      Thử lại
-                    </button>
-                  ) : undefined
-                }
-              />
-              {!listError && !catalog && (
-                <div
-                  className="rs-skeleton-list"
-                  aria-hidden="true"
-                  data-testid="resources-catalog-skeleton"
-                >
-                  {[0, 1, 2, 3, 4, 5].map((row) => (
-                    <div key={row} className="rs-skeleton-entry">
-                      <span className="rs-skeleton-line rs-skeleton-title" />
-                      <span className="rs-skeleton-line rs-skeleton-meta" />
-                    </div>
-                  ))}
-                </div>
-              )}
-              {catalog && (
+              <div className="rs-catalog-stage">
+                <InlineStatus
+                  busy={!catalog && !listError}
+                  busyLabel="Đang tải danh mục…"
+                  error={listError || null}
+                  errorFormatted
+                  className="rs-catalog-busy-status"
+                  action={
+                    listError ? (
+                      <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                        onClick={() => {
+                          reportListError('');
+                          reload((x) => x + 1);
+                        }}
+                      >
+                        Thử lại
+                      </button>
+                    ) : undefined
+                  }
+                />
+                {!listError && !catalog && (
+                  <div
+                    className="rs-skeleton-list"
+                    aria-hidden="true"
+                    data-testid="resources-catalog-skeleton"
+                  >
+                    {[0, 1, 2, 3, 4, 5].map((row) => (
+                      <div key={row} className="rs-skeleton-entry">
+                        <span className="rs-skeleton-line rs-skeleton-title" />
+                        <span className="rs-skeleton-line rs-skeleton-meta" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {catalog && (
                 <>
                   {catalog.packErrors.map((reason) => (
                     <p role="alert" key={reason}>
@@ -1412,6 +1425,7 @@ export function Resources({
                   ))}
                 </>
               )}
+              </div>
             </nav>
             {detail ? (
               <Article

@@ -39,6 +39,56 @@
   pointer-events: none;
 }
 
+.ash-btn-label-lock {
+  display: inline-grid;
+  place-items: center;
+}
+
+.ash-btn-label-lock::before {
+  content: attr(data-reserve);
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ash-btn-label-lock > span {
+  grid-area: 1 / 1;
+}
+
+.ash-inline-status-slot {
+  display: grid;
+}
+
+.ash-inline-status-slot > .ash-inline-status,
+.ash-inline-status-slot > .ash-inline-status-sizer {
+  grid-area: 1 / 1;
+}
+
+.ash-inline-status-sizer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border);
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ash-inline-status-sizer::before {
+  content: attr(data-reserve);
+  display: block;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+}
+
+.ash-inline-status-sizer[data-progress="true"]::after {
+  content: "";
+  display: block;
+  height: 6px;
+}
+
 .ash-inline-status {
   display: flex;
   flex-direction: column;

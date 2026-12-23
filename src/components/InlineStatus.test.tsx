@@ -1,4 +1,5 @@
 import { act, useState } from 'react';
+import { readSourceCss } from '../styles/testCss';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
@@ -1651,5 +1652,119 @@ describe('RM-35 · Hồi quy 5 nhóm review (khóa hộp thoại, useBusyAction 
     expect(actAlert.length).toBeGreaterThan(0);
     expect(actAlert).not.toContain('SQLITE_CORRUPT');
     expect(actAlert).not.toContain('ya29.leaked_token');
+  });
+
+  it('AVD-35: giữ bề rộng nút LibraryBookshelf, ổn định skeleton/meta Tài liệu và chừa chỗ sẵn cho tiến trình Sao lưu', async () => {
+    // 1. LibraryBookshelf: khóa bề rộng bằng .ash-btn-label-lock[data-reserve] mà không làm bẩn textContent.
+    await act(async () =>
+      root.render(
+        <LibraryBookshelf
+          returnTo={null}
+          books={[makeBook('b-avd')]}
+          platform="windows"
+          isLoading={false}
+          isImporting={false}
+          statusMessage={null}
+          errorMessage={null}
+          importBanner={null}
+          onOpenBook={vi.fn()}
+          onImportPdf={vi.fn()}
+          onUpdateBookMetadata={vi.fn(async () => true)}
+          onDeleteBook={vi.fn(async () => true)}
+        />,
+      ),
+    );
+    const importBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Nhập giáo trình PDF'),
+    )!;
+    expect(importBtn.querySelector('.ash-btn-label-lock')?.getAttribute('data-reserve')).toBe(
+      'Nhập giáo trình PDF',
+    );
+    expect(importBtn.textContent?.trim()).toBe('Nhập giáo trình PDF');
+
+    await act(async () =>
+      root.render(
+        <LibraryBookshelf
+          returnTo={null}
+          books={[makeBook('b-avd')]}
+          platform="windows"
+          isLoading={false}
+          isImporting={true}
+          statusMessage={null}
+          errorMessage={null}
+          importBanner={null}
+          onOpenBook={vi.fn()}
+          onImportPdf={vi.fn()}
+          onUpdateBookMetadata={vi.fn(async () => true)}
+          onDeleteBook={vi.fn(async () => true)}
+        />,
+      ),
+    );
+    expect(importBtn.textContent?.trim()).toBe('Đang nhập...');
+    expect(importBtn.querySelector('.ash-btn-label-lock')?.getAttribute('data-reserve')).toBe(
+      'Nhập giáo trình PDF',
+    );
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="bookshelf-more-b-avd"]')!.click());
+    const editBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Sửa thông tin'),
+    )!;
+    await act(async () => editBtn.click());
+    const saveMetaBtn = container.querySelector<HTMLButtonElement>('.shelf-meta-form button[type="submit"]')!;
+    expect(saveMetaBtn.querySelector('.ash-btn-label-lock')?.getAttribute('data-reserve')).toBe('Lưu thông tin');
+    expect(saveMetaBtn.textContent?.trim()).toBe('Lưu thông tin');
+
+    // 2. Resources: .rs-menu-count giữ data-reserve khi !catalog, .rs-catalog-stage bọc skeleton + overlay busy, CSS skeleton theo font-size/line-height.
+    vi.mocked(invoke).mockReset();
+    const listHold = deferred<Catalog>();
+    vi.mocked(invoke).mockImplementation(async (op) => {
+      if (op === 'resource_list') return listHold.promise;
+      return null;
+    });
+    await act(async () => root.render(<Resources openBook={vi.fn()} exit={vi.fn()} />));
+    const countEl = container.querySelector<HTMLElement>('.rs-menu-meta .rs-menu-count')!;
+    expect(countEl).not.toBeNull();
+    expect(countEl.getAttribute('data-reserve')).toBeTruthy();
+    const stageEl = container.querySelector<HTMLElement>('.rs-catalog-stage')!;
+    expect(stageEl).not.toBeNull();
+    expect(stageEl.querySelector('[data-testid="resources-catalog-skeleton"]')).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS); });
+    const catalogBusyEl = stageEl.querySelector<HTMLElement>('.rs-catalog-busy-status[data-state="busy"]')!;
+    expect(catalogBusyEl).not.toBeNull();
+
+    const resourcesCss = readSourceCss('src/features/resources/resources.css');
+    const busyStatusCss = readSourceCss('src/styles/components/busy-status.css');
+    expect(resourcesCss).toMatch(/\.rs-catalog-busy-status\[data-state='busy'\]\s*\{[^}]*position:\s*absolute;/s);
+    expect(resourcesCss).toMatch(/\.rs-skeleton-line::before\s*\{\s*content:\s*"\\00a0";\s*\}/);
+    expect(resourcesCss).toMatch(/\.rs-skeleton-title\s*\{[^}]*font-size:\s*var\(--type-label\);[^}]*line-height:\s*var\(--type-label-lh\);/s);
+    expect(resourcesCss).toMatch(/\.rs-skeleton-meta\s*\{[^}]*font-size:\s*var\(--type-caption\);[^}]*line-height:\s*var\(--type-caption-lh\);/s);
+    expect(busyStatusCss).toMatch(/\.ash-btn-label-lock::before\s*\{[^}]*content:\s*attr\(data-reserve\);/s);
+    expect(busyStatusCss).toMatch(/\.ash-inline-status-sizer::before\s*\{[^}]*content:\s*attr\(data-reserve\);/s);
+
+    // 3. SyncAndBackupPanel: thanh tiến trình Sao lưu chừa chỗ sẵn bằng .ash-inline-status-slot/.ash-inline-status-sizer trước khi bận.
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'backup_list_verified') return [];
+      if (cmd === 'library_list_books') return [];
+      if (cmd === 'sync_get_status') {
+        return {
+          deviceId: 'd1', syncStatus: 'disabled', driveFolderId: null, driveFolderName: 'ASH',
+          accountLabel: null, pendingOutboxCount: 0, appliedEventsCount: 0,
+          lastSuccessfulSyncMs: null, lastErrorCode: null, oauthConfigured: false, hasSealedToken: false,
+        };
+      }
+      return null;
+    });
+    await act(async () => root.render(<SyncAndBackupPanel />));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-backup"]')!.click());
+    const backupSection = container.querySelector('#settings-sync-backup')!;
+    const reservedSlot = backupSection.querySelector('.ash-inline-status-slot');
+    const sizer = reservedSlot?.querySelector('.ash-inline-status-sizer');
+    expect(reservedSlot).not.toBeNull();
+    expect(sizer?.getAttribute('aria-hidden')).toBe('true');
+    expect(sizer?.getAttribute('data-progress')).toBe('true');
+    expect(sizer?.getAttribute('data-reserve')).toContain('Đang kiểm tra bản sao lưu');
+    expect(backupSection.querySelector('[data-testid="backup-zip-progress"]')).toBeNull();
+    expect(backupSection.textContent).not.toContain('Đang kiểm tra bản sao lưu');
   });
 });

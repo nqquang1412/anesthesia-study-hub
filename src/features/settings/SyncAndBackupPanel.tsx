@@ -1928,6 +1928,8 @@ export function SyncAndBackupPanel({
             busyLabel={backupZipLabel}
             progress
             progressLabel={backupZipLabel}
+            reserveSpace
+            reserveLabel="Đang kiểm tra bản sao lưu (.zip)…"
             resetImmediate={Boolean(errorMessage)}
             testId="backup-zip-progress"
           />

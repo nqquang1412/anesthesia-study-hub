@@ -322,7 +322,9 @@ export function LibraryBookshelf({
               data-variant="primary"
             >
               <FilePlus2 size={16} aria-hidden="true" />
-              <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
+              <span className="ash-btn-label-lock" data-reserve="Nhập giáo trình PDF">
+                <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
+              </span>
             </button>
           )}
         </div>
@@ -448,7 +450,9 @@ export function LibraryBookshelf({
               data-variant="primary"
               data-size="sm"
             >
-              {isSavingMeta ? 'Đang lưu...' : 'Lưu thông tin'}
+              <span className="ash-btn-label-lock" data-reserve="Lưu thông tin">
+                <span>{isSavingMeta ? 'Đang lưu...' : 'Lưu thông tin'}</span>
+              </span>
             </button>
           </div>
         </form>
@@ -484,7 +488,9 @@ export function LibraryBookshelf({
             className="ash-btn min-h-touch px-4"
             data-variant="primary"
           >
-            {isImporting ? 'Đang thêm sách...' : 'Nhập giáo trình PDF'}
+            <span className="ash-btn-label-lock" data-reserve="Nhập giáo trình PDF">
+              <span>{isImporting ? 'Đang thêm sách...' : 'Nhập giáo trình PDF'}</span>
+            </span>
           </button>
         </div>
       ) : filteredBooks.length === 0 ? (
@@ -695,7 +701,9 @@ export function LibraryBookshelf({
                               data-variant="danger"
                               data-size="sm"
                             >
-                              <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                              <span className="ash-btn-label-lock" data-reserve="Xác nhận xóa">
+                                <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                              </span>
                             </button>
                             <button
                               type="button"
@@ -749,7 +757,9 @@ export function LibraryBookshelf({
                     <Plus size={20} />
                   </span>
                   <span className="shelf-text-primary text-label font-medium">
-                    {isImporting ? 'Đang nhập...' : 'Thêm giáo trình'}
+                    <span className="ash-btn-label-lock" data-reserve="Thêm giáo trình">
+                      <span>{isImporting ? 'Đang nhập...' : 'Thêm giáo trình'}</span>
+                    </span>
                   </span>
                   <span className="shelf-badge-text shelf-text-muted">
                     Nhập tệp PDF ngoại tuyến

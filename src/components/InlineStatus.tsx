@@ -21,6 +21,10 @@ export interface InlineStatusProps {
   testId?: string;
   /** Xóa ngay trạng thái chờ hiển thị (ví dụ khi hộp thoại/màn hình đã hiện lỗi ở vùng riêng). */
   resetImmediate?: boolean;
+  /** Chừa chỗ sẵn để thanh tiến trình/trạng thái không đẩy nút bên dưới khi xuất hiện ở >= 300 ms. */
+  reserveSpace?: boolean;
+  /** Nhãn mẫu để giữ chiều cao khe chừa chỗ đồng nhất ở cả font_scale 1.0 và 2.0. */
+  reserveLabel?: string;
   delayMs?: number;
   minHoldMs?: number;
 }
@@ -39,6 +43,8 @@ export function InlineStatus({
   className,
   testId,
   resetImmediate = false,
+  reserveSpace = false,
+  reserveLabel,
   delayMs = BUSY_DELAY_MS,
   minHoldMs = BUSY_MIN_HOLD_MS,
 }: InlineStatusProps) {
@@ -55,14 +61,18 @@ export function InlineStatus({
     resetImmediate: hasError || resetImmediate,
   });
 
+  const statusClassName =
+    !reserveSpace && className ? `ash-inline-status ${className}` : 'ash-inline-status';
+
+  let content: ReactNode = null;
   if (errorText) {
-    return (
+    content = (
       <div
         role="alert"
         aria-atomic="true"
         data-tone="danger"
         data-testid={testId}
-        className={className ? `ash-inline-status ${className}` : 'ash-inline-status'}
+        className={statusClassName}
       >
         <div className="ash-inline-status-row">
           <span className="ash-inline-status-text text-label">{errorText}</span>
@@ -70,14 +80,12 @@ export function InlineStatus({
         </div>
       </div>
     );
-  }
-
-  if (showBusy) {
-    return (
+  } else if (showBusy) {
+    content = (
       <div
         data-state="busy"
         data-testid={testId}
-        className={className ? `ash-inline-status ${className}` : 'ash-inline-status'}
+        className={statusClassName}
       >
         <div className="ash-inline-status-row">
           <span
@@ -99,22 +107,18 @@ export function InlineStatus({
         )}
       </div>
     );
-  }
-
-  if (busy) {
+  } else if (busy) {
     // Vùng live trống trong cửa sổ trì hoãn < 300 ms: không chiếm khoảng trống bố cục, không gắn aria-busy.
-    return <span role="status" aria-live="polite" aria-atomic="true" className="sr-only" />;
-  }
-
-  if (message) {
-    return (
+    content = <span role="status" aria-live="polite" aria-atomic="true" className="sr-only" />;
+  } else if (message) {
+    content = (
       <div
         role="status"
         aria-live="polite"
         aria-atomic="true"
         data-tone={tone}
         data-testid={testId}
-        className={className ? `ash-inline-status ${className}` : 'ash-inline-status'}
+        className={statusClassName}
       >
         <div className="ash-inline-status-row">
           <span className="ash-inline-status-text text-label">{message}</span>
@@ -124,5 +128,19 @@ export function InlineStatus({
     );
   }
 
-  return null;
+  if (reserveSpace) {
+    return (
+      <div className={className ? `ash-inline-status-slot ${className}` : 'ash-inline-status-slot'}>
+        <div
+          className="ash-inline-status-sizer"
+          aria-hidden="true"
+          data-reserve={reserveLabel ?? busyLabel}
+          data-progress={progress ? 'true' : undefined}
+        />
+        {content}
+      </div>
+    );
+  }
+
+  return content;
 }
