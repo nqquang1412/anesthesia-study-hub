@@ -29,6 +29,10 @@ export function clipParts(parts: Part[], max = 150): Part[] {
   const join = (list: Part[]) => list.map(part => part.text).join('');
   const left = cutStart(join(parts.slice(0, at)).trimStart(), 40);
   const hit = cutEnd(parts[at].text, max);
+  // Cụm khớp đã bị cắt thì dừng ở đó, không nối phần sau vào chỗ hụt.
+  if (chars(parts[at].text).length > max) {
+    return [{ text: left, matched: false }, { text: hit, matched: true }].filter(part => part.text);
+  }
   const room = Math.max(0, max - chars(left).length - chars(hit).length);
   const right = cutEnd(join(parts.slice(at + 1)).trimEnd(), room);
   return [{ text: left, matched: false }, { text: hit, matched: true }, { text: right, matched: false }]

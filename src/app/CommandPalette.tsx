@@ -16,7 +16,7 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
-import { type KeyboardEvent as ReactKeyboardEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ashApi, type FtsSearchHit, type LibraryBook, type ResourceSearchHitDto } from '../lib/tauriApi';
 import { CrossBookPanel, CrossBookToolbar, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { clipWords } from './excerpt';
@@ -111,7 +111,7 @@ export function CommandPalette({
   const ftsSeqRef = useRef<number>(0);
   const resourceSeqRef = useRef<number>(0);
   const composingRef = useRef<boolean>(false);
-  // Chỉ cuộn theo lựa chọn khi người dùng tự di chuyển, để trang sách ở đầu danh sách không bị khuất.
+  // Người học đã tự chọn mục hay chưa. Chưa chọn thì danh sách bắt đầu từ đầu.
   const movedRef = useRef<boolean>(false);
 
   const [query, setQuery] = useState<string>('');
@@ -473,15 +473,25 @@ export function CommandPalette({
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
   const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
   const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError ?? resourceSearchError;
+  // Cuộn tới mục đang chọn. Trả về true khi mục đó vốn đã nằm trong khung nhìn.
+  const revealActive = useCallback(() => {
+    const list = dialogRef.current?.querySelector<HTMLElement>('.cmd-list');
+    const option = list?.querySelector<HTMLElement>('.cmd-row[aria-selected="true"]');
+    if (!list || !option) return true;
+    const frame = list.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    const seen = Math.min(row.bottom, frame.bottom) - Math.max(row.top, frame.top);
+    option.scrollIntoView?.({ block: 'nearest' });
+    return seen >= Math.min(row.height, frame.height) - 2;
+  }, [dialogRef]);
   useLayoutEffect(() => {
-    if (!isOpen || inBooks || activeIndex < 0 || !movedRef.current) return;
+    if (!isOpen || inBooks) return;
+    const list = dialogRef.current?.querySelector<HTMLElement>('.cmd-list');
+    if (list && !movedRef.current) list.scrollTop = 0;
     // Kết quả về muộn có thể đẩy cả hàng đang giữ focus ra ngoài vùng cuộn.
-    const option = dialogRef.current?.querySelector<HTMLButtonElement>('.cmd-row[aria-selected="true"]');
     const focused = document.activeElement;
-    if (option && (focused === inputRef.current || focused === option)) {
-      option.scrollIntoView?.({ block: 'nearest' });
-    }
-  }, [activeIndex, dialogRef, error, isOpen, inBooks, items.length, pdf.hits.length]);
+    if (focused === inputRef.current || focused?.matches('.cmd-row[aria-selected="true"]')) revealActive();
+  }, [activeIndex, dialogRef, error, isOpen, inBooks, items.length, pdf.hits.length, query, revealActive, sourcesReady]);
   const wasPreview = useRef(false);
   useEffect(() => {
     if (isOpen && pdf.detail && !wasPreview.current) {
@@ -536,7 +546,8 @@ export function CommandPalette({
     } else if (event.key === 'Enter') {
       if (items.length === 0) return;
       event.preventDefault();
-      executeItem(items[activeIndex]);
+      // Danh sách có thể đã bị cuộn đi. Lần Enter đầu chỉ đưa mục đang chọn về chỗ thấy được.
+      if (revealActive()) executeItem(items[activeIndex]);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       if (!pdf.back()) onClose();
@@ -704,7 +715,7 @@ export function CommandPalette({
                   }
                 }}
                 onKeyDown={event => {
-                  if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                  if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229 || !revealActive())) {
                     event.preventDefault();
                   }
                 }}

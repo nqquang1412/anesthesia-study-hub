@@ -127,6 +127,27 @@ describe('Phím cấp khung (#271)', () => {
     expect(text()).toBe('Trang sau');
   });
 
+  it('F6 bỏ qua vùng chỉ còn ô nhập và vùng nằm trong thẻ cha đang ẩn', async () => {
+    await render(<>
+      <div style={{ display: 'none' }}><div className="workbench-subbar"><button>Thanh ẩn</button></div></div>
+      <div className="pdf-scrubber-bar">
+        <button disabled>Trang trước</button><input type="range" /><input inputMode="numeric" /><button disabled>Trang sau</button>
+      </div>
+    </>);
+    host.querySelector<HTMLElement>('.mobile-topbar')!.style.display = 'none';
+    host.querySelector<HTMLElement>('.floating-pill')!.style.display = 'none';
+    const main = host.querySelector('main')!;
+    for (const shiftKey of [false, true]) {
+      main.focus();
+      const seen: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        await key({ key: 'F6', shiftKey });
+        seen.push(document.activeElement === main ? 'main' : text());
+      }
+      expect(seen).toEqual(['Bàn học', 'main', 'Bàn học']);
+    }
+  });
+
   it('bảng lệnh mở bảng phím tắt, ẩn phím một ký tự khi đã tắt', async () => {
     const prefs = { singleKeyShortcuts: false, windows: false } as unknown as React.ContextType<typeof UiPrefsContext>;
     await act(async () => root.render(<UiPrefsContext.Provider value={prefs}><Shell /></UiPrefsContext.Provider>));

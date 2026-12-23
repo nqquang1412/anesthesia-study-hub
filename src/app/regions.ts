@@ -14,14 +14,22 @@ const REGIONS = [
 ];
 const OVERLAY = 'dialog[open]:not(.is-docked), .evidence-sheet.is-open, .top-nav-display-popover';
 
-const shown = (el: Element) => !el.closest('[inert], [hidden], [aria-hidden="true"], dialog:not([open])') &&
-  getComputedStyle(el).display !== 'none';
+function shown(el: Element) {
+  if (el.closest('[inert], [hidden], [aria-hidden="true"], dialog:not([open])')) return false;
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
+}
+
+// Không dừng ở ô nhập và thanh trượt, vì phím tắt bị bỏ qua ở đó và F6 sẽ kẹt lại.
+const regionStops = (region: HTMLElement) => tabStops(region).filter(el => !isEditableTarget(el));
 
 function visibleRegions() {
   const found = REGIONS.flatMap(selector => [...document.querySelectorAll<HTMLElement>(selector)]).filter(shown);
   return found.filter(el => el.matches(MAIN) || (
     // Thanh công cụ nằm trong khung bên thuộc về khung đó.
-    !found.some(other => other !== el && !other.matches(MAIN) && other.contains(el)) && tabStops(el).length > 0));
+    !found.some(other => other !== el && !other.matches(MAIN) && other.contains(el)) && regionStops(el).length > 0));
 }
 
 function focusRegion(region: HTMLElement) {
@@ -32,10 +40,8 @@ function focusRegion(region: HTMLElement) {
     (paper ?? region).focus({ preventScroll: true });
     return;
   }
-  const stops = tabStops(region);
-  // Tránh ô nhập và thanh trượt, vì phím tắt bị bỏ qua ở đó và F6 sẽ kẹt lại.
-  const buttons = stops.filter(el => !isEditableTarget(el));
-  (buttons.find(el => el.matches('[aria-current]')) ?? buttons[0] ?? stops[0]).focus();
+  const stops = regionStops(region);
+  (stops.find(el => el.matches('[aria-current]')) ?? stops[0]).focus();
 }
 
 export function moveRegion(step: 1 | -1) {

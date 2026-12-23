@@ -1395,6 +1395,35 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('sửa truy vấn đưa danh sách về đầu, Enter không mở mục đang khuất (#271)', async () => {
+    // jsdom không có layout: khung cao 200, mỗi hàng cao 60, vị trí tính theo scrollTop.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const index = Array.from(container!.querySelectorAll('.cmd-row')).indexOf(this);
+      return index < 0 ? new DOMRect(0, 0, 100, 200)
+        : new DOMRect(0, index * 60 - container!.querySelector('.cmd-list')!.scrollTop, 100, 60);
+    });
+    const { input, onClose } = await openPalette();
+    const list = container!.querySelector('.cmd-list')!;
+    const reveal = vi.fn(function (this: HTMLElement) { list.scrollTop = 0; });
+    for (const row of container!.querySelectorAll('.cmd-row')) Object.defineProperty(row, 'scrollIntoView', { value: reveal });
+
+    list.scrollTop = 300;
+    await press(input, 'Enter');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledTimes(1);
+
+    await press(input, 'ArrowDown');
+    list.scrollTop = 300;
+    await typeQuery(input, 'học');
+    expect(list.scrollTop).toBe(0);
+    list.scrollTop = 300;
+    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa truy vấn"]')!.click());
+    expect(list.scrollTop).toBe(0);
+
+    await press(input, 'Enter');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['hàng đã chọn', 'nút đóng'])('cuộn kết quả muộn đúng theo tiêu điểm ở %s', async (focus) => {
     vi.useFakeTimers();
     let books!: () => void;

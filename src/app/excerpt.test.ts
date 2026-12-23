@@ -42,6 +42,15 @@ describe('Cắt trích đoạn ở ranh giới từ (#271)', () => {
     expect(Array.from(out.map(part => part.text).join('')).length).toBeLessThanOrEqual(152);
   });
 
+  it('cụm khớp dài hơn giới hạn chỉ có một dấu ba chấm', () => {
+    for (const long of ['tê tủy sống '.repeat(5).trim(), 'x'.repeat(60)]) {
+      const text = clipParts([{ text: long, matched: true }, { text: ' ở tư thế ngồi', matched: false }], 30)
+        .map(part => part.text).join('');
+      expect(text.match(/…/g)).toHaveLength(1);
+      expect(text.endsWith('…')).toBe(true);
+    }
+  });
+
   it('không có cụm khớp thì cắt cuối, cụm khớp đứng một mình thì giữ nguyên', () => {
     expect(clipParts([{ text: 'mê '.repeat(80), matched: false }])[0].text).toMatch(/ mê…$/);
     expect(clipParts([{ text: '<b>Tê tủy sống</b>', matched: true }])).toEqual([{ text: '<b>Tê tủy sống</b>', matched: true }]);
