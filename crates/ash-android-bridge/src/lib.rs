@@ -73,10 +73,12 @@ pub struct PickBackupZipResult {
     pub display_name: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportZipResult {
     pub byte_length: u64,
+    #[serde(default)]
+    pub display_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -715,7 +717,43 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::parse_drive_download_progress_payload;
+    use super::{ExportZipResult, parse_drive_download_progress_payload};
+
+    #[test]
+    fn export_zip_result_deserializes_with_and_without_display_name() {
+        let with_name: ExportZipResult =
+            serde_json::from_str(r#"{"byteLength":65536,"displayName":"gmhs_backup_custom.zip"}"#)
+                .expect("with displayName must deserialize");
+        assert_eq!(
+            with_name,
+            ExportZipResult {
+                byte_length: 65_536,
+                display_name: Some("gmhs_backup_custom.zip".to_string()),
+            }
+        );
+
+        let without_name: ExportZipResult =
+            serde_json::from_str(r#"{"byteLength":4096}"#)
+                .expect("without displayName must stay backwards-compatible");
+        assert_eq!(
+            without_name,
+            ExportZipResult {
+                byte_length: 4_096,
+                display_name: None,
+            }
+        );
+
+        let null_name: ExportZipResult =
+            serde_json::from_str(r#"{"byteLength":1024,"displayName":null}"#)
+                .expect("null displayName must deserialize to None");
+        assert_eq!(
+            null_name,
+            ExportZipResult {
+                byte_length: 1_024,
+                display_name: None,
+            }
+        );
+    }
 
     #[test]
     fn parses_drive_download_progress_payload_scoped_to_request_id() {

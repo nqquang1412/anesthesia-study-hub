@@ -12,8 +12,8 @@ use ash_core::backup::{
     collect_strict_live_assets, compute_live_store_fingerprint, compute_restore_disk_budget,
     create_and_verify_pre_restore_backup, inspect_backup_for_preflight,
     measure_live_store_disk_footprint, path_starts_with_platform, paths_equal_platform,
-    prune_backups_by_kind, quiesce_and_verify_wal_before_close, stage_verified_restore_archive,
-    verify_closed_db_has_no_unmerged_wal,
+    prune_backups_by_kind, quiesce_and_verify_wal_before_close, read_store_counts_summary,
+    stage_verified_restore_archive, verify_closed_db_has_no_unmerged_wal,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -379,6 +379,7 @@ pub struct RestoreExecutionOutput {
     pub active_exam_session_id: Option<String>,
     pub recovered_from_locked_store: bool,
     pub cleanup_warning: Option<String>,
+    pub restored_counts: Option<StoreCountsSummary>,
 }
 
 fn sha256_file_hex(path: &Path) -> Result<String, BackupError> {
@@ -453,6 +454,21 @@ struct PostRestoreInitialized {
     knowledge_index: KnowledgeIndex,
     sync_paused: bool,
     active_exam_session_id: Option<String>,
+}
+
+/// Best-effort count summary read strictly AFTER commit; any error returns `None` and NEVER
+/// fails or rolls back a committed restore (`#247`, review `#251`).
+fn read_restored_counts_best_effort(
+    conn: &Connection,
+    now_ms: i64,
+    faults: &mut RestoreFaultInjector,
+) -> Option<StoreCountsSummary> {
+    if let Some(cb) = faults.on_stage.as_mut()
+        && cb("post_commit_restored_counts").is_err()
+    {
+        return None;
+    }
+    read_store_counts_summary(conn, None, now_ms).ok()
 }
 
 /// Runs the exact `5.2` post-restore verification pipeline BEFORE the Commit Point (`N4` / `E6`),
@@ -670,6 +686,10 @@ where
             return Err(map_backup_error_code(&err));
         }
 
+        // Best-effort counts strictly AFTER E6 commit point on the already-open connection.
+        let restored_counts =
+            read_restored_counts_best_effort(&initialized.conn, request.now_ms, faults_ref);
+
         // E7: Publish new state atomically under Lock Order `5.5`!
         *conn_guard = Some(initialized.conn);
         *ki_guard = initialized.knowledge_index;
@@ -712,6 +732,7 @@ where
             active_exam_session_id: initialized.active_exam_session_id,
             recovered_from_locked_store: true,
             cleanup_warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+            restored_counts,
         });
     }
 
@@ -995,6 +1016,10 @@ where
         }
     };
 
+    // Best-effort counts strictly AFTER N4 commit point on the already-open connection.
+    let restored_counts =
+        read_restored_counts_best_effort(&initialized.conn, request.now_ms, faults_ref);
+
     // COMMIT ACHIEVED! Publish atomically under Lock Order `5.5` (T31, 6.4)!
     *conn_guard = Some(initialized.conn);
     *ki_guard = initialized.knowledge_index;
@@ -1058,6 +1083,7 @@ where
         active_exam_session_id: initialized.active_exam_session_id,
         recovered_from_locked_store: false,
         cleanup_warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+        restored_counts,
     })
 }
 
@@ -3458,5 +3484,151 @@ mod tests {
             .with_conn(|c| get_library_book(c, &imported.book.id).map_err(|e| e.to_string()))
             .unwrap();
         assert!(live_book.is_some());
+    }
+
+    #[test]
+    fn post_commit_count_failure_never_breaks_normal_or_rescue_restore() {
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+
+        // Prepare source backup containing Deck B / Sugammadex
+        let tmp_src = tempfile::tempdir().unwrap();
+        let layout_src = resolve_windows_data_root(tmp_src.path()).unwrap();
+        let db_src = DbManager::open(
+            &layout_src.db_dir.join("anesthesia.sqlite"),
+            &layout_src.backups_dir,
+        )
+        .unwrap();
+        seed_deck_and_card(&db_src, "Deck B", "Sugammadex", 2_000);
+        let zip_b = tmp_src.path().join("store_b.zip");
+        db_src
+            .with_conn(|c| {
+                create_backup_zip(
+                    c,
+                    &layout_src,
+                    &zip_b,
+                    BackupOptions::default(),
+                    "2026-12-23T08:00:00Z",
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        drop(db_src);
+
+        // 1) Normal restore: count error injected after commit -> Ok, restored_counts == None, new data present!
+        let tmp_norm = tempfile::tempdir().unwrap();
+        let layout_norm = resolve_windows_data_root(tmp_norm.path()).unwrap();
+        let db_norm = Arc::new(DbManager::initialize_from_layout(&layout_norm).unwrap());
+        seed_deck_and_card(&db_norm, "Deck A", "Propofol", 1_000);
+        let cache_norm = Mutex::new(MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES));
+        let ki_norm = RwLock::new(KnowledgeIndex::empty());
+        let ki_lock_norm = Mutex::new(());
+        let mut norm_faults = RestoreFaultInjector {
+            on_stage: Some(Box::new(|stage| {
+                if stage == "post_commit_restored_counts" {
+                    Err(std::io::Error::other("simulated count query failure"))
+                } else {
+                    Ok(())
+                }
+            })),
+            ..Default::default()
+        };
+        let norm_out = execute_restore_transaction(
+            RestoreRuntimeContext {
+                db_manager: &db_norm,
+                pdf_engine: &pdf_engine,
+                media_cache: &cache_norm,
+                knowledge_index: &ki_norm,
+                knowledge_refresh_lock: &ki_lock_norm,
+                layout: &layout_norm,
+                background_services: None,
+                pinned_internal_backups: None,
+            },
+            RestoreTransactionRequest {
+                zip_path: zip_b.clone(),
+                expected_archive_identity: None,
+                expected_store_generation: None,
+                expected_live_store_unavailable: false,
+                overwrite_ack: true,
+                pinned_file_names: HashSet::new(),
+                unpin_source_after_commit: None,
+                now_ms: 1_797_700_000_000,
+            },
+            || Ok(()),
+            |_, _, _, _| Ok(()),
+            Some(&mut norm_faults),
+        )
+        .expect("normal restore must still succeed when post-commit count fails");
+        assert!(!norm_out.recovered_from_locked_store);
+        assert_eq!(norm_out.restored_counts, None);
+        assert!(db_norm.is_ready());
+        let norm_front: String = db_norm
+            .with_conn(|c| {
+                c.query_row("SELECT front FROM flashcards LIMIT 1", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        assert_eq!(norm_front, "Sugammadex");
+
+        // 2) Rescue mode restore (RecoveryRequired): count error injected after E6 commit -> Ok, restored_counts == None, rescued data present!
+        let tmp_rescue = tempfile::tempdir().unwrap();
+        let layout_rescue = resolve_windows_data_root(tmp_rescue.path()).unwrap();
+        let db_rescue = Arc::new(DbManager::initialize_from_layout(&layout_rescue).unwrap());
+        seed_deck_and_card(&db_rescue, "Deck Broken", "Midazolam", 1_000);
+        db_rescue.set_health_state(StoreHealthState::RecoveryRequired {
+            reason_code: "corrupt_live_database".into(),
+            rescue_dir: None,
+            detail: "simulated lock".into(),
+        });
+        let cache_rescue = Mutex::new(MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES));
+        let ki_rescue = RwLock::new(KnowledgeIndex::empty());
+        let ki_lock_rescue = Mutex::new(());
+        let mut rescue_faults = RestoreFaultInjector {
+            on_stage: Some(Box::new(|stage| {
+                if stage == "post_commit_restored_counts" {
+                    Err(std::io::Error::other("simulated rescue count query failure"))
+                } else {
+                    Ok(())
+                }
+            })),
+            ..Default::default()
+        };
+        let rescue_out = execute_restore_transaction(
+            RestoreRuntimeContext {
+                db_manager: &db_rescue,
+                pdf_engine: &pdf_engine,
+                media_cache: &cache_rescue,
+                knowledge_index: &ki_rescue,
+                knowledge_refresh_lock: &ki_lock_rescue,
+                layout: &layout_rescue,
+                background_services: None,
+                pinned_internal_backups: None,
+            },
+            RestoreTransactionRequest {
+                zip_path: zip_b,
+                expected_archive_identity: None,
+                expected_store_generation: None,
+                expected_live_store_unavailable: true,
+                overwrite_ack: true,
+                pinned_file_names: HashSet::new(),
+                unpin_source_after_commit: None,
+                now_ms: 1_797_700_005_000,
+            },
+            || Ok(()),
+            |_, _, _, _| Ok(()),
+            Some(&mut rescue_faults),
+        )
+        .expect("rescue restore must still succeed when post-commit count fails");
+        assert!(rescue_out.recovered_from_locked_store);
+        assert_eq!(rescue_out.restored_counts, None);
+        assert!(db_rescue.is_ready());
+        let rescue_front: String = db_rescue
+            .with_conn(|c| {
+                c.query_row("SELECT front FROM flashcards LIMIT 1", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        assert_eq!(rescue_front, "Sugammadex");
     }
 }

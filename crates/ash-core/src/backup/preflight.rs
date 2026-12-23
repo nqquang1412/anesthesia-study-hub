@@ -365,7 +365,7 @@ pub fn is_live_store_empty(
         || dir_has_any_regular_asset(&layout.library_books_dir)?))
 }
 
-fn read_store_counts_summary(
+pub fn read_store_counts_summary(
     conn: &Connection,
     practice: Option<&PracticeStore>,
     now_ms: i64,

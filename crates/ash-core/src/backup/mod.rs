@@ -7,6 +7,7 @@ pub(crate) mod sqlite_verify;
 pub use preflight::{
     LiveStoreFingerprintResult, PreflightInspectionResult, RestoreSourceKind, StoreCountsSummary,
     compute_live_store_fingerprint, inspect_backup_for_preflight, is_live_store_empty,
+    read_store_counts_summary,
 };
 pub use recovery::{
     CommitPendingMarker, CompletedRollbackCleanup, RECOVERY_RESERVE_BYTES, RescueTransaction,
@@ -170,5 +171,103 @@ impl From<serde_json::Error> for BackupError {
 impl From<rusqlite::Error> for BackupError {
     fn from(err: rusqlite::Error) -> Self {
         Self::Db(crate::db::DbError::from(err))
+    }
+}
+
+fn is_forbidden_display_name_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061C}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+        )
+}
+
+/// Sanitizes a backup display filename for DTO/UI output:
+/// - rejects URI schemes (`://`) before and after stripping
+/// - strips C0/C1 control characters and Unicode bidi control characters
+/// - returns only the basename without truncating length
+/// - returns `None` when empty, `.`, `..`, trailing separator, or bare drive letter.
+pub fn sanitize_backup_display_name(raw: Option<&str>) -> Option<String> {
+    let raw = raw?;
+    if raw.contains("://") {
+        return None;
+    }
+    let stripped: String = raw
+        .chars()
+        .filter(|c| !is_forbidden_display_name_char(*c))
+        .collect();
+    let trimmed = stripped.trim();
+    if trimmed.is_empty()
+        || trimmed.contains("://")
+        || trimmed.ends_with('/')
+        || trimmed.ends_with('\\')
+        || (trimmed.len() == 2
+            && trimmed.as_bytes()[0].is_ascii_alphabetic()
+            && trimmed.as_bytes()[1] == b':')
+    {
+        return None;
+    }
+    let base = trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .map(str::trim)
+        .unwrap_or("");
+    if base.is_empty() || base == "." || base == ".." {
+        return None;
+    }
+    Some(base.to_string())
+}
+
+#[cfg(test)]
+mod display_name_tests {
+    use super::sanitize_backup_display_name;
+
+    #[test]
+    fn sanitize_backup_display_name_strips_controls_and_bidi_without_truncating() {
+        assert_eq!(
+            sanitize_backup_display_name(Some("ash_backup_20261223.zip")),
+            Some("ash_backup_20261223.zip".into())
+        );
+        assert_eq!(
+            sanitize_backup_display_name(Some(r"D:\Users\dr\Backups\gmhs_custom.zip")),
+            Some("gmhs_custom.zip".into())
+        );
+        // C0 (\x00, \n, \x1F), DEL (\x7F), C1 (\u{0080}, \u{0085}, \u{009F}) and all bidi controls stripped
+        assert_eq!(
+            sanitize_backup_display_name(Some(
+                "sao\u{0000}\n\u{001F}\u{007F}\u{0080}\u{0085}\u{009F}_luu\u{061C}\u{200E}\u{200F}\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}.zip"
+            )),
+            Some("sao_luu.zip".into())
+        );
+        // Long filenames are never truncated in data
+        let long_name = format!("{}.zip", "ban_sao_rat_dai_".repeat(20));
+        assert_eq!(
+            sanitize_backup_display_name(Some(&long_name)).as_deref(),
+            Some(long_name.as_str())
+        );
+        for bad in [
+            None,
+            Some(""),
+            Some("   "),
+            Some("\u{200E}\u{202E}\u{0085}\u{0007}  "),
+            Some("."),
+            Some(".."),
+            Some("C:"),
+            Some("dir/"),
+            Some(r"dir\"),
+            Some("content://com.android.externalstorage.documents/document/primary:backup.zip"),
+            Some("content\u{200E}://com.android.externalstorage/backup.zip"),
+            Some("file:///storage/emulated/0/backup.zip"),
+        ] {
+            assert_eq!(
+                sanitize_backup_display_name(bad),
+                None,
+                "expected None for {bad:?}"
+            );
+        }
     }
 }
