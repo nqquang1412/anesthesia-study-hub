@@ -280,7 +280,7 @@ export function FlashcardsView({
   const selectedDeckId = browseRequest.deckId;
   const browseRequestRef = useRef(browseRequest);
   browseRequestRef.current = browseRequest;
-  // Android giữ nguyên bố cục, kể cả máy tính bảng.
+  // Android không có danh sách Gọn, kể cả máy tính bảng.
   const android = androidHost();
   const [compactList, setCompactList] = useState<boolean>(readCompactList);
   const compact = compactList && isDesktop && !android;
@@ -1409,7 +1409,7 @@ export function FlashcardsView({
     <div className="fc-card-secondary flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-label">
       <span className="num">
         Đang hiển thị {shownCards.length}
-        {filtering ? (scanStatus ? '' : ` / ${filteredCards.length}`) : android ? ` / ${deckTotal}` : ''} thẻ
+        {filtering && !scanStatus && filteredCards.length < deckTotal ? ` / ${filteredCards.length}` : ''} thẻ
       </span>
       <button
         type="button"
@@ -1467,7 +1467,6 @@ export function FlashcardsView({
             <div
               className={`fc-text-secondary flex flex-wrap items-center gap-3 text-body num ${totalCardsCount === 0 ? 'hidden' : ''}`}
             >
-              {android && <span>{selectedDeck ? 'Trong bộ' : 'Tổng thẻ'}: {deckTotal}</span>}
               <span>Tạm hoãn: {suspendedCount}</span>
             </div>
           </div>
@@ -2282,7 +2281,7 @@ export function FlashcardsView({
                     className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}`}
                   >
                     <div className="flex flex-wrap items-center gap-2 text-label">
-                      {(android || decks.length > 1) && (
+                      {decks.length > 1 && (
                         <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
                           {card.deckName}
                         </span>

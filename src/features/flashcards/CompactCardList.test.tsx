@@ -32,6 +32,8 @@ const card = (n: number, over: Partial<FlashcardRecord> = {}): FlashcardRecord =
   dueEpochMs: 1, createdMs: 1, updatedMs: 1, ...over,
 } as FlashcardRecord);
 
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36';
+
 let box: HTMLDivElement;
 let root: Root;
 const text = (label: string) => [...box.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
@@ -95,21 +97,33 @@ it('Gọn: bật tắt được, nhớ lựa chọn, chỉ hiện nhãn bộ khi
   expect(rows()[0].textContent).toContain('Bộ a');
 });
 
-it('tổng số thẻ hiện tối đa hai lần', async () => {
+it.each(['Windows', 'Android'])('%s · tổng số thẻ hiện tối đa hai lần, kể cả khi mọi thẻ đều khớp chữ tìm', async (host) => {
+  if (host === 'Android') vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ANDROID);
   store = Array.from({ length: 237 }, (_, i) => card(i + 1, { front: 'Câu hỏi' }));
   await openList();
-  expect(box.textContent!.match(/237/g)).toHaveLength(2);
+  const totals = () => box.textContent!.match(/237/g);
+  expect(totals()).toHaveLength(2);
+  await typeSearch('câu hỏi');
+  expect(box.textContent).toContain('Đang hiển thị 200 thẻ');
+  expect(totals()).toHaveLength(2);
+  await typeSearch('');
   await click([...box.querySelectorAll('.flashcards-decks button')][1]);
-  expect(box.textContent!.match(/237/g)).toHaveLength(2);
+  expect(totals()).toHaveLength(2);
 });
 
-it('Android rộng giữ bố cục cũ dù kho lựa chọn ghi Gọn', async () => {
-  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36');
+it('Android rộng giữ danh sách đầy đủ dù kho lựa chọn ghi Gọn, chỉ hiện nhãn bộ khi có từ hai bộ', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ANDROID);
   await openList();
   expect(text('Gọn')).toBeUndefined();
   expect(box.querySelectorAll('article')).toHaveLength(6);
+  expect(box.querySelector('article')!.textContent).not.toContain('Bộ a');
+  expect(box.textContent).toContain('Tạm hoãn: 0');
+
+  await act(async () => root.unmount());
+  decks = [deck('a'), deck('b')];
+  root = createRoot(box);
+  await openList();
   expect(box.querySelector('article')!.textContent).toContain('Bộ a');
-  expect(box.textContent).toContain('Tổng thẻ: 6');
 });
 
 it('chuột: bấm, Ctrl và Shift; số đang chọn được đọc lên', async () => {
@@ -355,7 +369,7 @@ it('#266 · chỉ lọc trạng thái cũng đọc hết kho', async () => {
 });
 
 it('#266 · nhiều kết quả thì hiện từng 200 thẻ; chọn tất cả chỉ xóa thẻ đang hiện', async () => {
-  store = Array.from({ length: 450 }, (_, i) => card(i + 1));
+  store = Array.from({ length: 451 }, (_, i) => card(i + 1, i === 450 ? { front: 'Khác' } : {}));
   await openList();
   await typeSearch('câu');
   expect(rows()).toHaveLength(200);
