@@ -144,9 +144,9 @@ describe('InlineClozeDrawer', () => {
     });
 
     expect(container!.querySelector('[data-testid="parent-status"]')?.textContent).toBe('Đã lưu fc-1');
-    expect(container!.textContent).toContain('Đã lưu vào Bộ thẻ mặc định');
+    expect(container!.textContent).toContain('Đã lưu ✓·Tạo thẻ khác');
     expect((container!.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
-      'Liều {{c1::Dantrolene}}',
+      'Liều Dantrolene',
     );
     expect(
       (container!.querySelector('input[aria-label="Ghi chú bổ sung cho thẻ"]') as HTMLInputElement)
@@ -158,7 +158,7 @@ describe('InlineClozeDrawer', () => {
       root!.render(<ParentWithUnstableSeed highlightId="hl-2" quotedText="Propofol 2 mg/kg" />);
     });
     expect((container!.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Propofol 2 mg/kg');
-    expect(container!.textContent).not.toContain('Đã lưu vào Bộ thẻ mặc định');
+    expect(container!.textContent).not.toContain('Đã lưu ✓');
   });
 
   it('supports_tap_to_cloze_tokens_source_presets_basic_card_toggle_and_ime_safety', async () => {
@@ -337,6 +337,80 @@ describe('InlineClozeDrawer', () => {
       }),
     );
     expect(onSaved).toHaveBeenCalledTimes(2);
+  });
+
+  it('tô nổi phần đã chọn trong đoạn nguồn, lưu một lần khi bấm đúp và chờ chọn chỗ trống mới', async () => {
+    let resolveSave!: (card: FlashcardRecord) => void;
+    mockedApi.flashcardCreateCard.mockImplementation(
+      () => new Promise<FlashcardRecord>((resolve) => { resolveSave = resolve; }),
+    );
+    const seed = {
+      quotedText: 'Liều Dantrolene 2,5 mg/kg',
+      sourceKind: 'libraryHighlight' as const,
+      highlightId: 'hl-1',
+    };
+    await act(async () => {
+      root!.render(<InlineClozeDrawer seed={seed} onClose={vi.fn()} />);
+    });
+
+    const button = (text: string) =>
+      Array.from(container!.querySelectorAll('button')).find((b) => b.textContent === text)!;
+    const source = container!.querySelector<HTMLElement>('[aria-label="Đoạn nguồn"]')!;
+    const textarea = container!.querySelector('textarea')!;
+    expect(source.textContent).toBe('Liều Dantrolene 2,5 mg/kg');
+    expect(source.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await act(async () => button('Dantrolene').click());
+    expect(source.querySelector('mark')?.textContent).toBe('Dantrolene');
+
+    const save = button('Lưu vào FSRS');
+    save.focus();
+    for (const init of [{ keyCode: 229 }, { isComposing: true }, { repeat: true }]) {
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+      save.dispatchEvent(enter);
+      expect(enter.defaultPrevented).toBe(true);
+    }
+    const note = container!.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung cho thẻ"]')!;
+    note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true }));
+    expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+
+    act(() => {
+      save.click();
+      save.click();
+    });
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+    await act(async () => resolveSave({ id: 'fc-1', deckName: 'Bộ thẻ mặc định' } as FlashcardRecord));
+
+    expect(container!.textContent).toContain('Đã lưu ✓·Tạo thẻ khác');
+    expect(textarea.value).toBe('Liều Dantrolene 2,5 mg/kg');
+    expect(source.querySelector('mark')).toBeNull();
+    expect(save.disabled).toBe(true);
+    expect(document.activeElement?.textContent).toBe('Đã lưu ✓');
+    await act(async () => save.click());
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+
+    await act(async () => button('Tạo thẻ khác').click());
+    expect(container!.textContent).not.toContain('Đã lưu ✓');
+    expect(document.activeElement).toBe(button('Liều'));
+    await act(async () => save.click());
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Cần ít nhất một chỗ trống');
+  });
+
+  it('lưu lỗi giữ nguyên phần đã nhập và cho lưu lại', async () => {
+    mockedApi.flashcardCreateCard.mockRejectedValueOnce(new Error('Kho đang bận'));
+    const seed = { quotedText: 'Liều {{c1::Dantrolene}}', extraNote: 'Sốt cao', sourceKind: 'libraryHighlight' as const };
+    await act(async () => {
+      root!.render(<InlineClozeDrawer seed={seed} onClose={vi.fn()} />);
+    });
+    const save = Array.from(container!.querySelectorAll('button')).find((b) => b.textContent === 'Lưu vào FSRS')!;
+    await act(async () => save.click());
+    expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+    expect(container!.querySelector('textarea')!.value).toBe('Liều {{c1::Dantrolene}}');
+    expect(container!.querySelector<HTMLInputElement>('input[type="text"]')!.value).toBe('Sốt cao');
+    await act(async () => save.click());
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('Đã lưu ✓');
   });
 
   it('chặn lưu thẻ Cloze vượt cổng thế hệ kho (runStoreWrite) và bỏ onSaved khi thế hệ đổi lúc đang chờ', async () => {

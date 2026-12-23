@@ -93,9 +93,11 @@ export function PdfAnnotationSidebar({
         </button>
       </div>
 
-      <p className="reading-copy lib-surface-card lib-text-secondary line-clamp-2 rounded-md border px-2.5 py-1.5 text-label">
-        {highlightDraft.quotedText}
-      </p>
+      <div className="lib-surface-card shrink-0 rounded-md border px-2.5 py-1.5">
+        <p className="reading-copy lib-text-secondary line-clamp-2 text-label">
+          {highlightDraft.quotedText}
+        </p>
+      </div>
 
       {/* 5 Highlight Colors */}
       <div className="flex flex-wrap items-center gap-2">
@@ -129,9 +131,9 @@ export function PdfAnnotationSidebar({
         onChange={(e) => onNoteChange(e.target.value)}
         onCompositionStart={() => onSetComposingState(true)}
         onCompositionEnd={() => onSetComposingState(false)}
-        placeholder="Ghi chú lề lâm sàng (tiếng Việt Telex/VNI an toàn)..."
+        placeholder="Ghi chú lề lâm sàng..."
         aria-label="Ghi chú lề"
-        className="lib-input w-full rounded-lg border p-2.5 text-label outline-none"
+        className="lib-input w-full shrink-0 rounded-lg border p-2.5 text-label outline-none"
       />
 
       {/* Term Tags + Suggestions */}

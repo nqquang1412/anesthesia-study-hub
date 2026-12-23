@@ -8,6 +8,27 @@
   flex-shrink: 0;
 }
 
+/* Trong trình đọc, trang PDF giữ hơn nửa chiều cao; hàng Lưu luôn nằm trong tầm nhìn. */
+.reader-cloze {
+  max-height: 45%;
+  overflow-y: auto;
+}
+.reader-cloze > .inline-cloze-drawer {
+  border-top: 0;
+  padding-bottom: 0;
+}
+.reader-cloze > .inline-cloze-drawer > :last-child {
+  position: sticky;
+  bottom: 0;
+  padding-block: var(--space-8);
+  background: var(--bg-card);
+}
+.reader-cloze .cloze-tap-tokens { max-height: none; }
+.cloze-source {
+  flex-shrink: 0;
+  white-space: pre-wrap;
+}
+
 .cloze-tap-tokens {
   display: flex;
   flex-wrap: wrap;

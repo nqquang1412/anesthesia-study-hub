@@ -3281,12 +3281,12 @@ describe('WorkbenchView', () => {
       saveBtn.click();
     });
 
-    // LibraryView updates statusMessage on save -> re-renders, must NOT wipe savedCard or cloze edits
+    // LibraryView updates statusMessage on save -> re-renders, must NOT wipe savedCard
     expect(container!.textContent).toContain('Đã tạo thẻ Cloze vào Bộ thẻ mặc định.');
-    expect(drawer.textContent).toContain('Đã lưu vào Bộ thẻ mặc định');
-    expect((drawer.querySelector('textarea') as HTMLTextAreaElement).value).toContain(
-      '{{c1::Dantrolene}}',
-    );
+    expect(drawer.textContent).toContain('Đã lưu ✓·Tạo thẻ khác');
+    const cleared = (drawer.querySelector('textarea') as HTMLTextAreaElement).value;
+    expect(cleared).toContain('Dantrolene');
+    expect(cleared).not.toContain('{{c1::');
   });
 
   it('accumulates_active_focus_ms_across_unsubmitted_item_revisits_and_clamps_correctly', async () => {

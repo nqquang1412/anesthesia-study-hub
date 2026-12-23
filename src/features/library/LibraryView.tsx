@@ -830,7 +830,7 @@ function LibraryContent({
                 </LibrarySidebarPinnedContext.Provider>
               </div>
               {inlineClozeSeed && inlineClozeSeed.bookId === selectedBook.id && (
-                <div className="lib-divider mt-2 shrink-0 overflow-hidden rounded-xl border">
+                <div className="reader-cloze lib-divider mt-2 shrink-0 rounded-xl border">
                   <InlineClozeDrawer
                     seed={inlineClozeSeed}
                     compact={true}
