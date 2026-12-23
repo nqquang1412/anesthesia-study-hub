@@ -190,6 +190,17 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     await act(async () => { list.dispatchEvent(new Event('scroll')); });
     expect(list.dataset.more).toBe('both');
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+
+    // Nhận tiêu điểm khi không dùng bàn phím thì giữ chỗ đang vuốt; dùng bàn phím thì đưa tab vào tầm nhìn.
+    let keyboard = false;
+    tabs[0].matches = (selector) =>
+      selector === ':focus-visible' ? keyboard : Element.prototype.matches.call(tabs[0], selector);
+    const refocus = () => act(async () => { tabs[0].blur(); tabs[0].focus(); });
+    await refocus();
+    expect(scrollLeft).toBe(120);
+    keyboard = true;
+    await refocus();
+    expect([scrollLeft, list.dataset.more]).toEqual([0, 'end']);
   });
 
   it('hộp RestorePreflightDialog dùng .ash-btn, min-h-touch, 0 style nội tuyến và đúng 1 nút chính', async () => {

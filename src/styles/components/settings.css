@@ -64,10 +64,8 @@
   color: var(--text-primary);
 }
 
-.settings-tab:focus-visible {
-  outline-offset: -2px;
-  border-radius: var(--radius-4);
-}
+.settings-tab:focus-visible { border-radius: var(--radius-4); }
+.settings-tabs:has(> :focus-visible) { mask-image: none; }
 
 .settings-tab[aria-selected="true"] {
   color: var(--text-primary);
@@ -85,6 +83,8 @@
   border-radius: var(--radius-pill);
   background: var(--accent);
 }
+/* Nhường cạnh dưới cho vòng tiêu điểm. */
+.settings-tab[aria-selected="true"]:focus-visible::after { inset-inline: var(--space-3); bottom: var(--space-3); }
 
 .settings-section {
   display: flex;

@@ -36,6 +36,8 @@
   gap: var(--space-6);
 }
 .settings-section[hidden] { display: none; }
+/* Hàng tab cắt phần tràn nên vòng tiêu điểm nằm trong tab. Đặt ở đây, ngoài @layer, để thắng control-states.css. */
+.settings-wrap .settings-tabs > .settings-tab[role="tab"]:focus-visible { outline-offset: -3px; }
 .settings-wrap .settings-row-actions { min-width: 0; }
 .settings-wrap .settings-row-actions button { white-space: normal; overflow-wrap: anywhere; }
 @container settings (width < 36rem) {

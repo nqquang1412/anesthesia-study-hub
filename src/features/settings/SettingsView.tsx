@@ -72,8 +72,7 @@ function markHiddenTabs(list: HTMLElement) {
 }
 
 // Chỉ cuộn hàng tab. scrollIntoView có thể kéo cả trang theo chiều dọc.
-function revealSelectedTab(list: HTMLElement) {
-  const tab = list.querySelector<HTMLElement>('[aria-selected="true"]');
+function revealTab(list: HTMLElement, tab = list.querySelector<HTMLElement>('[aria-selected="true"]')) {
   if (tab) list.scrollLeft = tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2;
   markHiddenTabs(list);
 }
@@ -119,12 +118,12 @@ export function SettingsView({
 
   const tabListRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (tabListRef.current) revealSelectedTab(tabListRef.current);
+    if (tabListRef.current) revealTab(tabListRef.current);
   }, [activeTab]);
   useLayoutEffect(() => {
     const list = tabListRef.current;
     if (!list || typeof ResizeObserver !== 'function') return;
-    const observer = new ResizeObserver(() => revealSelectedTab(list));
+    const observer = new ResizeObserver(() => revealTab(list));
     observer.observe(list);
     // Chữ phóng to làm tab rộng ra trong khi bề rộng hàng không đổi.
     for (const tab of list.children) observer.observe(tab);
@@ -433,6 +432,10 @@ export function SettingsView({
         role="tablist"
         aria-label="Nhóm cài đặt"
         onScroll={(event) => markHiddenTabs(event.currentTarget)}
+        onFocus={(event) => {
+          // Chỉ khi vào bằng bàn phím; chạm hoặc vuốt giữ nguyên vị trí người dùng đang xem.
+          if (event.target.matches(':focus-visible')) revealTab(event.currentTarget, event.target);
+        }}
       >
         {SETTINGS_TABS.map((tab, index) => (
           <button
