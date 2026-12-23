@@ -186,8 +186,8 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--text-display--line-height` | Kiểu chữ | `2.125rem` | `2.125rem` | `2.125rem` | `text-display` | `src/styles/tokens/scales.css` |
 | `--text-headline` | Kiểu chữ | `1.375rem` | `1.375rem` | `1.375rem` | `text-headline` | `src/styles/tokens/scales.css` |
 | `--text-headline--line-height` | Kiểu chữ | `1.75rem` | `1.75rem` | `1.75rem` | `text-headline` | `src/styles/tokens/scales.css` |
-| `--text-hero` | Màu chữ | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `text-hero` | `src/styles/tokens/scales.css` |
-| `--text-hero--line-height` | Màu chữ | `1.14` | `1.14` | `1.14` | `text-hero` | `src/styles/tokens/scales.css` |
+| `--text-hero` | Kiểu chữ | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `text-hero` | `src/styles/tokens/scales.css` |
+| `--text-hero--line-height` | Kiểu chữ | `1.14` | `1.14` | `1.14` | `text-hero` | `src/styles/tokens/scales.css` |
 | `--text-label` | Kiểu chữ | `0.8125rem` | `0.8125rem` | `0.8125rem` | `text-label` | `src/styles/tokens/scales.css` |
 | `--text-label--line-height` | Kiểu chữ | `1.125rem` | `1.125rem` | `1.125rem` | `text-label` | `src/styles/tokens/scales.css` |
 | `--text-muted` | Màu chữ | `#5B6880` | `#9AA8BD` | `#9AA8BD` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -200,8 +200,8 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--text-secondary` | Màu chữ | `#44516A` | `#BCC7D8` | `#BCC7D8` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--text-secondary-dark` | Màu chữ | `#BCC7D8` | `#BCC7D8` | `#BCC7D8` | — | `src/styles/tokens/primitives.css` |
 | `--text-secondary-light` | Màu chữ | `#44516A` | `#44516A` | `#44516A` | — | `src/styles/tokens/primitives.css` |
-| `--text-subhead` | Màu chữ | `1.25rem` | `1.25rem` | `1.25rem` | `text-subhead` | `src/styles/tokens/scales.css` |
-| `--text-subhead--line-height` | Màu chữ | `1.75rem` | `1.75rem` | `1.75rem` | `text-subhead` | `src/styles/tokens/scales.css` |
+| `--text-subhead` | Kiểu chữ | `1.25rem` | `1.25rem` | `1.25rem` | `text-subhead` | `src/styles/tokens/scales.css` |
+| `--text-subhead--line-height` | Kiểu chữ | `1.75rem` | `1.75rem` | `1.75rem` | `text-subhead` | `src/styles/tokens/scales.css` |
 | `--text-title` | Kiểu chữ | `1.0625rem` | `1.0625rem` | `1.0625rem` | `text-title` | `src/styles/tokens/scales.css` |
 | `--text-title--line-height` | Kiểu chữ | `1.5rem` | `1.5rem` | `1.5rem` | `text-title` | `src/styles/tokens/scales.css` |
 | `--today-heading-lg` | Biến giao diện | — | — | — | — | `src/features/dashboard/dashboard.css` |
@@ -383,29 +383,8 @@ Mẫu số vùng chạm gồm min-height 48 px trong CSS, style và utility tư�
 
 Xem vị trí bằng `node scripts/ds-metrics.mjs --details`. Sau khi xóa nợ, chạy `node scripts/ds-metrics.mjs --prune` để thu hẹp mốc đã đối chiếu với Git.
 
-## Khi bắt đầu RM-31
+## Trần và ngoại lệ bề rộng
 
-Ngay trong thay đổi mở đầu RM-31, xóa các tham chiếu đến hạn rồi chạy lệnh sau trong PowerShell. Đưa cả `scripts/ds-debt.json` và catalog đã sinh vào cùng PR. Danh sách `started` của mốc phiên bản 3 chỉ được bổ sung. Mỗi ngoại lệ hết hạn khi mã trong `expires` đã xuất hiện. W3 có thể thực hiện RM-32 trước RM-31.
-
-```powershell
-$previousMilestone = $env:DS_MILESTONE
-try {
-  $env:DS_MILESTONE = 'RM-31'
-  node scripts/ds-metrics.mjs --prune
-  if ($LASTEXITCODE -ne 0) { throw 'Chưa xử lý hết nợ đến hạn' }
-  npm run ds:catalog
-  if ($LASTEXITCODE -ne 0) { throw 'Lỗi sinh catalog' }
-  npm run ds:check
-  if ($LASTEXITCODE -ne 0) { throw 'Lỗi kiểm giao diện' }
-} finally {
-  $env:DS_MILESTONE = $previousMilestone
-}
-```
-
-Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố, đầu tiêu đề PR hoặc đầu dòng đầu tiên của thông điệp push. Tín hiệu RM-31 ở bất kỳ nguồn nào cũng buộc ghi mốc và xóa nợ, kể cả khi nguồn khác ghi mã khác. Nhắc hạn ở phần mô tả không kích hoạt mốc.
-
-Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.
-
-Trần theo D2 cho width @media là 6 (đạt #186), radius là 7 (đạt #226) và duration là 5 (đạt RM-19); @container có trần riêng 24. Các mục tiêu còn mở gồm tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
+Trần theo D2 cho width @media là 6 (đạt #186), radius là 7 (đạt #226) và duration là 5 (đạt RM-19); @container có trần riêng 24. Mục tiêu tối đa 60 style động và min-h-touch ≥ 90% khai báo 48 px đã đạt trong W3.
 
 Danh sách cho phép dùng chung cho `@media` (thang 6 mốc `{375,480,600,768,900,1024}px`) và `@container` (thang 3 mốc `{17,36,50}rem`): chỉ miễn nợ khi nguồn là tệp CSS viết thường, không chú thích chen, mọi tổ tiên `@media`/`@container` có bề rộng đều chuẩn, và biểu thức bề rộng đúng dạng khoảng không hở `width < N`, `width >= N` hoặc `N <= width < M` (`N < M`). Riêng `@media` cho phép một hay nhiều vế cách nhau bằng dấu phẩy, mỗi vế nối bằng `and` với tối đa một biểu thức `width` (ít nhất một vế có `width`) và phần còn lại chỉ gồm `pointer`, `any-pointer`, `hover`, `any-hover`, `orientation`, `prefers-*` (không media type, `not`, `only`, `or`); riêng `@container` chỉ gồm tên tùy chọn và đúng một biểu thức `width` (không `style()`, `not`, `or`, `and`). Mọi dạng khác (gồm `sm:`/`max-sm:`/`xl:`/`2xl:`, biến thể Tailwind tùy ý, `@xs:`..`@7xl:`, `@import` kèm width và `inline-size`) vẫn bị tính là nợ và chặn; trần 6 mốc `@media` và 24 mốc `@container` giữ nguyên.

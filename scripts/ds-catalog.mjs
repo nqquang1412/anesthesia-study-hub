@@ -10,7 +10,7 @@ const roles = [
   [/^--motion-/, 'Thời lượng chuyển động'], [/^--ease-/, 'Đường cong chuyển động'],
   [/^--(?:android-|visible-|ime-)/, 'Vùng nhìn và bàn phím'],
   [/^--(?:safe-|status-|dock-)/, 'Vùng an toàn'], [/^--(?:dialog-|sheet-|palette-)/, 'Giới hạn hộp thoại'],
-  [/^--(?:font-|reading-|type-|text-(?:caption|label|body|reading|title|headline|display)(?:--line-height)?$)/, 'Kiểu chữ'], [/^--text-/, 'Màu chữ'],
+  [/^--(?:font-|reading-|type-|text-(?:caption|label|body|reading|title|subhead|headline|display|hero)(?:--line-height)?$)/, 'Kiểu chữ'], [/^--text-/, 'Màu chữ'],
   [/^--(?:control-|spacing-touch)/, 'Kích thước điều khiển'], [/^--icon-/, 'Kích thước biểu tượng'], [/^--btn-/, 'Nút chính'],
   [/^--monitor-/, 'Bảng màu Monitor'], [/^--surface-paper-/, 'Bề mặt giấy'],
   [/^--(?:ash-|border)/, 'Bề mặt và viền'], [/^--bg-/, 'Màu nền'],
@@ -132,26 +132,8 @@ export function catalog(data) {
     'Mẫu số vùng chạm gồm min-height 48 px trong CSS, style và utility tương đương, kể cả min-h-12 và min-h-[48px]. Chỉ lớp min-h-touch được dùng thật mới tính vào tử số.',
     'Xem vị trí bằng ' + code('node scripts/ds-metrics.mjs --details') + '. Sau khi xóa nợ, chạy ' +
     code('node scripts/ds-metrics.mjs --prune') + ' để thu hẹp mốc đã đối chiếu với Git.',
-    '## Khi bắt đầu RM-31',
-    'Ngay trong thay đổi mở đầu RM-31, xóa các tham chiếu đến hạn rồi chạy lệnh sau trong PowerShell. Đưa cả ' +
-    code('scripts/ds-debt.json') + ' và catalog đã sinh vào cùng PR. Danh sách ' + code('started') +
-    ' của mốc phiên bản 3 chỉ được bổ sung. Mỗi ngoại lệ hết hạn khi mã trong ' + code('expires') +
-    ' đã xuất hiện. W3 có thể thực hiện RM-32 trước RM-31.',
-    '```powershell\n' + `$previousMilestone = $env:DS_MILESTONE
-try {
-  $env:DS_MILESTONE = 'RM-31'
-  node scripts/ds-metrics.mjs --prune
-  if ($LASTEXITCODE -ne 0) { throw 'Chưa xử lý hết nợ đến hạn' }
-  npm run ds:catalog
-  if ($LASTEXITCODE -ne 0) { throw 'Lỗi sinh catalog' }
-  npm run ds:check
-  if ($LASTEXITCODE -ne 0) { throw 'Lỗi kiểm giao diện' }
-} finally {
-  $env:DS_MILESTONE = $previousMilestone
-}` + '\n```',
-    'Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố, đầu tiêu đề PR hoặc đầu dòng đầu tiên của thông điệp push. Tín hiệu RM-31 ở bất kỳ nguồn nào cũng buộc ghi mốc và xóa nợ, kể cả khi nguồn khác ghi mã khác. Nhắc hạn ở phần mô tả không kích hoạt mốc.',
-    'Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.',
-    'Trần theo D2 cho width @media là 6 (đạt #186), radius là 7 (đạt #226) và duration là 5 (đạt RM-19); @container có trần riêng 24. Các mục tiêu còn mở gồm tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.',
+    '## Trần và ngoại lệ bề rộng',
+    'Trần theo D2 cho width @media là 6 (đạt #186), radius là 7 (đạt #226) và duration là 5 (đạt RM-19); @container có trần riêng 24. Mục tiêu tối đa 60 style động và min-h-touch ≥ 90% khai báo 48 px đã đạt trong W3.',
     'Danh sách cho phép dùng chung cho ' + code('@media') + ' (thang 6 mốc ' + code('{375,480,600,768,900,1024}px') + ') và ' + code('@container') + ' (thang 3 mốc ' + code('{17,36,50}rem') + '): chỉ miễn nợ khi nguồn là tệp CSS viết thường, không chú thích chen, mọi tổ tiên ' + code('@media') + '/' + code('@container') + ' có bề rộng đều chuẩn, và biểu thức bề rộng đúng dạng khoảng không hở ' + code('width < N') + ', ' + code('width >= N') + ' hoặc ' + code('N <= width < M') + ' (' + code('N < M') + '). Riêng ' + code('@media') + ' cho phép một hay nhiều vế cách nhau bằng dấu phẩy, mỗi vế nối bằng ' + code('and') + ' với tối đa một biểu thức ' + code('width') + ' (ít nhất một vế có ' + code('width') + ') và phần còn lại chỉ gồm ' + code('pointer') + ', ' + code('any-pointer') + ', ' + code('hover') + ', ' + code('any-hover') + ', ' + code('orientation') + ', ' + code('prefers-*') + ' (không media type, ' + code('not') + ', ' + code('only') + ', ' + code('or') + '); riêng ' + code('@container') + ' chỉ gồm tên tùy chọn và đúng một biểu thức ' + code('width') + ' (không ' + code('style()') + ', ' + code('not') + ', ' + code('or') + ', ' + code('and') + '). Mọi dạng khác (gồm ' + code('sm:') + '/' + code('max-sm:') + '/' + code('xl:') + '/' + code('2xl:') + ', biến thể Tailwind tùy ý, ' + code('@xs:') + '..' + code('@7xl:') + ', ' + code('@import') + ' kèm width và ' + code('inline-size') + ') vẫn bị tính là nợ và chặn; trần 6 mốc ' + code('@media') + ' và 24 mốc ' + code('@container') + ' giữ nguyên.',
   );
   return sections.join('\n\n') + '\n';
