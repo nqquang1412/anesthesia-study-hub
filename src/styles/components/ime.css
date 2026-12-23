@@ -75,12 +75,7 @@
 :root[data-ime-open] .annotation-fields > * { flex-shrink: 0; }
 :root[data-ime-open] .pdf-annotation > .annotation-footer {
   flex: none;
-  padding-inline: 1rem;
-}
-:root[data-ime-open] .annotation-footer > div {
-  width: 100%;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
+  padding-inline: var(--space-16);
 }
 :root[data-ime-open] .annotation-footer button {
   min-width: 48px;

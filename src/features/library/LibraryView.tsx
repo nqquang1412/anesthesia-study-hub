@@ -821,7 +821,7 @@ function LibraryContent({
                   onSelectHighlight={setActiveHighlightId}
                   onCurrentPageChange={handleReaderCurrentPageChange}
                   onBookOpened={handleBookOpened}
-                  onCreateClozeFromHighlight={setInlineClozeTarget}
+                  onCreateClozeFromHighlight={(target) => requestLeave(() => setInlineClozeTarget(target))}
                   onPageTap={handlePageTap}
                   onPageDoubleTap={handlePageTap}
                   onError={handleReaderError}

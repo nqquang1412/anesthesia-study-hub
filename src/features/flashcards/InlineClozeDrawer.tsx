@@ -2,7 +2,7 @@ import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
 import { desktopHost } from '../../app/layout';
 import { useBackLayer } from '../../app/backStack';
 import { Layers, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type FlashcardCardType,
@@ -10,7 +10,12 @@ import {
   type FlashcardRecord,
   type FlashcardSourceKind,
 } from '../../lib/tauriApi';
-import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import {
+  getStoreGeneration,
+  isStoreGenerationCurrent,
+  runStoreWrite,
+  type StoreWriteResult,
+} from '../../lib/storeGeneration';
 import {
   hasValidClozeMarkup,
   parseClozeSegments,
@@ -69,6 +74,18 @@ interface DraftBaseline {
   deck: string;
 }
 
+// Lệnh lưu đang chờ sống lâu hơn khung, vì Bàn học dựng lại khung khi đổi bố cục.
+interface PendingSave {
+  seed: InlineClozeSeed;
+  seedKey: string;
+  // Bản đã gửi. Kết quả chỉ được áp khi nội dung trên màn hình vẫn đúng bản này.
+  sent: string;
+  gen: number;
+  result: Promise<StoreWriteResult<FlashcardRecord>>;
+}
+
+const pendingSaves = new WeakMap<InlineClozeSeed, PendingSave>();
+
 function clearBlanks(template: string): string {
   return parseClozeSegments(template)
     .map((seg) => (seg.kind === 'blank' ? (seg.answer ?? '') : seg.text))
@@ -121,10 +138,8 @@ export function InlineClozeDrawer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const basicFrontRef = useRef<HTMLTextAreaElement | null>(null);
   const composingRef = useRef(false);
-  const savingRef = useRef(false);
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const savedStatusRef = useRef<HTMLSpanElement | null>(null);
-  const focusSavedRef = useRef(false);
 
   const initialPreset = resolveInitialPreset(seed);
   const initialCardType: FlashcardCardType = seed.initialCardType ?? 'cloze';
@@ -153,7 +168,7 @@ export function InlineClozeDrawer({
     () => previous?.basicFrontEdited ?? false,
   );
   const [extraNote, setExtraNote] = useState<string>(() => previous?.note ?? initialNote);
-  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [pending, setPending] = useState<PendingSave | null>(() => pendingSaves.get(seed) ?? null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedCard, setSavedCard] = useState<FlashcardRecord | null>(previous?.saved ?? null);
   const [baseline, setBaseline] = useState<DraftBaseline | null>(previous?.baseline ?? null);
@@ -176,6 +191,25 @@ export function InlineClozeDrawer({
     seed.sourcePresets?.map((p) => [p.id, p.label, p.text, p.basicFront ?? '', p.extraNote ?? '']) ??
       null,
   ]);
+  const isSaving = pending?.seedKey === seedKey;
+  const live = {
+    seedKey,
+    content: JSON.stringify([
+      seedKey, cardType, activePresetId, clozeTemplate, basicFront, basicBack, extraNote,
+      selectedDeckId,
+    ]),
+    cardType,
+    template: clozeTemplate,
+    front: basicFront,
+    back: basicBack,
+    note: extraNote,
+    deck: selectedDeckId,
+    onSaved,
+  };
+  const liveRef = useRef(live);
+  useLayoutEffect(() => {
+    liveRef.current = live;
+  });
   const prevSeedKeyRef = useRef<string>(seedKey);
   useEffect(() => {
     if (prevSeedKeyRef.current === seedKey) {
@@ -208,13 +242,10 @@ export function InlineClozeDrawer({
   ]);
 
   useEffect(() => {
-    if (!savedCard || !focusSavedRef.current) return;
-    focusSavedRef.current = false;
-    savedStatusRef.current?.focus({ preventScroll: true });
-  }, [savedCard]);
-
-  useEffect(() => {
     unmountedRef.current = false;
+    // Khung vừa dựng lại nhận tiếp kết quả của lệnh lưu đang chờ.
+    const inherited = pendingSaves.get(seed);
+    if (inherited) void settleSave(inherited);
     return () => {
       unmountedRef.current = true;
     };
@@ -240,6 +271,7 @@ export function InlineClozeDrawer({
     setErrorMessage(null);
     setSavedCard(null);
     setBaseline(null);
+    setPending(pendingSaves.get(seed) ?? null);
   }, [
     seed,
     seedKey,
@@ -351,9 +383,43 @@ export function InlineClozeDrawer({
     setClozeTemplate((prev) => toggleClozeTokenAt(prev, start, end));
   };
 
-  const handleSave = async () => {
-    // Ref chặn ngay lần bấm thứ hai, trước khi React kịp khóa nút.
-    if (savingRef.current || savedCard || !isStoreGenerationCurrent(mountGen)) {
+  async function settleSave(save: PendingSave) {
+    let card: FlashcardRecord | null = null;
+    let failure: string | null = null;
+    try {
+      const res = await save.result;
+      if (res.executed) card = res.value;
+    } catch (err) {
+      failure = err instanceof Error ? err.message : String(err);
+    }
+    // Khung đã gỡ thì để lại kết quả cho khung dựng lại. Mỗi kết quả chỉ nhận một lần.
+    if (unmountedRef.current || pendingSaves.get(save.seed) !== save) return;
+    pendingSaves.delete(save.seed);
+    setPending((current) => (current === save ? null : current));
+    if (!isStoreGenerationCurrent(save.gen)) return;
+
+    const now = liveRef.current;
+    if (failure !== null) {
+      if (now.seedKey === save.seedKey) setErrorMessage(failure);
+      return;
+    }
+    if (!card) return;
+    if (now.content === save.sent) {
+      const basic = now.cardType === 'basic';
+      const template = basic ? now.template : clearBlanks(now.template);
+      const front = basic ? '' : now.front;
+      setClozeTemplate(template);
+      setBasicFront(front);
+      if (basic) setBasicFrontEdited(false);
+      setBaseline({ template, front, back: now.back, note: now.note, deck: now.deck });
+      setSavedCard(card);
+    }
+    now.onSaved?.(card);
+  }
+
+  const handleSave = () => {
+    // Bản ghi chờ chặn ngay lần bấm thứ hai, trước khi React kịp khóa nút.
+    if (isSaving || pendingSaves.has(seed) || savedCard || !isStoreGenerationCurrent(mountGen)) {
       return;
     }
     const trimmedCloze = clozeTemplate.trim();
@@ -370,74 +436,48 @@ export function InlineClozeDrawer({
       return;
     }
 
-    savingRef.current = true;
-    setIsSaving(true);
     setErrorMessage(null);
-    try {
-      const sourceRef: Record<string, unknown> = {};
-      if (seed.bookId) {
-        sourceRef.bookId = seed.bookId;
-      }
-      if (seed.bookTitle) {
-        sourceRef.bookTitle = seed.bookTitle;
-      }
-      if (seed.pageIndex !== null && seed.pageIndex !== undefined) {
-        sourceRef.pageIndex = seed.pageIndex;
-      }
-      if (seed.sourceQuestionExternalId) {
-        sourceRef.questionExternalId = seed.sourceQuestionExternalId;
-      }
-
-      const res = await runStoreWrite(
-        mountGen,
-        () =>
-          ashApi.flashcardCreateCard({
-            deckId: selectedDeckId || null,
-            cardType,
-            front: cardType === 'basic' ? trimmedBasicFront : '',
-            back: cardType === 'basic' ? trimmedBasicBack : '',
-            clozeTemplate: cardType === 'cloze' ? trimmedCloze : null,
-            extraNote: extraNote.trim() || null,
-            sourceKind: seed.sourceKind,
-            sourceRef,
-            sourceQuestionId:
-              seed.sourceKind === 'qbank' ? (seed.sourceQuestionId ?? null) : null,
-            sourceHighlightId:
-              seed.sourceKind === 'libraryHighlight' ? (seed.highlightId ?? null) : null,
-          }),
-        () => !unmountedRef.current,
-      );
-
-      if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen)) {
-        return;
-      }
-      const nextTemplate = cardType === 'cloze' ? clearBlanks(clozeTemplate) : clozeTemplate;
-      const nextFront = cardType === 'basic' ? '' : basicFront;
-      setClozeTemplate(nextTemplate);
-      setBasicFront(nextFront);
-      if (cardType === 'basic') setBasicFrontEdited(false);
-      setBaseline({
-        template: nextTemplate,
-        front: nextFront,
-        back: basicBack,
-        note: extraNote,
-        deck: selectedDeckId,
-      });
-      // Nút Lưu sắp bị khóa. Giữ tiêu điểm trong khung để phím tắt trình đọc không chạy.
-      const active = document.activeElement;
-      focusSavedRef.current = active === saveButtonRef.current || active === document.body;
-      setSavedCard(res.value);
-      onSaved?.(res.value);
-    } catch (err) {
-      if (!unmountedRef.current && isStoreGenerationCurrent(mountGen)) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      savingRef.current = false;
-      if (!unmountedRef.current) {
-        setIsSaving(false);
-      }
+    // Nút Lưu sắp bị khóa. Giữ tiêu điểm trong khung để phím bấm tiếp không lọt ra ngoài.
+    if (document.activeElement === saveButtonRef.current) {
+      savedStatusRef.current?.focus({ preventScroll: true });
     }
+    const sourceRef: Record<string, unknown> = {};
+    if (seed.bookId) {
+      sourceRef.bookId = seed.bookId;
+    }
+    if (seed.bookTitle) {
+      sourceRef.bookTitle = seed.bookTitle;
+    }
+    if (seed.pageIndex !== null && seed.pageIndex !== undefined) {
+      sourceRef.pageIndex = seed.pageIndex;
+    }
+    if (seed.sourceQuestionExternalId) {
+      sourceRef.questionExternalId = seed.sourceQuestionExternalId;
+    }
+
+    const result = runStoreWrite(
+      mountGen,
+      () =>
+        ashApi.flashcardCreateCard({
+          deckId: selectedDeckId || null,
+          cardType,
+          front: cardType === 'basic' ? trimmedBasicFront : '',
+          back: cardType === 'basic' ? trimmedBasicBack : '',
+          clozeTemplate: cardType === 'cloze' ? trimmedCloze : null,
+          extraNote: extraNote.trim() || null,
+          sourceKind: seed.sourceKind,
+          sourceRef,
+          sourceQuestionId:
+            seed.sourceKind === 'qbank' ? (seed.sourceQuestionId ?? null) : null,
+          sourceHighlightId:
+            seed.sourceKind === 'libraryHighlight' ? (seed.highlightId ?? null) : null,
+        }),
+    );
+
+    const save: PendingSave = { seed, seedKey, sent: live.content, gen: mountGen, result };
+    pendingSaves.set(seed, save);
+    setPending(save);
+    void settleSave(save);
   };
 
   const handleCreateAnother = () => {
@@ -607,12 +647,13 @@ export function InlineClozeDrawer({
                 data-testid="cloze-tap-tokens"
                 className="cloze-tap-tokens"
               >
-                {interactiveTokens.map((tok) => {
+                {interactiveTokens.map((tok, index) => {
                   const isBlank = tok.kind === 'blank';
                   const display = isBlank ? (tok.answer ?? tok.text) : tok.text;
                   return (
                     <button
-                      key={`${tok.start}:${tok.end}:${tok.text}`}
+                      // Giữ nút khi bật hoặc tắt chỗ trống để tiêu điểm bàn phím không rơi ra ngoài khung.
+                      key={index}
                       type="button"
                       aria-pressed={isBlank}
                       aria-label={
@@ -772,7 +813,7 @@ export function InlineClozeDrawer({
               e.preventDefault();
             }
           }}
-          onClick={() => void handleSave()}
+          onClick={handleSave}
           className="ash-btn min-h-touch"
           data-variant="secondary"
           data-size="sm"

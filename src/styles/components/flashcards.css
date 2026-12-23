@@ -12,6 +12,8 @@
 .reader-cloze {
   max-height: 45%;
   overflow-y: auto;
+  /* Chừa chỗ cho hàng Lưu ghim ở đáy, kể cả khi hàng này xuống hai dòng. */
+  scroll-padding-bottom: calc(2 * var(--control-touch) + var(--space-24));
 }
 .reader-cloze > .inline-cloze-drawer {
   border-top: 0;

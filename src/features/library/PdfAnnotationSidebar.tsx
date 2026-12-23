@@ -71,7 +71,7 @@ export function PdfAnnotationSidebar({
   }
 
   const fields = (
-    <div className="annotation-fields contents">
+    <div className="annotation-fields flex min-h-0 flex-col gap-2.5 overflow-y-auto px-4 pt-2.5 md:gap-3 md:pt-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-label font-medium">
           <Highlighter size={16} className="lib-text-accent" aria-hidden="true" />
@@ -210,6 +210,11 @@ export function PdfAnnotationSidebar({
             <span>Thêm thẻ</span>
           </button>
         </div>
+        {highlightDraft.mode === 'create' && (
+          <span className="lib-badge-text lib-text-muted">
+            Thẻ thuật ngữ giúp lọc và ôn tập trong Kho tri thức.
+          </span>
+        )}
       </div>
     </div>
   );
@@ -218,28 +223,25 @@ export function PdfAnnotationSidebar({
     <div
       role="dialog"
       aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
-      className="pdf-annotation ime-form lib-surface-sidebar-strong flex max-h-[50%] max-w-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 pb-24 md:max-h-[45%] md:gap-3 md:py-3 md:pb-3"
+      className="pdf-annotation ime-form lib-surface-sidebar-strong z-(--z-status) flex max-h-[50%] max-w-full flex-col gap-2.5 overflow-hidden border-t pb-2.5 md:max-h-[45%] md:gap-3 md:pb-3"
     >
       {fields}
-      <div className="annotation-footer ime-actions flex flex-wrap items-center justify-between gap-2">
-        {highlightDraft.mode === 'edit' && highlightDraft.highlightId ? (
+      <div className="annotation-footer ime-actions flex shrink-0 items-start gap-(--space-8) px-(--space-16)">
+        {highlightDraft.mode === 'edit' && highlightDraft.highlightId && (
           <button
             type="button"
             disabled={isSavingHighlight}
             onClick={() => onDeleteHighlight(highlightDraft.highlightId!)}
-            className="ash-btn lib-danger-btn min-h-touch"
+            className="ash-btn lib-danger-btn min-h-touch min-w-12 shrink-0"
             data-variant="ghost"
+            title="Xóa highlight"
           >
             <Trash2 size={12} aria-hidden="true" />
-            <span>Xóa highlight</span>
+            <span className="max-md:sr-only">Xóa highlight</span>
           </button>
-        ) : (
-          <span className="lib-badge-text lib-text-muted">
-            Thẻ thuật ngữ giúp lọc và ôn tập trong Kho tri thức.
-          </span>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-(--space-8) max-md:flex-nowrap">
           {canCreateCloze && (
             <button
               type="button"

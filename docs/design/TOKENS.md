@@ -219,7 +219,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--space-11` | Khoảng cách | `11px` | `11px` | `11px` | — | `src/styles/tokens/scales.css` |
 | `--space-12` | Khoảng cách | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
 | `--space-14` | Khoảng cách | `14px` | `14px` | `14px` | — | `src/styles/tokens/scales.css` |
-| `--space-16` | Khoảng cách | `16px` | `16px` | `16px` | — | `src/styles/tokens/scales.css` |
+| `--space-16` | Khoảng cách | `16px` | `16px` | `16px` | `px-(--space-16)` | `src/styles/tokens/scales.css` |
 | `--space-18` | Khoảng cách | `18px` | `18px` | `18px` | — | `src/styles/tokens/scales.css` |
 | `--space-2` | Khoảng cách | `2px` | `2px` | `2px` | — | `src/styles/tokens/scales.css` |
 | `--space-20` | Khoảng cách | `20px` | `20px` | `20px` | — | `src/styles/tokens/scales.css` |
@@ -235,7 +235,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--space-5` | Khoảng cách | `5px` | `5px` | `5px` | — | `src/styles/tokens/scales.css` |
 | `--space-6` | Khoảng cách | `6px` | `6px` | `6px` | — | `src/styles/tokens/scales.css` |
 | `--space-7` | Khoảng cách | `7px` | `7px` | `7px` | — | `src/styles/tokens/scales.css` |
-| `--space-8` | Khoảng cách | `8px` | `8px` | `8px` | — | `src/styles/tokens/scales.css` |
+| `--space-8` | Khoảng cách | `8px` | `8px` | `8px` | `gap-(--space-8)` | `src/styles/tokens/scales.css` |
 | `--space-9` | Khoảng cách | `9px` | `9px` | `9px` | — | `src/styles/tokens/scales.css` |
 | `--spacing-touch` | Kích thước điều khiển | `48px` | `48px` | `48px` | `min-h-touch` | `src/styles/tokens/scales.css` |
 | `--status-inset` | Vùng an toàn | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | — | `src/styles/tokens/components.css` |
@@ -305,7 +305,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--z-overlay` | Thứ tự lớp | `8` | `8` | `8` | `z-(--z-overlay)` | `src/styles/tokens/scales.css` |
 | `--z-panel` | Thứ tự lớp | `25` | `25` | `25` | — | `src/styles/tokens/scales.css` |
 | `--z-popover` | Thứ tự lớp | `35` | `35` | `35` | `z-(--z-popover)` | `src/styles/tokens/scales.css` |
-| `--z-status` | Thứ tự lớp | `30` | `30` | `30` | — | `src/styles/tokens/scales.css` |
+| `--z-status` | Thứ tự lớp | `30` | `30` | `30` | `z-(--z-status)` | `src/styles/tokens/scales.css` |
 | `--z-toolbar` | Thứ tự lớp | `20` | `20` | `20` | `z-(--z-toolbar)` | `src/styles/tokens/scales.css` |
 
 ## Vùng giấy của Hybrid
