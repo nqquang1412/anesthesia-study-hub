@@ -79,11 +79,19 @@ let zoomActive = false;
 let zoomProbe: HTMLDivElement | null = null;
 let zoomTeardown: (() => void) | null = null;
 
+function applyTextZoomAttr(root: HTMLElement, large: boolean) {
+  if (large) {
+    if (root.dataset.textZoom !== 'large') root.dataset.textZoom = 'large';
+  } else if ('textZoom' in root.dataset) {
+    delete root.dataset.textZoom;
+  }
+}
+
 function syncAndroidTextZoom(): boolean {
   if (typeof document === 'undefined') return false;
   const root = document.documentElement;
   if (!androidHost()) {
-    delete root.dataset.textZoom;
+    applyTextZoomAttr(root, false);
     if (zoomActive) {
       zoomActive = false;
       for (const listener of zoomListeners) listener(false);
@@ -91,8 +99,7 @@ function syncAndroidTextZoom(): boolean {
     return false;
   }
   const next = readAndroidTextZoomScale(zoomProbe) >= LARGE_TEXT_ZOOM_THRESHOLD;
-  if (next) root.dataset.textZoom = 'large';
-  else delete root.dataset.textZoom;
+  applyTextZoomAttr(root, next);
   if (next !== zoomActive) {
     zoomActive = next;
     for (const listener of zoomListeners) listener(next);
@@ -103,7 +110,7 @@ function syncAndroidTextZoom(): boolean {
 function mountAndroidTextZoomMonitor() {
   if (zoomTeardown || typeof document === 'undefined') return;
   if (!androidHost()) {
-    delete document.documentElement.dataset.textZoom;
+    applyTextZoomAttr(document.documentElement, false);
     zoomActive = false;
     return;
   }
@@ -143,7 +150,7 @@ function mountAndroidTextZoomMonitor() {
     mo?.disconnect();
     probe.remove();
     if (zoomProbe === probe) zoomProbe = null;
-    delete root.dataset.textZoom;
+    applyTextZoomAttr(root, false);
     zoomActive = false;
   };
 }

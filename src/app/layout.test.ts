@@ -133,4 +133,61 @@ describe('useLargeTextZoom (#253, #243)', () => {
     root = null;
     expect(document.querySelector('.ash-text-zoom-probe')).toBeNull();
   });
+
+  it('chỉ ghi hoặc xóa data-text-zoom trên documentElement khi giá trị thật sự đổi', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15)');
+    document.documentElement.style.fontSize = '16px';
+    const mutations: MutationRecord[] = [];
+    const mo = new MutationObserver(records => { mutations.push(...records); });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-text-zoom'] });
+    try {
+      const probe = mountProbe();
+      await probe.render();
+      expect(mutations.length + mo.takeRecords().length).toBe(0);
+
+      // Vẫn dưới ngưỡng (130%) + resize -> không ghi thuộc tính
+      await act(async () => {
+        document.documentElement.style.fontSize = '20.8px';
+        window.dispatchEvent(new Event('resize'));
+        await Promise.resolve();
+      });
+      expect(mutations.length + mo.takeRecords().length).toBe(0);
+
+      // Chuyển sang >= 150% -> ghi đúng 1 lần
+      await act(async () => {
+        document.documentElement.style.fontSize = '24px';
+        await Promise.resolve();
+      });
+      expect(mutations.length + mo.takeRecords().length).toBe(1);
+      mutations.length = 0;
+
+      // Vẫn >= 150% (200%) + resize/focus -> không ghi lại thuộc tính
+      await act(async () => {
+        document.documentElement.style.fontSize = '32px';
+        window.dispatchEvent(new Event('resize'));
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      expect(mutations.length + mo.takeRecords().length).toBe(0);
+
+      // Hạ về 100% -> xóa đúng 1 lần
+      await act(async () => {
+        document.documentElement.style.fontSize = '16px';
+        await Promise.resolve();
+      });
+      expect(mutations.length + mo.takeRecords().length).toBe(1);
+      mutations.length = 0;
+
+      // Resize lại ở 100% và unmount -> không ghi/xóa thêm
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+        root!.unmount();
+        await Promise.resolve();
+      });
+      root = null;
+      expect(mutations.length + mo.takeRecords().length).toBe(0);
+    } finally {
+      mo.disconnect();
+    }
+  });
 });

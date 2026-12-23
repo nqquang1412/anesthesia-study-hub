@@ -43,7 +43,6 @@ function shouldSuppressReaderAutoHide(host: HTMLElement | null, sheetOpen: boole
   if (sheetOpen) return true;
   const root = document.documentElement;
   if (root.hasAttribute('data-ime-open')) return true;
-  if (root.dataset.screenReader === '1' || root.dataset.screenReader === 'true') return true;
   if (typeof window.matchMedia === 'function' && window.matchMedia('(forced-colors: active)')?.matches) {
     return true;
   }

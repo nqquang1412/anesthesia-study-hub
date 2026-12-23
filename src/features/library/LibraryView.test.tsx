@@ -1439,13 +1439,7 @@ describe('LibraryView · Windows multi-PDF import', () => {
         container!.querySelector<HTMLButtonElement>('button[aria-label="Đóng mục lục"]')!.click();
       });
 
-      // 7) Khi có tín hiệu trình đọc màn hình (data-screen-reader="1") hoặc bàn phím đang focus trên HUD, xoay ngang KHÔNG tự ẩn HUD.
-      await setSize(390, 844);
-      document.documentElement.dataset.screenReader = '1';
-      await setSize(872, 392);
-      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
-      delete document.documentElement.dataset.screenReader;
-
+      // 7) Khi bàn phím đang focus trên HUD, xoay ngang KHÔNG tự ẩn HUD.
       await setSize(390, 844);
       document.documentElement.dataset.kbd = '1';
       container!.querySelector<HTMLButtonElement>('.pdf-hud-top button')?.focus();
@@ -1461,7 +1455,6 @@ describe('LibraryView · Windows multi-PDF import', () => {
       await setSize(390, 844);
       expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
     } finally {
-      delete document.documentElement.dataset.screenReader;
       delete document.documentElement.dataset.kbd;
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
       Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: prevH });
