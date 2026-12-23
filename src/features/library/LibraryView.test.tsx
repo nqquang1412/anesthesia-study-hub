@@ -1208,6 +1208,92 @@ describe('LibraryView · thông báo nhập PDF (#270)', () => {
   });
 });
 
+describe('LibraryView · thanh bên và tiêu điểm khi đổi cỡ cửa sổ (#270)', () => {
+  const initialWidth = window.innerWidth;
+  const resize = (width: number) => act(async () => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: width });
+    window.dispatchEvent(new Event('resize'));
+  });
+  const get = (selector: string) => container!.querySelector<HTMLElement>(selector);
+  const sidebar = () => get('.library-layout[data-pinned] > .reader-toc');
+  const toggle = () => get('.reader-library-nav button[aria-expanded]')!;
+  const open = async (width: number) => {
+    mockedApi.libraryListBooks.mockResolvedValue([makeBook('a', 'Sách A')]);
+    mockedApi.libraryListBookmarks.mockResolvedValue([
+      { id: 'b', bookId: 'a', pageIndex: 0, label: 'Mốc A', createdMs: 0, updatedMs: 0 },
+    ]);
+    await resize(width);
+    await act(async () => root!.render(<LibraryView initialBookId="a" />));
+  };
+  afterEach(() => resize(initialWidth));
+
+  it('960 mở sách không ghim sẵn; tự mở thì ở lại; 1280 vẫn ghim; luôn đúng một h1', async () => {
+    await open(960);
+    expect(sidebar()).toBeNull();
+    expect(container!.querySelectorAll('h1')).toHaveLength(1);
+    expect(get('h1')!.textContent).toBe('Sách A');
+    await resize(1280);
+    expect(sidebar()).not.toBeNull();
+    await resize(960);
+    expect(sidebar()).toBeNull();
+    await act(async () => toggle().click());
+    expect(sidebar()).not.toBeNull();
+    for (const width of [1280, 960, 600, 960]) await resize(width);
+    expect(sidebar()).not.toBeNull();
+    await act(async () => toggle().click());
+    await resize(1280);
+    expect(sidebar()).toBeNull();
+    expect(container!.querySelectorAll('h1')).toHaveLength(1);
+  });
+
+  it.each([960, 600])('thu từ 1280 về %i: tiêu điểm sang nút tương ứng, không cướp ở nơi khác', async (width) => {
+    await open(1280);
+    get('.reader-toc [role="tab"]')!.focus();
+    await resize(width);
+    expect(document.activeElement).toBe(toggle());
+    await resize(1280);
+    expect(document.activeElement).toBe(toggle());
+    get('[data-testid="sidebar-open-shelf-btn"]')!.focus();
+    await resize(width);
+    expect(document.activeElement).toBe(get('[data-testid="library-back-to-shelf-btn"]'));
+    await resize(1280);
+    expect(document.activeElement).toBe(get('[data-testid="sidebar-open-shelf-btn"]'));
+    get('.ash-paper-surface')!.focus();
+    await resize(width);
+    expect(document.activeElement).toBe(get('.ash-paper-surface'));
+    get('[data-testid="library-back-to-shelf-btn"]')!.focus();
+    await act(async () => (document.activeElement as HTMLElement).blur());
+    await resize(1280);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('nới từ ngăn kéo sang ghim giữ tiêu điểm ở nút thanh bên', async () => {
+    await open(600);
+    toggle().focus();
+    await act(async () => toggle().click());
+    get('.toc-sheet [role="tab"]')!.focus();
+    await resize(960);
+    expect(sidebar()).not.toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it('đang sửa dở trong thanh bên thì thu về 960 không mất nháp', async () => {
+    await open(1280);
+    const press = (text: string) => act(async () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.reader-toc button'))
+      .find(b => b.textContent === text || b.getAttribute('aria-label') === text)!.click());
+    await press('Dấu (1)');
+    await press('Đổi tên');
+    const field = get('[aria-label="Sửa nhãn dấu trang"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Nháp mới');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await resize(960);
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Nháp mới');
+  });
+});
+
 describe('LibraryView · Windows multi-PDF import', () => {
   beforeEach(() => {
     mockedApi.spikeGetRuntimeInfo.mockResolvedValue({

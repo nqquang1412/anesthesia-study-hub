@@ -39,6 +39,8 @@ export type LibrarySidebarTab = 'toc' | 'bookmarks' | 'highlights';
 
 export interface LibrarySidebarProps {
   leaveGuardRef?: Ref<(leave: () => void) => void>;
+  /** Có nội dung chưa lưu trong thanh bên. */
+  onEdit?: () => void;
   books: readonly LibraryBook[];
   selectedBookId: string | null;
   currentPageIndex?: number;
@@ -123,6 +125,7 @@ function filterTocTree(
 
 export function LibrarySidebar({
   leaveGuardRef,
+  onEdit,
   books,
   selectedBookId,
   currentPageIndex = 0,
@@ -197,7 +200,9 @@ export function LibrarySidebar({
   const changeTab = (tab: LibrarySidebarTab) => {
     if (tab !== activeTab) dismissBookmark(() => setActiveTab(tab));
   };
-  const guardSidebar = useDraftGuard(metaDirty || bookmarkDirty, isSavingMeta);
+  const hasDraft = metaDirty || bookmarkDirty;
+  const guardSidebar = useDraftGuard(hasDraft, isSavingMeta);
+  useEffect(() => { if (hasDraft) onEdit?.(); }, [hasDraft]);
   const leaveReader = useSectionLeave();
   useImperativeHandle(leaveGuardRef, () => guardSidebar);
 

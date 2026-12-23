@@ -74,6 +74,8 @@ function ImportBanner({ notice, autoHide, offersSync, onClose, children }: {
   );
 }
 
+/** Đủ chỗ cho trang sách rộng 720 px bên cạnh thanh bên 288 px. Hẹp hơn thì chỉ ghim khi người dùng mở. */
+const AUTO_PIN_WIDTH_PX = 288 + 720;
 
 function hasAssistiveHudFocus(host: HTMLElement | null): boolean {
   const active = document.activeElement;
@@ -201,7 +203,8 @@ function LibraryContent({
 
   const [shelfReturn, setShelfReturn] = useState<ShelfReturn | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
-  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => desktopHost());
+  // null: chưa ai chọn, mở theo bề rộng. Đã chọn thì giữ nguyên khi đổi cỡ cửa sổ.
+  const [sidebarChoice, setSidebarChoice] = useState<boolean | null>(null);
   const [hudVisible, setHudVisible] = useState<boolean>(true);
   const autoHiddenHudRef = useRef<boolean>(false);
   const prevShortLandscapeRef = useRef<boolean>(false);
@@ -682,7 +685,11 @@ function LibraryContent({
   const windowHeight = useViewportHeight();
   const libraryWidth = usePaneWidth(libraryHost, viewMode === 'reader') || windowWidth;
   const canPin = !touchHost && libraryWidth >= 600 + 288;
+  const sidebarOpen = sidebarChoice ?? libraryWidth >= AUTO_PIN_WIDTH_PX;
+  const sidebarPinned = canPin && sidebarOpen;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
+  // Sáu mục tiêu chạm 48 px không vừa khi Windows còn dưới 304 px sau rail.
+  const tiny = libraryWidth < 304;
   const isShortLandscape =
     touchHost &&
     windowHeight < SHORT_READER_HEIGHT_PX &&
@@ -772,10 +779,24 @@ function LibraryContent({
   const tocDialog = useModal(temporary, closeDrawer);
   useEffect(() => {
     if (canPin && mobileDrawerOpen) {
-      setDesktopSidebarOpen(true);
+      setSidebarChoice(true);
       setMobileDrawerOpen(false);
     }
   }, [canPin, mobileDrawerOpen]);
+
+  // Đổi cỡ cửa sổ có thể gỡ đúng nút đang giữ tiêu điểm. React không báo blur khi gỡ, nên phần tử
+  // ghi lại ở đây vẫn là nút đó; người dùng tự rời đi thì đã xóa.
+  const focusedInReader = useRef<Element | null>(null);
+  const sidebarToggle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const lost = focusedInReader.current;
+    if (!lost || lost.isConnected || document.activeElement !== document.body) return;
+    const shelfButtons = '[data-testid="library-back-to-shelf-btn"], [data-testid="sidebar-open-shelf-btn"]';
+    const twin = lost.matches(shelfButtons)
+      ? libraryHost.current?.querySelector<HTMLElement>(shelfButtons) : null;
+    twin?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) sidebarToggle.current?.focus({ preventScroll: true });
+  }, [sidebarPinned, tiny]);
 
   const returnBar = returnToQuestion && onReturnToQuestion ? (
     <div data-testid="library-return-to-question-bar" role="region" aria-label="Quay lại câu hỏi QBank"
@@ -865,9 +886,6 @@ function LibraryContent({
     ) : bookshelf;
   }
 
-  // Sáu mục tiêu chạm 48 px không vừa khi Windows còn dưới 304 px sau rail.
-  const tiny = libraryWidth < 304;
-  const sidebarPinned = canPin && desktopSidebarOpen;
   const shelfButton = (
     <button type="button" data-testid="library-back-to-shelf-btn"
       onClick={handleReturnToShelf} className="ash-btn" data-variant="ghost"
@@ -889,6 +907,7 @@ function LibraryContent({
       highlightCardCounts={highlightCardCounts}
       statusMessage={statusMessage}
       errorMessage={errorMessage}
+      onEdit={sidebarPinned ? () => setSidebarChoice(true) : undefined}
       onSelectBook={(id) => {
         if (id !== selectedBookId) settleImportNotice();
         setSelectedBookId(id);
@@ -925,7 +944,10 @@ function LibraryContent({
   );
 
   return (
-    <div ref={libraryHost} className="library-reader-host relative">
+    <div ref={libraryHost} className="library-reader-host relative"
+      onFocus={event => { focusedInReader.current = event.target; }}
+      onBlur={() => { focusedInReader.current = null; }}>
+      <h1 className="sr-only">{selectedBook?.title ?? 'Trình đọc PDF'}</h1>
       {touchHost && selectedBook && !hudVisible && (
         <button
           type="button"
@@ -972,6 +994,7 @@ function LibraryContent({
                     <div className="reader-library-nav">
                       {!tiny && !sidebarPinned && shelfButton}
                       <button
+                        ref={sidebarToggle}
                         type="button"
                         className="ash-btn"
                         data-variant="ghost"
@@ -979,10 +1002,10 @@ function LibraryContent({
                         title={sidebarPinned ? 'Ẩn thanh bên' : 'Mục lục và ghi chú'}
                         onClick={() => {
                           if (!canPin) setMobileDrawerOpen(true);
-                          else if (desktopSidebarOpen) leaveSidebar(() => setDesktopSidebarOpen(false));
-                          else setDesktopSidebarOpen(true);
+                          else if (sidebarOpen) leaveSidebar(() => setSidebarChoice(false));
+                          else setSidebarChoice(true);
                         }}
-                        aria-expanded={canPin ? desktopSidebarOpen : mobileDrawerOpen}
+                        aria-expanded={canPin ? sidebarOpen : mobileDrawerOpen}
                         aria-label={sidebarPinned ? 'Ẩn thanh bên' : 'Hiện mục lục'}
                       >
                         {sidebarPinned ? (
