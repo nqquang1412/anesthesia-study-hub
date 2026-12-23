@@ -14,10 +14,9 @@ import {
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ashApi,
-  type AutoBackupOutcome,
   type BackupEntrySummary,
   type BackupKind,
   type BackupResult,
@@ -203,20 +202,23 @@ function formatBackupKindVi(kind: BackupKind | undefined): string {
   }
 }
 
+const FORBIDDEN_FILENAME_CHARS_RE =
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 function extractSafeFileName(raw: string | null | undefined): string | null {
-  if (!raw) {
+  if (!raw || raw.includes('://')) {
     return null;
   }
-  const cleaned = raw.replace(/\0/g, '').trim();
-  if (!cleaned || cleaned.endsWith('/') || cleaned.endsWith('\\')) {
+  const cleaned = raw.replace(FORBIDDEN_FILENAME_CHARS_RE, '').trim();
+  if (!cleaned || cleaned.includes('://') || cleaned.endsWith('/') || cleaned.endsWith('\\')) {
     return null;
   }
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(cleaned) || /^[a-z]:$/i.test(cleaned)) {
+  if (/^[a-z]:$/i.test(cleaned)) {
     return null;
   }
   const sepIdx = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
   const base = (sepIdx >= 0 ? cleaned.slice(sepIdx + 1) : cleaned).trim();
-  if (!base || base === '.' || base === '..' || /[\u0000-\u001f\u007f]/.test(base)) {
+  if (!base || base === '.' || base === '..') {
     return null;
   }
   return base;
@@ -256,17 +258,15 @@ type RestoreFeedbackState = {
   preRestoreBackupFile: string | null;
 };
 
-type RescueRestoreHandoff = {
-  feedback: RestoreFeedbackState;
-  statusMessage: string;
-  hasCleanupWarning: boolean;
-  committedGeneration: number;
-  claimed: boolean;
-};
-
-// Khi thoát Rescue Mode thành công, App.tsx tháo nhánh cứu hộ và dựng mới SyncAndBackupPanel trong Cài đặt.
-// Handoff dùng một lần giúp giữ nguyên tab Sao lưu và kết quả vừa khôi phục qua lần dựng mới đó.
-let pendingRescueRestoreHandoff: RescueRestoreHandoff | null = null;
+const CLEAR_RESTORE_FEEDBACK_OPS = new Set<SyncBusyOp>([
+  'importLocalZip',
+  'googleSyncNow',
+  'resetFromDrive',
+  'downloadBook',
+  'batchDownload',
+  'dailyAutoBackup',
+  'exportBackupZip',
+]);
 
 const syncSections = [
   { id: 'drive', label: 'Drive', icon: Cloud },
@@ -301,24 +301,8 @@ export function SyncAndBackupPanel({
   onRecoveryRequired,
   onRestoreRejected,
 }: SyncAndBackupPanelProps) {
-  const initialRescueHandoffRef = useRef<RescueRestoreHandoff | null | undefined>(undefined);
-  if (initialRescueHandoffRef.current === undefined) {
-    const genDelta =
-      pendingRescueRestoreHandoff !== null
-        ? getStoreGeneration() - pendingRescueRestoreHandoff.committedGeneration
-        : -1;
-    if (!rescueMode && pendingRescueRestoreHandoff !== null && genDelta >= 0 && genDelta <= 1) {
-      pendingRescueRestoreHandoff.claimed = true;
-      initialRescueHandoffRef.current = pendingRescueRestoreHandoff;
-    } else {
-      initialRescueHandoffRef.current = null;
-    }
-  }
-  const initialHandoff = initialRescueHandoffRef.current;
-  const ownedRescueHandoffRef = useRef<RescueRestoreHandoff | null>(null);
-
   const [section, setSection] = useState<typeof syncSections[number]['id']>(() =>
-    rescueMode || initialHandoff !== null ? 'backup' : 'drive',
+    rescueMode ? 'backup' : 'drive',
   );
   const unmountedRef = useRef(false);
   const refreshSeqRef = useRef(0);
@@ -353,9 +337,7 @@ export function SyncAndBackupPanel({
 
   const [includePdfsBackup, setIncludePdfsBackup] = useState<boolean>(false);
   const [selectedUploadBookId, setSelectedUploadBookId] = useState<string>('');
-  const [statusMessage, setStatusMessage] = useState<string | null>(
-    () => initialHandoff?.statusMessage ?? null,
-  );
+  const [statusMessage, setStatusMessage] = useState<ReactNode | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [activePreflight, setActivePreflight] = useState<RestorePreflightDto | null>(null);
@@ -366,9 +348,7 @@ export function SyncAndBackupPanel({
   const [preflightDialogError, setPreflightDialogError] = useState<string | null>(null);
   const [preflightRecheckRequired, setPreflightRecheckRequired] = useState<boolean>(false);
   recheckReasonRef.current = preflightRecheckRequired ? preflightDialogError : null;
-  const [hasCleanupWarning, setHasCleanupWarning] = useState<boolean>(
-    () => initialHandoff?.hasCleanupWarning ?? false,
-  );
+  const [hasCleanupWarning, setHasCleanupWarning] = useState<boolean>(false);
 
   const restoreAction = useBusyAction({ ignoreStoreGenerationChange: () => true });
   const preflightConfirming = restoreAction.pending;
@@ -382,6 +362,7 @@ export function SyncAndBackupPanel({
         setPreflightRechecking(false);
         setActiveDownloadId(null);
         setActiveInternalFile(null);
+        setRestoreFeedback(null);
       }
     },
   });
@@ -393,26 +374,7 @@ export function SyncAndBackupPanel({
   const [lastReport, setLastReport] = useState<SyncApplyReport | SyncRunReport | null>(null);
   const cloudRunReport = lastReport && 'applyReport' in lastReport ? lastReport : null;
   const applyReport = lastReport && 'eventsApplied' in lastReport ? lastReport : null;
-  const [autoBackupOutcome, setAutoBackupOutcome] = useState<AutoBackupOutcome | null>(null);
-  const [dialogBackupResult, setDialogBackupResult] = useState<BackupResult | null>(null);
-  const [restoreFeedback, setRestoreFeedback] = useState<RestoreFeedbackState | null>(
-    () => initialHandoff?.feedback ?? null,
-  );
-
-  useEffect(() => {
-    const consumed = initialRescueHandoffRef.current;
-    if (!consumed) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      if (pendingRescueRestoreHandoff === consumed) {
-        pendingRescueRestoreHandoff = null;
-      }
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, []);
+  const [restoreFeedback, setRestoreFeedback] = useState<RestoreFeedbackState | null>(null);
 
   useEffect(() => {
     if (rescueMode) {
@@ -424,10 +386,6 @@ export function SyncAndBackupPanel({
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
-      const ownedHandoff = ownedRescueHandoffRef.current;
-      if (ownedHandoff && !ownedHandoff.claimed && pendingRescueRestoreHandoff === ownedHandoff) {
-        pendingRescueRestoreHandoff = null;
-      }
       if (recheckReasonRef.current) {
         const pendingReason = recheckReasonRef.current;
         recheckReasonRef.current = null;
@@ -551,6 +509,9 @@ export function SyncAndBackupPanel({
       setStatusMessage(null);
       setErrorMessage(null);
       setHasCleanupWarning(false);
+      if (CLEAR_RESTORE_FEEDBACK_OPS.has(op)) {
+        setRestoreFeedback(null);
+      }
       try {
         await action();
       } catch (err) {
@@ -1043,16 +1004,10 @@ export function SyncAndBackupPanel({
       if (unmountedRef.current) {
         return;
       }
-      setAutoBackupOutcome(outcome);
-      const autoFileName = extractSafeFileName(
-        outcome.backup?.displayName ?? outcome.backup?.archivePath ?? outcome.existingTodayPath,
-      );
       setStatusMessage(
         outcome.created
-          ? autoFileName
-            ? `Đã tạo bản sao lưu hôm nay ${autoFileName} (${outcome.verifiedCount}/7 bản)`
-            : `Đã tạo bản sao lưu hôm nay (${outcome.verifiedCount}/7 bản)`
-          : `Hôm nay đã có bản sao lưu (${outcome.verifiedCount}/7 bản)`,
+          ? `Đã tạo bản sao lưu hôm nay (${formatVi(outcome.verifiedCount)}/7 bản)`
+          : `Hôm nay đã có bản sao lưu (${formatVi(outcome.verifiedCount)}/7 bản)`,
       );
       await refreshPanelState();
     });
@@ -1067,12 +1022,22 @@ export function SyncAndBackupPanel({
         setStatusMessage('Đã hủy xuất sao lưu');
         return;
       }
-      setDialogBackupResult(res);
       const exportedFileName = resolveExportedFileName(res);
       setStatusMessage(
-        exportedFileName
-          ? `Đã lưu tệp sao lưu ${exportedFileName} (${formatBytesVi(res.archiveBytes)})`
-          : `Đã lưu tệp sao lưu (${formatBytesVi(res.archiveBytes)}). Chưa lấy được tên tệp từ hệ thống.`,
+        exportedFileName ? (
+          <>
+            Đã lưu{' '}
+            <bdi className="font-mono wrap-anywhere" data-testid="backup-export-filename">
+              {exportedFileName}
+            </bdi>
+            {' · '}
+            <span className="num">{formatBytesVi(res.archiveBytes)}</span>
+          </>
+        ) : (
+          <span data-testid="backup-export-filename-missing">
+            Đã lưu bản sao · <span className="num">{formatBytesVi(res.archiveBytes)}</span>. Không đọc được tên tệp.
+          </span>
+        ),
       );
       await refreshPanelState();
     });
@@ -1113,6 +1078,7 @@ export function SyncAndBackupPanel({
       setStatusMessage(null);
       setErrorMessage(null);
       setHasCleanupWarning(false);
+      setRestoreFeedback(null);
       onRestoreRejected?.(null);
       const reqSeq = ++preflightReqSeqRef.current;
       try {
@@ -1203,6 +1169,8 @@ export function SyncAndBackupPanel({
     await restoreAction.run(async () => {
       setPreflightDialogError(null);
       setHasCleanupWarning(false);
+      setStatusMessage(null);
+      setRestoreFeedback(null);
       onRestoreRejected?.(null);
       let restoreGuard: Awaited<ReturnType<typeof beginStoreRestore>> | null = null;
       let committed = false;
@@ -1225,27 +1193,13 @@ export function SyncAndBackupPanel({
         const nextStatusMessage = res.recoveredFromLockedStore
           ? `Đã cứu hộ toàn kho thành công (${formatVi(res.restoredFiles)} tệp).`
           : `Đã khôi phục ${formatVi(res.restoredFiles)} tệp.`;
-        const nextCleanupWarning = Boolean(res.cleanupWarning);
-        if (rescueMode && !res.activeExamSessionId) {
-          const handoff: RescueRestoreHandoff = {
-            feedback: nextFeedback,
-            statusMessage: nextStatusMessage,
-            hasCleanupWarning: nextCleanupWarning,
-            committedGeneration: getStoreGeneration(),
-            claimed: false,
-          };
-          pendingRescueRestoreHandoff = handoff;
-          ownedRescueHandoffRef.current = handoff;
-        }
         // Vé đã được tiêu thụ: xóa ref trước onDataChanged để unmount từ Rescue Mode không hủy lại vé vừa confirm.
         activePreflightRef.current = null;
         if (!unmountedRef.current) {
           setActivePreflight(null);
           setPreflightRecheckRequired(false);
-          setDialogBackupResult(null);
-          setAutoBackupOutcome(null);
           setRestoreFeedback(nextFeedback);
-          if (nextCleanupWarning) {
+          if (res.cleanupWarning) {
             setHasCleanupWarning(true);
           }
           setStatusMessage(nextStatusMessage);
@@ -1258,6 +1212,9 @@ export function SyncAndBackupPanel({
       } catch (err) {
         restoreGuard?.abort();
         restoreAction.resetVisual();
+        if (!unmountedRef.current) {
+          setRestoreFeedback(null);
+        }
         const raw = extractErrorRawString(err);
         const code = parseRestoreErrorCode(raw);
         const formatted = formatRestoreErrorVi(err);
@@ -1355,17 +1312,6 @@ export function SyncAndBackupPanel({
   );
   const latestBackupIsAutoOnly =
     verifiedBackups.length > 0 && verifiedBackups.every((b) => b.backupKind === 'auto');
-  const latestBackupSafeName = extractSafeFileName(latestBackup?.fileName);
-  const exportedBackupFileName = dialogBackupResult
-    ? resolveExportedFileName(dialogBackupResult)
-    : null;
-  const autoBackupFileName = autoBackupOutcome
-    ? extractSafeFileName(
-        autoBackupOutcome.backup?.displayName ??
-          autoBackupOutcome.backup?.archivePath ??
-          autoBackupOutcome.existingTodayPath,
-      )
-    : null;
 
   const visibleSections = rescueMode
     ? syncSections.filter((s) => s.id === 'backup')
@@ -1403,7 +1349,7 @@ export function SyncAndBackupPanel({
         <div
           role="alert"
           data-testid="rescue-mode-banner"
-          className="settings-alert"
+          className="settings-alert wrap-anywhere"
           data-tone="danger-soft"
         >
           {rescueNotice
@@ -1435,7 +1381,7 @@ export function SyncAndBackupPanel({
         <div
           role="status"
           data-testid="restore-cleanup-warning"
-          className="settings-alert"
+          className="settings-alert wrap-anywhere"
           data-tone="warn-soft"
         >
           {RESTORE_CLEANUP_WARNING_VI}
@@ -1492,7 +1438,7 @@ export function SyncAndBackupPanel({
           ref={statusMessageRef}
           tabIndex={-1}
           role="status"
-          className="settings-alert"
+          className="settings-alert wrap-anywhere"
           data-tone="ok"
         >
           {statusMessage}
@@ -1504,7 +1450,7 @@ export function SyncAndBackupPanel({
           ref={errorMessageRef}
           tabIndex={-1}
           role="alert"
-          className="settings-alert"
+          className="settings-alert wrap-anywhere"
           data-tone="danger"
         >
           {errorMessage}
@@ -2017,7 +1963,7 @@ export function SyncAndBackupPanel({
                 )}
               </div>
               {loading && !backupListError && verifiedBackups.length === 0 ? (
-                <div className="settings-row-desc">Đang kiểm tra bản sao lưu trên máy…</div>
+                <div className="settings-row-desc">Đang kiểm tra…</div>
               ) : backupListError ? (
                 <div className="settings-row-desc">Không đọc được danh sách sao lưu nội bộ</div>
               ) : latestBackup ? (
@@ -2026,24 +1972,16 @@ export function SyncAndBackupPanel({
                     {formatBackupTimestampVi(latestBackup.createdAtUtc)}
                     {' · '}
                     {formatBytesVi(latestBackup.archiveBytes)}
-                    {' · '}
-                    {latestBackup.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
                   </div>
                   <div className="settings-row-meta" data-testid="backup-latest-source">
                     {latestBackupIsAutoOnly
-                      ? 'Chỉ tính bản tự động trên máy'
-                      : 'Chỉ tính bản nội bộ trên máy'}
-                    {latestBackupSafeName && (
-                      <>
-                        {' · '}
-                        <span className="font-mono">{latestBackupSafeName}</span>
-                      </>
-                    )}
+                      ? 'Chỉ gồm bản tự động · Chưa tính tệp đã xuất ra ngoài'
+                      : 'Chưa tính tệp đã xuất ra ngoài'}
                   </div>
                 </>
               ) : (
                 <div className="settings-row-desc">
-                  Chưa có bản sao lưu nội bộ trên máy
+                  Chưa có bản sao lưu trên máy · Chưa tính tệp đã xuất ra ngoài
                 </div>
               )}
             </div>
@@ -2136,82 +2074,26 @@ export function SyncAndBackupPanel({
             testId="backup-zip-progress"
           />
 
-          {autoBackupOutcome && (
-            <div className="settings-inline-note" data-testid="backup-auto-result">
-              {autoBackupOutcome.created
-                ? `Hôm nay: ${formatVi(autoBackupOutcome.verifiedCount)}/7 bản tự động được giữ`
-                : `Hôm nay đã có bản tự động (${formatVi(autoBackupOutcome.verifiedCount)}/7 bản)`}
-              {autoBackupFileName && (
-                <>
-                  {' · '}
-                  <span className="font-mono">{autoBackupFileName}</span>
-                </>
-              )}
-            </div>
-          )}
-
-          {dialogBackupResult && (
-            <div className="settings-inline-note" data-testid="backup-export-result">
-              <div className="settings-row-label">
-                {exportedBackupFileName
-                  ? 'Đã xuất bản sao thủ công'
-                  : 'Đã xuất bản sao thủ công (chưa lấy được tên tệp)'}
-              </div>
-              <div className="settings-row-desc mt-1">
-                {exportedBackupFileName ? (
-                  <>
-                    Tệp đã lưu:{' '}
-                    <span
-                      className="font-mono"
-                      data-testid="backup-export-filename"
-                    >
-                      {exportedBackupFileName}
-                    </span>
-                  </>
-                ) : (
-                  <span data-testid="backup-export-filename-missing">
-                    Hệ thống không trả về tên tệp đã lưu.
-                  </span>
-                )}
-              </div>
-              <div className="settings-row-meta mt-1 num">
-                {formatBytesVi(dialogBackupResult.archiveBytes)}
-                {' · '}
-                {formatVi(dialogBackupResult.fileCount)} tệp
-                {' · '}
-                {dialogBackupResult.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
-              </div>
-            </div>
-          )}
-
           {restoreFeedback && (
-            <div className="settings-inline-note" data-testid="backup-restore-result">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="settings-row-label">
-                  {restoreFeedback.result.recoveredFromLockedStore
-                    ? 'Kết quả cứu hộ toàn kho'
-                    : 'Kết quả khôi phục'}
-                </span>
-                <span className="settings-row-meta num">
-                  {formatVi(restoreFeedback.result.restoredFiles)} tệp
-                  {restoreFeedback.result.restoredPdfs > 0
-                    ? ` (${formatVi(restoreFeedback.result.restoredPdfs)} PDF)`
-                    : ''}
-                </span>
+            <div className="settings-inline-note wrap-anywhere" data-testid="backup-restore-result">
+              <div className="settings-row-label">
+                {restoreFeedback.result.recoveredFromLockedStore
+                  ? 'Kết quả cứu hộ'
+                  : 'Kết quả khôi phục'}
               </div>
-              <div className="settings-row-meta mt-1" data-testid="backup-restore-counts-source">
+              <div className="settings-row-meta mt-1 wrap-anywhere" data-testid="backup-restore-counts-source">
                 {restoreFeedback.countsSource === 'restoredStore'
-                  ? 'Số liệu đếm trực tiếp từ kho vừa khôi phục'
-                  : 'Số liệu theo bảng đối chiếu đã xác nhận'}
+                  ? 'Đếm từ kho mới'
+                  : 'Theo bảng đối chiếu'}
                 {restoreFeedback.sourceFileName && (
                   <>
-                    {' · Nguồn: '}
-                    <span
-                      className="font-mono"
+                    {' · '}
+                    <bdi
+                      className="font-mono wrap-anywhere"
                       data-testid="backup-restore-source-file"
                     >
                       {restoreFeedback.sourceFileName}
-                    </span>
+                    </bdi>
                   </>
                 )}
               </div>
@@ -2245,11 +2127,11 @@ export function SyncAndBackupPanel({
                 </div>
               </dl>
               {restoreFeedback.preRestoreBackupFile && (
-                <div className="settings-row-desc mt-2" data-testid="backup-restore-safety-file">
-                  Bản bảo hiểm trước khôi phục:{' '}
-                  <span className="font-mono">
+                <div className="settings-row-desc mt-2 wrap-anywhere" data-testid="backup-restore-safety-file">
+                  Bản bảo hiểm:{' '}
+                  <bdi className="font-mono wrap-anywhere">
                     {restoreFeedback.preRestoreBackupFile}
-                  </span>
+                  </bdi>
                 </div>
               )}
             </div>
@@ -2289,8 +2171,10 @@ export function SyncAndBackupPanel({
                         {formatBackupKindVi(entry.backupKind)}
                       </span>
                     </div>
-                    <div className="settings-row-meta font-mono truncate" title={entry.fileName}>
-                      {entry.fileName}
+                    <div className="settings-row-meta wrap-anywhere">
+                      <bdi className="font-mono wrap-anywhere">
+                        {extractSafeFileName(entry.fileName) ?? entry.fileName}
+                      </bdi>
                     </div>
                   </div>
                   <div className="settings-row-actions flex items-center gap-3">

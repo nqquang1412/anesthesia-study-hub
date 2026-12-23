@@ -11,7 +11,7 @@ use ash_core::backup::{
     AUTO_BACKUP_KEEP_COUNT, AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions,
     RestoreSourceKind, StoreCountsSummary, create_backup_zip,
     ensure_daily_auto_backup_with_snapshot_and_pins, list_verified_backups,
-    snapshot_database_for_backup,
+    sanitize_backup_display_name, snapshot_database_for_backup,
 };
 #[cfg(test)]
 use ash_core::backup::restore_backup_zip;
@@ -75,26 +75,6 @@ pub struct RestoreResultDto {
     pub cleanup_warning: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restored_counts: Option<StoreCountsSummary>,
-}
-
-pub(crate) fn sanitize_saved_file_name(raw: Option<&str>) -> Option<String> {
-    let trimmed = raw?.replace('\0', " ").trim().to_string();
-    if trimmed.is_empty()
-        || trimmed.ends_with('/')
-        || trimmed.ends_with('\\')
-        || trimmed.contains("://")
-    {
-        return None;
-    }
-    let base = trimmed
-        .rsplit(['/', '\\'])
-        .next()
-        .map(str::trim)
-        .unwrap_or("");
-    if base.is_empty() || base == "." || base == ".." || base.chars().any(char::is_control) {
-        return None;
-    }
-    Some(base.to_string())
 }
 
 type TempZipCleanupGuard = ScopedDirFileCleanupGuard;
@@ -553,7 +533,7 @@ pub async fn backup_create_archive(
 
         // Manual backups are user-managed; NEVER auto-prune on Manual creation (`5.3`, `T28`).
         let display_name =
-            sanitize_saved_file_name(res.archive_path.file_name().and_then(|n| n.to_str()));
+            sanitize_backup_display_name(res.archive_path.file_name().and_then(|n| n.to_str()));
         Ok(BackupResultDto {
             archive_path: res.archive_path.display().to_string(),
             display_name,
@@ -611,11 +591,13 @@ pub(crate) fn execute_backup_restore(
         restored_files: out.restored_files,
         restored_pdfs: out.restored_pdfs,
         sync_paused: out.sync_paused,
-        pre_restore_backup_file: out.pre_restore_backup_file,
+        pre_restore_backup_file: sanitize_backup_display_name(
+            out.pre_restore_backup_file.as_deref(),
+        ),
         active_exam_session_id: out.active_exam_session_id,
         recovered_from_locked_store: out.recovered_from_locked_store,
         cleanup_warning: out.cleanup_warning,
-        restored_counts: Some(out.restored_counts),
+        restored_counts: out.restored_counts,
     })
 }
 
@@ -756,7 +738,7 @@ pub async fn backup_export_zip_dialog(
         };
         guard.disarm();
         let _ = std::fs::remove_file(&staged_zip);
-        let display_name = sanitize_saved_file_name(saf_res.display_name.as_deref());
+        let display_name = sanitize_backup_display_name(saf_res.display_name.as_deref());
         return Ok(Some(BackupResultDto {
             archive_path: display_name.clone().unwrap_or_default(),
             display_name,
@@ -828,7 +810,7 @@ pub async fn backup_export_zip_dialog(
         .map_err(|e| format!("join backup_export_zip_dialog failed: {e}"))??;
 
         let display_name =
-            sanitize_saved_file_name(res.archive_path.file_name().and_then(|n| n.to_str()));
+            sanitize_backup_display_name(res.archive_path.file_name().and_then(|n| n.to_str()));
         Ok(Some(BackupResultDto {
             archive_path: res.archive_path.display().to_string(),
             display_name,
@@ -902,13 +884,9 @@ pub async fn backup_preflight_zip_dialog(
         let validated =
             super::validate_input_file_path(&picked.dest_path, Some(&layout.tmp_dir))?;
         temp_guard.disarm();
-        let display_name = picked
-            .display_name
-            .or_else(|| {
-                validated
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-            });
+        let display_name = sanitize_backup_display_name(picked.display_name.as_deref()).or_else(
+            || sanitize_backup_display_name(validated.file_name().and_then(|n| n.to_str())),
+        );
         (validated.clone(), Some(validated), display_name)
     };
 
@@ -927,9 +905,8 @@ pub async fn backup_preflight_zip_dialog(
             return Ok(None);
         };
         let validated = super::validate_input_file_path(&picked.display().to_string(), None)?;
-        let display_name = validated
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string());
+        let display_name =
+            sanitize_backup_display_name(validated.file_name().and_then(|n| n.to_str()));
         (validated, None, display_name)
     };
 
@@ -1028,11 +1005,13 @@ pub async fn backup_confirm_restore(
         restored_files: out.restored_files,
         restored_pdfs: out.restored_pdfs,
         sync_paused: out.sync_paused,
-        pre_restore_backup_file: out.pre_restore_backup_file,
+        pre_restore_backup_file: sanitize_backup_display_name(
+            out.pre_restore_backup_file.as_deref(),
+        ),
         active_exam_session_id: out.active_exam_session_id,
         recovered_from_locked_store: out.recovered_from_locked_store,
         cleanup_warning: out.cleanup_warning,
-        restored_counts: Some(out.restored_counts),
+        restored_counts: out.restored_counts,
     })
 }
 
@@ -1427,32 +1406,40 @@ mod tests {
     }
 
     #[test]
-    fn sanitize_saved_file_name_extracts_basename_and_rejects_uris_and_blanks() {
+    fn sanitize_backup_display_name_handles_controls_bidi_uris_and_blanks() {
         assert_eq!(
-            sanitize_saved_file_name(Some("ash_backup_20261223.zip")),
+            sanitize_backup_display_name(Some("ash_backup_20261223.zip")),
             Some("ash_backup_20261223.zip".into())
         );
         assert_eq!(
-            sanitize_saved_file_name(Some(r"D:\Users\dr\Backups\gmhs_custom.zip")),
+            sanitize_backup_display_name(Some(r"D:\Users\dr\Backups\gmhs_custom.zip")),
             Some("gmhs_custom.zip".into())
         );
         assert_eq!(
-            sanitize_saved_file_name(Some("  /tmp/my backup.zip  ")),
+            sanitize_backup_display_name(Some("  /tmp/my backup.zip  ")),
             Some("my backup.zip".into())
+        );
+        assert_eq!(
+            sanitize_backup_display_name(Some("bad\n\u{0085}\u{202E}name.zip")),
+            Some("badname.zip".into())
         );
         for bad in [
             None,
             Some(""),
             Some("   "),
+            Some("\u{200E}\u{2066}\u{0007}"),
             Some("."),
             Some(".."),
             Some("dir/"),
             Some(r"dir\"),
             Some("content://com.android.externalstorage.documents/document/primary:backup.zip"),
             Some("file:///storage/emulated/0/backup.zip"),
-            Some("bad\nname.zip"),
         ] {
-            assert_eq!(sanitize_saved_file_name(bad), None, "expected None for {bad:?}");
+            assert_eq!(
+                sanitize_backup_display_name(bad),
+                None,
+                "expected None for {bad:?}"
+            );
         }
     }
 
@@ -1506,6 +1493,20 @@ mod tests {
         assert_eq!(restore_dto["restoredCounts"]["srsReviewCount"], 90);
         assert_eq!(restore_dto["restoredCounts"]["bookCount"], 2);
         assert_eq!(restore_dto["restoredCounts"]["hasInProgressExam"], false);
+
+        let restore_without_counts = serde_json::to_value(RestoreResultDto {
+            schema_version: 1,
+            restored_files: 6,
+            restored_pdfs: 0,
+            sync_paused: true,
+            pre_restore_backup_file: None,
+            active_exam_session_id: None,
+            recovered_from_locked_store: false,
+            cleanup_warning: None,
+            restored_counts: None,
+        })
+        .unwrap();
+        assert!(restore_without_counts.get("restoredCounts").is_none());
     }
 
     #[test]

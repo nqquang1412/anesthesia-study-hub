@@ -597,7 +597,29 @@ private class SafResultHandler(private val activity: Activity) {
                         output.flush()
                     }
                 }
-                val displayName = queryDisplayName(uri)
+                val displayName = try {
+                    activity.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val rawName = if (idx >= 0) cursor.getString(idx) else null
+                            if (rawName == null || rawName.contains("://")) {
+                                null
+                            } else {
+                                SafValidators.sanitizeDisplayName(rawName)
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                } catch (_: Exception) {
+                    null
+                }
                 val ret = JSObject().apply {
                     put("byteLength", totalBytes)
                     if (displayName != null) {
