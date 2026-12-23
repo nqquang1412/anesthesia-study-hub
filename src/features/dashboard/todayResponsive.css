@@ -22,6 +22,66 @@
   .today-panel {
     gap: var(--space-24);
   }
+
+  :root[data-text-zoom="large"] .today-modules {
+    display: block;
+  }
+
+  :root[data-text-zoom="large"] .today-modlist,
+  :root[data-text-zoom="large"] .today-modhead-title,
+  :root[data-text-zoom="large"] .today-col-cnt {
+    display: none;
+  }
+
+  :root[data-text-zoom="large"] .today-modpick {
+    display: block;
+  }
+
+  :root[data-text-zoom="large"] .today-modhead {
+    align-items: center;
+  }
+
+  :root[data-text-zoom="large"] .today-col-prog {
+    width: 25%;
+  }
+
+  :root[data-text-zoom="large"] .today-col-due {
+    width: 3.75rem;
+  }
+
+  :root[data-text-zoom="large"] .today-table th.today-col-num {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  :root[data-text-zoom="large"] .today-prog {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+
+  :root[data-text-zoom="large"] .today-prog-svg {
+    flex: none;
+    min-width: 0;
+  }
+
+  :root[data-text-zoom="large"] .today-prog-label {
+    text-align: left;
+    min-width: 0;
+  }
+
+  :root[data-text-zoom="large"] .today-lesson-open td {
+    padding-left: 0;
+  }
+
+  :root[data-text-zoom="large"] .today-panel,
+  :root[data-text-zoom="large"] .today-skeleton-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-text-zoom="large"] .today-plan-col .forecast-strip {
+    grid-template-columns: minmax(min-content, 1.5fr) repeat(6, minmax(0, 1fr));
+  }
 }
 
 @container (width < 36rem) {
@@ -151,6 +211,64 @@
 
   .today-plan-col .forecast-strip {
     grid-template-columns: minmax(min-content, 1.5fr) repeat(6, minmax(0, 1fr));
+  }
+
+  :root[data-text-zoom="large"] .today-hero {
+    display: block;
+  }
+
+  :root[data-text-zoom="large"] .today-art {
+    display: none;
+  }
+
+  :root[data-text-zoom="large"] .today-words {
+    margin-bottom: var(--space-14);
+  }
+
+  :root[data-text-zoom="large"] .today-next-row,
+  :root[data-text-zoom="large"] .today-sessions-embedded .resumable-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  :root[data-text-zoom="large"] .today-table,
+  :root[data-text-zoom="large"] .today-table tbody,
+  :root[data-text-zoom="large"] .today-table tr,
+  :root[data-text-zoom="large"] .today-table td {
+    display: block;
+    width: 100%;
+  }
+
+  :root[data-text-zoom="large"] .today-table thead {
+    display: none;
+  }
+
+  :root[data-text-zoom="large"] .today-table tbody tr {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-10);
+  }
+
+  :root[data-text-zoom="large"] .today-table td {
+    border: 0;
+    padding: 0;
+  }
+
+  :root[data-text-zoom="large"] .today-table td.today-col-num {
+    text-align: left;
+  }
+
+  :root[data-text-zoom="large"] .today-due-unit,
+  :root[data-text-zoom="large"] .today-prog-prefix {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  :root[data-text-zoom="large"] .today-seg {
+    gap: var(--space-16);
   }
 }
 

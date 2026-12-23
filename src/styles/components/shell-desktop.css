@@ -259,6 +259,9 @@
   z-index: var(--z-popover);
   width: min(17rem, calc(100cqi - var(--space-16)));
   max-width: calc(100cqi - var(--space-16));
+  max-height: calc(var(--visible-height, 100dvh) - var(--safe-head, 0px) - var(--safe-foot, 0px) - var(--control-touch) - var(--space-16));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-12);
   border-radius: var(--radius-12);
   border: 1px solid var(--border-strong);

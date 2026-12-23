@@ -1,5 +1,5 @@
 import './workbenchControls.css';
-import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
+import { desktopHost, useLargeTextZoom, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useBackLayer } from '../../app/backStack';
 import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -106,6 +106,7 @@ export function WorkbenchView({
   const onResetPreviewEvidenceRef = useRef<() => void>(() => {});
 
   const windowWidth = useViewportWidth();
+  const largeTextZoom = useLargeTextZoom();
   const hostDesktop = desktopHost();
   const narrow = windowWidth < 768;
   const [viewMode, setViewMode] = useState<WorkbenchViewMode>(() =>
@@ -828,6 +829,8 @@ export function WorkbenchView({
     );
   }
 
+  const compactFsrs = largeTextZoom || (hostWidth > 0 ? hostWidth < 576 : !supportsSplit);
+
   return (
     <div data-study-shell="" className="flex h-full min-h-0 flex-col">
       {isStrictExam && examNotice && (
@@ -1022,7 +1025,7 @@ export function WorkbenchView({
       {reviewProps ? (
         <ExamReviewActions
           {...reviewProps}
-          compactFsrs={hostWidth > 0 ? hostWidth < 576 : !supportsSplit}
+          compactFsrs={compactFsrs}
           onJump={jump}
           saving={session.isOverridingSrs}
           onRate={(code) => void handleOverrideSrsRating(code)}
@@ -1030,7 +1033,7 @@ export function WorkbenchView({
       ) : (
         <WorkbenchActionBar
           narrowHost={!supportsSplit || narrow ? splitHostRef : null}
-          compactFsrs={hostWidth > 0 ? hostWidth < 576 : !supportsSplit}
+          compactFsrs={compactFsrs}
           viewMode={viewMode}
           currentSession={session.currentSession}
           activeItem={session.activeItem}

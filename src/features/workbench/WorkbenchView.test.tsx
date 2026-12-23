@@ -8115,4 +8115,42 @@ describe('WorkbenchView', () => {
       expect(btn.getAttribute('data-size'), `Nút trên thanh xem lại bài thi phải dùng data-size="sm": ${btn.textContent}`).toBe('sm');
     }
   });
+
+  it('RM-24 (#253) · tablet dọc 669px trên Android bật compactFsrs khi chữ phóng >= 150% và trở lại đầy đủ khi về 100%', async () => {
+    const uaSpy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15)');
+    const prevW = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 669 });
+    document.documentElement.style.fontSize = '16px';
+    try {
+      const answered = makeTutorState(true, 1);
+      mockedApi.studyGetSessionState.mockResolvedValue(answered);
+      await act(async () => {
+        root!.render(<WorkbenchView key="fs200-669" initialSessionId={answered.session.id} />);
+      });
+      // 100% ở 669px (>= 576px): giữ dòng trạng thái FSRS đầy đủ.
+      expect(document.documentElement.dataset.textZoom).toBeUndefined();
+      expect(container!.querySelector('[data-testid="fsrs-saved-status"]')?.textContent).toContain('ôn lại sau');
+
+      // 200% (32px) trên Android ở 669px: bật data-text-zoom="large" và compactFsrs 1 dòng.
+      await act(async () => {
+        document.documentElement.style.fontSize = '32px';
+        await Promise.resolve();
+      });
+      expect(document.documentElement.dataset.textZoom).toBe('large');
+      expect(container!.querySelector('[data-testid="fsrs-saved-status"]')?.textContent).toMatch(/^Đã lưu, ôn lại /);
+
+      // Giảm về 100%: tắt gọn data-text-zoom và trả lại trạng thái đầy đủ.
+      await act(async () => {
+        document.documentElement.style.fontSize = '16px';
+        await Promise.resolve();
+      });
+      expect(document.documentElement.dataset.textZoom).toBeUndefined();
+      expect(container!.querySelector('[data-testid="fsrs-saved-status"]')?.textContent).toContain('ôn lại sau');
+    } finally {
+      document.documentElement.style.fontSize = '';
+      delete document.documentElement.dataset.textZoom;
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
+      uaSpy.mockRestore();
+    }
+  });
 });

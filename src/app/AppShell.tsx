@@ -1,7 +1,7 @@
 import { useModal } from './useModal';
 import { useImeSafeFocus } from './useImeSafeFocus';
 import { BackLayersInert } from './backStack';
-import { desktopHost, useViewportWidth } from './layout';
+import { desktopHost, useLargeTextZoom, useViewportWidth } from './layout';
 import { LOCKED_TOOLTIP, TopNav, formatNavBadge, navAccessibleName } from './TopNav';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { SettingsView, type SettingsViewProps } from '../features/settings/SettingsView';
@@ -242,6 +242,7 @@ export function AppShell({
   }, [covered, desktop]);
 
   useImeSafeFocus();
+  useLargeTextZoom();
   useSystemBarTone(activeSection, covered, theme, surfaceMode);
   useKeyboardHints();
 

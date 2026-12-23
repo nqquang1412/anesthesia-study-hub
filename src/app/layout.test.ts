@@ -1,5 +1,9 @@
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { viewportWidth } from './layout';
+import { readAndroidTextZoomScale, useLargeTextZoom, viewportWidth } from './layout';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function stubViewport(realWidth: number, roundedInnerWidth = Math.round(realWidth)) {
   vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(roundedInnerWidth);
@@ -34,5 +38,99 @@ describe('viewportWidth', () => {
     vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024);
     vi.stubGlobal('matchMedia', undefined);
     expect(viewportWidth()).toBe(1024);
+  });
+});
+
+describe('useLargeTextZoom (#253, #243)', () => {
+  let host: HTMLDivElement | null = null;
+  let root: Root | null = null;
+
+  afterEach(async () => {
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+    }
+    host?.remove();
+    host = null;
+    root = null;
+    document.documentElement.style.fontSize = '';
+    delete document.documentElement.dataset.textZoom;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function mountProbe() {
+    let latest = false;
+    function Harness() {
+      latest = useLargeTextZoom();
+      return createElement('div', { 'data-large': String(latest) });
+    }
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    return {
+      render: () => act(async () => { root!.render(createElement(Harness)); }),
+      get value() { return latest; },
+    };
+  }
+
+  it('không bật trên desktop/Windows dù chữ phóng 200%', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+    document.documentElement.style.fontSize = '32px';
+    expect(readAndroidTextZoomScale()).toBe(1);
+    const probe = mountProbe();
+    await probe.render();
+    expect(probe.value).toBe(false);
+    expect(document.documentElement.dataset.textZoom).toBeUndefined();
+    expect(document.querySelector('.ash-text-zoom-probe')).toBeNull();
+  });
+
+  it('chỉ bật trên Android từ 150% và tắt gọn khi cỡ chữ đổi lại lúc app đang chạy', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15)');
+    document.documentElement.style.fontSize = '16px';
+    const probe = mountProbe();
+    await probe.render();
+    expect(probe.value).toBe(false);
+    expect(document.documentElement.dataset.textZoom).toBeUndefined();
+
+    // 130% (20.8px) vẫn chưa bật
+    await act(async () => {
+      document.documentElement.style.fontSize = '20.8px';
+      await Promise.resolve();
+    });
+    expect(probe.value).toBe(false);
+    expect(document.documentElement.dataset.textZoom).toBeUndefined();
+
+    // 150% (24px) bật data-text-zoom="large"
+    await act(async () => {
+      document.documentElement.style.fontSize = '24px';
+      await Promise.resolve();
+    });
+    expect(probe.value).toBe(true);
+    expect(document.documentElement.dataset.textZoom).toBe('large');
+
+    // 200% (32px) giữ bật
+    await act(async () => {
+      document.documentElement.style.fontSize = '32px';
+      await Promise.resolve();
+    });
+    expect(probe.value).toBe(true);
+    expect(document.documentElement.dataset.textZoom).toBe('large');
+
+    // Giảm lại 100% lúc app đang chạy -> tắt gọn
+    await act(async () => {
+      document.documentElement.style.fontSize = '16px';
+      await Promise.resolve();
+    });
+    expect(probe.value).toBe(false);
+    expect(document.documentElement.dataset.textZoom).toBeUndefined();
+
+    // Gỡ component -> dọn sạch probe
+    await act(async () => {
+      root!.unmount();
+    });
+    root = null;
+    expect(document.querySelector('.ash-text-zoom-probe')).toBeNull();
   });
 });
