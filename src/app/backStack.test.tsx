@@ -248,3 +248,28 @@ it('chốt layout trước showModal để tránh kẹt 0×0 trên WebView 124 k
     closeAlreadyOpen();
   }
 });
+
+it.each(['openModal', 'useModal'] as const)('%s đánh dấu đích focus thật trước showModal để hộp không cuộn tới ô chọn đầu tiên', (kind) => {
+  const seen: (string | undefined)[] = [];
+  const original = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    seen.push(this.querySelector<HTMLElement>('[autofocus]')?.id);
+    this.open = true;
+  };
+  const body = <><input type="checkbox" id="ack" /><button type="button" id="cancel" data-initial-focus>Hủy</button></>;
+  function Hook() {
+    return <dialog ref={useModal(true)}>{body}</dialog>;
+  }
+  let close: (() => void) | undefined;
+  try {
+    act(() => root.render(kind === 'useModal' ? <Hook /> : <dialog>{body}</dialog>));
+    if (kind === 'openModal') close = openModal(host.querySelector('dialog')!, host.querySelector<HTMLElement>('#cancel'));
+    expect(seen).toEqual(['cancel']);
+    expect(host.querySelector('[autofocus]')).toBeNull();
+    expect(document.activeElement?.id).toBe('cancel');
+  } finally {
+    close?.();
+    act(() => root.render(null));
+    HTMLDialogElement.prototype.showModal = original;
+  }
+});
