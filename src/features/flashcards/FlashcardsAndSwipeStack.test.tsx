@@ -1164,6 +1164,41 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(hint()).toBeUndefined();
   });
 
+  it('rung đúng một lần mỗi lượt vuốt qua ngưỡng chấm', async () => {
+    const swipeThreshold = vi.fn();
+    window.__ashTouch = { setPdfSelection: vi.fn(), swipeThreshold };
+    const onRate = vi.fn();
+    const render = (isRevealed: boolean) => act(async () => {
+      root!.render(<SwipeableClozeStack items={[makeReviewItem(CARD_CLOZE_QBANK)]} isRevealed={isRevealed} onRate={onRate} />);
+    });
+    const swipe = (...steps: [Parameters<typeof dispatchPointer>[1], number, number?][]) => {
+      swipeThreshold.mockClear();
+      const card = container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+      for (const [type, dx, dy = 0] of steps) {
+        act(() => dispatchPointer(card, type, { clientX: 160 + dx, clientY: 260 + dy }));
+      }
+      return swipeThreshold.mock.calls.length;
+    };
+    try {
+      await render(false);
+      expect(swipe(['pointerdown', 0], ['pointermove', 80], ['pointercancel', 80])).toBe(0);
+      await render(true);
+      expect(swipe(['pointerdown', 0], ['pointermove', 55], ['pointerup', 55])).toBe(0);
+      expect(swipe(['pointerdown', 0], ['pointermove', 5, 40], ['pointermove', 80, 40], ['pointerup', 80, 40])).toBe(0);
+      // Qua ngưỡng, kéo về, qua lại rồi sang phía kia vẫn là một lượt vuốt.
+      expect(swipe(
+        ['pointerdown', 0], ['pointermove', 60], ['pointermove', 20], ['pointermove', 70],
+        ['pointermove', -70], ['pointercancel', -70],
+      )).toBe(1);
+      expect(onRate).not.toHaveBeenCalled();
+      expect(swipe(['pointerdown', 0], ['pointermove', 60], ['pointerup', 60])).toBe(1);
+      expect(swipe(['pointerdown', 0], ['pointerup', -90])).toBe(1);
+      expect(onRate).toHaveBeenCalledTimes(2);
+    } finally {
+      delete window.__ashTouch;
+    }
+  });
+
   it('đưa tiêu điểm từ nút lật sang nhóm chấm, không chọn sẵn mức nhớ', async () => {
     setViewportDesktop(true);
     await act(async () => { root!.render(<FlashcardsView />); });

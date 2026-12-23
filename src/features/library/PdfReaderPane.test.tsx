@@ -1098,6 +1098,41 @@ describe('PdfReaderPane', () => {
     expect(mockedApi.libraryGetPageTextLayout).toHaveBeenCalledWith(TEST_BOOK.id, 0);
   });
 
+  it('chỉ nhận chọn chữ thay menu WebView khi Reader có thanh chọn chữ của app', async () => {
+    const setPdfSelection = vi.fn();
+    window.__ashTouch = { setPdfSelection, swipeThreshold: vi.fn() };
+    const press = () => act(async () => {
+      container!.querySelector('[data-page-canvas="0"] .pdf-text-span')!
+        .dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    try {
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible />);
+      });
+      await press();
+      expect(setPdfSelection).toHaveBeenLastCalledWith(true);
+
+      // Khung chỉ đọc không có thanh chọn chữ của app nên giữ menu hệ thống để còn sao chép được.
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible readOnly />);
+      });
+      expect(setPdfSelection).toHaveBeenLastCalledWith(false);
+      setPdfSelection.mockClear();
+      await press();
+      expect(setPdfSelection).not.toHaveBeenCalled();
+
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible />);
+      });
+      await press();
+      expect(setPdfSelection).toHaveBeenLastCalledWith(true);
+      await act(async () => root!.render(null));
+      expect(setPdfSelection).toHaveBeenLastCalledWith(false);
+    } finally {
+      delete window.__ashTouch;
+    }
+  });
+
   it('supports_android_touch_selectionchange_capture_and_rejects_cross_page_ranges', async () => {
     await act(async () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible />);

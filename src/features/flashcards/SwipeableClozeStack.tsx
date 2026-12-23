@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { tickSwipeThreshold } from '../../lib/androidTouch';
 import { buildFlashcardMediaUrl } from '../../lib/protocol';
 import type {
   FlashcardReviewItem,
@@ -136,6 +137,7 @@ export function SwipeableClozeStack({
     x: number;
     y: number;
     scrolling: boolean;
+    ticked: boolean;
   } | null>(null);
   const revealedAt = useRef(0);
   const lastPointerTapAtRef = useRef<number>(0);
@@ -220,6 +222,7 @@ export function SwipeableClozeStack({
       x: e.clientX,
       y: e.clientY,
       scrolling: false,
+      ticked: false,
     };
     setIsDragging(true);
     setDragOffset({ x: 0, y: 0 });
@@ -247,7 +250,12 @@ export function SwipeableClozeStack({
       setDragOffset({ x: 0, y: 0 });
       return;
     }
-    if (isRevealed) setDragOffset({ x: dx, y: dy });
+    if (!isRevealed) return;
+    setDragOffset({ x: dx, y: dy });
+    if (!start.ticked && !isLocked && resolveSwipeRating(dx, dy) !== null) {
+      start.ticked = true;
+      tickSwipeThreshold();
+    }
   };
 
   const finishPointer = (e: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -301,6 +309,8 @@ export function SwipeableClozeStack({
       return;
     }
 
+    // Vuốt rất nhanh có thể chỉ qua ngưỡng ở sự kiện nhả tay.
+    if (!start.ticked) tickSwipeThreshold();
     const direction: 'left' | 'right' = rating === 1 ? 'left' : 'right';
     const commitCardId = card.id;
     const token = ++commitTokenRef.current;

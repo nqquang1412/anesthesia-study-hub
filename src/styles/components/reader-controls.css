@@ -523,6 +523,27 @@ input.pdf-search-input {
 .pdf-reader[data-fit-mode="trim"] .pdf-page-surface > :has(> [data-highlight-pin]) {
   right: 8%;
 }
+/* Android: vùng chạm đủ cỡ. Vạch highlight bám mép khung đọc khi trang được phóng to. */
+.ash-shell[data-android-touch] :is(.pdf-scrubber-range, .pdf-annotation textarea) {
+  min-height: var(--control-min);
+}
+.ash-shell[data-android-touch] .pdf-annotation textarea { flex-shrink: 0; }
+.ash-shell[data-android-touch] .pdf-page-surface {
+  display: grid;
+  grid-template: 100% / 100%;
+  overflow: clip;
+}
+.ash-shell[data-android-touch] .pdf-page-raster { grid-area: 1 / 1; }
+.ash-shell[data-android-touch] .pdf-page-surface > :has(> [data-highlight-pin]) {
+  position: sticky;
+  grid-area: 1 / 1;
+  justify-self: end;
+  inset: auto var(--space-4) auto auto;
+  width: var(--control-touch);
+  /* Trừ chiều cao một vạch để vạch cuối trang không bị cắt. */
+  height: calc(100% - var(--control-touch));
+  margin-inline-end: var(--space-4);
+}
 .pdf-hl-pin-bar {
   transition: transform var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }

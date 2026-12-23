@@ -1,5 +1,6 @@
 import { Highlighter } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { watchPdfSelection } from '../../lib/androidTouch';
 import { buildPdfTileUrl, type PdfQuadTile } from '../../lib/protocol';
 import {
   ashApi,
@@ -347,11 +348,13 @@ export function PdfPageCanvas({
       }
     };
 
+    const unwatch = pageSurfaceRef.current ? watchPdfSelection(pageSurfaceRef.current) : undefined;
     document.addEventListener('selectionchange', handleSelectionChange);
     window.addEventListener('mouseup', handleWindowMouseUp);
     window.addEventListener('pointerup', handleWindowMouseUp);
     window.addEventListener('pointercancel', handleWindowMouseUp);
     return () => {
+      unwatch?.();
       pageSurfaceRef.current?.removeAttribute('data-selecting');
       document.removeEventListener('selectionchange', handleSelectionChange);
       window.removeEventListener('mouseup', handleWindowMouseUp);
