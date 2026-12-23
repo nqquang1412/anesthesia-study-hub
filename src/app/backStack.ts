@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
-import { isEditableTarget, isSingleKeyShortcut } from '../lib/keyboard';
+import { isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 
 type OnBack = () => 'handled' | 'pass';
 type Layer = { id: symbol; order: number; onBack: OnBack };
@@ -7,21 +7,6 @@ const layers: Layer[] = [];
 let lastOpened = 0;
 let route: (() => boolean) | undefined;
 let compositionTarget: EventTarget | null = null;
-
-// Các khung nhập liệu có lớp Back riêng. Ngoài các khung này, Esc trong ô nhập
-// không được rời màn hình hay phiên đang làm. Cài đặt phủ kín màn cũng là một màn hình.
-const FRAMES = [
-  'dialog[data-back-layer]:not(.settings-overlay)', '.inline-cloze-drawer', '.pdf-annotation', '.pdf-bookmark-form',
-  '.fc-deck-form', '.shelf-meta-form', '.reader-toc form',
-].join();
-// Ô số trang, ô tìm trong sách và ô tìm của bảng lệnh tự xử lý Esc.
-const OWN_ESCAPE = '.pdf-toolbar form input, .pdf-scrubber-jump input, .pdf-search-input, #cmdSearchInput';
-
-function closesFrame(field: Element) {
-  // Trình duyệt dùng Esc đầu tiên để xóa chữ trong ô tìm kiếm.
-  if (field.matches(OWN_ESCAPE) || (field instanceof HTMLInputElement && field.type === 'search' && field.value)) return false;
-  return field.closest(FRAMES) !== null;
-}
 
 function isComposing() {
   // WebView có thể gỡ ô nhập trước khi phát compositionend.
@@ -38,11 +23,10 @@ declare global {
 // Chụp thứ tự trước khi gọi. Hộp xác nhận vừa mở phải đợi lần Back kế tiếp.
 export function handleBack(): boolean {
   if (isComposing()) return true;
-  return closeTopLayer() || (route?.() ?? false);
-}
-
-function closeTopLayer() {
-  return layers.slice().reverse().some(layer => layers.includes(layer) && layer.onBack() === 'handled');
+  for (const layer of layers.slice().reverse()) {
+    if (layers.includes(layer) && layer.onBack() === 'handled') return true;
+  }
+  return route?.() ?? false;
 }
 
 function resourceBack(event: Event) {
@@ -58,13 +42,11 @@ function escape(event: KeyboardEvent) {
   // Để thao tác kéo trên canvas nhận Esc ở pha capture của window trước.
   if (event.currentTarget === window && event.target !== window) return;
   if (event.defaultPrevented || event.repeat || event.shiftKey ||
-      !isSingleKeyShortcut(event, 'Escape', null, isComposing())) return;
-  const field = [event.target, document.activeElement]
-    .find((el): el is Element => el instanceof Element && isEditableTarget(el));
-  if (field && !closesFrame(field)) return;
+      !isSingleKeyShortcut(event, 'Escape', document.activeElement, isComposing()) ||
+      (event.target instanceof Element && shouldIgnoreGlobalShortcut(event, event.target, false))) return;
   const dialog = event.target instanceof Element && event.target.closest('dialog[open]');
   if (dialog && !dialog.hasAttribute('data-back-layer') && !dialog.matches('.is-docked')) return;
-  if (field ? closeTopLayer() : handleBack()) {
+  if (handleBack()) {
     event.preventDefault();
     // Chặn cả cancel mặc định của <dialog> và phím tắt cục bộ bên dưới.
     event.stopImmediatePropagation();
