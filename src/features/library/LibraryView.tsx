@@ -1,10 +1,11 @@
 import { useBackLayer } from '../../app/backStack';
 import { requestLeave, SectionDrafts, useSectionDraft, useSectionDrafts, useSectionLeave } from '../../app/ConfirmDialog';
-import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
+import { desktopHost, usePaneWidth, useViewportHeight, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
+import { isAltChordShortcut, isEditableTarget, isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
 import { ArrowLeft, BookOpen, Maximize2, PanelLeft, PanelLeftClose, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type NormalizedRect,
@@ -21,6 +22,43 @@ import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 import { LibrarySidebarPinnedContext } from './PdfReaderToolbar';
+
+const SHORT_READER_HEIGHT_PX = 480;
+
+function hasAssistiveHudFocus(host: HTMLElement | null): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !host?.contains(active)) return false;
+  if (!active.closest('.pdf-hud-top, .pdf-scrubber-bar, .pdf-col-snap-bar, .pdf-scrubber-nav-back')) {
+    return false;
+  }
+  if (document.documentElement.dataset.kbd === '1') return true;
+  try {
+    return active.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+}
+
+function shouldSuppressReaderAutoHide(host: HTMLElement | null, sheetOpen: boolean): boolean {
+  if (sheetOpen) return true;
+  const root = document.documentElement;
+  if (root.hasAttribute('data-ime-open')) return true;
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(forced-colors: active)')?.matches) {
+    return true;
+  }
+  const active = document.activeElement;
+  if (isEditableTarget(active)) return true;
+  if (host?.querySelector('.pdf-search-bar, .pdf-bookmark-form, .pdf-annotation, .pdf-quick-pill')) {
+    return true;
+  }
+  if (hasAssistiveHudFocus(host)) {
+    return true;
+  }
+  if (document.querySelector('dialog[open]:not(.is-docked), [aria-modal="true"]')) {
+    return true;
+  }
+  return false;
+}
 
 export interface LibraryJumpTarget {
   bookId: string;
@@ -115,6 +153,10 @@ function LibraryContent({
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => desktopHost());
   const [hudVisible, setHudVisible] = useState<boolean>(true);
+  const autoHiddenHudRef = useRef<boolean>(false);
+  const prevShortLandscapeRef = useRef<boolean>(false);
+  const lastAutoHideBookRef = useRef<string | null>(null);
+  const hudComposingRef = useRef<boolean>(false);
   const [viewMode, setViewMode] = useState<'shelf' | 'reader'>(
     () => initialViewMode ?? (jumpTarget || initialBookId ? 'reader' : 'shelf'),
   );
@@ -514,6 +556,7 @@ function LibraryContent({
     if (desktopHost()) {
       return;
     }
+    autoHiddenHudRef.current = false;
     setHudVisible((prev) => !prev);
   };
 
@@ -573,9 +616,95 @@ function LibraryContent({
 
   const libraryHost = useRef<HTMLDivElement>(null);
   const windowWidth = useViewportWidth();
+  const windowHeight = useViewportHeight();
   const libraryWidth = usePaneWidth(libraryHost, viewMode === 'reader') || windowWidth;
   const canPin = !touchHost && libraryWidth >= 600 + 288;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
+  const isShortLandscape =
+    touchHost &&
+    windowHeight < SHORT_READER_HEIGHT_PX &&
+    windowWidth >= windowHeight;
+  const readerSheetOpen = mobileDrawerOpen || Boolean(inlineClozeTarget);
+
+  const showHudAndFocusToolbar = useCallback(() => {
+    autoHiddenHudRef.current = false;
+    setHudVisible(true);
+    window.requestAnimationFrame(() => {
+      libraryHost.current
+        ?.querySelector<HTMLElement>('.pdf-hud-top button:not(:disabled)')
+        ?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!touchHost || viewMode !== 'reader' || !selectedBook) {
+      prevShortLandscapeRef.current = false;
+      lastAutoHideBookRef.current = null;
+      autoHiddenHudRef.current = false;
+      return;
+    }
+    const enteringShort = isShortLandscape && (
+      !prevShortLandscapeRef.current || lastAutoHideBookRef.current !== selectedBook.id
+    );
+    const leavingShort = !isShortLandscape && prevShortLandscapeRef.current;
+    prevShortLandscapeRef.current = isShortLandscape;
+
+    if (enteringShort) {
+      lastAutoHideBookRef.current = selectedBook.id;
+      if (!shouldSuppressReaderAutoHide(libraryHost.current, readerSheetOpen)) {
+        autoHiddenHudRef.current = true;
+        setHudVisible(false);
+      }
+    } else if (leavingShort && autoHiddenHudRef.current) {
+      autoHiddenHudRef.current = false;
+      setHudVisible(true);
+    }
+  }, [touchHost, viewMode, selectedBook?.id, isShortLandscape, readerSheetOpen]);
+
+  useEffect(() => {
+    if (!touchHost || viewMode !== 'reader' || !selectedBook || hudVisible) {
+      return;
+    }
+    const onCompositionStart = () => { hudComposingRef.current = true; };
+    const onCompositionEnd = () => { hudComposingRef.current = false; };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        shouldIgnoreGlobalShortcut(event, document.activeElement, hudComposingRef.current) ||
+        (event.target instanceof Element && isEditableTarget(event.target))
+      ) {
+        return;
+      }
+      if (document.querySelector('dialog[open]:not(.is-docked), [aria-modal="true"]')) {
+        return;
+      }
+      const isPaperEnter =
+        event.key === 'Enter' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        event.target instanceof Element &&
+        event.target.classList.contains('ash-paper-surface');
+      if (
+        isPaperEnter ||
+        isSingleKeyShortcut(event, 'h', document.activeElement, hudComposingRef.current) ||
+        isAltChordShortcut(event, 'h', document.activeElement, hudComposingRef.current)
+      ) {
+        event.preventDefault();
+        showHudAndFocusToolbar();
+      }
+    };
+    window.addEventListener('compositionstart', onCompositionStart, true);
+    window.addEventListener('compositionend', onCompositionEnd, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      hudComposingRef.current = false;
+      window.removeEventListener('compositionstart', onCompositionStart, true);
+      window.removeEventListener('compositionend', onCompositionEnd, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [touchHost, viewMode, selectedBook, hudVisible, showHudAndFocusToolbar]);
   const closeDrawer = useCallback(() => leaveSidebar(() => setMobileDrawerOpen(false)), [leaveSidebar]);
   const tocDialog = useModal(temporary, closeDrawer);
   useEffect(() => {
@@ -739,7 +868,19 @@ function LibraryContent({
   );
 
   return (
-    <div ref={libraryHost} className="library-reader-host">
+    <div ref={libraryHost} className="library-reader-host relative">
+      {touchHost && selectedBook && !hudVisible && (
+        <button
+          type="button"
+          data-testid="reader-show-hud-btn"
+          className="ash-btn reader-hud-restore min-h-touch"
+          data-variant="secondary"
+          onClick={showHudAndFocusToolbar}
+          aria-label="Hiện thanh công cụ trình đọc"
+        >
+          Hiện thanh công cụ
+        </button>
+      )}
       <div className="library-layout" data-pinned={sidebarPinned || undefined}>
         <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú">
           <div className="toc-sheet-head flex items-center justify-between gap-2 pb-1">

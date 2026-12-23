@@ -229,3 +229,28 @@
   .evidence-sheet { height: min(86dvh, calc(100dvh - env(safe-area-inset-top, 0px))); }
   .evidence-sheet h2 { overflow-wrap: anywhere; }
 }
+
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .ash-paper-surface {
+  padding: var(--space-6) var(--space-8) var(--space-20);
+}
+.pdf-reader[data-immersive="true"][data-portrait-compact="true"][data-hud-hidden="true"] .ash-paper-surface {
+  padding: var(--space-6) var(--space-4) var(--space-20);
+}
+.reader-hud-restore {
+  position: absolute;
+  top: var(--space-8);
+  left: var(--space-8);
+  z-index: var(--z-status);
+}
+.reader-hud-restore:not(:focus, :focus-visible) {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

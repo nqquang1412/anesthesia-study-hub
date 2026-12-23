@@ -1367,4 +1367,98 @@ describe('LibraryView · Windows multi-PDF import', () => {
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevWidth });
     }
   });
+
+  it('RM-23 (#253) · tự ẩn HUD ở màn ngang thấp Android, bật lại bằng chạm/bàn phím với IME guard và giữ HUD khi tìm kiếm/mở sheet/trình đọc màn hình', async () => {
+    const book = makeBook('book-hud-253', 'Miller Landscape');
+    mockedApi.libraryListBooks.mockResolvedValue([book]);
+    const uaSpy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15)');
+    const prevW = window.innerWidth;
+    const prevH = window.innerHeight;
+    const setSize = async (w: number, h: number) => {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: w });
+      Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: h });
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      // 1) Mở trực tiếp ở điện thoại ngang 872x392 -> tự ẩn HUD và hiện nút khôi phục cho bàn phím/SR.
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 872 });
+      Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: 392 });
+      await act(async () => {
+        root!.render(<LibraryView key="hud-land" initialBookId={book.id} initialViewMode="reader" />);
+      });
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBe('true');
+      const restoreBtn = container!.querySelector<HTMLButtonElement>('[data-testid="reader-show-hud-btn"]');
+      expect(restoreBtn).not.toBeNull();
+
+      // 2) IME composing / keyCode 229 KHÔNG được kích hoạt phím h hiện HUD.
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', isComposing: true, bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', keyCode: 229, bubbles: true }));
+      });
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBe('true');
+
+      // 3) Nhấn phím h bình thường -> hiện lại HUD.
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+      });
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
+
+      // 4) Bấm nút "Ẩn thanh công cụ" rồi khôi phục bằng nút keyboard/SR [data-testid="reader-show-hud-btn"].
+      const hideBtn = Array.from(container!.querySelectorAll('button')).find(b => b.textContent?.includes('Ẩn thanh công cụ'))!;
+      await act(async () => { hideBtn.click(); });
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBe('true');
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="reader-show-hud-btn"]')!.click();
+      });
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
+
+      // 5) Đang xoay dọc (390x844) mở thanh Tìm kiếm, xoay sang ngang (872x392) -> KHÔNG tự ẩn HUD.
+      await setSize(390, 844);
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-search-toggle"]')!.click();
+      });
+      expect(container!.querySelector('.pdf-search-bar')).not.toBeNull();
+      await setSize(872, 392);
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
+
+      // 6) Đóng tìm kiếm, mở sheet Mục lục ở dọc, xoay ngang -> KHÔNG tự ẩn HUD.
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Đóng thanh tìm kiếm"]')!.click();
+      });
+      expect(container!.querySelector('.pdf-search-bar')).toBeNull();
+      await setSize(390, 844);
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('button[aria-label="Hiện mục lục"]')!.click();
+      });
+      await setSize(872, 392);
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('button[aria-label="Đóng mục lục"]')!.click();
+      });
+
+      // 7) Khi bàn phím đang focus trên HUD, xoay ngang KHÔNG tự ẩn HUD.
+      await setSize(390, 844);
+      document.documentElement.dataset.kbd = '1';
+      container!.querySelector<HTMLButtonElement>('.pdf-hud-top button')?.focus();
+      await setSize(872, 392);
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
+      delete document.documentElement.dataset.kbd;
+
+      // 8) Xoay dọc bình thường -> xoay ngang -> tự ẩn; xoay lại dọc -> tự hiện lại.
+      await setSize(390, 844);
+      container!.querySelector<HTMLElement>('.pdf-reader .ash-paper-surface')?.focus();
+      await setSize(872, 392);
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBe('true');
+      await setSize(390, 844);
+      expect(container!.querySelector('.pdf-reader')?.getAttribute('data-hud-hidden')).toBeNull();
+    } finally {
+      delete document.documentElement.dataset.kbd;
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
+      Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: prevH });
+      uaSpy.mockRestore();
+    }
+  });
 });

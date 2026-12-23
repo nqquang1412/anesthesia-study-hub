@@ -894,6 +894,54 @@ it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :
   expect(trimPinRail.get('right')).toBe('8%');
 });
 
+it('#253 · #243 · giữ nguyên 100% và áp dụng quy tắc data-text-zoom="large" + màn ngang thấp dùng chuẩn token/mốc có sẵn', () => {
+  const declsOf = (cssText: string, selector: string, parentAt?: { name: string; params: string }): Map<string, string> => {
+    const map = new Map<string, string>();
+    parse(cssText).walkRules(rule => {
+      const at = rule.parent?.type === 'atrule' ? rule.parent : null;
+      if (parentAt) {
+        if (!at || at.name !== parentAt.name || at.params.trim() !== parentAt.params) return;
+      } else if (at && (at.name === 'media' || at.name === 'container')) {
+        return;
+      }
+      if (!rule.selectors.some(s => s.trim() === selector)) return;
+      rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+
+  // #243 Tổng quan: ở @container (width < 50rem) chỉ đổi sang 1 cột khi :root[data-text-zoom="large"] (không bọc overflow-x: auto).
+  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-modules', { name: 'container', params: '(width < 50rem)' }).get('display')).toBe('block');
+  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-modpick', { name: 'container', params: '(width < 50rem)' }).get('display')).toBe('block');
+  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-table', { name: 'container', params: '(width < 36rem)' }).get('display')).toBe('block');
+  expect(todayResponsiveCss).not.toContain('overflow-x: auto');
+
+  // #243 Huy hiệu thanh dưới: không thêm margin-inline-start ở 100%, chỉ xếp cột và ẩn nhãn tràn trên :root[data-text-zoom="large"] trong pillnav < 36rem.
+  expect(declsOf(tokensCss, '.pill-tab-badge').has('margin-inline-start')).toBe(false);
+  expect(declsOf(tokensCss, ':root[data-text-zoom="large"] .pill-tab-icon', { name: 'container', params: 'pillnav (width < 36rem)' }).get('flex-direction')).toBe('column-reverse');
+  expect(declsOf(tokensCss, ':root[data-text-zoom="large"] .pill-tab-label', { name: 'container', params: 'pillnav (width < 36rem)' }).get('display')).toBe('none');
+
+  // RM-23: hộp Hiển thị có max-height + overflow-y: auto; Reader ẩn HUD rút padding; Gia sư ngang thấp co padding và giữ min-height theo --control-min.
+  const displayPop = declsOf(tokensCss, '.top-nav-display-popover');
+  expect(displayPop.get('max-height')).toContain('--visible-height');
+  expect(displayPop.get('overflow-y')).toBe('auto');
+
+  const readerHiddenPad = declsOf(tokensCss, '.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .ash-paper-surface');
+  expect(readerHiddenPad.get('padding')).toBe('var(--space-6) var(--space-8) var(--space-20)');
+  expect(declsOf(tokensCss, '.reader-hud-restore:not(:focus, :focus-visible)').get('clip-path')).toBe('inset(50%)');
+
+  const landscapeOpts = declsOf(tokensCss, '.study-desk .option-btn', { name: 'media', params: '(max-height: 520px) and (orientation: landscape)' });
+  expect(landscapeOpts.get('min-height')).toBe('var(--control-min)');
+  expect(landscapeOpts.get('padding')).toBe('var(--space-8) var(--space-12)');
+
+  // RM-24: dock FSRS ở chữ lớn khóa <= 25dvh, 4 cột màn rộng và 2×2 ở < 50rem.
+  const largeDock = declsOf(tokensCss, ':root[data-text-zoom="large"] .workbench-action-bar.study-dock');
+  expect(largeDock.get('max-height')).toContain('25dvh');
+  expect(largeDock.get('overflow-y')).toBe('auto');
+  expect(declsOf(tokensCss, ':root[data-text-zoom="large"] .study-dock .fsrs-row--dock').get('grid-template-columns')).toBe('repeat(4, minmax(0, 1fr))');
+  expect(declsOf(tokensCss, ':root[data-text-zoom="large"] .study-dock .fsrs-row--dock', { name: 'container', params: 'study-stage (width < 50rem)' }).get('grid-template-columns')).toBe('repeat(2, minmax(0, 1fr))');
+});
+
 it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô chọn thật, Màu gốc, vạch lề, forced-colors, prefers-contrast và 0 màu cứng', () => {
   const parseColor = (raw: string): [number, number, number, number] => {
     const s = raw.trim();
