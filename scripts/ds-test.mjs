@@ -1430,7 +1430,7 @@ test('RM-17d · khóa thang chữ toàn kho (<= 9 cỡ chữ, <= 60 caption <13p
 
   for (const [file, target, replacement, rule] of [
     ['src/features/workbench/WorkbenchQuestionPane.tsx', 'className="study-core-heading text-title"', 'className="study-core-heading text-lg"', 'cỡ chữ cũ Tailwind'],
-    ['src/features/workbench/WorkbenchQuestionPane.tsx', 'className="study-tip-heading text-body font-semibold"', 'className="study-tip-heading text-label font-semibold"', 'tiêu đề nhỏ hơn thân'],
+    ['src/features/workbench/WorkbenchQuestionPane.tsx', 'className="study-tip-heading text-reading font-semibold"', 'className="study-tip-heading text-label font-semibold"', 'tiêu đề nhỏ hơn thân'],
     ['src/features/workbench/WorkbenchQuestionPane.tsx', '<span className="num">Đã có {linkedCards.length} thẻ</span>', '<span className="font-mono">Đã có {linkedCards.length} thẻ</span>', 'mono chữ Việt'],
     ['src/features/workbench/WorkbenchSubbar.tsx', 'className="study-exam-clock num"', 'className="study-exam-clock font-mono"', 'mono chữ Việt'],
     ['src/features/dashboard/TodayHero.tsx', 'className="today-heading text-display"', 'className="today-heading text-[11px]"', 'cỡ chữ tùy ý'],

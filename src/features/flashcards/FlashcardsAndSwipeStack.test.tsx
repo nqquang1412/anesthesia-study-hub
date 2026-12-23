@@ -1109,6 +1109,29 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     }
   });
 
+  it('#266 · Android màn thấp có bàn phím: hộp thẻ gộp tiêu đề và nút Lưu vào một hàng', async () => {
+    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+    const { readFileSync } = (await loadBuiltin('fs')) as { readFileSync: (path: string, encoding: 'utf8') => string };
+    const css = readFileSync('src/styles/components/ime.css', 'utf8');
+    const start = css.indexOf(':root[data-ime-open] dialog.flashcard-editor { container: ime-editor / size; }');
+    expect(start).toBeGreaterThan(-1);
+    const low = css.slice(start);
+    expect(low).toContain('@container ime-editor (height < 240px)');
+    expect(low).toMatch(/\.flashcard-editor-foot\s*\{[^}]*position: absolute;/);
+    // Mọi luật đều cần data-ime-open, thuộc tính chỉ có trên Android.
+    const selectors = low.replace(/\/\*[\s\S]*?\*\//g, '').match(/^ {2}[^\s{}][^{}]*(?=\{)/gm)!;
+    for (const selector of selectors) expect(selector.trim()).toMatch(/^:root\[data-ime-open\] /);
+
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal isOpen decks={[DEFAULT_DECK]} platform="android" onClose={() => {}} onSaved={() => {}} />,
+      );
+    });
+    const dialog = container!.querySelector('.flashcard-editor')!;
+    expect([...dialog.children].map((el) => el.className.match(/flashcard-editor-(?:head|foot)|overflow-y-auto/)?.[0]))
+      .toEqual(['flashcard-editor-head', 'overflow-y-auto', 'flashcard-editor-foot']);
+  });
+
   it('leaves Enter to the focused source button but flips on the desktop card itself', async () => {
     setViewportDesktop(true);
     const onJumpToQuestion = vi.fn();

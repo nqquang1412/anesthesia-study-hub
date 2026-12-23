@@ -22,11 +22,15 @@ function revealField(top: number, bottom: number) {
   if (actions) bottom = Math.min(bottom, actions.getBoundingClientRect().top);
   const scrollers: HTMLElement[] = [];
   for (let el = field.parentElement; el; el = el.parentElement) {
-    if (!['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) continue;
-    const bounds = el.getBoundingClientRect();
-    top = Math.max(top, bounds.top);
-    bottom = Math.min(bottom, bounds.bottom);
-    if (el.scrollHeight > el.clientHeight) scrollers.push(el);
+    const { overflowY, position } = getComputedStyle(el);
+    if (['auto', 'scroll'].includes(overflowY)) {
+      const bounds = el.getBoundingClientRect();
+      top = Math.max(top, bounds.top);
+      bottom = Math.min(bottom, bounds.bottom);
+      if (el.scrollHeight > el.clientHeight) scrollers.push(el);
+    }
+    // Hộp nổi không bị khung cuộn của màn phía sau cắt.
+    if (position === 'fixed') break;
   }
   const rect = field.getBoundingClientRect();
   if (rect.bottom <= bottom - 8 && rect.top >= top) return;

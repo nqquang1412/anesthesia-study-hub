@@ -83,8 +83,21 @@ function resolveDeckColorVar(token: string | null | undefined): string {
 }
 
 const BROWSE_PAGE_SIZE = 200;
-const MAX_AUTO_EXPAND_BROWSE_LIMIT = 10_000;
+// Bằng MAX_LIST_LIMIT của ash-core: mỗi lượt đọc trả tối đa từng này thẻ.
+const LIST_READ_MAX = 500;
 const COMPACT_LIST_KEY = 'ash-flashcards-compact';
+
+async function readCards(deckId: string | null, count: number): Promise<FlashcardRecord[]> {
+  const cards = new Map<string, FlashcardRecord>();
+  for (let offset = 0; cards.size < count;) {
+    const size = Math.min(count - cards.size, LIST_READ_MAX);
+    const page = await ashApi.flashcardListCards(deckId, size, offset);
+    for (const card of page) cards.set(card.id, card);
+    if (page.length < size) break;
+    offset += page.length;
+  }
+  return [...cards.values()];
+}
 
 function readCompactList(): boolean {
   try {
@@ -169,6 +182,27 @@ function foldVietnameseSearch(input: string): string {
     .trim();
 }
 
+// Mỗi trang đọc thêm lọc lại cả danh sách, nên chỉ bỏ dấu một lần cho mỗi thẻ.
+const foldedCards = new WeakMap<FlashcardRecord, string>();
+
+function foldedCardText(card: FlashcardRecord): string {
+  let text = foldedCards.get(card);
+  if (text === undefined) {
+    text = foldVietnameseSearch(
+      [
+        card.front,
+        card.back,
+        card.clozeTemplate ?? '',
+        card.extraNote ?? '',
+        card.deckName,
+        card.bookTitle ?? '',
+      ].join(' '),
+    );
+    foldedCards.set(card, text);
+  }
+  return text;
+}
+
 function makeReviewIdempotencyKey(cardId: string, seq: number): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `fc-review:${cardId}:${crypto.randomUUID()}`;
@@ -246,7 +280,7 @@ export function FlashcardsView({
   const selectedDeckId = browseRequest.deckId;
   const browseRequestRef = useRef(browseRequest);
   browseRequestRef.current = browseRequest;
-  // Android giữ nguyên bố cục, kể cả máy tính bảng.
+  // Android không có danh sách Gọn, kể cả máy tính bảng.
   const android = androidHost();
   const [compactList, setCompactList] = useState<boolean>(readCompactList);
   const compact = compactList && isDesktop && !android;
@@ -290,6 +324,7 @@ export function FlashcardsView({
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<CardStatusFilter>('all');
+  const [scanFailed, setScanFailed] = useState<boolean>(false);
 
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [editingCard, setEditingCard] = useState<FlashcardRecord | null>(null);
@@ -408,7 +443,12 @@ export function FlashcardsView({
       node.focus({ preventScroll: true });
     }
   };
-  const totalCardsCount = queueCounts?.flashcardTotalCount ?? cards.length;
+  // srsGetQueueCounts không đếm thẻ OSCE, số thẻ của từng bộ thì có.
+  const totalCardsCount = Math.max(
+    queueCounts?.flashcardTotalCount ?? 0,
+    decks.reduce((sum, d) => sum + d.cardCount, 0),
+    cards.length,
+  );
   const deckControlsVisible = !mobileReview && (totalCardsCount > 0 || decks.length > 1 || !!deckForm);
   const deleteDeckVisible = deckControlsVisible && !!selectedDeck && !selectedDeck.isDefault &&
     confirmDeleteDeckId === selectedDeck.id;
@@ -529,7 +569,7 @@ export function FlashcardsView({
 
         const [nextDecks, initialBatch, rawNextDue, nextCounts] = await Promise.all([
           ashApi.flashcardListDecks(),
-          ashApi.flashcardListCards(deckFilter, limit + 1, 0),
+          readCards(deckFilter, limit + 1),
           ashApi.flashcardGetDueQueue(deckFilter, DUE_QUEUE_BATCH_SIZE),
           countsPromise,
         ]);
@@ -542,11 +582,11 @@ export function FlashcardsView({
           targetCardId &&
           !nextCards.some((c) => c.id === targetCardId) &&
           nextHasMore &&
-          currentLimit < MAX_AUTO_EXPAND_BROWSE_LIMIT
+          currentLimit < LIST_READ_MAX
         ) {
           const prevCount = nextCards.length;
           currentLimit += BROWSE_PAGE_SIZE;
-          const expandedBatch = await ashApi.flashcardListCards(deckFilter, currentLimit + 1, 0);
+          const expandedBatch = await readCards(deckFilter, currentLimit + 1);
           if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
             return false;
           }
@@ -571,6 +611,7 @@ export function FlashcardsView({
         setDecks(nextDecks);
         setCards(nextCards.filter((c) => notDeleted(c.id)));
         setHasMoreCards(nextHasMore);
+        setScanFailed(false);
         if (currentLimit !== limit) {
           setBrowseLimit(currentLimit);
         }
@@ -590,6 +631,7 @@ export function FlashcardsView({
       } catch (err) {
         if (!unmountedRef.current && loadStartSeq === latestLoadSeqRef.current) {
           setErrorMessage(err instanceof Error ? err.message : String(err));
+          setScanFailed(true);
         }
         return false;
       } finally {
@@ -653,6 +695,38 @@ export function FlashcardsView({
     void loadWorkspaceData(browseRequest.deckId, BROWSE_PAGE_SIZE, browseRequest.targetCardId);
   }, [browseRequest, loadWorkspaceData]);
 
+  // Đang tìm hoặc lọc thì đọc tiếp từng trang đến hết kho. Bỏ lọc, đổi bộ, xóa thẻ
+  // hay tải lại đều bỏ trang đang chờ.
+  const filtering = statusFilter !== 'all' || foldVietnameseSearch(searchQuery) !== '';
+  const scanning = mode === 'browse' && filtering && hasMoreCards && !scanFailed;
+  const canScan = scanning && !isLoading && !isLoadingMore && deleteProgress === null;
+  useEffect(() => {
+    if (!canScan) return;
+    let current = true;
+    // Đọc lùi một thẻ. Không gặp lại thẻ cuối nghĩa là kho vừa đổi, đọc lại để không sót.
+    const last = cards.at(-1);
+    void ashApi.flashcardListCards(selectedDeckId, LIST_READ_MAX, Math.max(0, cards.length - 1))
+      .then((page) => {
+        if (!current) return;
+        const known = new Set(cards.map((c) => c.id));
+        const fresh = page.filter((c) => !known.has(c.id));
+        if (last && (page[0]?.id !== last.id || fresh.length !== page.length - 1)) {
+          void loadWorkspaceData(selectedDeckId, cards.length, null, true);
+          return;
+        }
+        setCards((prev) => [...prev, ...fresh]);
+        setHasMoreCards(page.length === LIST_READ_MAX);
+      })
+      .catch((err) => {
+        if (!current) return;
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setScanFailed(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [canScan, cards.length, selectedDeckId, loadWorkspaceData]);
+
   useEffect(() => {
     if (
       mode === 'review' &&
@@ -683,7 +757,7 @@ export function FlashcardsView({
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest' });
     }
-  }, [mode, focusedCardId, cards]);
+  }, [mode, focusedCardId, isLoading]);
 
   const refreshCountsSilently = useCallback(() => {
     if (typeof ashApi.srsGetQueueCounts !== 'function') {
@@ -1122,7 +1196,7 @@ export function FlashcardsView({
     if (deleted.size > 0) {
       // Còn trang chưa tải thì nạp bù trước, để danh sách không trống trong khi kho vẫn còn thẻ.
       const refilled = hasMoreCards && browseRequestRef.current === request &&
-        await loadWorkspaceData(request.deckId, browseLimit, null, true);
+        await loadWorkspaceData(request.deckId, Math.max(browseLimit, cards.length), null, true);
       if (!refilled) dropDeletedCards(deleted);
     }
     if (reason) {
@@ -1147,22 +1221,13 @@ export function FlashcardsView({
       if (!queryFolded) {
         return true;
       }
-      const haystack = foldVietnameseSearch(
-        [
-          card.front,
-          card.back,
-          card.clozeTemplate ?? '',
-          card.extraNote ?? '',
-          card.deckName,
-          card.bookTitle ?? '',
-        ].join(' '),
-      );
-      return haystack.includes(queryFolded);
+      return foldedCardText(card).includes(queryFolded);
     });
   }, [cards, searchQuery, statusFilter]);
+  const shownCards = useMemo(() => filteredCards.slice(0, browseLimit), [filteredCards, browseLimit]);
 
   const deleteVisible = !!confirmDeleteCardId && !isLoading && mode === 'browse' &&
-    filteredCards.some(card => card.id === confirmDeleteCardId);
+    shownCards.some(card => card.id === confirmDeleteCardId);
   useBackLayer(deleteVisible, () => {
     restoreDelete.current = confirmDeleteCardId;
     setConfirmDeleteCardId(null);
@@ -1172,13 +1237,7 @@ export function FlashcardsView({
     if (confirmDeleteCardId && !deleteVisible) setConfirmDeleteCardId(null);
   }, [confirmDeleteCardId, deleteVisible]);
 
-  const deckTotal = Math.max(
-    selectedDeck
-      ? selectedDeck.cardCount
-      : (queueCounts?.flashcardTotalCount ??
-          decks.reduce((sum, d) => sum + d.cardCount, 0)),
-    cards.length,
-  );
+  const deckTotal = selectedDeck ? Math.max(selectedDeck.cardCount, cards.length) : totalCardsCount;
   const displayDueCount = !dueBatchHasMore
     ? dueQueue.length
     : exactBackendRemaining !== null && exactBackendRemaining >= dueQueue.length
@@ -1210,13 +1269,42 @@ export function FlashcardsView({
         setStatusFilter('all');
         setFocusedCardId(id);
         setMode('browse');
-        if (!cards.some(card => card.id === id)) void loadWorkspaceData(selectedDeckId, browseLimit, id);
+        if (!cards.slice(0, browseLimit).some(card => card.id === id)) void loadWorkspaceData(selectedDeckId, browseLimit, id);
       }}>
       <Edit3 size={16} aria-hidden="true" /> Quản lý thẻ này
     </button>
   );
 
-  const emptyList = (
+  const changeFilter = (query: string, status: CardStatusFilter) => {
+    setSearchQuery(query);
+    setStatusFilter(status);
+    if (scanFailed) {
+      setErrorMessage(null);
+      setScanFailed(false);
+    }
+  };
+
+  const scanStatus = scanning ? (
+    <InlineStatus busy={true} busyLabel="Đang tìm trong kho thẻ…" testId="flashcards-scanning" />
+  ) : filtering && hasMoreCards ? (
+    <div className="fc-card-muted flex flex-wrap items-center justify-center gap-3 rounded-xl border p-3 text-body">
+      <span>Chưa tìm hết kho thẻ.</span>
+      <button
+        type="button"
+        className="ash-btn min-h-touch"
+        data-variant="secondary"
+        data-size="sm"
+        onClick={() => {
+          setErrorMessage(null);
+          setScanFailed(false);
+        }}
+      >
+        Tìm tiếp
+      </button>
+    </div>
+  ) : null;
+
+  const emptyList = scanStatus ?? (
     <div className="fc-card-muted rounded-xl border p-8 text-center text-body">
       <p>Không tìm thấy thẻ nào khớp bộ lọc hiện tại.</p>
       {(statusFilter !== 'all' || searchQuery) && (
@@ -1225,10 +1313,7 @@ export function FlashcardsView({
           className="ash-btn min-h-touch mt-3"
           data-variant="secondary"
           data-size="sm"
-          onClick={() => {
-            setSearchQuery('');
-            setStatusFilter('all');
-          }}
+          onClick={() => changeFilter('', 'all')}
         >
           Xóa bộ lọc
         </button>
@@ -1320,10 +1405,11 @@ export function FlashcardsView({
     </>
   );
 
-  const loadMoreRow = hasMoreCards && (
+  const loadMoreRow = (filteredCards.length > browseLimit || (hasMoreCards && !filtering)) && (
     <div className="fc-card-secondary flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-label">
       <span className="num">
-        Đang hiển thị {cards.length}{android ? ` / ${deckTotal}` : ''} thẻ
+        Đang hiển thị {shownCards.length}
+        {filtering && !scanStatus && filteredCards.length < deckTotal ? ` / ${filteredCards.length}` : ''} thẻ
       </span>
       <button
         type="button"
@@ -1332,7 +1418,9 @@ export function FlashcardsView({
         onClick={() => {
           const nextLimit = browseLimit + BROWSE_PAGE_SIZE;
           setBrowseLimit(nextLimit);
-          void loadWorkspaceData(selectedDeckId, nextLimit, null, true);
+          if (!filtering && hasMoreCards && cards.length < nextLimit) {
+            void loadWorkspaceData(selectedDeckId, nextLimit, null, true);
+          }
         }}
         className="ash-btn min-h-touch"
         data-variant="secondary"
@@ -1379,7 +1467,6 @@ export function FlashcardsView({
             <div
               className={`fc-text-secondary flex flex-wrap items-center gap-3 text-body num ${totalCardsCount === 0 ? 'hidden' : ''}`}
             >
-              {android && <span>{selectedDeck ? 'Trong bộ' : 'Tổng thẻ'}: {deckTotal}</span>}
               <span>Tạm hoãn: {suspendedCount}</span>
             </div>
           </div>
@@ -2111,7 +2198,7 @@ export function FlashcardsView({
                 type="search"
                 aria-label="Tìm kiếm thẻ ghi nhớ"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => changeFilter(e.target.value, statusFilter)}
                 onCompositionStart={() => {
                   inputComposingRef.current = true;
                 }}
@@ -2135,7 +2222,7 @@ export function FlashcardsView({
                   key={opt.id}
                   type="button"
                   aria-pressed={statusFilter === opt.id}
-                  onClick={() => setStatusFilter(opt.id)}
+                  onClick={() => changeFilter(searchQuery, opt.id)}
                   className={`ash-chip min-h-touch ${statusFilter === opt.id ? 'is-active' : ''}`}
                 >
                   <span>{opt.label}</span>
@@ -2166,7 +2253,7 @@ export function FlashcardsView({
             <>
               <CompactCardList
                 key={`${selectedDeckId}|${statusFilter}|${searchQuery}`}
-                cards={filteredCards}
+                cards={shownCards}
                 showDeck={decks.length > 1}
                 focusedCardId={focusedCardId}
                 fallbackFocusRef={searchInputRef}
@@ -2177,11 +2264,12 @@ export function FlashcardsView({
               >
                 {emptyList}
               </CompactCardList>
-              {filteredCards.length > 0 && loadMoreRow}
+              {shownCards.length > 0 && scanStatus}
+              {shownCards.length > 0 && loadMoreRow}
             </>
-          ) : filteredCards.length === 0 ? emptyList : (
+          ) : shownCards.length === 0 ? emptyList : (
             <div className="flex flex-col gap-3">
-              {filteredCards.map((card, index) => {
+              {shownCards.map((card, index) => {
                 const isFocused = focusedCardId === card.id;
                 const isImageCard = isImage(card.sourceRef);
                 const summary = cardSummary(card.front, index);
@@ -2193,7 +2281,7 @@ export function FlashcardsView({
                     className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}`}
                   >
                     <div className="flex flex-wrap items-center gap-2 text-label">
-                      {(android || decks.length > 1) && (
+                      {decks.length > 1 && (
                         <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
                           {card.deckName}
                         </span>
@@ -2299,6 +2387,7 @@ export function FlashcardsView({
                 );
               })}
 
+              {scanStatus}
               {loadMoreRow}
             </div>
           )}

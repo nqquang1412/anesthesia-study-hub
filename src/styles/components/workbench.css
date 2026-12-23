@@ -744,8 +744,6 @@
 .study-tip-heading {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--type-body);
-  line-height: var(--type-body-lh);
   font-weight: 600;
 }
 

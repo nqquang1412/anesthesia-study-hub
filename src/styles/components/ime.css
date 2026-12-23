@@ -136,3 +136,33 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+/* Điện thoại ngang chỉ còn khoảng 130 px cho hộp thẻ: nút Đóng, tiêu đề và Lưu
+   chung một hàng chạm, phần còn lại dành cho ô đang gõ. */
+:root[data-ime-open] dialog.flashcard-editor { container: ime-editor / size; }
+@container ime-editor (height < 240px) {
+  :root[data-ime-open] .flashcard-editor > .flashcard-editor-head {
+    flex-flow: row-reverse nowrap;
+    justify-content: flex-end;
+    padding: 0 var(--space-8);
+  }
+  /* Chừa chỗ cho nút Đóng và Lưu. */
+  :root[data-ime-open] .flashcard-editor-head > div { max-width: calc(100% - 4 * var(--control-touch)); }
+  :root[data-ime-open] .flashcard-editor-head h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :root[data-ime-open] .flashcard-editor > .flashcard-editor-foot {
+    position: absolute;
+    inset: 0 var(--space-12) auto auto;
+    padding: 0;
+    border: 0;
+  }
+  :root[data-ime-open] .flashcard-editor-foot > [data-variant="ghost"] { display: none; }
+  :root[data-ime-open] .flashcard-editor > .overflow-y-auto { padding-block: var(--space-4); }
+  /* Cỡ chữ 200% vẫn đủ hai dòng. */
+  :root[data-ime-open] .flashcard-editor textarea {
+    max-height: calc(var(--dialog-limit) - 56px);
+    padding-block: var(--space-2);
+  }
+}

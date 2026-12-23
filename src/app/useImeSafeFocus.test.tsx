@@ -302,6 +302,27 @@ it('cuộn textarea khỏi hàng Kiểm tra và Lưu, giữ khoảng 8 px và kh
   expect(document.activeElement).toBe(textarea);
 });
 
+it('#266 · ô trong hộp nổi không bị tính theo khung cuộn của màn nằm phía sau', () => {
+  mount();
+  const page = document.createElement('div');
+  page.style.overflowY = 'auto';
+  page.getBoundingClientRect = () => new DOMRect(0, 136, 914, 40);
+  const dialog = document.createElement('div');
+  dialog.style.position = 'fixed';
+  const body = document.createElement('div');
+  body.style.overflowY = 'auto';
+  body.getBoundingClientRect = () => new DOMRect(0, 82, 800, 85);
+  Object.defineProperties(body, { scrollHeight: { value: 716 }, clientHeight: { value: 85 } });
+  const textarea = document.createElement('textarea');
+  textarea.getBoundingClientRect = () => new DOMRect(0, 276 - body.scrollTop, 800, 70);
+  body.append(textarea); dialog.append(body); page.append(dialog); host.append(page);
+  viewport.height = 176;
+  native(true, 1248);
+  textarea.focus();
+  act(() => vi.runAllTimers());
+  expect(textarea.getBoundingClientRect().top).toBe(89);
+});
+
 it('không cuộn khi resize giữa phiên ghép, cuộn sau compositionend và keyup 229 cùng frame', () => {
   mount();
   native(true, 600);
