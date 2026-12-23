@@ -791,12 +791,17 @@ function LibraryContent({
   useLayoutEffect(() => {
     const lost = focusedInReader.current;
     if (!lost || lost.isConnected || document.activeElement !== document.body) return;
+    if (document.querySelector('dialog[open]:not(.is-docked), [aria-modal="true"]')) return;
     const shelfButtons = '[data-testid="library-back-to-shelf-btn"], [data-testid="sidebar-open-shelf-btn"]';
     const twin = lost.matches(shelfButtons)
       ? libraryHost.current?.querySelector<HTMLElement>(shelfButtons) : null;
     twin?.focus({ preventScroll: true });
     if (document.activeElement === document.body) sidebarToggle.current?.focus({ preventScroll: true });
   }, [sidebarPinned, tiny]);
+  // Nút mất vì lý do khác (về kệ, đổi sách) thì quên ngay, không để lần đổi cỡ sau kéo tiêu điểm về.
+  useLayoutEffect(() => {
+    if (!focusedInReader.current?.isConnected) focusedInReader.current = null;
+  });
 
   const returnBar = returnToQuestion && onReturnToQuestion ? (
     <div data-testid="library-return-to-question-bar" role="region" aria-label="Quay lại câu hỏi QBank"
