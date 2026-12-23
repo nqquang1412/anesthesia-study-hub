@@ -166,7 +166,7 @@ export function WorkbenchSplitRightPane({
           <div className="split-tabs">
             {(() => {
               const bookTitle = evidenceTarget?.bookTitle ?? 'Sách PDF';
-              const pageSuffix = evidenceTarget ? `, tr. ${(currentPage ?? 0) + 1}` : '';
+              const pageSuffix = evidenceTarget ? ` · tr. ${(currentPage ?? 0) + 1}` : '';
               const fullBookLabel = `${bookTitle}${pageSuffix}`;
               return (
                 <button
@@ -183,7 +183,7 @@ export function WorkbenchSplitRightPane({
                   <span className="inline-flex min-w-0 max-w-full items-baseline">
                     <span className="min-w-0 truncate">{bookTitle}</span>
                     {pageSuffix && (
-                      <span className="shrink-0 whitespace-nowrap tabular-nums">{pageSuffix}</span>
+                      <span className="shrink-0 whitespace-pre tabular-nums">{pageSuffix}</span>
                     )}
                   </span>
                 </button>

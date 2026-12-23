@@ -7859,10 +7859,10 @@ describe('WorkbenchView', () => {
     expect(tabs).not.toBeNull();
     expect(controls).not.toBeNull();
     expect(bookTab).not.toBeNull();
-    expect(bookTab.title).toBe("Miller's Anesthesia, 9th ed., tr. 1");
-    expect(bookTab.getAttribute('aria-label')).toBe("Miller's Anesthesia, 9th ed., tr. 1");
+    expect(bookTab.title).toBe("Miller's Anesthesia, 9th ed. · tr. 1");
+    expect(bookTab.getAttribute('aria-label')).toBe("Miller's Anesthesia, 9th ed. · tr. 1");
     expect(bookTab.querySelector('.truncate')?.textContent).toBe("Miller's Anesthesia, 9th ed.");
-    expect(bookTab.querySelector('.shrink-0.whitespace-nowrap.tabular-nums')?.textContent).toBe(', tr. 1');
+    expect(bookTab.querySelector('.shrink-0.whitespace-pre.tabular-nums')?.textContent).toBe(' · tr. 1');
     expect(termTab.textContent).toBe('Thuật ngữ');
     expect(termTab.title).toBe('Thuật ngữ');
     // Không đặt max-w-36 cố định theo rem lên tab Thuật ngữ khi textZoom phóng chữ mà rem vẫn 16px
