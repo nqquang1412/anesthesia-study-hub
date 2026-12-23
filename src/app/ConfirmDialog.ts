@@ -205,11 +205,18 @@ export function useSectionDrafts() {
     const states = Array.from(checks, check => check());
     return states.includes('busy') ? 'busy' : states.includes('dirty') ? 'dirty' : 'clean';
   }, [checks]);
-  const leaveSection = useCallback((next: () => void) => {
+  const leaveDrafts = useCallback((next: () => void) => {
     const state = checkDrafts();
-    guardDraft(confirm, state === 'dirty', state === 'busy', () => requestLeave(next));
+    guardDraft(confirm, state === 'dirty', state === 'busy', next);
   }, [checkDrafts, confirm]);
-  return useMemo(() => ({ checks, checkDrafts, leaveSection }), [checks, checkDrafts, leaveSection]);
+  const leaveSection = useCallback(
+    (next: () => void) => leaveDrafts(() => requestLeave(next)),
+    [leaveDrafts],
+  );
+  return useMemo(
+    () => ({ checks, checkDrafts, leaveDrafts, leaveSection }),
+    [checks, checkDrafts, leaveDrafts, leaveSection],
+  );
 }
 
 // Giữ nguyên lớp đang sửa trong khi hỏi. Back trên hộp xác nhận tương đương ở lại.

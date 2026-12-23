@@ -1,7 +1,7 @@
 import './workbenchControls.css';
 import { desktopHost, useLargeTextZoom, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useBackLayer } from '../../app/backStack';
-import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
+import { requestLeave, SectionDrafts, useConfirm, useSectionDraft, useSectionDrafts } from '../../app/ConfirmDialog';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
@@ -262,6 +262,11 @@ export function WorkbenchView({
     [onJumpToLibrary, currentReturnContext],
   );
 
+  // Nháp trong khung PDF mất khi khung đọc đóng hoặc đổi sách; nháp thẻ Cloze thì không.
+  const readerDrafts = useSectionDrafts();
+  useSectionDraft(readerDrafts.checkDrafts);
+  const { leaveDrafts: leaveReader, leaveSection: leaveSplit } = readerDrafts;
+
   const evidence = useWorkbenchEvidence({
     unmountedRef,
     splitHostRef,
@@ -275,6 +280,7 @@ export function WorkbenchView({
     activeItem: showResults ? null : session.activeItem,
     previewDetail: preview.previewDetail,
     previewChecked: preview.previewChecked,
+    leaveReader,
     onJumpToLibrary: onJumpToLibrary ? handleJumpToLibraryWithContext : undefined,
     onDataChanged,
   });
@@ -537,9 +543,13 @@ export function WorkbenchView({
   const openBasicCard = () => openCard('basic');
   const toggleSplit = () => {
     if (viewMode === 'session' && session.activeItem?.isLocked) return;
-    handleToggleSplitPane();
+    leaveReader(handleToggleSplitPane);
   };
-  const jump = (ordinal: number) => requestLeave(() => handleJumpSessionOrdinal(ordinal));
+  const jump = (ordinal: number) => {
+    // Bước tình huống còn khóa thì khung đôi đóng lại.
+    const locked = session.sessionState?.navItems.some((item) => item.itemOrdinal === ordinal && item.isLocked);
+    (locked ? leaveSplit : requestLeave)(() => handleJumpSessionOrdinal(ordinal));
+  };
   const openReview = (nextFilter: ReviewFilter, ordinal: number) =>
     requestLeave(() => {
       if (!submittedExam || session.isSessionBusy) return;
@@ -558,7 +568,7 @@ export function WorkbenchView({
       }
     });
   const backToResults = () =>
-    requestLeave(() => {
+    leaveSplit(() => {
       if (session.isSessionBusy) return;
       pendingReview.current = null;
       handleCloseSplitPane();
@@ -573,7 +583,7 @@ export function WorkbenchView({
       onSelectQuestionId?.(id);
     });
   const setup = () =>
-    requestLeave(() => {
+    leaveSplit(() => {
       invalidateSessionWork();
       setReview(null);
       pendingReview.current = null;
@@ -807,7 +817,7 @@ export function WorkbenchView({
           className="ash-btn min-h-touch"
           data-variant="secondary"
           disabled={session.isSessionBusy}
-          onClick={() => requestLeave(() => void handleFinishSession(true))}
+          onClick={() => leaveSplit(() => void handleFinishSession(true))}
         >
           {session.currentSession.status === 'submitted' ? 'Đóng kết quả' : 'Bỏ phiên nháp'}
         </button>
@@ -934,7 +944,7 @@ export function WorkbenchView({
           onToggleClues={() => setShowClues((prev) => !prev)}
           onToggleSplitPane={toggleSplit}
           onOpenMobilePdf={openMobilePdf}
-          onOpenTermInspector={() => handleOpenTermInspector(fallbackTerm)}
+          onOpenTermInspector={() => leaveReader(() => handleOpenTermInspector(fallbackTerm))}
           onOpenInlineClozeFromQuestion={openCloze}
           onOpenCreateBasicCard={openBasicCard}
           onToggleOptionStrike={(ord) => {
@@ -986,16 +996,17 @@ export function WorkbenchView({
         onToggleSessionOptionStrike={handleToggleSessionOptionStrike}
         onPickPreviewOption={preview.handlePickPreviewOption}
         onTogglePreviewOptionStrike={preview.handleTogglePreviewOptionStrike}
-        onSelectTerm={(term) => void evidence.handleSelectTerm(term)}
+        onSelectTerm={(term) => leaveReader(() => void evidence.handleSelectTerm(term))}
         onResolveCitation={(src) => void evidence.handleResolveCitation(src)}
         onOpenCreateCard={!isStrictExam ? openCloze : undefined}
         onOpenLinkedCard={!isStrictExam ? onOpenFlashcard : undefined}
         onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
         onSavedInlineCard={evidence.handleInlineCardSaved}
         onCreateClozeForSubmittedItem={handleCreateClozeForSubmittedItem}
-        onStartCramMissed={(ids) => requestLeave(() => void session.handleStartCramMissed(ids))}
-        onStartTutorMissed={(ids) => requestLeave(() => void session.handleStartTutorMissed(ids))}
+        onStartCramMissed={(ids) => leaveSplit(() => void session.handleStartCramMissed(ids))}
+        onStartTutorMissed={(ids) => leaveSplit(() => void session.handleStartTutorMissed(ids))}
         splitRightPane={
+          <SectionDrafts.Provider value={readerDrafts}>
           <WorkbenchSplitRightPane
             showDesktopSplit={showDesktopSplit}
             isSideBySideSplit={isSideBySideSplit}
@@ -1017,10 +1028,13 @@ export function WorkbenchView({
             hasJumpToLibrary={Boolean(onJumpToLibrary)}
             hasOpenLibrary={Boolean(onOpenLibrary)}
             onSplitterPointerDown={evidence.handleSplitterPointerDown}
-            onChangeRightTab={evidence.setRightTab}
+            onChangeRightTab={(tab) => {
+              if (tab === evidence.rightTab) return;
+              leaveReader(() => evidence.setRightTab(tab));
+            }}
             onToggleSplitSwapped={() => setSplitSwapped((prev) => !prev)}
             onJumpToLibraryCleanly={evidence.handleJumpToLibraryCleanly}
-            onCloseSplitPane={handleCloseSplitPane}
+            onCloseSplitPane={() => leaveReader(handleCloseSplitPane)}
             onOpenEvidence={openEvidence}
             onCreateFlashcardFromTerm={(...args) =>
               requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))
@@ -1034,6 +1048,7 @@ export function WorkbenchView({
             onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
             onSavedInlineCard={evidence.handleInlineCardSaved}
           />
+          </SectionDrafts.Provider>
         }
       />
 
