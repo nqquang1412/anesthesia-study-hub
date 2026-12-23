@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
 import {
   banner,
+  conflictOf,
   create,
   date,
   kinds,
@@ -222,7 +223,7 @@ function Article({
   }
   const osce = b.kind === 'osce',
     due = d.due != null && d.due <= Date.now();
-  const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
+  const conflict = conflictOf(d);
   async function action(op: string, data: object = {}, actionKey = op) {
     if (noteState === 'pending' || !isStoreGenerationCurrent(mountGen)) return;
     await opAction.run(actionKey, async () => {

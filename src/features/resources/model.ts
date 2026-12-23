@@ -71,6 +71,9 @@ export type Detail = {
   due: number | null;
   history: { id: string; updated: number }[];
 };
+/** Kênh đang có nhiều phiên bản; phải so sánh xong mới luyện hoặc xếp lịch được. */
+export const conflictOf = (d: Detail) =>
+  d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
 export type Catalog = {
   pending: number;
   packErrors: string[];

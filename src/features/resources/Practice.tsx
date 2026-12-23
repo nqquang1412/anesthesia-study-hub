@@ -12,6 +12,7 @@ import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   banner,
+  conflictOf,
   date,
   keys,
   message,
@@ -209,10 +210,13 @@ export function Practice({
     [lastBusyAction, setLastBusyAction] = useState<string | null>(null),
     [choice, choose] = useState(''),
     [station, setStation] = useState<Detail>(),
+    [stationError, setStationError] = useState<'gone' | 'failed' | null>(null),
+    [reloading, setReloading] = useState(false),
     [enrolled, setEnrolled] = useState(false),
     [error, tell] = useState('');
   const busy = busyAction !== null;
   const showBusy = useDelayedBusy(busy, { resetImmediate: Boolean(error) });
+  const showReloading = useDelayedBusy(reloading);
   const displayBusyAction = showBusy ? (busyAction ?? lastBusyAction) : null;
   const pending = useRef(false),
     inflightRef = useRef<Promise<void> | null>(null),
@@ -237,6 +241,7 @@ export function Practice({
   }, []);
   const title = useRef<HTMLHeadingElement>(null);
   const again = useRef<HTMLButtonElement>(null);
+  const stationSeq = useRef(0);
   const active = run.status === 'open' && !run.paused;
   useLayoutEffect(() => {
     latest.current = run;
@@ -321,55 +326,88 @@ export function Practice({
     inflightRef.current = runPromise;
     return runPromise;
   }
-  // Trạm chưa có lịch thì tổng kết mới mời đưa vào lịch ôn.
+  // Tổng kết cần biết trạm còn không, có lịch chưa và phiên bản nào là hiện hành.
   const done = run.status === 'done';
-  useEffect(() => {
-    if (!done) return;
-    let on = true;
-    request<Detail>('resource_get', { itemId: run.itemId }).then(
-      (d) => {
-        if (on && isStoreGenerationCurrent(mountGen)) setStation(d);
-      },
-      () => {},
-    );
-    return () => {
-      on = false;
-      setStation(undefined);
-      setEnrolled(false);
-    };
-  }, [done, run.runId]);
-  const head = station?.heads?.length === 1 ? station.heads[0] : undefined;
-  async function enroll() {
-    if (!head || pending.current || !isStoreGenerationCurrent(mountGen)) return;
-    pending.current = true;
-    setBusyAction('schedule');
-    setLastBusyAction('schedule');
-    tell('');
+  async function loadStation(): Promise<Detail | undefined> {
+    const n = ++stationSeq.current;
+    const fresh = () =>
+      n === stationSeq.current && liveRef.current && isStoreGenerationCurrent(mountGen);
     try {
-      const res = await runStoreWrite(
-        mountGen,
-        () =>
-          request('resource_schedule', {
-            itemId: run.itemId,
-            baseRevisionId: head.revisionId,
-            enabled: true,
-          }),
-        () => liveRef.current,
-      );
-      if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
-      onDataChanged?.();
-      setEnrolled(true);
+      const d = await request<Detail>('resource_get', { itemId: run.itemId });
+      if (!fresh()) return;
+      setStation(d);
+      setStationError(null);
+      return d;
     } catch (e) {
-      if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
-    } finally {
-      pending.current = false;
-      if (liveRef.current) setBusyAction(null);
+      if (!fresh()) return;
+      setStation(undefined);
+      setStationError(String(e).split(': ')[0] === 'missing_resource' ? 'gone' : 'failed');
     }
   }
   useEffect(() => {
-    // Nút vừa bấm biến mất nên chuyển tiêu điểm sang nút kế bên.
-    if (enrolled && !busy) again.current?.focus();
-  }, [enrolled, busy]);
+    if (!done) return;
+    void loadStation();
+    return () => {
+      stationSeq.current++;
+      setStation(undefined);
+      setStationError(null);
+      setEnrolled(false);
+    };
+  }, [done, run.runId]);
+  // Đọc lại trạm ngay trước khi ghi để không gửi phiên bản cũ.
+  async function withStation(actionKey: string, write: (d: Detail) => Promise<void>) {
+    if (pending.current || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+    pending.current = true;
+    setBusyAction(actionKey);
+    setLastBusyAction(actionKey);
+    tell('');
+    const d = await loadStation();
+    pending.current = false;
+    if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+    if (d && !conflictOf(d)) await write(d);
+    else setBusyAction(null);
+  }
+  const restart = () =>
+    withStation('restart', async (d) =>
+      act('restart', { itemId: d.itemId, revisionId: d.heads[0].revisionId, mode: 'free' }),
+    );
+  const enroll = () =>
+    withStation('schedule', async (d) => {
+      pending.current = true;
+      try {
+        if (d.due == null) {
+          const res = await runStoreWrite(
+            mountGen,
+            () =>
+              request('resource_schedule', {
+                itemId: d.itemId,
+                baseRevisionId: d.heads[0].revisionId,
+                enabled: true,
+              }),
+            () => liveRef.current,
+          );
+          if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+          onDataChanged?.();
+        }
+        setEnrolled(true);
+      } catch (e) {
+        if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
+      } finally {
+        pending.current = false;
+        if (liveRef.current) setBusyAction(null);
+      }
+    });
+  async function retryStation() {
+    if (reloading || pending.current) return;
+    setReloading(true);
+    await loadStation();
+    if (liveRef.current) setReloading(false);
+  }
+  useEffect(() => {
+    // Nút vừa bấm biến mất nên chuyển tiêu điểm sang chỗ còn dùng được.
+    if (busy || reloading || document.activeElement !== document.body) return;
+    if (done) (again.current?.disabled ? title : again).current?.focus();
+  }, [enrolled, stationError, busy, reloading]);
   function pause() {
     if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
     const r = latest.current;
@@ -456,6 +494,16 @@ export function Practice({
   });
   const steps = run.steps ?? [];
   const unrated = run.scheduled && !!run.intervals?.length;
+  const stationNote =
+    stationError === 'gone'
+      ? 'Trạm này không còn trong kho.'
+      : stationError
+        ? 'Chưa đọc được lịch ôn của trạm.'
+        : station && conflictOf(station)
+          ? message('conflict')
+          : null;
+  // Lỗi đọc tạm thời không khóa: nút tự đọc lại trạm trước khi mở phiên mới.
+  const blocked = stationNote !== null && stationError !== 'failed';
   const counts = (m: Mark) => steps.filter((s) => s.mark === m).length;
   return (
     <section className="rs-panel rs-practice">
@@ -514,26 +562,40 @@ export function Practice({
             )
           )}
           {enrolled && <p role="status">Đã đưa vào lịch ôn.</p>}
+          {stationNote && (
+            <div className="rs-row">
+              <span id="rs-station-note" role="status">
+                {stationNote}
+              </span>
+              {stationError === 'failed' && (
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="secondary"
+                  {...busyButtonProps(showReloading)}
+                  onClick={() => void retryStation()}
+                >
+                  Thử lại
+                </button>
+              )}
+            </div>
+          )}
           <div className="rs-row">
             <button
               ref={again}
               type="button"
               className="ash-btn"
-              data-variant={unrated ? 'secondary' : 'primary'}
-              disabled={busy || unrated}
-              aria-describedby={unrated ? 'rs-rate-first' : undefined}
-              {...busyButtonProps(displayBusyAction === 'restart')}
-              onClick={() =>
-                void act('restart', {
-                  itemId: run.itemId,
-                  revisionId: head?.revisionId ?? run.revisionId,
-                  mode: 'free',
-                })
+              data-variant={unrated || blocked ? 'secondary' : 'primary'}
+              disabled={busy || unrated || blocked}
+              aria-describedby={
+                blocked ? 'rs-station-note' : unrated ? 'rs-rate-first' : undefined
               }
+              {...busyButtonProps(displayBusyAction === 'restart')}
+              onClick={() => void restart()}
             >
               Luyện lại
             </button>
-            {head && station?.due == null && !enrolled && (
+            {station && !blocked && station.due == null && !enrolled && (
               <button
                 type="button"
                 className="ash-btn"
@@ -549,6 +611,7 @@ export function Practice({
               type="button"
               className="ash-btn"
               data-variant="secondary"
+              disabled={stationError === 'gone'}
               onClick={() => open(run.itemId)}
             >
               Xem trạm và nguồn

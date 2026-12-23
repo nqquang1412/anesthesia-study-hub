@@ -772,9 +772,9 @@ it('Practice gọi onDataChanged ngay khi hoàn thành trạm (done), chấm m�
   const onDataChanged = vi.fn();
   const close = vi.fn();
 
-  mock
-    .mockResolvedValueOnce(doneRun)
-    .mockResolvedValueOnce(ratedRun);
+  mock.mockImplementation(async (op) =>
+    op === 'osce_step' ? doneRun : op === 'osce_rate' ? ratedRun : station268(1),
+  );
 
   await act(async () =>
     root.render(<Practice initial={openRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
@@ -797,7 +797,7 @@ it('Practice gọi onDataChanged ngay khi hoàn thành trạm (done), chấm m�
   // 3. Bỏ lượt (abandoned) -> gọi onDataChanged và đóng.
   const pausedRun: Run = { ...openRun, paused: true };
   const abandonRun: Run = { ...openRun, seq: 2, status: 'abandoned' };
-  mock.mockResolvedValueOnce(abandonRun);
+  mock.mockResolvedValue(abandonRun);
   await act(async () =>
     root.render(<Practice key="abandon-run" initial={pausedRun} open={vi.fn()} close={close} onDataChanged={onDataChanged} />),
   );
@@ -1030,6 +1030,7 @@ it('#268 · tổng kết ghi giây tròn, đưa trạm chưa có lịch vào l�
   ]);
   expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
 
+  button('Đưa vào lịch ôn').focus();
   await act(async () => button('Đưa vào lịch ôn').click());
   expect(mock).toHaveBeenCalledWith('resource_schedule', {
     request: expect.objectContaining({ itemId: 'osce-268', baseRevisionId: 'r2', enabled: true }),
@@ -1073,6 +1074,110 @@ it('#268 · không mở được phiên mới thì giữ nguyên tổng kết v�
   await act(async () => button('Luyện lại').click());
   expect(container.querySelector('[role=alert]')?.textContent).toContain('lượt luyện đang mở');
   expect(container.querySelectorAll('ol li')).toHaveLength(5);
+});
+
+const stationNote = () => container.querySelector('#rs-station-note')?.textContent;
+const starts = () => mock.mock.calls.filter(([op]) => op === 'osce_start');
+const renderDone = (extra: Partial<Run> = {}) =>
+  act(async () => root.render(<Practice initial={doneRun(extra)} open={vi.fn()} close={vi.fn()} />));
+
+it('#268 · không đọc được trạm thì báo, thử lại được, và không mở phiên bằng phiên bản cũ', async () => {
+  let fail = true;
+  mock.mockImplementation(async (op) => {
+    if (op !== 'resource_get') return true;
+    if (fail) throw 'database is locked';
+    return station268(null);
+  });
+  await renderDone();
+  expect(stationNote()).toBe('Chưa đọc được lịch ôn của trạm.');
+  expect(container.querySelectorAll('ol li')).toHaveLength(5);
+  expect(container.querySelector('[role=alert]')).toBeNull();
+  expect(button('Đưa vào lịch ôn')).toBeUndefined();
+
+  // Luyện lại tự đọc lại trạm; vẫn lỗi thì không gửi phiên bản của lượt cũ.
+  await act(async () => button('Luyện lại').click());
+  expect(starts()).toHaveLength(0);
+  expect(button('Luyện lại').disabled).toBe(false);
+
+  fail = false;
+  button('Thử lại').focus();
+  await act(async () => button('Thử lại').click());
+  expect(stationNote()).toBeUndefined();
+  expect(button('Thử lại')).toBeUndefined();
+  expect(button('Đưa vào lịch ôn')).toBeDefined();
+  expect(document.activeElement).toBe(button('Luyện lại'));
+});
+
+it('#268 · trạm đã xóa thì nói không còn và không mời thử lại', async () => {
+  mock.mockImplementation(async () => {
+    throw 'missing_resource';
+  });
+  await renderDone();
+  expect(stationNote()).toBe('Trạm này không còn trong kho.');
+  expect(button('Thử lại')).toBeUndefined();
+  expect(button('Đưa vào lịch ôn')).toBeUndefined();
+  expect(button('Luyện lại').disabled).toBe(true);
+  expect(button('Xem trạm và nguồn').disabled).toBe(true);
+  expect(button('Về danh mục').disabled).toBe(false);
+  expect(container.querySelectorAll('ol li')).toHaveLength(5);
+});
+
+it('#268 · trạm có bản mới trong lúc xem tổng kết: xếp lịch và luyện lại đều dùng bản mới nhất', async () => {
+  let rev = 'r2';
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_get') {
+      const d = station268(null);
+      return { ...d, heads: [{ ...d.heads[0], revisionId: rev }] };
+    }
+    if (op === 'osce_start') return doneRun({ runId: 'run-2', status: 'open', steps: undefined });
+    return true;
+  });
+  await renderDone();
+  rev = 'r3';
+  await act(async () => button('Đưa vào lịch ôn').click());
+  expect(mock).toHaveBeenLastCalledWith('resource_schedule', {
+    request: expect.objectContaining({ baseRevisionId: 'r3' }),
+  });
+  rev = 'r4';
+  await act(async () => button('Luyện lại').click());
+  expect(starts().map(([, a]) => (a as { request: { revisionId: string } }).request.revisionId)).toEqual(['r4']);
+});
+
+it('#268 · ghi chú hoặc nội dung đang xung đột thì khóa luyện lại, không mời xếp lịch, vẫn mở được trạm', async () => {
+  const d = station268(null);
+  const note = { revisionId: 'n1', updated: 1, deleted: false, payload: { text: '', saved: false } };
+  for (const [key, conflicted] of Object.entries({
+    note: { ...d, notes: [note, { ...note, revisionId: 'n2' }] },
+    body: { ...d, heads: [d.heads[0], { ...d.heads[0], revisionId: 'r9' }] },
+  })) {
+    mock.mockImplementation(async () => conflicted);
+    await act(async () => root.render(<Practice key={key} initial={doneRun()} open={vi.fn()} close={vi.fn()} />));
+    expect(stationNote()).toContain('Có nhiều phiên bản');
+    expect(button('Luyện lại').disabled).toBe(true);
+    expect(button('Luyện lại').getAttribute('aria-describedby')).toBe('rs-station-note');
+    expect(button('Đưa vào lịch ôn')).toBeUndefined();
+    expect(button('Thử lại')).toBeUndefined();
+    expect(button('Xem trạm và nguồn').disabled).toBe(false);
+  }
+  expect(starts()).toHaveLength(0);
+});
+
+it('#268 · phiên theo lịch chưa chấm vẫn chấm được khi không đọc được trạm', async () => {
+  const scheduled = doneRun({ scheduled: true, intervals: [{ rating: 3, labelVi: '3 ngày' }] });
+  mock.mockImplementation(async (op) => {
+    if (op === 'osce_rate') return { ...scheduled, intervals: undefined, log: 'log', due: 5 };
+    throw 'database is locked';
+  });
+  await renderDone(scheduled);
+  expect(stationNote()).toBe('Chưa đọc được lịch ôn của trạm.');
+  expect(button('Tốt · 3 ngày').disabled).toBe(false);
+  expect(button('Luyện lại').disabled).toBe(true);
+  await act(async () => button('Thử lại').click());
+  expect(button('Tốt · 3 ngày')).toBeDefined();
+  await act(async () => button('Tốt · 3 ngày').click());
+  expect(mock).toHaveBeenCalledWith('osce_rate', { request: expect.objectContaining({ rating: 3 }) });
+  expect(container.textContent).toContain('Đã ghi lượt ôn');
+  expect(button('Luyện lại').disabled).toBe(false);
 });
 
 it('RM-16d2 · Tài liệu/OSCE dùng .ash-btn/.ash-seg/.ash-chip, 0 .rs-primary/lớp cũ và <= 1 nút primary mỗi màn', async () => {
