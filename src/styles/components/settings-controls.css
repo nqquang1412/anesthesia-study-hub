@@ -237,7 +237,7 @@
 
 @media (width >= 768px) {
   .settings-tab {
-    padding: var(--space-8) 0 var(--space-12);
+    padding-block: var(--space-8) var(--space-12);
   }
 }
 
@@ -251,7 +251,6 @@
     width: 100%;
   }
 
-  .settings-tab,
   .settings-wrap .ash-seg {
     min-width: var(--control-touch);
     flex-shrink: 0;

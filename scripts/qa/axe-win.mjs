@@ -33,7 +33,7 @@ export async function emptyPreflight(page, cdp, audit, pause = delay, stage = ()
   };
   await ui('Mở Cài đặt và chọn Ivory', page.getByRole('group', { name: 'Chọn giao diện' }),
     () => chooseTheme(page, 'ivory'));
-  await ui('Mở Sao lưu', page.getByTestId('verified-backups-list'), () => openBackup(page));
+  await ui('Mở Sao lưu', page.getByTestId('backup-latest-summary'), () => openBackup(page));
   const zip = page.getByTestId('backup-restore-internal-ash_ui_audit_seed.zip');
   await ui('Chọn ZIP nội bộ', zip, () => zip.click());
   const dialog = page.locator('dialog.restore-preflight[open]');

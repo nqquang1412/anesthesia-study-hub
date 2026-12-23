@@ -1399,7 +1399,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
 
     expect(
       container!.querySelector('[data-testid="backup-kind-ash_backup_auto_20261210T010000_000Z.zip"]')?.textContent,
-    ).toBe('Tự động');
+    ).toBe('Hằng ngày');
     expect(
       container!.querySelector('[data-testid="backup-kind-ash_backup_pre_restore_20261211T010000_000Z.zip"]')?.textContent,
     ).toBe('Trước khôi phục');
@@ -1524,7 +1524,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
 
     await act(async () => root!.render(<SyncAndBackupPanel />));
     await openSection('backup');
-    expect(container!.querySelector('[data-testid="verified-backups-list"]')?.textContent).toContain(
+    expect(container!.querySelector('#settings-sync-backup')?.textContent).toContain(
       'ash_backup_20261210_010000Z.zip',
     );
 
@@ -1844,8 +1844,8 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       expect(fallbackBox.querySelector('[data-testid="backup-restore-safety-file"]')).toBeNull();
     });
 
-    it('hiện Sao lưu gần nhất gọn (không lặp tên tệp), thêm Chưa tính tệp đã xuất ra ngoài', async () => {
-      // 1) Nguồn chỉ gồm bản tự động
+    it('hiện Sao lưu gần nhất một lần kèm nút Khôi phục, thêm Chưa tính tệp đã xuất ra ngoài', async () => {
+      // 1) Chỉ có bản hằng ngày: không gọi là tự động vì "Sao lưu ngay" cũng tạo loại này
       mockedApi.backupListVerified.mockResolvedValueOnce([
         {
           fileName: 'ash_backup_auto_20261223T020000_000Z.zip',
@@ -1872,14 +1872,20 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       await openSection('backup');
       const autoSummary = container!.querySelector('[data-testid="backup-latest-summary"]')!;
       expect(autoSummary.textContent).toContain('Sao lưu gần nhất');
-      expect(autoSummary.querySelector('[data-testid="backup-latest-kind"]')?.textContent).toBe('Tự động');
+      expect(autoSummary.querySelector('.settings-kind-tag')?.textContent).toBe('Hằng ngày');
       expect(autoSummary.querySelector('[data-testid="backup-latest-source"]')?.textContent).toBe(
-        'Chỉ gồm bản tự động · Chưa tính tệp đã xuất ra ngoài',
+        'Chưa tính tệp đã xuất ra ngoài',
       );
-      expect(autoSummary.textContent).not.toContain('ash_backup_auto_20261223T020000_000Z.zip');
-      expect(container!.querySelector('[data-testid="verified-backups-list"] bdi')?.textContent).toBe(
-        'ash_backup_auto_20261223T020000_000Z.zip',
-      );
+      const latestFile = 'ash_backup_auto_20261223T020000_000Z.zip';
+      const restoreLatest = `[data-testid="backup-restore-internal-${latestFile}"]`;
+      expect(autoSummary.querySelector('bdi')?.textContent).toBe(latestFile);
+      expect(autoSummary.querySelector(restoreLatest)).toBeTruthy();
+      expect(container!.querySelectorAll(restoreLatest)).toHaveLength(1);
+      const earlier = container!.querySelector('[data-testid="verified-backups-list"]')!;
+      expect([...earlier.querySelectorAll('bdi')].map((el) => el.textContent)).toEqual([
+        'ash_backup_auto_20261222T020000_000Z.zip',
+      ]);
+      expect(container!.querySelector('#settings-sync-backup')?.textContent).not.toContain('Tự động');
 
       // 2) Hỗn hợp nội bộ (Trước khôi phục mới hơn)
       mockedApi.backupListVerified.mockResolvedValueOnce([
@@ -1907,8 +1913,9 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       await act(async () => root!.render(<SyncAndBackupPanel key="latest-mixed" />));
       await openSection('backup');
       const mixedSummary = container!.querySelector('[data-testid="backup-latest-summary"]')!;
-      expect(mixedSummary.querySelector('[data-testid="backup-latest-kind"]')?.textContent).toBe(
-        'Trước khôi phục',
+      expect(mixedSummary.querySelector('.settings-kind-tag')?.textContent).toBe('Trước khôi phục');
+      expect(container!.querySelector('[data-testid="verified-backups-list"] bdi')?.textContent).toBe(
+        'ash_backup_auto_20261220T010000_000Z.zip',
       );
       expect(mixedSummary.querySelector('[data-testid="backup-latest-source"]')?.textContent).toBe(
         'Chưa tính tệp đã xuất ra ngoài',
@@ -1921,6 +1928,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       expect(container!.querySelector('[data-testid="backup-latest-summary"]')?.textContent).toContain(
         'Chưa tính tệp đã xuất ra ngoài',
       );
+      expect(container!.querySelector('[data-testid="verified-backups-list"]')).toBeNull();
 
       // 4) Lỗi đọc thư mục sao lưu nội bộ
       mockedApi.backupListVerified.mockRejectedValueOnce(new Error('IO denied'));
@@ -2099,7 +2107,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
           />,
         ),
       );
-      const listBdi = container!.querySelector<HTMLElement>('[data-testid="verified-backups-list"] bdi')!;
+      const listBdi = container!.querySelector<HTMLElement>('[data-testid="backup-latest-summary"] bdi')!;
       expect(listBdi.textContent).toBe(longRescueFile);
       expect(listBdi.className).toContain('wrap-anywhere');
 

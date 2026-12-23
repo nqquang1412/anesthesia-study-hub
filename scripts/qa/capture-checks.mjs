@@ -511,7 +511,7 @@ test('AVD · không lấy khung của trang trống hoặc trang ẩn trong cùn
 test('DOM · selector ưu tiên, nhận ngày giờ và khoảng tương đối, không lấy văn bản hay bộ đếm', () => {
   const { env, element } = domFixture();
   const box = { left: 40, top: 10, right: 115, bottom: 35 };
-  const row = element('[data-testid="verified-backups-list"] .settings-row:has([data-testid^="backup-kind-ash_backup_auto_"])',
+  const row = element('#settings-sync-backup .settings-row:has([data-testid^="backup-kind-ash_backup_auto_"])',
     '', box);
   element(null, 'ash_backup_auto_PRIVATE', box, row);
   element(null, 'Hôm nay, 23:40', box, row);

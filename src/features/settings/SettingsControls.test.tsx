@@ -156,6 +156,53 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     }
   });
 
+  it('#272 · tab đang chọn tự cuộn vào giữa hàng và đánh dấu phía còn tab bị khuất', async () => {
+    await act(async () => root.render(<SettingsView />));
+    const list = container.querySelector<HTMLElement>('.settings-tabs')!;
+    const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+    expect(list.dataset.more).toBeUndefined();
+
+    let scrollLeft = 0;
+    const define = (el: HTMLElement, values: Record<string, number>) => {
+      for (const [name, value] of Object.entries(values)) Object.defineProperty(el, name, { configurable: true, value });
+    };
+    define(list, { clientWidth: 300, scrollWidth: 600 });
+    Object.defineProperty(list, 'scrollLeft', {
+      configurable: true,
+      get: () => scrollLeft,
+      set: (value: number) => { scrollLeft = Math.max(0, Math.min(300, value)); },
+    });
+    tabs.forEach((tab, index) => define(tab, { offsetLeft: index * 150, offsetWidth: 150 }));
+
+    const press = (key: string) => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+    tabs[0].focus();
+    await press('ArrowRight');
+    expect([scrollLeft, list.dataset.more]).toEqual([75, 'both']);
+    await press('End');
+    expect([scrollLeft, list.dataset.more]).toEqual([300, 'start']);
+    await press('Home');
+    expect([scrollLeft, list.dataset.more]).toEqual([0, 'end']);
+
+    // Người dùng tự vuốt hàng tab: dấu hiệu đổi theo, tab đang chọn giữ nguyên.
+    scrollLeft = 120;
+    await act(async () => { list.dispatchEvent(new Event('scroll')); });
+    expect(list.dataset.more).toBe('both');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+
+    // Nhận tiêu điểm khi không dùng bàn phím thì giữ chỗ đang vuốt; dùng bàn phím thì đưa tab vào tầm nhìn.
+    let keyboard = false;
+    tabs[0].matches = (selector) =>
+      selector === ':focus-visible' ? keyboard : Element.prototype.matches.call(tabs[0], selector);
+    const refocus = () => act(async () => { tabs[0].blur(); tabs[0].focus(); });
+    await refocus();
+    expect(scrollLeft).toBe(120);
+    keyboard = true;
+    await refocus();
+    expect([scrollLeft, list.dataset.more]).toEqual([0, 'end']);
+  });
+
   it('hộp RestorePreflightDialog dùng .ash-btn, min-h-touch, 0 style nội tuyến và đúng 1 nút chính', async () => {
     const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
     const close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });

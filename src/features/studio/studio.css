@@ -214,15 +214,14 @@ dialog.exam-insights {
 .studio-report-head > * { flex-shrink: 0; }
 /* Chừa chỗ cho danh sách khi các nút phân trang xuống hàng ở cỡ chữ lớn. */
 .studio-report > .studio-list { flex: 1 0 min(20%, 64px); }
-.studio-report .studio-filters {
-  display: grid;
-  flex-shrink: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.studio-report .studio-filters { flex-shrink: 0; }
+/* ch theo cỡ chữ thật, kể cả khi Android chỉ phóng chữ: thiếu chỗ thì mỗi ô một hàng. */
+.studio-report .studio-filters select {
+  flex: 1 1 calc(12ch + var(--space-36));
+  text-overflow: ellipsis;
 }
-.studio-report .studio-filters select { width: 100%; }
-.studio-report .studio-filters select:only-of-type,
-.studio-report .ash-filter-chips { grid-column: 1 / -1; }
 .studio-report .ash-filter-chips {
+  flex: 1 1 100%;
   min-width: 0;
   margin-inline: 0;
   flex-wrap: nowrap;
