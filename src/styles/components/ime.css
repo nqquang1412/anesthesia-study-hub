@@ -108,3 +108,36 @@
   bottom: auto;
   max-height: var(--visible-height);
 }
+:root[data-ime-open] dialog.cmd-dialog {
+  position: fixed;
+  --dialog-limit: calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--space-8));
+  inset: calc(var(--visible-top, 0px) + var(--dialog-top)) var(--space-12) auto;
+  margin: 0 auto;
+  max-height: var(--dialog-limit);
+  overflow: clip;
+}
+:root[data-ime-open] dialog.flashcard-editor {
+  height: var(--dialog-limit);
+}
+:root[data-ime-open] .flashcard-editor > .overflow-y-auto {
+  flex: 1 1 auto;
+  scroll-padding-block: var(--space-8);
+}
+:root[data-ime-open] dialog.cmd-dialog[data-palette] {
+  inset: calc(var(--visible-top, 0px) + var(--dialog-top)) 0 auto;
+  max-height: var(--dialog-limit);
+}
+:root[data-ime-open] dialog.cmd-dialog[data-palette] .cmd-search {
+  padding: var(--space-4) var(--space-8);
+}
+:root[data-ime-open] dialog.cmd-dialog[data-palette] .cmd-meta {
+  padding-block: var(--space-4);
+}
+:root[data-ime-open] dialog.cmd-dialog[data-palette]:not(.cb-expanded) > .cb-body {
+  flex-shrink: 1;
+  max-height: min(34vh, calc(var(--visible-height, 100dvh) * 0.25));
+}
+:root[data-ime-open] dialog.cmd-dialog[data-palette] .cmd-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}

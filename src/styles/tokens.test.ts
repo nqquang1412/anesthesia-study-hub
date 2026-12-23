@@ -849,3 +849,61 @@ it('RM-35 · .ash-btn[data-state="busy"], .ash-progressbar và skeleton Tài li�
     expect(disabled.has(sel), `Thiếu reduced-motion cho ${sel}`).toBe(true);
   }
 });
+
+it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :root[data-ime-open], chống tràn bảng Tổng quan và ghim highlight Khử lề', () => {
+  const declsOf = (cssText: string, selector: string, parentAt?: { name: string; params: string }): Map<string, string> => {
+    const map = new Map<string, string>();
+    parse(cssText).walkRules(rule => {
+      const at = rule.parent?.type === 'atrule' ? rule.parent : null;
+      if (parentAt) {
+        if (!at || at.name !== parentAt.name || at.params.trim() !== parentAt.params) return;
+      } else if (at && (at.name === 'media' || at.name === 'container')) {
+        return;
+      }
+      if (!rule.selectors.some(s => s.trim() === selector)) return;
+      rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+
+  // A: :root[data-ime-open] co cả Bảng lệnh và Tạo thẻ không phụ thuộc @media (width < 768px)/(max-height: 520px).
+  const imeCmd = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog');
+  expect(imeCmd.get('position')).toBe('fixed');
+  expect(imeCmd.get('overflow')).toBe('clip');
+  expect(imeCmd.get('--dialog-limit')).toContain('--visible-height');
+  expect(imeCmd.get('max-height')).toBe('var(--dialog-limit)');
+  const imeEditor = declsOf(tokensCss, ':root[data-ime-open] dialog.flashcard-editor');
+  expect(imeEditor.get('height')).toBe('var(--dialog-limit)');
+  const imePalette = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog[data-palette]');
+  expect(imePalette.get('inset')).toContain('--visible-top');
+  expect(imePalette.get('max-height')).toBe('var(--dialog-limit)');
+  const imePaletteList = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog[data-palette] .cmd-list');
+  expect(imePaletteList.get('flex')).toBe('1 1 auto');
+  expect(imePaletteList.get('min-height')).toBe('0');
+  const imeCbBody = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog[data-palette]:not(.cb-expanded) > .cb-body');
+  expect(imeCbBody.get('flex-shrink')).toBe('1');
+  const paletteBase = declsOf(tokensCss, 'dialog.cmd-dialog[data-palette]');
+  expect(paletteBase.get('overflow')).toBe('clip');
+
+  // B: table.today-table cho phép tiêu đề cột xuống dòng và xếp cột tiến độ ở < 50rem để không tràn ở 669 px 200%.
+  const todayModulesCss = readSourceCss('src/features/dashboard/todayModules.css');
+  const thRule = declsOf(todayModulesCss, '.today-table th');
+  expect(thRule.get('white-space')).toBe('normal');
+  expect(thRule.get('overflow-wrap')).toBe('break-word');
+  const thNumRule = declsOf(todayModulesCss, '.today-table th.today-col-num');
+  expect(thNumRule.get('white-space')).toBeUndefined();
+  const tdNumRule = declsOf(todayModulesCss, '.today-table td.today-col-num');
+  expect(tdNumRule.get('white-space')).toBe('nowrap');
+  const narrowProg = declsOf(todayResponsiveCss, '.today-prog', { name: 'container', params: '(width < 50rem)' });
+  expect(narrowProg.get('flex-direction')).toBe('column');
+
+  // C: Reader Khử lề đưa dải ghim highlight vào trong vùng trang đang hiển thị.
+  const trimPinRail = declsOf(tokensCss, '.pdf-reader[data-fit-mode="trim"] .pdf-page-surface > :has(> [data-highlight-pin])');
+  expect(trimPinRail.get('right')).toBe('8%');
+
+  // D: Huy hiệu thanh dưới tách khỏi biểu tượng ở 200% mà vẫn giữ cột giữa ở 100%.
+  const pillSvg = declsOf(tokensCss, '.pill-tab-icon > svg');
+  expect(pillSvg.get('align-self')).toBe('center');
+  const pillBadge = declsOf(tokensCss, '.pill-tab-badge');
+  expect(pillBadge.get('margin-inline-start')).toBe('var(--space-4)');
+});

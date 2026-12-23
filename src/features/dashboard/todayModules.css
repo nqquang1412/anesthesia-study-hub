@@ -189,6 +189,8 @@
   text-align: left;
   padding: var(--space-8);
   border-bottom: 1px solid var(--border);
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .today-table td {
@@ -211,6 +213,9 @@
 .today-table td.today-col-num {
   text-align: right;
   color: var(--text-secondary);
+}
+
+.today-table td.today-col-num {
   white-space: nowrap;
 }
 

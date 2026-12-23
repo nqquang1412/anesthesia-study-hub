@@ -19,6 +19,30 @@
     gap: var(--space-24);
   }
 
+  .today-col-prog {
+    width: 25%;
+  }
+
+  .today-col-due {
+    width: 4.25rem;
+  }
+
+  .today-prog {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+
+  .today-prog-svg {
+    flex: none;
+    min-width: 0;
+  }
+
+  .today-prog-label {
+    text-align: left;
+    min-width: 0;
+  }
+
   .today-panel {
     gap: var(--space-24);
   }

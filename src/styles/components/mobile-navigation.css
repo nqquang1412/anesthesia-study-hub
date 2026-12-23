@@ -70,13 +70,14 @@
 .pill-tab-icon > svg {
   grid-column: 2;
   justify-self: center;
-  align-self: end;
+  align-self: center;
 }
 
 .pill-tab-badge {
   grid-column: 3;
   justify-self: start;
   align-self: start;
+  margin-inline-start: var(--space-4);
   display: inline-flex;
   align-items: center;
   justify-content: center;

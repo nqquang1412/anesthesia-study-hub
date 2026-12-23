@@ -1,8 +1,9 @@
 dialog.cmd-dialog[data-palette] {
   --palette-inset: max(28px, calc(env(safe-area-inset-top) + 4px));
   max-height: min(75dvh, calc(var(--visible-height, 100dvh) - var(--palette-inset) - max(24px, var(--dock-inset))));
+  overflow: clip;
 }
-dialog.cmd-dialog[data-palette] .cmd-list { min-height: 0; scroll-padding-block: 8px; }
+dialog.cmd-dialog[data-palette] .cmd-list { flex: 1 1 auto; min-height: 0; scroll-padding-block: 8px; }
 @media (max-height: 520px), (width < 768px) {
   dialog.cmd-dialog[data-palette] {
     position: fixed; margin: 0 auto;
