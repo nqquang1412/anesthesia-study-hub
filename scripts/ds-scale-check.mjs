@@ -763,8 +763,8 @@ export async function analyzeTypography(files, {
   const setupEnforced = STUDY_SETUP_SURFACES.filter(f => enforcedSet.has(f));
   if (setupEnforced.length) {
     const setupInline = setupEnforced.reduce((sum, f) => sum + (inlineStyleByFile.get(f) ?? 0), 0);
-    if (setupInline > 1) {
-      issues.push({ file: 'src/features/workbench/StudySetupPanel.tsx', line: 1, rule: 'style={{ Thiết lập phiên', value: `${setupInline} > 1` });
+    if (setupInline > 0) {
+      issues.push({ file: 'src/features/workbench/StudySetupPanel.tsx', line: 1, rule: 'style={{ Thiết lập phiên', value: `${setupInline} > 0` });
     }
   }
 
