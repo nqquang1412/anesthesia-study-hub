@@ -140,29 +140,38 @@ function paletteFixture() {
     },
   };
   const doc = cdp.env.document;
-  let style;
-  const input = { style: { get caretColor() {
-    return style?.textContent.includes('caret-color: transparent !important') ? 'rgba(0, 0, 0, 0)' : 'auto';
-  } } };
-  doc.querySelector = selector => selector === 'dialog[open][data-palette]' ? dialog :
-    selector === 'dialog[open][data-palette] #cmdSearchInput' ? input : null;
-  doc.head = { append(node) { style = node; } };
-  doc.createElement = tag => {
-    assert.equal(tag, 'style');
-    return { remove() { style = null; } };
+  let caretHidden = false;
+  const input = {
+    style: {
+      setProperty(prop, value, priority) {
+        assert.equal(prop, 'caret-color');
+        assert.equal(value, 'transparent');
+        assert.equal(priority, 'important');
+        caretHidden = true;
+      },
+      removeProperty(prop) {
+        assert.equal(prop, 'caret-color');
+        caretHidden = false;
+      },
+      get caretColor() {
+        return caretHidden ? 'rgba(0, 0, 0, 0)' : 'auto';
+      },
+    },
   };
-  doc.getElementById = id => style?.id === id ? style : null;
-  return { cdp, dialog, toolbar, samples: () => samples, cell: plan('win').find(c => c.screen === 'palette') };
+  doc.querySelector = selector => selector === 'dialog[open][data-palette]' ? dialog :
+    selector === 'dialog[open][data-palette] #cmdSearchInput' || selector === '#cmdSearchInput' ? input : null;
+  doc.createElement = () => { throw new Error('CSP blocks inline style'); };
+  return { cdp, dialog, input, toolbar, samples: () => samples, cell: plan('win').find(c => c.screen === 'palette') };
 }
 
 test('Windows · Palette chờ hết busy và bốn mẫu ổn định của chip, hai danh sách và hàng kết quả', async t => {
-  const { cdp, cell, samples } = paletteFixture();
+  const { cdp, cell, input, samples } = paletteFixture();
   assert.equal(await windows(cdp, cell, fixture(t)), cell.file);
   assert.equal(samples(), 18); // 14 mẫu để ổn định, bốn mẫu giữa hai PNG.
   assert.equal(cell.captureAttempts, 2);
   assert.deepEqual(cell.captureDiffPixels, [0]);
   assert.equal(cell.caret, 'caret-color: transparent');
-  assert.equal(cdp.env.document.getElementById('qa-palette-caret'), null);
+  assert.equal(input.style.caretColor, 'auto');
   assert.equal(cell.repaintCss, undefined);
   assert.deepEqual(cdp.calls.slice(cdp.calls.indexOf('Page.captureScreenshot')), ['Page.captureScreenshot',
     'Runtime.evaluate','fonts','frame','frame','frame','frame','frame','Page.captureScreenshot','Runtime.evaluate']);
@@ -210,7 +219,7 @@ test('Windows · Palette cần 0 pixel lệch kề nhau, dừng ở lần thứ 
   png.data[0] = 0;
   const b = PNG.sync.write(png);
   for (const [shots, pass] of [[[a,b,a,b,b],true], [[a,b,a,b,a],false]]) {
-    const { cdp, cell } = paletteFixture(), out = fixture(t);
+    const { cdp, cell, input } = paletteFixture(), out = fixture(t);
     const send = cdp.send;
     cdp.send = async (method, params) => {
       if (method !== 'Page.captureScreenshot') return send(method, params);
@@ -222,7 +231,7 @@ test('Windows · Palette cần 0 pixel lệch kề nhau, dừng ở lần thứ 
     assert.deepEqual(cell.captureDiffPixels, [1,1,1,pass ? 0 : 1]);
     assert.equal(cell.status, pass ? 'PASS' : 'NOT_TESTED');
     assert.equal(fs.existsSync(path.join(out, cell.file)), pass);
-    assert.equal(cdp.env.document.getElementById('qa-palette-caret'), null);
+    assert.equal(input.style.caretColor, 'auto');
     if (pass) {
       assert.equal(cell.sha256, digest(b));
       assert.ok(!fs.existsSync(path.join(out, 'attempts')));
@@ -282,8 +291,8 @@ test('Windows · Palette thiếu chip hoặc còn bận hết thời gian thì k
 
 test('Windows · Palette không dùng ảnh khi CSS caret bị chặn hoặc không gỡ được', async t => {
   for (const cleanup of [false, true]) {
-    const { cdp, cell } = paletteFixture(), out = fixture(t);
-    if (cleanup) cdp.env.document.getElementById = () => { throw new Error('DOM_PRIVATE'); };
+    const { cdp, cell, input } = paletteFixture(), out = fixture(t);
+    if (cleanup) input.style.removeProperty = () => { throw new Error('DOM_PRIVATE'); };
     else cdp.env.getComputedStyle = () => ({ caretColor: 'auto' });
     assert.equal(await windows(cdp, cell, out), null);
     assert.match(cell.reason, /caret/);
@@ -294,13 +303,13 @@ test('Windows · Palette không dùng ảnh khi CSS caret bị chặn hoặc kh�
 });
 
 test('Windows · lỗi kép CDP giữ nguyên lỗi chụp và ghi riêng lỗi gỡ caret', async t => {
-  const { cdp, cell } = paletteFixture(), out = fixture(t);
+  const { cdp, cell, input } = paletteFixture(), out = fixture(t);
   const send = cdp.send;
   cdp.send = async (method, params) => {
     if (method === 'Page.captureScreenshot') throw new Missing('timeout');
     return send(method, params);
   };
-  cdp.env.document.getElementById = () => { throw new Error('DOM_PRIVATE'); };
+  input.style.removeProperty = () => { throw new Error('DOM_PRIVATE'); };
   assert.equal(await windows(cdp, cell, out), null);
   assert.equal(cell.status, 'NOT_TESTED');
   assert.match(cell.reason, /ảnh hoặc hình học Palette.*hết thời gian chờ/);
