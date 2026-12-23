@@ -122,7 +122,7 @@ export async function runV5(a, c, pause = delay) {
   need(a.name === qaPkg && (!a.usb || typeof a.verifyDevice === 'function'), 'V5 Android chỉ dùng w4qa đã xác minh có seed');
   if (a.usb) a.verifyDevice();
   if (!a.active()) await a.start();
-  await a.tap(/^(Học|Bàn học)$/);
+  await a.tap(/^(?:Học|Bàn học)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Bàn học)?$)/);
   let bug = false, group;
   const capture = async key => {
     const bar = fsrsDock(await a.dump());
