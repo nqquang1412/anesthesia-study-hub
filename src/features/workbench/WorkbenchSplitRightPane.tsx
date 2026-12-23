@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { openModal } from '../../app/useModal';
 import { MIN_QUESTION, type splitLayout } from './workbenchHelpers';
 import { ArrowLeftRight, BookOpen, ExternalLink, X } from 'lucide-react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type {
   FlashcardRecord,
   LibraryBook,
   TermEvidenceItem,
 } from '../../lib/tauriApi';
-import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
@@ -32,6 +32,7 @@ export interface WorkbenchSplitRightPaneProps {
   resolvedDesktopBook: LibraryBook | null;
   books: LibraryBook[];
   inlineClozeSeed: InlineClozeSeed | null;
+  clozeDraftRef?: RefObject<InlineClozeDraft | null>;
   draftStore: HighlightDraftStore;
   hasJumpToLibrary: boolean;
   hasOpenLibrary: boolean;
@@ -77,6 +78,7 @@ export function WorkbenchSplitRightPane({
   resolvedDesktopBook,
   books,
   inlineClozeSeed,
+  clozeDraftRef,
   draftStore,
   hasJumpToLibrary,
   hasOpenLibrary,
@@ -122,6 +124,11 @@ export function WorkbenchSplitRightPane({
   if (!showDesktopSplit) {
     return null;
   }
+
+  // Kéo tay có thể dừng ở bề rộng bất kỳ. Ô chọn ghi mức gần nhất.
+  const widths = [MIN_QUESTION, Math.round((MIN_QUESTION + layout.max) / 2), layout.max];
+  const distances = widths.map((px) => Math.abs(px - layout.question));
+  const nearestWidth = distances.indexOf(Math.min(...distances));
 
   return (
     <>
@@ -183,11 +190,9 @@ export function WorkbenchSplitRightPane({
                   data-size="sm"
                 >
                   <BookOpen size={12} aria-hidden="true" />
-                  <span className="inline-flex min-w-0 max-w-full items-baseline">
-                    <span className="min-w-0 truncate">{bookTitle}</span>
-                    {pageSuffix && (
-                      <span className="shrink-0 whitespace-pre tabular-nums">{pageSuffix}</span>
-                    )}
+                  <span className="min-w-0">
+                    {bookTitle}
+                    {pageSuffix && <span className="tabular-nums">{pageSuffix}</span>}
                   </span>
                 </button>
               );
@@ -212,25 +217,12 @@ export function WorkbenchSplitRightPane({
               <select
                 className="split-size"
                 aria-label="Đặt độ rộng câu hỏi"
-                value={layout.question}
-                onChange={(e) => onResize((Number(e.target.value) * 100) / layout.available)}
+                value={nearestWidth}
+                onChange={(e) => onResize((widths[Number(e.target.value)] * 100) / layout.available)}
               >
-                {Array.from(
-                  new Set([
-                    MIN_QUESTION,
-                    layout.question,
-                    layout.max,
-                    ...[0.4, 0.5, 0.6]
-                      .map((k) => Math.round(k * layout.available))
-                      .filter((v) => v > MIN_QUESTION && v < layout.max),
-                  ]),
-                )
-                  .sort((a, b) => a - b)
-                  .map((px) => (
-                    <option key={px} value={px}>
-                      {px} px
-                    </option>
-                  ))}
+                {['Hẹp', 'Vừa', 'Rộng'].map((label, index) => (
+                  <option key={label} value={index}>{label}</option>
+                ))}
               </select>
             )}
             {isSideBySideSplit && (
@@ -375,6 +367,7 @@ export function WorkbenchSplitRightPane({
           <InlineClozeDrawer
             seed={inlineClozeSeed}
             compact={true}
+            draftRef={clozeDraftRef}
             onClose={onCloseInlineCloze}
             onSaved={onSavedInlineCard}
           />

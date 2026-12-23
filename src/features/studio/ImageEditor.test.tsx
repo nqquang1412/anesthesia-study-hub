@@ -180,10 +180,10 @@ it('xem nháp che tròn ra ngoài, bỏ nguồn và lời giải khỏi mặt h�
   expect(host.innerHTML).not.toMatch(/Tên vùng|Ghi chú|blob:source/);
   await click('Hiện đáp án');
   expect(host.textContent).toContain('Tên vùng');
-  expect(host.textContent).toContain('Điểm lâm sàng cốt lõi');
+  expect(host.textContent).toContain('Mẹo lâm sàng');
   expect(host.textContent).toContain('Ghi chú');
   await click('Tiếp tục sửa');
-  expect(host.textContent).toContain('Điểm lâm sàng cốt lõi (Clinical Pearl, tùy chọn)');
+  expect(host.textContent).toContain('Mẹo lâm sàng (Clinical Pearl, tùy chọn)');
   expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
 });
 

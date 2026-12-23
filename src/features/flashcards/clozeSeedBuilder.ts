@@ -44,7 +44,7 @@ export function buildInlineClozeSeed(input: QBankClozeSeedInput): InlineClozeSee
   if (cleanTip) {
     presets.push({
       id: 'attendingTip',
-      label: 'Điểm lâm sàng cốt lõi',
+      label: 'Mẹo lâm sàng',
       text: cleanTip,
       basicFront: cleanStem,
       extraNote: '',

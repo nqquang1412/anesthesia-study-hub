@@ -136,11 +136,11 @@ test('V2 · giữ nguyên 1 → Enter từ sidebar, palette và BODY trước c�
         if (key === 'Control+k') return;
         presses.push([key,document.activeElement]);
         if (key === '1') {
-          options[0].ariaPressed = 'true';
+          options[0].ariaChecked = 'true';
           if (followOption) document.activeElement = options[0];
         } else {
           keydown(13);
-          if (options[0].ariaPressed) {
+          if (options[0].ariaChecked) {
             for (const option of options) option.disabled = true;
             clock += 175;
             changed();

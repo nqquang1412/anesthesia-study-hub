@@ -216,15 +216,21 @@
   color: var(--due);
 }
 
+/* Nền nổi và vạch nhấn như mục đang mở ở thanh trên. Màu tô chính dành cho nút hành động. */
 .study-qs-btn[aria-current="step"] {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+  background: var(--active-pill-bg);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
-.study-qs-btn[aria-current="step"] .study-qs-mark,
-.study-qs-btn[aria-current="step"] .study-qs-flag {
-  color: var(--btn-primary-fg);
+.study-qs-btn[aria-current="step"]::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--space-4) 0;
+  height: 3px;
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+  background: var(--accent);
 }
 
 .study-qs-gap {
@@ -471,6 +477,7 @@
 
 .study-answer-col {
   grid-column: 2;
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
@@ -640,14 +647,21 @@
 }
 
 .study-lightbox {
-  width: min(94vw, 64rem);
+  width: fit-content;
+  min-width: min(94vw, 40rem);
+  max-width: 94vw;
   max-height: calc(var(--visible-height, 100dvh) - var(--space-32));
   margin: auto;
-  padding: var(--space-16);
+  padding: var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-12);
   background: var(--bg-card);
   color: var(--text-primary);
+}
+
+.study-lightbox[open] {
+  display: flex;
+  flex-direction: column;
 }
 
 .study-lightbox::backdrop {
@@ -658,21 +672,47 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-12);
-  margin-bottom: var(--space-12);
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+  flex-shrink: 0;
+}
+
+.study-lightbox-tools {
+  display: flex;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+.study-lightbox-tools > .ash-btn {
+  min-width: var(--control-touch);
+  padding-inline: var(--space-8);
 }
 
 .study-lightbox-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  max-height: calc(var(--visible-height, 100dvh) - 9rem);
-  display: flex;
-  justify-content: center;
+  overscroll-behavior: contain;
+}
+
+.study-lightbox-body:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
 }
 
 .study-lightbox-img {
-  max-width: 100%;
+  max-width: none;
   height: auto;
+  margin-inline: auto;
   display: block;
+  cursor: grab;
+}
+
+.study-lightbox-img:active { cursor: grabbing; }
+
+.study-lightbox-img[data-fit] {
+  max-width: 100%;
+  cursor: auto;
 }
 
 .study-verdict-group {
@@ -853,9 +893,14 @@
 }
 
 .split-head > :first-child { flex: 1; }
-.split-head button { min-width: 0; white-space: nowrap; }
+.split-head button { min-width: 0; }
+.split-head button:not(.split-book-tab) { white-space: nowrap; }
 .split-head button[aria-pressed="true"] { border-color: var(--accent); }
-.split-head button span { overflow: hidden; text-overflow: ellipsis; }
+.split-head button:not(.split-book-tab) span { overflow: hidden; text-overflow: ellipsis; }
+/* Tên sách xuống dòng cho đủ. Tên quá dài thì cuộn trong tab, nút đóng luôn còn chỗ. */
+/* Vùng cuộn cắt vòng tiêu điểm (3px, cách 2px), nên chừa đệm 5px quanh các tab. */
+.split-tabs { max-height: 30dvh; padding: var(--space-5); overflow-y: auto; scroll-padding: var(--space-5); }
+.split-book-tab { text-align: start; overflow-wrap: anywhere; }
 
 .split-head {
   height: 42px;

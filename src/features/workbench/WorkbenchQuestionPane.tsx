@@ -10,7 +10,8 @@ import {
   Play,
   X,
 } from 'lucide-react';
-import type { ReactNode, RefObject } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
+import { isSingleKeyShortcut } from '../../lib/keyboard';
 import type {
   FlashcardRecord,
   MatchedTermSpan,
@@ -20,7 +21,7 @@ import type {
   StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { parseClozeSegments } from '../flashcards/cloze';
-import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
 import { QuestionNav } from './QuestionNav';
@@ -39,6 +40,7 @@ import {
 interface AnswerListProps {
   anchor: string | null;
   revealed: boolean;
+  onLeave: () => void;
   children: ReactNode;
 }
 
@@ -52,7 +54,7 @@ class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | n
   getSnapshotBeforeUpdate(prev: AnswerListProps): ReadingPosition | null {
     const { anchor, revealed } = this.props;
     if (!anchor || anchor !== prev.anchor || !revealed || prev.revealed) return null;
-    const choice = this.list.current?.querySelector<HTMLElement>('.option-btn[aria-pressed="true"]');
+    const choice = this.list.current?.querySelector<HTMLElement>('.option-btn[aria-checked="true"]');
     const pane = choice?.closest<HTMLElement>('.desk-pane');
     if (!choice || !pane) return null;
     const box = choice.getBoundingClientRect();
@@ -77,11 +79,41 @@ class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | n
     }
   }
 
+  // Mũi tên chỉ dời tiêu điểm. Chọn bằng Space, Enter hoặc phím số để không đổi đáp án ngoài ý muốn.
+  private moveFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const native = event.nativeEvent;
+    const step = isSingleKeyShortcut(native, 'ArrowDown', document.activeElement, false)
+      ? 1
+      : isSingleKeyShortcut(native, 'ArrowUp', document.activeElement, false)
+        ? -1
+        : 0;
+    if (!step || event.shiftKey) return;
+    const options = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('.option-btn:not(:disabled)'),
+    );
+    const index = options.findIndex((option) => option === event.target);
+    if (index < 0) return;
+    event.preventDefault();
+    options[(index + step + options.length) % options.length].focus();
+  };
+
   render() {
     return (
-      <div ref={this.list} className="option-list" role="list" aria-label="Các lựa chọn trả lời">
-        {this.props.children}
-      </div>
+      <>
+        <h2 className="sr-only">Các lựa chọn trả lời</h2>
+        <div
+          ref={this.list}
+          className="option-list"
+          role="radiogroup"
+          aria-label="Các lựa chọn trả lời"
+          onKeyDown={this.moveFocus}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) this.props.onLeave();
+          }}
+        >
+          {this.props.children}
+        </div>
+      </>
     );
   }
 }
@@ -187,9 +219,9 @@ function StudyCoreSection({
       {hasTip && attendingTip && (
         <div className="study-tip">
           {hasCoreText ? (
-            <h3 className="study-tip-heading text-reading font-semibold">Điểm lâm sàng cốt lõi</h3>
+            <h3 className="study-tip-heading text-reading font-semibold">Mẹo lâm sàng</h3>
           ) : (
-            <h2 className="study-tip-heading text-reading font-semibold">Điểm lâm sàng cốt lõi</h2>
+            <h2 className="study-tip-heading text-reading font-semibold">Mẹo lâm sàng</h2>
           )}
           <p className="study-tip-copy reading-copy">{attendingTip}</p>
         </div>
@@ -352,6 +384,7 @@ export interface WorkbenchQuestionPaneProps {
   resolvingCitationSource: string | null;
   isResolvingCitation: boolean;
   inlineClozeSeed: InlineClozeSeed | null;
+  clozeDraftRef?: RefObject<InlineClozeDraft | null>;
   linkedCards?: readonly FlashcardRecord[];
   loadingClozeOrdinal?: number | null;
   onJumpSessionOrdinal: (ordinal: number) => void;
@@ -404,6 +437,7 @@ export function WorkbenchQuestionPane({
   resolvingCitationSource,
   isResolvingCitation,
   inlineClozeSeed,
+  clozeDraftRef,
   linkedCards = [],
   loadingClozeOrdinal = null,
   onJumpSessionOrdinal,
@@ -428,6 +462,9 @@ export function WorkbenchQuestionPane({
   const verdictRef = useRef<HTMLParagraphElement | null>(null);
   const prevFocusContextRef = useRef<{ key: string; revealed: boolean } | null>(null);
   const [foldedCase, setFoldedCase] = useState<string | null>(null);
+  // Nhóm chọn chỉ có một điểm dừng Tab: phương án đang có tiêu điểm, rồi tới phương án đã chọn.
+  const [focusedOption, setFocusedOption] = useState<number | null>(null);
+  const clearFocusedOption = () => setFocusedOption(null);
 
   const caseKey = activeItem?.caseContext
     ? `${currentSession?.id}:${activeItem.caseContext.caseExternalId}`
@@ -605,6 +642,9 @@ export function WorkbenchQuestionPane({
       onStrike,
     } = params;
     const safeRevealed = !isStrictExam && revealed;
+    const tabStop =
+      [focusedOption, pickedOrdinal].find((ordinal) => options.some((o) => o.ordinal === ordinal)) ??
+      options[0]?.ordinal;
 
     return options.map((opt, idx) => {
       const isPicked = pickedOrdinal === opt.ordinal;
@@ -616,17 +656,21 @@ export function WorkbenchQuestionPane({
       if (!safeRevealed) {
         const cls = isPicked ? 'is-selected' : isStruck ? 'is-struck' : '';
         return (
-          <div key={opt.ordinal} role="listitem">
+          <div key={opt.ordinal}>
             <button
               type="button"
+              role="radio"
+              aria-checked={isPicked}
+              aria-label={`Phương án ${letter}: ${opt.optionText}${isStruck ? ' (đã gạch bỏ)' : ''}`}
+              tabIndex={opt.ordinal === tabStop ? 0 : -1}
               disabled={lockChoiceEdits}
+              onFocus={() => setFocusedOption(opt.ordinal)}
               onClick={() => onPick(opt.ordinal)}
               onContextMenu={(ev) => {
                 if (lockChoiceEdits) return;
                 ev.preventDefault();
                 onStrike(opt.ordinal);
               }}
-              aria-pressed={isPicked}
               className={`option-btn ${cls}`}
             >
               <span className="option-badge">{letter}</span>
@@ -637,6 +681,13 @@ export function WorkbenchQuestionPane({
       }
 
       const stateCls = isRight ? 'is-correct' : isPickedWrong ? 'is-wrong' : '';
+      const result = isRight
+        ? isPicked
+          ? 'Bạn chọn đúng'
+          : 'Đáp án đúng'
+        : isPickedWrong
+          ? 'Bạn đã chọn'
+          : null;
       const hasRationale = Boolean(opt.rationale?.trim());
       const rationaleSpans =
         hasRationale && opt.rationale
@@ -644,11 +695,13 @@ export function WorkbenchQuestionPane({
           : [];
 
       return (
-        <div key={opt.ordinal} role="listitem" className={`option-card is-done ${stateCls}`}>
+        <div key={opt.ordinal} className={`option-card is-done ${stateCls}`}>
           <button
             type="button"
+            role="radio"
+            aria-checked={isPicked}
+            aria-label={`Phương án ${letter}: ${opt.optionText}${result ? ` (${result}${isPickedWrong ? ', chưa đúng' : ''})` : ''}`}
             disabled
-            aria-pressed={isPicked}
             className={`option-btn is-done ${stateCls}`}
           >
             <span className="option-badge">{letter}</span>
@@ -656,13 +709,13 @@ export function WorkbenchQuestionPane({
               {isRight && (
                 <span className="option-tag is-correct text-label">
                   <Check size={16} aria-hidden="true" />
-                  <span>{isPicked ? 'Bạn chọn đúng' : 'Đáp án đúng'}</span>
+                  <span>{result}</span>
                 </span>
               )}
               {isPickedWrong && (
                 <span className="option-tag is-wrong text-label">
                   <X size={16} aria-hidden="true" />
-                  <span>Bạn đã chọn</span>
+                  <span>{result}</span>
                 </span>
               )}
               <span className="option-text text-reading">{opt.optionText}</span>
@@ -736,7 +789,7 @@ export function WorkbenchQuestionPane({
             {viewMode === 'session' && currentSession && activeItem ? (
               currentSession.status === 'paused' ? (
                 <div className="study-state-card">
-                  <h2 className="m-0 text-title font-semibold">Phiên Gia sư đang tạm dừng</h2>
+                  <h1 className="m-0 text-title font-semibold">Phiên Gia sư đang tạm dừng</h1>
                   <p className="study-state-sub text-label">
                     Đồng hồ tập trung đang tạm nghỉ. Bấm Tiếp tục để làm tiếp câu #{activeItem.itemOrdinal}.
                   </p>
@@ -753,14 +806,14 @@ export function WorkbenchQuestionPane({
                 </div>
               ) : activeItem.isLocked ? (
                 <div className="study-state-card">
-                  <div className="study-lock-title text-title font-semibold">
+                  <h1 className="study-lock-title m-0 text-title font-semibold">
                     <Lock size={16} className="study-lock-icon" aria-hidden="true" />
                     <span>
                       {activeItem.caseContext
                         ? `Bước ${activeItem.caseContext.stepOrdinal}/${activeItem.caseContext.totalSteps} đang khóa`
                         : `Câu #${activeItem.itemOrdinal} đang khóa`}
                     </span>
-                  </div>
+                  </h1>
                   {activeItem.caseContext && (
                     <p className="study-state-sub text-label">{activeItem.caseContext.scenarioBase}</p>
                   )}
@@ -862,6 +915,7 @@ export function WorkbenchQuestionPane({
                           : null
                       }
                       revealed={revealSessionAnswers}
+                      onLeave={clearFocusedOption}
                     >
                       {renderOptions({
                         options: activeItem.options,
@@ -961,6 +1015,7 @@ export function WorkbenchQuestionPane({
                           : null
                       }
                       revealed={previewChecked}
+                      onLeave={clearFocusedOption}
                     >
                       {renderOptions({
                         options: previewDetail.options,
@@ -1016,6 +1071,7 @@ export function WorkbenchQuestionPane({
                 <InlineClozeDrawer
                   seed={inlineClozeSeed}
                   compact={!isDesktop}
+                  draftRef={clozeDraftRef}
                   onClose={onCloseInlineCloze}
                   onSaved={onSavedInlineCard}
                 />

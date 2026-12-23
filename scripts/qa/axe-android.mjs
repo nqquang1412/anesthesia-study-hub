@@ -28,7 +28,7 @@ export function atScreen(theme, screen) {
     dashboard: '.today-hero',
     palette: 'dialog[open] #cmdSearchInput',
     setup: '[data-testid="study-setup-panel"]',
-    question: 'button.option-btn:enabled[aria-pressed="false"]',
+    question: 'button.option-btn:enabled[aria-checked="false"]',
     explanation: '.option-card.is-done .option-rationale',
     shelf: '.library-shelf',
     reader: '[role="region"][aria-label^="Nội dung PDF:"]',

@@ -17,7 +17,8 @@ import {
   beginStoreRestore,
   invalidateStoreGeneration,
 } from '../../lib/storeGeneration';
-import { InlineClozeDrawer } from './InlineClozeDrawer';
+import { requestLeave } from '../../app/ConfirmDialog';
+import { type InlineClozeDraft, InlineClozeDrawer } from './InlineClozeDrawer';
 
 const mockedApi = vi.mocked(ashApi);
 
@@ -413,6 +414,38 @@ describe('InlineClozeDrawer', () => {
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }
+  });
+
+  it.each([false, true])('Thư viện: rời khi còn nháp vẫn hỏi như cũ (có nơi đọc nháp: %s)', async (shared) => {
+    const draftRef = { current: null as InlineClozeDraft | null };
+    const onClose = vi.fn();
+    const next = vi.fn();
+    await act(async () => root!.render(
+      <InlineClozeDrawer
+        seed={{ quotedText: 'Liều Dantrolene', highlightId: 'hl-1', sourceKind: 'libraryHighlight' }}
+        onClose={onClose}
+        {...(shared ? { draftRef } : {})}
+      />,
+    ));
+    expect(draftRef.current?.state).toBe(shared ? 'clean' : undefined);
+    const field = container!.querySelector<HTMLTextAreaElement>('[aria-label="Nội dung thẻ Cloze"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Đang sửa');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(draftRef.current?.state).toBe(shared ? 'dirty' : undefined);
+    const answer = (value: string) => act(async () => {
+      document.querySelector<HTMLButtonElement>(`.ash-confirm [data-confirm="${value}"]`)!.click();
+    });
+    await act(async () => requestLeave(next));
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Bỏ thẻ chưa lưu?');
+    await answer('cancel');
+    expect(field.value).toBe('Đang sửa');
+    expect(next).not.toHaveBeenCalled();
+    await act(async () => requestLeave(next));
+    await answer('accept');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledTimes(1);
   });
 
   describe('kết quả lưu đến muộn', () => {

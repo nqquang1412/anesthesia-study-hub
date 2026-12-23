@@ -33,9 +33,9 @@ export async function auditDocument(theme, screen, version, config, hash) {
       ? (d.surfaceMode === 'uniform' ? 'obsidian' : 'hybrid') : null;
     if (mode !== theme || !before.width || !before.height || !before.dpr) return false;
     const choices = [...document.querySelectorAll('button.option-btn')];
-    if (screen === 'question') return choices.length > 0 && choices.every(b => !b.disabled && b.ariaPressed !== 'true');
+    if (screen === 'question') return choices.length > 0 && choices.every(b => !b.disabled && b.ariaChecked !== 'true');
     if (screen === 'explanation') return choices.length > 0 && choices.every(b => b.disabled)
-      && choices.some(b => b.ariaPressed === 'true')
+      && choices.some(b => b.ariaChecked === 'true')
       && !!document.querySelector('.option-card.is-done .option-rationale')
       && !!document.querySelector('[data-testid="study-verdict"]');
     return true;

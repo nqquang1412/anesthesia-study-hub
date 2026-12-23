@@ -869,6 +869,8 @@ export function StudySetupPanel({
         </section>
 
         <div className="setup-side">
+          {/* Khung bao giới hạn chỗ dính trong hàng của bộ lọc, không phủ danh sách bên dưới. */}
+          <div className="setup-launch-slot">
           <section
             ref={attachSummary}
             tabIndex={-1}
@@ -1051,6 +1053,7 @@ export function StudySetupPanel({
                     : 'Bắt đầu phiên Gia sư'}
             </button>
           </section>
+          </div>
           {/* Recent Sessions Column */}
           <section
             aria-label="Các phiên học gần đây"

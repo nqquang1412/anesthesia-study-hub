@@ -8,6 +8,7 @@
 }
 
 .study-setup .setup-side { display: contents; }
+.study-setup .setup-launch-slot { align-self: stretch; min-width: 0; }
 .study-setup .setup-side > :last-child { grid-column: 1 / -1; }
 .study-setup .setup-launch { gap: var(--space-10); }
 .study-setup .setup-launch .setup-part { gap: var(--space-6); padding-top: var(--space-10); }

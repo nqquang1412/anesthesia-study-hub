@@ -82,9 +82,9 @@ async function layout(theme, screen) {
   const mode = d.theme === 'light' ? 'ivory' : d.theme === 'dark'
     ? (d.surfaceMode === 'uniform' ? 'obsidian' : 'hybrid') : null;
   const choices = [...document.querySelectorAll('button.option-btn')];
-  const state = screen === 'question' ? choices.length > 0 && choices.every(b => !b.disabled && b.ariaPressed !== 'true')
+  const state = screen === 'question' ? choices.length > 0 && choices.every(b => !b.disabled && b.ariaChecked !== 'true')
     : screen === 'explanation' ? choices.length > 0 && choices.every(b => b.disabled) &&
-      choices.some(b => b.ariaPressed === 'true') &&
+      choices.some(b => b.ariaChecked === 'true') &&
       !!document.querySelector('.option-card.is-done .option-rationale') &&
       !!document.querySelector('[data-testid="study-verdict"]') : true;
   return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollUnstable: same < 3, paletteLayout,

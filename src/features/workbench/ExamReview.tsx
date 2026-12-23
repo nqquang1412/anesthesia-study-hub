@@ -16,18 +16,19 @@ interface ReviewProps {
 }
 
 export function ExamReviewBar({
-  state, groups, filter, busy, onResults, navOpen, onToggleNav, onFilter, children,
+  state, groups, filter, busy, onResults, navOpen, onToggleNav, onFilter, compact, children,
 }: ReviewProps & {
   navOpen: boolean;
   onToggleNav: () => void;
   onFilter: (filter: ReviewFilter) => void;
+  compact?: boolean;
   children: ReactNode;
 }) {
   const { activeItem, session } = state;
   const current = groups.all.find(item => item.itemOrdinal === activeItem.itemOrdinal);
   const status = current && submittedStatus(current);
   return (
-    <div className="workbench-subbar exam-review-bar">
+    <div className="workbench-subbar exam-review-bar" data-compact={compact || undefined}>
       <div className="flex items-center gap-1">
         <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" disabled={busy} onClick={onResults}>
           <ArrowLeft size={16} aria-hidden="true" /> Kết quả
@@ -47,7 +48,7 @@ export function ExamReviewBar({
         <ExamInsights key={session.id} state={state} />
         {children}
       </div>
-      {navOpen && <ExamFilters groups={groups} selected={filter} onSelect={onFilter} disabled={busy} />}
+      {navOpen && <ExamFilters groups={groups} selected={filter} onSelect={onFilter} disabled={busy} compact={compact} />}
     </div>
   );
 }

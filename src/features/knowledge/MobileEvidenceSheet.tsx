@@ -1,6 +1,7 @@
 import { BookOpen, ExternalLink, X } from 'lucide-react';
 import {
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -13,7 +14,7 @@ import { requestLeave, useSectionLeave } from '../../app/ConfirmDialog';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { useModal } from '../../app/useModal';
 import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriApi';
-import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { type PdfEvidenceHandle, PdfReaderPane } from '../library/PdfReaderPane';
 import './knowledge.css';
@@ -37,6 +38,9 @@ export interface MobileEvidenceSheetProps {
   onInlineCardSaved?: (card: FlashcardRecord) => void;
   onEvidencePageChange?: (seq: number, pageIndex: number) => void;
   draftStore?: HighlightDraftStore;
+  clozeDraftRef?: RefObject<InlineClozeDraft | null>;
+  // Nơi chứa tự hỏi nháp khi đóng khung, và giữ thẻ đang viết dở. Không truyền thì khung tự hỏi.
+  onRequestClose?: (close: () => void) => void;
   onClose: () => void;
   onOpenInLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
 }
@@ -61,6 +65,8 @@ export function MobileEvidenceSheet({
   onInlineCardSaved,
   onEvidencePageChange,
   draftStore,
+  clozeDraftRef,
+  onRequestClose,
   onClose,
   onOpenInLibrary,
 }: MobileEvidenceSheetProps) {
@@ -244,7 +250,8 @@ export function MobileEvidenceSheet({
   }, [draftStore, leaveSection]);
 
   const closeSheetImmediately = useCallback(() => {
-    setInlineClozeSeed(null);
+    // Chỉ gỡ thẻ khi biết chắc nó không còn nháp.
+    if (!clozeDraftRef || clozeDraftRef.current?.state === 'clean') setInlineClozeSeed(null);
     setStatusNotice(null);
     setDragOffsetPx(0);
     setIsDragging(false);
@@ -260,11 +267,11 @@ export function MobileEvidenceSheet({
       closeBookSafely(prevBookId);
     }
     onClose();
-  }, [onClose]);
+  }, [clozeDraftRef, onClose, setInlineClozeSeed]);
 
   const handleRequestClose = useCallback(() => {
-    runWithLeaveCheck(closeSheetImmediately);
-  }, [closeSheetImmediately, runWithLeaveCheck]);
+    (onRequestClose ?? runWithLeaveCheck)(closeSheetImmediately);
+  }, [closeSheetImmediately, onRequestClose, runWithLeaveCheck]);
 
   const handleDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!isOpen || event.isPrimary === false || dragPointerIdRef.current !== null) {
@@ -521,20 +528,22 @@ export function MobileEvidenceSheet({
                   }}
                 />
               </div>
-              {inlineClozeSeed && (
-                <div className="evidence-sheet-drawer-wrap mt-1.5 max-h-[55%] shrink-0 overflow-y-auto rounded-xl border">
-                  <InlineClozeDrawer
-                    seed={inlineClozeSeed}
-                    compact={true}
-                    onClose={() => setInlineClozeSeed(null)}
-                    onSaved={(card) => {
-                      setStatusNotice(`Đã tạo thẻ vào ${card.deckName}.`);
-                      onInlineCardSaved?.(card);
-                    }}
-                  />
-                </div>
-              )}
             </>
+          )}
+          {/* Thẻ đang tạo không phụ thuộc sách: sách đang nạp hay lỗi thì vẫn còn. */}
+          {isOpen && inlineClozeSeed && (
+            <div className="evidence-sheet-drawer-wrap mt-1.5 max-h-[55%] shrink-0 overflow-y-auto rounded-xl border">
+              <InlineClozeDrawer
+                seed={inlineClozeSeed}
+                compact={true}
+                draftRef={clozeDraftRef}
+                onClose={() => setInlineClozeSeed(null)}
+                onSaved={(card) => {
+                  setStatusNotice(`Đã tạo thẻ vào ${card.deckName}.`);
+                  onInlineCardSaved?.(card);
+                }}
+              />
+            </div>
           )}
         </div>
       </dialog>

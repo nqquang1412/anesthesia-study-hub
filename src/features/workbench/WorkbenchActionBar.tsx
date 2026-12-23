@@ -44,7 +44,7 @@ function TutorChoiceJump({ host, selected, disabled }: {
   const jump = () => {
     const pane = host.current?.querySelector<HTMLElement>('.desk-pane');
     const choice = pane?.querySelector<HTMLButtonElement>(
-      selected === null ? '.option-btn' : '.option-btn[aria-pressed="true"]',
+      selected === null ? '.option-btn' : '.option-btn[aria-checked="true"]',
     );
     if (!pane || !choice || choice.disabled) return;
     choice.focus({ preventScroll: true });

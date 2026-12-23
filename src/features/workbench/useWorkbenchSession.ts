@@ -1002,7 +1002,7 @@ export function useWorkbenchSession({
     }
   }, [currentSession, isSessionBusy, applySessionState, unmountedRef]);
 
-  const handleFinishSession = useCallback(async (abandon = false) => {
+  const handleFinishSession = useCallback(async (abandon = false, unsaved = '') => {
     if (!currentSession || busyRef.current || isSessionBusy || finishing.current || !activeItem) return;
     const { id, mode, status } = currentSession;
     const practice = isPractice(id);
@@ -1073,7 +1073,8 @@ export function useWorkbenchSession({
           },
           title: abandon ? 'Bỏ phiên nháp?' : exam ? 'Nộp bài thi?' : 'Kết thúc phiên Gia sư?',
           message: abandon
-            ? 'Bạn sẽ mất toàn bộ ' + currentSession.totalItems + ' câu của phiên nháp này. Lịch ôn không thay đổi.'
+            ? 'Bạn sẽ mất toàn bộ ' + currentSession.totalItems + ' câu của phiên nháp này' +
+              (unsaved && ', cùng ' + unsaved + ' chưa lưu') + '. Lịch ôn không thay đổi.'
             : summary + '\n' + (exam ? 'Sau khi nộp, bạn không thể đổi đáp án.' :
               'Các câu chưa nộp sẽ không được chấm. Bạn có thể quay lại và tạm dừng để học tiếp sau.'),
           accept: abandon ? 'Bỏ hẳn phiên nháp' : exam ? 'Xác nhận nộp bài' : 'Kết thúc phiên',

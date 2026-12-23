@@ -32,13 +32,23 @@ function renderTopicScore(row: TopicScore) {
   );
 }
 
-export function ExamFilters({ groups, selected, disabled, onSelect, overview }: {
+export function ExamFilters({ groups, selected, disabled, onSelect, overview, compact }: {
   groups: ReviewGroups;
   selected: ReviewFilter;
   disabled: boolean;
   onSelect: (filter: ReviewFilter) => void;
   overview?: boolean;
+  compact?: boolean;
 }) {
+  // Chữ lớn trên điện thoại: ô chọn một dòng, mở ra thấy đủ bộ lọc.
+  if (compact) return (
+    <select className="field-input exam-filter-select min-h-touch" aria-label="Lọc câu xem lại" value={selected}
+      disabled={disabled} onChange={(event) => onSelect(event.target.value as ReviewFilter)}>
+      {filters.map(([key, label]) => (
+        <option key={key} value={key} disabled={!groups[key].length}>{label} {groups[key].length}</option>
+      ))}
+    </select>
+  );
   return (
     <div className="exam-filters" role="group" aria-label="Lọc câu xem lại">
       {filters.map(([key, label]) => overview && key === 'missed' ? null : (
