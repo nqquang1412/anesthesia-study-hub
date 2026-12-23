@@ -3,7 +3,7 @@ import { requestLeave, SectionDrafts, useSectionDraft, useSectionDrafts, useSect
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
-import { ArrowLeft, BookOpen, Maximize2, PanelLeft, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Maximize2, PanelLeft, PanelLeftClose, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
@@ -20,6 +20,7 @@ import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClo
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
+import { LibrarySidebarPinnedContext } from './PdfReaderToolbar';
 
 export interface LibraryJumpTarget {
   bookId: string;
@@ -681,6 +682,7 @@ function LibraryContent({
 
   // Sáu mục tiêu chạm 48 px không vừa khi Windows còn dưới 304 px sau rail.
   const tiny = libraryWidth < 304;
+  const sidebarPinned = canPin && desktopSidebarOpen;
   const shelfButton = (
     <button type="button" data-testid="library-back-to-shelf-btn"
       onClick={handleReturnToShelf} className="ash-btn" data-variant="ghost"
@@ -738,7 +740,7 @@ function LibraryContent({
 
   return (
     <div ref={libraryHost} className="library-reader-host">
-      <div className="library-layout" data-pinned={canPin && desktopSidebarOpen || undefined}>
+      <div className="library-layout" data-pinned={sidebarPinned || undefined}>
         <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú">
           <div className="toc-sheet-head flex items-center justify-between gap-2 pb-1">
             <span className="lib-text-primary text-label font-semibold">
@@ -758,32 +760,46 @@ function LibraryContent({
           </div>
           {temporary && sidebar}
         </dialog>
-        {canPin && desktopSidebarOpen && sidebar}
+        {sidebarPinned && sidebar}
         <div className="flex min-h-0 min-w-0 flex-col">
           {returnBar}
           {importBanner}
           {selectedBook ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="min-h-0 flex-1">
+                <LibrarySidebarPinnedContext.Provider value={sidebarPinned}>
                 <PdfReaderPane
                   book={selectedBook}
                   toolbarLeftSlot={
                     <div className="reader-library-nav">
-                      {!tiny && shelfButton}
-                      <button type="button" className="ash-btn" data-variant="ghost" title="Mục lục và ghi chú"
+                      {!tiny && !sidebarPinned && shelfButton}
+                      <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="ghost"
+                        data-size={sidebarPinned ? 'icon' : undefined}
+                        title={sidebarPinned ? 'Ẩn thanh bên' : 'Mục lục và ghi chú'}
                         onClick={() => {
                           if (!canPin) setMobileDrawerOpen(true);
                           else if (desktopSidebarOpen) leaveSidebar(() => setDesktopSidebarOpen(false));
                           else setDesktopSidebarOpen(true);
                         }}
                         aria-expanded={canPin ? desktopSidebarOpen : mobileDrawerOpen}
-                        aria-label={canPin && desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}>
-                        <PanelLeft size={16} aria-hidden="true" /><span>Mục lục</span>
+                        aria-label={sidebarPinned ? 'Ẩn thanh bên' : 'Hiện mục lục'}
+                      >
+                        {sidebarPinned ? (
+                          <PanelLeftClose size={16} aria-hidden="true" />
+                        ) : (
+                          <>
+                            <PanelLeft size={16} aria-hidden="true" />
+                            <span>Mục lục</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   }
                   extraAction={<>
-                    {tiny && shelfButton}
+                    {tiny && !sidebarPinned && shelfButton}
                     {touchHost && (
                       <button className="ash-btn" data-variant="ghost" type="button" onClick={handlePageTap}>
                         <Maximize2 size={16} aria-hidden="true" />
@@ -811,6 +827,7 @@ function LibraryContent({
                   onError={handleReaderError}
                   onDataChanged={onDataChanged}
                 />
+                </LibrarySidebarPinnedContext.Provider>
               </div>
               {inlineClozeSeed && inlineClozeSeed.bookId === selectedBook.id && (
                 <div className="lib-divider mt-2 shrink-0 overflow-hidden rounded-xl border">

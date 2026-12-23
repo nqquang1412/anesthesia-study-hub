@@ -537,12 +537,14 @@
 
 .study-case-base {
   margin: 0;
+  max-inline-size: 64ch;
   color: var(--text-secondary);
   line-height: 1.6;
 }
 
 .study-case-new {
   margin: 0;
+  max-inline-size: 64ch;
   color: var(--text-primary);
 }
 
@@ -696,6 +698,7 @@
 
 .study-again {
   margin: 0;
+  max-inline-size: 64ch;
   color: var(--text-secondary);
   line-height: 1.5;
 }

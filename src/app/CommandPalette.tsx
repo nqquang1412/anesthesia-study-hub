@@ -372,12 +372,13 @@ export function CommandPalette({
 
     const font = readingFontChoice(serifReading);
     const staticItems: PaletteItem[] = [
-      ...PRIMARY_NAV_ITEMS.map(({ id, title, subtitle, meta, icon }): PaletteItem => ({
+      ...PRIMARY_NAV_ITEMS.map(({ id, title, subtitle, meta, keywords, icon }): PaletteItem => ({
         icon,
         id: 'nav:' + id,
         group: 'Điều hướng',
         title,
         subtitle,
+        keywords,
         meta,
         run: () => onSelectSection(id),
       })),

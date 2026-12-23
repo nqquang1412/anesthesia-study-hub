@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { buildFlashcardMediaUrl } from '../../lib/protocol';
 import type {
   FlashcardReviewItem,
@@ -13,6 +14,7 @@ import type {
   SrsRatingCode,
 } from '../../lib/tauriApi';
 import { parseClozeSegments } from './cloze';
+import { describeClozeCardLabel } from './reviewFeedback';
 import './clozeReview.css';
 
 export const SWIPE_TAP_MAX_PX = 6;
@@ -76,7 +78,9 @@ export interface SwipeableClozeStackProps {
   isRevealed?: boolean;
   isSubmitting?: boolean;
   onRevealChange?: (revealed: boolean) => void;
-  onRate: (cardId: string, rating: SrsRatingCode) => void | Promise<void>;
+  onCommitStateChange?: (committing: boolean) => void;
+  onKeyboardRate?: () => void;
+  onRate: (cardId: string, rating: SrsRatingCode) => void | boolean | Promise<void | boolean>;
   manageCard?: React.ReactNode;
   onJumpToQuestion?: (questionId: number) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
@@ -102,6 +106,8 @@ export function SwipeableClozeStack({
   isRevealed: controlledRevealed,
   isSubmitting = false,
   onRevealChange,
+  onCommitStateChange,
+  onKeyboardRate,
   onRate,
   manageCard,
   onJumpToQuestion,
@@ -113,7 +119,18 @@ export function SwipeableClozeStack({
   const [internalRevealed, setInternalRevealed] = useState<boolean>(false);
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [commitState, setCommitState] = useState<{
+    token: number;
+    cardId: string;
+    direction: 'left' | 'right';
+  } | null>(null);
 
+  const unmountedRef = useRef<boolean>(false);
+  const committingRef = useRef<boolean>(false);
+  const commitTokenRef = useRef<number>(0);
+  const rateBtnPointerDownRef = useRef<boolean>(false);
+  const onCommitStateChangeRef = useRef(onCommitStateChange);
+  onCommitStateChangeRef.current = onCommitStateChange;
   const pointerStartRef = useRef<{
     pointerId: number;
     x: number;
@@ -124,14 +141,33 @@ export function SwipeableClozeStack({
   const lastPointerTapAtRef = useRef<number>(0);
 
   const isRevealed = controlledRevealed ?? internalRevealed;
+  const isCommitting = commitState !== null && commitState.cardId === topCardId;
+  const isLocked = isSubmitting || isCommitting;
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (committingRef.current) {
+        committingRef.current = false;
+        onCommitStateChangeRef.current?.(false);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setInternalRevealed(false);
     setDragOffset({ x: 0, y: 0 });
     setIsDragging(false);
+    commitTokenRef.current += 1;
+    setCommitState(null);
+    if (committingRef.current) {
+      committingRef.current = false;
+      onCommitStateChangeRef.current?.(false);
+    }
     pointerStartRef.current = null;
     lastPointerTapAtRef.current = 0;
-  }, [topCardId]);
+  }, [topCardId, topItem]);
 
   const setRevealed = (next: boolean) => {
     if (next) revealedAt.current = performance.now();
@@ -146,9 +182,23 @@ export function SwipeableClozeStack({
   }
 
   const { card, intervalPreviews } = topItem;
+  const cardTypeLabel = describeClozeCardLabel(topItem);
+
+  const clearCommitFor = (token: number) => {
+    if (commitTokenRef.current !== token) {
+      return;
+    }
+    if (committingRef.current) {
+      committingRef.current = false;
+      onCommitStateChangeRef.current?.(false);
+    }
+    if (!unmountedRef.current) {
+      setCommitState((curr) => (curr?.token === token ? null : curr));
+    }
+  };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (isSubmitting) {
+    if (isLocked || committingRef.current) {
       return;
     }
     if (pointerStartRef.current || e.isPrimary === false) {
@@ -210,8 +260,6 @@ export function SwipeableClozeStack({
     const distance = Math.hypot(dx, dy);
 
     pointerStartRef.current = null;
-    setIsDragging(false);
-    setDragOffset({ x: 0, y: 0 });
     if (
       typeof e.currentTarget.hasPointerCapture === 'function' &&
       e.currentTarget.hasPointerCapture(e.pointerId) &&
@@ -226,26 +274,70 @@ export function SwipeableClozeStack({
 
     lastPointerTapAtRef.current = performance.now();
     if (cancelled || start.scrolling) {
+      setIsDragging(false);
+      setDragOffset({ x: 0, y: 0 });
       return;
     }
 
     if (distance <= SWIPE_TAP_MAX_PX) {
-      setRevealed(!isRevealed);
+      setIsDragging(false);
+      setDragOffset({ x: 0, y: 0 });
+      if (!isLocked && !committingRef.current) {
+        setRevealed(!isRevealed);
+      }
       return;
     }
 
-    if (!isRevealed || isSubmitting) {
+    if (!isRevealed || isLocked || committingRef.current) {
+      setIsDragging(false);
+      setDragOffset({ x: 0, y: 0 });
       return;
     }
 
     const rating = resolveSwipeRating(dx, dy);
-    if (rating !== null) {
-      void onRate(card.id, rating);
+    if (rating === null) {
+      setIsDragging(false);
+      setDragOffset({ x: 0, y: 0 });
+      return;
+    }
+
+    const direction: 'left' | 'right' = rating === 1 ? 'left' : 'right';
+    const commitCardId = card.id;
+    const token = ++commitTokenRef.current;
+    committingRef.current = true;
+    onCommitStateChangeRef.current?.(true);
+    // Gắn is-committing vào DOM trước khi gọi onRate để thẻ bay ra theo hướng vuốt và khóa tương tác ngay.
+    flushSync(() => {
+      setIsDragging(false);
+      setDragOffset({ x: 0, y: 0 });
+      setCommitState({ token, cardId: commitCardId, direction });
+    });
+
+    let result: void | boolean | Promise<void | boolean>;
+    try {
+      result = onRate(commitCardId, rating);
+    } catch {
+      clearCommitFor(token);
+      return;
+    }
+
+    if (result && typeof (result as Promise<unknown>).then === 'function') {
+      // Luôn nhả is-committing khi Promise kết thúc (trả true, trả false, undefined hay reject).
+      void (result as Promise<void | boolean>).then(
+        () => {
+          clearCommitFor(token);
+        },
+        () => {
+          clearCommitFor(token);
+        },
+      );
+    } else {
+      clearCommitFor(token);
     }
   };
 
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (isSubmitting) return;
+    if (isLocked || committingRef.current) return;
     if (
       lastPointerTapAtRef.current > 0 &&
       performance.now() - lastPointerTapAtRef.current < 400
@@ -261,7 +353,7 @@ export function SwipeableClozeStack({
   };
 
   const handleCardKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey || isSubmitting || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey || isLocked || committingRef.current || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) {
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -271,14 +363,15 @@ export function SwipeableClozeStack({
     }
   };
 
-  const previewBadge = isDragging && isRevealed ? resolvePreviewHint(dragOffset.x, dragOffset.y) : null;
+  const previewBadge =
+    isDragging && isRevealed && !isLocked ? resolvePreviewHint(dragOffset.x, dragOffset.y) : null;
+  const previewDirection: 'left' | 'right' = dragOffset.x < 0 ? 'left' : 'right';
+  const previewReady =
+    previewBadge !== null && resolveSwipeRating(dragOffset.x, dragOffset.y) !== null;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="swipe-arena">
-        {previewBadge && (
-          <span className="cloze-swipe-hint" role="status">{previewBadge}</span>
-        )}
+      <div className="swipe-arena" data-committing={isCommitting ? 'true' : undefined}>
         {items.length >= 3 && <div className="swipe-layer-3" aria-hidden="true" />}
         {items.length >= 2 && <div className="swipe-layer-2" aria-hidden="true" />}
 
@@ -286,11 +379,14 @@ export function SwipeableClozeStack({
           role="group"
           tabIndex={0}
           data-testid="swipe-front-card"
+          data-card-id={card.id}
           aria-label={isRevealed ? 'Đã hiện đáp án. Chọn mức ôn bên dưới' : 'Chạm thẻ để lật đáp án'}
           className={[
             'swipe-front-card ash-paper-surface overflow-y-auto',
             isRevealed ? 'is-revealed' : '',
             isDragging ? 'is-dragging' : '',
+            isCommitting ? 'is-committing' : '',
+            isCommitting && commitState ? `is-committing-${commitState.direction}` : '',
           ]
             .filter(Boolean)
             .join(' ')}
@@ -299,7 +395,7 @@ export function SwipeableClozeStack({
             userSelect: isRevealed ? 'none' : undefined,
             transform: isDragging
               ? `translate3d(${dragOffset.x}px, 0, 0)`
-              : 'translate3d(0, 0, 0)',
+              : undefined,
           }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -313,8 +409,8 @@ export function SwipeableClozeStack({
             <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
               {card.deckName}
             </span>
-            <span className="fc-text-muted">
-              {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
+            <span className="fc-text-muted num" data-testid="flashcard-card-type">
+              {cardTypeLabel}
             </span>
             {card.imageRefs.length > 0 && (
               <span className="fc-text-muted inline-flex items-center gap-1 tabular-nums">
@@ -324,7 +420,12 @@ export function SwipeableClozeStack({
             )}
           </div>
 
-          <div className="cloze-content reading-copy my-auto flex flex-col gap-3 py-2" aria-live="polite" aria-atomic="true">
+          <div
+            key={card.id}
+            className="cloze-content fc-card-enter reading-copy my-auto flex flex-col gap-3 py-2"
+            aria-live="polite"
+            aria-atomic="true"
+          >
             {card.cardType === 'cloze' ? (
               <div className="fc-text-primary text-reading leading-7 font-normal">
                 <ClozeContentText
@@ -374,12 +475,10 @@ export function SwipeableClozeStack({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <span className="fc-text-muted inline-flex items-center gap-1.5 text-label">
               <RotateCcw size={12} aria-hidden="true" />
-              <span role="status">
-                {isSubmitting
-                  ? 'Đang lưu kết quả…'
-                  : isRevealed
-                    ? 'Vuốt trái để ôn lại, vuốt phải nếu nhớ tốt'
-                    : 'Chạm thẻ để lật đáp án'}
+              <span>
+                {isRevealed
+                  ? 'Vuốt trái để ôn lại, vuốt phải nếu nhớ tốt'
+                  : 'Chạm thẻ để lật đáp án'}
               </span>
             </span>
 
@@ -423,38 +522,66 @@ export function SwipeableClozeStack({
       {!isRevealed ? (
         <button
           type="button"
-          className="ash-btn min-h-touch w-full justify-center"
+          className="ash-btn swipe-reveal-btn min-h-touch w-full justify-center"
           data-variant="primary"
           data-size="lg"
-          disabled={isSubmitting}
+          disabled={isLocked}
           onClick={() => setRevealed(true)}
         >
           Hiện đáp án
         </button>
-      ) : <div className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
-        {FSRS_RATING_META.map((item) => {
-          const intervalLabel = getIntervalLabel(intervalPreviews, item.rating);
-          return (
-            <button
-              key={item.rating}
-              type="button"
-              disabled={isSubmitting}
-              onClick={e => {
-                if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;
-                void onRate(card.id, item.rating);
-              }}
-              className="mobile-rate-btn min-h-touch min-w-12 px-2 py-2"
+      ) : (
+        <div className={`swipe-rate-dock${previewBadge ? ' has-hint' : ''}`}>
+          {previewBadge && (
+            <span
+              className={`cloze-swipe-hint is-${previewDirection}${previewReady ? ' is-ready' : ''}`}
+              role="status"
             >
-              <span className="font-medium">
-                {item.rating} · {item.label}
-              </span>
-              <span className="fc-text-muted num text-label">
-                {intervalLabel}
-              </span>
-            </button>
-          );
-        })}
-      </div>}
+              {previewBadge}
+            </span>
+          )}
+          <div className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+            {FSRS_RATING_META.map((item) => {
+              const intervalLabel = getIntervalLabel(intervalPreviews, item.rating);
+              return (
+                <button
+                  key={item.rating}
+                  type="button"
+                  disabled={isLocked}
+                  onPointerDown={() => {
+                    rateBtnPointerDownRef.current = true;
+                  }}
+                  onKeyDown={() => {
+                    rateBtnPointerDownRef.current = false;
+                  }}
+                  onClick={e => {
+                    const wasPointer = rateBtnPointerDownRef.current;
+                    rateBtnPointerDownRef.current = false;
+                    if (isLocked || committingRef.current) return;
+                    if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;
+                    const viaKeyboard =
+                      !wasPointer &&
+                      e.detail === 0 &&
+                      document.activeElement === e.currentTarget;
+                    if (viaKeyboard) {
+                      onKeyboardRate?.();
+                    }
+                    void onRate(card.id, item.rating);
+                  }}
+                  className="mobile-rate-btn min-h-touch min-w-12 px-2 py-2"
+                >
+                  <span className="font-medium">
+                    {item.rating} · {item.label}
+                  </span>
+                  <span className="fc-text-muted num text-label">
+                    {intervalLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

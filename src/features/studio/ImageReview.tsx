@@ -148,7 +148,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
               <p className="oc-answer">{face.answer}</p>
               {face.pearl && (
                 <aside>
-                  <strong>Clinical Pearl</strong>
+                  <strong>Điểm lâm sàng cốt lõi</strong>
                   <p>{face.pearl}</p>
                 </aside>
               )}

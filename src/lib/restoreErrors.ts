@@ -56,7 +56,7 @@ const restoreMessages = {
   restore_ticket_not_found: 'Phiếu xác nhận không còn hợp lệ hoặc đã được sử dụng. Hãy kiểm tra lại bản sao lưu.',
   restore_ticket_expired: 'Phiếu xác nhận đã hết hạn sau 10 phút. Hãy kiểm tra lại bản sao lưu.',
   restore_cancelled: 'Đã hủy khôi phục và giữ nguyên kho hiện tại. Hãy chọn lại bản sao lưu nếu muốn tiếp tục.',
-  not_backup_qbank_zip: 'Đây là bộ câu hỏi GMHS. Hãy nhập ở mục Học liệu hoặc chọn tệp ZIP sao lưu toàn kho.',
+  not_backup_qbank_zip: 'Đây là bộ câu hỏi GMHS. Hãy nhập ở Cài đặt, mục Bộ câu hỏi hoặc chọn tệp ZIP sao lưu toàn kho.',
   not_backup_sync_zip: 'Đây là gói đồng bộ. Hãy chọn tệp ZIP sao lưu toàn kho để khôi phục.',
   invalid_backup_archive: 'Tệp ZIP sao lưu không hợp lệ hoặc đã bị thay đổi. Hãy chọn bản sao lưu khác.',
   corrupt_backup_database: 'Dữ liệu trong bản sao lưu bị hỏng hoặc sai cấu trúc. Hãy chọn bản sao lưu khác.',

@@ -50,6 +50,7 @@ export interface NavItemConfig {
   title: string;
   subtitle: string;
   meta: string;
+  keywords?: string;
   icon: typeof BookOpen;
 }
 
@@ -57,14 +58,17 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'dashboard', label: 'Hôm nay', navLabel: 'Hôm nay', mobileLabel: 'Hôm nay', icon: LayoutGrid,
     title: 'Hôm nay', meta: 'Hôm nay', subtitle: 'Lịch ôn tập và tiến độ theo chuyên đề',
+    keywords: 'tổng quan',
   },
   {
-    id: 'workbench', label: 'Bàn học', navLabel: 'Bàn học', mobileLabel: 'Bàn học', icon: Stethoscope,
-    title: 'Luyện câu hỏi', meta: 'Bàn học', subtitle: 'Luyện tập, thi thử và tra cứu giáo trình',
+    id: 'workbench', label: 'Bàn học', navLabel: 'Bàn học', mobileLabel: 'Học', icon: Stethoscope,
+    title: 'Bàn học', meta: 'Bàn học', subtitle: 'Luyện tập, thi thử và tra cứu giáo trình',
+    keywords: 'luyện câu hỏi học qbank',
   },
   {
-    id: 'library', label: 'Thư viện PDF', navLabel: 'Thư viện', mobileLabel: 'Thư viện', icon: BookOpen,
-    title: 'Thư viện PDF', meta: 'Thư viện', subtitle: 'Mở tủ sách, đọc đa trang và ghi chú lề',
+    id: 'library', label: 'Thư viện', navLabel: 'Thư viện', mobileLabel: 'Thư viện', icon: BookOpen,
+    title: 'Thư viện', meta: 'Thư viện', subtitle: 'Mở tủ sách, đọc đa trang và ghi chú lề',
+    keywords: 'thư viện pdf tủ sách kệ sách',
   },
   {
     id: 'flashcards', label: 'Thẻ ghi nhớ', navLabel: 'Thẻ ghi nhớ', mobileLabel: 'Thẻ', icon: Layers,
@@ -72,11 +76,13 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: 'resources', label: 'OSCE & Sổ tay', navLabel: 'OSCE', mobileLabel: 'OSCE', icon: Workflow,
-    title: 'OSCE & Sổ tay', meta: 'Học liệu', subtitle: 'Lưu đồ, công thức, thang điểm và thuốc',
+    title: 'OSCE & Sổ tay', meta: 'OSCE', subtitle: 'Lưu đồ, công thức, thang điểm và thuốc',
+    keywords: 'học liệu sổ tay',
   },
   {
     id: 'settings', label: 'Cài đặt', navLabel: 'Cài đặt', mobileLabel: 'Cài đặt', icon: Settings,
-    title: 'Cài đặt & Đồng bộ', meta: 'Cài đặt', subtitle: 'Giao diện đọc, nhập bộ đề, sao lưu và Google Drive',
+    title: 'Cài đặt', meta: 'Cài đặt', subtitle: 'Giao diện đọc, nhập bộ đề, sao lưu và Google Drive',
+    keywords: 'cài đặt & đồng bộ học liệu bộ câu hỏi',
   },
 ];
 

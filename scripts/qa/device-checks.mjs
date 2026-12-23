@@ -1022,7 +1022,7 @@ test('AxDump · parse đọc container-title thành label/parent và screen(usb)
     '<hierarchy rotation="0">',
     `<node index="0" text="" class="android.webkit.WebView" package="${qaPkg}" content-desc="" container-title="" clickable="false" enabled="true" bounds="[0,0][1504,2400]">`,
     `<node index="0" text="" class="android.view.View" package="${qaPkg}" content-desc="" container-title="Thanh tiêu đề di động" clickable="false" enabled="true" bounds="[0,0][1504,200]">`,
-    `<node index="0" text="Luyện câu hỏi" class="android.widget.TextView" package="${qaPkg}" content-desc="" container-title="" clickable="false" enabled="true" bounds="[90,110][301,159]"/>`,
+    `<node index="0" text="Bàn học" class="android.widget.TextView" package="${qaPkg}" content-desc="" container-title="" clickable="false" enabled="true" bounds="[90,110][301,159]"/>`,
     '</node>',
     `<node index="1" text="" class="android.view.View" package="${qaPkg}" content-desc="" container-title="Số lượng câu" clickable="false" enabled="true" bounds="[60,500][1440,620]">`,
     `<node index="0" text="5" class="android.widget.ToggleButton" package="${qaPkg}" content-desc="" container-title="" clickable="true" enabled="true" bounds="[80,520][200,600]"/>`,
@@ -1040,7 +1040,7 @@ test('AxDump · parse đọc container-title thành label/parent và screen(usb)
   assert.ok(groupNode, 'container-title phải trở thành label của container');
   const allBtn = parsed.find(n => n.cls === 'ToggleButton' && n.label === 'Tất cả');
   assert.equal(allBtn?.parent, 'Số lượng câu');
-  const titleNode = parsed.find(n => n.cls === 'TextView' && n.label === 'Luyện câu hỏi');
+  const titleNode = parsed.find(n => n.cls === 'TextView' && n.label === 'Bàn học');
   assert.equal(titleNode?.parent, 'Thanh tiêu đề di động');
   const cfgBtn = parsed.find(n => n.cls === 'Button' && n.label === 'Cài đặt');
   assert.equal(cfgBtn?.parent, 'Điều hướng di động');
@@ -1324,11 +1324,11 @@ test('AxDump pane-title và V11 fallback title/draft · đọc pane-title và nh
   // Fallback title() không có parent 'Thanh tiêu đề di động': dùng TextView cùng hàng bên trái nút Tìm nhanh.
   const noParentNodes = [
     { cls: 'WebView', label: '', parent: '', visible: true, clickable: false, b: [0, 0, 1504, 2400] },
-    { cls: 'TextView', label: 'Luyện câu hỏi', parent: '', visible: true, clickable: false, b: [90, 110, 301, 159] },
+    { cls: 'TextView', label: 'Bàn học', parent: '', visible: true, clickable: false, b: [90, 110, 301, 159] },
     { cls: 'Button', label: 'Tìm nhanh', parent: '', visible: true, clickable: true, b: [1368, 81, 1478, 189] },
     { cls: 'TextView', label: 'Thiết lập phiên học', parent: '', visible: true, clickable: false, b: [60, 260, 600, 320] },
   ];
-  assert.equal(title(noParentNodes), 'Luyện câu hỏi');
+  assert.equal(title(noParentNodes), 'Bàn học');
   assert.equal(destination(noParentNodes), 'workbench');
 
   // Fallback destination() -> 'draft' khi chỉ có nút đóng sheet + Lưu highlight (không có container label).

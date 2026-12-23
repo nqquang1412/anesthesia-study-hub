@@ -119,7 +119,7 @@ function Sources({
               {...findAction.buttonProps(s.sourceId)}
               onClick={() => void find(s.sourceId)}
             >
-              Tìm trong Thư viện PDF
+              Tìm trong Thư viện
             </button>
             {matches[s.sourceId]?.length === 0 && (
               <p role="status">Chưa khớp sách và trang trong kho.</p>

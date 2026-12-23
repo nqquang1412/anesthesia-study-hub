@@ -182,7 +182,7 @@ async function rememberMode(a, ns, restore) {
 
 async function study(a, c) {
   const ns = await goHome(a, c, a.pause, closeIme);
-  await a.tap(/^(Học|Bàn học)$/, ns);
+  await a.tap(/^(?:Học|Bàn học)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Bàn học)?$)/, ns);
   await waitNodes(a, list => has(list, /^Thiết lập phiên học$|^Phiên nhanh 5–10 phút$|^Bộ lọc$/),
     'Chưa mở Thiết lập phiên học');
 }

@@ -90,7 +90,7 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
   if (extras) await extras('paletteClosed');
 
   await snap('setup', async () => {
-    await a.tap(/^(Học|Bàn học)$/);
+    await a.tap(/^(?:Học|Bàn học)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Bàn học)?$)/);
     const nodes = await a.dump();
     if (find(nodes, /^(Về )?Thiết lập$/)) await a.tap(/^(Về )?Thiết lập$/, nodes);
     await pause(450);
@@ -122,7 +122,7 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
   await goHome(a, c, pause, closeIme);
 
   await snap('front', async () => {
-    await a.tap(/^(Thẻ|Thẻ ghi nhớ)$/);
+    await a.tap(/^(?:Thẻ|Thẻ ghi nhớ)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Thẻ ghi nhớ)?$)/);
     const nodes = await a.dump();
     if (find(nodes, /^Ôn tập \([1-9]\d*\)$/)) await a.tap(/^Ôn tập \(/, nodes);
     await pause(500);
@@ -138,14 +138,15 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
 
   await snap('osce', async () => {
     const navNodes = await a.dump();
+    const osceRx = /^(?:OSCE|OSCE & Sổ tay)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*OSCE & Sổ tay)?$)/;
     const directOsce = navNodes.find(n => n.visible && n.clickable &&
-      (/^(OSCE|OSCE & Sổ tay)$/.test(n.label) || /^(OSCE|OSCE & Sổ tay)$/.test(n.desc || '')));
+      (osceRx.test(n.label) || osceRx.test(n.desc || '')));
     if (directOsce) {
       a.tapXY(directOsce.b);
       await pause(600);
     } else {
       await a.tap(/^Thêm$/, navNodes);
-      await a.tap(/^OSCE & Sổ tay$/);
+      await a.tap(osceRx);
       await pause(600);
     }
   });

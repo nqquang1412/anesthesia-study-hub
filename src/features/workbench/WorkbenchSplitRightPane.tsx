@@ -164,22 +164,31 @@ export function WorkbenchSplitRightPane({
       >
         <div className="split-head">
           <div className="split-tabs">
-            <button
-              type="button"
-              title={evidenceTarget?.bookTitle ?? 'Sách PDF'}
-              aria-pressed={rightTab === 'pdf'}
-              onClick={() => onChangeRightTab('pdf')}
-              className={`ash-btn split-book-tab${rightTab === 'pdf' ? ' is-active' : ''}`}
-              data-variant="secondary"
-              data-size="sm"
-            >
-              <BookOpen size={12} aria-hidden="true" />
-              <span className="tabular-nums truncate">
-                {evidenceTarget
-                  ? `${evidenceTarget.bookTitle ?? 'Sách PDF'}, tr. ${(currentPage ?? 0) + 1}`
-                  : 'Sách PDF'}
-              </span>
-            </button>
+            {(() => {
+              const bookTitle = evidenceTarget?.bookTitle ?? 'Sách PDF';
+              const pageSuffix = evidenceTarget ? ` · tr. ${(currentPage ?? 0) + 1}` : '';
+              const fullBookLabel = `${bookTitle}${pageSuffix}`;
+              return (
+                <button
+                  type="button"
+                  title={fullBookLabel}
+                  aria-label={fullBookLabel}
+                  aria-pressed={rightTab === 'pdf'}
+                  onClick={() => onChangeRightTab('pdf')}
+                  className={`ash-btn split-book-tab${rightTab === 'pdf' ? ' is-active' : ''}`}
+                  data-variant="secondary"
+                  data-size="sm"
+                >
+                  <BookOpen size={12} aria-hidden="true" />
+                  <span className="inline-flex min-w-0 max-w-full items-baseline">
+                    <span className="min-w-0 truncate">{bookTitle}</span>
+                    {pageSuffix && (
+                      <span className="shrink-0 whitespace-pre tabular-nums">{pageSuffix}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })()}
             <button
               type="button"
               title={selectedTerm ? `Thuật ngữ, ${selectedTerm}` : 'Thuật ngữ'}
@@ -248,7 +257,7 @@ export function WorkbenchSplitRightPane({
                 data-variant="secondary"
                 data-size="sm"
                 aria-label="Mở trong Thư viện"
-                title="Mở toàn màn hình trong Thư viện PDF"
+                title="Mở toàn màn hình trong Thư viện"
               >
                 <ExternalLink size={12} aria-hidden="true" />
                 <span className="split-library-label">Thư viện</span>

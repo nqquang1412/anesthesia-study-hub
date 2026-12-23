@@ -46,7 +46,7 @@ function mock(fault, xml = false) {
     confirm:[text('Bỏ thay đổi chưa lưu?'),node('Ở lại'),node('Bỏ thay đổi')],
     cards:[text('Danh sách thẻ ghi nhớ'),node('Quản lý thẻ (2)'),node('Xóa thẻ qa-1'),node('Xóa thẻ qa-2')],
     inline:[text('Danh sách thẻ ghi nhớ'),node('Xác nhận xóa thẻ qa-1')],
-    setup:[title('Luyện câu hỏi'),text('Thiết lập phiên học'),node('Bộ lọc'),node('Xem tóm tắt · Gia sư · 10 câu'),settings],
+    setup:[title('Bàn học'),text('Thiết lập phiên học'),node('Bộ lọc'),node('Xem tóm tắt · Gia sư · 10 câu'),settings],
     settings:[title('Cài đặt'),node('Chung')],
     filters:[node('5','Button','Số lượng câu')],
     unknown:[node('Thư viện'),node('Tổng quan'),node('Học')],
@@ -127,7 +127,7 @@ function mock(fault, xml = false) {
         if (fault === 'page') screens.reader.at(-1).label = '1';
         return go('reader');
       }
-      if (state === 'home') return go(hit.label === 'Học' ? 'setup' : 'review');
+      if (state === 'home') return go(/^(?:Học|Bàn học)(?:$|\s+\d)/.test(hit.label) ? 'setup' : 'review');
       if (state === 'review') {
         assert.match(hit.label,/^(Về kho thẻ|Quản lý thẻ \(2\))$/);
         return go('cards');
