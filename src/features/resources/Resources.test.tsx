@@ -1066,7 +1066,7 @@ it('RM-16d2 · kiểm nhánh phụ dialog Nguồn (Resources:81), Editor (Editor
   const dialog = container.querySelector<HTMLDialogElement>('dialog.rs-sources[open]')!;
   expect(dialog).not.toBeNull();
   const findPdfBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-    b.textContent?.includes('Tìm trong Thư viện PDF'),
+    b.textContent?.includes('Tìm trong Thư viện'),
   )!;
   expect(findPdfBtn.className).toContain('ash-btn');
   expect(findPdfBtn.dataset.variant).toBe('secondary');

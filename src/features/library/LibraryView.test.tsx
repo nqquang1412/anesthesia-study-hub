@@ -306,6 +306,9 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     const returnToQuestion = vi.fn();
     await act(async () => root!.render(<LibraryView initialBookId={book.id} returnToQuestion={context}
       onReturnToQuestion={returnToQuestion} />));
+    if (exit === 'library-back-to-shelf-btn') {
+      await click('button[aria-label="Ẩn thanh bên"]');
+    }
     const field = await editDraft(label, open);
     const leave = () => click(`[data-testid="${exit}"]`);
     await leave();
@@ -330,7 +333,7 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     const btn = container!.querySelector('[data-testid="library-return-to-question-btn"]')!;
     expect(btn.textContent).toBe('Về câu #3');
     expect(btn.className).toContain('min-h-touch');
-    await click('[data-testid="library-back-to-shelf-btn"]');
+    await click('[data-testid="sidebar-open-shelf-btn"]');
     expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
     expect(container!.querySelector('[data-testid="library-return-to-question-btn"]')?.textContent).toBe('Về câu #3');
     await click('[data-testid="library-return-to-question-btn"]');
@@ -620,7 +623,9 @@ describe('LibraryView · trở về tủ sách', () => {
   const click = async (el: HTMLButtonElement) => {
     await act(async () => { el.click(); });
   };
-  const back = () => click(container!.querySelector('[data-testid="library-back-to-shelf-btn"]')!);
+  const back = () => click(
+    container!.querySelector<HTMLButtonElement>('[data-testid="library-back-to-shelf-btn"], [data-testid="sidebar-open-shelf-btn"]')!,
+  );
   const filter = async (value: string) => {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search(), value);
@@ -1307,5 +1312,59 @@ describe('LibraryView · Windows multi-PDF import', () => {
       expect(tab.classList.contains('min-h-touch')).toBe(true);
     }
     assertCleanSurface(container!, 'Reader + thanh bên');
+  });
+
+  it('RM-21 (#248) · Reader 1280 mở/đóng thanh bên không lặp nút và chữ tên sách, giữ aria, điện thoại và cửa sổ hẹp đủ nút', async () => {
+    const book1 = makeBook('11111111-1111-4111-8111-111111111111', 'Miller 10e');
+    const book2 = makeBook('22222222-2222-4222-8222-222222222222', 'Barash 9e');
+    mockedApi.libraryListBooks.mockResolvedValue([book1, book2]);
+
+    const prevWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
+    try {
+      await act(async () => {
+        root!.render(<LibraryView initialBookId={book1.id} initialViewMode="reader" />);
+      });
+
+      // 1) 1280px thanh bên MỞ (ghim): chỉ 1 nút Tủ sách (không còn "Kệ sách"), ẩn .pdf-hud-title nhưng giữ tên sách trong aria toolbar, không lặp nhãn "Mục lục".
+      expect(container!.querySelector('[data-testid="library-back-to-shelf-btn"]')).toBeNull();
+      const sidebarShelfBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-open-shelf-btn"]')!;
+      expect(sidebarShelfBtn).not.toBeNull();
+      expect(sidebarShelfBtn.textContent).toBe('Tủ sách (2)');
+      expect(container!.textContent).not.toContain('Kệ sách');
+
+      const hideBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Ẩn thanh bên"]')!;
+      expect(hideBtn).not.toBeNull();
+      expect(hideBtn.textContent?.trim()).toBe('');
+      expect(container!.querySelector('.pdf-hud-title')).toBeNull();
+      expect(container!.querySelector('[role="group"][aria-label="Công cụ đọc PDF: Miller 10e"]')).not.toBeNull();
+
+      // 2) Đóng thanh bên ở 1280px: hiện lại đủ nút Tủ sách, nút Mục lục và tiêu đề sách trên toolbar.
+      await act(async () => { hideBtn.click(); });
+      expect(container!.querySelector('[data-testid="sidebar-open-shelf-btn"]')).toBeNull();
+      expect(container!.querySelector('[data-testid="library-back-to-shelf-btn"]')?.textContent).toBe('Tủ sách');
+      expect(container!.querySelector('button[aria-label="Hiện mục lục"]')?.textContent).toBe('Mục lục');
+      expect(container!.querySelector('.pdf-hud-title')?.textContent).toBe('Miller 10e');
+
+      // 3) Cửa sổ hẹp 600px (không ghim được) & điện thoại 390px: luôn giữ đủ nút Tủ sách và Mục lục.
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 600 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(container!.querySelector('[data-testid="library-back-to-shelf-btn"]')).not.toBeNull();
+      expect(container!.querySelector('button[aria-label="Hiện mục lục"]')).not.toBeNull();
+
+      const uaSpy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 390 });
+      try {
+        await act(async () => {
+          root!.render(<LibraryView key="phone-390" initialBookId={book1.id} initialViewMode="reader" />);
+        });
+        expect(container!.querySelector('[data-testid="library-back-to-shelf-btn"]')).not.toBeNull();
+        expect(container!.querySelector('button[aria-label="Hiện mục lục"]')).not.toBeNull();
+      } finally {
+        uaSpy.mockRestore();
+      }
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevWidth });
+    }
   });
 });

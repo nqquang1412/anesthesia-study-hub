@@ -62,6 +62,7 @@ describe('Ôn thẻ ảnh', () => {
       reveal: true,
       cram: true,
     });
+    expect(host.textContent).toContain('Điểm lâm sàng cốt lõi');
     expect(host.textContent).toContain('Ghi chú');
     expect(host.textContent).toContain('Đã nhớ');
   });

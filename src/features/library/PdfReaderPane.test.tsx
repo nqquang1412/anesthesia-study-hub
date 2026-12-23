@@ -2044,10 +2044,12 @@ describe('LibraryView resilience & mobile targets', () => {
     await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label^="Mở sách"]')!.click());
 
     // Clicking ← Tủ sách (2) returns to the cover bookshelf gallery
+    expect(container!.querySelector('[data-testid="library-back-to-shelf-btn"]')).toBeNull();
     const backBtn = container!.querySelector(
-      '[data-testid="library-back-to-shelf-btn"]',
+      '[data-testid="sidebar-open-shelf-btn"]',
     ) as HTMLButtonElement;
     expect(backBtn).not.toBeNull();
+    expect(backBtn.textContent).toContain('Tủ sách (');
     await act(async () => {
       backBtn.click();
     });
@@ -2139,8 +2141,8 @@ describe('LibraryView resilience & mobile targets', () => {
 
     const navBackBtn = container!.querySelector('[data-testid="pdf-nav-back-btn"]') as HTMLButtonElement;
     expect(navBackBtn).not.toBeNull();
-    expect(navBackBtn.textContent).toContain('Tr. 1');
-    expect(navBackBtn.getAttribute('aria-label')).toBe('Tr. 1, quay lại vị trí trước');
+    expect(navBackBtn.textContent).toBe('← Tr. 1');
+    expect(navBackBtn.getAttribute('aria-label')).toBe('← Tr. 1, quay lại vị trí trước');
 
     // Clicking Back returns to page 1 (index 0)
     await act(async () => {
@@ -3029,8 +3031,8 @@ describe('LibraryView resilience & mobile targets', () => {
       pageRectSpy.mockRestore();
     }
 
-    // Quay về kệ: không gọi lại libraryListBooks nhưng vẫn cập nhật Tr. 1, · 1 ghi chú và không hiện Dải Ghi chú
-    const backBtn = container!.querySelector<HTMLButtonElement>('[data-testid="library-back-to-shelf-btn"]')!;
+    // Quay về tủ sách: không gọi lại libraryListBooks nhưng vẫn cập nhật Tr. 1, · 1 ghi chú và không hiện Dải Ghi chú
+    const backBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-open-shelf-btn"]')!;
     await act(async () => {
       backBtn.click();
     });
@@ -3060,7 +3062,7 @@ describe('LibraryView resilience & mobile targets', () => {
       delHlBtn.click();
     });
 
-    const backAfterDeleteBtn = container!.querySelector<HTMLButtonElement>('[data-testid="library-back-to-shelf-btn"]')!;
+    const backAfterDeleteBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-open-shelf-btn"]')!;
     await act(async () => {
       backAfterDeleteBtn.click();
     });
@@ -3277,9 +3279,8 @@ describe('LibraryView resilience & mobile targets', () => {
 
       const navBackBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-nav-back-btn"]')!;
       expect(navBackBtn).not.toBeNull();
-      expect(navBackBtn.textContent).toContain('Tr. 211');
-      expect(navBackBtn.querySelector('svg')).not.toBeNull();
-      expect(navBackBtn.querySelector('.lucide-arrow-left')).toBeNull();
+      expect(navBackBtn.textContent).toBe('← Tr. 211');
+      expect(navBackBtn.getAttribute('aria-label')).toBe('← Tr. 211, quay lại vị trí trước');
     } finally {
       for (const timer of rafTimers.values()) {
         clearTimeout(timer);
@@ -3392,9 +3393,9 @@ describe('LibraryView resilience & mobile targets', () => {
         const buttons = reader.querySelectorAll<HTMLButtonElement>('button[data-testid="pdf-nav-back-btn"]');
         expect(buttons).toHaveLength(1);
         const button = buttons[0];
-        expect(button.textContent).toBe('Tr. 12');
+        expect(button.textContent).toBe('← Tr. 12');
         expect(button.hasAttribute('aria-labelledby')).toBe(false);
-        expect(button.getAttribute('aria-label')).toBe('Tr. 12, quay lại vị trí trước');
+        expect(button.getAttribute('aria-label')).toBe('← Tr. 12, quay lại vị trí trước');
         expect(button.closest('[aria-hidden="true"], [inert], dialog:not([open])')).toBeNull();
         return button;
       };

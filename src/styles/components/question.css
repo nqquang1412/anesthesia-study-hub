@@ -169,6 +169,10 @@
   padding-top: var(--space-2);
 }
 
+.option-text {
+  max-inline-size: 64ch;
+}
+
 .option-card.is-done .option-text {
   font-weight: 600;
   color: var(--text-primary);
@@ -186,6 +190,7 @@
 
 .option-rationale {
   grid-column: 2;
+  max-inline-size: 64ch;
   color: var(--text-secondary);
   line-height: 1.55;
 }

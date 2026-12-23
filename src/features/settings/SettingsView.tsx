@@ -51,7 +51,7 @@ export interface SettingsViewProps {
 
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'Chung' },
-  { id: 'content', label: 'Học liệu' },
+  { id: 'content', label: 'Bộ câu hỏi' },
   { id: 'sync', label: 'Đồng bộ & Sao lưu' },
   { id: 'diagnostics', label: 'Chẩn đoán' },
 ];
@@ -635,7 +635,7 @@ export function SettingsView({
         </div>
       )}
 
-      {/* TAB 2: HỌC LIỆU */}
+      {/* TAB 2: BỘ CÂU HỎI */}
       {activeTab === 'content' && (
         <div
           id="settings-panel-content"
