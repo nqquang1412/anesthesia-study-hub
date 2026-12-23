@@ -2058,6 +2058,125 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
   });
 
+  describe('#264 · nháp highlight khi chạm chỗ khác', () => {
+    const hl = (id: string, y: number) => ({
+      id, bookId: TEST_BOOK.id, pageIndex: 0, rects: [{ x: 0.1, y, w: 0.3, h: 0.04 }], colorKey: 'teal',
+      quotedText: `Đoạn ${id}`, noteText: `Ghi chú ${id}`, termTags: [], createdMs: 1, updatedMs: 1,
+    });
+    const note = () => container!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ghi chú lề"]');
+    const asking = () => document.querySelector('.ash-confirm[open]') !== null;
+    const answer = (value: 'accept' | 'cancel') => act(async () => {
+      document.querySelector<HTMLButtonElement>(`.ash-confirm [data-confirm="${value}"]`)!.click();
+    });
+    const button = (text: string) => Array.from(container!.querySelectorAll('button'))
+      .find((item) => item.textContent === text)!;
+    const pin = (id: string) => act(async () => {
+      container!.querySelector<HTMLButtonElement>(`[data-highlight-pin="${id}"]`)!.click();
+    });
+    const tap = (id: string) => act(async () => {
+      const page = container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!;
+      vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 800));
+      page.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 120, clientY: id === 'a' ? 176 : 416 }));
+    });
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note()!, text);
+      note()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const open = async (props: Partial<Parameters<typeof PdfReaderPane>[0]> = {}) => {
+      mockedApi.libraryListHighlights.mockResolvedValue([hl('a', 0.2), hl('b', 0.5)]);
+      mockedApi.librarySuggestTermTags.mockRejectedValue(new Error('không có gợi ý'));
+      await act(async () => root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} {...props} />));
+    };
+
+    it.each([
+      ['vạch lề', pin, false],
+      ['vùng highlight', tap, false],
+      ['vạch lề ở khung đôi Bàn học', pin, true],
+      ['vùng highlight ở khung đôi Bàn học', tap, true],
+    ] as const)('hỏi trước khi bỏ nháp qua %s, chưa sửa thì chuyển ngay', async (_label, select, compact) => {
+      await open({ compact });
+      await select('a');
+      await select('b');
+      expect(asking()).toBe(false);
+      expect(note()!.value).toBe('Ghi chú b');
+      await select('a');
+      expect(asking()).toBe(false);
+      await type('Nháp dở');
+      await select('b');
+      expect(asking()).toBe(true);
+      await answer('cancel');
+      expect(note()!.value).toBe('Nháp dở');
+      await select('b');
+      await answer('accept');
+      expect(note()!.value).toBe('Ghi chú b');
+      await select('a');
+      expect(asking()).toBe(false);
+      expect(note()!.value).toBe('Ghi chú a');
+      expect(mockedApi.libraryUpdateHighlight).not.toHaveBeenCalled();
+    });
+
+    it('chạm lại highlight đang sửa hoặc chọn đoạn chữ khác vẫn giữ nháp', async () => {
+      mockedApi.libraryGetPageTextLayout.mockResolvedValue({
+        page_index: 0, width_pt: 612, height_pt: 792,
+        spans: [{ text: 'Đoạn chữ mới', x: 0.1, y: 0.7, w: 0.3, h: 0.03 }],
+      } as never);
+      await open();
+      await pin('a');
+      await type('Nháp dở');
+      await pin('a');
+      await tap('a');
+      expect(asking()).toBe(false);
+      expect(note()!.value).toBe('Nháp dở');
+      const text = container!.querySelector('.pdf-text-span')!.firstChild!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      Object.defineProperty(range, 'getClientRects', { value: () => [new DOMRect(60, 560, 180, 24)] });
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      await act(async () => {
+        document.dispatchEvent(new Event('selectionchange'));
+        container!.querySelector('[data-page-canvas="0"]')!
+          .dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 300, clientY: 570 }));
+      });
+      expect(container!.querySelector('[data-testid="pdf-selection-popover"]')).toBeNull();
+      expect(note()!.value).toBe('Nháp dở');
+    });
+
+    it('đang lưu thì chưa chuyển, lưu xong không đóng nháp của highlight khác', async () => {
+      let finish!: () => void;
+      mockedApi.libraryUpdateHighlight.mockReturnValueOnce(new Promise((resolve) => {
+        finish = () => resolve({ ...hl('a', 0.2), noteText: 'Đã sửa' });
+      }));
+      await open();
+      await pin('a');
+      await type('Đã sửa');
+      await act(async () => button('Lưu highlight').click());
+      await pin('b');
+      expect(asking()).toBe(false);
+      expect(note()!.value).toBe('Đã sửa');
+      await act(async () => finish());
+      expect(note()).toBeNull();
+      await pin('b');
+      expect(note()!.value).toBe('Ghi chú b');
+    });
+
+    it('tạo thẻ từ highlight đang sửa cũng hỏi trước khi bỏ nháp', async () => {
+      const create = vi.fn();
+      await open({ onCreateClozeFromHighlight: create });
+      await pin('a');
+      await type('Nháp dở');
+      await act(async () => button('Tạo thẻ Cloze').click());
+      expect(asking()).toBe(true);
+      await answer('cancel');
+      expect(create).not.toHaveBeenCalled();
+      expect(note()!.value).toBe('Nháp dở');
+      await act(async () => button('Tạo thẻ Cloze').click());
+      await answer('accept');
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(note()).toBeNull();
+    });
+  });
+
   it('opens_bookshelf_cover_gallery_with_progress_search_and_returns_cleanly_from_reader', async () => {
     const firstOpenedBook: LibraryBook = {
       ...TEST_BOOK,

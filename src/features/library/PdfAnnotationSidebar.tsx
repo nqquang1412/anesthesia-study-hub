@@ -1,5 +1,6 @@
 import { Highlighter, Plus, Trash2, X } from 'lucide-react';
-import { useDraftBack } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../app/backStack';
+import { useDraftGuard } from '../../app/ConfirmDialog';
 import { useImperativeHandle, useLayoutEffect, useRef, type MutableRefObject, type Ref } from 'react';
 import type { NormalizedRect } from '../../lib/tauriApi';
 import { HIGHLIGHT_COLOR_OPTIONS, type HighlightColorKey } from './PdfPageCanvas';
@@ -25,7 +26,7 @@ export interface PdfAnnotationSidebarProps {
   isComposing: boolean;
   onSetComposingState: (composing: boolean) => void;
   onCloseDraft: () => void;
-  dismissRef?: Ref<() => void>;
+  guardRef?: Ref<(leave: () => void) => void>;
   onSelectColor: (colorKey: HighlightColorKey) => void;
   onNoteChange: (noteText: string) => void;
   onToggleTag: (tag: string) => void;
@@ -45,7 +46,7 @@ export function PdfAnnotationSidebar({
   isComposing,
   onSetComposingState,
   onCloseDraft,
-  dismissRef,
+  guardRef,
   onSelectColor,
   onNoteChange,
   onToggleTag,
@@ -64,8 +65,13 @@ export function PdfAnnotationSidebar({
     highlightDraft.noteText !== before.noteText || highlightDraft.colorKey !== before.colorKey ||
     JSON.stringify(highlightDraft.termTags) !== JSON.stringify(before.termTags) || !!customTagInput
   );
-  const dismiss = useDraftBack(!!highlightDraft, dirty, onCloseDraft, isSavingHighlight);
-  useImperativeHandle(dismissRef, () => dismiss, [dismiss]);
+  const guard = useDraftGuard(dirty, !!highlightDraft && isSavingHighlight);
+  const dismiss = () => guard(onCloseDraft);
+  useBackLayer(!!highlightDraft, () => {
+    dismiss();
+    return 'handled';
+  });
+  useImperativeHandle(guardRef, () => guard);
   if (!highlightDraft) {
     return null;
   }

@@ -325,6 +325,20 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     else expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeTruthy();
   });
 
+  it('chọn highlight khác trong danh sách ghi chú vẫn giữ nháp đang sửa (#264)', async () => {
+    const book = setupBook();
+    const [first] = await mockedApi.libraryListHighlights(book.id);
+    mockedApi.libraryListHighlights.mockResolvedValue([first, { ...first, id: 'hl-other', quotedText: 'Đoạn khác' }]);
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} />));
+    const field = await editDraft('Ghi chú lề', '[data-highlight-pin="hl-draft"]');
+    await act(async () => Array.from(container!.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      .find((tab) => tab.textContent?.startsWith('Ghi chú'))!.click());
+    await click('[data-highlight-card="hl-other"] button');
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Nháp đang sửa');
+  });
+
   it('hiện câu 1-based và giữ thanh quay về khi rời trình đọc về tủ sách', async () => {
     const book = makeBook('book-return', 'Sách thử');
     mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
