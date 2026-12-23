@@ -7,6 +7,7 @@ import { busyButtonProps, useDelayedBusy } from '../lib/useDelayedBusy';
 import { InlineStatus } from '../components/InlineStatus';
 import { viewportWidth } from './layout';
 import { clipParts } from './excerpt';
+import { Radio, RadioGroup } from '../components/RadioGroup';
 import './crossBook.css';
 
 type Hit = {
@@ -265,10 +266,10 @@ export function CrossBookToolbar({ model: m, books }: Props) {
   const editions = useMemo(() => bookEditions(books), [books]);
   return <div className="cb-toolbar">
     <div className="cb-controls">
-      <div className="ash-seg-group cb-scope-group" role="group" aria-label="Phạm vi tìm kiếm">
-        <button type="button" className="ash-seg" aria-pressed={!m.expanded} onClick={() => { m.setExpanded(false); m.filter(''); }}>Tất cả</button>
-        <button type="button" className="ash-seg" aria-pressed={m.expanded} onClick={() => m.setExpanded(true)}>Trong giáo trình</button>
-      </div>
+      <RadioGroup className="ash-seg-group cb-scope-group" aria-label="Phạm vi tìm kiếm">
+        <Radio className="ash-seg" checked={!m.expanded} onClick={() => { m.setExpanded(false); m.filter(''); }}>Tất cả</Radio>
+        <Radio className="ash-seg" checked={m.expanded} onClick={() => m.setExpanded(true)}>Trong giáo trình</Radio>
+      </RadioGroup>
       {m.expanded && <select aria-label="Lọc giáo trình" value={m.bookId} onChange={e => m.filter(e.target.value)}>
         <option value="">Tất cả sách</option>{books.map(b => <option key={b.id} value={b.id}>{[b.title, editions.get(b.id)].filter(Boolean).join(' · ')}</option>)}
       </select>}

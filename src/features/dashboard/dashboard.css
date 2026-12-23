@@ -367,7 +367,7 @@
   padding-inline: var(--space-10);
 }
 
-.today-fit-choice[aria-pressed='true']:not(:disabled) {
+.today-fit-choice[aria-checked='true']:not(:disabled) {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent-on-soft);

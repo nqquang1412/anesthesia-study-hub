@@ -326,7 +326,7 @@
   overflow-wrap: break-word;
 }
 
-.top-nav-display-opt[aria-pressed="true"] {
+.top-nav-display-opt[aria-checked="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent-on-soft);

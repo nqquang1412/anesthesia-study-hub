@@ -94,7 +94,7 @@ describe('DashboardCharts · RM-16d3', () => {
     expect(host.querySelectorAll('.segmented, .segmented-btn')).toHaveLength(0);
     const segBtns = [...host.querySelectorAll<HTMLButtonElement>('.ash-seg-group .ash-seg')];
     expect(segBtns).toHaveLength(4);
-    expect(segBtns.map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'true', 'false']);
+    expect(segBtns.map(b => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true', 'false']);
 
     // Mở form sửa mục tiêu để kiểm tra đủ 3 nút Lưu / Hủy / Bỏ mục tiêu.
     const editBtn = host.querySelector<HTMLButtonElement>('.dash-goal-btn')!;

@@ -9,6 +9,7 @@ import {
 } from './examStatistics';
 import { QuestionNav } from './QuestionNav';
 import { MissedItems, type SubmittedSessionSummaryProps } from './SubmittedSessionSummary';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './examResults.css';
 
 const filters = [
@@ -50,15 +51,15 @@ export function ExamFilters({ groups, selected, disabled, onSelect, overview, co
     </select>
   );
   return (
-    <div className="exam-filters" role="group" aria-label="Lọc câu xem lại">
+    <RadioGroup className="exam-filters" aria-label="Lọc câu xem lại">
       {filters.map(([key, label]) => overview && key === 'missed' ? null : (
-        <button key={key} type="button" className="min-h-touch" aria-pressed={selected === key}
+        <Radio key={key} className="min-h-touch" checked={selected === key}
           disabled={disabled || (!overview && !groups[key].length)}
           onClick={() => onSelect(key)}>
           {label} <span>{groups[key].length}</span>
-        </button>
+        </Radio>
       ))}
-    </div>
+    </RadioGroup>
   );
 }
 

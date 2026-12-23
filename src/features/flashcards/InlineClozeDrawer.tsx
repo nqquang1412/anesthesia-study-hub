@@ -23,6 +23,7 @@ import {
   tokenizeClozeInteractive,
   wrapSelectionAsCloze,
 } from './cloze';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './clozeReview.css';
 
 export interface InlineCardSourcePreset {
@@ -565,10 +566,9 @@ export function InlineClozeDrawer({
       {(showCardTypeToggle || showSourcePresets) && (
         <div className="flex flex-wrap items-center gap-2">
           {showCardTypeToggle && (
-            <div className="ash-seg-group fc-seg-wrap" role="group" aria-label="Loại thẻ ghi nhớ">
-              <button
-                type="button"
-                aria-pressed={cardType === 'cloze'}
+            <RadioGroup className="ash-seg-group fc-seg-wrap" aria-label="Loại thẻ ghi nhớ">
+              <Radio
+                checked={cardType === 'cloze'}
                 onClick={() => {
                   setCardType('cloze');
                   setErrorMessage(null);
@@ -577,10 +577,9 @@ export function InlineClozeDrawer({
                 className="ash-seg min-h-touch"
               >
                 Cloze
-              </button>
-              <button
-                type="button"
-                aria-pressed={cardType === 'basic'}
+              </Radio>
+              <Radio
+                checked={cardType === 'basic'}
                 onClick={() => {
                   setCardType('basic');
                   setErrorMessage(null);
@@ -589,27 +588,24 @@ export function InlineClozeDrawer({
                 className="ash-seg min-h-touch"
               >
                 Thẻ cơ bản
-              </button>
-            </div>
+              </Radio>
+            </RadioGroup>
           )}
 
           {showSourcePresets && seed.sourcePresets && (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn đoạn nguồn">
+            <RadioGroup className="flex flex-wrap items-center gap-1.5" aria-label="Chọn đoạn nguồn">
               {seed.sourcePresets.map((preset) => (
-                <button
+                <Radio
                   key={preset.id}
-                  type="button"
                   data-testid={`source-preset-${preset.id}`}
-                  aria-pressed={activePresetId === preset.id}
+                  checked={activePresetId === preset.id}
                   onClick={() => handleSelectSourcePreset(preset)}
-                  className={`ash-chip min-h-touch${
-                    activePresetId === preset.id ? ' is-active' : ''
-                  }`}
+                  className="ash-chip min-h-touch"
                 >
                   {preset.label}
-                </button>
+                </Radio>
               ))}
-            </div>
+            </RadioGroup>
           )}
         </div>
       )}

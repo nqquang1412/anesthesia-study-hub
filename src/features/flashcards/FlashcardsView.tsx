@@ -56,6 +56,7 @@ import {
   recordSessionReview,
   type FlashcardSessionStats,
 } from './reviewFeedback';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
@@ -1496,10 +1497,9 @@ export function FlashcardsView({
           </div>
 
           <div className={`flashcards-modes flex flex-wrap items-center gap-2 ${totalCardsCount === 0 ? 'hidden' : ''}`}>
-            <div role="group" aria-label="Chế độ thẻ" className="ash-seg-group flashcards-mode-switch">
-              <button
-                type="button"
-                aria-pressed={mode === 'review'}
+            <RadioGroup aria-label="Chế độ thẻ" className="ash-seg-group flashcards-mode-switch">
+              <Radio
+                checked={mode === 'review'}
                 onClick={() => {
                   setConfirmDeleteCardId(null);
                   setMode('review');
@@ -1507,10 +1507,9 @@ export function FlashcardsView({
                 className="ash-seg min-h-touch"
               >
                 <span>Ôn tập ({displayDueCount})</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'browse'}
+              </Radio>
+              <Radio
+                checked={mode === 'browse'}
                 onClick={() => {
                   setConfirmDeleteCardId(null);
                   setMode('browse');
@@ -1518,8 +1517,8 @@ export function FlashcardsView({
                 className="ash-seg min-h-touch"
               >
                 <span>Quản lý thẻ ({deckTotal})</span>
-              </button>
-            </div>
+              </Radio>
+            </RadioGroup>
             <button
               type="button"
               onClick={() => {
@@ -1538,26 +1537,24 @@ export function FlashcardsView({
         <div
           className={`fc-border flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${deckControlsVisible ? '' : 'hidden'}`}
         >
-          <div className="flashcards-decks ash-filter-chips" role="group" aria-label="Chọn bộ thẻ">
-            <button
-              type="button"
+          <RadioGroup className="flashcards-decks ash-filter-chips" aria-label="Chọn bộ thẻ">
+            <Radio
               ref={focusTarget('decks')}
-              aria-pressed={selectedDeckId === null}
+              checked={selectedDeckId === null}
               disabled={deleteProgress !== null}
               onClick={() => handleSelectDeck(null)}
-              className={`ash-chip min-h-touch tabular-nums ${selectedDeckId === null ? 'is-active' : ''}`}
+              className="ash-chip min-h-touch tabular-nums"
             >
               <span>Tất cả bộ thẻ</span>
-            </button>
+            </Radio>
 
             {decks.map((deck) => (
-              <button
+              <Radio
                 key={deck.id}
-                type="button"
-                aria-pressed={selectedDeckId === deck.id}
+                checked={selectedDeckId === deck.id}
                 disabled={deleteProgress !== null}
                 onClick={() => handleSelectDeck(deck.id)}
-                className={`ash-chip min-h-touch tabular-nums ${selectedDeckId === deck.id ? 'is-active' : ''}`}
+                className="ash-chip min-h-touch tabular-nums"
               >
                 <span
                   aria-hidden="true"
@@ -1568,9 +1565,9 @@ export function FlashcardsView({
                 <span className="fc-text-muted num text-label">
                   {deck.cardCount}
                 </span>
-              </button>
+              </Radio>
             ))}
-          </div>
+          </RadioGroup>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -2240,7 +2237,7 @@ export function FlashcardsView({
               />
             </label>
 
-            <div className="ash-filter-chips" role="group" aria-label="Lọc trạng thái thẻ">
+            <RadioGroup className="ash-filter-chips" aria-label="Lọc trạng thái thẻ">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
@@ -2248,17 +2245,16 @@ export function FlashcardsView({
                   { id: 'suspended', label: 'Tạm hoãn' },
                 ] as const
               ).map((opt) => (
-                <button
+                <Radio
                   key={opt.id}
-                  type="button"
-                  aria-pressed={statusFilter === opt.id}
+                  checked={statusFilter === opt.id}
                   onClick={() => changeFilter(searchQuery, opt.id)}
-                  className={`ash-chip min-h-touch ${statusFilter === opt.id ? 'is-active' : ''}`}
+                  className="ash-chip min-h-touch"
                 >
                   <span>{opt.label}</span>
-                </button>
+                </Radio>
               ))}
-            </div>
+            </RadioGroup>
 
             {isDesktop && !android && (
               <button

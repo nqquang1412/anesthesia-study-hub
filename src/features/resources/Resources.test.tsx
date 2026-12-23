@@ -394,7 +394,7 @@ it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial {
   expect(returnBtn.className).toContain('min-h-touch');
   expect(returnBtn.className).toContain('ash-btn');
   expect(Boolean(bannerEl.compareDocumentPosition(returnBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-  expect(container.querySelector('.rs-tabs button:first-child')?.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.rs-tabs button:first-child')?.getAttribute('aria-checked')).toBe('true');
 
   // Mở lại cùng item với seq tăng lên vẫn gọi resource_get
   const getCountBefore = mock.mock.calls.filter(([op]) => op === 'resource_get').length;
@@ -423,7 +423,7 @@ it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial {
       />,
     ),
   );
-  expect(container.querySelector('.rs-tabs button:last-child')?.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.rs-tabs button:last-child')?.getAttribute('aria-checked')).toBe('true');
   expect(container.textContent).toContain('Công thức Test');
 
   await act(async () => {
@@ -631,7 +631,7 @@ it('xếp 2 cột rẽ nhánh Lưu đồ OSCE, bỏ Tiếp → Bước lặp và
     await act(async () => container.querySelector<HTMLButtonElement>('.rs-entry')!.click());
     const toggle = container.querySelector('[data-testid="osce-view-mode-toggle"]')!;
     expect(toggle).not.toBeNull();
-    expect(button('Lưu đồ').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Lưu đồ').getAttribute('aria-checked')).toBe('true');
     const branchGrid = container.querySelector('[data-testid="osce-branch-grid"]')!;
     expect(branchGrid).not.toBeNull();
     expect(branchGrid.querySelectorAll('.rs-branch-col')).toHaveLength(2);

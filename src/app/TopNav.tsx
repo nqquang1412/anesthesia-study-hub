@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useBackLayer } from './backStack';
 import { ashApi, type SyncStatusKind } from '../lib/tauriApi';
 import type { AppSection, NavItemConfig } from './AppShell';
+import { Radio, RadioGroup } from '../components/RadioGroup';
 
 const SYNC_LABELS: Record<SyncStatusKind | 'loading' | 'unknown', string> = {
   loading: 'Đang kiểm tra Drive…',
@@ -572,65 +573,61 @@ export function TopNav({
                 aria-label="Hiển thị"
                 className="top-nav-display-popover"
               >
-                <div className="top-nav-display-group" role="group" aria-label="Giao diện">
+                <RadioGroup className="top-nav-display-group" aria-label="Giao diện">
                   <span className="top-nav-display-heading">Giao diện</span>
                   <div className="top-nav-display-row">
-                    <button
-                      type="button"
+                    <Radio
                       className="ash-btn top-nav-display-opt min-h-touch"
                       data-variant="secondary"
-                      aria-pressed={theme === 'light'}
+                      checked={theme === 'light'}
                       onClick={() => {
                         if (theme !== 'light') onToggleTheme();
                       }}
                     >
                       <Sun size={16} aria-hidden="true" />
                       <span>Sáng</span>
-                    </button>
-                    <button
-                      type="button"
+                    </Radio>
+                    <Radio
                       className="ash-btn top-nav-display-opt min-h-touch"
                       data-variant="secondary"
-                      aria-pressed={theme === 'dark'}
+                      checked={theme === 'dark'}
                       onClick={() => {
                         if (theme !== 'dark') onToggleTheme();
                       }}
                     >
                       <Moon size={16} aria-hidden="true" />
                       <span>Tối</span>
-                    </button>
+                    </Radio>
                   </div>
-                </div>
+                </RadioGroup>
 
-                <div className="top-nav-display-group" role="group" aria-label="Phông chữ đọc">
+                <RadioGroup className="top-nav-display-group" aria-label="Phông chữ đọc">
                   <span className="top-nav-display-heading">Phông chữ đọc</span>
                   <div className="top-nav-display-row">
-                    <button
-                      type="button"
+                    <Radio
                       className="ash-btn top-nav-display-opt min-h-touch"
                       data-variant="secondary"
-                      aria-pressed={!serifReading}
+                      checked={!serifReading}
                       onClick={() => {
                         if (serifReading) onToggleSerif();
                       }}
                     >
                       <Type size={16} aria-hidden="true" />
                       <span>Không chân</span>
-                    </button>
-                    <button
-                      type="button"
+                    </Radio>
+                    <Radio
                       className="ash-btn top-nav-display-opt min-h-touch"
                       data-variant="secondary"
-                      aria-pressed={serifReading}
+                      checked={serifReading}
                       onClick={() => {
                         if (!serifReading) onToggleSerif();
                       }}
                     >
                       <Type size={16} aria-hidden="true" />
                       <span>Có chân</span>
-                    </button>
+                    </Radio>
                   </div>
-                </div>
+                </RadioGroup>
               </div>
             )}
           </div>

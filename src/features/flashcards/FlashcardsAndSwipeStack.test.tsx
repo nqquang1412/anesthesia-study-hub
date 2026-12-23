@@ -450,7 +450,7 @@ describe('Ảnh thu nhỏ trong danh sách thẻ', () => {
     let finish!: () => void;
     vi.mocked(invoke).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ png }); }));
     await renderList(card, { ...card, id: 'fc-image-2' });
-    const review = container!.querySelector<HTMLButtonElement>('.flashcards-modes [role="group"] button:first-child')!;
+    const review = container!.querySelector<HTMLButtonElement>('.flashcards-modes [role="radiogroup"] button:first-child')!;
     await act(async () => review.click());
     await act(async () => finish());
     expect(invoke).toHaveBeenCalledTimes(1);
@@ -567,7 +567,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     await click('.flashcards-decks button:last-child');
     await click('[aria-label="Xóa bộ thẻ đang chọn"]');
     expect(confirm()).toBeTruthy();
-    await click('.flashcards-modes [role="group"] button:first-child');
+    await click('.flashcards-modes [role="radiogroup"] button:first-child');
     expect(container!.querySelector('.mobile-review')).toBeTruthy();
     expect(confirm()).toBeNull();
     await act(async () => {

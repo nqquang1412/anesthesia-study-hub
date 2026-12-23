@@ -8,6 +8,7 @@ import {
   QUICK_STUDY_MAX_QUESTIONS,
   type FitMinutes,
 } from './dashboardHelpers';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export interface TimeFitProps {
   tutorPace: TutorPace | null;
@@ -79,23 +80,24 @@ export function TimeFit({
           <strong className="today-item-title text-body">Bạn có bao lâu?</strong>
           <small className="today-meta text-label">{description}</small>
         </div>
-        <div className="today-pair today-fit-controls" role="group" aria-label="Thời gian học">
-          {MINUTE_OPTIONS.map((mins) => (
-            <button
-              key={mins}
-              type="button"
-              className="ash-btn today-fit-choice min-h-touch"
-              data-variant="secondary"
-              data-testid={`dash-time-fit-${mins}`}
-              aria-pressed={selectedMinutes === mins}
-              disabled={disabled}
-              aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}
-              title={locked ? EXAM_LOCK_TITLE : undefined}
-              onClick={() => onSelectMinutes(mins)}
-            >
-              {mins} phút
-            </button>
-          ))}
+        <div className="today-pair today-fit-controls">
+          <RadioGroup className="contents" aria-label="Thời gian học">
+            {MINUTE_OPTIONS.map((mins) => (
+              <Radio
+                key={mins}
+                className="ash-btn today-fit-choice min-h-touch"
+                data-variant="secondary"
+                data-testid={`dash-time-fit-${mins}`}
+                checked={selectedMinutes === mins}
+                disabled={disabled}
+                aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}
+                title={locked ? EXAM_LOCK_TITLE : undefined}
+                onClick={() => onSelectMinutes(mins)}
+              >
+                {mins} phút
+              </Radio>
+            ))}
+          </RadioGroup>
           <button
             type="button"
             className="ash-btn today-fit-go min-h-touch"

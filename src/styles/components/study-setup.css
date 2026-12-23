@@ -82,7 +82,7 @@
 
 .setup-pool-btn:hover { background: var(--bg-raised); }
 .setup-pool-btn:active:not(:disabled) { border-color: var(--accent); background: var(--accent-soft-active); }
-.setup-pool-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.setup-pool-btn[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .setup-meter { grid-column: 1 / -1; height: 5px; background: var(--border); border-radius: var(--radius-4); overflow: hidden; }
 .setup-meter span { display: block; height: 100%; background: var(--info); }
 .setup-pool-btn[data-pool="dueSrs"] .setup-meter span { background: var(--monitor-capno); }

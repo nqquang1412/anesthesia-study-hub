@@ -746,7 +746,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
       await back();
     } else {
       expect(find('[data-testid="study-setup-panel"]')).toBe(setup);
-      expect(find('[data-pool="unanswered"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(find('[data-pool="unanswered"]')?.getAttribute('aria-checked')).toBe('true');
     }
     expect(mockedApi.qbankGetFilterCatalog).toHaveBeenCalledTimes(2);
     expect(find('[data-pool="all"] .num')?.textContent).toBe('17');
@@ -1200,7 +1200,7 @@ describe('Kết quả Thi thử (RM-08)', () => {
     expect(navLabels()).toEqual([blank]);
     await press('Cờ 3');
     expect(navLabels()).toEqual(flagged);
-    expect(container!.querySelector('[aria-label="Lọc câu xem lại"] [aria-pressed="true"]')?.textContent).toBe('Cờ 3');
+    expect(container!.querySelector('[aria-label="Lọc câu xem lại"] [aria-checked="true"]')?.textContent).toBe('Cờ 3');
     await press('Xem lại câu sai & bỏ trống');
     expect(navLabels()).toEqual([wrong[0], blank, wrong[1]]);
     expect(container!.textContent).toContain('Nội dung câu 2');
@@ -2476,7 +2476,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     });
     await click('.top-nav [aria-label="Cài đặt"]');
     const group = '[aria-labelledby="single-key-label"]';
-    const selected = () => document.querySelector(group + ' [aria-pressed="true"]')?.textContent;
+    const selected = () => document.querySelector(group + ' [aria-checked="true"]')?.textContent;
     expect(selected()).toBe('Bật');
     await click(group + ' button:last-child');
     expect(selected()).toBe('Tắt');
@@ -5034,7 +5034,7 @@ describe('WorkbenchView', () => {
       expect(card(saved.id).querySelector('.preset-badge')).toBeNull();
       await click(card(saved.id));
       expect(mode('exam').checked).toBe(true);
-      expect(pool(5).getAttribute('aria-pressed')).toBe('true');
+      expect(pool(5).getAttribute('aria-checked')).toBe('true');
       await click(button('Lưu cấu hình hiện tại'));
       await fill('Tên mẫu đề tự lưu', 'Ôn buổi sáng');
       await click(button('Lưu mẫu'));
@@ -5077,7 +5077,7 @@ describe('WorkbenchView', () => {
       expect(mode('exam').closest('label')?.classList.contains('is-active')).toBe(true);
       await click(card('exam-hmu-nt'));
       expect(button('90', '.setup-launch').classList.contains('ash-seg')).toBe(true);
-      expect(button('90', '.setup-launch').getAttribute('aria-pressed')).toBe('true');
+      expect(button('90', '.setup-launch').getAttribute('aria-checked')).toBe('true');
       assertCleanSetup();
 
       // Mở form lưu mẫu riêng: vẫn giữ <= 1 nút primary trên toàn màn thiết lập
@@ -5314,7 +5314,7 @@ describe('WorkbenchView', () => {
       await act(async () => { root!.render(<WorkbenchView key="reload" />); });
       await click(button('Của tôi (1)'));
       await click(container!.querySelector<HTMLButtonElement>('.preset-choice')!);
-      expect(pool(2).getAttribute('aria-pressed')).toBe('true');
+      expect(pool(2).getAttribute('aria-checked')).toBe('true');
       expect(difficulty(2).getAttribute('aria-pressed')).toBe('true');
       expect(difficulty(5).getAttribute('aria-pressed')).toBe('true');
       mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false));
@@ -5436,7 +5436,7 @@ describe('WorkbenchView', () => {
       await click(container!.querySelector<HTMLButtonElement>('.setup-module-row')!);
       await click(pool(3));
       expect(container!.textContent).toContain('tối đa 16 câu phù hợp');
-      expect(container!.querySelectorAll('.setup-pool-btn[aria-pressed=true]')).toHaveLength(1);
+      expect(container!.querySelectorAll('.setup-pool-btn[aria-checked=true]')).toHaveLength(1);
       await click(pool(4));
       expect(container!.textContent).toContain('Không có câu hỏi phù hợp');
       expect(launch().disabled).toBe(true);
@@ -5448,9 +5448,9 @@ describe('WorkbenchView', () => {
       await click(launch());
       expect(container!.querySelector('[role=alert]')?.textContent).toContain('Không có câu hỏi phù hợp');
       expect(difficulty(4).getAttribute('aria-pressed')).toBe('true');
-      expect(pool(1).getAttribute('aria-pressed')).toBe('true');
+      expect(pool(1).getAttribute('aria-checked')).toBe('true');
       await click(pool(0));
-      expect(pool(0).getAttribute('aria-pressed')).toBe('true');
+      expect(pool(0).getAttribute('aria-checked')).toBe('true');
       expect(container!.querySelector('[role=alert]')).toBeNull();
       expect(launch().disabled).toBe(false);
     });
@@ -5512,7 +5512,7 @@ describe('WorkbenchView', () => {
     }
 
     const limitGroup = container!.querySelector(
-      'div[role="group"][aria-label="Số lượng câu"]',
+      'div[role="radiogroup"][aria-label="Số lượng câu"]',
     ) as HTMLElement;
     expect(limitGroup.className).toContain('setup-limit-grid');
     expect(limitGroup.className).not.toMatch(/(?:^|\s)sm:/);
@@ -7865,7 +7865,7 @@ describe('WorkbenchView', () => {
     expect(
       Array.from(drawerBasic.querySelectorAll<HTMLButtonElement>('button'))
         .find((b) => b.textContent?.trim() === 'Thẻ cơ bản')
-        ?.getAttribute('aria-pressed'),
+        ?.getAttribute('aria-checked'),
     ).toBe('true');
 
     await act(async () => {
@@ -7882,7 +7882,7 @@ describe('WorkbenchView', () => {
     expect(
       Array.from(drawerCloze.querySelectorAll<HTMLButtonElement>('button'))
         .find((b) => b.textContent?.trim() === 'Cloze')
-        ?.getAttribute('aria-pressed'),
+        ?.getAttribute('aria-checked'),
     ).toBe('true');
 
     // Mở ảnh phóng lớn ở câu 1 rồi nhảy sang câu 2 -> lightbox câu 1 phải tự đóng

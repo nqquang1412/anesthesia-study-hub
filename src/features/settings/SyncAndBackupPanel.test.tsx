@@ -143,7 +143,7 @@ function makeRestoreResult(overrides: Partial<RestoreResult> = {}): RestoreResul
 async function openSection(id: 'drive' | 'zip' | 'backup') {
   const button = container!.querySelector<HTMLButtonElement>(`[aria-controls="settings-sync-${id}"]`)!;
   await act(async () => button.click());
-  expect(button.getAttribute('aria-pressed')).toBe('true');
+  expect(button.getAttribute('aria-checked')).toBe('true');
   const visible = container!.querySelectorAll('.settings-section:not([hidden])');
   expect(visible).toHaveLength(1);
   expect(visible[0].id).toBe(`settings-sync-${id}`);
@@ -1419,7 +1419,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
 
     // T16: Không nhảy tab sang 'drive' khi khôi phục kho thường!
     const backupTabBtn = container!.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-backup"]')!;
-    expect(backupTabBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(backupTabBtn.getAttribute('aria-checked')).toBe('true');
   });
 
   it('T27/T50/T33/T34/T49: cảnh báo PDF rỗng/lệch SHA, thiếu đĩa và nút Kiểm tra lại khi live_store_changed_recheck', async () => {
@@ -2137,7 +2137,7 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       // Không có module-level handoff: dựng panel thường mới giữ hành vi như main (mặc định tab Drive, không mang kết quả cũ)
       await act(async () => root!.render(<SyncAndBackupPanel key="fresh-after-rescue" rescueMode={false} />));
       expect(
-        container!.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-drive"]')?.getAttribute('aria-pressed'),
+        container!.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-drive"]')?.getAttribute('aria-checked'),
       ).toBe('true');
       expect(container!.querySelector('[data-testid="backup-restore-result"]')).toBeNull();
     });
