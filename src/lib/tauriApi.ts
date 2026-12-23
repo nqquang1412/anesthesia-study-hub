@@ -108,6 +108,7 @@ export interface FtsSearchHit {
 
 export interface BackupResult {
   archivePath: string;
+  displayName?: string | null;
   archiveSha256: string;
   archiveBytes: number;
   fileCount: number;
@@ -171,6 +172,7 @@ export interface RestoreResult {
   activeExamSessionId: string | null;
   recoveredFromLockedStore: boolean;
   cleanupWarning: string | null;
+  restoredCounts?: StoreCountsSummary | null;
 }
 
 export interface QueueSummary {

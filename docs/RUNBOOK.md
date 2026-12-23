@@ -270,7 +270,7 @@ public static class AshWindowProbe {
 function Get-AshWindowFrame {
     param([switch]$TestMinimum)
     $app = @(Get-Process -Name ash-app -ErrorAction Stop |
-        Where-Object { $_.MainWindowTitle -eq 'Anesthesia Study Hub' })
+        Where-Object { $_.MainWindowTitle -eq 'Anesthesia Study Hub' -or $_.MainWindowTitle -like '* — Anesthesia Study Hub' })
     if ($app.Count -ne 1) { throw 'Cần đúng một cửa sổ chính của bản QA' }
     $h = $app[0].MainWindowHandle
     $old = [AshWindowProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))

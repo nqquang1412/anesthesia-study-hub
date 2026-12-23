@@ -431,6 +431,7 @@ pub fn run() {
         })
         .invoke_handler(restrict_legacy_ipc(tauri::generate_handler![
             commands::spike::set_system_bar_theme,
+            commands::spike::set_window_title,
             commands::ui_prefs::ui_prefs_get,
             commands::ui_prefs::ui_prefs_set,
             commands::spike::spike_get_runtime_info,
@@ -1019,13 +1020,14 @@ mod desktop_root_tests {
             registered.push(cmd_name);
         }
 
-        assert_eq!(registered.len(), 148, "expected 146 Phase 1 commands and 2 UI prefs commands");
+        assert_eq!(registered.len(), 149, "expected 146 Phase 1 commands, 2 UI prefs commands, and set_window_title");
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
         assert_eq!(backup_count, 8, "expected 8 backup_* commands");
         assert_eq!(sync_count, 12, "expected 12 sync_* commands");
 
         for required in [
+            "set_window_title",
             "ui_prefs_get",
             "ui_prefs_set",
             "backup_preflight_zip_dialog",

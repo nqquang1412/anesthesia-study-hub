@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RestorePreflightDialog } from './RestorePreflightDialog';
 import { SettingsView } from './SettingsView';
+import { UiPrefsContext } from '../../lib/uiPrefs';
 import type { RestorePreflightDto } from '../../lib/tauriApi';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -329,5 +330,52 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     } finally {
       vi.stubGlobal('innerWidth', prevWidth);
     }
+  });
+
+  it('RM-27 · Cài đặt hiện mục Cỡ chữ 100–200% chỉ trên Windows, lưu qua UiPrefsContext và ẩn trên Android', async () => {
+    const save = vi.fn(async () => {});
+    const winPrefs = {
+      colorScheme: 'dark' as const,
+      surfaceMode: 'hybrid' as const,
+      readingSerif: false,
+      singleKeyShortcuts: true,
+      uiFontScale: 100,
+      dailyReviewGoal: null,
+      windows: true,
+      save,
+    };
+
+    await act(async () => root.render(
+      <UiPrefsContext.Provider value={winPrefs}>
+        <SettingsView initialTab="general" />
+      </UiPrefsContext.Provider>,
+    ));
+    assertCleanSettingsDom(container);
+    const group = container.querySelector('[role="group"][aria-labelledby="ui-font-scale-label"]');
+    expect(group).not.toBeNull();
+    const buttons = [...group!.querySelectorAll<HTMLButtonElement>('button')];
+    expect(buttons.map(b => b.textContent)).toEqual(['100%', '125%', '150%', '175%', '200%']);
+    expect(buttons[0]?.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => buttons[4]!.click());
+    expect(save).toHaveBeenCalledWith({ uiFontScale: 200 });
+
+    // Giá trị ngoài 5 mức chuẩn vẫn hiển thị rõ bằng nhãn phụ.
+    await act(async () => root.render(
+      <UiPrefsContext.Provider value={{ ...winPrefs, uiFontScale: 135 }}>
+        <SettingsView initialTab="general" />
+      </UiPrefsContext.Provider>,
+    ));
+    expect(container.querySelector('[data-testid="settings-font-scale-custom"]')?.textContent).toBe('135%');
+    assertCleanSettingsDom(container);
+
+    // Trên Android: ẩn mục Cỡ chữ để giữ theo cỡ chữ hệ thống.
+    platform = 'android';
+    await act(async () => root.render(
+      <UiPrefsContext.Provider value={{ ...winPrefs, windows: false }}>
+        <SettingsView initialTab="general" />
+      </UiPrefsContext.Provider>,
+    ));
+    expect(container.querySelector('[role="group"][aria-labelledby="ui-font-scale-label"]')).toBeNull();
   });
 });

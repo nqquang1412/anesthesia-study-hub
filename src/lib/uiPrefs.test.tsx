@@ -64,7 +64,9 @@ afterEach(async () => {
   await act(async () => root.unmount());
   expect(listeners.size).toBe(0);
   delete (window as Window & { __ASH_STARTUP_THEME__?: unknown }).__ASH_STARTUP_THEME__;
+  delete (window as Window & { __ASH_STARTUP_FONT_SCALE__?: unknown }).__ASH_STARTUP_FONT_SCALE__;
   document.documentElement.removeAttribute('data-theme');
+  document.documentElement.style.fontSize = '';
   vi.restoreAllMocks();
   sessionStorage.clear();
   localStorage.clear();
@@ -663,4 +665,78 @@ it('đoạn script khởi động trong index.html ưu tiên đúng sessionStora
   expect(run({ session: 'system', injected: 123, local: 'ivory' })).toEqual({ meta: 'dark', dataTheme: null });
   // WebView chặn sessionStorage/localStorage vẫn đọc được __ASH_STARTUP_THEME__.
   expect(run({ injected: 'light', blockSession: true, blockLocal: true })).toEqual({ meta: 'light', dataTheme: 'light' });
+});
+
+it('Windows áp cỡ chữ 100–200% trước khi GET xong, lưu bền qua IPC, kẹp giá trị và Android không đổi', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  (window as Window & { __ASH_STARTUP_FONT_SCALE__?: unknown }).__ASH_STARTUP_FONT_SCALE__ = 150;
+  let resolve!: (value: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  await mount();
+  expect(prefs.ready).toBe(false);
+  expect(prefs.uiFontScale).toBe(150);
+  expect(document.documentElement.style.fontSize).toBe('150%');
+
+  await act(async () => resolve({ ...file, uiFontScale: 150 }));
+  expect(prefs.ready).toBe(true);
+  expect(document.documentElement.style.fontSize).toBe('150%');
+
+  // Lưu mức 200% (vượt biên 250 bị kẹp về 200) và cập nhật sessionStorage.
+  ipc.mockResolvedValueOnce({ ...file, uiFontScale: 200, revision: 2 });
+  await act(async () => prefs.save({ uiFontScale: 250 }));
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { uiFontScale: 200 }, sequence });
+  expect(prefs.uiFontScale).toBe(200);
+  expect(document.documentElement.style.fontSize).toBe('200%');
+  expect(sessionStorage.getItem('ash-session-font-scale')).toBe('200');
+
+  // Tải lại trong phiên: sessionStorage (200) thắng __ASH_STARTUP_FONT_SCALE__ cũ (150).
+  let resolveReload!: (value: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { resolveReload = done; }));
+  await mount(1);
+  expect(prefs.ready).toBe(false);
+  expect(prefs.uiFontScale).toBe(200);
+  expect(document.documentElement.style.fontSize).toBe('200%');
+  await act(async () => resolveReload({ ...file, uiFontScale: 100, revision: 3 }));
+  expect(prefs.uiFontScale).toBe(100);
+  expect(document.documentElement.style.fontSize).toBe('');
+
+  // Android không bao giờ đổi documentElement.style.fontSize.
+  sessionStorage.setItem('ash-session-font-scale', '175');
+  (window as Window & { __ASH_STARTUP_FONT_SCALE__?: unknown }).__ASH_STARTUP_FONT_SCALE__ = 175;
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+  ipc.mockResolvedValueOnce({ ...file, uiFontScale: 175, revision: 4 });
+  await mount(2);
+  expect(prefs.uiFontScale).toBe(100);
+  expect(document.documentElement.style.fontSize).toBe('');
+});
+
+it('script khởi động index.html áp cỡ chữ Windows trước lần vẽ đầu, bỏ qua giá trị lạ và bỏ qua trên Android', () => {
+  const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
+  expect(match?.[1]).toBeTruthy();
+  const inlineScript = match![1];
+
+  const run = (opts: { ua: string; session?: string | null; injected?: unknown }) => {
+    vi.restoreAllMocks();
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(opts.ua);
+    sessionStorage.clear();
+    localStorage.clear();
+    document.documentElement.style.fontSize = '';
+    if (opts.session != null) sessionStorage.setItem('ash-session-font-scale', opts.session);
+    if (opts.injected === undefined) {
+      delete (window as Window & { __ASH_STARTUP_FONT_SCALE__?: unknown }).__ASH_STARTUP_FONT_SCALE__;
+    } else {
+      (window as Window & { __ASH_STARTUP_FONT_SCALE__?: unknown }).__ASH_STARTUP_FONT_SCALE__ = opts.injected;
+    }
+    new Function(inlineScript)();
+    return document.documentElement.style.fontSize;
+  };
+
+  expect(run({ ua: 'Windows NT 10.0', injected: 150 })).toBe('150%');
+  expect(run({ ua: 'Windows NT 10.0', session: '200', injected: 125 })).toBe('200%');
+  expect(run({ ua: 'Windows NT 10.0', injected: 100 })).toBe('');
+  expect(run({ ua: 'Windows NT 10.0', session: '100', injected: 175 })).toBe('');
+  expect(run({ ua: 'Windows NT 10.0', session: '99', injected: 150 })).toBe('150%');
+  expect(run({ ua: 'Windows NT 10.0', session: '250', injected: '150;alert(1)' })).toBe('');
+  expect(run({ ua: 'Windows NT 10.0', injected: 125.5 })).toBe('');
+  expect(run({ ua: 'Android 15', session: '200', injected: 200 })).toBe('');
 });

@@ -2,7 +2,13 @@ import { useBackNavigation } from './app/backStack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SectionDrafts, useSectionDrafts } from './app/ConfirmDialog';
 import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
-import { UiPrefsContext, useUiPrefs } from './lib/uiPrefs';
+import {
+  normalizeUiFontScale,
+  stepUiFontScale,
+  UI_FONT_SCALE_DEFAULT,
+  UiPrefsContext,
+  useUiPrefs,
+} from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
 import {
@@ -59,6 +65,114 @@ type ResourceReturnContext =
       previewChecked: boolean;
     };
 
+const BASE_WINDOW_TITLE = 'Anesthesia Study Hub';
+const MAX_WINDOW_TITLE_CONTEXT_CHARS = 80;
+const CONTROL_WHITESPACE_RE = /[\r\n\t\u000B\u000C\u2028\u2029]+/g;
+const FORBIDDEN_TITLE_CHARS_RE =
+  /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]+/g;
+const TEXT_ENTRY_INPUT_TYPES = new Set([
+  '', 'text', 'search', 'url', 'tel', 'email', 'password', 'number',
+]);
+
+function sanitizeWindowTitleContext(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const cleaned = raw
+    .replace(CONTROL_WHITESPACE_RE, ' ')
+    .replace(FORBIDDEN_TITLE_CHARS_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  const chars = Array.from(cleaned);
+  if (chars.length <= MAX_WINDOW_TITLE_CONTEXT_CHARS) return cleaned;
+  return `${chars.slice(0, MAX_WINDOW_TITLE_CONTEXT_CHARS - 1).join('').trimEnd()}…`;
+}
+
+function formatWindowTitle(context: string | null | undefined): string {
+  const prefix = sanitizeWindowTitleContext(context);
+  if (!prefix || prefix.toLowerCase() === BASE_WINDOW_TITLE.toLowerCase()) {
+    return BASE_WINDOW_TITLE;
+  }
+  return `${prefix} — ${BASE_WINDOW_TITLE}`;
+}
+
+function isTextEntryElement(element: Element | null): boolean {
+  if (!element) return false;
+  const tag = element.tagName?.toUpperCase();
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const type = (element.getAttribute('type') ?? 'text').trim().toLowerCase();
+    return TEXT_ENTRY_INPUT_TYPES.has(type);
+  }
+  const attr = element.getAttribute('contenteditable');
+  if (attr === '' || attr === 'true' || attr === 'plaintext-only') return true;
+  if ((element as HTMLElement).isContentEditable) return true;
+  if (typeof element.closest === 'function') {
+    return (
+      element.closest('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]') !== null
+    );
+  }
+  return false;
+}
+
+function isClickInsideSelection(
+  event: Pick<MouseEvent, 'button' | 'clientX' | 'clientY' | 'target'>,
+  selection: Selection | null,
+): boolean {
+  if (!selection || selection.isCollapsed || selection.toString().length === 0 || selection.rangeCount === 0) {
+    return false;
+  }
+  // Phím Shift+F10 / phím Menu phát contextmenu với button !== 2 (Chromium: -1, chuẩn khác: 0).
+  if (event.button !== 2) {
+    return true;
+  }
+  let sawRect = false;
+  for (let i = 0; i < selection.rangeCount; i += 1) {
+    const range = selection.getRangeAt(i);
+    const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
+    for (let j = 0; j < rects.length; j += 1) {
+      const rect = rects[j];
+      if (rect.width <= 0 && rect.height <= 0) continue;
+      sawRect = true;
+      if (
+        event.clientX >= rect.left - 2 &&
+        event.clientX <= rect.right + 2 &&
+        event.clientY >= rect.top - 2 &&
+        event.clientY <= rect.bottom + 2
+      ) {
+        return true;
+      }
+    }
+  }
+  if (sawRect) return false;
+  const targetNode = event.target instanceof Node ? event.target : null;
+  if (!targetNode) return false;
+  for (let i = 0; i < selection.rangeCount; i += 1) {
+    const range = selection.getRangeAt(i);
+    if (
+      targetNode === range.startContainer ||
+      targetNode === range.endContainer ||
+      targetNode === range.startContainer.parentNode ||
+      targetNode === range.endContainer.parentNode ||
+      selection.containsNode(targetNode, false)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function allowsNativeContextMenu(event: MouseEvent): boolean {
+  const targetEl =
+    event.target instanceof Element
+      ? event.target
+      : event.target instanceof Node
+        ? event.target.parentElement
+        : null;
+  if (isTextEntryElement(targetEl)) return true;
+  const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+  return isClickInsideSelection(event, selection);
+}
+
 export function App() {
   const jumpSeqRef = useRef<number>(0);
   const launchSeqRef = useRef<number>(0);
@@ -94,8 +208,20 @@ export function App() {
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
   const {
-    colorScheme: theme, surfaceMode, readingSerif: serifReading, save, notice, ready: prefsReady, context,
+    colorScheme: theme,
+    surfaceMode,
+    readingSerif: serifReading,
+    uiFontScale: rawUiFontScale,
+    save,
+    notice,
+    ready: prefsReady,
+    context,
   } = useUiPrefs();
+  const uiFontScale = normalizeUiFontScale(rawUiFontScale);
+  const uiFontScaleRef = useRef<number>(uiFontScale);
+  uiFontScaleRef.current = uiFontScale;
+  const windowsPrefsRef = useRef<boolean>(context.windows);
+  windowsPrefsRef.current = context.windows;
   useEffect(() => {
     if (!isTauri()) return;
     const update = () => {
@@ -126,6 +252,7 @@ export function App() {
   const [station, setStation] = useState<ResourceInitialTarget>();
   const [resourceReturnContext, setResourceReturnContext] = useState<ResourceReturnContext | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
+  const [activeSessionTitle, setActiveSessionTitle] = useState<string | null>(null);
   const [reviewFocus, setReviewFocus] = useState(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
@@ -400,6 +527,41 @@ export function App() {
     document.documentElement.dataset.surfaceMode = surfaceMode;
   }, [surfaceMode]);
 
+  const windowTitleContext = (() => {
+    if (examCheck !== 'ready' || !prefsReady || storeLockError !== null || settingsOpen) {
+      return null;
+    }
+    if (activeSection === 'library') {
+      return activeBook?.title ?? null;
+    }
+    if (activeSection === 'workbench') {
+      return activeSessionTitle;
+    }
+    return null;
+  })();
+
+  const lastNativeTitleRef = useRef<string | null>(null);
+  useEffect(() => {
+    const formatted = formatWindowTitle(windowTitleContext);
+    document.title = formatted;
+    if (!context.windows) return;
+    if (lastNativeTitleRef.current === formatted) return;
+    lastNativeTitleRef.current = formatted;
+    void invoke('set_window_title', { title: windowTitleContext }).catch(() => {});
+  }, [context.windows, windowTitleContext]);
+
+  useEffect(() => {
+    if (!context.windows) return;
+    const onContextMenu = (event: MouseEvent) => {
+      if (event.defaultPrevented || allowsNativeContextMenu(event)) return;
+      event.preventDefault();
+    };
+    window.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      window.removeEventListener('contextmenu', onContextMenu);
+    };
+  }, [context.windows]);
+
   useEffect(() => {
     if (navigationLocked) setPaletteOpen(false);
     if (isExamFocused) {
@@ -429,6 +591,7 @@ export function App() {
       setResourceReturnContext(null);
       setLaunchPreset(null);
       if (nextSection === 'library') {
+        setActiveBook(null);
         setInitialBookId(null);
         setJumpTarget(null);
         setLibraryMountKey((k) => k + 1);
@@ -437,6 +600,7 @@ export function App() {
       }
       if (nextSection !== 'workbench') {
         setIsExamFocused(false);
+        setActiveSessionTitle(null);
       }
     });
   }, [leaveSection]);
@@ -453,6 +617,21 @@ export function App() {
       composingRef.current = false;
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        windowsPrefsRef.current &&
+        !event.isComposing &&
+        event.keyCode !== 229 &&
+        !composingRef.current
+      ) {
+        if (event.key === 'F5' && !event.altKey) {
+          event.preventDefault();
+          return;
+        }
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'r') {
+          event.preventDefault();
+          return;
+        }
+      }
       if (event.repeat || event.defaultPrevented || document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open') ||
           shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current) ||
           (event.target instanceof Element && shouldIgnoreGlobalShortcut(event, event.target, false))) {
@@ -465,6 +644,34 @@ export function App() {
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
         return;
+      }
+      if (
+        windowsPrefsRef.current &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !paletteOpenRef.current &&
+        document.querySelector('.pdf-reader') === null &&
+        !(activeSectionRef.current === 'library' && activeBookRef.current !== null)
+      ) {
+        if (event.key === '=' || event.key === '+') {
+          event.preventDefault();
+          const next = stepUiFontScale(uiFontScaleRef.current, 1);
+          if (next !== uiFontScaleRef.current) void save({ uiFontScale: next });
+          return;
+        }
+        if (event.key === '-' || event.key === '_') {
+          event.preventDefault();
+          const next = stepUiFontScale(uiFontScaleRef.current, -1);
+          if (next !== uiFontScaleRef.current) void save({ uiFontScale: next });
+          return;
+        }
+        if (event.key === '0' && !event.shiftKey) {
+          event.preventDefault();
+          if (uiFontScaleRef.current !== UI_FONT_SCALE_DEFAULT) {
+            void save({ uiFontScale: UI_FONT_SCALE_DEFAULT });
+          }
+          return;
+        }
       }
       if (
         !event.shiftKey &&
@@ -487,7 +694,7 @@ export function App() {
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [handleSelectSection]);
+  }, [handleSelectSection, save]);
 
   const toggleTheme = useCallback(() => save({ colorScheme: theme === 'dark' ? 'light' : 'dark' }), [save, theme]);
 
@@ -497,6 +704,7 @@ export function App() {
     if (navigationLockedRef.current) {
       return;
     }
+    setActiveBook(null);
     setJumpTarget(null);
     setInitialBookId(bookId);
     setLibraryMountKey((k) => k + 1);
@@ -517,6 +725,7 @@ export function App() {
       if (navigationLockedRef.current) {
         return;
       }
+      setActiveBook(null);
       setInitialBookId(bookId);
       setJumpTarget({
         bookId,
@@ -543,6 +752,7 @@ export function App() {
     bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext,
   ) => leaveSection(() => {
     if (navigationLockedRef.current) return;
+    setActiveBook(null);
     setInitialBookId(bookId);
     setJumpTarget({ bookId, pageIndex, highlightId: highlightId ?? null, seq: ++jumpSeqRef.current });
     setLibraryReturnContext(returnContext ?? null);
@@ -739,6 +949,7 @@ export function App() {
     setHideMobileChrome(false);
     setIsExamFocused(false);
     if (ctx.tab === 'library') {
+      setActiveBook(null);
       setSelectedQuestionId(null);
       setPreviewInitialChecked(false);
       setSelectedFlashcardId(null);
@@ -1050,6 +1261,7 @@ export function App() {
       setStoreLockError(null);
       setRestoreRejectedNotice(null);
       setSessionActive(false);
+      setActiveSessionTitle(null);
       setReviewFocus(false);
       setPracticingOsce(false);
       setHideMobileChrome(false);
@@ -1269,6 +1481,7 @@ export function App() {
             onOpenSettings={handleOpenContentSettings}
             activeLibraryBookId={activeBook?.id ?? null}
             onSessionModeChange={setSessionActive}
+            onActiveSessionTitleChange={setActiveSessionTitle}
             onSessionOpeningChange={setSessionOpening}
             onFocusedModeChange={setIsExamFocused}
             onReturnContextChange={handleWorkbenchReturnContextChange}
