@@ -13,7 +13,7 @@ import type { AppSection, NavItemConfig } from './AppShell';
 
 const SYNC_LABELS: Record<SyncStatusKind | 'loading' | 'unknown', string> = {
   loading: 'Đang kiểm tra Drive…',
-  disabled: 'Ngoại tuyến',
+  disabled: 'Chưa bật Drive',
   ready: 'Google Drive',
   pausedAfterRestore: 'Drive tạm dừng',
   authRequired: 'Drive cần đăng nhập',

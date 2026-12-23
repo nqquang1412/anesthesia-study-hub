@@ -2434,15 +2434,15 @@ describe('App integration smoke', () => {
     await clickButton('#settings-tab-sync');
     expect(pill()).toBeUndefined();
     await clickButton('#settings-tab-general');
-    expect(pill()).toBe('Ngoại tuyến');
+    expect(pill()).toBe('Chưa bật Drive');
     await act(async () => { resolveFirst({ ...offlineStatus, syncStatus: 'error' }); });
-    expect(pill()).toBe('Ngoại tuyến');
+    expect(pill()).toBe('Chưa bật Drive');
   });
 
   it('không báo Drive sẵn sàng khi thiết bị thiếu cấu hình OAuth', async () => {
     mockedApi.syncGetStatus.mockResolvedValue({ ...offlineStatus, syncStatus: 'ready', hasSealedToken: true });
     await act(async () => { root!.render(<App />); });
-    expect(container!.querySelector('.top-nav [role="status"]')?.textContent).toBe('Ngoại tuyến');
+    expect(container!.querySelector('.top-nav [role="status"]')?.textContent).toBe('Chưa bật Drive');
   });
 
   it('không suy đoán trạng thái khi không đọc được thông tin Drive', async () => {
@@ -2454,7 +2454,7 @@ describe('App integration smoke', () => {
   it('hiển thị trạng thái Drive khi trở về từ bảng đồng bộ', async () => {
     await act(async () => { root!.render(<App />); });
     const header = container!.querySelector('.top-nav')!;
-    expect(header.textContent).toContain('Ngoại tuyến');
+    expect(header.textContent).toContain('Chưa bật Drive');
     await clickButton('header.top-nav [aria-label="Cài đặt"]');
     await clickButton('#settings-tab-sync');
     expect(header.querySelector('.sync-status-pill')).toBeNull();
@@ -2466,7 +2466,7 @@ describe('App integration smoke', () => {
     });
     await clickButton('#settings-tab-general');
     expect(header.textContent).toContain('Google Drive');
-    expect(header.textContent).not.toContain('Ngoại tuyến');
+    expect(header.textContent).not.toContain('Chưa bật Drive');
   });
 
   it('defaults_to_dashboard_wires_split_and_exam_chrome_and_jumps_from_flashcards', async () => {
