@@ -151,9 +151,56 @@ export type NavStripEntry =
 export function computeNavWindow(total: number, currentIndex: number, maxSlots = 15): NavStripEntry[] {
   if (total <= 0) return [];
   const clamped = Math.max(0, Math.min(total - 1, currentIndex));
-  const limit = Math.max(5, Math.floor(maxSlots));
+  const limit = Math.max(3, Math.floor(maxSlots));
   if (total <= limit) {
     return Array.from({ length: total }, (_, index) => ({ kind: 'item', index }));
+  }
+
+  if (limit === 3) {
+    if (clamped === 0) {
+      return [
+        { kind: 'item', index: 0 },
+        { kind: 'gap', direction: 'next', targetIndex: 1 },
+        { kind: 'item', index: total - 1 },
+      ];
+    }
+    if (clamped === total - 1) {
+      return [
+        { kind: 'item', index: 0 },
+        { kind: 'gap', direction: 'prev', targetIndex: total - 2 },
+        { kind: 'item', index: total - 1 },
+      ];
+    }
+    return [
+      { kind: 'gap', direction: 'prev', targetIndex: clamped - 1 },
+      { kind: 'item', index: clamped },
+      { kind: 'gap', direction: 'next', targetIndex: clamped + 1 },
+    ];
+  }
+
+  if (limit === 4) {
+    if (clamped <= 1) {
+      return [
+        { kind: 'item', index: 0 },
+        { kind: 'item', index: 1 },
+        { kind: 'gap', direction: 'next', targetIndex: 2 },
+        { kind: 'item', index: total - 1 },
+      ];
+    }
+    if (clamped >= total - 2) {
+      return [
+        { kind: 'item', index: 0 },
+        { kind: 'gap', direction: 'prev', targetIndex: total - 3 },
+        { kind: 'item', index: total - 2 },
+        { kind: 'item', index: total - 1 },
+      ];
+    }
+    return [
+      { kind: 'gap', direction: 'prev', targetIndex: clamped - 1 },
+      { kind: 'item', index: clamped },
+      { kind: 'gap', direction: 'next', targetIndex: clamped + 1 },
+      { kind: 'item', index: total - 1 },
+    ];
   }
 
   // Luôn giữ câu đầu (0), câu cuối (total - 1) và tổng số phần tử <= limit.

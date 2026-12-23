@@ -50,6 +50,8 @@ export const desktopNavButton = (p, name) => {
   return p.locator(labels.flatMap(l => [
     `header.top-nav button[aria-label="${l}"]`,
     `header.top-nav button[aria-label^="${l}, "]`,
+    `header.top-nav button[aria-label^="${l} "]`,
+    `header.top-nav button[aria-label$=", ${l}"]`,
   ]).join(', ')).first();
 };
 

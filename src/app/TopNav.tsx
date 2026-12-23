@@ -109,8 +109,18 @@ export function formatNavBadge(count?: number, fallback?: string): { display?: s
   return fallback ? { display: fallback, full: fallback } : {};
 }
 
-export function navAccessibleName(label: string, badgeFull?: string): string {
-  return badgeFull ? `${label}, ${badgeFull} đến hạn` : label;
+export function navAccessibleName(
+  label: string,
+  badgeFull?: string,
+  visibleLabel: string = label,
+  badgeDisplay: string | undefined = badgeFull,
+): string {
+  const shown = badgeDisplay ?? badgeFull;
+  if (!shown) return label;
+  const countPart =
+    badgeFull && badgeFull !== shown ? `${shown}, ${badgeFull} đến hạn` : `${shown} đến hạn`;
+  const base = `${visibleLabel} ${countPart}`;
+  return visibleLabel === label ? base : `${base}, ${label}`;
 }
 
 function SyncStatusPill({
@@ -197,12 +207,13 @@ export function TopNav({
   const [fitLevel, setFitLevel] = useState(0);
   const [syncStatus, setSyncStatus] = useState<keyof typeof SYNC_LABELS>('loading');
   const fontsVersionRef = useRef(0);
+  const headerRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const brandRef = useRef<HTMLSpanElement>(null);
   const linksRef = useRef<HTMLElement>(null);
   const toolsRef = useRef<HTMLDivElement>(null);
   const fitLevelRef = useRef(0);
-  fitLevelRef.current = fitLevel;
+  const pendingLevelRef = useRef<number | null>(null);
   const thresholdsRef = useRef<Partial<Record<number, number>>>({});
   const lastSigRef = useRef('');
   const triedExpandRef = useRef<{ key: string; levels: Set<number> }>({ key: '', levels: new Set() });
@@ -225,24 +236,39 @@ export function TopNav({
   const propContentSig = [
     desktop ? '1' : '0',
     narrowWindows ? '1' : '0',
+    activeSection,
+    theme,
     serifReading ? '1' : '0',
     syncPanelOpen ? '1' : '0',
+    commandPaletteLocked ? '1' : '0',
     syncStatus,
     breadcrumbSub ?? '',
     badgesKey,
   ].join('\u001f');
 
   const evaluateFit = useCallback(() => {
+    const header = headerRef.current;
     const bar = barRef.current;
     if (!desktop || !bar) {
       thresholdsRef.current = {};
       triedExpandRef.current = { key: '', levels: new Set() };
       lastSigRef.current = '';
       if (fitLevelRef.current !== 0) {
-        fitLevelRef.current = 0;
+        pendingLevelRef.current = 0;
         setFitLevel(0);
       }
       return;
+    }
+
+    if (pendingLevelRef.current !== null && pendingLevelRef.current !== fitLevelRef.current) {
+      return;
+    }
+    if (header) {
+      const domFit = header.dataset.fit;
+      const domLevel = domFit ? FIT_ORDER.indexOf(domFit as TopNavFitMode) : 0;
+      if (domLevel !== fitLevelRef.current) {
+        return;
+      }
     }
 
     const availableNow = bar.clientWidth;
@@ -257,7 +283,7 @@ export function TopNav({
       thresholdsRef.current = {};
       triedExpandRef.current = { key: '', levels: new Set() };
       if (currentLevel !== 0) {
-        fitLevelRef.current = 0;
+        pendingLevelRef.current = 0;
         setFitLevel(0);
         return;
       }
@@ -287,7 +313,7 @@ export function TopNav({
         recordedNeed,
       );
       const nextLevel = narrowWindows && currentLevel === 0 ? maxLevel : currentLevel + 1;
-      fitLevelRef.current = nextLevel;
+      pendingLevelRef.current = nextLevel;
       setFitLevel(nextLevel);
       return;
     }
@@ -302,7 +328,7 @@ export function TopNav({
       ) {
         triedExpandRef.current.levels.add(prevLevel);
         delete thresholdsRef.current[prevLevel];
-        fitLevelRef.current = prevLevel;
+        pendingLevelRef.current = prevLevel;
         setFitLevel(prevLevel);
       }
     }
@@ -312,13 +338,26 @@ export function TopNav({
   evaluateFitRef.current = evaluateFit;
 
   useLayoutEffect(() => {
+    fitLevelRef.current = fitLevel;
+    if (pendingLevelRef.current === fitLevel) {
+      pendingLevelRef.current = null;
+    }
     evaluateFit();
   }, [evaluateFit, fitLevel]);
 
   useEffect(() => {
     if (!desktop) return;
     const bar = barRef.current;
-    if (!bar || typeof ResizeObserver === 'undefined') return;
+    if (!bar) return;
+    const handleWindowResize = () => {
+      evaluateFitRef.current();
+    };
+    window.addEventListener('resize', handleWindowResize);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        window.removeEventListener('resize', handleWindowResize);
+      };
+    }
     let rafId: number | null = null;
     let scheduled = false;
     const schedule = () => {
@@ -342,6 +381,7 @@ export function TopNav({
     if (linksRef.current) ro.observe(linksRef.current);
     if (toolsRef.current) ro.observe(toolsRef.current);
     return () => {
+      window.removeEventListener('resize', handleWindowResize);
       if (rafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
       }
@@ -422,6 +462,7 @@ export function TopNav({
 
   return (
     <header
+      ref={headerRef}
       className="top-nav"
       aria-label="Thanh điều hướng chính"
       data-narrow-win={narrowWindows || undefined}
@@ -438,7 +479,7 @@ export function TopNav({
             const isActive = activeSection === item.id;
             const isNavLocked = commandPaletteLocked && !isActive;
             const { display: badgeDisplay, full: badgeFull } = formatNavBadge(navBadges?.[item.id], item.badge);
-            const accessibleName = navAccessibleName(item.label, badgeFull);
+            const accessibleName = navAccessibleName(item.label, badgeFull, item.navLabel, badgeDisplay);
             return (
               <button
                 key={item.id}
@@ -458,9 +499,12 @@ export function TopNav({
                 <Icon size={20} className="top-nav-ico" aria-hidden="true" />
                 <span className="top-nav-label">{item.navLabel}</span>
                 {badgeDisplay && (
-                  <span className="top-nav-badge" aria-hidden="true">
-                    {badgeDisplay}
-                  </span>
+                  <>
+                    {' '}
+                    <span className="top-nav-badge" aria-hidden="true">
+                      {badgeDisplay}
+                    </span>
+                  </>
                 )}
               </button>
             );

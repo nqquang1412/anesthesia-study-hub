@@ -267,6 +267,25 @@ describe('PO06 helpers (#197)', () => {
     const tail = computeNavWindow(200, 198, 11);
     expect(tail.length).toBeLessThanOrEqual(11);
     expect(tail.filter((e) => e.kind === 'gap')).toHaveLength(1);
+
+    // #241: khi khe nút hẹp (48px trên cảm ứng ở 960/1024px hoặc maxSlots 3..7), không vượt maxSlots và luôn có lối tới mọi câu.
+    for (const maxSlots of [3, 4, 7, 9]) {
+      for (let idx = 0; idx < 10; idx += 1) {
+        const win = computeNavWindow(10, idx, maxSlots);
+        expect(win.length, `slots=${maxSlots} idx=${idx}`).toBeLessThanOrEqual(maxSlots);
+        expect(win.some((e) => e.kind === 'item' && e.index === idx)).toBe(true);
+        const visibleMax = Math.max(
+          ...win.filter((e): e is { kind: 'item'; index: number } => e.kind === 'item').map((e) => e.index),
+        );
+        const hasHiddenLater = Array.from({ length: 10 }, (_, k) => k).some(
+          (k) => k > idx && !win.some((e) => e.kind === 'item' && e.index === k),
+        );
+        if (hasHiddenLater) {
+          expect(win.some((e) => e.kind === 'gap' && e.direction === 'next'), `thiếu nút sang nhóm sau slots=${maxSlots} idx=${idx}`).toBe(true);
+        }
+        expect(visibleMax).toBeLessThan(10);
+      }
+    }
   });
 
   it('buildRationaleTermSpans khớp ranh giới từ và không chồng lấn', () => {

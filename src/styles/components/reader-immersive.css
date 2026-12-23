@@ -218,6 +218,12 @@
   .pdf-navigation input, .pdf-scrubber-jump input { width: 3rem; padding: var(--space-2); }
   .pdf-bookmark-form input { flex-basis: 75%; }
 }
+@container (width < 50rem) {
+  .pdf-toolbar { padding-inline: var(--space-4); }
+  .pdf-toolbar button { padding-inline: var(--space-4); }
+  .pdf-toolbar button:not([data-testid="pdf-nav-back-btn"]):not([data-testid="pdf-tone-toggle"]) > span,
+  .pdf-toolbar [data-testid="pdf-tone-toggle"] > span:first-of-type { display: none; }
+}
 @container (max-width: 480px) {
   .pdf-hud-meta,
   .pdf-toolbar [data-testid="pdf-nav-back-btn"] > span { display: none; }

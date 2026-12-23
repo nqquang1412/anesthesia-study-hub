@@ -411,3 +411,44 @@ it('desktop vẫn cập nhật chiều cao dialog, không bật bù IME hoặc c
   expect(html.hasAttribute('data-ime-open')).toBe(false);
   expect(scroll).not.toHaveBeenCalled();
 });
+
+it('co hộp Bảng lệnh và Tạo thẻ theo --visible-height khi :root[data-ime-open] kể cả tablet ngang >= 768 px', () => {
+  vi.stubGlobal('innerHeight', 669);
+  vi.stubGlobal('devicePixelRatio', 2.25);
+  mountTouchReader(
+    <>
+      <dialog open data-palette className="cmd-dialog">
+        <div className="cmd-search"><input id="cmdSearchInput" /></div>
+        <div className="cmd-meta">3 kết quả</div>
+        <div className="cb-body"><div className="cb-list" /></div>
+        <div className="cmd-list" />
+      </dialog>
+      <dialog open className="cmd-dialog flashcard-editor">
+        <div className="overflow-y-auto"><input aria-label="Ghi chú bổ sung" /></div>
+      </dialog>
+    </>,
+  );
+  const palette = host.querySelector('dialog.cmd-dialog[data-palette]')!;
+  const cmdList = palette.querySelector('.cmd-list')!;
+  const cbBody = palette.querySelector('.cb-body')!;
+  const editor = host.querySelector('dialog.flashcard-editor')!;
+  const editorBody = editor.querySelector('.overflow-y-auto')!;
+
+  expect(getComputedStyle(editor).position).not.toBe('fixed');
+
+  native(true, 720, 1504);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(css('--visible-height')).toBe('349px');
+  expect(getComputedStyle(palette).position).toBe('fixed');
+  expect(getComputedStyle(palette).overflow).toBe('clip');
+  expect(getComputedStyle(cmdList).flexGrow).toBe('1');
+  expect(getComputedStyle(cmdList).minHeight).toBe('0px');
+  expect(getComputedStyle(cbBody).flexShrink).toBe('1');
+  expect(getComputedStyle(editor).position).toBe('fixed');
+  expect(getComputedStyle(editor).overflow).toBe('clip');
+  expect(getComputedStyle(editorBody).flexGrow).toBe('1');
+
+  native(false, 0, 1504);
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  expect(getComputedStyle(editor).position).not.toBe('fixed');
+});

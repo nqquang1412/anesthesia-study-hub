@@ -156,10 +156,58 @@ function titleIncludesLabel(title: string, label: string): boolean {
   return Boolean(normLabel) && normTitle.includes(normLabel);
 }
 
+type NavSlotMetrics = { key: string; width: number; gap: number };
+
 function readRootFontPx(): number {
   return typeof document !== 'undefined' && typeof getComputedStyle === 'function'
     ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
     : 16;
+}
+
+function readCoarsePointer(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(any-pointer: coarse)').matches
+  );
+}
+
+function buildNavSlotMetricsKey(
+  rootFontPx: number,
+  isCoarsePointer: boolean,
+  isCompactStage: boolean,
+  totalItems: number,
+): string {
+  const totalDigits = String(Math.max(1, totalItems)).length;
+  return `${rootFontPx}|${isCoarsePointer ? 1 : 0}|${isCompactStage ? 1 : 0}|${totalDigits}`;
+}
+
+function measureNavSlotMetrics(qsEl: HTMLElement | null): { width: number; gap: number } | null {
+  if (!qsEl) return null;
+  const qsStyle = typeof getComputedStyle === 'function' ? getComputedStyle(qsEl) : null;
+  if (qsStyle?.display === 'none') return null;
+  const gap = parseFloat(qsStyle?.columnGap || qsStyle?.gap || '') || 2;
+  let maxBtnW = 0;
+  for (const child of Array.from(qsEl.children)) {
+    const cw = Math.ceil(child.getBoundingClientRect().width);
+    if (cw > maxBtnW) maxBtnW = cw;
+  }
+  return maxBtnW > 0 ? { width: maxBtnW, gap } : null;
+}
+
+function mergeNavSlotMetrics(
+  prev: NavSlotMetrics | null,
+  key: string,
+  measured: { width: number; gap: number },
+): NavSlotMetrics {
+  if (prev && prev.key === key) {
+    const nextWidth = Math.max(prev.width, measured.width);
+    if (prev.width === nextWidth && prev.gap === measured.gap) {
+      return prev;
+    }
+    return { key, width: nextWidth, gap: measured.gap };
+  }
+  return { key, width: measured.width, gap: measured.gap };
 }
 
 function isHiddenByCss(el: HTMLElement): boolean {
@@ -266,11 +314,14 @@ export function WorkbenchSubbar({
   const windowWidth = useViewportWidth();
   const [moreOpen, setMoreOpen] = useState(false);
   const [navCenterWidth, setNavCenterWidth] = useState(0);
+  const [navSlotMetrics, setNavSlotMetrics] = useState<NavSlotMetrics | null>(null);
+  const [navOverflowClamp, setNavOverflowClamp] = useState<{ key: string; max: number } | null>(null);
   const [subbarWidth, setSubbarWidth] = useState(0);
   const [measuredRootFontPx, setMeasuredRootFontPx] = useState(readRootFontPx);
   const subbarRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const navCenterRef = useRef<HTMLDivElement | null>(null);
+  const navQsRef = useRef<HTMLElement | null>(null);
   const hiddenOnBlurRef = useRef<HTMLElement | null>(null);
   const closeMore = useCallback(() => setMoreOpen(false), []);
 
@@ -379,25 +430,40 @@ export function WorkbenchSubbar({
 
   useLayoutEffect(() => {
     const navEl = navCenterRef.current;
+    const qsEl = navQsRef.current;
     const barEl = subbarRef.current;
     const stageEl = barEl?.closest<HTMLElement>('[data-study-shell]') ?? barEl;
     const measure = () => {
       if (navEl) {
         const w = Math.floor(navEl.clientWidth);
         setNavCenterWidth((prev) => (prev === w ? prev : w));
+        setNavOverflowClamp((prev) => (prev && !prev.key.startsWith(`${w}|`) ? null : prev));
       }
+      let nextStageWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
       if (stageEl) {
         const rectW = stageEl.getBoundingClientRect().width;
         const bw = rectW > 0 ? rectW : stageEl.clientWidth;
+        if (bw > 0) nextStageWidth = bw;
         setSubbarWidth((prev) => (prev === bw ? prev : bw));
       }
       const nextFontPx = readRootFontPx();
       setMeasuredRootFontPx((prev) => (prev === nextFontPx ? prev : nextFontPx));
+      const measured = measureNavSlotMetrics(navQsRef.current);
+      if (measured) {
+        const key = buildNavSlotMetricsKey(
+          nextFontPx,
+          readCoarsePointer(),
+          nextStageWidth < 768,
+          navItems.length,
+        );
+        setNavSlotMetrics((prev) => mergeNavSlotMetrics(prev, key, measured));
+      }
     };
     measure();
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(measure);
       if (navEl) observer.observe(navEl);
+      if (qsEl) observer.observe(qsEl);
       if (stageEl) observer.observe(stageEl);
       window.addEventListener('resize', measure);
       return () => {
@@ -452,11 +518,61 @@ export function WorkbenchSubbar({
           navItems.findIndex((item) => item.itemOrdinal === activeItem.itemOrdinal),
         )
       : 0;
-  const maxNavSlots = navCenterWidth > 0 ? Math.max(5, Math.floor((navCenterWidth + 2) / 34)) : 15;
+  const isCoarsePointer = readCoarsePointer();
+  const fallbackSlotGap = 2;
+  const fallbackSlotWidth = Math.max(
+    isCoarsePointer || effectiveStageWidth < 768 ? 48 : 30,
+    Math.ceil(1.85 * rootFontPx),
+  );
+  const navSlotMetricsKey = buildNavSlotMetricsKey(
+    rootFontPx,
+    isCoarsePointer,
+    effectiveStageWidth < 768,
+    navItems.length,
+  );
+  const activeSlotMetrics =
+    navSlotMetrics && navSlotMetrics.key === navSlotMetricsKey ? navSlotMetrics : null;
+  const slotWidth = activeSlotMetrics?.width ?? fallbackSlotWidth;
+  const slotGap = activeSlotMetrics?.gap ?? fallbackSlotGap;
+  const slotPitch = slotWidth + slotGap;
+  const estimatedNavSlots =
+    navCenterWidth > 0 ? Math.max(3, Math.floor((navCenterWidth + slotGap) / slotPitch)) : 15;
+  const navClampKey = `${navCenterWidth}|${slotWidth}|${slotGap}|${navItems.length}`;
+  const maxNavSlots =
+    navOverflowClamp && navOverflowClamp.key === navClampKey
+      ? Math.min(estimatedNavSlots, navOverflowClamp.max)
+      : estimatedNavSlots;
   const navEntries =
     viewMode === 'session' && currentSession && activeItem
       ? computeNavWindow(navItems.length, currentIdx, maxNavSlots)
       : [];
+
+  useLayoutEffect(() => {
+    const qsEl = navQsRef.current;
+    if (!qsEl || viewMode !== 'session' || navEntries.length === 0) return;
+    const navEl = navCenterRef.current;
+    if (navEl) {
+      const liveNavW = Math.floor(navEl.clientWidth);
+      if (liveNavW !== navCenterWidth) {
+        setNavCenterWidth(liveNavW);
+        setNavOverflowClamp((prev) => (prev && !prev.key.startsWith(`${liveNavW}|`) ? null : prev));
+        return;
+      }
+    }
+    const measured = measureNavSlotMetrics(qsEl);
+    if (!measured) return;
+    const nextMetrics = mergeNavSlotMetrics(navSlotMetrics, navSlotMetricsKey, measured);
+    if (nextMetrics !== navSlotMetrics) {
+      setNavSlotMetrics((prev) => mergeNavSlotMetrics(prev, navSlotMetricsKey, measured));
+      return;
+    }
+    if (qsEl.clientWidth > 0 && qsEl.scrollWidth > qsEl.clientWidth + 1 && navEntries.length > 3) {
+      const nextMax = Math.max(3, navEntries.length - 1);
+      setNavOverflowClamp((prev) =>
+        prev && prev.key === navClampKey && prev.max <= nextMax ? prev : { key: navClampKey, max: nextMax },
+      );
+    }
+  }, [viewMode, currentIdx, navCenterWidth, navEntries.length, navClampKey, navSlotMetricsKey, navSlotMetrics]);
 
   const currentNavStatusLabel = (() => {
     if (viewMode !== 'session' || !currentSession || !activeItem) return '';
@@ -603,7 +719,7 @@ export function WorkbenchSubbar({
     <div key="nav" ref={navCenterRef} className="study-nav-center">
       {viewMode === 'session' && currentSession && activeItem ? (
         <>
-          <nav className="study-qs" aria-label="Danh sách câu hỏi">
+          <nav ref={navQsRef} className="study-qs" aria-label="Danh sách câu hỏi">
             {navEntries.map((entry) => {
               if (entry.kind === 'gap') {
                 const targetItem = navItems[entry.targetIndex];

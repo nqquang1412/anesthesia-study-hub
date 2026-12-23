@@ -427,7 +427,7 @@ export function ModuleBook({
 
       <div className="today-modbody">
         <select
-          className="today-modpick field-input min-h-touch text-body font-semibold"
+          className="today-modpick field-input min-h-touch text-label font-semibold"
           aria-label="Chọn học phần"
           value={activeGroup.mod.externalId}
           onChange={(event) => onSelectModuleId(event.target.value)}

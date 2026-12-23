@@ -849,3 +849,43 @@ it('RM-35 · .ash-btn[data-state="busy"], .ash-progressbar và skeleton Tài li�
     expect(disabled.has(sel), `Thiếu reduced-motion cho ${sel}`).toBe(true);
   }
 });
+
+it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :root[data-ime-open] và đưa ghim highlight Khử lề vào trong trang', () => {
+  const declsOf = (cssText: string, selector: string, parentAt?: { name: string; params: string }): Map<string, string> => {
+    const map = new Map<string, string>();
+    parse(cssText).walkRules(rule => {
+      const at = rule.parent?.type === 'atrule' ? rule.parent : null;
+      if (parentAt) {
+        if (!at || at.name !== parentAt.name || at.params.trim() !== parentAt.params) return;
+      } else if (at && (at.name === 'media' || at.name === 'container')) {
+        return;
+      }
+      if (!rule.selectors.some(s => s.trim() === selector)) return;
+      rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+
+  // A: :root[data-ime-open] co cả Bảng lệnh và Tạo thẻ không phụ thuộc @media (width < 768px)/(max-height: 520px).
+  const imeCmd = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog');
+  expect(imeCmd.get('position')).toBe('fixed');
+  expect(imeCmd.get('overflow')).toBe('clip');
+  expect(imeCmd.get('--dialog-limit')).toContain('--visible-height');
+  expect(imeCmd.get('max-height')).toBe('var(--dialog-limit)');
+  const imeEditor = declsOf(tokensCss, ':root[data-ime-open] dialog.flashcard-editor');
+  expect(imeEditor.get('height')).toBe('var(--dialog-limit)');
+  const imePalette = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog[data-palette]');
+  expect(imePalette.get('inset')).toContain('--visible-top');
+  expect(imePalette.get('max-height')).toBe('var(--dialog-limit)');
+  const imePaletteList = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog[data-palette] .cmd-list');
+  expect(imePaletteList.get('flex')).toBe('1 1 auto');
+  expect(imePaletteList.get('min-height')).toBe('0');
+  const imeCbBody = declsOf(tokensCss, ':root[data-ime-open] dialog.cmd-dialog[data-palette]:not(.cb-expanded) > .cb-body');
+  expect(imeCbBody.get('flex-shrink')).toBe('1');
+  const paletteBase = declsOf(tokensCss, 'dialog.cmd-dialog[data-palette]');
+  expect(paletteBase.get('overflow')).toBe('clip');
+
+  // C: Reader Khử lề đưa dải ghim highlight vào trong vùng trang đang hiển thị.
+  const trimPinRail = declsOf(tokensCss, '.pdf-reader[data-fit-mode="trim"] .pdf-page-surface > :has(> [data-highlight-pin])');
+  expect(trimPinRail.get('right')).toBe('8%');
+});

@@ -969,7 +969,7 @@
   }
 }
 
-@media (width < 768px), (any-pointer: coarse) {
+@media (width < 768px) {
   .rs-filter-chips {
     flex: none;
     flex-wrap: nowrap;
@@ -978,6 +978,9 @@
     scrollbar-width: none;
     padding-block: var(--space-2);
   }
+}
+
+@media (width < 768px), (any-pointer: coarse) {
   .rs-rubric-check {
     padding: var(--space-6) var(--space-4);
     align-items: center;

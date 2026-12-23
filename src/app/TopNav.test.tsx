@@ -126,17 +126,17 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     ]);
     expect(navLinks.map(b => b.getAttribute('aria-label'))).toEqual([
       'Hôm nay',
-      'Bàn học, 128 đến hạn',
-      'Thư viện PDF, 3 đến hạn',
-      'Thẻ ghi nhớ, 6 đến hạn',
-      'OSCE & Sổ tay, 2 đến hạn',
+      'Bàn học 99+, 128 đến hạn',
+      'Thư viện 3 đến hạn, Thư viện PDF',
+      'Thẻ ghi nhớ 6 đến hạn',
+      'OSCE 2 đến hạn, OSCE & Sổ tay',
     ]);
-    // WCAG 2.5.3: badge có aria-hidden="true", nhãn nhìn thấy nằm trọn vẹn đúng thứ tự trong aria-label, và số > 99 hiển thị "99+" trong khi aria-label giữ số thật 128.
+    // WCAG 2.5.3: tên đọc chứa nguyên văn chữ hiển thị theo đúng thứ tự (có khoảng trắng tách nhãn và số), badge có aria-hidden="true", và > 99 vẫn giữ cả "99+" lẫn số thật 128.
     for (const btn of navLinks) {
-      const visibleLabel = btn.querySelector('.top-nav-label')!.textContent!;
+      const visibleText = (btn.textContent ?? '').replace(/\s+/g, ' ').trim();
       const badgeEl = btn.querySelector('.top-nav-badge');
       const ariaName = btn.getAttribute('aria-label')!;
-      expect(ariaName).toContain(visibleLabel);
+      expect(ariaName).toContain(visibleText);
       if (badgeEl) expect(badgeEl.getAttribute('aria-hidden')).toBe('true');
     }
     expect(navLinks.map(b => b.getAttribute('aria-keyshortcuts'))).toEqual([
@@ -147,16 +147,16 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(navLinks[2].querySelector('.top-nav-badge')?.textContent).toBe('3');
     expect(navLinks[3].querySelector('.top-nav-badge')?.textContent).toBe('6');
     expect(navLinks[4].querySelector('.top-nav-badge')?.textContent).toBe('2');
-    // Biên 99 vs 100: đúng 99 vẫn hiện "99", từ 100 trở đi mới hiện "99+" và giữ số thật ở aria-label.
+    // Biên 99 vs 100: đúng 99 vẫn hiện "99", từ 100 trở đi hiện "99+" và giữ cả "99+" lẫn số thật ở aria-label.
     expect(formatNavBadge(99)).toEqual({ display: '99', full: '99' });
     expect(formatNavBadge(100)).toEqual({ display: '99+', full: '100' });
     await renderShell({ activeSection: 'dashboard', navBadges: { workbench: 99, flashcards: 100 } });
     const wb99 = container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label^="Bàn học"]')!;
     const fc100 = container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label^="Thẻ ghi nhớ"]')!;
     expect(wb99.querySelector('.top-nav-badge')?.textContent).toBe('99');
-    expect(wb99.getAttribute('aria-label')).toBe('Bàn học, 99 đến hạn');
+    expect(wb99.getAttribute('aria-label')).toBe('Bàn học 99 đến hạn');
     expect(fc100.querySelector('.top-nav-badge')?.textContent).toBe('99+');
-    expect(fc100.getAttribute('aria-label')).toBe('Thẻ ghi nhớ, 100 đến hạn');
+    expect(fc100.getAttribute('aria-label')).toBe('Thẻ ghi nhớ 99+, 100 đến hạn');
     await renderShell({
       activeSection: 'resources',
       onSelectSection: onSelect,
@@ -466,20 +466,28 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
           'Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE',
         ]);
         expect(tabs.map(b => b.getAttribute('aria-label'))).toEqual([
-          'Hôm nay', 'Bàn học, 128 đến hạn', 'Thư viện PDF, 3 đến hạn', 'Thẻ ghi nhớ, 6 đến hạn', 'OSCE & Sổ tay, 2 đến hạn',
+          'Hôm nay',
+          'Bàn học 99+, 128 đến hạn',
+          'Thư viện 3 đến hạn, Thư viện PDF',
+          'Thẻ 6 đến hạn, Thẻ ghi nhớ',
+          'OSCE 2 đến hạn, OSCE & Sổ tay',
         ]);
-        // Huy hiệu đặt ở góc biểu tượng (.pill-tab-icon), có aria-hidden="true", >99 hiện "99+".
+        // Huy hiệu đặt ở góc biểu tượng (.pill-tab-icon), nhãn đặt trước số trong DOM (column-reverse giữ nguyên hình), aria-hidden="true", >99 hiện "99+".
         expect(tabs[1].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('99+');
         expect(tabs[2].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('3');
         expect(tabs[3].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('6');
         expect(tabs[4].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('2');
         expect(tabs[1].querySelector('.pill-tab-label .pill-tab-badge')).toBeNull();
         for (const tab of tabs) {
-          const vis = tab.querySelector('.pill-tab-label')!.textContent!;
+          const vis = (tab.textContent ?? '').replace(/\s+/g, ' ').trim();
+          const labelEl = tab.querySelector('.pill-tab-label')!;
           const badge = tab.querySelector('.pill-tab-badge');
           const aria = tab.getAttribute('aria-label')!;
           expect(aria).toContain(vis);
-          if (badge) expect(badge.getAttribute('aria-hidden')).toBe('true');
+          if (badge) {
+            expect(badge.getAttribute('aria-hidden')).toBe('true');
+            expect(labelEl.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+          }
           expect(tab.classList.contains('min-h-touch')).toBe(true);
         }
         expect(pill.querySelector('[aria-haspopup]')).toBeNull();
@@ -983,5 +991,78 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(declsOf('.top-nav-display-row').get('flex-wrap')).toBe('wrap');
     expect(declsOf('.top-nav-display-opt').get('overflow-wrap')).toBe('break-word');
     expect(declsOf('.top-nav-display-opt').get('flex')).toBe('1 1 calc(50% - var(--space-6) / 2)');
+    expect(declsOf('.pill-tab').get('flex-direction')).toBe('column-reverse');
+  });
+
+  it('#241 · tên đọc thanh trên và thanh dưới chứa nguyên văn chữ hiển thị theo đúng thứ tự, và thanh trên đo lại độ vừa khi nội dung Reader đổi ở 960px', async () => {
+    await renderShell({
+      activeSection: 'dashboard',
+      navBadges: { workbench: 10, flashcards: 6 },
+    });
+    const topWb = container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label="Bàn học 10 đến hạn"]')!;
+    const topFc = container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label="Thẻ ghi nhớ 6 đến hạn"]')!;
+    expect(topWb.textContent).toBe('Bàn học 10');
+    expect(topFc.textContent).toBe('Thẻ ghi nhớ 6');
+
+    const pillWb = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Bàn học 10 đến hạn"]')!;
+    const pillFc = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Thẻ 6 đến hạn, Thẻ ghi nhớ"]')!;
+    expect(pillWb.textContent).toBe('Bàn học 10');
+    expect(pillFc.textContent).toBe('Thẻ 6');
+    expect(pillWb.firstElementChild?.classList.contains('pill-tab-label')).toBe(true);
+    expect(pillFc.firstElementChild?.classList.contains('pill-tab-label')).toBe(true);
+
+    // Thanh trên ở Reader 960px: không nhảy vọt sang stacked khi Observer gọi lại trước commit, và đo lại khi breadcrumbSub / theme đổi.
+    const observers: Array<{ cb: ResizeObserverCallback; targets: Set<Element> }> = [];
+    class FakeResizeObserver {
+      private record: { cb: ResizeObserverCallback; targets: Set<Element> };
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { cb, targets: new Set() };
+        observers.push(this.record);
+      }
+      observe(el: Element) { this.record.targets.add(el); }
+      unobserve(el: Element) { this.record.targets.delete(el); }
+      disconnect() { this.record.targets.clear(); }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    await renderShell({
+      activeSection: 'library',
+      theme: 'dark',
+      surfaceMode: 'hybrid',
+      navBadges: { workbench: 10, flashcards: 6 },
+    });
+    const header = container!.querySelector<HTMLElement>('header.top-nav')!;
+    const bar = header.querySelector<HTMLElement>('.top-nav-bar')!;
+    const need = () => {
+      if (header.dataset.fit) return 724;
+      return header.querySelector('.top-nav-sub') ? 970 : 954;
+    };
+    Object.defineProperty(bar, 'clientWidth', { configurable: true, get: () => 960 });
+    Object.defineProperty(bar, 'scrollWidth', { configurable: true, get: () => Math.max(960, need()) });
+
+    // Mở sách (thêm breadcrumbSub) ở 960px trên cả 3 giao diện -> chuyển gọn sang compact, không tràn và không nhảy sang stacked.
+    for (const [theme, surfaceMode] of [['light', 'hybrid'], ['dark', 'hybrid'], ['dark', 'uniform']] as const) {
+      await renderShell({
+        activeSection: 'library',
+        theme,
+        surfaceMode,
+        breadcrumbSub: 'Giáo trình Gây mê Hồi sức tổng hợp (QA synthetic)',
+        navBadges: { workbench: 10, flashcards: 6 },
+      });
+      expect(header.dataset.fit, `${theme}/${surfaceMode}`).toBe('compact');
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+    }
+
+    // Về Tủ sách (bỏ breadcrumbSub) -> tự đo lại và phục hồi full.
+    await renderShell({
+      activeSection: 'library',
+      theme: 'dark',
+      surfaceMode: 'hybrid',
+      breadcrumbSub: undefined,
+      navBadges: { workbench: 10, flashcards: 6 },
+    });
+    expect(header.dataset.fit).toBeUndefined();
   });
 });

@@ -115,21 +115,18 @@ export async function screenshot(cdp) {
   return Buffer.from(data, 'base64');
 }
 
-// Chỉ ẩn caret trong lúc chụp. Không làm mất focus, không thu giá trị input.
+// Chỉ ẩn caret trong lúc chụp bằng CSSOM (CSP chặn thẻ <style>). Không làm mất focus, không thu giá trị input.
 async function paletteCaret(cdp, hide) {
   function toggle(enabled) {
-    const id = 'qa-palette-caret';
+    const selector = 'dialog[open][data-palette] #cmdSearchInput';
     if (!enabled) {
-      document.getElementById(id)?.remove();
+      const input = document.querySelector(selector) ?? document.querySelector('#cmdSearchInput');
+      input?.style.removeProperty('caret-color');
       return true;
     }
-    const selector = 'dialog[open][data-palette] #cmdSearchInput';
     const input = document.querySelector(selector);
     if (!input) return false;
-    const style = document.createElement('style');
-    style.id = id;
-    style.textContent = selector + ' { caret-color: transparent !important; }';
-    document.head.append(style);
+    input.style.setProperty('caret-color', 'transparent', 'important');
     return ['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(input).caretColor);
   }
   const result = await send(cdp, 'Runtime.evaluate', {

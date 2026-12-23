@@ -1775,7 +1775,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
       expect(await keyAtFocus(key, init)).toBe(false);
     }
     expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(
-      /^Bàn học(?:, \d+ đến hạn)?$/,
+      /^Bàn học(?: \d+ đến hạn)?$/,
     );
     expect(document.querySelector('[data-palette][open]')).toBeNull();
     expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
@@ -2059,7 +2059,7 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(a.disabled).toBe(true);
     expect(a.getAttribute('aria-pressed')).toBe('true');
     expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(
-      /^Bàn học(?:, \d+ đến hạn)?$/,
+      /^Bàn học(?: \d+ đến hạn)?$/,
     );
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
@@ -6107,6 +6107,95 @@ describe('WorkbenchView', () => {
     });
     expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-po06-200', 1);
     expect(document.activeElement).toBe(container!.querySelector('h1.study-stem'));
+  });
+
+  it('#241 · nav.study-qs đo bề rộng nút 48px trên máy cảm ứng ở 960/1024px, không cắt câu và luôn hiện nút sang nhóm sau', async () => {
+    setViewportDesktop(true);
+    const oldMatchMedia = window.matchMedia;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(any-pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    const clientWidthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    const getRectOrig = HTMLElement.prototype.getBoundingClientRect;
+    let simulatedNavW = 393; // bề rộng .study-nav-center đo thực tế ở w=960
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        if (this instanceof HTMLElement && this.classList.contains('study-nav-center')) return simulatedNavW;
+        if (this instanceof HTMLElement && this.classList.contains('study-qs')) return simulatedNavW;
+        return clientWidthDesc?.get ? clientWidthDesc.get.call(this) : 0;
+      },
+    });
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this instanceof HTMLElement && (this.classList.contains('study-qs-btn') || this.classList.contains('study-qs-gap'))) {
+        return { x: 0, y: 0, left: 0, top: 0, right: 48, bottom: 48, width: 48, height: 48, toJSON: () => ({}) };
+      }
+      return getRectOrig.call(this);
+    };
+
+    try {
+      const baseNav = makeTutorState(false, 1).navItems[0];
+      const nav10 = Array.from({ length: 10 }, (_, i) => ({
+        ...baseNav,
+        sessionItemId: 2000 + i,
+        itemOrdinal: i + 1,
+        questionId: 2000 + i,
+        externalId: `Q-${i + 1}`,
+        isSubmitted: false,
+        isCorrect: null,
+        isUnanswered: false,
+      }));
+      const state10: StudySessionStateDto = {
+        session: {
+          ...makeTutorState(false, 1).session,
+          id: 'sess-241-qs',
+          totalItems: 10,
+          currentItemOrdinal: 1,
+        },
+        activeItem: { ...makeTutorItem(false, 1), sessionItemId: 2000, itemOrdinal: 1 },
+        navItems: nav10,
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(state10);
+      await act(async () => {
+        root!.render(<WorkbenchView initialSessionId="sess-241-qs" />);
+      });
+
+      const qs = container!.querySelector<HTMLElement>('nav.study-qs')!;
+      const items960 = Array.from(qs.children);
+      expect(items960.length).toBeLessThanOrEqual(7);
+      expect(items960.length * 48 + (items960.length - 1) * 2).toBeLessThanOrEqual(393);
+      const nextGap = qs.querySelector<HTMLButtonElement>('.study-qs-gap')!;
+      expect(nextGap).not.toBeNull();
+      expect(nextGap.getAttribute('aria-label')).toContain('Tới nhóm câu sau');
+
+      // Bấm nút sang nhóm sau nhảy tới câu bị thu gọn (câu 6).
+      mockedApi.studyGetSessionState.mockResolvedValueOnce({
+        ...state10,
+        session: { ...state10.session, currentItemOrdinal: 6 },
+        activeItem: { ...makeTutorItem(false, 6), sessionItemId: 2005, itemOrdinal: 6 },
+      });
+      await act(async () => { nextGap.click(); });
+      expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-241-qs', 6);
+
+      // Ở 1024px (clientWidth = 457): tối đa 9 nút 48px (448px <= 457px), vẫn có lối tới mọi câu.
+      simulatedNavW = 457;
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      const items1024 = Array.from(qs.children);
+      expect(items1024.length).toBeLessThanOrEqual(9);
+      expect(items1024.length * 48 + (items1024.length - 1) * 2).toBeLessThanOrEqual(457);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = getRectOrig;
+      if (clientWidthDesc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDesc);
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      vi.stubGlobal('matchMedia', oldMatchMedia);
+    }
   });
 
   it('PO06 (#197) · Kiểm tra chỉ bật khi thật sự đã chọn phương án, không dùng dấu chấm giữa trong màn học', async () => {
