@@ -342,7 +342,7 @@ export function AppShell({
         {PRIMARY_NAV_ITEMS.slice(0, 5).map(({ id, icon: Icon, label, mobileLabel, badge }, index) => {
           const isNavLocked = commandPaletteLocked && activeSection !== id;
           const { display: badgeDisplay, full: badgeFull } = formatNavBadge(navBadges?.[id], badge);
-          const accessibleName = navAccessibleName(label, badgeFull);
+          const accessibleName = navAccessibleName(label, badgeFull, mobileLabel, badgeDisplay);
           return (
             <button
               key={id}
@@ -356,6 +356,8 @@ export function AppShell({
               className="pill-tab min-h-touch disabled:cursor-not-allowed"
               aria-current={activeSection === id ? 'page' : undefined}
             >
+              <span className="pill-tab-label">{mobileLabel}</span>
+              {badgeDisplay && ' '}
               <span className="pill-tab-icon">
                 <Icon size={20} aria-hidden="true" />
                 {badgeDisplay && (
@@ -364,7 +366,6 @@ export function AppShell({
                   </span>
                 )}
               </span>
-              <span className="pill-tab-label">{mobileLabel}</span>
             </button>
           );
         })}

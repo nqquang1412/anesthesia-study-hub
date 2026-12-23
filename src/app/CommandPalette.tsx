@@ -113,6 +113,9 @@ export function CommandPalette({
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(false);
   const [isSearchingFts, setIsSearchingFts] = useState<boolean>(false);
   const [isSearchingResources, setIsSearchingResources] = useState<boolean>(false);
+  const [booksDoneKey, setBooksDoneKey] = useState<string>('');
+  const [ftsDoneKey, setFtsDoneKey] = useState<string>('');
+  const [resourceDoneKey, setResourceDoneKey] = useState<string>('');
   const [searchError, setSearchError] = useState<string | null>(null);
   const [resourceSearchError, setResourceSearchError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -122,6 +125,10 @@ export function CommandPalette({
     onOpenPage(...args);
   }));
   const inBooks = pdf.active && pdf.expanded;
+  const booksKey = isOpen ? String(retry) : '';
+  const trimmedSearch = strictExam || isComposing || inBooks ? '' : query.trim();
+  const searchKey = isOpen && trimmedSearch ? `${retry}\0${trimmedSearch}` : '';
+  const hasResourceSearch = typeof ashApi.resourceSearch === 'function';
 
   const setComposingState = (next: boolean) => {
     composingRef.current = next;
@@ -135,6 +142,9 @@ export function CommandPalette({
     setBooks([]);
     setFtsHits([]);
     setResourceHits([]);
+    setBooksDoneKey('');
+    setFtsDoneKey('');
+    setResourceDoneKey('');
     setSearchError(null);
     setResourceSearchError(null);
     setActiveId(null);
@@ -169,23 +179,24 @@ export function CommandPalette({
       .finally(() => {
         if (!cancelled) {
           setIsLoadingBooks(false);
+          setBooksDoneKey(booksKey);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, retry]);
+  }, [isOpen, retry, booksKey]);
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
-    const trimmed = strictExam || isComposing || inBooks ? '' : query.trim();
-    if (!trimmed) {
+    if (!trimmedSearch) {
       ftsSeqRef.current += 1;
       setFtsHits([]);
       setIsSearchingFts(false);
+      setFtsDoneKey('');
       setSearchError(null);
       return;
     }
@@ -197,17 +208,19 @@ export function CommandPalette({
 
     const timer = window.setTimeout(() => {
       ashApi
-        .qbankSearchFts(trimmed, null, 20)
+        .qbankSearchFts(trimmedSearch, null, 20)
         .then((hits) => {
           if (reqSeq === ftsSeqRef.current) {
             setFtsHits(hits);
             setIsSearchingFts(false);
+            setFtsDoneKey(searchKey);
           }
         })
         .catch((err) => {
           if (reqSeq === ftsSeqRef.current) {
             setSearchError(String(err));
             setIsSearchingFts(false);
+            setFtsDoneKey(searchKey);
           }
         });
     }, 120);
@@ -216,17 +229,17 @@ export function CommandPalette({
       ftsSeqRef.current++;
       window.clearTimeout(timer);
     };
-  }, [isOpen, strictExam, query, isComposing, inBooks, retry]);
+  }, [isOpen, trimmedSearch, searchKey, retry]);
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
-    const trimmed = strictExam || isComposing || inBooks ? '' : query.trim();
-    if (!trimmed || typeof ashApi.resourceSearch !== 'function') {
+    if (!trimmedSearch || !hasResourceSearch) {
       resourceSeqRef.current += 1;
       setResourceHits([]);
       setIsSearchingResources(false);
+      setResourceDoneKey('');
       setResourceSearchError(null);
       return;
     }
@@ -238,11 +251,12 @@ export function CommandPalette({
 
     const timer = window.setTimeout(() => {
       ashApi
-        .resourceSearch(trimmed, 20)
+        .resourceSearch(trimmedSearch, 20)
         .then((hits) => {
           if (reqSeq === resourceSeqRef.current) {
             setResourceHits(hits);
             setIsSearchingResources(false);
+            setResourceDoneKey(searchKey);
           }
         })
         .catch((err) => {
@@ -254,6 +268,7 @@ export function CommandPalette({
                 : raw,
             );
             setIsSearchingResources(false);
+            setResourceDoneKey(searchKey);
           }
         });
     }, 120);
@@ -262,7 +277,7 @@ export function CommandPalette({
       resourceSeqRef.current++;
       window.clearTimeout(timer);
     };
-  }, [isOpen, strictExam, query, isComposing, inBooks, retry]);
+  }, [isOpen, trimmedSearch, searchKey, hasResourceSearch, retry]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const trimmed = query.trim();
@@ -420,17 +435,22 @@ export function CommandPalette({
     onToggleSerif,
   ]);
 
-  // Ghim cả lựa chọn mặc định. Sách và FTS có thể chèn hoặc đảo hàng sau khi đã hiển thị.
+  // Chỉ ghim mục mặc định khi mọi nguồn đã tải xong để tránh cuộc đua giữa sách, FTS và tài liệu.
+  const booksPending = isLoadingBooks || (Boolean(booksKey) && booksDoneKey !== booksKey);
+  const ftsPending = isSearchingFts || (Boolean(searchKey) && ftsDoneKey !== searchKey);
+  const resourcesPending =
+    isSearchingResources || (Boolean(searchKey) && hasResourceSearch && resourceDoneKey !== searchKey);
+  const sourcesReady = !booksPending && !ftsPending && !resourcesPending && !isComposing;
   const firstId = items[0]?.id;
   const activeIndex = activeId === null
     ? (items.length ? 0 : -1)
     : items.findIndex(item => item.id === activeId);
   const selectionLost = !inBooks && activeId !== null && activeIndex < 0;
   useEffect(() => {
-    if (isOpen && !inBooks && activeId === null && firstId) setActiveId(firstId);
-  }, [isOpen, inBooks, activeId, firstId]);
+    if (isOpen && !inBooks && sourcesReady && activeId === null && firstId) setActiveId(firstId);
+  }, [isOpen, inBooks, sourcesReady, activeId, firstId]);
 
-  const busy = isLoadingBooks || isSearchingFts || isSearchingResources || pdf.busy;
+  const busy = booksPending || ftsPending || resourcesPending || pdf.busy;
   const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
   const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
@@ -564,6 +584,8 @@ export function CommandPalette({
             resourceSeqRef.current++;
             setFtsHits([]);
             setResourceHits([]);
+            setFtsDoneKey('');
+            setResourceDoneKey('');
             setActiveId(null);
             setQuery(e.target.value);
           }}
@@ -590,6 +612,8 @@ export function CommandPalette({
               setQuery('');
               setFtsHits([]);
               setResourceHits([]);
+              setFtsDoneKey('');
+              setResourceDoneKey('');
               setActiveId(null);
               setComposingState(false);
               inputRef.current?.focus();

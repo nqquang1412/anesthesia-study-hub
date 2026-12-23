@@ -1268,6 +1268,91 @@ describe('CommandPalette', () => {
     };
   }
 
+  it.each(['resource trước', 'FTS trước', 'sách cuối'])('#241 · chỉ ghim mục mặc định sau khi mọi nguồn tải xong (%s), trước đó chọn mục đầu danh sách', async (order) => {
+    vi.useFakeTimers();
+    let finishBooks!: () => void;
+    let finishFts!: () => void;
+    let finishResources!: () => void;
+    const bookHit = { ...sampleBook('b-propofol'), title: 'Giáo trình Propofol' };
+    const ftsHit = {
+      entity_kind: 'qbank_question' as const,
+      entity_id: '42',
+      title_nfc: 'Câu hỏi Propofol',
+      snippet: 'Liều dẫn mê',
+      rank: -1,
+    };
+    const resourceHit = {
+      id: 'r1-propofol',
+      kind: 'drug' as const,
+      title: 'Thuốc Propofol',
+      scope: 'Thuốc mê tĩnh mạch',
+      tags: ['propofol'],
+      origin: 'r1' as const,
+      dueEpochMs: null,
+    };
+    mockedApi.libraryListBooks.mockImplementationOnce(() => new Promise(resolve => {
+      finishBooks = () => resolve(order === 'sách cuối' ? [bookHit] : []);
+    }));
+    mockedApi.qbankSearchFts.mockImplementationOnce(() => new Promise(resolve => {
+      finishFts = () => resolve([ftsHit]);
+    }));
+    mockedApi.resourceSearch.mockImplementationOnce(() => new Promise(resolve => {
+      finishResources = () => resolve([resourceHit]);
+    }));
+
+    const onOpenBook = vi.fn();
+    const onOpenQuestion = vi.fn();
+    const onOpenResource = vi.fn();
+    const onClose = vi.fn();
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={onClose}
+          onSelectSection={vi.fn()}
+          onOpenBook={onOpenBook}
+          onOpenQuestion={onOpenQuestion}
+          onOpenResource={onOpenResource}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+        />,
+      );
+    });
+    const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+    await typeQuery(input, 'propofol');
+    await act(async () => { vi.advanceTimersByTime(150); });
+
+    if (order === 'resource trước') {
+      await act(async () => { finishBooks(); finishResources(); });
+      // Trước khi FTS xong, mục đầu danh sách (resource) tạm được chọn nhưng chưa bị ghim cứng.
+      expect(selected(input).textContent).toContain('Thuốc Propofol');
+      await act(async () => finishFts());
+      expect(selected(input).textContent).toContain('Câu hỏi Propofol');
+      await press(input, 'Enter');
+      expect(onOpenQuestion).toHaveBeenCalledWith(42);
+      expect(onOpenResource).not.toHaveBeenCalled();
+    } else if (order === 'FTS trước') {
+      await act(async () => { finishBooks(); finishFts(); });
+      expect(selected(input).textContent).toContain('Câu hỏi Propofol');
+      await act(async () => finishResources());
+      expect(selected(input).textContent).toContain('Câu hỏi Propofol');
+      await press(input, 'Enter');
+      expect(onOpenQuestion).toHaveBeenCalledWith(42);
+      expect(onOpenResource).not.toHaveBeenCalled();
+    } else {
+      await act(async () => { finishResources(); finishFts(); });
+      expect(selected(input).textContent).toContain('Câu hỏi Propofol');
+      await act(async () => finishBooks());
+      expect(selected(input).textContent).toContain('Giáo trình Propofol');
+      await press(input, 'Enter');
+      expect(onOpenBook).toHaveBeenCalledWith('b-propofol');
+      expect(onOpenQuestion).not.toHaveBeenCalled();
+    }
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['sách trước', 'FTS trước', 'cùng lúc'])('giữ lệnh đang chọn khi nhận %s', async (order) => {
     vi.useFakeTimers();
     let books!: () => void;
@@ -3191,7 +3276,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await expect(flushDrafts('old-store-session')).resolves.toBeUndefined();
 
     // 3. Thẻ ghi nhớ (Flashcards): remount sạch sau khôi phục.
-    await clickButton('nav.floating-pill button[aria-label^="Thẻ ghi nhớ"]');
+    await clickButton('nav.floating-pill button[aria-label^="Thẻ"]');
     const fcBefore = container!.querySelector('[data-testid="mock-flashcards"]')!;
     await openMobileSettingsAndRestore();
     expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBe(fcBefore);
@@ -3297,7 +3382,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await act(async () => root!.render(<App />));
     expect(container!.textContent).toContain('60 mục cần ôn');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 41 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 41 đến hạn"] .pill-tab-badge')?.textContent,
     ).toBe('41');
 
     // Kích hoạt lượt tải kho cũ đang bay trước khi khôi phục.
@@ -3325,13 +3410,13 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     // Hôm nay và huy hiệu đã chuyển sang kho mới.
     expect(container!.textContent).toContain('7 mục cần ôn');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 5 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 5 đến hạn"] .pill-tab-badge')?.textContent,
     ).toBe('5');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Thẻ ghi nhớ, 2 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Thẻ 2 đến hạn, Thẻ ghi nhớ"] .pill-tab-badge')?.textContent,
     ).toBe('2');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="OSCE & Sổ tay, 1 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="OSCE 1 đến hạn, OSCE & Sổ tay"] .pill-tab-badge')?.textContent,
     ).toBe('1');
 
     // Phản hồi muộn của kho cũ về sau khi khôi phục KHÔNG được ghi đè số liệu hay huy hiệu.
@@ -3342,13 +3427,13 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(container!.textContent).toContain('7 mục cần ôn');
     expect(container!.textContent).not.toContain('121 mục cần ôn');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 5 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 5 đến hạn"] .pill-tab-badge')?.textContent,
     ).toBe('5');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Thẻ ghi nhớ, 2 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Thẻ 2 đến hạn, Thẻ ghi nhớ"] .pill-tab-badge')?.textContent,
     ).toBe('2');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="OSCE & Sổ tay, 1 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="OSCE 1 đến hạn, OSCE & Sổ tay"] .pill-tab-badge')?.textContent,
     ).toBe('1');
   });
 
@@ -4167,7 +4252,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
 
       // Switch manually via sidebar to Library, then back to Resources -> no stale Quay lại Tổng quan!
       await clickButton('header.top-nav button[aria-label="Thư viện PDF"]');
-      await clickButton('header.top-nav button[aria-label^="OSCE & Sổ tay"]');
+      await clickButton('header.top-nav button[aria-label^="OSCE"]');
       expect(container!.querySelector('[data-testid="resources-return-btn"]')).toBeNull();
 
       // 2. Open Editor (Tạo trạm) on Resources, type draft, then open another resource from CommandPalette
@@ -4511,19 +4596,19 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(badgeTexts()).toContainEqual(['Thẻ ghi nhớ', '6']);
     expect(badgeTexts()).toContainEqual(['OSCE', '2']);
     expect(
-      container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label="Bàn học, 128 đến hạn"]'),
+      container!.querySelector<HTMLButtonElement>('header.top-nav button[aria-label="Bàn học 99+, 128 đến hạn"]'),
     ).not.toBeNull();
     // Thanh dưới di động cũng nhận đúng huy hiệu ở góc biểu tượng (.pill-tab-icon) và rút gọn "99+".
     expect(
-      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Bàn học, 128 đến hạn"] .pill-tab-icon .pill-tab-badge')
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Bàn học 99+, 128 đến hạn"] .pill-tab-icon .pill-tab-badge')
         ?.textContent,
     ).toBe('99+');
     expect(
-      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Thẻ ghi nhớ, 6 đến hạn"] .pill-tab-icon .pill-tab-badge')
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="Thẻ 6 đến hạn, Thẻ ghi nhớ"] .pill-tab-icon .pill-tab-badge')
         ?.textContent,
     ).toBe('6');
     expect(
-      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE & Sổ tay, 2 đến hạn"] .pill-tab-icon .pill-tab-badge')
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE 2 đến hạn, OSCE & Sổ tay"] .pill-tab-icon .pill-tab-badge')
         ?.textContent,
     ).toBe('2');
 
@@ -4839,7 +4924,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(container!.querySelector('[data-testid="dash-tab-res"]')?.getAttribute('aria-selected')).toBe('true');
     expect(stage.scrollTop).toBe(160);
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="Bàn học, 11 đến hạn"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="Bàn học 11 đến hạn"] .pill-tab-badge')?.textContent,
     ).toBe('11');
   });
 

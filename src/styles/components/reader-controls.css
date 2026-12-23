@@ -135,10 +135,12 @@ dialog.toc-sheet[open]::backdrop {
   flex-shrink: 0; justify-content: space-between; border-bottom: 1px solid var(--border);
   padding: var(--space-4) var(--space-8); background: var(--bg-recessed);
 }
-.pdf-hud-top { flex-wrap: nowrap; }
-.pdf-hud-top .pdf-hud-left { flex: 1 1 0%; min-width: 0; }
-.pdf-hud-top .reader-library-nav,
-.pdf-hud-top .pdf-actions { flex-shrink: 0; flex-wrap: nowrap; }
+.pdf-hud-top { flex-wrap: wrap; }
+.pdf-hud-top .pdf-hud-left { flex: 1 1 0%; min-width: min-content; max-width: 100%; }
+.pdf-hud-top .pdf-hud-meta { width: 0; flex: 1 1 0%; min-width: 0; overflow: hidden; }
+.pdf-hud-top [data-testid="pdf-nav-back-btn"] { flex-shrink: 0; white-space: nowrap; }
+.pdf-hud-top .reader-library-nav { flex-shrink: 0; flex-wrap: nowrap; }
+.pdf-hud-top .pdf-actions { flex-shrink: 0; flex-wrap: wrap; max-width: 100%; margin-inline-start: auto; }
 .pdf-bookmark-form { background-color: var(--bg-sidebar); }
 .pdf-search-bar { background-color: var(--bg-sidebar); border-color: var(--border); }
 .pdf-toolbar button, .pdf-navigation input, .pdf-zoom-select, .pdf-more button, .pdf-display-popover button {
