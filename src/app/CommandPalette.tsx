@@ -473,7 +473,8 @@ export function CommandPalette({
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
   const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
   const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError ?? resourceSearchError;
-  // Cuộn tới mục đang chọn. Trả về true khi mục đó vốn đã nằm trong khung nhìn.
+  // Cuộn tới mục đang chọn. Trả về true khi mục đó vốn đã nằm trong khung nhìn, hoặc không
+  // cuộn thêm được nữa (mục cao hơn khung), nên Enter không bao giờ cần quá hai lần.
   const revealActive = useCallback(() => {
     const list = dialogRef.current?.querySelector<HTMLElement>('.cmd-list');
     const option = list?.querySelector<HTMLElement>('.cmd-row[aria-selected="true"]');
@@ -481,8 +482,9 @@ export function CommandPalette({
     const frame = list.getBoundingClientRect();
     const row = option.getBoundingClientRect();
     const seen = Math.min(row.bottom, frame.bottom) - Math.max(row.top, frame.top);
+    const before = list.scrollTop;
     option.scrollIntoView?.({ block: 'nearest' });
-    return seen >= Math.min(row.height, frame.height) - 2;
+    return seen >= Math.min(row.height, frame.height) - 2 || Math.abs(list.scrollTop - before) <= 1;
   }, [dialogRef]);
   useLayoutEffect(() => {
     if (!isOpen || inBooks) return;

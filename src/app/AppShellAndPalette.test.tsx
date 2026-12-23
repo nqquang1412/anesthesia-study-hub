@@ -1424,6 +1424,62 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { name: 'mục cao hơn khung', frame: 100, row: 160 },
+    { name: 'mục cao gần bằng khung', frame: 100, row: 95 },
+    { name: 'mục thấp hơn khung', frame: 200, row: 60 },
+    { name: 'khung cao 0', frame: 0, row: 60 },
+    { name: 'không có layout', frame: 0, row: 0 },
+  ])('Enter mở mục đang chọn sau tối đa hai lần: $name (#271)', async ({ frame, row }) => {
+    const pad = row ? 8 : 0;
+    const list = () => container!.querySelector('.cmd-list')!;
+    const rows = () => Array.from(container!.querySelectorAll('.cmd-row'));
+    const top = (el: Element) => pad + rows().indexOf(el) * row - list().scrollTop;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.cmd-row') ? new DOMRect(0, top(this), 100, row) : new DOMRect(0, 0, 100, frame);
+    });
+    // Theo thuật toán nearest của CSSOM View, tính cả scroll-padding 8 px và giới hạn cuộn.
+    const scrollIntoView = function (this: HTMLElement) {
+      const start = top(this) - pad;
+      const end = top(this) + row - (frame - pad);
+      const tall = row > frame - 2 * pad;
+      const move = (start < 0) === (end > 0) ? 0 : (start < 0) !== tall ? start : end;
+      const max = Math.max(0, 2 * pad + rows().length * row - frame);
+      list().scrollTop = Math.min(max, Math.max(0, list().scrollTop + move));
+    };
+    const { input, onClose } = await openPalette();
+    for (const el of rows()) Object.defineProperty(el, 'scrollIntoView', { value: scrollIntoView });
+    const last = rows().length - 1;
+    for (let index = 0; index <= last; index++) {
+      if (index) await press(input, 'ArrowDown');
+      if (![0, last >> 1, last].includes(index)) continue;
+      const option = selected(input) as HTMLElement;
+      expect(rows().indexOf(option)).toBe(index);
+      for (const from of [0, 40, index * row, 1e4]) {
+        for (const target of [input, option]) {
+          await act(async () => target.focus());
+          list().scrollTop = Math.min(from, Math.max(0, 2 * pad + rows().length * row - frame));
+          onClose.mockClear();
+          let count = 0;
+          let opened = false;
+          while (!opened && count < 5) {
+            count++;
+            const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+            await act(async () => { target.dispatchEvent(event); });
+            // Trên hàng, trình duyệt tự bấm nút khi Enter không bị chặn.
+            opened = target === input ? onClose.mock.calls.length > 0 : !event.defaultPrevented;
+          }
+          expect(count, `mục ${index}, cuộn ${from}`).toBeLessThanOrEqual(2);
+          if (frame && row) {
+            const seen = Math.min(top(option) + row, frame) - Math.max(top(option), 0);
+            expect(seen).toBeGreaterThanOrEqual(Math.min(row, frame - pad) - 2);
+          }
+        }
+      }
+      await act(async () => input.focus());
+    }
+  });
+
   it.each(['hàng đã chọn', 'nút đóng'])('cuộn kết quả muộn đúng theo tiêu điểm ở %s', async (focus) => {
     vi.useFakeTimers();
     let books!: () => void;
