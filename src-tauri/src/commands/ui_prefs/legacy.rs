@@ -103,6 +103,14 @@ fn finish(root: &Path, export: UiPrefsPatch) {
         .unwrap_or(true);
 }
 
+fn startup_window_theme(startup: Option<super::StartupTheme>) -> tauri::Theme {
+    startup.map_or(tauri::Theme::Dark, super::StartupTheme::window_theme)
+}
+
+const fn main_browser_accelerator_keys_enabled() -> bool {
+    cfg!(debug_assertions)
+}
+
 fn open_main(app: &AppHandle, directory: PathBuf) -> tauri::Result<()> {
     let config = crate::main_window_config(app.config()).map_err(std::io::Error::other)?;
     let root = app.state::<AppState>().storage_layout.root.clone();
@@ -111,6 +119,8 @@ fn open_main(app: &AppHandle, directory: PathBuf) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::from_config(app, config)?
         .data_directory(directory)
         .background_color(startup.map_or(super::STARTUP_BG_DARK, super::StartupTheme::background_color))
+        .theme(Some(startup_window_theme(startup)))
+        .browser_accelerator_keys(main_browser_accelerator_keys_enabled())
         .initialization_script(super::startup_font_scale_script(font_scale))
         .visible(false);
     if let Some(theme) = startup {
@@ -286,10 +296,14 @@ mod tests {
         let default: Value = serde_json::from_str(include_str!("../../../capabilities/default.json")).unwrap();
         assert_eq!(default["windows"], json!(["main"]));
         assert!(allows(LABEL, "ui_prefs_set"));
-        for command in ["ui_prefs_get", "sync_google_run_now", "other"] {
+        for command in ["ui_prefs_get", "set_window_title", "sync_google_run_now", "other"] {
             assert!(!allows(LABEL, command));
             assert!(allows("main", command));
         }
+        assert_eq!(startup_window_theme(None), tauri::Theme::Dark);
+        assert_eq!(startup_window_theme(Some(super::super::StartupTheme::Dark)), tauri::Theme::Dark);
+        assert_eq!(startup_window_theme(Some(super::super::StartupTheme::Light)), tauri::Theme::Light);
+        assert_eq!(main_browser_accelerator_keys_enabled(), cfg!(debug_assertions));
         let tmp = tempfile::tempdir().unwrap();
         let mut order = WriteOrder::default();
         assert!(write(tmp.path(), status(Migration::Done), None, 1, &mut order).is_err());

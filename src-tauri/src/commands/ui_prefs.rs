@@ -42,6 +42,14 @@ impl StartupTheme {
             Self::Dark => STARTUP_SCRIPT_DARK,
         }
     }
+
+    #[cfg(any(windows, test))]
+    pub(crate) const fn window_theme(self) -> tauri::Theme {
+        match self {
+            Self::Light => tauri::Theme::Light,
+            Self::Dark => tauri::Theme::Dark,
+        }
+    }
 }
 
 pub(crate) fn startup_theme(root: &Path) -> Option<StartupTheme> {
@@ -667,12 +675,14 @@ mod tests {
             assert_eq!(theme, StartupTheme::Dark);
             assert_eq!(theme.background_color(), STARTUP_BG_DARK);
             assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_DARK);
+            assert_eq!(theme.window_theme(), tauri::Theme::Dark);
         };
         let assert_light = || {
             let theme = startup_theme(dir.path()).expect("expected light startup theme");
             assert_eq!(theme, StartupTheme::Light);
             assert_eq!(theme.background_color(), STARTUP_BG_LIGHT);
             assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_LIGHT);
+            assert_eq!(theme.window_theme(), tauri::Theme::Light);
         };
         // Thiếu tệp → không truyền giá trị khởi động để giữ đường nâng cấp cũ (localStorage/SharedPreferences).
         assert_eq!(startup_theme(dir.path()), None);

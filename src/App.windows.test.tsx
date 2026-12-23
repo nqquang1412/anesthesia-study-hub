@@ -48,6 +48,11 @@ vi.mock('./features/dashboard/DashboardView', () => ({
   DashboardView: () => (
     <div data-testid="win-dashboard">
       <input data-testid="win-input" type="text" />
+      <input data-testid="win-checkbox" type="checkbox" />
+      <textarea data-testid="win-textarea" />
+      <div data-testid="win-editable" contentEditable suppressContentEditableWarning>nháp</div>
+      <p data-testid="win-selectable">Propofol 1,5–2,5 mg/kg</p>
+      <div data-testid="win-blank">Vùng trống</div>
     </div>
   ),
 }));
@@ -58,7 +63,7 @@ vi.mock('./features/library/LibraryView', () => ({
       <button
         type="button"
         data-testid="open-book-btn"
-        onClick={() => props.onActiveBookChange?.({ id: 'b1', title: 'Miller Anesthesia' })}
+        onClick={() => props.onActiveBookChange?.({ id: 'b1', title: '\u202EMiller\nAnesthesia\u0007' })}
       >
         Mở sách
       </button>
@@ -68,15 +73,39 @@ vi.mock('./features/library/LibraryView', () => ({
 }));
 
 vi.mock('./features/workbench/WorkbenchView', () => ({
-  WorkbenchView: () => <div data-testid="win-workbench" />,
+  WorkbenchView: (props: {
+    onSessionModeChange?: (active: boolean) => void;
+    onFocusedModeChange?: (focused: boolean) => void;
+  }) => (
+    <div data-testid="win-workbench">
+      <button type="button" data-testid="start-session-btn" onClick={() => props.onSessionModeChange?.(true)}>
+        Phiên học
+      </button>
+      <button type="button" data-testid="start-exam-btn" onClick={() => props.onFocusedModeChange?.(true)}>
+        Thi thử
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('./features/flashcards/FlashcardsView', () => ({
-  FlashcardsView: () => <div data-testid="win-flashcards" />,
+  FlashcardsView: (props: { onReviewFocus?: (active: boolean) => void }) => (
+    <div data-testid="win-flashcards">
+      <button type="button" data-testid="start-review-btn" onClick={() => props.onReviewFocus?.(true)}>
+        Ôn thẻ
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('./features/resources/Resources', () => ({
-  Resources: () => <div data-testid="win-resources" />,
+  Resources: (props: { onPracticeChange?: (active: boolean) => void }) => (
+    <div data-testid="win-resources">
+      <button type="button" data-testid="start-osce-btn" onClick={() => props.onPracticeChange?.(true)}>
+        Thực hành OSCE
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('./features/settings/SettingsView', () => ({
@@ -122,6 +151,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   document.documentElement.style.fontSize = '';
+  document.title = 'Anesthesia Study Hub';
+  window.getSelection()?.removeAllRanges();
   delete (window as Window & { __ASH_STARTUP_FONT_SCALE__?: unknown }).__ASH_STARTUP_FONT_SCALE__;
   sessionStorage.clear();
   localStorage.clear();
@@ -187,5 +218,102 @@ describe('RM-27 · Phím Ctrl + = / - / 0 trên Windows ngoài Reader', () => {
     });
     expect(event.defaultPrevented).toBe(false);
     expect(document.documentElement.style.fontSize).toBe('');
+  });
+});
+
+describe('RM-33 · Tiêu đề cửa sổ, contextmenu và chặn F5/Ctrl+R trên Windows', () => {
+  it('cập nhật tiêu đề theo sách hoặc phiên đang mở, lọc ký tự điều khiển/Bidi và không gọi IPC trên Android', async () => {
+    await act(async () => root.render(<App />));
+    expect(document.title).toBe('Hôm nay — Anesthesia Study Hub');
+    expect(invokeMock).toHaveBeenCalledWith('set_window_title', { title: 'Hôm nay' });
+
+    const navBtn = (label: string) =>
+      container.querySelector<HTMLButtonElement>(`header.top-nav button[aria-label^="${label}"]`)!;
+
+    await act(async () => navBtn('Thư viện').click());
+    expect(document.title).toBe('Thư viện — Anesthesia Study Hub');
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="open-book-btn"]')!.click());
+    expect(document.title).toBe('Miller Anesthesia — Anesthesia Study Hub');
+    expect(invokeMock).toHaveBeenCalledWith('set_window_title', { title: '\u202EMiller\nAnesthesia\u0007' });
+
+    await act(async () => navBtn('Bàn học').click());
+    expect(document.title).toBe('Bàn học — Anesthesia Study Hub');
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="start-session-btn"]')!.click());
+    expect(document.title).toBe('Phiên học — Anesthesia Study Hub');
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="start-exam-btn"]')!.click());
+    expect(document.title).toBe('Thi thử — Anesthesia Study Hub');
+
+    // Android không gọi set_window_title.
+    invokeMock.mockClear();
+    await act(async () => root.unmount());
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    root = createRoot(container);
+    await act(async () => root.render(<App />));
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === 'set_window_title')).toHaveLength(0);
+  });
+
+  it('chặn chuột phải vùng trống trên Windows nhưng giữ Cắt/Chép/Dán cho ô nhập và vùng chọn chữ', async () => {
+    await act(async () => root.render(<App />));
+
+    const fireContextMenu = (target: EventTarget) => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      act(() => {
+        target.dispatchEvent(event);
+      });
+      return event;
+    };
+
+    // Vùng trống và checkbox bị chặn menu trình duyệt.
+    expect(fireContextMenu(container.querySelector('[data-testid="win-blank"]')!).defaultPrevented).toBe(true);
+    expect(fireContextMenu(container.querySelector('[data-testid="win-checkbox"]')!).defaultPrevented).toBe(true);
+
+    // Ô nhập text, textarea và contenteditable giữ menu gốc.
+    expect(fireContextMenu(container.querySelector('[data-testid="win-input"]')!).defaultPrevented).toBe(false);
+    expect(fireContextMenu(container.querySelector('[data-testid="win-textarea"]')!).defaultPrevented).toBe(false);
+    expect(fireContextMenu(container.querySelector('[data-testid="win-editable"]')!).defaultPrevented).toBe(false);
+
+    // Vùng chọn chữ giữ menu gốc; vùng trống ngoài vùng chọn vẫn bị chặn.
+    const paragraph = container.querySelector('[data-testid="win-selectable"]')!;
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(fireContextMenu(paragraph).defaultPrevented).toBe(false);
+    expect(fireContextMenu(container.querySelector('[data-testid="win-blank"]')!).defaultPrevented).toBe(true);
+  });
+
+  it('chặn F5 và Ctrl+R trên Windows (kể cả trong ô nhập) nhưng giữ IME, Ctrl+K, Ctrl+F và Ctrl+C/V', async () => {
+    await act(async () => root.render(<App />));
+
+    const dispatch = (init: KeyboardEventInit, target: EventTarget = window) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+      act(() => {
+        target.dispatchEvent(event);
+      });
+      return event;
+    };
+
+    expect(dispatch({ key: 'F5' }).defaultPrevented).toBe(true);
+    expect(dispatch({ key: 'r', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(dispatch({ key: 'R', ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+
+    const input = container.querySelector<HTMLInputElement>('[data-testid="win-input"]')!;
+    input.focus();
+    expect(dispatch({ key: 'F5' }, input).defaultPrevented).toBe(true);
+    expect(dispatch({ key: 'r', ctrlKey: true }, input).defaultPrevented).toBe(true);
+
+    // Không chặn phím chép/dán, tìm kiếm Reader (Ctrl+F), hoặc khi IME đang gõ.
+    expect(dispatch({ key: 'c', ctrlKey: true }, input).defaultPrevented).toBe(false);
+    expect(dispatch({ key: 'v', ctrlKey: true }, input).defaultPrevented).toBe(false);
+    expect(dispatch({ key: 'x', ctrlKey: true }, input).defaultPrevented).toBe(false);
+    expect(dispatch({ key: 'r', ctrlKey: true, isComposing: true }, input).defaultPrevented).toBe(false);
+    expect(dispatch({ key: 'F5', keyCode: 229 }, input).defaultPrevented).toBe(false);
+    input.blur();
+
+    expect(dispatch({ key: 'f', ctrlKey: true }).defaultPrevented).toBe(false);
+    // Ctrl+K vẫn mở Command Palette.
+    expect(dispatch({ key: 'k', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(container.querySelector('dialog[open][data-palette]')).not.toBeNull();
   });
 });

@@ -11,6 +11,34 @@ use windows_sys::core::BOOL;
 
 const APP_MUTEX_NAME: &str = "Local\\app.anesthesiastudyhub.rs.SingleInstance";
 const MAIN_WINDOW_TITLE: &str = "Anesthesia Study Hub";
+const MAIN_WINDOW_TITLE_SEPARATOR: &str = " — ";
+const MAIN_WINDOW_CLASS: &str = "Tauri Window";
+
+pub(crate) fn matches_app_window_title(title: &str, base_title: &str) -> bool {
+    if title == base_title {
+        return true;
+    }
+    let Some(prefix) = title.strip_suffix(base_title) else {
+        return false;
+    };
+    let Some(context) = prefix.strip_suffix(MAIN_WINDOW_TITLE_SEPARATOR) else {
+        return false;
+    };
+    !context.trim().is_empty()
+}
+
+fn matches_main_window(
+    title: &str,
+    base_title: &str,
+    class_name: &str,
+    pid: u32,
+    current_pid: u32,
+) -> bool {
+    pid != 0
+        && pid != current_pid
+        && class_name == MAIN_WINDOW_CLASS
+        && matches_app_window_title(title, base_title)
+}
 
 #[derive(Debug)]
 pub struct SingleInstanceGuard {
@@ -107,17 +135,17 @@ unsafe extern "system" fn enum_window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     }
 
     let title = String::from_utf16_lossy(&buf[..copied as usize]);
-    if title == ctx.expected_title {
+    if matches_app_window_title(&title, ctx.expected_title) {
         // A hidden main window can still own the mutex. Never target Tao's
         // event window or an unrelated application showing the same title.
         let mut class = [0u16; 64];
         // SAFETY: class is writable for the supplied number of UTF-16 units.
         let len = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
-        if !class[..len as usize]
-            .iter()
-            .copied()
-            .eq("Tauri Window".encode_utf16())
-        {
+        if len <= 0 {
+            return TRUE;
+        }
+        let class_name = String::from_utf16_lossy(&class[..len as usize]);
+        if !matches_main_window(&title, ctx.expected_title, &class_name, pid, ctx.current_pid) {
             return TRUE;
         }
         ctx.found = Some((hwnd, pid));
@@ -218,5 +246,77 @@ mod tests {
             matches!(reacquired, AcquireResult::Acquired(_)),
             "reacquire after guard drop must succeed, got {reacquired:?}"
         );
+    }
+
+    #[test]
+    fn window_title_matching_accepts_base_and_dynamic_titles_only_for_tauri_other_pid() {
+        assert!(matches_app_window_title("Anesthesia Study Hub", MAIN_WINDOW_TITLE));
+        assert!(matches_app_window_title(
+            "Miller's Anesthesia — Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE
+        ));
+        assert!(matches_app_window_title(
+            "Thi thử — Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE
+        ));
+
+        for invalid in [
+            "",
+            " — Anesthesia Study Hub",
+            "   — Anesthesia Study Hub",
+            "Miller - Anesthesia Study Hub",
+            "FakeAnesthesia Study Hub",
+            "Anesthesia Study Hub — Notepad",
+            "Anesthesia Study Hub 2",
+            "Notepad",
+        ] {
+            assert!(
+                !matches_app_window_title(invalid, MAIN_WINDOW_TITLE),
+                "unexpected match for title: {invalid:?}"
+            );
+        }
+
+        assert!(matches_main_window(
+            "Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE,
+            MAIN_WINDOW_CLASS,
+            200,
+            100
+        ));
+        assert!(matches_main_window(
+            "Hôm nay — Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE,
+            MAIN_WINDOW_CLASS,
+            200,
+            100
+        ));
+        assert!(!matches_main_window(
+            "Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE,
+            "Notepad",
+            200,
+            100
+        ));
+        assert!(!matches_main_window(
+            "Miller — Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE,
+            "Chrome_WidgetWin_1",
+            200,
+            100
+        ));
+        assert!(!matches_main_window(
+            "Miller — Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE,
+            MAIN_WINDOW_CLASS,
+            100,
+            100
+        ));
+        assert!(!matches_main_window(
+            "Miller — Anesthesia Study Hub",
+            MAIN_WINDOW_TITLE,
+            MAIN_WINDOW_CLASS,
+            0,
+            100
+        ));
     }
 }
