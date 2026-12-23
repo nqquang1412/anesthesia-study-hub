@@ -113,6 +113,8 @@ export function useWorkbenchKeyboard({
       }
 
       const activeEl = document.activeElement;
+      // Khung tạo thẻ tự xử lý mọi phím bấm bên trong nó.
+      if (activeEl?.closest('.inline-cloze-drawer')) return;
       if (
         document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open') !== null ||
         activeEl?.closest?.('dialog[open]:not(.is-docked)') != null
