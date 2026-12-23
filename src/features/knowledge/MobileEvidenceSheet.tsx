@@ -250,7 +250,8 @@ export function MobileEvidenceSheet({
   }, [draftStore, leaveSection]);
 
   const closeSheetImmediately = useCallback(() => {
-    if (clozeDraftRef?.current?.state !== 'dirty') setInlineClozeSeed(null);
+    // Chỉ gỡ thẻ khi biết chắc nó không còn nháp.
+    if (!clozeDraftRef || clozeDraftRef.current?.state === 'clean') setInlineClozeSeed(null);
     setStatusNotice(null);
     setDragOffsetPx(0);
     setIsDragging(false);
@@ -527,21 +528,22 @@ export function MobileEvidenceSheet({
                   }}
                 />
               </div>
-              {inlineClozeSeed && (
-                <div className="evidence-sheet-drawer-wrap mt-1.5 max-h-[55%] shrink-0 overflow-y-auto rounded-xl border">
-                  <InlineClozeDrawer
-                    seed={inlineClozeSeed}
-                    compact={true}
-                    draftRef={clozeDraftRef}
-                    onClose={() => setInlineClozeSeed(null)}
-                    onSaved={(card) => {
-                      setStatusNotice(`Đã tạo thẻ vào ${card.deckName}.`);
-                      onInlineCardSaved?.(card);
-                    }}
-                  />
-                </div>
-              )}
             </>
+          )}
+          {/* Thẻ đang tạo không phụ thuộc sách: sách đang nạp hay lỗi thì vẫn còn. */}
+          {isOpen && inlineClozeSeed && (
+            <div className="evidence-sheet-drawer-wrap mt-1.5 max-h-[55%] shrink-0 overflow-y-auto rounded-xl border">
+              <InlineClozeDrawer
+                seed={inlineClozeSeed}
+                compact={true}
+                draftRef={clozeDraftRef}
+                onClose={() => setInlineClozeSeed(null)}
+                onSaved={(card) => {
+                  setStatusNotice(`Đã tạo thẻ vào ${card.deckName}.`);
+                  onInlineCardSaved?.(card);
+                }}
+              />
+            </div>
           )}
         </div>
       </dialog>

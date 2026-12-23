@@ -266,7 +266,6 @@ export function WorkbenchView({
 
   // Nháp trong khung PDF mất khi khung đọc đóng hoặc đổi sách; nháp thẻ Cloze thì không.
   const readerDrafts = useSectionDrafts();
-  useSectionDraft(readerDrafts.checkDrafts);
   const { checkDrafts, leaveDrafts } = readerDrafts;
   // Đổi bố cục dựng lại khung đọc: nháp chuyển sang khung mới. Người dùng tự rời khung thì bỏ.
   const draftStore: HighlightDraftStore = useRef(null);
@@ -278,6 +277,7 @@ export function WorkbenchView({
   const confirmLeave = useConfirm();
   const leaveBlockedRef = useRef(false);
   leaveBlockedRef.current = isStrictExam || session.isSessionBusy || session.isCreatingSession;
+  const appLockedRef = useRef(false);
   // Ghi chú lề và thẻ đang tạo được hỏi chung một lần. Đang lưu thì trả null, không cho rời.
   const unsavedDrafts = useCallback(() => {
     const note = checkDrafts();
@@ -290,25 +290,48 @@ export function WorkbenchView({
     // Gỡ khung tạo thẻ trước, để nó không hỏi lại nháp vừa bỏ.
     if (clozeDraftRef.current?.state === 'dirty') flushSync(() => clozeDraftRef.current?.discard());
   }, []);
-  const askLeave = useCallback((next: () => void) => {
+  const askLeave = useCallback((next: () => void, blocked = leaveBlockedRef) => {
     const unsaved = unsavedDrafts();
     if (unsaved === null) return;
     if (!unsaved) return next();
     // Nơi đến chưa nhận chuyển màn thì chưa hỏi và chưa bỏ gì.
-    if (leaveBlockedRef.current) return;
+    if (blocked.current) return;
     void confirmLeave({
       title: 'Bỏ thay đổi chưa lưu?',
       message: `Nếu bỏ, bạn sẽ mất ${unsaved} chưa lưu.`,
       accept: 'Bỏ thay đổi',
       cancel: 'Ở lại',
     }).then((ok) => {
-      if (ok && !unmountedRef.current && !leaveBlockedRef.current && !isStrictExamRef.current) next();
+      if (ok && !unmountedRef.current && !blocked.current && !isStrictExamRef.current) next();
     });
   }, [confirmLeave, unsavedDrafts]);
-  const leaveSplit = useCallback((next: () => void) => askLeave(() => {
+  const leaveSplit = useCallback((next: () => void, blocked?: typeof leaveBlockedRef) => askLeave(() => {
     dropDrafts();
     requestLeave(next);
-  }), [askLeave, dropDrafts]);
+  }, blocked), [askLeave, dropDrafts]);
+  // App hỏi nháp của mục rồi phát resource-leave ngay trong một lượt. Có cả hai nháp thì để
+  // Bàn học hỏi thay, nếu không App và khung tạo thẻ mỗi nơi hỏi một hộp.
+  const sectionLeaveRef = useRef(false);
+  useSectionDraft(useCallback(() => {
+    const note = checkDrafts();
+    const card = clozeDraftRef.current?.state ?? 'clean';
+    if (note === 'busy' || card === 'busy') return 'busy';
+    if (note !== 'dirty' || card !== 'dirty') return note;
+    sectionLeaveRef.current = true;
+    queueMicrotask(() => { sectionLeaveRef.current = false; });
+    return 'clean';
+  }, [checkDrafts]));
+  useEffect(() => {
+    const leave = (event: Event) => {
+      if (!sectionLeaveRef.current) return;
+      sectionLeaveRef.current = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      leaveSplit((event as CustomEvent<() => void>).detail, appLockedRef);
+    };
+    window.addEventListener('resource-leave', leave, true);
+    return () => window.removeEventListener('resource-leave', leave, true);
+  }, [leaveSplit]);
   // Đóng khung sách trên điện thoại chỉ mất ghi chú. Thẻ đang tạo chuyển xuống dưới câu hỏi.
   const leaveSheet = useCallback((close: () => void) => {
     if (clozeDraftRef.current?.state !== 'busy') leaveReader(close);
@@ -372,6 +395,7 @@ export function WorkbenchView({
   const opening =
     session.isCreatingSession ||
     (session.isSessionBusy && session.currentSession?.status === 'paused');
+  appLockedRef.current = isStrictExam || opening;
   useLayoutEffect(() => {
     onSessionOpeningChange?.(opening);
     onFocusedModeChange?.(isStrictExam);

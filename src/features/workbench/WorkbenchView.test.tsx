@@ -72,6 +72,7 @@ vi.mock('../../lib/tauriApi', () => ({
     studyFinishOrAbandonSession: vi.fn(),
     srsOverrideReview: vi.fn(),
     flashcardListDecks: vi.fn(),
+    flashcardListCards: vi.fn(),
     flashcardListByQuestion: vi.fn(),
     flashcardCreateCard: vi.fn(),
   },
@@ -515,6 +516,7 @@ beforeEach(() => {
   mockedApi.studyListSessions.mockResolvedValue([]);
   mockedApi.studyUpdateItemDraft.mockResolvedValue(undefined);
   mockedApi.flashcardListDecks.mockResolvedValue([DEFAULT_DECK]);
+  mockedApi.flashcardListCards.mockResolvedValue([]);
   mockedApi.flashcardListByQuestion.mockResolvedValue([]);
   mockedApi.flashcardCreateCard.mockResolvedValue({
     id: 'fc-created-1',
@@ -1847,6 +1849,83 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
       expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
     });
 
+    const openInApp = async () => {
+      const state = makeTutorState(true);
+      const snapshot = makeAppSmokeSnapshot();
+      snapshot.resumableSessions[0].id = state.session.id;
+      mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+      mockedApi.studyGetSessionState.mockResolvedValue(state);
+      mockedApi.flashcardListByQuestion.mockResolvedValue([{
+        id: 'fc-1', deckId: DEFAULT_DECK.id, deckName: DEFAULT_DECK.name, cardType: 'cloze',
+        front: '', back: '', clozeTemplate: 'Dantrolene {{c1::2,5 mg/kg}}', sourceQuestionId: 101,
+      } as unknown as FlashcardRecord]);
+      await act(async () => root!.render(<App />));
+      await click(container!.querySelector('button[aria-label^="Tiếp tục:"]'));
+      await click(container!.querySelector('[data-testid="explain-linked-cards-toggle"]'));
+      await cite(0);
+    };
+    const topTab = (name: string) => container!.querySelector(`.top-nav [aria-label^="${name}"]`);
+    const openCard = () => Array.from(container!.querySelectorAll('button'))
+      .find((item) => item.textContent?.trim().endsWith('Mở thẻ'));
+    const workbench = () => container!.querySelector('.desk-pane');
+    const arrived = (name: string) => {
+      expect(dialog()).toBeNull();
+      expect(workbench()).toBeNull();
+      expect(topTab(name)?.getAttribute('aria-current')).toBe('page');
+    };
+    const routes: [string, () => Promise<void>, string][] = [
+      ['thanh trên', () => click(topTab('Thư viện')), 'Thư viện'],
+      ['Mở thẻ', () => click(openCard()), 'Thẻ ghi nhớ'],
+    ];
+
+    it.each(routes)('App chuyển mục bằng %s: một hộp cho cả hai nháp', async (_label, go, section) => {
+      await openInApp();
+      await both();
+      await go();
+      onlyBox(mixed);
+      await answer('cancel');
+      expect(dialog()).toBeNull();
+      kept();
+      await go();
+      onlyBox(mixed);
+      await answer('accept');
+      arrived(section);
+    });
+
+    it.each(routes)('App chuyển mục bằng %s: chỉ một nháp vẫn hỏi một hộp', async (_label, go, section) => {
+      await openInApp();
+      await draft();
+      await go();
+      onlyBox('Bỏ thay đổi chưa lưu?');
+      await answer('cancel');
+      expect(note()?.value).toBe('Nháp dở');
+      await click(button('Đóng khung bên cạnh'));
+      await answer('accept');
+      await draftCard();
+      await go();
+      onlyBox('Bỏ thẻ chưa lưu?');
+      await answer('accept');
+      arrived(section);
+    });
+
+    it.each(['ghi chú', 'thẻ'])('App chuyển mục khi đang lưu %s thì không rời, không hỏi', async (saving) => {
+      await openInApp();
+      await both();
+      if (saving === 'thẻ') {
+        mockedApi.flashcardCreateCard.mockReturnValueOnce(new Promise(() => {}));
+        await click(button('Lưu vào FSRS'));
+      } else {
+        mockedApi.libraryUpdateHighlight.mockReturnValueOnce(new Promise(() => {}));
+        await click(button('Lưu highlight'));
+      }
+      for (const [, go] of routes) {
+        await go();
+        expect(dialog()).toBeNull();
+        expect(workbench()).toBeTruthy();
+      }
+      kept();
+    });
+
     it('Về kết quả từ xem lại bài thi', async () => {
       await open((state) => Object.assign(state.session, { mode: 'exam', status: 'submitted' }), { initialSessionOrdinal: 1 });
       await both();
@@ -2042,6 +2121,68 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
       await click(button('Lưu vào FSRS'));
       await click(button('Đóng khung bằng chứng PDF'));
       expect(sheetOpen()).toBeTruthy();
+    });
+
+    describe('sách lỗi hoặc đang nạp vẫn giữ thẻ nháp (#269)', () => {
+      const openMissing = async (book: () => Promise<LibraryBook>) => {
+        await openBoth();
+        await click(button('Đóng khung bằng chứng PDF'));
+        mockedApi.knowledgeResolveCitation.mockResolvedValue({
+          bookId: 'bk-thieu', bookTitle: 'Sách thiếu', pageIndex: 1, printedPage: '2', confidence: 'exact',
+        });
+        mockedApi.libraryGetBook.mockImplementation(book);
+        await cite(2);
+        expect(sheetOpen()).toBeTruthy();
+      };
+      const failed = () => Promise.reject(new Error('Không đọc được PDF'));
+      const loading = () => new Promise<LibraryBook>(() => {});
+      const keptCard = (inSheet: boolean) => {
+        expect(card()?.value).toBe('Thẻ {{c1::dở}}');
+        expect(Boolean(card()?.closest('.evidence-sheet'))).toBe(inSheet);
+      };
+      const back = () => act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+
+      it.each([['lỗi', failed], ['đang nạp', loading]] as const)('sách %s: đóng, mở lại, xoay', async (_label, book) => {
+        await openMissing(book);
+        keptCard(true);
+        await click(button('Đóng khung bằng chứng PDF'));
+        expect(dialog()).toBeNull();
+        expect(sheetOpen()).toBeNull();
+        keptCard(false);
+        await cite(2);
+        keptCard(true);
+        await resize(1280);
+        keptCard(false);
+        await resize(390);
+        keptCard(true);
+        await click(button('Đóng khung bằng chứng PDF'));
+        keptCard(false);
+        expect(dialog()).toBeNull();
+      });
+
+      it.each([['lỗi', failed], ['đang nạp', loading]] as const)('sách %s: Back và Thư viện hỏi trước khi bỏ thẻ', async (_label, book) => {
+        await openMissing(book);
+        await back();
+        expect(dialog()?.textContent).toContain('Bỏ thẻ chưa lưu?');
+        await answer('cancel');
+        keptCard(true);
+        await click(button('Mở sách trong Thư viện'));
+        expect(document.querySelectorAll('.ash-confirm')).toHaveLength(1);
+        expect(dialog()?.textContent).toContain('bạn sẽ mất thẻ chưa lưu');
+        await answer('cancel');
+        keptCard(true);
+        expect(jump).not.toHaveBeenCalled();
+      });
+
+      it('nạp xong không dựng lại khung thẻ', async () => {
+        let finish!: (book: LibraryBook) => void;
+        await openMissing(() => new Promise((resolve) => { finish = resolve; }));
+        const before = card();
+        await act(async () => finish({ ...BOOK_MILLER, id: 'bk-thieu' }));
+        expect(container!.querySelector('.evidence-sheet .pdf-reader')).toBeTruthy();
+        expect(card()).toBe(before);
+        keptCard(true);
+      });
     });
 
     it('có cả ghi chú và thẻ: Thư viện hỏi một hộp (#269)', async () => {
