@@ -177,9 +177,9 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(search.getAttribute('aria-label')).toContain(search.textContent);
     expect(search.getAttribute('aria-keyshortcuts')).toBe('Control+k');
     const syncPill = header.querySelector<HTMLElement>('.sync-status-pill')!;
-    expect(syncPill.textContent).toBe('Ngoại tuyến');
-    expect(syncPill.getAttribute('aria-label')).toBe('Ngoại tuyến');
-    expect(syncPill.title).toBe('Ngoại tuyến');
+    expect(syncPill.textContent).toBe('Chưa bật Drive');
+    expect(syncPill.getAttribute('aria-label')).toBe('Chưa bật Drive');
+    expect(syncPill.title).toBe('Chưa bật Drive');
     expect(syncPill.dataset.urgent).toBeUndefined();
 
     const displayBtn = header.querySelector<HTMLButtonElement>('.top-nav-display-btn')!;
@@ -414,7 +414,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     ['error', 'Lỗi đồng bộ Drive', true],
     ['pausedAfterRestore', 'Drive tạm dừng', true],
     ['ready', 'Google Drive', false],
-    ['disabled', 'Ngoại tuyến', false],
+    ['disabled', 'Chưa bật Drive', false],
   ] as const)('SyncStatusPill gắn tên truy cập đầy đủ và đánh dấu urgent đúng trạng thái (%s)', async (syncStatus, expectedLabel, urgent) => {
     mockedApi.syncGetStatus.mockResolvedValueOnce({
       ...offlineStatus,

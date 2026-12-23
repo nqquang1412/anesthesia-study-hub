@@ -15,6 +15,31 @@
   display: none;
 }
 
+.skip-link {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-8);
+  z-index: var(--z-front);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min);
+  padding-inline: var(--space-16);
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: var(--type-body);
+  font-weight: 500;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  min-height: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+}
+
 .top-nav {
   container: topnav / inline-size;
   display: none;
@@ -77,8 +102,11 @@
   background: var(--surface-active);
 }
 
-.top-nav-link[aria-current="page"] {
-  color: var(--text-primary);
+/* Mục đang mở có nền nhấn riêng, kể cả khi rê chuột, để không lẫn với mục đang rê. */
+.top-nav-link[aria-current="page"],
+.top-nav-link[aria-current="page"]:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
   font-weight: 600;
 }
 

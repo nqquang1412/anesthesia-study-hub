@@ -1,6 +1,8 @@
 import { useModal } from './useModal';
 import { useImeSafeFocus } from './useImeSafeFocus';
 import { BackLayersInert } from './backStack';
+import { useShellKeys } from './regions';
+import { ShortcutsContext, ShortcutsDialog } from './ShortcutsDialog';
 import { desktopHost, useLargeTextZoom, useViewportWidth } from './layout';
 import { LOCKED_TOOLTIP, TopNav, formatNavBadge, navAccessibleName } from './TopNav';
 import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -15,7 +17,7 @@ import {
   Settings,
   Stethoscope,
 } from 'lucide-react';
-import { Children, cloneElement, Fragment, isValidElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Children, cloneElement, Fragment, isValidElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isEditableTarget, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 
 export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard' | 'resources';
@@ -213,6 +215,10 @@ export function AppShell({
     const timer = window.setTimeout(() => setRestoreNotice(null), 8000);
     return () => window.clearTimeout(timer);
   }, [restoreNotice]);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  useShellKeys(openShortcuts);
   const settingsDialog = useModal(covered, settingsOverlay?.onClose);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
@@ -257,6 +263,14 @@ export function AppShell({
       data-surface-mode={surfaceMode}
       className={`ash-shell ${serifReading ? 'reading-serif' : ''}`}
     >
+      {!touchHost && (
+        <a href="#main" className="skip-link" onClick={event => {
+          event.preventDefault();
+          main.current?.focus({ preventScroll: true });
+        }}>
+          Tới nội dung chính
+        </a>
+      )}
       <TopNav
         items={PRIMARY_NAV_ITEMS}
         activeSection={activeSection}
@@ -334,9 +348,11 @@ export function AppShell({
         </div>
       </header>
 
-      <main ref={main} tabIndex={-1} className={`main-stage${focus ? ' mobile-focus' : ''}`}>
+      <main ref={main} id="main" tabIndex={-1} className={`main-stage${focus ? ' mobile-focus' : ''}`}>
         <div className="ash-view-stage">
-          <BackLayersInert.Provider value={covered}>{children}</BackLayersInert.Provider>
+          <ShortcutsContext.Provider value={openShortcuts}>
+            <BackLayersInert.Provider value={covered}>{children}</BackLayersInert.Provider>
+          </ShortcutsContext.Provider>
         </div>
       </main>
 
@@ -378,6 +394,7 @@ export function AppShell({
         })}
       </nav>
     </div>
+    {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
     {settingsOverlay && (
       <dialog ref={settingsDialog} aria-modal="true" aria-labelledby="settings-title"
         className="settings-overlay fixed inset-x-0 m-0 w-full max-w-none max-h-none overflow-y-auto overscroll-contain border-0 p-0">

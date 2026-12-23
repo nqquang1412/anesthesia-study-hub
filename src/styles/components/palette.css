@@ -16,6 +16,6 @@ dialog.cmd-dialog[open] {
   flex-direction: column;
 }
 
-dialog.cmd-dialog > :not(.cmd-list):not(.overflow-y-auto) {
+dialog.cmd-dialog > :not(.cmd-list, .cmd-books, .overflow-y-auto) {
   flex-shrink: 0;
 }

@@ -1395,6 +1395,91 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('sửa truy vấn đưa danh sách về đầu, Enter không mở mục đang khuất (#271)', async () => {
+    // jsdom không có layout: khung cao 200, mỗi hàng cao 60, vị trí tính theo scrollTop.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const index = Array.from(container!.querySelectorAll('.cmd-row')).indexOf(this);
+      return index < 0 ? new DOMRect(0, 0, 100, 200)
+        : new DOMRect(0, index * 60 - container!.querySelector('.cmd-list')!.scrollTop, 100, 60);
+    });
+    const { input, onClose } = await openPalette();
+    const list = container!.querySelector('.cmd-list')!;
+    const reveal = vi.fn(function (this: HTMLElement) { list.scrollTop = 0; });
+    for (const row of container!.querySelectorAll('.cmd-row')) Object.defineProperty(row, 'scrollIntoView', { value: reveal });
+
+    list.scrollTop = 300;
+    await press(input, 'Enter');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledTimes(1);
+
+    await press(input, 'ArrowDown');
+    list.scrollTop = 300;
+    await typeQuery(input, 'học');
+    expect(list.scrollTop).toBe(0);
+    list.scrollTop = 300;
+    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa truy vấn"]')!.click());
+    expect(list.scrollTop).toBe(0);
+
+    await press(input, 'Enter');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: 'mục cao hơn khung', frame: 100, row: 160 },
+    { name: 'mục cao gần bằng khung', frame: 100, row: 95 },
+    { name: 'mục thấp hơn khung', frame: 200, row: 60 },
+    { name: 'khung cao 0', frame: 0, row: 60 },
+    { name: 'không có layout', frame: 0, row: 0 },
+  ])('Enter mở mục đang chọn sau tối đa hai lần: $name (#271)', async ({ frame, row }) => {
+    const pad = row ? 8 : 0;
+    const list = () => container!.querySelector('.cmd-list')!;
+    const rows = () => Array.from(container!.querySelectorAll('.cmd-row'));
+    const top = (el: Element) => pad + rows().indexOf(el) * row - list().scrollTop;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.cmd-row') ? new DOMRect(0, top(this), 100, row) : new DOMRect(0, 0, 100, frame);
+    });
+    // Theo thuật toán nearest của CSSOM View, tính cả scroll-padding 8 px và giới hạn cuộn.
+    const scrollIntoView = function (this: HTMLElement) {
+      const start = top(this) - pad;
+      const end = top(this) + row - (frame - pad);
+      const tall = row > frame - 2 * pad;
+      const move = (start < 0) === (end > 0) ? 0 : (start < 0) !== tall ? start : end;
+      const max = Math.max(0, 2 * pad + rows().length * row - frame);
+      list().scrollTop = Math.min(max, Math.max(0, list().scrollTop + move));
+    };
+    const { input, onClose } = await openPalette();
+    for (const el of rows()) Object.defineProperty(el, 'scrollIntoView', { value: scrollIntoView });
+    const last = rows().length - 1;
+    for (let index = 0; index <= last; index++) {
+      if (index) await press(input, 'ArrowDown');
+      if (![0, last >> 1, last].includes(index)) continue;
+      const option = selected(input) as HTMLElement;
+      expect(rows().indexOf(option)).toBe(index);
+      for (const from of [0, 40, index * row, 1e4]) {
+        for (const target of [input, option]) {
+          await act(async () => target.focus());
+          list().scrollTop = Math.min(from, Math.max(0, 2 * pad + rows().length * row - frame));
+          onClose.mockClear();
+          let count = 0;
+          let opened = false;
+          while (!opened && count < 5) {
+            count++;
+            const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+            await act(async () => { target.dispatchEvent(event); });
+            // Trên hàng, trình duyệt tự bấm nút khi Enter không bị chặn.
+            opened = target === input ? onClose.mock.calls.length > 0 : !event.defaultPrevented;
+          }
+          expect(count, `mục ${index}, cuộn ${from}`).toBeLessThanOrEqual(2);
+          if (frame && row) {
+            const seen = Math.min(top(option) + row, frame) - Math.max(top(option), 0);
+            expect(seen).toBeGreaterThanOrEqual(Math.min(row, frame - pad) - 2);
+          }
+        }
+      }
+      await act(async () => input.focus());
+    }
+  });
+
   it.each(['hàng đã chọn', 'nút đóng'])('cuộn kết quả muộn đúng theo tiêu điểm ở %s', async (focus) => {
     vi.useFakeTimers();
     let books!: () => void;
@@ -1815,9 +1900,10 @@ describe('CommandPalette', () => {
     const apfelRow = rows.find((r) => r.textContent?.includes('Thang điểm Apfel PONV'));
     const osceRow = rows.find((r) => r.textContent?.includes('Đặt nội khí quản gây mê'));
     expect(apfelRow).toBeDefined();
-    expect(apfelRow!.textContent).toContain('OSCE & Sổ tay');
+    // Mỗi kết quả báo loại đúng một lần, không lặp ở nhãn cuối hàng.
+    expect(apfelRow!.querySelector('.cmd-row-sub')?.textContent).toMatch(/^Thang điểm · R1/);
+    expect(apfelRow!.querySelector('.keycap')).toBeNull();
     expect(apfelRow!.textContent).toContain('R1');
-    expect(apfelRow!.textContent).toContain('Thang điểm');
     expect(osceRow).toBeDefined();
     expect(osceRow!.textContent).toContain('Cá nhân');
     expect(osceRow!.textContent).toContain('OSCE');
@@ -2433,15 +2519,15 @@ describe('App integration smoke', () => {
     await clickButton('#settings-tab-sync');
     expect(pill()).toBeUndefined();
     await clickButton('#settings-tab-general');
-    expect(pill()).toBe('Ngoại tuyến');
+    expect(pill()).toBe('Chưa bật Drive');
     await act(async () => { resolveFirst({ ...offlineStatus, syncStatus: 'error' }); });
-    expect(pill()).toBe('Ngoại tuyến');
+    expect(pill()).toBe('Chưa bật Drive');
   });
 
   it('không báo Drive sẵn sàng khi thiết bị thiếu cấu hình OAuth', async () => {
     mockedApi.syncGetStatus.mockResolvedValue({ ...offlineStatus, syncStatus: 'ready', hasSealedToken: true });
     await act(async () => { root!.render(<App />); });
-    expect(container!.querySelector('.top-nav [role="status"]')?.textContent).toBe('Ngoại tuyến');
+    expect(container!.querySelector('.top-nav [role="status"]')?.textContent).toBe('Chưa bật Drive');
   });
 
   it('không suy đoán trạng thái khi không đọc được thông tin Drive', async () => {
@@ -2453,7 +2539,7 @@ describe('App integration smoke', () => {
   it('hiển thị trạng thái Drive khi trở về từ bảng đồng bộ', async () => {
     await act(async () => { root!.render(<App />); });
     const header = container!.querySelector('.top-nav')!;
-    expect(header.textContent).toContain('Ngoại tuyến');
+    expect(header.textContent).toContain('Chưa bật Drive');
     await clickButton('header.top-nav [aria-label="Cài đặt"]');
     await clickButton('#settings-tab-sync');
     expect(header.querySelector('.sync-status-pill')).toBeNull();
@@ -2465,7 +2551,7 @@ describe('App integration smoke', () => {
     });
     await clickButton('#settings-tab-general');
     expect(header.textContent).toContain('Google Drive');
-    expect(header.textContent).not.toContain('Ngoại tuyến');
+    expect(header.textContent).not.toContain('Chưa bật Drive');
   });
 
   it('defaults_to_dashboard_wires_split_and_exam_chrome_and_jumps_from_flashcards', async () => {
@@ -5299,7 +5385,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       expect.arrayContaining(['Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ ghi nhớ', 'OSCE & Sổ tay', 'Cài đặt']),
     );
     expect(initial.some((r) => r.title === 'Luyện câu hỏi' || r.title === 'Thư viện PDF' || r.title === 'Cài đặt & Đồng bộ')).toBe(false);
-    expect(initial.find((r) => r.title === 'OSCE & Sổ tay')?.meta).toBe('OSCE');
+    expect(initial.find((r) => r.title === 'OSCE & Sổ tay')?.meta).toBeUndefined();
 
     const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
     const setSearch = async (val: string) => {

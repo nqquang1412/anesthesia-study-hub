@@ -55,6 +55,18 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+it('chế độ thường gộp trang sách và kết quả khác vào một danh sách cuộn (#271)', async () => {
+  await type('te tuy song');
+  await wait();
+  const list = host.querySelector('.cmd-list')!;
+  expect(list.contains(host.querySelector('#cb-results'))).toBe(true);
+  expect(list.contains(host.querySelector('#cmd-results'))).toBe(true);
+  const body = host.querySelector('.cb-body');
+  await act(async () => button('.cb-controls button:last-of-type').click());
+  expect(host.querySelector('.cmd-list')).toBeNull();
+  // Giữ nguyên phần tử để hàng vừa bấm không mất tiêu điểm.
+  expect(host.querySelector('.cmd-books .cb-body')).toBe(body);
+});
 it('chặn IME, dùng chỉ số trang vật lý và giữ nguyên văn bản an toàn', async () => {
   await act(async () => {input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));});
   await type('te tuy song');
