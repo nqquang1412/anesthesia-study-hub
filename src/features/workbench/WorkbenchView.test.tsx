@@ -777,7 +777,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
   it('nhập PDF chậm không đóng xác nhận xóa trên kệ dù không có nháp', async () => {
     const pending = startSlowPdfImport();
     await click('.floating-pill button:nth-child(3)');
-    await click('[data-testid="bookshelf-add-slot"]');
+    await click('[data-testid="bookshelf-import-btn"]');
     await click('[data-testid^="bookshelf-more-"]');
     await click('[aria-label^="Xóa sách"]');
     await act(async () => pending.resolve());
@@ -793,9 +793,9 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     const pending = startSlowPdfImport();
     await click('.floating-pill button:nth-child(3)');
     const asking = scenario === 'đang hỏi';
-    if (asking) await click('[data-testid="bookshelf-add-slot"]');
+    if (asking) await click('[data-testid="bookshelf-import-btn"]');
     const input = await editTitle();
-    if (!asking) await click('[data-testid="bookshelf-add-slot"]');
+    if (!asking) await click('[data-testid="bookshelf-import-btn"]');
     await back();
     const dialog = document.querySelector('.ash-confirm[open]');
     expect(dialog).toBeTruthy();
@@ -829,7 +829,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
       return { imported: added.map(book => ({ book, deduplicated: false })), deduplicated: [], failed: [] };
     });
     await click('.floating-pill button:nth-child(3)');
-    await click('[data-testid="bookshelf-add-slot"]');
+    await click('[data-testid="bookshelf-import-btn"]');
     expect(find(shelf)?.textContent).toContain('Đang nhập...');
     await click(settings);
     const close = find('[aria-label="Đóng Cài đặt"]');
@@ -844,7 +844,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     expect(document.activeElement).toBe(find(settings));
     expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
     expect(find(shelf)?.textContent).not.toContain('Đang nhập...');
-    expect(find('[data-testid="bookshelf-add-slot"]')?.matches(':disabled')).toBe(false);
+    expect(find('[data-testid="bookshelf-import-btn"]')?.matches(':disabled')).toBe(false);
     for (const book of added) expect(find(`[data-library-book-card="${book.id}"]`)).toBeTruthy();
   });
 

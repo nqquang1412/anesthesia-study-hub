@@ -484,8 +484,10 @@ export function PdfPageCanvas({
       const ny = (event.clientY - bounds.top) / bounds.height;
       const heldLong = tapStart !== null && event.timeStamp - tapStart.at >= LONG_PRESS_MS;
       const pinId = onSelectHighlight && !heldLong ? highlightPinAt(surface, event.clientX, event.clientY) : null;
+      const pinned = highlights.find((hl) => hl.id === pinId);
+      // Highlight ngay dưới ngón tay thắng vạch lề kế bên. Nhiều highlight chồng nhau thì vạch chọn.
       const hitHighlight =
-        highlights.find((hl) => hl.id === pinId) ?? pointHitsHighlight(nx, ny, highlights);
+        pointHitsHighlight(nx, ny, pinned ? [...highlights, pinned] : highlights) ?? pinned;
       if (hitHighlight) {
         lastTapRef.current = null;
         onSelectHighlight?.(hitHighlight);
