@@ -15,6 +15,31 @@
   display: none;
 }
 
+.skip-link {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-8);
+  z-index: var(--z-front);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-touch);
+  padding-inline: var(--space-16);
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: var(--type-body);
+  font-weight: 500;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  min-height: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+}
+
 .top-nav {
   container: topnav / inline-size;
   display: none;

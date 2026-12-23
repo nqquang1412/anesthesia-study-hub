@@ -14,6 +14,16 @@ function backFromDialog(dialog: HTMLDialogElement | null, onBack?: () => void) {
   return 'handled';
 }
 
+// Các điểm dừng Tab đang dùng được trong một vùng. Môi trường không có layout thì bỏ qua kích thước.
+export function tabStops(root: HTMLElement) {
+  const hasLayout = root.getClientRects().length > 0;
+  return Array.from(root.querySelectorAll<HTMLElement>(
+    'button, a[href], input, select, textarea, summary, [tabindex]',
+  )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled, [type=hidden]') &&
+    !el.closest('[inert], [hidden]') && getComputedStyle(el).visibility !== 'hidden' &&
+    (!hasLayout || el.getClientRects().length > 0));
+}
+
 // showModal khóa nền. Khép vòng Tab tại hai biên để focus không đi ra chrome WebView.
 function showDialog(dialog: HTMLDialogElement, initial?: HTMLElement | null, onBack?: () => void) {
   const trigger = document.activeElement;
@@ -44,12 +54,7 @@ function showDialog(dialog: HTMLDialogElement, initial?: HTMLElement | null, onB
   const keepTabInside = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
     if ((e.target as Element).closest('dialog') !== dialog) return;
-    const hasLayout = dialog.getClientRects().length > 0;
-    const stops = Array.from(dialog.querySelectorAll<HTMLElement>(
-      'button, a[href], input, select, textarea, summary, [tabindex]',
-    )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled, [type=hidden]') &&
-      !el.closest('[inert], [hidden]') && getComputedStyle(el).visibility !== 'hidden' &&
-      (!hasLayout || el.getClientRects().length > 0));
+    const stops = tabStops(dialog);
     const edge = e.shiftKey ? stops[0] : stops.at(-1);
     if (!edge || edge === document.activeElement || !stops.includes(document.activeElement as HTMLElement)) {
       e.preventDefault();

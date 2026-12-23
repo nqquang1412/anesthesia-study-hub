@@ -1,0 +1,36 @@
+dialog.shortcuts-dialog { width: min(720px, calc(100vw - 24px)); overflow: clip; }
+.shortcuts-dialog > header { border-color: var(--border); }
+.shortcuts-body {
+  columns: 18rem;
+  column-gap: var(--space-32);
+  padding: var(--space-16) var(--space-16) 0;
+  overscroll-behavior: contain;
+}
+.shortcuts-body section { break-inside: avoid; margin-bottom: var(--space-16); }
+.shortcuts-body h3 {
+  margin-bottom: var(--space-4);
+  font-size: var(--type-body);
+  line-height: var(--type-label-lh);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.shortcuts-body dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
+  padding-block: var(--space-4);
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+}
+.shortcuts-body dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--type-label);
+}
+.shortcuts-body kbd { color: var(--text-primary); }
+.shortcuts-body > p { color: var(--text-secondary); font-size: var(--type-label); line-height: var(--type-label-lh); }

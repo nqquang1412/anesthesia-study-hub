@@ -4,6 +4,7 @@ import {
   Calculator,
   Gauge,
   GitBranch,
+  Keyboard,
   Layers,
   Delete,
   Moon,
@@ -15,12 +16,13 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ashApi, type FtsSearchHit, type LibraryBook, type ResourceSearchHitDto } from '../lib/tauriApi';
 import { CrossBookPanel, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { bookEditions } from '../lib/bookEditions';
 import { useModal } from './useModal';
 import { readingFontChoice } from './readingFont';
+import { hasKeyboard, ShortcutsContext } from './ShortcutsDialog';
 import { PRIMARY_NAV_ITEMS, type AppSection } from './AppShell';
 
 export interface CommandPaletteProps {
@@ -43,7 +45,7 @@ export interface CommandPaletteProps {
 interface PaletteItem {
   icon: LucideIcon;
   id: string;
-  group: 'Sách PDF' | 'Câu hỏi' | 'Thẻ ghi nhớ' | 'OSCE & Sổ tay' | 'Điều hướng' | 'Chế độ';
+  group: 'Sách PDF' | 'Câu hỏi' | 'Thẻ ghi nhớ' | 'OSCE & Sổ tay' | 'Điều hướng' | 'Chế độ' | 'Trợ giúp';
   title: string;
   subtitle?: string;
   originBadge?: string;
@@ -86,6 +88,8 @@ export function CommandPalette({
   onOpenContentSettings,
 }: CommandPaletteProps) {
   const dialogRef = useModal(isOpen);
+  const showShortcuts = useContext(ShortcutsContext);
+  const openShortcuts = isOpen && hasKeyboard() ? showShortcuts : null;
   const focusAfterNavigation = useRef(false);
   useLayoutEffect(() => {
     // useModal đã đóng dialog và trả tiêu điểm cho nút mở ở bước dọn dẹp.
@@ -404,6 +408,15 @@ export function CommandPalette({
         run: onToggleSerif,
       },
     ];
+    if (openShortcuts) staticItems.push({
+      id: 'help:shortcuts',
+      icon: Keyboard,
+      group: 'Trợ giúp',
+      title: 'Phím tắt',
+      meta: 'Ctrl+/',
+      keywords: 'bàn phím keyboard shortcuts',
+      run: openShortcuts,
+    });
 
     for (const item of staticItems) {
       if (!foldedQuery) {
@@ -434,6 +447,7 @@ export function CommandPalette({
     onSelectSection,
     onToggleTheme,
     onToggleSerif,
+    openShortcuts,
   ]);
 
   // Chỉ ghim mục mặc định khi mọi nguồn đã tải xong để tránh cuộc đua giữa sách, FTS và tài liệu.
@@ -480,7 +494,7 @@ export function CommandPalette({
     if (!item || composingRef.current || isComposing) {
       return;
     }
-    focusAfterNavigation.current = item.group !== 'Chế độ';
+    focusAfterNavigation.current = item.group !== 'Chế độ' && item.group !== 'Trợ giúp';
     item.run();
     onClose();
   };
