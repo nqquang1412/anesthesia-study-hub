@@ -909,14 +909,17 @@ export function WorkbenchView({
               data-variant="ghost"
               data-size="sm"
               aria-pressed={evidence.splitOpen && evidence.rightTab === 'pdf'}
+              aria-label="Mở sách PDF"
+              title={'Mở sách PDF (Ctrl+\\)'}
               onClick={toggleSplit}
             >
-              {isWideSplit ? 'Chia đôi' : 'Mở nguồn'}
+              Sách
             </button>
           ) : (
             books.length > 0 && (
-              <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" onClick={openMobilePdf}>
-                PDF
+              <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm"
+                aria-label="Mở sách PDF" title="Mở sách PDF" onClick={openMobilePdf}>
+                Sách
               </button>
             )
           )}

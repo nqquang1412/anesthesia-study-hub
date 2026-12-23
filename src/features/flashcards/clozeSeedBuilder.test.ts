@@ -31,7 +31,7 @@ describe('buildInlineClozeSeed', () => {
       'keyLearningPoint',
       'correctRationale',
     ]);
-    expect(seed.sourcePresets?.[0].label).toBe('Điểm lâm sàng cốt lõi');
+    expect(seed.sourcePresets?.[0].label).toBe('Mẹo lâm sàng');
     expect(seed.sourcePresets?.[2].text).toBe(
       'Ép điểm Larson + CPAP 100% O2 — Giải quyết hầu hết co thắt thanh quản sớm.',
     );

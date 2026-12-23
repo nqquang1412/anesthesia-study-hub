@@ -862,7 +862,7 @@ export function WorkbenchSubbar({
           className={`quiet-btn min-h-touch${isDesktop && splitOpen && rightTab === 'pdf' ? ' is-active' : ''}`}
         >
           <BookOpen size={16} aria-hidden="true" />
-          <span className="study-tool-label">Sách</span>
+          <span>Sách</span>
         </button>
       )}
 

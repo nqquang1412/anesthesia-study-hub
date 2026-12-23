@@ -3065,7 +3065,7 @@ describe('WorkbenchView', () => {
     ).toBeUndefined();
     expect(
       Array.from(container!.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Chia đôi'),
+        b.getAttribute('aria-label') === 'Mở sách PDF',
       ),
     ).toBeUndefined();
     expect(
@@ -3149,7 +3149,7 @@ describe('WorkbenchView', () => {
     expect(container!.querySelectorAll('button.rate-btn')).toHaveLength(4);
     expect(
       Array.from(container!.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Chia đôi'),
+        b.getAttribute('aria-label') === 'Mở sách PDF',
       ),
     ).toBeDefined();
   });
@@ -5864,7 +5864,7 @@ describe('WorkbenchView', () => {
       );
       await rotate(1200);
 
-      // Strict Exam ở Android ngang 1200px: khóa tuyệt đối Split View, Chia đôi, Manh mối và Tạo Cloze
+      // Strict Exam ở Android ngang 1200px: khóa tuyệt đối Split View, Sách, Manh mối và Tạo Cloze
       const examState: StudySessionStateDto = {
         session: {
           ...makeTutorState(false, 1).session,
@@ -5968,10 +5968,10 @@ describe('WorkbenchView', () => {
     expect(mockedApi.knowledgeLookupTerm).toHaveBeenCalledWith('dantrolene');
     expect(container!.querySelector('.split-pane')).not.toBeNull();
     expect(container!.querySelector('.split-head')?.textContent).not.toContain('Giải thích');
-    // Điểm cốt lõi, Điểm lâm sàng cốt lõi, Lệch nguồn và thẻ liên kết ở dưới
+    // Điểm cốt lõi, Mẹo lâm sàng, Lệch nguồn và thẻ liên kết ở dưới
     const core = container!.querySelector('.study-core')!;
     expect(core.textContent).toContain('Điểm cốt lõi');
-    expect(core.querySelector('.study-tip-heading')!.textContent).toBe('Điểm lâm sàng cốt lõi');
+    expect(core.querySelector('.study-tip-heading')!.textContent).toBe('Mẹo lâm sàng');
     expect(core.querySelector('.explain-discrepancy')?.textContent).toContain(
       'Cần đối chiếu liều khởi đầu theo Miller 9e.',
     );
@@ -7131,10 +7131,10 @@ describe('WorkbenchView', () => {
       root!.render(<WorkbenchView initialSessionId="sess-minor7" />);
     });
 
-    // Khi không có Điểm cốt lõi, tiêu đề Điểm lâm sàng cốt lõi là <h2> (không nhảy cấp h1 -> h3)
+    // Khi không có Điểm cốt lõi, tiêu đề Mẹo lâm sàng là <h2> (không nhảy cấp h1 -> h3)
     const tipHeading = container!.querySelector('.study-tip-heading')!;
     expect(tipHeading.tagName).toBe('H2');
-    expect(tipHeading.textContent).toBe('Điểm lâm sàng cốt lõi');
+    expect(tipHeading.textContent).toBe('Mẹo lâm sàng');
     // Cùng cỡ với đoạn sau nó (--reading-size), không bị lớp riêng ghi đè.
     expect(tipHeading.classList.contains('text-reading')).toBe(true);
     const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);

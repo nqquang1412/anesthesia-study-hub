@@ -721,7 +721,7 @@ export function InlineClozeDrawer({
                 composingRef.current = false;
               }}
               aria-label="Mặt sau thẻ cơ bản"
-              placeholder="Nhập đáp án hoặc điểm lâm sàng cốt lõi..."
+              placeholder="Nhập đáp án hoặc mẹo lâm sàng..."
               className="field-textarea"
             />
           </label>

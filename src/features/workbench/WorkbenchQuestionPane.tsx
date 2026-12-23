@@ -187,9 +187,9 @@ function StudyCoreSection({
       {hasTip && attendingTip && (
         <div className="study-tip">
           {hasCoreText ? (
-            <h3 className="study-tip-heading text-reading font-semibold">Điểm lâm sàng cốt lõi</h3>
+            <h3 className="study-tip-heading text-reading font-semibold">Mẹo lâm sàng</h3>
           ) : (
-            <h2 className="study-tip-heading text-reading font-semibold">Điểm lâm sàng cốt lõi</h2>
+            <h2 className="study-tip-heading text-reading font-semibold">Mẹo lâm sàng</h2>
           )}
           <p className="study-tip-copy reading-copy">{attendingTip}</p>
         </div>
