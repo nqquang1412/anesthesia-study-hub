@@ -6,6 +6,7 @@ import { bookEditions } from '../lib/bookEditions';
 import { busyButtonProps, useDelayedBusy } from '../lib/useDelayedBusy';
 import { InlineStatus } from '../components/InlineStatus';
 import { viewportWidth } from './layout';
+import { clipParts } from './excerpt';
 import './crossBook.css';
 
 type Hit = {
@@ -256,16 +257,13 @@ function Preview({ model, books }: Props) {
   </section>;
 }
 
-export function CrossBookPanel({ model: m, books }: Props) {
-  const { status, results } = m;
+export function CrossBookToolbar({ model: m, books }: Props) {
+  const { status } = m;
   const sum = (field: keyof Omit<Progress, 'bookId'>) => status?.books.reduce((n,b) => n+b[field],0) ?? 0;
   const ready = status?.books.filter(b => b.indexedPageCount === b.pageCount && !b.errors).length ?? 0;
   const issue = !!(status?.missing.length || status?.blocked?.length || sum('errors'));
-  const wide = useWide();
   const editions = useMemo(() => bookEditions(books), [books]);
-  const shown = m.expanded ? m.hits : m.hits.slice(0,3);
-  return <>
-    <div className="cb-toolbar">
+  return <div className="cb-toolbar">
     <div className="cb-controls">
       <div className="ash-seg-group cb-scope-group" role="group" aria-label="Phạm vi tìm kiếm">
         <button type="button" className="ash-seg" aria-pressed={!m.expanded} onClick={() => { m.setExpanded(false); m.filter(''); }}>Tất cả</button>
@@ -287,8 +285,16 @@ export function CrossBookPanel({ model: m, books }: Props) {
         <button type="button" className="ash-btn" data-variant="secondary" data-size="sm" onClick={m.retry} disabled={m.retrying}>Thử lại</button> :
         <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Làm mới" title="Làm mới" onClick={m.reload}><RefreshCw size={16} aria-hidden="true" /></button>}
     </div>}
-    </div>
-    {(m.expanded || shown.length > 0) && <div className={'cb-body ' + (m.detail ? 'cb-detail' : '')}>
+  </div>;
+}
+
+export function CrossBookPanel({ model: m, books }: Props) {
+  const { results } = m;
+  const wide = useWide();
+  const editions = useMemo(() => bookEditions(books), [books]);
+  const shown = m.expanded ? m.hits : m.hits.slice(0,3);
+  if (!m.expanded && !shown.length) return null;
+  return <div className={'cb-body ' + (m.detail ? 'cb-detail' : '')}>
       <div className="cb-list">
         {m.expanded && !m.busy && results && !shown.length && <p role="status">{
           !books.length ? 'Thư viện chưa có giáo trình.' : results.partial ? 'Chưa tìm thấy trong phần đã lập chỉ mục.' : 'Không tìm thấy cụm từ trong giáo trình.'}</p>}
@@ -300,15 +306,14 @@ export function CrossBookPanel({ model: m, books }: Props) {
                 <BookOpen size={16} aria-hidden="true" />{[book?.title, editions.get(h.bookId)].filter(Boolean).join(' · ')}
               </strong>
               <span className="cb-label">{pageTitle(h,book)}</span>{' '}
-              <span className="cb-excerpt">{h.parts.map((p,j) => p.matched ? <mark key={j}>{p.text}</mark> : p.text)}</span>
+              <span className="cb-excerpt">{clipParts(h.parts).map((p,j) => p.matched ? <mark key={j}>{p.text}</mark> : p.text)}</span>
             </button>;
           })}
         </div>
         {m.expanded && results?.nextCursor && <button type="button" className="ash-btn cb-more" data-variant="secondary" disabled={m.busy} onClick={m.loadMore}>Xem thêm</button>}
       </div>
       {m.expanded && m.current && (wide || m.detail) && <Preview key={key(m.current) + '/' + results?.requestId} model={m} books={books} />}
-    </div>}
-  </>;
+  </div>;
 }
 
 function useWide() {

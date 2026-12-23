@@ -37,17 +37,12 @@ dialog.cmd-dialog.cb-expanded {
 }
 .cb-status { justify-content: space-between; color: var(--text-secondary); padding-block: var(--space-4); }
 .cb-status button { flex: none; }
-dialog.cmd-dialog > .cb-body {
-  display: flex;
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 34vh;
-  overflow: hidden;
-  font-size: var(--type-label);
-  line-height: var(--type-label-lh);
-}
-dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
-.cb-list, .cb-page { overflow: auto; overscroll-behavior: contain; flex: 1; min-width: 0; padding: var(--space-8); }
+.cb-body { font-size: var(--type-label); line-height: var(--type-label-lh); }
+/* Bảng lệnh thường cuộn chung một danh sách. Chỉ chế độ xem sách chia hai khung cuộn. */
+.cmd-list > .cb-body { padding-bottom: var(--space-8); margin-bottom: var(--space-8); border-bottom: 1px solid var(--border); }
+.cmd-books { display: flex; flex: 1 1 0%; min-height: 0; }
+.cmd-books > .cb-body { display: flex; flex: 1; min-width: 0; overflow: hidden; }
+.cmd-books .cb-list, .cb-page { overflow: auto; overscroll-behavior: contain; flex: 1; min-width: 0; padding: var(--space-8); }
 .cb-list > p, .cb-page > p { color: var(--text-secondary); margin: var(--space-8); }
 .cb-hit { display: block; text-align: left; width: 100%; border-radius: var(--control-radius); border: 1px solid transparent; padding: var(--space-10) var(--space-12); }
 .cb-hit:hover, .cb-hit[aria-selected=true] { background: var(--bg-raised); }
@@ -65,7 +60,7 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.cb-excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.5; }
+.cb-excerpt { display: block; overflow-wrap: anywhere; line-height: 1.5; }
 .cb-excerpt mark { color: var(--mark-ink); background: var(--mark-paper); border-radius: var(--radius-2); }
 .cb-more { width: 100%; margin-top: var(--space-6); }
 .cb-preview { display: flex; flex-direction: column; min-width: 0; width: 57%; background: var(--bg-recessed); border-left: 1px solid var(--border); }
@@ -91,10 +86,9 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  max-height: min(30dvh, calc(var(--visible-height, 100dvh) * .3));
-  overflow: auto;
   border-bottom: 1px solid var(--border);
 }
+.cb-expanded .cb-toolbar { max-height: min(30dvh, calc(var(--visible-height, 100dvh) * .3)); overflow: auto; }
 .cb-toolbar > div { border: 0; min-width: 0; padding: var(--space-4) var(--space-8); }
 .cb-toolbar .cb-controls { flex: 1 1 auto; gap: var(--space-6); }
 .cb-toolbar .cb-status { flex: 1 1 15rem; overflow-wrap: break-word; }

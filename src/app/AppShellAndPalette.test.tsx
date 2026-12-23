@@ -1815,9 +1815,10 @@ describe('CommandPalette', () => {
     const apfelRow = rows.find((r) => r.textContent?.includes('Thang điểm Apfel PONV'));
     const osceRow = rows.find((r) => r.textContent?.includes('Đặt nội khí quản gây mê'));
     expect(apfelRow).toBeDefined();
-    expect(apfelRow!.textContent).toContain('OSCE & Sổ tay');
+    // Mỗi kết quả báo loại đúng một lần, không lặp ở nhãn cuối hàng.
+    expect(apfelRow!.querySelector('.cmd-row-sub')?.textContent).toMatch(/^Thang điểm · R1/);
+    expect(apfelRow!.querySelector('.keycap')).toBeNull();
     expect(apfelRow!.textContent).toContain('R1');
-    expect(apfelRow!.textContent).toContain('Thang điểm');
     expect(osceRow).toBeDefined();
     expect(osceRow!.textContent).toContain('Cá nhân');
     expect(osceRow!.textContent).toContain('OSCE');
@@ -5299,7 +5300,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       expect.arrayContaining(['Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ ghi nhớ', 'OSCE & Sổ tay', 'Cài đặt']),
     );
     expect(initial.some((r) => r.title === 'Luyện câu hỏi' || r.title === 'Thư viện PDF' || r.title === 'Cài đặt & Đồng bộ')).toBe(false);
-    expect(initial.find((r) => r.title === 'OSCE & Sổ tay')?.meta).toBe('OSCE');
+    expect(initial.find((r) => r.title === 'OSCE & Sổ tay')?.meta).toBeUndefined();
 
     const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
     const setSearch = async (val: string) => {
