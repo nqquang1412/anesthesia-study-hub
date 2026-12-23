@@ -156,10 +156,58 @@ function titleIncludesLabel(title: string, label: string): boolean {
   return Boolean(normLabel) && normTitle.includes(normLabel);
 }
 
+type NavSlotMetrics = { key: string; width: number; gap: number };
+
 function readRootFontPx(): number {
   return typeof document !== 'undefined' && typeof getComputedStyle === 'function'
     ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
     : 16;
+}
+
+function readCoarsePointer(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(any-pointer: coarse)').matches
+  );
+}
+
+function buildNavSlotMetricsKey(
+  rootFontPx: number,
+  isCoarsePointer: boolean,
+  isCompactStage: boolean,
+  totalItems: number,
+): string {
+  const totalDigits = String(Math.max(1, totalItems)).length;
+  return `${rootFontPx}|${isCoarsePointer ? 1 : 0}|${isCompactStage ? 1 : 0}|${totalDigits}`;
+}
+
+function measureNavSlotMetrics(qsEl: HTMLElement | null): { width: number; gap: number } | null {
+  if (!qsEl) return null;
+  const qsStyle = typeof getComputedStyle === 'function' ? getComputedStyle(qsEl) : null;
+  if (qsStyle?.display === 'none') return null;
+  const gap = parseFloat(qsStyle?.columnGap || qsStyle?.gap || '') || 2;
+  let maxBtnW = 0;
+  for (const child of Array.from(qsEl.children)) {
+    const cw = Math.ceil(child.getBoundingClientRect().width);
+    if (cw > maxBtnW) maxBtnW = cw;
+  }
+  return maxBtnW > 0 ? { width: maxBtnW, gap } : null;
+}
+
+function mergeNavSlotMetrics(
+  prev: NavSlotMetrics | null,
+  key: string,
+  measured: { width: number; gap: number },
+): NavSlotMetrics {
+  if (prev && prev.key === key) {
+    const nextWidth = Math.max(prev.width, measured.width);
+    if (prev.width === nextWidth && prev.gap === measured.gap) {
+      return prev;
+    }
+    return { key, width: nextWidth, gap: measured.gap };
+  }
+  return { key, width: measured.width, gap: measured.gap };
 }
 
 function isHiddenByCss(el: HTMLElement): boolean {
@@ -266,7 +314,7 @@ export function WorkbenchSubbar({
   const windowWidth = useViewportWidth();
   const [moreOpen, setMoreOpen] = useState(false);
   const [navCenterWidth, setNavCenterWidth] = useState(0);
-  const [navSlotMetrics, setNavSlotMetrics] = useState<{ width: number; gap: number } | null>(null);
+  const [navSlotMetrics, setNavSlotMetrics] = useState<NavSlotMetrics | null>(null);
   const [navOverflowClamp, setNavOverflowClamp] = useState<{ key: string; max: number } | null>(null);
   const [subbarWidth, setSubbarWidth] = useState(0);
   const [measuredRootFontPx, setMeasuredRootFontPx] = useState(readRootFontPx);
@@ -389,29 +437,26 @@ export function WorkbenchSubbar({
       if (navEl) {
         const w = Math.floor(navEl.clientWidth);
         setNavCenterWidth((prev) => (prev === w ? prev : w));
+        setNavOverflowClamp((prev) => (prev && !prev.key.startsWith(`${w}|`) ? null : prev));
       }
+      let nextStageWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
       if (stageEl) {
         const rectW = stageEl.getBoundingClientRect().width;
         const bw = rectW > 0 ? rectW : stageEl.clientWidth;
+        if (bw > 0) nextStageWidth = bw;
         setSubbarWidth((prev) => (prev === bw ? prev : bw));
       }
       const nextFontPx = readRootFontPx();
       setMeasuredRootFontPx((prev) => (prev === nextFontPx ? prev : nextFontPx));
-      if (qsEl) {
-        const qsStyle = typeof getComputedStyle === 'function' ? getComputedStyle(qsEl) : null;
-        if (qsStyle?.display !== 'none') {
-          const gap = parseFloat(qsStyle?.columnGap || qsStyle?.gap || '') || 2;
-          let maxBtnW = 0;
-          for (const child of Array.from(qsEl.children)) {
-            const cw = Math.ceil(child.getBoundingClientRect().width);
-            if (cw > maxBtnW) maxBtnW = cw;
-          }
-          if (maxBtnW > 0) {
-            setNavSlotMetrics((prev) =>
-              prev && prev.width === maxBtnW && prev.gap === gap ? prev : { width: maxBtnW, gap },
-            );
-          }
-        }
+      const measured = measureNavSlotMetrics(navQsRef.current);
+      if (measured) {
+        const key = buildNavSlotMetricsKey(
+          nextFontPx,
+          readCoarsePointer(),
+          nextStageWidth < 768,
+          navItems.length,
+        );
+        setNavSlotMetrics((prev) => mergeNavSlotMetrics(prev, key, measured));
       }
     };
     measure();
@@ -473,17 +518,22 @@ export function WorkbenchSubbar({
           navItems.findIndex((item) => item.itemOrdinal === activeItem.itemOrdinal),
         )
       : 0;
-  const isCoarsePointer =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(any-pointer: coarse)').matches;
+  const isCoarsePointer = readCoarsePointer();
   const fallbackSlotGap = 2;
   const fallbackSlotWidth = Math.max(
     isCoarsePointer || effectiveStageWidth < 768 ? 48 : 30,
     Math.ceil(1.85 * rootFontPx),
   );
-  const slotWidth = navSlotMetrics?.width ?? fallbackSlotWidth;
-  const slotGap = navSlotMetrics?.gap ?? fallbackSlotGap;
+  const navSlotMetricsKey = buildNavSlotMetricsKey(
+    rootFontPx,
+    isCoarsePointer,
+    effectiveStageWidth < 768,
+    navItems.length,
+  );
+  const activeSlotMetrics =
+    navSlotMetrics && navSlotMetrics.key === navSlotMetricsKey ? navSlotMetrics : null;
+  const slotWidth = activeSlotMetrics?.width ?? fallbackSlotWidth;
+  const slotGap = activeSlotMetrics?.gap ?? fallbackSlotGap;
   const slotPitch = slotWidth + slotGap;
   const estimatedNavSlots =
     navCenterWidth > 0 ? Math.max(3, Math.floor((navCenterWidth + slotGap) / slotPitch)) : 15;
@@ -500,16 +550,20 @@ export function WorkbenchSubbar({
   useLayoutEffect(() => {
     const qsEl = navQsRef.current;
     if (!qsEl || viewMode !== 'session' || navEntries.length === 0) return;
-    const qsStyle = typeof getComputedStyle === 'function' ? getComputedStyle(qsEl) : null;
-    if (qsStyle?.display === 'none') return;
-    const gap = parseFloat(qsStyle?.columnGap || qsStyle?.gap || '') || 2;
-    let maxBtnW = 0;
-    for (const child of Array.from(qsEl.children)) {
-      const cw = Math.ceil(child.getBoundingClientRect().width);
-      if (cw > maxBtnW) maxBtnW = cw;
+    const navEl = navCenterRef.current;
+    if (navEl) {
+      const liveNavW = Math.floor(navEl.clientWidth);
+      if (liveNavW !== navCenterWidth) {
+        setNavCenterWidth(liveNavW);
+        setNavOverflowClamp((prev) => (prev && !prev.key.startsWith(`${liveNavW}|`) ? null : prev));
+        return;
+      }
     }
-    if (maxBtnW > 0 && (!navSlotMetrics || navSlotMetrics.width !== maxBtnW || navSlotMetrics.gap !== gap)) {
-      setNavSlotMetrics({ width: maxBtnW, gap });
+    const measured = measureNavSlotMetrics(qsEl);
+    if (!measured) return;
+    const nextMetrics = mergeNavSlotMetrics(navSlotMetrics, navSlotMetricsKey, measured);
+    if (nextMetrics !== navSlotMetrics) {
+      setNavSlotMetrics((prev) => mergeNavSlotMetrics(prev, navSlotMetricsKey, measured));
       return;
     }
     if (qsEl.clientWidth > 0 && qsEl.scrollWidth > qsEl.clientWidth + 1 && navEntries.length > 3) {
@@ -518,7 +572,7 @@ export function WorkbenchSubbar({
         prev && prev.key === navClampKey && prev.max <= nextMax ? prev : { key: navClampKey, max: nextMax },
       );
     }
-  }, [viewMode, navEntries.length, navClampKey, navSlotMetrics]);
+  }, [viewMode, currentIdx, navCenterWidth, navEntries.length, navClampKey, navSlotMetricsKey, navSlotMetrics]);
 
   const currentNavStatusLabel = (() => {
     if (viewMode !== 'session' || !currentSession || !activeItem) return '';
