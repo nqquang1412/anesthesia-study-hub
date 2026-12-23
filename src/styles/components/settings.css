@@ -19,23 +19,37 @@
   color: var(--text-primary);
 }
 
+/* Đủ chỗ thì bốn cột bằng nhau; thiếu chỗ thì giữ một hàng và cuộn ngang. */
 .settings-tabs {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-4);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  flex-shrink: 0;
+  gap: var(--space-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--border);
+}
+.settings-tabs::-webkit-scrollbar { display: none; }
+/* Mép mờ báo còn tab phía đó. */
+.settings-tabs[data-more="start"] { mask-image: linear-gradient(to right, transparent, var(--text-primary) var(--space-24)); }
+.settings-tabs[data-more="end"] { mask-image: linear-gradient(to left, transparent, var(--text-primary) var(--space-24)); }
+.settings-tabs[data-more="both"] {
+  mask-image: linear-gradient(to right, transparent, var(--text-primary) var(--space-24), var(--text-primary) calc(100% - var(--space-24)), transparent);
 }
 
 .settings-tab {
   position: relative;
-  padding: var(--space-12) 0;
+  padding: var(--space-12) var(--space-6);
   min-height: var(--control-min);
   font-size: var(--type-body);
   line-height: var(--type-body-lh);
   font-weight: 500;
   color: var(--text-muted);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   cursor: pointer;
   background: transparent;
   border: 0;
@@ -66,7 +80,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   border-radius: var(--radius-pill);
   background: var(--accent);

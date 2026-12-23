@@ -5,7 +5,7 @@ import {
   RefreshCw,
   Sun,
 } from 'lucide-react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   normalizeUiFontScale,
   UI_FONT_SCALE_DEFAULT,
@@ -63,6 +63,21 @@ const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: 'diagnostics', label: 'Chẩn đoán' },
 ];
 
+// Đánh dấu phía còn tab bị khuất để CSS làm mờ đúng mép đó.
+function markHiddenTabs(list: HTMLElement) {
+  const start = list.scrollLeft > 1;
+  const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+  if (start || end) list.dataset.more = start && end ? 'both' : start ? 'start' : 'end';
+  else delete list.dataset.more;
+}
+
+// Chỉ cuộn hàng tab. scrollIntoView có thể kéo cả trang theo chiều dọc.
+function revealSelectedTab(list: HTMLElement) {
+  const tab = list.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (tab) list.scrollLeft = tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2;
+  markHiddenTabs(list);
+}
+
 // Rời Cài đặt không hủy giao dịch Rust. Màn hình mở lại theo dõi đúng lượt đang chạy.
 async function importBuiltin() {
   const started = performance.now();
@@ -101,6 +116,20 @@ export function SettingsView({
   const fontScale = normalizeUiFontScale(uiFontScale ?? prefs?.uiFontScale ?? UI_FONT_SCALE_DEFAULT);
 
   useEffect(() => setActiveTab(rescueMode ? 'sync' : initialTab), [initialTab, settingsTabSeq, rescueMode]);
+
+  const tabListRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (tabListRef.current) revealSelectedTab(tabListRef.current);
+  }, [activeTab]);
+  useLayoutEffect(() => {
+    const list = tabListRef.current;
+    if (!list || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() => revealSelectedTab(list));
+    observer.observe(list);
+    // Chữ phóng to làm tab rộng ra trong khi bề rộng hàng không đổi.
+    for (const tab of list.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, []);
 
   const [runtimeInfo, setRuntimeInfo] = useState<SpikeRuntimeInfo | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
@@ -398,7 +427,13 @@ export function SettingsView({
     <div className="settings-wrap" data-testid="settings-view">
       {!inDialog && <h1 className="settings-title sr-only">Cài đặt</h1>}
 
-      <div className="settings-tabs" role="tablist" aria-label="Nhóm cài đặt">
+      <div
+        ref={tabListRef}
+        className="settings-tabs"
+        role="tablist"
+        aria-label="Nhóm cài đặt"
+        onScroll={(event) => markHiddenTabs(event.currentTarget)}
+      >
         {SETTINGS_TABS.map((tab, index) => (
           <button
             key={tab.id}
@@ -589,7 +624,7 @@ export function SettingsView({
                   </button>
                 </div>
                 <p id="reading-font-preview" className="settings-reading-preview reading-copy" lang="vi">
-                  Ánh nắng dịu trên trang sách mở.
+                  Theo trang sách: EtCO2 35&nbsp;mmHg, SpO2 98%; đường capnography đều, rõ từng nhịp thở.
                 </p>
               </div>
 

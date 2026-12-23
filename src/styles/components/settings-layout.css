@@ -39,13 +39,11 @@
 .settings-wrap .settings-row-actions { min-width: 0; }
 .settings-wrap .settings-row-actions button { white-space: normal; overflow-wrap: anywhere; }
 @container settings (width < 36rem) {
-  .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-sync-switch svg { display: none; }
   .settings-display .settings-row { padding-block: var(--space-12); row-gap: var(--space-8); }
   .settings-wrap .ash-seg-group { width: 100%; }
 }
 @container settings (width < 17rem) {
-  .settings-tabs,
   .settings-wrap .ash-seg-group,
   .settings-wrap .settings-sync-switch {
     grid-template-columns: minmax(0, 1fr);

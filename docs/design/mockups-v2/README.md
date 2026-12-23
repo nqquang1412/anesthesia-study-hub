@@ -4,6 +4,8 @@ Cập nhật ngày 13/12/2026 · [Hệ thống thiết kế và lộ trình UI v
 
 Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ](../ash_rs_4pillar_prototype.html) được giữ để đối chiếu. Khi triển khai, dùng nhãn tiếng Việt và dữ liệu có thật của người học. Bỏ chỉ số so sánh cộng đồng, hồ sơ giả, chuông và đồng hồ tĩnh trong ảnh.
 
+Hai ảnh nét vẽ [tối](../assets/anesthesia_hero_lineart_dark.jpg) và [sáng](../assets/anesthesia_hero_lineart_light.jpg) từng nằm ở `src/assets`, chuyển về đây vì ứng dụng không còn dùng; hai ảnh `anesthesia_hero_*` cùng thư mục thuộc nguyên mẫu cũ.
+
 ## Cách đọc mockup
 
 - **Wave 1** đặt nền tảng chung cho các ảnh. Khung Obsidian Slate và vùng đọc Warm Archival Ivory dùng cùng hệ token. Khi chưa có lựa chọn hợp lệ, mặc định `hybrid` từ 768px và `uniform` dưới 768px. Giao diện sáng luôn dùng Ivory.
