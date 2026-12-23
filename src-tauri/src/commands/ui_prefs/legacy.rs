@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use super::{AppState, UiPrefsPatch, WRITE_LOCK, persist, read};
 
 pub(crate) const LABEL: &str = "legacy-prefs";
+pub(crate) const WINDOW_TITLE: &str = "ash-legacy-prefs";
 const TIMEOUT: Duration = Duration::from_secs(8);
 
 pub(crate) fn allows(label: &str, command: &str) -> bool {
@@ -145,20 +146,28 @@ pub(crate) fn start(app: &AppHandle, directory: PathBuf) -> tauri::Result<()> {
             let (tx, rx) = mpsc::sync_channel::<UiPrefsPatch>(1);
             app.manage(tx);
             // Cùng origin HTTPS với bản cũ. Không đặt data_directory cho cửa sổ này.
+            // Tiêu đề riêng + gắn cờ HWND để single-instance không bao giờ khớp hay hiện cửa sổ di trú.
             let url = WebviewUrl::App("index.html?ashLegacyPrefsExport=1".into());
             let legacy = WebviewWindowBuilder::new(app, LABEL, url)
+                .title(WINDOW_TITLE)
                 .use_https_scheme(main.use_https_scheme)
                 .visible(false)
                 .focused(false)
                 .skip_taskbar(true)
                 .build();
             if let Ok(legacy) = legacy {
+                if let Ok(hwnd) = legacy.hwnd() {
+                    crate::platform::win_single_instance::mark_ignored_window(hwnd.0);
+                }
                 let app = app.clone();
                 // Không chặn vòng lặp WebView2 trong setup hoặc khi nhận IPC.
                 tauri::async_runtime::spawn_blocking(move || {
                     finish(&root, receive(rx, TIMEOUT));
                     // Dựng main trước khi hủy cửa sổ cuối để Tauri không thoát giữa chừng.
                     let result = open_main(&app, directory);
+                    if let Ok(hwnd) = legacy.hwnd() {
+                        crate::platform::win_single_instance::unmark_ignored_window(hwnd.0);
+                    }
                     if legacy.destroy().is_err() {
                         let _ = legacy.close();
                     }
@@ -304,6 +313,10 @@ mod tests {
         assert_eq!(startup_window_theme(Some(super::super::StartupTheme::Dark)), tauri::Theme::Dark);
         assert_eq!(startup_window_theme(Some(super::super::StartupTheme::Light)), tauri::Theme::Light);
         assert_eq!(main_browser_accelerator_keys_enabled(), cfg!(debug_assertions));
+        assert!(!crate::platform::win_single_instance::matches_app_window_title(
+            WINDOW_TITLE,
+            "Anesthesia Study Hub"
+        ));
         let tmp = tempfile::tempdir().unwrap();
         let mut order = WriteOrder::default();
         assert!(write(tmp.path(), status(Migration::Done), None, 1, &mut order).is_err());

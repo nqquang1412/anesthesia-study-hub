@@ -115,11 +115,15 @@ function isTextEntryElement(element: Element | null): boolean {
 }
 
 function isClickInsideSelection(
-  event: Pick<MouseEvent, 'clientX' | 'clientY' | 'target'>,
+  event: Pick<MouseEvent, 'button' | 'clientX' | 'clientY' | 'target'>,
   selection: Selection | null,
 ): boolean {
   if (!selection || selection.isCollapsed || selection.toString().length === 0 || selection.rangeCount === 0) {
     return false;
+  }
+  // Phím Shift+F10 / phím Menu phát contextmenu với button !== 2 (Chromium: -1, chuẩn khác: 0).
+  if (event.button !== 2) {
+    return true;
   }
   let sawRect = false;
   for (let i = 0; i < selection.rangeCount; i += 1) {
@@ -248,6 +252,7 @@ export function App() {
   const [station, setStation] = useState<ResourceInitialTarget>();
   const [resourceReturnContext, setResourceReturnContext] = useState<ResourceReturnContext | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
+  const [activeSessionTitle, setActiveSessionTitle] = useState<string | null>(null);
   const [reviewFocus, setReviewFocus] = useState(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
@@ -523,22 +528,16 @@ export function App() {
   }, [surfaceMode]);
 
   const windowTitleContext = (() => {
-    if (examCheck !== 'ready' || !prefsReady) return null;
-    if (storeLockError !== null) return 'Khôi phục dữ liệu';
-    if (settingsOpen || activeSection === 'settings') return 'Cài đặt';
-    if (activeSection === 'library') return activeBook?.title ?? 'Thư viện';
+    if (examCheck !== 'ready' || !prefsReady || storeLockError !== null || settingsOpen) {
+      return null;
+    }
+    if (activeSection === 'library') {
+      return activeBook?.title ?? null;
+    }
     if (activeSection === 'workbench') {
-      if (isExamFocused) return 'Thi thử';
-      if (sessionActive) return 'Phiên học';
-      return 'Bàn học';
+      return activeSessionTitle;
     }
-    if (activeSection === 'flashcards') {
-      return reviewFocus ? 'Ôn thẻ ghi nhớ' : 'Thẻ ghi nhớ';
-    }
-    if (activeSection === 'resources') {
-      return practicingOsce ? 'Thực hành OSCE' : 'OSCE & Sổ tay';
-    }
-    return 'Hôm nay';
+    return null;
   })();
 
   const lastNativeTitleRef = useRef<string | null>(null);
@@ -592,6 +591,7 @@ export function App() {
       setResourceReturnContext(null);
       setLaunchPreset(null);
       if (nextSection === 'library') {
+        setActiveBook(null);
         setInitialBookId(null);
         setJumpTarget(null);
         setLibraryMountKey((k) => k + 1);
@@ -600,6 +600,7 @@ export function App() {
       }
       if (nextSection !== 'workbench') {
         setIsExamFocused(false);
+        setActiveSessionTitle(null);
       }
     });
   }, [leaveSection]);
@@ -703,6 +704,7 @@ export function App() {
     if (navigationLockedRef.current) {
       return;
     }
+    setActiveBook(null);
     setJumpTarget(null);
     setInitialBookId(bookId);
     setLibraryMountKey((k) => k + 1);
@@ -723,6 +725,7 @@ export function App() {
       if (navigationLockedRef.current) {
         return;
       }
+      setActiveBook(null);
       setInitialBookId(bookId);
       setJumpTarget({
         bookId,
@@ -749,6 +752,7 @@ export function App() {
     bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext,
   ) => leaveSection(() => {
     if (navigationLockedRef.current) return;
+    setActiveBook(null);
     setInitialBookId(bookId);
     setJumpTarget({ bookId, pageIndex, highlightId: highlightId ?? null, seq: ++jumpSeqRef.current });
     setLibraryReturnContext(returnContext ?? null);
@@ -945,6 +949,7 @@ export function App() {
     setHideMobileChrome(false);
     setIsExamFocused(false);
     if (ctx.tab === 'library') {
+      setActiveBook(null);
       setSelectedQuestionId(null);
       setPreviewInitialChecked(false);
       setSelectedFlashcardId(null);
@@ -1256,6 +1261,7 @@ export function App() {
       setStoreLockError(null);
       setRestoreRejectedNotice(null);
       setSessionActive(false);
+      setActiveSessionTitle(null);
       setReviewFocus(false);
       setPracticingOsce(false);
       setHideMobileChrome(false);
@@ -1475,6 +1481,7 @@ export function App() {
             onOpenSettings={handleOpenContentSettings}
             activeLibraryBookId={activeBook?.id ?? null}
             onSessionModeChange={setSessionActive}
+            onActiveSessionTitleChange={setActiveSessionTitle}
             onSessionOpeningChange={setSessionOpening}
             onFocusedModeChange={setIsExamFocused}
             onReturnContextChange={handleWorkbenchReturnContextChange}

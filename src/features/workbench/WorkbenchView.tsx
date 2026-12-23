@@ -63,6 +63,7 @@ export interface WorkbenchViewProps {
   onOpenSettings?: () => void;
   activeLibraryBookId?: string | null;
   onSessionModeChange?: (active: boolean) => void;
+  onActiveSessionTitleChange?: (title: string | null) => void;
   onSessionOpeningChange?: (opening: boolean) => void;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
   onReturnContextChange?: (context: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
@@ -87,6 +88,7 @@ export function WorkbenchView({
   activeLibraryBookId = null,
   onFocusedModeChange,
   onSessionModeChange,
+  onActiveSessionTitleChange,
   onSessionOpeningChange,
   onReturnContextChange,
   onDataChanged,
@@ -353,6 +355,19 @@ export function WorkbenchView({
     );
     return () => onSessionModeChange?.(false);
   }, [viewMode, session.currentSession?.id, onSessionModeChange]);
+
+  const activeSessionTitle =
+    viewMode === 'session' &&
+    !showResults &&
+    session.currentSession !== null &&
+    (session.currentSession.status === 'inProgress' || session.currentSession.status === 'paused')
+      ? session.currentSession.title
+      : null;
+
+  useEffect(() => {
+    onActiveSessionTitleChange?.(activeSessionTitle);
+    return () => onActiveSessionTitleChange?.(null);
+  }, [activeSessionTitle, onActiveSessionTitleChange]);
 
   const contextKey =
     viewMode +
