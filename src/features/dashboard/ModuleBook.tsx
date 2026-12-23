@@ -461,8 +461,7 @@ export function ModuleBook({
 
         {visibleLessons.length > 0 ? (
           <>
-            <div className="today-table-scroll">
-              <table className="today-table" aria-label={`Danh sách bài trong ${activeGroup.mod.name}`}>
+            <table className="today-table" aria-label={`Danh sách bài trong ${activeGroup.mod.name}`}>
               <thead>
                 <tr>
                   <th scope="col" className="text-label">
@@ -606,8 +605,7 @@ export function ModuleBook({
                   );
                 })}
               </tbody>
-              </table>
-            </div>
+            </table>
 
             <p className="today-key text-label">
               <span className="today-key-item">

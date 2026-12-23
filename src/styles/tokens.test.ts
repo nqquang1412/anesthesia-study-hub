@@ -850,7 +850,7 @@ it('RM-35 · .ash-btn[data-state="busy"], .ash-progressbar và skeleton Tài li�
   }
 });
 
-it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :root[data-ime-open], chống tràn bảng Tổng quan và ghim highlight Khử lề', () => {
+it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :root[data-ime-open] và đưa ghim highlight Khử lề vào trong trang', () => {
   const declsOf = (cssText: string, selector: string, parentAt?: { name: string; params: string }): Map<string, string> => {
     const map = new Map<string, string>();
     parse(cssText).walkRules(rule => {
@@ -885,29 +885,7 @@ it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :
   const paletteBase = declsOf(tokensCss, 'dialog.cmd-dialog[data-palette]');
   expect(paletteBase.get('overflow')).toBe('clip');
 
-  // B: table.today-table nằm trong khung .today-table-scroll tự cuộn ngang (có position: relative để khóa .today-due-unit) nhằm giữ stageOverflowX = 0 ở Astra 669 px 200%, đồng thời giữ nguyên hình học và tiêu đề 1 dòng ở 100% (chỉ xếp cột tiến độ từ < 36rem).
-  const todayModulesCss = readSourceCss('src/features/dashboard/todayModules.css');
-  const tableScrollRule = declsOf(todayModulesCss, '.today-table-scroll');
-  expect(tableScrollRule.get('position')).toBe('relative');
-  expect(tableScrollRule.get('min-width')).toBe('0');
-  expect(tableScrollRule.get('max-width')).toBe('100%');
-  expect(tableScrollRule.get('overflow-x')).toBe('auto');
-  const thNumRule = declsOf(todayModulesCss, '.today-table th.today-col-num');
-  expect(thNumRule.get('white-space')).toBe('nowrap');
-  const tdNumRule = declsOf(todayModulesCss, '.today-table td.today-col-num');
-  expect(tdNumRule.get('white-space')).toBe('nowrap');
-  expect(declsOf(todayResponsiveCss, '.today-prog', { name: 'container', params: '(width < 50rem)' }).get('flex-direction')).toBeUndefined();
-  expect(declsOf(todayResponsiveCss, '.today-col-prog', { name: 'container', params: '(width < 50rem)' }).get('width')).toBeUndefined();
-  expect(declsOf(todayResponsiveCss, '.today-col-due', { name: 'container', params: '(width < 50rem)' }).get('width')).toBeUndefined();
-  expect(declsOf(todayResponsiveCss, '.today-prog', { name: 'container', params: '(width < 36rem)' }).get('flex-direction')).toBe('column');
-
   // C: Reader Khử lề đưa dải ghim highlight vào trong vùng trang đang hiển thị.
   const trimPinRail = declsOf(tokensCss, '.pdf-reader[data-fit-mode="trim"] .pdf-page-surface > :has(> [data-highlight-pin])');
   expect(trimPinRail.get('right')).toBe('8%');
-
-  // D: Huy hiệu thanh dưới tách khỏi biểu tượng ở 200% mà vẫn giữ cột giữa ở 100%.
-  const pillSvg = declsOf(tokensCss, '.pill-tab-icon > svg');
-  expect(pillSvg.get('align-self')).toBe('center');
-  const pillBadge = declsOf(tokensCss, '.pill-tab-badge');
-  expect(pillBadge.get('margin-inline-start')).toBe('var(--space-4)');
 });

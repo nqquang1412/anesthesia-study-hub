@@ -1,4 +1,4 @@
-/* Hôm nay — bố cục co theo 3 mốc @container chuẩn: 50rem, 36rem, 17rem (bảng chỉ xếp cột tiến độ từ < 36rem để giữ nguyên hình 100%) */
+/* Hôm nay — bố cục co theo 3 mốc @container chuẩn: 50rem, 36rem, 17rem */
 
 @container (width < 50rem) {
   .today-hero {

@@ -178,13 +178,6 @@
   white-space: nowrap;
 }
 
-.today-table-scroll {
-  position: relative;
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-}
-
 .today-table {
   width: 100%;
   border-collapse: collapse;
