@@ -524,10 +524,11 @@ input.pdf-search-input {
   right: 8%;
 }
 /* Android: vùng chạm đủ cỡ. Vạch highlight bám mép khung đọc khi trang được phóng to. */
-.ash-shell[data-android-touch] :is(.pdf-scrubber-range, .pdf-annotation textarea) {
+.ash-shell[data-android-touch] .pdf-scrubber-range { height: var(--control-touch); }
+.ash-shell[data-android-touch] .pdf-annotation textarea {
+  flex-shrink: 0;
   min-height: var(--control-min);
 }
-.ash-shell[data-android-touch] .pdf-annotation textarea { flex-shrink: 0; }
 .ash-shell[data-android-touch] .pdf-page-surface {
   display: grid;
   grid-template: 100% / 100%;
@@ -544,6 +545,10 @@ input.pdf-search-input {
   height: calc(100% - var(--control-touch));
   margin-inline-end: var(--space-4);
 }
+/* Chỉ vạch nhìn thấy nhận con trỏ. Chạm nhẹ trong phần còn lại do trang tự tìm vạch gần nhất. */
+.ash-shell[data-android-touch] [data-highlight-pin] { pointer-events: none; }
+.ash-shell[data-android-touch] .pdf-hl-pin-bar { pointer-events: auto; }
+.ash-shell[data-android-touch] [data-highlight-pin][data-offscreen] { visibility: hidden; }
 .pdf-hl-pin-bar {
   transition: transform var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }

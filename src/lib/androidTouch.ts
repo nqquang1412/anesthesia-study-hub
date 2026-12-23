@@ -6,42 +6,60 @@ declare global {
 }
 
 const EDITABLE = 'input, textarea, select, [contenteditable="true"]';
-const surfaces = new Set<Element>();
+/** Mỗi trang PDF đang hiện và lớp chữ của nó. */
+const pages = new Map<Element, Element>();
+let pressInPage = false;
 
-const inPdfPage = (node: Node | null) => [...surfaces].some((surface) => surface.contains(node));
-const isEditable = (target: EventTarget | null) =>
-  target instanceof Element && target.closest(EDITABLE) !== null;
+const send = (active: boolean) => window.__ashTouch?.setPdfSelection(active);
 
-// Android tắt cờ ở mỗi lần chạm, trước khi trang nhận pointerdown. Chạm ra ngoài trang mà chữ vẫn
-// đang được chọn thì giữ cờ, để WebView không tự mở lại menu của nó khi app quay lại màn hình.
 function handlePointerDown(event: PointerEvent) {
+  const target = event.target as Node | null;
+  pressInPage = [...pages.keys()].some((surface) => surface.contains(target));
+  send(pressInPage);
+}
+
+// WebView mở lại menu mỗi khi cần hiện, ngay sau `contextmenu`, kể cả khi thả tay nắm mà trang không
+// nhận được lần chạm nào. Vùng chọn thật quyết định; chưa chọn gì thì xét nơi bắt đầu nhấn.
+function syncSelection() {
   const selection = window.getSelection();
-  const keepsSelection =
-    !isEditable(event.target) &&
-    selection !== null &&
-    !selection.isCollapsed &&
-    inPdfPage(selection.anchorNode);
-  window.__ashTouch?.setPdfSelection(inPdfPage(event.target as Node | null) || keepsSelection);
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+    send(pressInPage);
+    return;
+  }
+  // Chọn vượt sang trang khác thì app không có thanh chọn chữ, nên phải trả menu hệ thống.
+  const { startContainer, endContainer } = selection.getRangeAt(0);
+  send([...pages.values()].some((text) => text.contains(startContainer) && text.contains(endContainer)));
 }
 
 function handleFocusIn(event: FocusEvent) {
-  if (isEditable(event.target)) window.__ashTouch?.setPdfSelection(false);
+  if (event.target instanceof Element && event.target.closest(EDITABLE)) reset();
 }
 
+function reset() {
+  pressInPage = false;
+  send(false);
+}
+
+const SYNC_EVENTS = ['pointerup', 'pointercancel', 'selectionchange', 'contextmenu'];
+
 /** Trong các trang đã đăng ký, thanh chọn chữ của app thay menu chọn chữ của WebView. */
-export function watchPdfSelection(surface: Element): () => void {
+export function watchPdfSelection(surface: Element, textLayer: Element): () => void {
   if (!window.__ashTouch) return () => {};
-  if (surfaces.size === 0) {
+  if (pages.size === 0) {
     document.addEventListener('pointerdown', handlePointerDown, true);
     document.addEventListener('focusin', handleFocusIn, true);
+    for (const type of SYNC_EVENTS) document.addEventListener(type, syncSelection, true);
+    window.addEventListener('pagehide', reset);
   }
-  surfaces.add(surface);
+  pages.set(surface, textLayer);
   return () => {
-    surfaces.delete(surface);
-    if (surfaces.size > 0) return;
+    pages.delete(surface);
+    if (pages.size > 0) return;
     document.removeEventListener('pointerdown', handlePointerDown, true);
     document.removeEventListener('focusin', handleFocusIn, true);
-    window.__ashTouch?.setPdfSelection(false);
+    for (const type of SYNC_EVENTS) document.removeEventListener(type, syncSelection, true);
+    window.removeEventListener('pagehide', reset);
+    reset();
   };
 }
 

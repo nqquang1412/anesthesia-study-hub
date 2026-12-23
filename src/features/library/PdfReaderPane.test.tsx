@@ -1133,6 +1133,74 @@ describe('PdfReaderPane', () => {
     }
   });
 
+  it('Android: chạm nhẹ gần vạch lề mở highlight gần nhất, nhấn giữ và vạch ngoài khung thì không', async () => {
+    let notify!: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: typeof notify) { notify = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    mockedApi.libraryListHighlights.mockResolvedValue(['a', 'b'].map((id, i) => ({
+      id: `hl-${id}`,
+      bookId: TEST_BOOK.id,
+      pageIndex: 0,
+      rects: [{ x: 0.1, y: 0.1 + i * 0.03, w: 0.3, h: 0.02 }],
+      colorKey: 'amber' as const,
+      quotedText: `Trích ${id}`,
+      noteText: '',
+      termTags: [],
+      createdMs: 1,
+      updatedMs: 1,
+    })));
+    try {
+      await act(async () => {
+        root!.render(
+          <div className="ash-shell" data-android-touch>
+            <PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible />
+          </div>,
+        );
+      });
+      const page = container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!;
+      const box = (el: Element, left: number, top: number, width: number, height: number) =>
+        vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, top, width, height));
+      const pin = (id: string) => page.querySelector(`[data-highlight-pin="hl-${id}"]`)!;
+      box(page, 0, 0, 600, 800);
+      box(pin('a'), 548, 80, 48, 48);
+      box(pin('b'), 548, 104, 48, 48);
+      const tap = async (y: number, heldMs = 0) => {
+        await act(async () => {
+          const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 552, clientY: y });
+          const up = new MouseEvent('mouseup', { bubbles: true, clientX: 552, clientY: y });
+          Object.defineProperty(down, 'timeStamp', { value: 1000 });
+          Object.defineProperty(up, 'timeStamp', { value: 1000 + heldMs });
+          page.dispatchEvent(down);
+          page.dispatchEvent(up);
+        });
+        const quote = container!.querySelector('.pdf-annotation p')?.textContent ?? null;
+        await act(async () => {
+          container!.querySelector<HTMLButtonElement>('[aria-label="Đóng khung ghi chú highlight"]')?.click();
+        });
+        return quote;
+      };
+      expect(await tap(82)).toBe('Trích a');
+      // Hai vùng 48 dp chồng nhau ở đây, vạch b gần hơn.
+      expect(await tap(122)).toBe('Trích b');
+      expect(await tap(82, 600)).toBeNull();
+      expect(await tap(300)).toBeNull();
+
+      const rect = (id: string) => page.querySelector(`[data-highlight-rect="hl-${id}"]`)!;
+      act(() => notify([
+        { target: rect('a'), isIntersecting: false },
+        { target: rect('b'), isIntersecting: true },
+      ]));
+      expect(pin('a').hasAttribute('data-offscreen')).toBe(true);
+      expect(pin('b').hasAttribute('data-offscreen')).toBe(false);
+      expect(await tap(82)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('supports_android_touch_selectionchange_capture_and_rejects_cross_page_ranges', async () => {
     await act(async () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible />);

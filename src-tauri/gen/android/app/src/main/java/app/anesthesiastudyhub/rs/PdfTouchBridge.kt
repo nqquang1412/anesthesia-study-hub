@@ -14,6 +14,7 @@ import android.widget.PopupMenu
 /** `window.__ashTouch`: trang web chỉ bật/tắt vùng chọn chữ PDF và báo thẻ vừa qua ngưỡng chấm. */
 class PdfTouchBridge(private val webView: WebView) {
   @Volatile private var pdfSelection = false
+  private var quietMode: QuietActionMode? = null
 
   // Gọi từ luồng JavaBridge, chỉ ghi cờ nên không cần chuyển luồng.
   @JavascriptInterface
@@ -35,9 +36,12 @@ class PdfTouchBridge(private val webView: WebView) {
     }
   }
 
-  /** Mỗi lần chạm phải được trang hiện hành xác nhận lại, nên cờ cũ không sống qua lần tải lại. */
+  /**
+   * Trang hiện hành phải bật lại cờ, nên cờ cũ không sống qua lần tải lại. Khi chữ còn được chọn thì
+   * giữ nguyên: WebView nuốt lần chạm quanh tay nắm, trang không có dịp xác nhận.
+   */
   fun onTouchDown() {
-    pdfSelection = false
+    if (quietMode?.finished != false) pdfSelection = false
   }
 
   /** Null khi menu hệ thống vẫn cần hiện: ô nhập, chữ ngoài trang PDF hoặc đang dùng TalkBack. */
@@ -45,7 +49,7 @@ class PdfTouchBridge(private val webView: WebView) {
     if (!pdfSelection || type != ActionMode.TYPE_FLOATING) return null
     val accessibility = webView.context.getSystemService(AccessibilityManager::class.java)
     if (accessibility?.isTouchExplorationEnabled == true) return null
-    return QuietActionMode(webView, callback)
+    return QuietActionMode(webView, callback).also { quietMode = it }
   }
 }
 
@@ -56,7 +60,8 @@ private class QuietActionMode(
 ) : ActionMode() {
   private val emptyMenu = PopupMenu(anchor.context, anchor).menu
   private val inflater = MenuInflater(anchor.context)
-  private var finished = false
+  var finished = false
+    private set
 
   init {
     type = TYPE_FLOATING

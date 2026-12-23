@@ -153,6 +153,25 @@ function pointHitsHighlight(
   return null;
 }
 
+/** Bằng ngưỡng nhấn giữ mặc định của Android. */
+const LONG_PRESS_MS = 500;
+
+/** Vạch lề gần điểm chạm nhất trong vùng 48 dp của nó. Trên Android vùng này không nhận con trỏ để
+ *  nhấn giữ chọn chữ và liên kết bên dưới vẫn chạy, nên trang tự tìm vạch khi chạm nhẹ. */
+function highlightPinAt(surface: HTMLElement, x: number, y: number): string | null {
+  let nearest: string | null = null;
+  let best = Infinity;
+  for (const pin of surface.querySelectorAll<HTMLElement>('[data-highlight-pin]:not([data-offscreen])')) {
+    const box = pin.getBoundingClientRect();
+    const distance = Math.abs(y - (box.top + box.height / 2));
+    if (box.width > 0 && x >= box.left && x <= box.right && distance <= box.height / 2 && distance < best) {
+      nearest = pin.dataset.highlightPin ?? null;
+      best = distance;
+    }
+  }
+  return nearest;
+}
+
 export function PdfPageCanvas({
   bookId,
   metrics,
@@ -193,7 +212,7 @@ export function PdfPageCanvas({
   const mouseDragActiveRef = useRef<boolean>(false);
   const lastPointerTypeRef = useRef<string>('');
   const linkPointerDownRef = useRef<{ x: number; y: number } | null>(null);
-  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+  const tapStartRef = useRef<{ x: number; y: number; at: number } | null>(null);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const capturingTouchHighlightRef = useRef<boolean>(false);
   const pendingTouchPayloadRef = useRef<PageSelectionPayload | null>(null);
@@ -348,7 +367,9 @@ export function PdfPageCanvas({
       }
     };
 
-    const unwatch = pageSurfaceRef.current ? watchPdfSelection(pageSurfaceRef.current) : undefined;
+    const unwatch = pageSurfaceRef.current && textLayerRef.current
+      ? watchPdfSelection(pageSurfaceRef.current, textLayerRef.current)
+      : undefined;
     document.addEventListener('selectionchange', handleSelectionChange);
     window.addEventListener('mouseup', handleWindowMouseUp);
     window.addEventListener('pointerup', handleWindowMouseUp);
@@ -363,6 +384,27 @@ export function PdfPageCanvas({
       onTouchSelectionChangeRef.current?.(pageIndex, null);
     };
   }, [bookId, pageIndex, disableSelection, hasTextSelectionHandler]);
+
+  // Android ghim vạch lề ở mép khung đọc, nên phải ẩn vạch của highlight nằm ngoài khung theo chiều ngang.
+  useEffect(() => {
+    const surface = pageSurfaceRef.current;
+    const scroller = surface?.closest('.ash-shell[data-android-touch] .ash-paper-surface');
+    if (!surface || !scroller || highlights.length === 0 || typeof IntersectionObserver === 'undefined') return;
+    const visible = new Set<Element>();
+    const rects = [...surface.querySelectorAll<HTMLElement>('[data-highlight-rect]')];
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) visible.add(target);
+        else visible.delete(target);
+      }
+      const shown = new Set([...visible].map((rect) => (rect as HTMLElement).dataset.highlightRect));
+      for (const pin of surface.querySelectorAll<HTMLElement>('[data-highlight-pin]')) {
+        pin.toggleAttribute('data-offscreen', !shown.has(pin.dataset.highlightPin));
+      }
+    }, { root: scroller, rootMargin: '100000px -16px' });
+    rects.forEach((rect) => observer.observe(rect));
+    return () => observer.disconnect();
+  }, [highlights]);
 
   const widthPt = Math.max(1, textLayout?.width_pt ?? metrics.widthPt ?? 612);
   const heightPt = Math.max(1, textLayout?.height_pt ?? metrics.heightPt ?? 792);
@@ -440,7 +482,10 @@ export function PdfPageCanvas({
     if (bounds.width > 0 && bounds.height > 0) {
       const nx = (event.clientX - bounds.left) / bounds.width;
       const ny = (event.clientY - bounds.top) / bounds.height;
-      const hitHighlight = pointHitsHighlight(nx, ny, highlights);
+      const heldLong = tapStart !== null && event.timeStamp - tapStart.at >= LONG_PRESS_MS;
+      const pinId = onSelectHighlight && !heldLong ? highlightPinAt(surface, event.clientX, event.clientY) : null;
+      const hitHighlight =
+        highlights.find((hl) => hl.id === pinId) ?? pointHitsHighlight(nx, ny, highlights);
       if (hitHighlight) {
         lastTapRef.current = null;
         onSelectHighlight?.(hitHighlight);
@@ -503,7 +548,7 @@ export function PdfPageCanvas({
       onPointerDown={(e) => {
         lastPointerTypeRef.current = e.pointerType;
         if (e.pointerType !== 'mouse' || e.button === 0) {
-          tapStartRef.current = { x: e.clientX, y: e.clientY };
+          tapStartRef.current = { x: e.clientX, y: e.clientY, at: e.timeStamp };
         }
         if (e.pointerType === 'mouse') {
           mouseDragActiveRef.current = true;
@@ -521,7 +566,7 @@ export function PdfPageCanvas({
           tapStartRef.current = null;
           lastTapRef.current = null;
         } else if (e.touches.length === 1 && !tapStartRef.current) {
-          tapStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          tapStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp };
         }
       }}
       onTouchEnd={() => {

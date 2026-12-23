@@ -5,8 +5,19 @@ const bridge = { setPdfSelection: vi.fn(), swipeThreshold: vi.fn() };
 const cleanups: (() => void)[] = [];
 const down = (selector: string) =>
   document.querySelector(selector)!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+const fire = (type: string) => document.dispatchEvent(new Event(type));
+const select = (from: string, to = from) => {
+  const range = document.createRange();
+  range.setStart(document.querySelector(from)!.firstChild!, 0);
+  range.setEnd(document.querySelector(to)!.firstChild!, 4);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  bridge.setPdfSelection.mockClear();
+};
 const watch = (selector: string) => {
-  const stop = watchPdfSelection(document.querySelector(selector)!);
+  const page = document.querySelector(selector)!;
+  const stop = watchPdfSelection(page, page.querySelector('div')!);
   cleanups.push(stop);
   return stop;
 };
@@ -14,8 +25,8 @@ const watch = (selector: string) => {
 beforeEach(() => {
   window.__ashTouch = bridge;
   document.body.innerHTML = `
-    <div id="page1"><span id="text1">Propofol</span></div>
-    <div id="page2"><span id="text2">Sevoflurane</span></div>
+    <div id="page1"><div><span id="text1">Propofol</span></div></div>
+    <div id="page2"><div><span id="text2">Sevoflurane</span></div></div>
     <p id="other">Mục lục</p><button id="btn">Sao chép</button><input id="note">`;
 });
 
@@ -36,14 +47,55 @@ it('chỉ báo vùng PDF khi chạm vào trang đã đăng ký, chạm chữ kh�
   expect(bridge.setPdfSelection).toHaveBeenCalledTimes(4);
 });
 
-it('giữ vùng PDF khi chạm nút lúc chữ trên trang còn được chọn, vẫn nhường ô nhập', () => {
+it('thả tay nắm khi trang không nhận được lần chạm: vùng chọn thật bật lại cờ trước khi menu mở', () => {
   watch('#page1');
-  const range = document.createRange();
-  range.selectNodeContents(document.querySelector('#text1')!);
-  window.getSelection()!.addRange(range);
+  down('#text1');
+  select('#text1');
+  // Android tắt cờ ở ACTION_DOWN rồi WebView nuốt sự kiện, chỉ còn `contextmenu` lúc thả tay nắm.
+  bridge.setPdfSelection.mockClear();
+  fire('contextmenu');
+  expect(bridge.setPdfSelection).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it('đang chọn chữ PDF rồi nhấn giữ chữ ngoài trang thì trả menu hệ thống', () => {
+  watch('#page1');
+  down('#text1');
+  select('#text1');
+  fire('selectionchange');
+  expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(true);
+  down('#other');
+  expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(false);
+  select('#other');
+  fire('contextmenu');
+  expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(false);
+});
+
+it('chạm nút ngoài trang mà chữ PDF còn được chọn thì khi nhấc tay cờ bật lại', () => {
+  watch('#page1');
+  select('#text1');
   down('#btn');
+  fire('pointerup');
   expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(true);
   down('#note');
+  expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(false);
+});
+
+it('chọn vượt sang trang khác thì trả menu hệ thống, kéo về một trang thì chặn lại', () => {
+  watch('#page1');
+  watch('#page2');
+  down('#text1');
+  select('#text1', '#text2');
+  fire('contextmenu');
+  expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(false);
+  select('#text1');
+  fire('contextmenu');
+  expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(true);
+});
+
+it('tắt cờ khi trang web bị tải lại', () => {
+  watch('#page1');
+  down('#text1');
+  window.dispatchEvent(new Event('pagehide'));
   expect(bridge.setPdfSelection).toHaveBeenLastCalledWith(false);
 });
 
