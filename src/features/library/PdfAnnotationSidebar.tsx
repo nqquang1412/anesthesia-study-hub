@@ -51,6 +51,7 @@ export interface PdfAnnotationSidebarProps {
   onSetComposingState: (composing: boolean) => void;
   onCloseDraft: () => void;
   guardRef?: Ref<(leave: () => void) => void>;
+  panelRef?: Ref<HTMLDivElement>;
   onSelectColor: (colorKey: HighlightColorKey) => void;
   onNoteChange: (noteText: string) => void;
   onToggleTag: (tag: string) => void;
@@ -71,6 +72,7 @@ export function PdfAnnotationSidebar({
   onSetComposingState,
   onCloseDraft,
   guardRef,
+  panelRef,
   onSelectColor,
   onNoteChange,
   onToggleTag,
@@ -243,6 +245,8 @@ export function PdfAnnotationSidebar({
 
   return (
     <div
+      ref={panelRef}
+      tabIndex={-1}
       role="dialog"
       aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
       className="pdf-annotation ime-form lib-surface-sidebar-strong z-(--z-status) flex max-h-[50%] max-w-full flex-col gap-2.5 overflow-hidden border-t pb-2.5 md:max-h-[45%] md:gap-3 md:pb-3"

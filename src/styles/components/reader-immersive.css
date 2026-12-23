@@ -36,9 +36,12 @@
 }
 .pdf-reader[data-immersive="true"] .ash-paper-surface {
   padding: 66px var(--space-8) 78px;
+  /* Nút nhận tiêu điểm không nằm khuất dưới hai thanh nổi. */
+  scroll-padding-block: 66px 78px;
 }
 .pdf-reader[data-immersive="true"][data-portrait-compact="true"] .ash-paper-surface {
   padding: 62px var(--space-4) 84px;
+  scroll-padding-block: 62px 84px;
 }
 .pdf-col-snap-bar {
   position: absolute;

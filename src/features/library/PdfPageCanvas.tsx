@@ -60,7 +60,8 @@ export interface PdfPageCanvasProps {
   activeHighlightId?: string | null;
   searchRects?: readonly NormalizedRect[];
   activeSearchRect?: boolean;
-  onSelectHighlight?: (highlight: LibraryHighlight) => void;
+  /** `fromPage`: chạm hoặc bấm trên trang, không qua nút vạch lề. */
+  onSelectHighlight?: (highlight: LibraryHighlight, fromPage?: boolean) => void;
   onActivateLink?: (link: PdfPageLink, pageIndex: number) => void;
   onTextSelection?: (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => void;
   onTouchSelectionChange?: (pageIndex: number, payload: PageSelectionPayload | null) => void;
@@ -422,6 +423,12 @@ export function PdfPageCanvas({
     [textLayout],
   );
   const pageLinks = textLayout?.links ?? [];
+  // Tiêu điểm đi theo vị trí trên trang, không theo thứ tự tạo.
+  const pinOrder = useMemo(
+    () => [...highlights].sort((a, b) =>
+      (a.rects[0]?.y ?? 0) - (b.rects[0]?.y ?? 0) || (a.rects[0]?.x ?? 0) - (b.rects[0]?.x ?? 0)),
+    [highlights],
+  );
   const lineScaleXs = useMemo(
     () =>
       textLines.map((line) =>
@@ -490,7 +497,7 @@ export function PdfPageCanvas({
         pointHitsHighlight(nx, ny, pinned ? [...highlights, pinned] : highlights) ?? pinned;
       if (hitHighlight) {
         lastTapRef.current = null;
-        onSelectHighlight?.(hitHighlight);
+        onSelectHighlight?.(hitHighlight, true);
         return;
       }
     }
@@ -783,7 +790,7 @@ export function PdfPageCanvas({
       {/* Accessible margin marker buttons for selecting highlights by keyboard or direct click */}
       {highlights.length > 0 && (
         <div className="pointer-events-none absolute inset-y-0 right-1 z-(--z-popover)">
-          {highlights.map((hl) => {
+          {pinOrder.map((hl) => {
             const firstRect = hl.rects[0];
             if (!firstRect) {
               return null;
