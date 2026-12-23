@@ -17,6 +17,10 @@ function backFromDialog(dialog: HTMLDialogElement | null, onBack?: () => void) {
 // showModal khóa nền. Khép vòng Tab tại hai biên để focus không đi ra chrome WebView.
 function showDialog(dialog: HTMLDialogElement, initial?: HTMLElement | null, onBack?: () => void) {
   const trigger = document.activeElement;
+  // WebView 124 (Chromium 124): khi DOM vừa thay đổi cùng nhịp commit (như tháo nút
+  // live-region .sr-only của InlineStatus), gọi showModal() trên cây layout bẩn có thể
+  // khiến hộp thoại top-layer bị kẹt 0×0. Chốt layout trước showModal() cho mọi dialog/sheet.
+  if (!dialog.open) dialog.getBoundingClientRect?.();
   if (dialog.showModal) dialog.showModal();
   else dialog.open = true;
   (initial ?? dialog.querySelector<HTMLElement>('[data-initial-focus]'))?.focus();
