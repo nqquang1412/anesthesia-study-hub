@@ -217,3 +217,34 @@ it('không khóa Back nếu ô đang ghép chữ mất focus hoặc bị gỡ tr
   }
   expect(back).toHaveBeenCalledTimes(2);
 });
+
+it('chốt layout trước showModal để tránh kẹt 0×0 trên WebView 124 khi DOM cùng nhịp vừa thay đổi (#237)', () => {
+  const order: string[] = [];
+  const dialog = document.createElement('dialog');
+  host.append(dialog);
+  dialog.getBoundingClientRect = vi.fn(() => {
+    order.push('getBoundingClientRect');
+    return new DOMRect(0, 0, 0, 0);
+  });
+  dialog.showModal = vi.fn(() => {
+    order.push('showModal');
+    dialog.open = true;
+  });
+
+  const close = openModal(dialog);
+  try {
+    expect(order).toEqual(['getBoundingClientRect', 'showModal']);
+  } finally {
+    close();
+  }
+
+  // Không ép chốt layout dư thừa nếu dialog đã ở trạng thái mở.
+  order.length = 0;
+  dialog.open = true;
+  const closeAlreadyOpen = openModal(dialog);
+  try {
+    expect(order).toEqual(['showModal']);
+  } finally {
+    closeAlreadyOpen();
+  }
+});
