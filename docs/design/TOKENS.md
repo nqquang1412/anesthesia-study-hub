@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 311 token theo giao diện
+## 299 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -78,51 +78,51 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--due-light` | Trạng thái phản hồi | `#8A4A10` | `#8A4A10` | `#8A4A10` | — | `src/styles/tokens/primitives.css` |
 | `--ease-exit` | Đường cong chuyển động | `cubic-bezier(0.4, 0, 1, 1)` | `cubic-bezier(0.4, 0, 1, 1)` | `cubic-bezier(0.4, 0, 1, 1)` | — | `src/styles/tokens/scales.css` |
 | `--ease-standard` | Đường cong chuyển động | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | — | `src/styles/tokens/scales.css` |
-| `--focus-ring` | Trạng thái điều khiển | `#C2571A` | `#FFC48A` | `#FFC48A` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--focus-ring` | Trạng thái điều khiển | `#C2571A` | `#FFC48A` | `#FFC48A` | — | `src/styles/components/control-states.css`<br>`src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--focus-ring-dark` | Trạng thái điều khiển | `#FFC48A` | `#FFC48A` | `#FFC48A` | — | `src/styles/tokens/primitives.css` |
 | `--focus-ring-light` | Trạng thái điều khiển | `#C2571A` | `#C2571A` | `#C2571A` | — | `src/styles/tokens/primitives.css` |
 | `--font-mono` | Kiểu chữ | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | — | `src/styles/tokens/semantic.css` |
 | `--font-sans` | Kiểu chữ | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | — | `src/styles/tokens/semantic.css` |
 | `--font-serif` | Kiểu chữ | `"Literata", "Georgia", "Cambria", "Times New Roman", serif` | `"Literata", "Georgia", "Cambria", "Times New Roman", serif` | `"Literata", "Georgia", "Cambria", "Times New Roman", serif` | — | `src/styles/tokens/semantic.css` |
-| `--hl-amber-edge` | Biến giao diện | `#A66008` | `#F0B840` | `#F0B840` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--hl-amber-edge` | Biến giao diện | `#B86E0A` | `#B86E0A` | `#F0B840` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-amber-edge-dark` | Biến giao diện | `#F0B840` | `#F0B840` | `#F0B840` | — | `src/styles/tokens/primitives.css` |
-| `--hl-amber-edge-light` | Biến giao diện | `#A66008` | `#A66008` | `#A66008` | — | `src/styles/tokens/primitives.css` |
+| `--hl-amber-edge-light` | Biến giao diện | `#B86E0A` | `#B86E0A` | `#B86E0A` | — | `src/styles/tokens/primitives.css` |
 | `--hl-amber-fill` | Biến giao diện | `rgba(250, 186, 12, 0.38)` | `rgba(250, 186, 12, 0.38)` | `rgba(250, 186, 20, 0.36)` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-amber-fill-dark` | Biến giao diện | `rgba(250, 186, 20, 0.36)` | `rgba(250, 186, 20, 0.36)` | `rgba(250, 186, 20, 0.36)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-amber-fill-light` | Biến giao diện | `rgba(250, 186, 12, 0.38)` | `rgba(250, 186, 12, 0.38)` | `rgba(250, 186, 12, 0.38)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-amber-swatch` | Biến giao diện | `#FAD980` | `#FAD980` | `#755B19` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-amber-swatch-dark` | Biến giao diện | `#755B19` | `#755B19` | `#755B19` | — | `src/styles/tokens/primitives.css` |
 | `--hl-amber-swatch-light` | Biến giao diện | `#FAD980` | `#FAD980` | `#FAD980` | — | `src/styles/tokens/primitives.css` |
-| `--hl-cobalt-edge` | Biến giao diện | `#244FD4` | `#88A6FF` | `#88A6FF` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--hl-cobalt-edge` | Biến giao diện | `#3D68F5` | `#3D68F5` | `#88A6FF` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-cobalt-edge-dark` | Biến giao diện | `#88A6FF` | `#88A6FF` | `#88A6FF` | — | `src/styles/tokens/primitives.css` |
-| `--hl-cobalt-edge-light` | Biến giao diện | `#244FD4` | `#244FD4` | `#244FD4` | — | `src/styles/tokens/primitives.css` |
+| `--hl-cobalt-edge-light` | Biến giao diện | `#3D68F5` | `#3D68F5` | `#3D68F5` | — | `src/styles/tokens/primitives.css` |
 | `--hl-cobalt-fill` | Biến giao diện | `rgba(76, 102, 248, 0.34)` | `rgba(76, 102, 248, 0.34)` | `rgba(96, 116, 255, 0.38)` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-cobalt-fill-dark` | Biến giao diện | `rgba(96, 116, 255, 0.38)` | `rgba(96, 116, 255, 0.38)` | `rgba(96, 116, 255, 0.38)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-cobalt-fill-light` | Biến giao diện | `rgba(76, 102, 248, 0.34)` | `rgba(76, 102, 248, 0.34)` | `rgba(76, 102, 248, 0.34)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-cobalt-swatch` | Biến giao diện | `#AAB4F2` | `#AAB4F2` | `#364182` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-cobalt-swatch-dark` | Biến giao diện | `#364182` | `#364182` | `#364182` | — | `src/styles/tokens/primitives.css` |
 | `--hl-cobalt-swatch-light` | Biến giao diện | `#AAB4F2` | `#AAB4F2` | `#AAB4F2` | — | `src/styles/tokens/primitives.css` |
-| `--hl-emerald-edge` | Biến giao diện | `#157A3C` | `#4CD471` | `#4CD471` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--hl-emerald-edge` | Biến giao diện | `#198744` | `#198744` | `#4CD471` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-emerald-edge-dark` | Biến giao diện | `#4CD471` | `#4CD471` | `#4CD471` | — | `src/styles/tokens/primitives.css` |
-| `--hl-emerald-edge-light` | Biến giao diện | `#157A3C` | `#157A3C` | `#157A3C` | — | `src/styles/tokens/primitives.css` |
+| `--hl-emerald-edge-light` | Biến giao diện | `#198744` | `#198744` | `#198744` | — | `src/styles/tokens/primitives.css` |
 | `--hl-emerald-fill` | Biến giao diện | `rgba(48, 196, 62, 0.36)` | `rgba(48, 196, 62, 0.36)` | `rgba(46, 206, 68, 0.36)` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-emerald-fill-dark` | Biến giao diện | `rgba(46, 206, 68, 0.36)` | `rgba(46, 206, 68, 0.36)` | `rgba(46, 206, 68, 0.36)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-emerald-fill-light` | Biến giao diện | `rgba(48, 196, 62, 0.36)` | `rgba(48, 196, 62, 0.36)` | `rgba(48, 196, 62, 0.36)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-emerald-swatch` | Biến giao diện | `#99DE98` | `#99DE98` | `#1F642D` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-emerald-swatch-dark` | Biến giao diện | `#1F642D` | `#1F642D` | `#1F642D` | — | `src/styles/tokens/primitives.css` |
 | `--hl-emerald-swatch-light` | Biến giao diện | `#99DE98` | `#99DE98` | `#99DE98` | — | `src/styles/tokens/primitives.css` |
-| `--hl-rose-edge` | Biến giao diện | `#C41E4B` | `#F77E9B` | `#F77E9B` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--hl-rose-edge` | Biến giao diện | `#D62B5A` | `#D62B5A` | `#F77E9B` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-rose-edge-dark` | Biến giao diện | `#F77E9B` | `#F77E9B` | `#F77E9B` | — | `src/styles/tokens/primitives.css` |
-| `--hl-rose-edge-light` | Biến giao diện | `#C41E4B` | `#C41E4B` | `#C41E4B` | — | `src/styles/tokens/primitives.css` |
+| `--hl-rose-edge-light` | Biến giao diện | `#D62B5A` | `#D62B5A` | `#D62B5A` | — | `src/styles/tokens/primitives.css` |
 | `--hl-rose-fill` | Biến giao diện | `rgba(238, 72, 114, 0.34)` | `rgba(238, 72, 114, 0.34)` | `rgba(246, 76, 120, 0.36)` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-rose-fill-dark` | Biến giao diện | `rgba(246, 76, 120, 0.36)` | `rgba(246, 76, 120, 0.36)` | `rgba(246, 76, 120, 0.36)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-rose-fill-light` | Biến giao diện | `rgba(238, 72, 114, 0.34)` | `rgba(238, 72, 114, 0.34)` | `rgba(238, 72, 114, 0.34)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-rose-swatch` | Biến giao diện | `#F4A6B4` | `#F4A6B4` | `#752E44` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-rose-swatch-dark` | Biến giao diện | `#752E44` | `#752E44` | `#752E44` | — | `src/styles/tokens/primitives.css` |
 | `--hl-rose-swatch-light` | Biến giao diện | `#F4A6B4` | `#F4A6B4` | `#F4A6B4` | — | `src/styles/tokens/primitives.css` |
-| `--hl-teal-edge` | Biến giao diện | `#0B7285` | `#3CC8D9` | `#3CC8D9` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--hl-teal-edge` | Biến giao diện | `#0C7F94` | `#0C7F94` | `#3CC8D9` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-teal-edge-dark` | Biến giao diện | `#3CC8D9` | `#3CC8D9` | `#3CC8D9` | — | `src/styles/tokens/primitives.css` |
-| `--hl-teal-edge-light` | Biến giao diện | `#0B7285` | `#0B7285` | `#0B7285` | — | `src/styles/tokens/primitives.css` |
+| `--hl-teal-edge-light` | Biến giao diện | `#0C7F94` | `#0C7F94` | `#0C7F94` | — | `src/styles/tokens/primitives.css` |
 | `--hl-teal-fill` | Biến giao diện | `rgba(0, 178, 198, 0.36)` | `rgba(0, 178, 198, 0.36)` | `rgba(0, 190, 210, 0.36)` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--hl-teal-fill-dark` | Biến giao diện | `rgba(0, 190, 210, 0.36)` | `rgba(0, 190, 210, 0.36)` | `rgba(0, 190, 210, 0.36)` | — | `src/styles/tokens/primitives.css` |
 | `--hl-teal-fill-light` | Biến giao diện | `rgba(0, 178, 198, 0.36)` | `rgba(0, 178, 198, 0.36)` | `rgba(0, 178, 198, 0.36)` | — | `src/styles/tokens/primitives.css` |
@@ -181,24 +181,15 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--reader-backdrop-sepia` | Đọc và đánh dấu | `#E6DEC8` | `#E6DEC8` | `#E6DEC8` | — | `src/styles/tokens/primitives.css` |
 | `--reader-bubble-shadow` | Đọc và đánh dấu | `0 10px 24px rgba(0, 0, 0, 0.36)` | `0 10px 24px rgba(0, 0, 0, 0.36)` | `0 10px 24px rgba(0, 0, 0, 0.36)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-glass-bg` | Đọc và đánh dấu | `rgba(251, 252, 253, 0.92)` | `rgba(16, 21, 28, 0.86)` | `rgba(16, 21, 28, 0.86)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--reader-glass-bg-dark` | Đọc và đánh dấu | `rgba(16, 21, 28, 0.86)` | `rgba(16, 21, 28, 0.86)` | `rgba(16, 21, 28, 0.86)` | — | `src/styles/tokens/primitives.css` |
-| `--reader-glass-bg-light` | Đọc và đánh dấu | `rgba(251, 252, 253, 0.92)` | `rgba(251, 252, 253, 0.92)` | `rgba(251, 252, 253, 0.92)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-glass-border` | Đọc và đánh dấu | `#D9E0EA` | `rgba(255, 255, 255, 0.11)` | `rgba(255, 255, 255, 0.11)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--reader-glass-border-dark` | Đọc và đánh dấu | `rgba(255, 255, 255, 0.11)` | `rgba(255, 255, 255, 0.11)` | `rgba(255, 255, 255, 0.11)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-glass-pill-bg` | Đọc và đánh dấu | `rgba(251, 252, 253, 0.94)` | `rgba(16, 21, 28, 0.88)` | `rgba(16, 21, 28, 0.88)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--reader-glass-pill-bg-dark` | Đọc và đánh dấu | `rgba(16, 21, 28, 0.88)` | `rgba(16, 21, 28, 0.88)` | `rgba(16, 21, 28, 0.88)` | — | `src/styles/tokens/primitives.css` |
-| `--reader-glass-pill-bg-light` | Đọc và đánh dấu | `rgba(251, 252, 253, 0.94)` | `rgba(251, 252, 253, 0.94)` | `rgba(251, 252, 253, 0.94)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-glass-pill-border` | Đọc và đánh dấu | `#D9E0EA` | `rgba(255, 255, 255, 0.14)` | `rgba(255, 255, 255, 0.14)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--reader-glass-pill-border-dark` | Đọc và đánh dấu | `rgba(255, 255, 255, 0.14)` | `rgba(255, 255, 255, 0.14)` | `rgba(255, 255, 255, 0.14)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-glass-pill-shadow` | Đọc và đánh dấu | `0 8px 20px rgba(20, 33, 61, 0.14)` | `0 8px 22px rgba(0, 0, 0, 0.36)` | `0 8px 22px rgba(0, 0, 0, 0.36)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--reader-glass-pill-shadow-dark` | Đọc và đánh dấu | `0 8px 22px rgba(0, 0, 0, 0.36)` | `0 8px 22px rgba(0, 0, 0, 0.36)` | `0 8px 22px rgba(0, 0, 0, 0.36)` | — | `src/styles/tokens/primitives.css` |
-| `--reader-glass-pill-shadow-light` | Đọc và đánh dấu | `0 8px 20px rgba(20, 33, 61, 0.14)` | `0 8px 20px rgba(20, 33, 61, 0.14)` | `0 8px 20px rgba(20, 33, 61, 0.14)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-glass-shadow` | Đọc và đánh dấu | `0 8px 22px rgba(20, 33, 61, 0.12)` | `0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08)` | `0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--reader-glass-shadow-dark` | Đọc và đánh dấu | `0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08)` | `0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08)` | `0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08)` | — | `src/styles/tokens/primitives.css` |
-| `--reader-glass-shadow-light` | Đọc và đánh dấu | `0 8px 22px rgba(20, 33, 61, 0.12)` | `0 8px 22px rgba(20, 33, 61, 0.12)` | `0 8px 22px rgba(20, 33, 61, 0.12)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-link-active` | Đọc và đánh dấu | `rgba(20, 184, 166, 0.24)` | `rgba(20, 184, 166, 0.24)` | `rgba(20, 184, 166, 0.24)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-link-hover` | Đọc và đánh dấu | `rgba(20, 184, 166, 0.14)` | `rgba(20, 184, 166, 0.14)` | `rgba(20, 184, 166, 0.14)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-link-underline` | Đọc và đánh dấu | `rgba(20, 184, 166, 0.55)` | `rgba(20, 184, 166, 0.55)` | `rgba(20, 184, 166, 0.55)` | — | `src/styles/tokens/primitives.css` |
+| `--reader-page-ink` | Đọc và đánh dấu | `#16181D` | `#241E17` | `#E3DFD6` | — | `src/styles/components/reader-highlights.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--reader-page-shadow` | Đọc và đánh dấu | `0 2px 10px rgba(0, 0, 0, 0.14)` | `0 2px 10px rgba(0, 0, 0, 0.14)` | `0 2px 10px rgba(0, 0, 0, 0.14)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-peek-border` | Đọc và đánh dấu | `rgba(76, 168, 122, 0.5)` | `rgba(76, 168, 122, 0.5)` | `rgba(76, 168, 122, 0.5)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-search-current-fill` | Đọc và đánh dấu | `rgba(20, 184, 166, 0.34)` | `rgba(20, 184, 166, 0.34)` | `rgba(20, 184, 166, 0.34)` | — | `src/styles/tokens/primitives.css` |
@@ -206,12 +197,9 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--reader-search-fill` | Đọc và đánh dấu | `rgba(242, 185, 59, 0.34)` | `rgba(242, 185, 59, 0.34)` | `rgba(242, 185, 59, 0.34)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-selection-bg` | Đọc và đánh dấu | `rgba(20, 184, 166, 0.32)` | `rgba(20, 184, 166, 0.32)` | `rgba(20, 184, 166, 0.32)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-sheet-bg` | Đọc và đánh dấu | `rgba(251, 252, 253, 0.96)` | `rgba(16, 21, 28, 0.94)` | `rgba(16, 21, 28, 0.94)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--reader-sheet-bg-dark` | Đọc và đánh dấu | `rgba(16, 21, 28, 0.94)` | `rgba(16, 21, 28, 0.94)` | `rgba(16, 21, 28, 0.94)` | — | `src/styles/tokens/primitives.css` |
-| `--reader-sheet-bg-light` | Đọc và đánh dấu | `rgba(251, 252, 253, 0.96)` | `rgba(251, 252, 253, 0.96)` | `rgba(251, 252, 253, 0.96)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-tone-night-bg` | Đọc và đánh dấu | `#14171C` | `#14171C` | `#14171C` | — | `src/styles/tokens/primitives.css` |
 | `--reader-tone-night-border` | Đọc và đánh dấu | `rgba(255, 255, 255, 0.04)` | `rgba(255, 255, 255, 0.04)` | `rgba(255, 255, 255, 0.04)` | — | `src/styles/tokens/primitives.css` |
 | `--reader-tone-night-fg` | Đọc và đánh dấu | `#E3DFD6` | `#E3DFD6` | `#E3DFD6` | — | `src/styles/tokens/primitives.css` |
-| `--reader-tone-original-bg` | Đọc và đánh dấu | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
 | `--reader-tone-original-fg` | Đọc và đánh dấu | `#16181D` | `#16181D` | `#16181D` | — | `src/styles/tokens/primitives.css` |
 | `--reader-tone-sepia-bg` | Đọc và đánh dấu | `#F4ECD8` | `#F4ECD8` | `#F4ECD8` | — | `src/styles/tokens/primitives.css` |
 | `--reader-tone-sepia-border` | Đọc và đánh dấu | `rgba(110, 92, 65, 0.22)` | `rgba(110, 92, 65, 0.22)` | `rgba(110, 92, 65, 0.22)` | — | `src/styles/tokens/primitives.css` |
@@ -356,21 +344,6 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--disabled-fg` | `var(--text-muted)` | `#5B6880` |
 | `--due` | `var(--due-light)` | `#8A4A10` |
 | `--focus-ring` | `var(--focus-ring-light)` | `#C2571A` |
-| `--hl-amber-edge` | `var(--hl-amber-edge-light)` | `#A66008` |
-| `--hl-amber-fill` | `var(--hl-amber-fill-light)` | `rgba(250, 186, 12, 0.38)` |
-| `--hl-amber-swatch` | `var(--hl-amber-swatch-light)` | `#FAD980` |
-| `--hl-cobalt-edge` | `var(--hl-cobalt-edge-light)` | `#244FD4` |
-| `--hl-cobalt-fill` | `var(--hl-cobalt-fill-light)` | `rgba(76, 102, 248, 0.34)` |
-| `--hl-cobalt-swatch` | `var(--hl-cobalt-swatch-light)` | `#AAB4F2` |
-| `--hl-emerald-edge` | `var(--hl-emerald-edge-light)` | `#157A3C` |
-| `--hl-emerald-fill` | `var(--hl-emerald-fill-light)` | `rgba(48, 196, 62, 0.36)` |
-| `--hl-emerald-swatch` | `var(--hl-emerald-swatch-light)` | `#99DE98` |
-| `--hl-rose-edge` | `var(--hl-rose-edge-light)` | `#C41E4B` |
-| `--hl-rose-fill` | `var(--hl-rose-fill-light)` | `rgba(238, 72, 114, 0.34)` |
-| `--hl-rose-swatch` | `var(--hl-rose-swatch-light)` | `#F4A6B4` |
-| `--hl-teal-edge` | `var(--hl-teal-edge-light)` | `#0B7285` |
-| `--hl-teal-fill` | `var(--hl-teal-fill-light)` | `rgba(0, 178, 198, 0.36)` |
-| `--hl-teal-swatch` | `var(--hl-teal-swatch-light)` | `#82D5DA` |
 | `--info` | `#155D89` | `#155D89` |
 | `--info-soft` | `rgba(74, 163, 223, 0.10)` | `rgba(74, 163, 223, 0.10)` |
 | `--inset-top` | `var(--shadow-1)` | `0 1px 2px rgba(20, 33, 61, 0.05)` |
@@ -379,13 +352,6 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--monitor-spo2` | `var(--monitor-spo2-light)` | `#2078AD` |
 | `--ok` | `#216442` | `#216442` |
 | `--ok-soft` | `rgba(76, 168, 122, 0.10)` | `rgba(76, 168, 122, 0.10)` |
-| `--reader-glass-bg` | `var(--reader-glass-bg-light)` | `rgba(251, 252, 253, 0.92)` |
-| `--reader-glass-border` | `var(--surface-paper-border)` | `#D9E0EA` |
-| `--reader-glass-pill-bg` | `var(--reader-glass-pill-bg-light)` | `rgba(251, 252, 253, 0.94)` |
-| `--reader-glass-pill-border` | `var(--surface-paper-border)` | `#D9E0EA` |
-| `--reader-glass-pill-shadow` | `var(--reader-glass-pill-shadow-light)` | `0 8px 20px rgba(20, 33, 61, 0.14)` |
-| `--reader-glass-shadow` | `var(--reader-glass-shadow-light)` | `0 8px 22px rgba(20, 33, 61, 0.12)` |
-| `--reader-sheet-bg` | `var(--reader-sheet-bg-light)` | `rgba(251, 252, 253, 0.96)` |
 | `--shadow-1` | `0 1px 2px rgba(20, 33, 61, 0.05)` | `0 1px 2px rgba(20, 33, 61, 0.05)` |
 | `--shadow-2` | `0 1px 3px rgba(20, 33, 61, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)` | `0 1px 3px rgba(20, 33, 61, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)` |
 | `--shadow-3` | `0 12px 32px rgba(20, 33, 61, 0.12)` | `0 12px 32px rgba(20, 33, 61, 0.12)` |
@@ -408,60 +374,44 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--dialog-limit` | `@media (width < 768px) > dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)))` |
 | `--dialog-limit` | `:root[data-ime-open] dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--space-8))` |
 | `--focus-ring` | `@media (forced-colors: active) > :root, [data-theme], .ash-paper-surface` | `Highlight` |
-| `--hl-amber-edge` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-amber-edge-dark)` |
-| `--hl-amber-edge` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-amber-edge-light)` |
-| `--hl-amber-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-amber-fill-dark)` |
-| `--hl-amber-fill` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-amber-fill-dark)` |
-| `--hl-amber-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-amber-fill-light)` |
-| `--hl-amber-fill` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-amber-fill-light)` |
-| `--hl-amber-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-amber-swatch-dark)` |
-| `--hl-amber-swatch` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-amber-swatch-dark)` |
-| `--hl-amber-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-amber-swatch-light)` |
-| `--hl-amber-swatch` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-amber-swatch-light)` |
-| `--hl-cobalt-edge` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-cobalt-edge-dark)` |
-| `--hl-cobalt-edge` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-cobalt-edge-light)` |
-| `--hl-cobalt-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-cobalt-fill-dark)` |
-| `--hl-cobalt-fill` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-cobalt-fill-dark)` |
-| `--hl-cobalt-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-cobalt-fill-light)` |
-| `--hl-cobalt-fill` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-cobalt-fill-light)` |
-| `--hl-cobalt-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-cobalt-swatch-dark)` |
-| `--hl-cobalt-swatch` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-cobalt-swatch-dark)` |
-| `--hl-cobalt-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-cobalt-swatch-light)` |
-| `--hl-cobalt-swatch` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-cobalt-swatch-light)` |
-| `--hl-emerald-edge` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-emerald-edge-dark)` |
-| `--hl-emerald-edge` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-emerald-edge-light)` |
-| `--hl-emerald-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-emerald-fill-dark)` |
-| `--hl-emerald-fill` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-emerald-fill-dark)` |
-| `--hl-emerald-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-emerald-fill-light)` |
-| `--hl-emerald-fill` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-emerald-fill-light)` |
-| `--hl-emerald-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-emerald-swatch-dark)` |
-| `--hl-emerald-swatch` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-emerald-swatch-dark)` |
-| `--hl-emerald-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-emerald-swatch-light)` |
-| `--hl-emerald-swatch` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-emerald-swatch-light)` |
-| `--hl-rose-edge` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-rose-edge-dark)` |
-| `--hl-rose-edge` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-rose-edge-light)` |
-| `--hl-rose-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-rose-fill-dark)` |
-| `--hl-rose-fill` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-rose-fill-dark)` |
-| `--hl-rose-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-rose-fill-light)` |
-| `--hl-rose-fill` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-rose-fill-light)` |
-| `--hl-rose-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-rose-swatch-dark)` |
-| `--hl-rose-swatch` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-rose-swatch-dark)` |
-| `--hl-rose-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-rose-swatch-light)` |
-| `--hl-rose-swatch` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-rose-swatch-light)` |
-| `--hl-teal-edge` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-teal-edge-dark)` |
-| `--hl-teal-edge` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-teal-edge-light)` |
-| `--hl-teal-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-teal-fill-dark)` |
-| `--hl-teal-fill` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-teal-fill-dark)` |
-| `--hl-teal-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-teal-fill-light)` |
-| `--hl-teal-fill` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-teal-fill-light)` |
-| `--hl-teal-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]), .pdf-reader[data-reading-tone="night"]` | `var(--hl-teal-swatch-dark)` |
-| `--hl-teal-swatch` | `.pdf-page-surface[data-reading-tone="night"]` | `var(--hl-teal-swatch-dark)` |
-| `--hl-teal-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="original"]), .library-layout:has(.pdf-reader[data-reading-tone="sepia"]), .pdf-reader[data-reading-tone="original"], .pdf-reader[data-reading-tone="sepia"]` | `var(--hl-teal-swatch-light)` |
-| `--hl-teal-swatch` | `.pdf-page-surface[data-reading-tone="original"], .pdf-page-surface[data-reading-tone="sepia"], .pdf-page-surface[data-reading-tone][data-peek-original="true"]` | `var(--hl-teal-swatch-light)` |
+| `--focus-ring` | `@media (forced-colors: active) > .pdf-reader, .pdf-reader .ash-paper-surface` | `Highlight` |
+| `--hl-amber-edge` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-amber-edge-dark)` |
+| `--hl-amber-edge` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-amber-edge-light)` |
+| `--hl-amber-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-amber-fill-dark)` |
+| `--hl-amber-fill` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-amber-fill-light)` |
+| `--hl-amber-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-amber-swatch-dark)` |
+| `--hl-amber-swatch` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-amber-swatch-light)` |
+| `--hl-cobalt-edge` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-cobalt-edge-dark)` |
+| `--hl-cobalt-edge` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-cobalt-edge-light)` |
+| `--hl-cobalt-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-cobalt-fill-dark)` |
+| `--hl-cobalt-fill` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-cobalt-fill-light)` |
+| `--hl-cobalt-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-cobalt-swatch-dark)` |
+| `--hl-cobalt-swatch` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-cobalt-swatch-light)` |
+| `--hl-emerald-edge` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-emerald-edge-dark)` |
+| `--hl-emerald-edge` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-emerald-edge-light)` |
+| `--hl-emerald-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-emerald-fill-dark)` |
+| `--hl-emerald-fill` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-emerald-fill-light)` |
+| `--hl-emerald-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-emerald-swatch-dark)` |
+| `--hl-emerald-swatch` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-emerald-swatch-light)` |
+| `--hl-rose-edge` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-rose-edge-dark)` |
+| `--hl-rose-edge` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-rose-edge-light)` |
+| `--hl-rose-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-rose-fill-dark)` |
+| `--hl-rose-fill` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-rose-fill-light)` |
+| `--hl-rose-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-rose-swatch-dark)` |
+| `--hl-rose-swatch` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-rose-swatch-light)` |
+| `--hl-teal-edge` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-teal-edge-dark)` |
+| `--hl-teal-edge` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-teal-edge-light)` |
+| `--hl-teal-fill` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-teal-fill-dark)` |
+| `--hl-teal-fill` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-teal-fill-light)` |
+| `--hl-teal-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-teal-swatch-dark)` |
+| `--hl-teal-swatch` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-teal-swatch-light)` |
 | `--oc-height` | `@media (width < 768px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(120px, 42dvh)` |
 | `--pdf-link-focus-ink` | `@media (forced-colors: active) > :root, [data-theme], .ash-paper-surface` | `Highlight` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `var(--reader-backdrop-night)` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `var(--reader-backdrop-sepia)` |
+| `--reader-page-ink` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--reader-tone-night-fg)` |
+| `--reader-page-ink` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--reader-tone-original-fg)` |
+| `--reader-page-ink` | `.pdf-reader[data-reading-tone="sepia"]:not([data-peek-original="true"])` | `var(--reader-tone-sepia-fg)` |
 | `--safe-foot` | `:root[data-ime-open] .ash-shell` | `8px` |
 | `--today-heading-lg` | `@media (width >= 1024px) > .today-heading` | `var(--type-hero)` |
 

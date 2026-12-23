@@ -44,19 +44,19 @@
   /* Bộ màu highlight PDF 5 màu đồng bộ ô chọn và lớp tô trên trang (RM-30). */
   --hl-amber-fill-light: rgba(250, 186, 12, 0.38);
   --hl-amber-swatch-light: #FAD980;
-  --hl-amber-edge-light: #A66008;
+  --hl-amber-edge-light: #B86E0A;
   --hl-teal-fill-light: rgba(0, 178, 198, 0.36);
   --hl-teal-swatch-light: #82D5DA;
-  --hl-teal-edge-light: #0B7285;
+  --hl-teal-edge-light: #0C7F94;
   --hl-emerald-fill-light: rgba(48, 196, 62, 0.36);
   --hl-emerald-swatch-light: #99DE98;
-  --hl-emerald-edge-light: #157A3C;
+  --hl-emerald-edge-light: #198744;
   --hl-cobalt-fill-light: rgba(76, 102, 248, 0.34);
   --hl-cobalt-swatch-light: #AAB4F2;
-  --hl-cobalt-edge-light: #244FD4;
+  --hl-cobalt-edge-light: #3D68F5;
   --hl-rose-fill-light: rgba(238, 72, 114, 0.34);
   --hl-rose-swatch-light: #F4A6B4;
-  --hl-rose-edge-light: #C41E4B;
+  --hl-rose-edge-light: #D62B5A;
   --hl-amber-fill-dark: rgba(250, 186, 20, 0.36);
   --hl-amber-swatch-dark: #755B19;
   --hl-amber-edge-dark: #F0B840;
@@ -72,8 +72,7 @@
   --hl-rose-fill-dark: rgba(246, 76, 120, 0.36);
   --hl-rose-swatch-dark: #752E44;
   --hl-rose-edge-dark: #F77E9B;
-  /* Tông đọc PDF, lớp tìm kiếm/liên kết và bề mặt HUD kính mờ của trình đọc (RM-30). */
-  --reader-tone-original-bg: #FFFFFF;
+  /* Tông đọc PDF, lớp tìm kiếm/liên kết và bề mặt trang trình đọc (RM-30). */
   --reader-tone-original-fg: #16181D;
   --reader-tone-sepia-bg: #F4ECD8;
   --reader-tone-sepia-fg: #241E17;
@@ -94,18 +93,6 @@
   --reader-search-current-fill: rgba(20, 184, 166, 0.34);
   --reader-whisper-track: rgba(128, 128, 128, 0.25);
   --reader-bubble-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
-  --reader-glass-bg-dark: rgba(16, 21, 28, 0.86);
-  --reader-glass-bg-light: rgba(251, 252, 253, 0.92);
-  --reader-glass-pill-bg-dark: rgba(16, 21, 28, 0.88);
-  --reader-glass-pill-bg-light: rgba(251, 252, 253, 0.94);
-  --reader-glass-border-dark: rgba(255, 255, 255, 0.11);
-  --reader-glass-pill-border-dark: rgba(255, 255, 255, 0.14);
-  --reader-glass-shadow-dark: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --reader-glass-shadow-light: 0 8px 22px rgba(20, 33, 61, 0.12);
-  --reader-glass-pill-shadow-dark: 0 8px 22px rgba(0, 0, 0, 0.36);
-  --reader-glass-pill-shadow-light: 0 8px 20px rgba(20, 33, 61, 0.14);
-  --reader-sheet-bg-dark: rgba(16, 21, 28, 0.94);
-  --reader-sheet-bg-light: rgba(251, 252, 253, 0.96);
   --control-min: 36px;
   --control-compact: 32px;
   --control-touch: 48px;

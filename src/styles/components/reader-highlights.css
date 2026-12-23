@@ -10,21 +10,9 @@
   }
 }
 
-.library-layout:has(.pdf-reader[data-reading-tone="night"]),
-.pdf-reader[data-reading-tone="night"] {
-  --hl-amber-fill: var(--hl-amber-fill-dark);
-  --hl-amber-swatch: var(--hl-amber-swatch-dark);
-  --hl-teal-fill: var(--hl-teal-fill-dark);
-  --hl-teal-swatch: var(--hl-teal-swatch-dark);
-  --hl-emerald-fill: var(--hl-emerald-fill-dark);
-  --hl-emerald-swatch: var(--hl-emerald-swatch-dark);
-  --hl-cobalt-fill: var(--hl-cobalt-fill-dark);
-  --hl-cobalt-swatch: var(--hl-cobalt-swatch-dark);
-  --hl-rose-fill: var(--hl-rose-fill-dark);
-  --hl-rose-swatch: var(--hl-rose-swatch-dark);
-}
-
-.pdf-page-surface[data-reading-tone="night"] {
+/* Đặt bộ token --hl-* và mực trang tại một nơi duy nhất theo tông đang hiển thị (gồm Màu gốc). */
+.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])),
+.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"]) {
   --hl-amber-fill: var(--hl-amber-fill-dark);
   --hl-amber-swatch: var(--hl-amber-swatch-dark);
   --hl-amber-edge: var(--hl-amber-edge-dark);
@@ -40,27 +28,11 @@
   --hl-rose-fill: var(--hl-rose-fill-dark);
   --hl-rose-swatch: var(--hl-rose-swatch-dark);
   --hl-rose-edge: var(--hl-rose-edge-dark);
+  --reader-page-ink: var(--reader-tone-night-fg);
 }
 
-.library-layout:has(.pdf-reader[data-reading-tone="original"]),
-.library-layout:has(.pdf-reader[data-reading-tone="sepia"]),
-.pdf-reader[data-reading-tone="original"],
-.pdf-reader[data-reading-tone="sepia"] {
-  --hl-amber-fill: var(--hl-amber-fill-light);
-  --hl-amber-swatch: var(--hl-amber-swatch-light);
-  --hl-teal-fill: var(--hl-teal-fill-light);
-  --hl-teal-swatch: var(--hl-teal-swatch-light);
-  --hl-emerald-fill: var(--hl-emerald-fill-light);
-  --hl-emerald-swatch: var(--hl-emerald-swatch-light);
-  --hl-cobalt-fill: var(--hl-cobalt-fill-light);
-  --hl-cobalt-swatch: var(--hl-cobalt-swatch-light);
-  --hl-rose-fill: var(--hl-rose-fill-light);
-  --hl-rose-swatch: var(--hl-rose-swatch-light);
-}
-
-.pdf-page-surface[data-reading-tone="original"],
-.pdf-page-surface[data-reading-tone="sepia"],
-.pdf-page-surface[data-reading-tone][data-peek-original="true"] {
+.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])),
+.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"]) {
   --hl-amber-fill: var(--hl-amber-fill-light);
   --hl-amber-swatch: var(--hl-amber-swatch-light);
   --hl-amber-edge: var(--hl-amber-edge-light);
@@ -76,6 +48,11 @@
   --hl-rose-fill: var(--hl-rose-fill-light);
   --hl-rose-swatch: var(--hl-rose-swatch-light);
   --hl-rose-edge: var(--hl-rose-edge-light);
+  --reader-page-ink: var(--reader-tone-original-fg);
+}
+
+.pdf-reader[data-reading-tone="sepia"]:not([data-peek-original="true"]) {
+  --reader-page-ink: var(--reader-tone-sepia-fg);
 }
 
 .pdf-hl-amber {
@@ -132,4 +109,44 @@
 .pdf-search-rect.is-current-hit {
   background: var(--reader-search-current-fill);
   border: 1.5px solid var(--accent);
+}
+
+@media (prefers-contrast: more) {
+  .pdf-hl-amber { border: 1px solid var(--hl-amber-edge); }
+  .pdf-hl-teal { border: 1px solid var(--hl-teal-edge); }
+  .pdf-hl-emerald { border: 1px solid var(--hl-emerald-edge); }
+  .pdf-hl-cobalt { border: 1px solid var(--hl-cobalt-edge); }
+  .pdf-hl-rose { border: 1px solid var(--hl-rose-edge); }
+}
+
+@media (forced-colors: active) {
+  .pdf-reader,
+  .pdf-reader .ash-paper-surface {
+    --focus-ring: Highlight;
+  }
+
+  .pdf-hl-rect,
+  .lib-hl-swatch {
+    forced-color-adjust: none;
+  }
+
+  .pdf-hl-rect {
+    border: 1px solid currentColor;
+  }
+
+  .pdf-hl-rect.is-active {
+    outline-color: var(--focus-ring);
+  }
+
+  .lib-hl-swatch:not(.pdf-hl-pin-bar)[data-hl-color] {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+
+  .pdf-hl-pin-bar[data-hl-color] {
+    border-color: currentColor;
+  }
+
+  .pdf-hl-pin-bar[data-hl-color][data-active="true"] {
+    border-color: var(--focus-ring);
+  }
 }

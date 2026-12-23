@@ -524,11 +524,15 @@ input.pdf-search-input {
   right: 8%;
 }
 .pdf-hl-pin-bar {
-  border-color: var(--border-strong);
   transition: transform var(--motion-ui) var(--ease-standard), border-color var(--motion-ui) var(--ease-standard);
 }
+.pdf-hl-pin-bar[data-hl-color="amber"] { border-color: var(--hl-amber-edge); }
+.pdf-hl-pin-bar[data-hl-color="teal"] { border-color: var(--hl-teal-edge); }
+.pdf-hl-pin-bar[data-hl-color="emerald"] { border-color: var(--hl-emerald-edge); }
+.pdf-hl-pin-bar[data-hl-color="cobalt"] { border-color: var(--hl-cobalt-edge); }
+.pdf-hl-pin-bar[data-hl-color="rose"] { border-color: var(--hl-rose-edge); }
 .pdf-hl-pin-bar[data-active="true"] {
-  border-color: var(--text-primary);
+  border-color: var(--reader-page-ink);
   transform: scale(1.15);
 }
 @media (prefers-reduced-motion: reduce) {

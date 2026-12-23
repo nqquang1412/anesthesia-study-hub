@@ -20,7 +20,7 @@ export const PDF_READING_TONE_OPTIONS: readonly PdfReadingToneOption[] = [
     shortLabel: 'Gốc',
     label: 'Nền gốc',
     hint: 'Màu trắng gốc cho ảnh giải phẫu, siêu âm và đồ thị.',
-    swatchBg: 'var(--reader-tone-original-bg)',
+    swatchBg: 'var(--surface-paper-card)',
     swatchFg: 'var(--reader-tone-original-fg)',
   },
   {

@@ -609,7 +609,7 @@ describe('AppShell', () => {
       expect(lightComputed.getPropertyValue('--focus-ring').trim()).toBe('#C2571A');
       expect(lightComputed.getPropertyValue('--due').trim()).toBe('#8A4A10');
       expect(lightComputed.getPropertyValue('--hl-teal-swatch').trim()).toBe('#82D5DA');
-      expect(lightComputed.getPropertyValue('--hl-teal-edge').trim()).toBe('#0B7285');
+      expect(lightComputed.getPropertyValue('--hl-teal-edge').trim()).toBe('#0C7F94');
       expect(lightComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#F1F5FB');
 
       // Also verify dark theme overrides light meta color-scheme cleanly
@@ -651,7 +651,7 @@ describe('AppShell', () => {
       expect(darkComputed.getPropertyValue('--focus-ring').trim()).toBe('#FFC48A');
       expect(darkComputed.getPropertyValue('--due').trim()).toBe('#F0B56C');
       expect(darkComputed.getPropertyValue('--hl-teal-swatch').trim()).toBe('#82D5DA');
-      expect(darkComputed.getPropertyValue('--hl-teal-edge').trim()).toBe('#3CC8D9');
+      expect(darkComputed.getPropertyValue('--hl-teal-edge').trim()).toBe('#0C7F94');
       expect(darkComputed.getPropertyValue('--danger-action-fg').trim()).toBe('#FFFFFF');
       expect(darkComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#1C2531');
       expect(darkComputed.getPropertyValue('--monitor-ecg').trim()).toBe('#4CA87A');

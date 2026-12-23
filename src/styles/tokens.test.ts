@@ -894,7 +894,7 @@ it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :
   expect(trimPinRail.get('right')).toBe('8%');
 });
 
-it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 swatch vs trang <= 10, đôi một >= 20, chữ đọc rõ và 0 màu cứng trong reader CSS/pdfReadingTone', () => {
+it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô chọn thật, Màu gốc, vạch lề, forced-colors, prefers-contrast và 0 màu cứng', () => {
   const parseColor = (raw: string): [number, number, number, number] => {
     const s = raw.trim();
     const hex = /^#([\da-f]{6})$/i.exec(s);
@@ -972,156 +972,246 @@ it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 swatch vs trang <=
   // Kiểm chuẩn hàm CIEDE2000 theo cặp tham chiếu Sharma-Wu-Dalal (2005).
   expect(deltaE2000Lab([50, 2.6772, -79.7751], [50, 0, -82.7485])).toBeCloseTo(2.0425, 4);
 
-  const collectVars = (matcher: (sel: string) => boolean) => {
-    const map = new Map<string, string>();
-    sheet.walkRules(rule => {
-      if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
-      if (!rule.selectors.some(matcher)) return;
-      rule.walkDecls(/^--/, d => { map.set(d.prop, d.value.trim()); });
-    });
-    return map;
-  };
-  const baseVars = collectVars(s => s.includes(':where(:root)') && !s.includes('color-scheme'));
-  const hybridVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="dark"]') && !s.includes('uniform'))]);
-  const obsidianVars = new Map([...hybridVars, ...collectVars(s => s.includes('[data-surface-mode="uniform"]'))]);
-  const ivoryVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="light"]'))]);
-  const toneNightVars = collectVars(s => s.trim() === '.pdf-page-surface[data-reading-tone="night"]');
-  const toneLightVars = collectVars(s => s.trim() === '.pdf-page-surface[data-reading-tone="original"]');
-  const resolveVar = (vars: Map<string, string>, raw: string, depth = 0): string => {
-    if (depth > 8) throw new Error(`Vòng alias: ${raw}`);
-    const m = /^var\((--[\w-]+)\)$/.exec(raw.trim());
-    if (!m) return raw.trim();
-    const next = vars.get(m[1]);
-    if (!next) throw new Error(`Thiếu token ${m[1]}`);
-    return resolveVar(vars, next, depth + 1);
-  };
-
-  // 1) Giữ nguyên 5 khóa SQLite, nhãn tiếng Việt và nối chung --hl-*-swatch.
+  // 1) Giữ nguyên 5 khóa SQLite, nhãn tiếng Việt và bỏ trường chết swatchVar.
   const keys = ['amber', 'teal', 'emerald', 'cobalt', 'rose'] as const;
   expect(HIGHLIGHT_COLOR_OPTIONS.map(o => o.key)).toEqual(keys);
   expect(HIGHLIGHT_COLOR_OPTIONS.map(o => o.label)).toEqual([
     'Vàng hổ phách', 'Xanh ngọc', 'Lục bảo', 'Xanh lam', 'San hô',
   ]);
   for (const opt of HIGHLIGHT_COLOR_OPTIONS) {
-    expect(opt.swatchVar).toBe(`var(--hl-${opt.key}-swatch)`);
     expect(opt.className).toBe(`pdf-hl-${opt.key}`);
+    expect('swatchVar' in opt).toBe(false);
   }
 
-  // 2) Kiểm ΔE2000 swatch vs lớp tô trên trang <= 10, đôi một >= 20 và chữ trên trang >= 4,5:1
-  // trên cả 3 giao diện (Ivory, Hybrid, Obsidian) và mọi tông đọc (original, sepia, night, raster lọc).
-  const originalPaper = resolveVar(ivoryVars, 'var(--reader-tone-original-bg)');
-  const sepiaPaper = resolveVar(ivoryVars, 'var(--reader-tone-sepia-bg)');
-  const nightPaper = resolveVar(obsidianVars, 'var(--reader-tone-night-bg)');
-  const nightInk = resolveVar(obsidianVars, 'var(--reader-tone-night-fg)');
-  const scenarios: {
-    name: string;
-    vars: Map<string, string>;
-    papers: { label: string; bg: string; ink: string }[];
-  }[] = [
-    {
-      name: 'Ivory (gốc)',
-      vars: ivoryVars,
-      papers: [
-        { label: 'original', bg: originalPaper, ink: '#000000' },
-        { label: 'sepia', bg: sepiaPaper, ink: '#14100C' },
-      ],
-    },
-    {
-      name: 'Hybrid (tối lai)',
-      vars: hybridVars,
-      papers: [
-        { label: 'sepia', bg: sepiaPaper, ink: '#14100C' },
-        { label: 'sepia-raster', bg: '#F5F5F1', ink: '#000000' },
-        { label: 'original', bg: originalPaper, ink: '#000000' },
-      ],
-    },
-    {
-      name: 'Obsidian (tối)',
-      vars: obsidianVars,
-      papers: [
-        { label: 'night', bg: nightPaper, ink: nightInk },
-        { label: 'night-raster', bg: '#0F0F0F', ink: '#E2E2E2' },
-      ],
-    },
-    {
-      name: 'Ivory + tông Đêm OLED',
-      vars: new Map([...ivoryVars, ...toneNightVars]),
-      papers: [
-        { label: 'night', bg: nightPaper, ink: nightInk },
-        { label: 'night-raster', bg: '#0F0F0F', ink: '#E2E2E2' },
-      ],
-    },
-    {
-      name: 'Obsidian + tông Gốc/Giấy ấm',
-      vars: new Map([...obsidianVars, ...toneLightVars]),
-      papers: [
-        { label: 'original', bg: originalPaper, ink: '#000000' },
-        { label: 'sepia', bg: sepiaPaper, ink: '#14100C' },
-      ],
-    },
-  ];
+  // 2) Nạp CSS thật vào DOM (jsdom) và đo trực tiếp ở nơi từng ô chọn, lớp tô và vạch lề thật sự nằm
+  // trên đủ 9 tổ hợp (3 giao diện × 3 tông đọc) + 3 ca Đêm bật "Màu gốc" (data-peek-original="true").
+  const readerStyle = document.createElement('style');
+  readerStyle.textContent = [
+    readSourceCss('src/styles/tokens/primitives.css'),
+    readSourceCss('src/styles/tokens/semantic.css'),
+    readSourceCss('src/styles/tokens/modes.css'),
+    readSourceCss('src/styles/components/reader-page.css'),
+    readSourceCss('src/styles/components/reader-controls.css'),
+    readSourceCss('src/styles/components/reader-highlights.css'),
+  ].join('\n');
+  const host = document.createElement('div');
+  document.head.appendChild(readerStyle);
+  document.body.appendChild(host);
 
-  for (const sc of scenarios) {
-    const swatches = keys.map(k => {
-      const hex = resolveVar(sc.vars, `var(--hl-${k}-swatch)`);
-      const [r, g, b] = parseColor(hex);
-      return { key: k, rgb: [r, g, b] as [number, number, number] };
+  try {
+    const resolveProp = (el: Element, prop: string): string => {
+      const style = getComputedStyle(el);
+      let raw = style.getPropertyValue(prop).trim();
+      for (let depth = 0; depth < 8; depth++) {
+        const m = /^var\(\s*(--[\w-]+)\s*\)$/.exec(raw);
+        if (!m) break;
+        raw = style.getPropertyValue(m[1]).trim();
+      }
+      return raw;
+    };
+
+    const themeConfigs = [
+      { name: 'Ivory', theme: 'light', surfaceMode: 'hybrid' },
+      { name: 'Hybrid', theme: 'dark', surfaceMode: 'hybrid' },
+      { name: 'Obsidian', theme: 'dark', surfaceMode: 'uniform' },
+    ] as const;
+
+    const toneCases = [
+      {
+        label: 'original',
+        readingTone: 'original',
+        peekOriginal: false,
+        expectedInkToken: '--reader-tone-original-fg',
+        papers: [{ label: 'white', bg: '#FFFFFF', ink: '#000000' }],
+      },
+      {
+        label: 'sepia',
+        readingTone: 'sepia',
+        peekOriginal: false,
+        expectedInkToken: '--reader-tone-sepia-fg',
+        papers: [
+          { label: 'sepia', bg: '#F4ECD8', ink: '#14100C' },
+          { label: 'sepia-raster', bg: '#F5F5F1', ink: '#000000' },
+        ],
+      },
+      {
+        label: 'night',
+        readingTone: 'night',
+        peekOriginal: false,
+        expectedInkToken: '--reader-tone-night-fg',
+        papers: [
+          { label: 'night', bg: '#14171C', ink: '#E3DFD6' },
+          { label: 'night-raster', bg: '#0F0F0F', ink: '#E2E2E2' },
+        ],
+      },
+      {
+        label: 'night+peek-original',
+        readingTone: 'night',
+        peekOriginal: true,
+        expectedInkToken: '--reader-tone-original-fg',
+        papers: [{ label: 'peek-white', bg: '#FFFFFF', ink: '#000000' }],
+      },
+    ] as const;
+
+    for (const tc of themeConfigs) {
+      for (const tone of toneCases) {
+        host.innerHTML = `
+          <div class="ash-shell" data-theme="${tc.theme}" data-surface-mode="${tc.surfaceMode}">
+            <div class="library-layout">
+              <aside class="reader-toc">
+                ${keys.map(k => `<span class="lib-hl-swatch" data-loc="sidebar" data-hl-color="${k}"></span>`).join('')}
+              </aside>
+              <section class="pdf-reader" data-reading-tone="${tone.readingTone}"${tone.peekOriginal ? ' data-peek-original="true"' : ''}>
+                <div class="ash-paper-surface">
+                  <div class="pdf-page-surface" data-reading-tone="${tone.readingTone}"${tone.peekOriginal ? ' data-peek-original="true"' : ''}>
+                    ${keys.map(k => `<div class="pdf-hl-rect pdf-hl-${k}" data-hl-rect="${k}"></div>`).join('')}
+                    ${keys.map(k => `<span class="pdf-hl-pin-bar lib-hl-swatch" data-pin-idle="${k}" data-hl-color="${k}"></span>`).join('')}
+                    ${keys.map(k => `<span class="pdf-hl-pin-bar lib-hl-swatch" data-pin-active="${k}" data-hl-color="${k}" data-active="true"></span>`).join('')}
+                  </div>
+                </div>
+                <div class="pdf-quick-pill">
+                  ${keys.map(k => `<span class="lib-hl-swatch" data-loc="pill" data-hl-color="${k}"></span>`).join('')}
+                </div>
+                <div class="pdf-annotation">
+                  ${keys.map(k => `<span class="lib-hl-swatch" data-loc="drawer" data-hl-color="${k}"></span>`).join('')}
+                </div>
+              </section>
+            </div>
+          </div>
+        `;
+
+        const tag = `${tc.name}/${tone.label}`;
+        const swatchesByLoc: Record<string, [number, number, number][]> = { sidebar: [], pill: [], drawer: [] };
+
+        for (const k of keys) {
+          const sidebarEl = host.querySelector(`[data-loc="sidebar"][data-hl-color="${k}"]`)!;
+          const pillEl = host.querySelector(`[data-loc="pill"][data-hl-color="${k}"]`)!;
+          const drawerEl = host.querySelector(`[data-loc="drawer"][data-hl-color="${k}"]`)!;
+          const rectEl = host.querySelector(`[data-hl-rect="${k}"]`)!;
+          const pinIdleEl = host.querySelector(`[data-pin-idle="${k}"]`)!;
+          const pinActiveEl = host.querySelector(`[data-pin-active="${k}"]`)!;
+
+          const swSidebar = resolveProp(sidebarEl, `--hl-${k}-swatch`);
+          const swPill = resolveProp(pillEl, `--hl-${k}-swatch`);
+          const swDrawer = resolveProp(drawerEl, `--hl-${k}-swatch`);
+          const swPin = resolveProp(pinIdleEl, `--hl-${k}-swatch`);
+          expect(swPill, `${tag}: pill khác sidebar (${k})`).toBe(swSidebar);
+          expect(swDrawer, `${tag}: drawer khác sidebar (${k})`).toBe(swSidebar);
+          expect(swPin, `${tag}: pin khác sidebar (${k})`).toBe(swSidebar);
+
+          const swColor = parseColor(swSidebar);
+          expect(parseColor(resolveProp(sidebarEl, 'background-color')), `${tag}: nền sidebar ${k}`).toEqual(swColor);
+          expect(parseColor(resolveProp(pillEl, 'background-color')), `${tag}: nền pill ${k}`).toEqual(swColor);
+          expect(parseColor(resolveProp(drawerEl, 'background-color')), `${tag}: nền drawer ${k}`).toEqual(swColor);
+
+          const swRgb = swColor.slice(0, 3) as [number, number, number];
+          swatchesByLoc.sidebar.push(swRgb);
+          swatchesByLoc.pill.push(parseColor(swPill).slice(0, 3) as [number, number, number]);
+          swatchesByLoc.drawer.push(parseColor(swDrawer).slice(0, 3) as [number, number, number]);
+
+          const fill = resolveProp(rectEl, `--hl-${k}-fill`);
+          expect(parseColor(resolveProp(rectEl, 'background-color')), `${tag}: nền lớp tô ${k}`).toEqual(parseColor(fill));
+
+          const pinIdleBorder = resolveProp(pinIdleEl, 'border-color');
+          const expectedEdge = resolveProp(pinIdleEl, `--hl-${k}-edge`);
+          expect(parseColor(pinIdleBorder), `${tag}: viền vạch lề ${k} phải dùng --hl-${k}-edge`).toEqual(parseColor(expectedEdge));
+
+          const pinActiveBorder = resolveProp(pinActiveEl, 'border-color');
+          const expectedPageInk = resolveProp(pinActiveEl, tone.expectedInkToken);
+          expect(parseColor(pinActiveBorder), `${tag}: viền vạch lề đang chọn phải bám tông trang`).toEqual(parseColor(expectedPageInk));
+
+          const edgeRgb = parseColor(expectedEdge).slice(0, 3) as [number, number, number];
+          const activeInkRgb = parseColor(expectedPageInk).slice(0, 3) as [number, number, number];
+
+          for (const paper of tone.papers) {
+            const paperRgb = parseColor(paper.bg).slice(0, 3) as [number, number, number];
+            const visibleBg = compositeOver(fill, paper.bg);
+            const dE = deltaE2000(swRgb, visibleBg);
+            expect(dE, `${tag}/${paper.label}: ΔE2000(${k}) = ${dE.toFixed(2)} > 10`).toBeLessThanOrEqual(10);
+
+            const visibleInk = compositeOver(fill, paper.ink);
+            const textCr = contrastRgb(visibleInk, visibleBg);
+            expect(textCr, `${tag}/${paper.label}: tương phản chữ ${k} = ${textCr.toFixed(2)} < 4.5`).toBeGreaterThanOrEqual(4.5);
+
+            const edgeCr = contrastRgb(edgeRgb, paperRgb);
+            expect(edgeCr, `${tag}/${paper.label}: viền vạch lề ${k} = ${edgeCr.toFixed(2)} < 3.0`).toBeGreaterThanOrEqual(3.0);
+
+            const activeCr = contrastRgb(activeInkRgb, paperRgb);
+            expect(activeCr, `${tag}/${paper.label}: viền vạch lề đang chọn = ${activeCr.toFixed(2)} < 3.0`).toBeGreaterThanOrEqual(3.0);
+          }
+        }
+
+        for (const [loc, list] of Object.entries(swatchesByLoc)) {
+          for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+              const pairDe = deltaE2000(list[i], list[j]);
+              expect(pairDe, `${tag}/${loc}: ΔE2000 đôi ${keys[i]}-${keys[j]} = ${pairDe.toFixed(2)} < 20`).toBeGreaterThanOrEqual(20);
+            }
+          }
+        }
+      }
+    }
+
+    // 3) pdfReadingTone.ts dùng lại --surface-paper-card và --reader-tone-*, không còn hex, đạt tương phản >= 4,5:1.
+    const readingToneSrc = readFileSync('src/features/library/pdfReadingTone.ts', 'utf8');
+    expect(readingToneSrc).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(/i);
+    const probeRoot = host.querySelector('.ash-shell')!;
+    for (const option of PDF_READING_TONE_OPTIONS) {
+      expect(option.swatchBg).toBe(
+        option.value === 'original' ? 'var(--surface-paper-card)' : `var(--reader-tone-${option.value}-bg)`,
+      );
+      expect(option.swatchFg).toBe(`var(--reader-tone-${option.value}-fg)`);
+      const bgName = /^var\((--[\w-]+)\)$/.exec(option.swatchBg)![1];
+      const fgName = /^var\((--[\w-]+)\)$/.exec(option.swatchFg)![1];
+      const bg = parseColor(resolveProp(probeRoot, bgName)).slice(0, 3) as [number, number, number];
+      const fg = parseColor(resolveProp(probeRoot, fgName)).slice(0, 3) as [number, number, number];
+      expect(contrastRgb(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // 4) Không lặp khai báo --hl-* ở vùng con .pdf-page-surface; hỗ trợ prefers-contrast: more và forced-colors: active.
+    const hlCss = readSourceCss('src/styles/components/reader-highlights.css');
+    expect(hlCss).not.toContain('.pdf-page-surface');
+    const hlSheet = parse(hlCss);
+    const moreContrastBorders = new Map<string, string>();
+    const forcedColorDecls: string[] = [];
+    hlSheet.walkAtRules('media', rule => {
+      if (rule.params.trim() === '(prefers-contrast: more)') {
+        rule.walkDecls('border', d => {
+          if (d.parent?.type === 'rule') moreContrastBorders.set(d.parent.selector.trim(), d.value.trim());
+        });
+      }
+      if (rule.params.trim() === '(forced-colors: active)') {
+        rule.walkDecls(d => {
+          if (d.parent?.type === 'rule') forcedColorDecls.push(`${d.parent.selector.replace(/\s+/g, ' ').trim()} => ${d.prop}: ${d.value.trim()}`);
+        });
+      }
     });
-    for (let i = 0; i < swatches.length; i++) {
-      for (let j = i + 1; j < swatches.length; j++) {
-        const pairDe = deltaE2000(swatches[i].rgb, swatches[j].rgb);
-        expect(
-          pairDe,
-          `${sc.name}: ΔE2000 đôi swatch ${swatches[i].key}-${swatches[j].key} = ${pairDe.toFixed(2)} < 20`,
-        ).toBeGreaterThanOrEqual(20);
-      }
+    for (const k of keys) {
+      expect(moreContrastBorders.get(`.pdf-hl-${k}`)).toBe(`1px solid var(--hl-${k}-edge)`);
     }
-    for (const sw of swatches) {
-      const fill = resolveVar(sc.vars, `var(--hl-${sw.key}-fill)`);
-      for (const paper of sc.papers) {
-        const visibleBg = compositeOver(fill, paper.bg);
-        const dE = deltaE2000(sw.rgb, visibleBg);
-        expect(
-          dE,
-          `${sc.name}/${paper.label}: ΔE2000(${sw.key}) = ${dE.toFixed(2)} > 10`,
-        ).toBeLessThanOrEqual(10);
-        const visibleInk = compositeOver(fill, paper.ink);
-        const textCr = contrastRgb(visibleInk, visibleBg);
-        expect(
-          textCr,
-          `${sc.name}/${paper.label}: tương phản chữ trên ${sw.key} = ${textCr.toFixed(2)}:1 < 4.5:1`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
+    expect(forcedColorDecls).toContain('.pdf-hl-rect, .lib-hl-swatch => forced-color-adjust: none');
+    expect(forcedColorDecls).toContain('.pdf-hl-rect => border: 1px solid currentColor');
+    expect(forcedColorDecls).toContain('.pdf-hl-rect.is-active => outline-color: var(--focus-ring)');
+    expect(forcedColorDecls).toContain('.pdf-hl-pin-bar[data-hl-color] => border-color: currentColor');
+    expect(forcedColorDecls).toContain('.pdf-hl-pin-bar[data-hl-color][data-active="true"] => border-color: var(--focus-ring)');
+
+    // 5) 0 literal màu trong 4 tệp CSS trình đọc và giữ nguyên token che ảnh (--mask-*).
+    const colorLiteralRe = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])|\b(?:rgba?|hsla?|oklch)\s*\(/i;
+    for (const cssFile of [
+      'src/styles/components/reader-highlights.css',
+      'src/styles/components/reader-page.css',
+      'src/styles/components/reader-immersive.css',
+      'src/styles/components/reader-controls.css',
+    ]) {
+      expect(readSourceCss(cssFile), `${cssFile} vẫn còn màu ghi cứng`).not.toMatch(colorLiteralRe);
     }
+    expect(resolveProp(probeRoot, '--mask-edge')).toBe('#C8553D');
+    expect(resolveProp(probeRoot, '--mask-idle')).toBe('#334953');
+    expect(resolveProp(probeRoot, '--mask-selected')).toBe('#C35039');
+    expect(resolveProp(probeRoot, '--mask-fill')).toBe('#283943');
+    expect(resolveProp(probeRoot, '--mask-shade')).toBe('#11223499');
+  } finally {
+    host.remove();
+    readerStyle.remove();
   }
-
-  // 3) pdfReadingTone.ts trả var(--reader-tone-*) không còn hex và đạt tương phản chữ >= 4,5:1.
-  const readingToneSrc = readFileSync('src/features/library/pdfReadingTone.ts', 'utf8');
-  expect(readingToneSrc).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(/i);
-  for (const option of PDF_READING_TONE_OPTIONS) {
-    expect(option.swatchBg).toBe(`var(--reader-tone-${option.value}-bg)`);
-    expect(option.swatchFg).toBe(`var(--reader-tone-${option.value}-fg)`);
-    const bg = parseColor(resolveVar(ivoryVars, option.swatchBg)).slice(0, 3) as [number, number, number];
-    const fg = parseColor(resolveVar(ivoryVars, option.swatchFg)).slice(0, 3) as [number, number, number];
-    expect(contrastRgb(fg, bg)).toBeGreaterThanOrEqual(4.5);
-  }
-
-  // 4) 0 literal màu (hex/rgb/rgba/hsl/oklch) trong 4 tệp CSS trình đọc.
-  const colorLiteralRe = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])|\b(?:rgba?|hsla?|oklch)\s*\(/i;
-  for (const cssFile of [
-    'src/styles/components/reader-highlights.css',
-    'src/styles/components/reader-page.css',
-    'src/styles/components/reader-immersive.css',
-    'src/styles/components/reader-controls.css',
-  ]) {
-    const raw = readSourceCss(cssFile);
-    expect(raw, `${cssFile} vẫn còn màu ghi cứng`).not.toMatch(colorLiteralRe);
-  }
-
-  // 5) Giữ nguyên token che ảnh (--mask-*) không đổi ngoài ý muốn.
-  expect(resolveVar(ivoryVars, 'var(--mask-edge)')).toBe('#C8553D');
-  expect(resolveVar(ivoryVars, 'var(--mask-idle)')).toBe('#334953');
-  expect(resolveVar(ivoryVars, 'var(--mask-selected)')).toBe('#C35039');
-  expect(resolveVar(ivoryVars, 'var(--mask-fill)')).toBe('#283943');
-  expect(resolveVar(ivoryVars, 'var(--mask-shade)')).toBe('#11223499');
 });
