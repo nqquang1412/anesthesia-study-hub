@@ -1126,7 +1126,7 @@ export function Resources({
           onBack={() => void open(practice.itemId)} onDataChanged={onDataChanged} />
       ) : (
         <>
-          <div className="rs-tabs-bar">
+          <div className="rs-panel rs-tabs-bar">
             <div className="rs-tabs">
               <button type="button" aria-pressed={osce} onClick={() => changeTab(true)}>
                 <GitBranch size={16} aria-hidden="true" />

@@ -152,6 +152,116 @@ fn branching_pause_replay_and_one_schedule() {
         );
     }
 }
+fn walk(nodes: &[(&str, &[&str])], choices: &[&str]) -> Vec<(u64, u64, bool)> {
+    let mut c = open_in_memory_database().unwrap();
+    let mut p = station();
+    p["nodes"] = nodes
+        .iter()
+        .map(|(id, targets)| {
+            json!({"id":id,"kind":match targets.len() {0=>"end",1=>"step",_=>"branch"},"prompt":format!("Câu {id}"),"answer":format!("Đáp án {id}"),"source":"s",
+            "edges":targets.iter().map(|t|json!({"target":t,"label":t,"reason":"giả định"})).collect::<Vec<_>>()})
+        })
+        .collect();
+    let item = id();
+    let rev = save(&mut c, &item, p);
+    let mut r = call(
+        &mut c,
+        "osce_start",
+        json!({"itemId":item,"revisionId":rev,"mode":"free"}),
+    )
+    .unwrap();
+    let mut seen = vec![];
+    let mut choices = choices.iter();
+    loop {
+        // Mở lại phiên đang dở phải cho cùng số bước, không ghi thêm gì.
+        let before = c.total_changes();
+        let again = call(&mut c, "osce_resume", json!({"runId":r["runId"]})).unwrap();
+        assert_eq!(c.total_changes(), before);
+        assert_eq!(again["stepTotal"], r["stepTotal"]);
+        assert_eq!(again["stepTotalExact"], r["stepTotalExact"]);
+        seen.push((
+            r["step"]["ordinal"].as_u64().unwrap(),
+            r["stepTotal"].as_u64().unwrap(),
+            r["stepTotalExact"].as_bool().unwrap(),
+        ));
+        if r["status"] == "done" {
+            return seen;
+        }
+        let run = r["runId"].clone();
+        r = call(
+            &mut c,
+            "osce_step",
+            json!({"action":"reveal","runId":run,"expectedSeq":r["seq"]}),
+        )
+        .unwrap();
+        let mut q =
+            json!({"action":"advance","mark":"known","runId":run,"expectedSeq":r["seq"]});
+        if r["edges"].as_array().unwrap().len() > 1 {
+            q["choice"] = json!(choices.next().unwrap());
+        }
+        r = call(&mut c, "osce_step", q).unwrap();
+    }
+}
+#[test]
+fn step_total_is_exact_only_when_every_remaining_path_has_equal_length() {
+    // Đường thẳng; phần tử cuối là phiên đã xong.
+    assert_eq!(
+        walk(&[("A", &["B"]), ("B", &["C"]), ("C", &[])], &[]),
+        [(1, 3, true), (2, 3, true), (3, 3, true), (3, 3, true)]
+    );
+    // Hai nhánh dài bằng nhau.
+    let equal: &[(&str, &[&str])] = &[
+        ("A", &["B", "C"]),
+        ("B", &["D"]),
+        ("C", &["D"]),
+        ("D", &[]),
+    ];
+    assert_eq!(
+        walk(equal, &["C"]),
+        [(1, 3, true), (2, 3, true), (3, 3, true), (3, 3, true)]
+    );
+    // Hai nhánh dài khác nhau: chỉ chắc chắn sau khi chọn nhánh.
+    let uneven: &[(&str, &[&str])] = &[
+        ("A", &["B"]),
+        ("B", &["C", "D"]),
+        ("C", &["D"]),
+        ("D", &[]),
+    ];
+    assert_eq!(
+        walk(uneven, &["C"]),
+        [(1, 4, false), (2, 4, false), (3, 4, true), (4, 4, true), (4, 4, true)]
+    );
+    assert_eq!(
+        walk(uneven, &["D"]),
+        [(1, 4, false), (2, 4, false), (3, 3, true), (3, 3, true)]
+    );
+}
+#[test]
+fn step_total_is_linear_on_a_ladder_of_branches() {
+    // 33 nhánh nối tiếp có 2^33 đường đi; liệt kê từng đường sẽ không bao giờ xong.
+    let name = |k: &str, i: usize| format!("{k}{i}");
+    let mut nodes: Vec<(String, Vec<String>)> = vec![];
+    for i in 0..33 {
+        nodes.push((name("A", i), vec![name("B", i), name("C", i)]));
+        nodes.push((name("B", i), vec![name("A", i + 1)]));
+        nodes.push((name("C", i), vec![name("A", i + 1)]));
+    }
+    nodes.push((name("A", 33), vec![]));
+    let targets: Vec<Vec<&str>> = nodes
+        .iter()
+        .map(|(_, t)| t.iter().map(String::as_str).collect())
+        .collect();
+    let graph: Vec<(&str, &[&str])> = nodes
+        .iter()
+        .zip(&targets)
+        .map(|((id, _), t)| (id.as_str(), t.as_slice()))
+        .collect();
+    let choices: Vec<String> = (0..33).map(|i| name("B", i)).collect();
+    let choices: Vec<&str> = choices.iter().map(String::as_str).collect();
+    let seen = walk(&graph, &choices);
+    assert_eq!(seen.len(), 68);
+    assert!(seen.iter().all(|(_, total, exact)| *total == 67 && *exact));
+}
 fn stream(c: &Connection) -> Vec<Vec<u8>> {
     pending(c)
         .unwrap()

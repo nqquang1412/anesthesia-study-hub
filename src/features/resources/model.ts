@@ -111,6 +111,9 @@ export type Run = {
   scheduled: boolean;
   status: 'open' | 'done' | 'abandoned';
   canSkip: boolean;
+  /** Số bước đã qua cộng đường dài nhất còn lại; chỉ là tổng chắc chắn khi `stepTotalExact`. */
+  stepTotal?: number;
+  stepTotalExact?: boolean;
   step: RecordStep;
   prompt: string;
   answer?: string;

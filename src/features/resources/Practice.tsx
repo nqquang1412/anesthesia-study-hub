@@ -17,6 +17,7 @@ import {
   message,
   request,
   sourceFields,
+  type Detail,
   type Run,
   type Mark,
   type Source,
@@ -178,7 +179,17 @@ export function Calculate({
 const marks = { known: 'Nhớ đủ', again: 'Cần ôn', skip: 'Bỏ qua' };
 const ratings = ['', 'Quên', 'Khó', 'Tốt', 'Dễ'];
 const duration = (ms: number | null) =>
-  ms == null ? 'Chưa ghi nhận' : (ms / 1000).toLocaleString('vi-VN') + ' giây';
+  ms == null
+    ? 'Chưa ghi nhận'
+    : ms < 1000
+      ? 'Dưới 1 giây'
+      : Math.round(ms / 1000).toLocaleString('vi-VN') + ' giây';
+const progress = ({ step, stepTotal, stepTotalExact }: Run) =>
+  stepTotal == null
+    ? `Bước ${step.ordinal}`
+    : stepTotalExact
+      ? `Bước ${step.ordinal}/${stepTotal}`
+      : `Bước ${step.ordinal} · tối đa ${stepTotal}`;
 export function Practice({
   initial,
   close,
@@ -197,6 +208,8 @@ export function Practice({
     [busyAction, setBusyAction] = useState<string | null>(null),
     [lastBusyAction, setLastBusyAction] = useState<string | null>(null),
     [choice, choose] = useState(''),
+    [station, setStation] = useState<Detail>(),
+    [enrolled, setEnrolled] = useState(false),
     [error, tell] = useState('');
   const busy = busyAction !== null;
   const showBusy = useDelayedBusy(busy, { resetImmediate: Boolean(error) });
@@ -223,6 +236,7 @@ export function Practice({
     };
   }, []);
   const title = useRef<HTMLHeadingElement>(null);
+  const again = useRef<HTMLButtonElement>(null);
   const active = run.status === 'open' && !run.paused;
   useLayoutEffect(() => {
     latest.current = run;
@@ -245,30 +259,42 @@ export function Practice({
     const runPromise = (async () => {
       const r = latest.current;
       const op =
-        action === 'rate'
-          ? 'osce_rate'
-          : action === 'pause' || action === 'resume'
-            ? 'osce_pause'
-            : action === 'abandon'
-              ? 'osce_finish'
-              : 'osce_step';
+        action === 'restart'
+          ? 'osce_start'
+          : action === 'rate'
+            ? 'osce_rate'
+            : action === 'pause' || action === 'resume'
+              ? 'osce_pause'
+              : action === 'abandon'
+                ? 'osce_finish'
+                : 'osce_step';
       try {
         const res = await runStoreWrite(
           mountGen,
           () =>
-            request<Run>(op, {
-              runId: r.runId,
-              expectedSeq: r.seq,
-              action,
-              elapsed: elapsed(),
-              choice,
-              ...data,
-            }),
+            request<Run>(
+              op,
+              action === 'restart'
+                ? data
+                : {
+                    runId: r.runId,
+                    expectedSeq: r.seq,
+                    action,
+                    elapsed: elapsed(),
+                    choice,
+                    ...data,
+                  },
+            ),
           () => liveRef.current,
         );
         if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
         const next = res.value;
-        if (op === 'osce_rate' || next.status === 'done' || next.status === 'abandoned') {
+        if (
+          op === 'osce_rate' ||
+          op === 'osce_start' ||
+          next.status === 'done' ||
+          next.status === 'abandoned'
+        ) {
           onDataChanged?.();
         }
         if (next.status === 'abandoned') {
@@ -281,7 +307,7 @@ export function Practice({
       } catch (e) {
         if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
         tell(message(e));
-        if (!r.step.revealed && !r.paused) start.current = performance.now();
+        if (r.status === 'open' && !r.step.revealed && !r.paused) start.current = performance.now();
       } finally {
         pending.current = false;
         inflightRef.current = null;
@@ -295,6 +321,55 @@ export function Practice({
     inflightRef.current = runPromise;
     return runPromise;
   }
+  // Trạm chưa có lịch thì tổng kết mới mời đưa vào lịch ôn.
+  const done = run.status === 'done';
+  useEffect(() => {
+    if (!done) return;
+    let on = true;
+    request<Detail>('resource_get', { itemId: run.itemId }).then(
+      (d) => {
+        if (on && isStoreGenerationCurrent(mountGen)) setStation(d);
+      },
+      () => {},
+    );
+    return () => {
+      on = false;
+      setStation(undefined);
+      setEnrolled(false);
+    };
+  }, [done, run.runId]);
+  const head = station?.heads?.length === 1 ? station.heads[0] : undefined;
+  async function enroll() {
+    if (!head || pending.current || !isStoreGenerationCurrent(mountGen)) return;
+    pending.current = true;
+    setBusyAction('schedule');
+    setLastBusyAction('schedule');
+    tell('');
+    try {
+      const res = await runStoreWrite(
+        mountGen,
+        () =>
+          request('resource_schedule', {
+            itemId: run.itemId,
+            baseRevisionId: head.revisionId,
+            enabled: true,
+          }),
+        () => liveRef.current,
+      );
+      if (!res.executed || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+      onDataChanged?.();
+      setEnrolled(true);
+    } catch (e) {
+      if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
+    } finally {
+      pending.current = false;
+      if (liveRef.current) setBusyAction(null);
+    }
+  }
+  useEffect(() => {
+    // Nút vừa bấm biến mất nên chuyển tiêu điểm sang nút kế bên.
+    if (enrolled && !busy) again.current?.focus();
+  }, [enrolled, busy]);
   function pause() {
     if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
     const r = latest.current;
@@ -380,6 +455,7 @@ export function Practice({
     return 'handled';
   });
   const steps = run.steps ?? [];
+  const unrated = run.scheduled && !!run.intervals?.length;
   const counts = (m: Mark) => steps.filter((s) => s.mark === m).length;
   return (
     <section className="rs-panel rs-practice">
@@ -408,11 +484,12 @@ export function Practice({
               </li>
             ))}
           </ol>
-          {run.scheduled && run.intervals && (
+          {unrated && (
             <>
               <h3>Tự chấm toàn trạm</h3>
+              <p id="rs-rate-first">Chấm xong mới luyện lại được.</p>
               <div className="rs-row">
-                {run.intervals.map((v) => (
+                {run.intervals!.map((v) => (
                   <button
                     type="button"
                     className="ash-btn"
@@ -436,7 +513,38 @@ export function Practice({
               <p>Lịch hoặc phiên bản đã thay đổi. Kiểm tra lại trạm trước khi ôn.</p>
             )
           )}
+          {enrolled && <p role="status">Đã đưa vào lịch ôn.</p>}
           <div className="rs-row">
+            <button
+              ref={again}
+              type="button"
+              className="ash-btn"
+              data-variant={unrated ? 'secondary' : 'primary'}
+              disabled={busy || unrated}
+              aria-describedby={unrated ? 'rs-rate-first' : undefined}
+              {...busyButtonProps(displayBusyAction === 'restart')}
+              onClick={() =>
+                void act('restart', {
+                  itemId: run.itemId,
+                  revisionId: head?.revisionId ?? run.revisionId,
+                  mode: 'free',
+                })
+              }
+            >
+              Luyện lại
+            </button>
+            {head && station?.due == null && !enrolled && (
+              <button
+                type="button"
+                className="ash-btn"
+                data-variant="secondary"
+                disabled={busy}
+                {...busyButtonProps(displayBusyAction === 'schedule')}
+                onClick={() => void enroll()}
+              >
+                Đưa vào lịch ôn
+              </button>
+            )}
             <button
               type="button"
               className="ash-btn"
@@ -446,7 +554,7 @@ export function Practice({
               Xem trạm và nguồn
             </button>
             <button type="button" className="ash-btn" data-variant="ghost" onClick={close}>
-              {run.intervals ? 'Kết thúc không chấm' : 'Về danh mục'}
+              {unrated ? 'Kết thúc không chấm' : 'Về danh mục'}
             </button>
           </div>
         </>
@@ -454,8 +562,7 @@ export function Practice({
         <>
           <div className="rs-row rs-progress">
             <span id="rs-progress">
-              <strong>Bước hiện tại · {run.step.ordinal}</strong> · Đã qua {run.step.ordinal - 1}{' '}
-              bước
+              <strong>{progress(run)}</strong>
             </span>
             {!run.paused && (
               <button
