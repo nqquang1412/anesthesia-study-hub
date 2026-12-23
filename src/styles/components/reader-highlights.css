@@ -10,24 +10,92 @@
   }
 }
 
+.library-layout:has(.pdf-reader[data-reading-tone="night"]),
+.pdf-reader[data-reading-tone="night"] {
+  --hl-amber-fill: var(--hl-amber-fill-dark);
+  --hl-amber-swatch: var(--hl-amber-swatch-dark);
+  --hl-teal-fill: var(--hl-teal-fill-dark);
+  --hl-teal-swatch: var(--hl-teal-swatch-dark);
+  --hl-emerald-fill: var(--hl-emerald-fill-dark);
+  --hl-emerald-swatch: var(--hl-emerald-swatch-dark);
+  --hl-cobalt-fill: var(--hl-cobalt-fill-dark);
+  --hl-cobalt-swatch: var(--hl-cobalt-swatch-dark);
+  --hl-rose-fill: var(--hl-rose-fill-dark);
+  --hl-rose-swatch: var(--hl-rose-swatch-dark);
+}
+
+.pdf-page-surface[data-reading-tone="night"] {
+  --hl-amber-fill: var(--hl-amber-fill-dark);
+  --hl-amber-swatch: var(--hl-amber-swatch-dark);
+  --hl-amber-edge: var(--hl-amber-edge-dark);
+  --hl-teal-fill: var(--hl-teal-fill-dark);
+  --hl-teal-swatch: var(--hl-teal-swatch-dark);
+  --hl-teal-edge: var(--hl-teal-edge-dark);
+  --hl-emerald-fill: var(--hl-emerald-fill-dark);
+  --hl-emerald-swatch: var(--hl-emerald-swatch-dark);
+  --hl-emerald-edge: var(--hl-emerald-edge-dark);
+  --hl-cobalt-fill: var(--hl-cobalt-fill-dark);
+  --hl-cobalt-swatch: var(--hl-cobalt-swatch-dark);
+  --hl-cobalt-edge: var(--hl-cobalt-edge-dark);
+  --hl-rose-fill: var(--hl-rose-fill-dark);
+  --hl-rose-swatch: var(--hl-rose-swatch-dark);
+  --hl-rose-edge: var(--hl-rose-edge-dark);
+}
+
+.library-layout:has(.pdf-reader[data-reading-tone="original"]),
+.library-layout:has(.pdf-reader[data-reading-tone="sepia"]),
+.pdf-reader[data-reading-tone="original"],
+.pdf-reader[data-reading-tone="sepia"] {
+  --hl-amber-fill: var(--hl-amber-fill-light);
+  --hl-amber-swatch: var(--hl-amber-swatch-light);
+  --hl-teal-fill: var(--hl-teal-fill-light);
+  --hl-teal-swatch: var(--hl-teal-swatch-light);
+  --hl-emerald-fill: var(--hl-emerald-fill-light);
+  --hl-emerald-swatch: var(--hl-emerald-swatch-light);
+  --hl-cobalt-fill: var(--hl-cobalt-fill-light);
+  --hl-cobalt-swatch: var(--hl-cobalt-swatch-light);
+  --hl-rose-fill: var(--hl-rose-fill-light);
+  --hl-rose-swatch: var(--hl-rose-swatch-light);
+}
+
+.pdf-page-surface[data-reading-tone="original"],
+.pdf-page-surface[data-reading-tone="sepia"],
+.pdf-page-surface[data-reading-tone][data-peek-original="true"] {
+  --hl-amber-fill: var(--hl-amber-fill-light);
+  --hl-amber-swatch: var(--hl-amber-swatch-light);
+  --hl-amber-edge: var(--hl-amber-edge-light);
+  --hl-teal-fill: var(--hl-teal-fill-light);
+  --hl-teal-swatch: var(--hl-teal-swatch-light);
+  --hl-teal-edge: var(--hl-teal-edge-light);
+  --hl-emerald-fill: var(--hl-emerald-fill-light);
+  --hl-emerald-swatch: var(--hl-emerald-swatch-light);
+  --hl-emerald-edge: var(--hl-emerald-edge-light);
+  --hl-cobalt-fill: var(--hl-cobalt-fill-light);
+  --hl-cobalt-swatch: var(--hl-cobalt-swatch-light);
+  --hl-cobalt-edge: var(--hl-cobalt-edge-light);
+  --hl-rose-fill: var(--hl-rose-fill-light);
+  --hl-rose-swatch: var(--hl-rose-swatch-light);
+  --hl-rose-edge: var(--hl-rose-edge-light);
+}
+
 .pdf-hl-amber {
-  background: rgba(242, 185, 59, 0.30);
+  background: var(--hl-amber-fill);
 }
 
 .pdf-hl-teal {
-  background: rgba(20, 184, 166, 0.26);
+  background: var(--hl-teal-fill);
 }
 
 .pdf-hl-emerald {
-  background: rgba(76, 195, 138, 0.28);
+  background: var(--hl-emerald-fill);
 }
 
 .pdf-hl-cobalt {
-  background: rgba(92, 168, 250, 0.28);
+  background: var(--hl-cobalt-fill);
 }
 
 .pdf-hl-rose {
-  background: rgba(240, 117, 117, 0.28);
+  background: var(--hl-rose-fill);
 }
 
 .pdf-hl-rect.is-active {
@@ -36,32 +104,32 @@
 }
 
 .pdf-hl-amber.is-active {
-  outline-color: #C27803;
+  outline-color: var(--hl-amber-edge);
 }
 
 .pdf-hl-teal.is-active {
-  outline-color: #0F766E;
+  outline-color: var(--hl-teal-edge);
 }
 
 .pdf-hl-emerald.is-active {
-  outline-color: #16804A;
+  outline-color: var(--hl-emerald-edge);
 }
 
 .pdf-hl-cobalt.is-active {
-  outline-color: #1D4ED8;
+  outline-color: var(--hl-cobalt-edge);
 }
 
 .pdf-hl-rose.is-active {
-  outline-color: #DC2626;
+  outline-color: var(--hl-rose-edge);
 }
 
 .pdf-search-rect {
-  background: rgba(242, 185, 59, 0.34);
-  border: 1px solid rgba(194, 120, 3, 0.65);
+  background: var(--reader-search-fill);
+  border: 1px solid var(--reader-search-edge);
   border-radius: var(--radius-2);
 }
 
 .pdf-search-rect.is-current-hit {
-  background: rgba(20, 184, 166, 0.34);
+  background: var(--reader-search-current-fill);
   border: 1.5px solid var(--accent);
 }

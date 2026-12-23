@@ -1,8 +1,12 @@
 import { parse } from 'postcss';
 import { compile } from 'tailwindcss';
 import { expect, it } from 'vitest';
+import { HIGHLIGHT_COLOR_OPTIONS } from '../features/library/PdfPageCanvas';
 import { PDF_READING_TONE_OPTIONS } from '../features/library/pdfReadingTone';
 import { cssSection, readSourceCss, tokensCss } from './testCss';
+
+const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+const { readFileSync } = await loadBuiltin('fs');
 
 const dashboardHeroCss = readSourceCss('src/features/dashboard/dashboard.css');
 const todayAnalyticsCss = readSourceCss('src/features/dashboard/todayAnalytics.css');
@@ -888,4 +892,236 @@ it('#241 · giữ cố định ô tìm Bảng lệnh, co hộp Tạo thẻ khi :
   // C: Reader Khử lề đưa dải ghim highlight vào trong vùng trang đang hiển thị.
   const trimPinRail = declsOf(tokensCss, '.pdf-reader[data-fit-mode="trim"] .pdf-page-surface > :has(> [data-highlight-pin])');
   expect(trimPinRail.get('right')).toBe('8%');
+});
+
+it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 swatch vs trang <= 10, đôi một >= 20, chữ đọc rõ và 0 màu cứng trong reader CSS/pdfReadingTone', () => {
+  const parseColor = (raw: string): [number, number, number, number] => {
+    const s = raw.trim();
+    const hex = /^#([\da-f]{6})$/i.exec(s);
+    if (hex) {
+      const n = Number.parseInt(hex[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+    }
+    const rgba = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i.exec(s);
+    if (!rgba) throw new Error(`Không phân tích được màu: ${raw}`);
+    return [Number(rgba[1]), Number(rgba[2]), Number(rgba[3]), rgba[4] === undefined ? 1 : Number(rgba[4])];
+  };
+  const compositeOver = (fgRaw: string, bgRaw: string): [number, number, number] => {
+    const [fr, fg, fb, fa] = parseColor(fgRaw);
+    const [br, bg, bb] = parseColor(bgRaw);
+    return [fr * fa + br * (1 - fa), fg * fa + bg * (1 - fa), fb * fa + bb * (1 - fa)];
+  };
+  const srgbToLab = ([r, g, b]: [number, number, number]): [number, number, number] => {
+    const lin = [r, g, b].map(v => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const x = (lin[0] * 0.4124564 + lin[1] * 0.3575761 + lin[2] * 0.1804375) / 0.95047;
+    const y = (lin[0] * 0.2126729 + lin[1] * 0.7151522 + lin[2] * 0.0721750) / 1.00000;
+    const z = (lin[0] * 0.0193339 + lin[1] * 0.1191920 + lin[2] * 0.9503041) / 1.08883;
+    const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (841 / 108) * t + 4 / 29);
+    const fx = f(x), fy = f(y), fz = f(z);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  };
+  const deltaE2000Lab = ([L1, a1, b1]: [number, number, number], [L2, a2, b2]: [number, number, number]) => {
+    const rad = (d: number) => (d * Math.PI) / 180;
+    const deg = (r: number) => (r * 180) / Math.PI;
+    const C1 = Math.hypot(a1, b1), C2 = Math.hypot(a2, b2);
+    const Cbar = (C1 + C2) / 2;
+    const G = 0.5 * (1 - Math.sqrt(Cbar ** 7 / (Cbar ** 7 + 25 ** 7)));
+    const a1p = (1 + G) * a1, a2p = (1 + G) * a2;
+    const C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2);
+    const h1p = C1p === 0 ? 0 : (deg(Math.atan2(b1, a1p)) + 360) % 360;
+    const h2p = C2p === 0 ? 0 : (deg(Math.atan2(b2, a2p)) + 360) % 360;
+    const dLp = L2 - L1, dCp = C2p - C1p;
+    let dhp = 0;
+    if (C1p * C2p !== 0) {
+      const d = h2p - h1p;
+      dhp = Math.abs(d) <= 180 ? d : d > 180 ? d - 360 : d + 360;
+    }
+    const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin(rad(dhp / 2));
+    const Lbarp = (L1 + L2) / 2, Cbarp = (C1p + C2p) / 2;
+    let hbarp = h1p + h2p;
+    if (C1p * C2p !== 0) {
+      hbarp = Math.abs(h1p - h2p) <= 180
+        ? (h1p + h2p) / 2
+        : h1p + h2p < 360 ? (h1p + h2p + 360) / 2 : (h1p + h2p - 360) / 2;
+    }
+    const T = 1 - 0.17 * Math.cos(rad(hbarp - 30)) + 0.24 * Math.cos(rad(2 * hbarp))
+      + 0.32 * Math.cos(rad(3 * hbarp + 6)) - 0.20 * Math.cos(rad(4 * hbarp - 63));
+    const dTheta = 30 * Math.exp(-(((hbarp - 275) / 25) ** 2));
+    const RC = 2 * Math.sqrt(Cbarp ** 7 / (Cbarp ** 7 + 25 ** 7));
+    const L50 = (Lbarp - 50) ** 2;
+    const SL = 1 + (0.015 * L50) / Math.sqrt(20 + L50);
+    const SC = 1 + 0.045 * Cbarp;
+    const SH = 1 + 0.015 * Cbarp * T;
+    const RT = -Math.sin(rad(2 * dTheta)) * RC;
+    return Math.sqrt((dLp / SL) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2 + RT * (dCp / SC) * (dHp / SH));
+  };
+  const deltaE2000 = (a: [number, number, number], b: [number, number, number]) =>
+    deltaE2000Lab(srgbToLab(a), srgbToLab(b));
+  const relLum = (rgb: [number, number, number]) => rgb.reduce((sum, v, i) => {
+    const c = v / 255;
+    return sum + (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+  const contrastRgb = (a: [number, number, number], b: [number, number, number]) => {
+    const [lo, hi] = [relLum(a), relLum(b)].sort((x, y) => x - y);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  // Kiểm chuẩn hàm CIEDE2000 theo cặp tham chiếu Sharma-Wu-Dalal (2005).
+  expect(deltaE2000Lab([50, 2.6772, -79.7751], [50, 0, -82.7485])).toBeCloseTo(2.0425, 4);
+
+  const collectVars = (matcher: (sel: string) => boolean) => {
+    const map = new Map<string, string>();
+    sheet.walkRules(rule => {
+      if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+      if (!rule.selectors.some(matcher)) return;
+      rule.walkDecls(/^--/, d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+  const baseVars = collectVars(s => s.includes(':where(:root)') && !s.includes('color-scheme'));
+  const hybridVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="dark"]') && !s.includes('uniform'))]);
+  const obsidianVars = new Map([...hybridVars, ...collectVars(s => s.includes('[data-surface-mode="uniform"]'))]);
+  const ivoryVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="light"]'))]);
+  const toneNightVars = collectVars(s => s.trim() === '.pdf-page-surface[data-reading-tone="night"]');
+  const toneLightVars = collectVars(s => s.trim() === '.pdf-page-surface[data-reading-tone="original"]');
+  const resolveVar = (vars: Map<string, string>, raw: string, depth = 0): string => {
+    if (depth > 8) throw new Error(`Vòng alias: ${raw}`);
+    const m = /^var\((--[\w-]+)\)$/.exec(raw.trim());
+    if (!m) return raw.trim();
+    const next = vars.get(m[1]);
+    if (!next) throw new Error(`Thiếu token ${m[1]}`);
+    return resolveVar(vars, next, depth + 1);
+  };
+
+  // 1) Giữ nguyên 5 khóa SQLite, nhãn tiếng Việt và nối chung --hl-*-swatch.
+  const keys = ['amber', 'teal', 'emerald', 'cobalt', 'rose'] as const;
+  expect(HIGHLIGHT_COLOR_OPTIONS.map(o => o.key)).toEqual(keys);
+  expect(HIGHLIGHT_COLOR_OPTIONS.map(o => o.label)).toEqual([
+    'Vàng hổ phách', 'Xanh ngọc', 'Lục bảo', 'Xanh lam', 'San hô',
+  ]);
+  for (const opt of HIGHLIGHT_COLOR_OPTIONS) {
+    expect(opt.swatchVar).toBe(`var(--hl-${opt.key}-swatch)`);
+    expect(opt.className).toBe(`pdf-hl-${opt.key}`);
+  }
+
+  // 2) Kiểm ΔE2000 swatch vs lớp tô trên trang <= 10, đôi một >= 20 và chữ trên trang >= 4,5:1
+  // trên cả 3 giao diện (Ivory, Hybrid, Obsidian) và mọi tông đọc (original, sepia, night, raster lọc).
+  const originalPaper = resolveVar(ivoryVars, 'var(--reader-tone-original-bg)');
+  const sepiaPaper = resolveVar(ivoryVars, 'var(--reader-tone-sepia-bg)');
+  const nightPaper = resolveVar(obsidianVars, 'var(--reader-tone-night-bg)');
+  const nightInk = resolveVar(obsidianVars, 'var(--reader-tone-night-fg)');
+  const scenarios: {
+    name: string;
+    vars: Map<string, string>;
+    papers: { label: string; bg: string; ink: string }[];
+  }[] = [
+    {
+      name: 'Ivory (gốc)',
+      vars: ivoryVars,
+      papers: [
+        { label: 'original', bg: originalPaper, ink: '#000000' },
+        { label: 'sepia', bg: sepiaPaper, ink: '#14100C' },
+      ],
+    },
+    {
+      name: 'Hybrid (tối lai)',
+      vars: hybridVars,
+      papers: [
+        { label: 'sepia', bg: sepiaPaper, ink: '#14100C' },
+        { label: 'sepia-raster', bg: '#F5F5F1', ink: '#000000' },
+        { label: 'original', bg: originalPaper, ink: '#000000' },
+      ],
+    },
+    {
+      name: 'Obsidian (tối)',
+      vars: obsidianVars,
+      papers: [
+        { label: 'night', bg: nightPaper, ink: nightInk },
+        { label: 'night-raster', bg: '#0F0F0F', ink: '#E2E2E2' },
+      ],
+    },
+    {
+      name: 'Ivory + tông Đêm OLED',
+      vars: new Map([...ivoryVars, ...toneNightVars]),
+      papers: [
+        { label: 'night', bg: nightPaper, ink: nightInk },
+        { label: 'night-raster', bg: '#0F0F0F', ink: '#E2E2E2' },
+      ],
+    },
+    {
+      name: 'Obsidian + tông Gốc/Giấy ấm',
+      vars: new Map([...obsidianVars, ...toneLightVars]),
+      papers: [
+        { label: 'original', bg: originalPaper, ink: '#000000' },
+        { label: 'sepia', bg: sepiaPaper, ink: '#14100C' },
+      ],
+    },
+  ];
+
+  for (const sc of scenarios) {
+    const swatches = keys.map(k => {
+      const hex = resolveVar(sc.vars, `var(--hl-${k}-swatch)`);
+      const [r, g, b] = parseColor(hex);
+      return { key: k, rgb: [r, g, b] as [number, number, number] };
+    });
+    for (let i = 0; i < swatches.length; i++) {
+      for (let j = i + 1; j < swatches.length; j++) {
+        const pairDe = deltaE2000(swatches[i].rgb, swatches[j].rgb);
+        expect(
+          pairDe,
+          `${sc.name}: ΔE2000 đôi swatch ${swatches[i].key}-${swatches[j].key} = ${pairDe.toFixed(2)} < 20`,
+        ).toBeGreaterThanOrEqual(20);
+      }
+    }
+    for (const sw of swatches) {
+      const fill = resolveVar(sc.vars, `var(--hl-${sw.key}-fill)`);
+      for (const paper of sc.papers) {
+        const visibleBg = compositeOver(fill, paper.bg);
+        const dE = deltaE2000(sw.rgb, visibleBg);
+        expect(
+          dE,
+          `${sc.name}/${paper.label}: ΔE2000(${sw.key}) = ${dE.toFixed(2)} > 10`,
+        ).toBeLessThanOrEqual(10);
+        const visibleInk = compositeOver(fill, paper.ink);
+        const textCr = contrastRgb(visibleInk, visibleBg);
+        expect(
+          textCr,
+          `${sc.name}/${paper.label}: tương phản chữ trên ${sw.key} = ${textCr.toFixed(2)}:1 < 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+
+  // 3) pdfReadingTone.ts trả var(--reader-tone-*) không còn hex và đạt tương phản chữ >= 4,5:1.
+  const readingToneSrc = readFileSync('src/features/library/pdfReadingTone.ts', 'utf8');
+  expect(readingToneSrc).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(/i);
+  for (const option of PDF_READING_TONE_OPTIONS) {
+    expect(option.swatchBg).toBe(`var(--reader-tone-${option.value}-bg)`);
+    expect(option.swatchFg).toBe(`var(--reader-tone-${option.value}-fg)`);
+    const bg = parseColor(resolveVar(ivoryVars, option.swatchBg)).slice(0, 3) as [number, number, number];
+    const fg = parseColor(resolveVar(ivoryVars, option.swatchFg)).slice(0, 3) as [number, number, number];
+    expect(contrastRgb(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  }
+
+  // 4) 0 literal màu (hex/rgb/rgba/hsl/oklch) trong 4 tệp CSS trình đọc.
+  const colorLiteralRe = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])|\b(?:rgba?|hsla?|oklch)\s*\(/i;
+  for (const cssFile of [
+    'src/styles/components/reader-highlights.css',
+    'src/styles/components/reader-page.css',
+    'src/styles/components/reader-immersive.css',
+    'src/styles/components/reader-controls.css',
+  ]) {
+    const raw = readSourceCss(cssFile);
+    expect(raw, `${cssFile} vẫn còn màu ghi cứng`).not.toMatch(colorLiteralRe);
+  }
+
+  // 5) Giữ nguyên token che ảnh (--mask-*) không đổi ngoài ý muốn.
+  expect(resolveVar(ivoryVars, 'var(--mask-edge)')).toBe('#C8553D');
+  expect(resolveVar(ivoryVars, 'var(--mask-idle)')).toBe('#334953');
+  expect(resolveVar(ivoryVars, 'var(--mask-selected)')).toBe('#C35039');
+  expect(resolveVar(ivoryVars, 'var(--mask-fill)')).toBe('#283943');
+  expect(resolveVar(ivoryVars, 'var(--mask-shade)')).toBe('#11223499');
 });
