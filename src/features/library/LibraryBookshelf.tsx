@@ -1,7 +1,7 @@
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm, useDraftBack } from '../../app/ConfirmDialog';
 import { bookEditions } from '../../lib/bookEditions';
-import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import { formatBytesVi } from '../../lib/restoreErrors';
@@ -315,6 +315,7 @@ export function LibraryBookshelf({
             <button
               ref={importRef}
               type="button"
+              data-testid="bookshelf-import-btn"
               disabled={isImporting}
               {...busyButtonProps(showImportBusy)}
               onClick={onImportPdf}
@@ -742,31 +743,6 @@ export function LibraryBookshelf({
                 </article>
               );
             })}
-
-            {!searchQuery.trim() && (
-              <button
-                type="button"
-                data-testid="bookshelf-add-slot"
-                disabled={isImporting}
-                {...busyButtonProps(showImportBusy)}
-                onClick={onImportPdf}
-                className="book-add-slot"
-              >
-                <div className="book-add-slot-box">
-                  <span className="book-add-plus" aria-hidden="true">
-                    <Plus size={20} />
-                  </span>
-                  <span className="shelf-text-primary text-label font-medium">
-                    <span className="ash-btn-label-lock" data-reserve="Thêm giáo trình">
-                      <span>{isImporting ? 'Đang nhập...' : 'Thêm giáo trình'}</span>
-                    </span>
-                  </span>
-                  <span className="shelf-badge-text shelf-text-muted">
-                    Nhập tệp PDF ngoại tuyến
-                  </span>
-                </div>
-              </button>
-            )}
           </div>
       )}
     </div>

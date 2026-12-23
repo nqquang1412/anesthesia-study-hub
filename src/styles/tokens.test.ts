@@ -428,13 +428,10 @@ it('RM-16d1 · chống tràn thẻ Tủ sách, bo góc .pdf-quick-pill nhiều h
   expect(score.get('overflow-wrap')).toBe('normal');
 });
 
-it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ .book-add-slot:disabled và chặn faux-bold JetBrains Mono', () => {
+it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost và chặn faux-bold JetBrains Mono', () => {
   // 1) Major-2: .shelf-menu-danger và .shelf-text-primary trong .book-card-popover thắng .ash-btn[data-variant="ghost"] (0,2,0) và loại disabled.
   let hasDangerRule = false;
   let hasPrimaryMenuRule = false;
-  let addSlotRadius = false;
-  let addSlotOverflowHidden = false;
-  let addSlotDisabledTextFg = false;
   let monoWeight500 = false;
   const jetBrainsWeights = new Set<number>();
 
@@ -455,15 +452,6 @@ it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ
       if (s.includes('.book-card-popover') && s.includes('.ash-btn.shelf-text-primary') && !s.includes(':hover') && s.includes(':not(:disabled, [aria-disabled="true"])')) {
         rule.walkDecls('color', d => { if (d.value.trim() === 'var(--text-primary)') hasPrimaryMenuRule = true; });
       }
-      if (s === '.book-add-slot') {
-        rule.walkDecls('border-radius', d => {
-          if (d.value.trim() === 'var(--radius-4) var(--radius-8) var(--radius-8) var(--radius-4)') addSlotRadius = true;
-        });
-        rule.walkDecls('overflow', d => { if (d.value.trim() === 'hidden') addSlotOverflowHidden = true; });
-      }
-      if (s.includes('.book-add-slot:disabled') && s.includes('.shelf-text-primary')) {
-        rule.walkDecls('color', d => { if (d.value.trim() === 'var(--disabled-fg)') addSlotDisabledTextFg = true; });
-      }
       if (s.includes('.font-mono') && s.includes('.ash-btn') && s.includes('[aria-pressed="true"]')) {
         rule.walkDecls('font-weight', d => { if (d.value.trim() === '500') monoWeight500 = true; });
       }
@@ -472,9 +460,6 @@ it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ
 
   expect(hasDangerRule).toBe(true);
   expect(hasPrimaryMenuRule).toBe(true);
-  expect(addSlotRadius).toBe(true);
-  expect(addSlotOverflowHidden).toBe(true);
-  expect(addSlotDisabledTextFg).toBe(true);
   expect([...jetBrainsWeights].sort((a, b) => a - b)).toEqual([400, 500]);
   expect(monoWeight500).toBe(true);
 });

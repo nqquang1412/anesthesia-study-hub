@@ -2215,7 +2215,7 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(container!.textContent).toContain('Tr. 234');
     expect(container!.textContent).toContain('7%');
     expect(container!.textContent).toContain('2 ghi chú');
-    expect(container!.querySelector('[data-testid="bookshelf-add-slot"]')).not.toBeNull();
+    expect(container!.querySelectorAll('[data-testid="library-bookshelf"] [data-testid="bookshelf-import-btn"]')).toHaveLength(1);
 
     const coverImages = Array.from(
       container!.querySelectorAll('[data-testid="library-bookshelf"] img'),
@@ -2235,7 +2235,7 @@ describe('LibraryView resilience & mobile targets', () => {
     });
     expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
     expect(container!.textContent).toContain(secondBook.title);
-    expect(container!.querySelector('[data-testid="bookshelf-add-slot"]')).toBeNull();
+    expect(container!.querySelectorAll('[data-testid="library-bookshelf"] [data-testid="bookshelf-import-btn"]')).toHaveLength(1);
 
     // Clicking the book card enters reader mode with TOC tooltips and Back-to-Shelf button
     const secondCardBtn = container!.querySelector(
@@ -3148,7 +3148,7 @@ describe('LibraryView resilience & mobile targets', () => {
 
     // Đã gỡ bỏ hoàn toàn Dải Ghi chú gần nhất khỏi kệ sách dù sách có highlight/bookmark
     expect(container!.querySelector('[data-testid="bookshelf-recent-notes"]')).toBeNull();
-    expect(container!.querySelector('[data-testid="bookshelf-add-slot"]')).not.toBeNull();
+    expect(container!.querySelectorAll('[data-testid="library-bookshelf"] [data-testid="bookshelf-import-btn"]')).toHaveLength(1);
   });
 
   it('khứ hồi từ sách highlightCount: 0 → tạo/xóa highlight trong Reader → ← Tủ sách cập nhật số đếm mà không gọi lại libraryListBooks', async () => {

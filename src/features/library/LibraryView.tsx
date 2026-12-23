@@ -5,7 +5,7 @@ import { useModal } from '../../app/useModal';
 import { isAltChordShortcut, isEditableTarget, isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
 import { ArrowLeft, BookOpen, Maximize2, PanelLeft, PanelLeftClose, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   ashApi,
   type NormalizedRect,
@@ -24,6 +24,56 @@ import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 import { LibrarySidebarPinnedContext } from './PdfReaderToolbar';
 
 const SHORT_READER_HEIGHT_PX = 480;
+const IMPORT_NOTICE_MS = 5000;
+
+interface ImportNotice {
+  message: string;
+  bookId?: string;
+  /** Có lỗi hoặc trùng: giữ tới khi người dùng đóng. */
+  keep: boolean;
+  /** Đã đọc ở màn trước, dựng lại ở màn mới thì không đọc nữa. */
+  announced?: boolean;
+}
+
+function ImportBanner({ notice, autoHide, offersSync, onClose, children }: {
+  notice: ImportNotice;
+  autoHide: boolean;
+  /** Nút đồng bộ hiện sau thì đếm lại từ đầu để còn kịp bấm. */
+  offersSync: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const pointerInside = useRef(false);
+  const [round, restart] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!autoHide) return;
+    const timer = window.setTimeout(() => {
+      // Nút vừa bấm có thể bị gỡ mà không báo blur, nên hỏi tiêu điểm thật lúc hết giờ.
+      if (pointerInside.current || host.current?.contains(document.activeElement)) restart();
+      else onClose();
+    }, IMPORT_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [autoHide, offersSync, round, onClose]);
+  return (
+    <div ref={host} data-testid="library-import-notice"
+      className="lib-status-bar flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-label"
+      onPointerEnter={event => { pointerInside.current = event.pointerType !== 'touch'; }}
+      onPointerLeave={() => { pointerInside.current = false; restart(); }}
+      onBlur={restart}>
+      <span role={notice.announced ? undefined : 'status'} className="min-w-0 flex-[1_1_10em] wrap-anywhere">{notice.message}</span>
+      {children}
+      <button type="button" aria-label="Đóng thông báo nhập PDF"
+        className="ash-btn min-h-touch min-w-12"
+        data-variant="ghost"
+        data-size="icon"
+        onClick={onClose}>
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 
 function hasAssistiveHudFocus(host: HTMLElement | null): boolean {
   const active = document.activeElement;
@@ -141,7 +191,7 @@ function LibraryContent({
 
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [importNotice, setImportNotice] = useState<{ message: string; bookId?: string } | null>(null);
+  const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPostImportSync, setShowPostImportSync] = useState<boolean>(false);
   const importAction = useBusyAction({ resetImmediate: Boolean(errorMessage) });
@@ -167,6 +217,12 @@ function LibraryContent({
     return () => {
       unmountedRef.current = true;
     };
+  }, []);
+
+  const closeImportNotice = useCallback(() => setImportNotice(null), []);
+  // Thông báo thành công không theo sang sách khác.
+  const settleImportNotice = useCallback(() => {
+    setImportNotice(notice => notice?.keep ? { ...notice, announced: true } : null);
   }, []);
 
   const loadBooks = useCallback(async (imported?: LibraryBook[]) => {
@@ -233,6 +289,7 @@ function LibraryContent({
     setReaderJumpSeq((seq) => seq + 1);
     setActiveHighlightId(jumpTarget.highlightId ?? null);
     setMobileDrawerOpen(false);
+    settleImportNotice();
     setViewMode('reader');
     if (
       booksLoadCompletedRef.current &&
@@ -241,7 +298,7 @@ function LibraryContent({
     ) {
       void loadBooks();
     }
-  }, [jumpTarget, loadBooks]);
+  }, [jumpTarget, loadBooks, settleImportNotice]);
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
   const showLoadingBooksText = useDelayedBusy(isLoadingBooks && !selectedBook, {
@@ -355,6 +412,7 @@ function LibraryContent({
       const single = allSuccess[0];
       setImportNotice({
         bookId: single.book.id,
+        keep: single.deduplicated,
         message: single.deduplicated
           ? `Sách đã tồn tại trong tủ sách: ${single.book.title}`
           : `Đã nhập ${single.book.title}`,
@@ -371,7 +429,10 @@ function LibraryContent({
       const detailSuffix = firstFail
         ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${formatImportErrorVi(firstFail.reason, 'pdf')})`
         : '';
-      setImportNotice({ message: `${summaryParts.join(' · ')}${detailSuffix}` });
+      setImportNotice({
+        message: `${summaryParts.join(' · ')}${detailSuffix}`,
+        keep: batch.deduplicated.length + batch.failed.length > 0,
+      });
     }
     if (allSuccess.length > 0) {
       const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
@@ -442,6 +503,7 @@ function LibraryContent({
       } catch (err) {
         postImportSyncAction.resetVisual();
         if (!unmountedRef.current) {
+          setImportNotice(notice => notice && { ...notice, keep: true });
           setErrorMessage(formatRestoreErrorVi(err));
         }
       }
@@ -605,6 +667,7 @@ function LibraryContent({
     openedBookReadyIdRef.current = null;
     setMobileDrawerOpen(false);
     setHudVisible(true);
+    setImportNotice(notice => notice && { ...notice, announced: true });
     setViewMode('shelf');
     onSetMobileChromeHidden?.(false);
   });
@@ -738,6 +801,7 @@ function LibraryContent({
   ) : null;
 
   const openBook = (point: ShelfReturn) => leaveSection(() => {
+    settleImportNotice();
     setShelfReturn(point);
     setErrorMessage(null);
     setSelectedBookId(point.bookId);
@@ -752,9 +816,8 @@ function LibraryContent({
 
   const importedId = importNotice?.bookId;
   const importBanner = importNotice && (
-    <div role="status"
-      className="lib-status-bar flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-label">
-      <span className="min-w-0 flex-1 wrap-anywhere">{importNotice.message}</span>
+    <ImportBanner notice={importNotice} onClose={closeImportNotice}
+      autoHide={!importNotice.keep && !isSyncingAfterImport} offersSync={showPostImportSync}>
       {importedId && (viewMode === 'shelf' || selectedBookId !== importedId) && (
         <button type="button" data-testid="library-open-imported-book"
           data-open-imported-book={importedId}
@@ -774,14 +837,7 @@ function LibraryContent({
           {isSyncingAfterImport ? 'Đang đồng bộ...' : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
         </button>
       )}
-      <button type="button" aria-label="Đóng thông báo nhập PDF"
-        className="ash-btn min-h-touch min-w-12"
-        data-variant="ghost"
-        data-size="icon"
-        onClick={() => setImportNotice(null)}>
-        <X size={16} aria-hidden="true" />
-      </button>
-    </div>
+    </ImportBanner>
   );
 
   if (viewMode === 'shelf') {
@@ -834,6 +890,7 @@ function LibraryContent({
       statusMessage={statusMessage}
       errorMessage={errorMessage}
       onSelectBook={(id) => {
+        if (id !== selectedBookId) settleImportNotice();
         setSelectedBookId(id);
         setReaderJumpPage(null);
         setCurrentPageIndex(0);

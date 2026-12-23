@@ -93,7 +93,7 @@
   border-color: var(--border-strong);
   box-shadow: 0 12px 24px rgba(20, 33, 61, 0.14), 0 2px 6px rgba(20, 33, 61, 0.08);
 }
-.book-cover-trigger:hover .book-cover-frame {
+.book-cover-trigger:is(:hover, :focus-visible) .book-cover-frame {
   transform: translateY(-3px);
   border-color: var(--accent);
 }
@@ -170,66 +170,6 @@
   gap: var(--space-4);
 }
 
-.book-add-slot {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-4) var(--radius-8) var(--radius-8) var(--radius-4);
-  overflow: hidden;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-.book-add-slot:disabled {
-  opacity: 1;
-  cursor: not-allowed;
-  color: var(--disabled-fg);
-}
-.book-add-slot:disabled .book-add-slot-box {
-  background: var(--disabled-bg);
-  border-color: var(--disabled-border);
-}
-.book-add-slot:disabled :is(.shelf-text-primary, .shelf-text-muted, .book-add-plus) {
-  color: var(--disabled-fg);
-}
-.book-add-slot:disabled .book-add-plus {
-  border-color: var(--disabled-border);
-}
-.book-add-slot-box {
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  border-radius: var(--radius-4) var(--radius-8) var(--radius-8) var(--radius-4);
-  border: 1.5px dashed var(--border-strong);
-  background: transparent;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-8);
-  padding: var(--space-12);
-  text-align: center;
-  transition: border-color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard);
-}
-.book-add-slot:hover:not(:disabled) .book-add-slot-box {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.book-add-slot:active:not(:disabled) .book-add-slot-box {
-  border-color: var(--accent);
-  background: var(--accent-soft-active);
-}
-.book-add-plus {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-strong);
-  display: grid;
-  place-items: center;
-  color: var(--text-secondary);
-}
-
 .book-cover-fallback {
   width: 100%;
   height: 100%;
@@ -251,11 +191,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .book-cover-trigger:hover .book-cover-frame {
+  .book-cover-trigger:is(:hover, :focus-visible) .book-cover-frame {
     transform: none;
   }
-  .book-cover-more-btn,
-  .book-add-slot-box {
+  .book-cover-more-btn {
     transition: none;
   }
 }
