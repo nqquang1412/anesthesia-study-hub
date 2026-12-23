@@ -21,9 +21,15 @@ function showDialog(dialog: HTMLDialogElement, initial?: HTMLElement | null, onB
   // live-region .sr-only của InlineStatus), gọi showModal() trên cây layout bẩn có thể
   // khiến hộp thoại top-layer bị kẹt 0×0. Chốt layout trước showModal() cho mọi dialog/sheet.
   if (!dialog.open) dialog.getBoundingClientRect?.();
+  // showModal() tự focus phần tử đầu tiên nhận được focus. Trên WebView 124 đó có thể là ô chọn
+  // cuối vùng cuộn, làm hộp mở ra ở cuối và khuất tiêu đề. Đánh dấu trước đích focus thật.
+  const target = initial ?? dialog.querySelector<HTMLElement>('[data-initial-focus]');
+  const marked = target && !target.hasAttribute('autofocus') ? target : null;
+  marked?.setAttribute('autofocus', '');
   if (dialog.showModal) dialog.showModal();
   else dialog.open = true;
-  (initial ?? dialog.querySelector<HTMLElement>('[data-initial-focus]'))?.focus();
+  marked?.removeAttribute('autofocus');
+  target?.focus();
 
   dialog.setAttribute('data-back-layer', '');
   // Sheet có lớp con chuyển cancel gốc qua ngăn xếp đúng một lần.
