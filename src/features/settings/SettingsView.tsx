@@ -6,7 +6,12 @@ import {
   Sun,
 } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { UiPrefsContext } from '../../lib/uiPrefs';
+import {
+  normalizeUiFontScale,
+  UI_FONT_SCALE_DEFAULT,
+  UI_FONT_SCALE_PRESETS,
+  UiPrefsContext,
+} from '../../lib/uiPrefs';
 import {
   extractErrorRawString,
   formatImportErrorVi,
@@ -39,6 +44,8 @@ export interface SettingsViewProps {
   onSurfaceModeChange?: (mode: SurfaceMode) => void;
   serifReading?: boolean;
   onToggleSerif?: () => void;
+  uiFontScale?: number;
+  onUiFontScaleChange?: (scale: number) => void;
   initialTab?: SettingsTab;
   settingsTabSeq?: number;
   onTabChange?: (tab: SettingsTab) => void;
@@ -76,6 +83,8 @@ export function SettingsView({
   onSurfaceModeChange,
   serifReading = false,
   onToggleSerif,
+  uiFontScale,
+  onUiFontScaleChange,
   initialTab = 'general',
   settingsTabSeq = 0,
   onTabChange,
@@ -89,6 +98,7 @@ export function SettingsView({
   const [restoreRejectedMessage, setRestoreRejectedMessage] = useState<string | null>(null);
   const prefs = useContext(UiPrefsContext);
   const shortcuts = prefs?.singleKeyShortcuts ?? true;
+  const fontScale = normalizeUiFontScale(uiFontScale ?? prefs?.uiFontScale ?? UI_FONT_SCALE_DEFAULT);
 
   useEffect(() => setActiveTab(rescueMode ? 'sync' : initialTab), [initialTab, settingsTabSeq, rescueMode]);
 
@@ -372,6 +382,17 @@ export function SettingsView({
 
   const cacheMiB = formatVi(pdfMetrics.tile_cache_bytes / (1024 * 1024), 2);
   const isLightTheme = theme === 'light';
+  const showFontScale = prefs ? prefs.windows : runtimeInfo?.platform === 'windows';
+  const isCustomFontScale = !UI_FONT_SCALE_PRESETS.some(preset => preset === fontScale);
+  const handleFontScaleChange = (next: number) => {
+    const safe = normalizeUiFontScale(next);
+    if (safe === fontScale) return;
+    if (onUiFontScaleChange) {
+      onUiFontScaleChange(safe);
+    } else {
+      void prefs?.save({ uiFontScale: safe });
+    }
+  };
 
   return (
     <div className="settings-wrap" data-testid="settings-view">
@@ -571,6 +592,46 @@ export function SettingsView({
                   Ánh nắng dịu trên trang sách mở.
                 </p>
               </div>
+
+              {showFontScale && (
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <div className="settings-row-label" id="ui-font-scale-label">
+                      Cỡ chữ
+                      {isCustomFontScale && (
+                        <>
+                          {' '}
+                          <span className="settings-kind-tag num" data-testid="settings-font-scale-custom">
+                            {fontScale}%
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="settings-row-desc" id="ui-font-scale-hint">
+                      Phóng chữ giao diện 100–200% (Ctrl+= / - / 0 ngoài khung đọc).
+                    </div>
+                  </div>
+                  <div
+                    className="settings-row-actions"
+                    role="group"
+                    aria-labelledby="ui-font-scale-label"
+                    aria-describedby="ui-font-scale-hint"
+                  >
+                    {UI_FONT_SCALE_PRESETS.map((scale) => (
+                      <button
+                        key={scale}
+                        type="button"
+                        className="ash-btn num"
+                        data-variant="secondary"
+                        aria-pressed={fontScale === scale}
+                        onClick={() => handleFontScaleChange(scale)}
+                      >
+                        {scale}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 

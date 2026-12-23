@@ -8,11 +8,35 @@ import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from '../
 import type { OsceViewMode } from '../features/resources/Editor';
 import { loadCustomStudyPresets, type StudyPreset } from '../features/workbench/studyPresets';
 
+export const UI_FONT_SCALE_MIN = 100;
+export const UI_FONT_SCALE_MAX = 200;
+export const UI_FONT_SCALE_DEFAULT = 100;
+export const UI_FONT_SCALE_PRESETS = [100, 125, 150, 175, 200] as const;
+
+export function normalizeUiFontScale(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || !Number.isInteger(raw)) {
+    return UI_FONT_SCALE_DEFAULT;
+  }
+  return Math.min(UI_FONT_SCALE_MAX, Math.max(UI_FONT_SCALE_MIN, raw));
+}
+
+export function stepUiFontScale(current: number, direction: -1 | 1): number {
+  const safe = normalizeUiFontScale(current);
+  if (direction > 0) {
+    return UI_FONT_SCALE_PRESETS.find(step => step > safe) ?? UI_FONT_SCALE_MAX;
+  }
+  for (let i = UI_FONT_SCALE_PRESETS.length - 1; i >= 0; i -= 1) {
+    if (UI_FONT_SCALE_PRESETS[i] < safe) return UI_FONT_SCALE_PRESETS[i];
+  }
+  return UI_FONT_SCALE_MIN;
+}
+
 interface UiPrefs {
   colorScheme: 'light' | 'dark';
   surfaceMode: SurfaceMode;
   readingSerif: boolean;
   singleKeyShortcuts?: boolean;
+  uiFontScale?: number;
   dailyReviewGoal: number | null;
   pdfReadingTone?: PdfReadingTone;
   osceViewMode?: OsceViewMode;
@@ -139,6 +163,7 @@ function nextSequence() {
 }
 
 const SESSION_THEME_KEY = 'ash-session-theme';
+const SESSION_FONT_SCALE_KEY = 'ash-session-font-scale';
 
 function readSessionTheme(): 'light' | 'dark' | null {
   try {
@@ -168,6 +193,51 @@ function readStartupTheme(): 'light' | 'dark' | null {
   return readSessionTheme() ?? injected;
 }
 
+function parseStartupFontScale(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= UI_FONT_SCALE_MIN && value <= UI_FONT_SCALE_MAX
+      ? value
+      : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isInteger(parsed) && parsed >= UI_FONT_SCALE_MIN && parsed <= UI_FONT_SCALE_MAX
+      ? parsed
+      : null;
+  }
+  return null;
+}
+
+function readSessionFontScale(): number | null {
+  try {
+    return parseStartupFontScale(sessionStorage.getItem(SESSION_FONT_SCALE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionFontScale(scale: number) {
+  try {
+    sessionStorage.setItem(SESSION_FONT_SCALE_KEY, String(normalizeUiFontScale(scale)));
+  } catch {
+    // WebView có thể chặn sessionStorage.
+  }
+}
+
+function readInjectedStartupFontScale(): number | null {
+  const value = (window as Window & { __ASH_STARTUP_FONT_SCALE__?: unknown }).__ASH_STARTUP_FONT_SCALE__;
+  return parseStartupFontScale(value);
+}
+
+function readStartupFontScale(windows: boolean): number {
+  if (!windows) return UI_FONT_SCALE_DEFAULT;
+  const injected = readInjectedStartupFontScale();
+  if (injected === null) return UI_FONT_SCALE_DEFAULT;
+  return readSessionFontScale() ?? injected;
+}
+
 export function useUiPrefs() {
   const [platform] = useState(() => {
     if (/Android/i.test(navigator.userAgent) && isTauri()) return 'android';
@@ -188,6 +258,7 @@ export function useUiPrefs() {
       surfaceMode: local.surfaceMode ?? (viewportWidth() < 768 ? 'uniform' : 'hybrid'),
       readingSerif: local.readingSerif ?? false,
       singleKeyShortcuts: local.singleKeyShortcuts ?? true,
+      uiFontScale: readStartupFontScale(windows),
       dailyReviewGoal: local.dailyReviewGoal ?? null,
     };
   });
@@ -204,6 +275,20 @@ export function useUiPrefs() {
     setSingleKeyShortcuts(prefs.singleKeyShortcuts ?? true);
     return () => setSingleKeyShortcuts(true);
   }, [prefs.singleKeyShortcuts]);
+
+  useLayoutEffect(() => {
+    if (!windows) return;
+    const root = document.documentElement;
+    const scale = normalizeUiFontScale(prefs.uiFontScale);
+    if (scale === UI_FONT_SCALE_DEFAULT) {
+      root.style.removeProperty('font-size');
+    } else {
+      root.style.fontSize = `${scale}%`;
+    }
+    return () => {
+      root.style.removeProperty('font-size');
+    };
+  }, [windows, prefs.uiFontScale]);
 
   const applyFile = useCallback((dto: UiPrefsDto, request: number) => {
     // Rust đánh số theo thứ tự chụp dưới mutex. Bridge cũ chỉ có thứ tự gửi IPC.
@@ -226,6 +311,9 @@ export function useUiPrefs() {
     if (dto.readingSerif !== undefined) loaded.readingSerif = dto.readingSerif;
     if (dto.singleKeyShortcuts !== undefined) loaded.singleKeyShortcuts = dto.singleKeyShortcuts;
     if (windows) {
+      loaded.uiFontScale = dto.uiFontScale === undefined
+        ? UI_FONT_SCALE_DEFAULT
+        : normalizeUiFontScale(dto.uiFontScale);
       if (dto.pdfReadingTone !== undefined) loaded.pdfReadingTone = dto.pdfReadingTone;
       if (dto.osceViewMode !== undefined) loaded.osceViewMode = dto.osceViewMode;
       if (dto.customStudyPresets !== undefined) loaded.customStudyPresets = dto.customStudyPresets;
@@ -341,12 +429,18 @@ export function useUiPrefs() {
   }, [native, prefs.readingSerif]);
 
   const save = useCallback(async (patch: Patch) => {
-    setPrefs(prev => ({ ...prev, ...patch }));
-    if ((patch.colorScheme === 'light' || patch.colorScheme === 'dark') && readInjectedStartupTheme()) {
-      writeSessionTheme(patch.colorScheme);
+    const nextPatch = patch.uiFontScale !== undefined
+      ? { ...patch, uiFontScale: normalizeUiFontScale(patch.uiFontScale) }
+      : patch;
+    setPrefs(prev => ({ ...prev, ...nextPatch }));
+    if ((nextPatch.colorScheme === 'light' || nextPatch.colorScheme === 'dark') && readInjectedStartupTheme()) {
+      writeSessionTheme(nextPatch.colorScheme);
+    }
+    if (nextPatch.uiFontScale !== undefined && windows && readInjectedStartupFontScale() !== null) {
+      writeSessionFontScale(nextPatch.uiFontScale);
     }
     if (!native) {
-      const { singleKeyShortcuts, dailyReviewGoal } = patch;
+      const { singleKeyShortcuts, dailyReviewGoal } = nextPatch;
       if (!mirror({ singleKeyShortcuts, dailyReviewGoal })) setNotice(saveError);
       return;
     }
@@ -354,13 +448,13 @@ export function useUiPrefs() {
       setNotice('Chưa đọc được tệp tùy chọn. Thay đổi chỉ có hiệu lực trong phiên này.');
       return;
     }
-    Object.assign(edits.current, patch);
+    Object.assign(edits.current, nextPatch);
     if (!windows) {
-      const cache = { ...patch };
+      const cache = { ...nextPatch };
       if (cache.dailyReviewGoal === null) delete cache.dailyReviewGoal;
       mirror(cache);
     }
-    await write(patch);
+    await write(nextPatch);
   }, [native, windows, write]);
 
   const context = useMemo(() => ({ ...prefs, save, windows }), [prefs, save, windows]);

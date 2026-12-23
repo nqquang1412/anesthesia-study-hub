@@ -14,6 +14,9 @@ pub(crate) mod legacy;
 
 const FILE_NAME: &str = "ui-prefs.json";
 const VERSION: u8 = 1;
+pub(crate) const UI_FONT_SCALE_MIN: u16 = 100;
+pub(crate) const UI_FONT_SCALE_MAX: u16 = 200;
+pub(crate) const UI_FONT_SCALE_DEFAULT: u16 = 100;
 pub(crate) const STARTUP_BG_LIGHT: tauri::window::Color = tauri::window::Color(0xFB, 0xFC, 0xFD, 255);
 pub(crate) const STARTUP_BG_DARK: tauri::window::Color = tauri::window::Color(0x10, 0x15, 0x1C, 255);
 pub(crate) const STARTUP_SCRIPT_LIGHT: &str = "window.__ASH_STARTUP_THEME__='light';";
@@ -39,6 +42,14 @@ impl StartupTheme {
             Self::Dark => STARTUP_SCRIPT_DARK,
         }
     }
+
+    #[cfg(any(windows, test))]
+    pub(crate) const fn window_theme(self) -> tauri::Theme {
+        match self {
+            Self::Light => tauri::Theme::Light,
+            Self::Dark => tauri::Theme::Dark,
+        }
+    }
 }
 
 pub(crate) fn startup_theme(root: &Path) -> Option<StartupTheme> {
@@ -51,6 +62,24 @@ pub(crate) fn startup_theme(root: &Path) -> Option<StartupTheme> {
     }
 }
 
+#[cfg(any(windows, test))]
+pub(crate) fn startup_font_scale(root: &Path) -> u16 {
+    match read(root) {
+        Ok(dto) if !dto.corrupt => dto
+            .file
+            .prefs
+            .ui_font_scale
+            .map_or(UI_FONT_SCALE_DEFAULT, |n| n.clamp(UI_FONT_SCALE_MIN, UI_FONT_SCALE_MAX)),
+        _ => UI_FONT_SCALE_DEFAULT,
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn startup_font_scale_script(scale: u16) -> String {
+    let clamped = scale.clamp(UI_FONT_SCALE_MIN, UI_FONT_SCALE_MAX);
+    format!("window.__ASH_STARTUP_FONT_SCALE__={clamped};")
+}
+
 // Một gốc dữ liệu cho mỗi tiến trình. Không ghi thứ tự IPC vào ui-prefs.json.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct WriteOrder {
@@ -59,6 +88,7 @@ struct WriteOrder {
     surface_mode: u64,
     reading_serif: u64,
     single_key_shortcuts: u64,
+    ui_font_scale: u64,
     daily_review_goal: u64,
     pdf_reading_tone: u64,
     osce_view_mode: u64,
@@ -86,6 +116,7 @@ impl WriteOrder {
             .max(self.surface_mode)
             .max(self.reading_serif)
             .max(self.single_key_shortcuts)
+            .max(self.ui_font_scale)
             .max(self.daily_review_goal)
             .max(self.pdf_reading_tone)
             .max(self.osce_view_mode)
@@ -98,6 +129,33 @@ static WRITE_LOCK: LazyLock<Mutex<WriteOrder>> = LazyLock::new(Mutex::default);
 // Trường vắng mặt giữ nguyên giá trị. Chỉ dailyReviewGoal nhận null để bỏ mục tiêu.
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
+}
+
+fn deserialize_patch_font_scale<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
+    struct Visitor;
+    impl serde::de::Visitor<'_> for Visitor {
+        type Value = u16;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an integer UI font scale percentage")
+        }
+        fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<u16, E> {
+            Ok(v.clamp(i64::from(UI_FONT_SCALE_MIN), i64::from(UI_FONT_SCALE_MAX)) as u16)
+        }
+        fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<u16, E> {
+            Ok(v.clamp(u64::from(UI_FONT_SCALE_MIN), u64::from(UI_FONT_SCALE_MAX)) as u16)
+        }
+    }
+    d.deserialize_any(Visitor).map(Some)
+}
+
+fn sanitize_disk_ui_font_scale(value: &serde_json::Value) -> u16 {
+    if let Some(n) = value.as_i64() {
+        n.clamp(i64::from(UI_FONT_SCALE_MIN), i64::from(UI_FONT_SCALE_MAX)) as u16
+    } else if let Some(n) = value.as_u64() {
+        n.clamp(u64::from(UI_FONT_SCALE_MIN), u64::from(UI_FONT_SCALE_MAX)) as u16
+    } else {
+        UI_FONT_SCALE_DEFAULT
+    }
 }
 
 // Chỉ nhận cấu hình tạo phiên. Không chuyển nội dung câu hỏi, đáp án hay tiến độ.
@@ -153,6 +211,8 @@ pub struct UiPrefsPatch {
     reading_serif: Option<bool>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     single_key_shortcuts: Option<bool>,
+    #[serde(deserialize_with = "deserialize_patch_font_scale", skip_serializing_if = "Option::is_none")]
+    ui_font_scale: Option<u16>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     daily_review_goal: Option<Option<u64>>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
@@ -167,6 +227,7 @@ impl UiPrefsPatch {
     fn valid(&self) -> bool {
         matches!(self.color_scheme.as_deref(), None | Some("light" | "dark"))
             && matches!(self.surface_mode.as_deref(), None | Some("hybrid" | "uniform"))
+            && self.ui_font_scale.is_none_or(|n| (UI_FONT_SCALE_MIN..=UI_FONT_SCALE_MAX).contains(&n))
             && self.daily_review_goal.flatten().is_none_or(|n| (1..=9_007_199_254_740_991).contains(&n))
             && matches!(self.pdf_reading_tone.as_deref(), None | Some("original" | "sepia" | "night"))
             && matches!(self.osce_view_mode.as_deref(), None | Some("flow" | "rubric"))
@@ -218,7 +279,16 @@ fn read(root: &Path) -> Result<UiPrefsDto, String> {
         Err(err) => return Err(err.to_string()),
     };
     dto.exists = true;
-    match serde_json::from_slice::<PrefsFile>(&bytes) {
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        dto.corrupt = true;
+        return Ok(dto);
+    };
+    if let Some(obj) = value.as_object_mut()
+        && let Some(raw_scale) = obj.get_mut("uiFontScale")
+    {
+        *raw_scale = serde_json::Value::from(sanitize_disk_ui_font_scale(raw_scale));
+    }
+    match serde_json::from_value::<PrefsFile>(value) {
         Ok(file) if file.version == VERSION
             && file.prefs.valid()
             && file.prefs.daily_review_goal != Some(None) => dto.file = file,
@@ -278,6 +348,10 @@ fn write(
     if patch.single_key_shortcuts.is_some() && sequence > order.single_key_shortcuts {
         prefs.single_key_shortcuts = patch.single_key_shortcuts;
         next.single_key_shortcuts = sequence;
+    }
+    if patch.ui_font_scale.is_some() && sequence > order.ui_font_scale {
+        prefs.ui_font_scale = patch.ui_font_scale;
+        next.ui_font_scale = sequence;
     }
     if let Some(goal) = patch.daily_review_goal && sequence > order.daily_review_goal {
         prefs.daily_review_goal = goal.map(Some);
@@ -601,12 +675,14 @@ mod tests {
             assert_eq!(theme, StartupTheme::Dark);
             assert_eq!(theme.background_color(), STARTUP_BG_DARK);
             assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_DARK);
+            assert_eq!(theme.window_theme(), tauri::Theme::Dark);
         };
         let assert_light = || {
             let theme = startup_theme(dir.path()).expect("expected light startup theme");
             assert_eq!(theme, StartupTheme::Light);
             assert_eq!(theme.background_color(), STARTUP_BG_LIGHT);
             assert_eq!(theme.initialization_script(), STARTUP_SCRIPT_LIGHT);
+            assert_eq!(theme.window_theme(), tauri::Theme::Light);
         };
         // Thiếu tệp → không truyền giá trị khởi động để giữ đường nâng cấp cũ (localStorage/SharedPreferences).
         assert_eq!(startup_theme(dir.path()), None);
@@ -635,6 +711,86 @@ mod tests {
         fs::remove_file(dir.path().join(FILE_NAME)).unwrap();
         fs::create_dir(dir.path().join(FILE_NAME)).unwrap();
         assert_dark();
+    }
+
+    #[test]
+    fn ui_font_scale_round_trips_clamps_and_recovers_corrupt_values_to_100() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join(FILE_NAME);
+
+        // Thiếu tệp hoặc tệp v1 cũ chưa có uiFontScale → giữ nguyên tương thích ngược, mặc định 100.
+        assert_eq!(startup_font_scale(root), 100);
+        assert_eq!(startup_font_scale_script(100), "window.__ASH_STARTUP_FONT_SCALE__=100;");
+        fs::write(&path, r#"{"version":1,"colorScheme":"light","dailyReviewGoal":19}"#).unwrap();
+        let legacy_dto = read(root).unwrap();
+        assert!(!legacy_dto.corrupt);
+        assert_eq!(legacy_dto.file.prefs.ui_font_scale, None);
+        assert_eq!(startup_font_scale(root), 100);
+
+        // Ghi vòng khép kín + tôn trọng thứ tự sequence (bỏ qua ghi trễ).
+        let mut order = WriteOrder::default();
+        let patch = |value| serde_json::from_value(value).unwrap();
+        write(root, patch(json!({"uiFontScale": 175})), None, 3, &mut order).unwrap();
+        write(root, patch(json!({"uiFontScale": 125})), None, 2, &mut order).unwrap();
+        assert_eq!(read(root).unwrap().file.prefs.ui_font_scale, Some(175));
+        assert_eq!(startup_font_scale(root), 175);
+        assert_eq!(startup_font_scale_script(175), "window.__ASH_STARTUP_FONT_SCALE__=175;");
+
+        // Kẹp 100..200 khi ghi qua IPC.
+        set(root, json!({"uiFontScale": 50})).unwrap();
+        assert_eq!(read(root).unwrap().file.prefs.ui_font_scale, Some(100));
+        set(root, json!({"uiFontScale": -25})).unwrap();
+        assert_eq!(read(root).unwrap().file.prefs.ui_font_scale, Some(100));
+        set(root, json!({"uiFontScale": 320})).unwrap();
+        assert_eq!(read(root).unwrap().file.prefs.ui_font_scale, Some(200));
+        set(root, json!({"uiFontScale": u64::MAX})).unwrap();
+        assert_eq!(read(root).unwrap().file.prefs.ui_font_scale, Some(200));
+
+        // Patch IPC sai kiểu bị từ chối, không ghi đè giá trị hợp lệ (200).
+        for bad in [
+            json!({"uiFontScale": "150"}),
+            json!({"uiFontScale": null}),
+            json!({"uiFontScale": 125.5}),
+            json!({"uiFontScale": true}),
+            json!({"uiFontScale": []}),
+        ] {
+            assert!(set(root, bad).is_err());
+        }
+        assert_eq!(read(root).unwrap().file.prefs.ui_font_scale, Some(200));
+
+        // Đọc tệp trên đĩa có uiFontScale vượt biên hoặc hỏng: kẹp / rơi về 100, vẫn giữ các trường khác.
+        for (raw, expected) in [
+            (json!(50), 100),
+            (json!(-10), 100),
+            (json!(135), 135),
+            (json!(250), 200),
+            (json!("bad"), 100),
+            (json!(null), 100),
+            (json!(125.5), 100),
+            (json!(true), 100),
+            (json!({"scale": 150}), 100),
+        ] {
+            let file = json!({"version": 1, "colorScheme": "light", "dailyReviewGoal": 19, "uiFontScale": raw});
+            fs::write(&path, file.to_string()).unwrap();
+            let dto = read(root).unwrap();
+            assert!(!dto.corrupt, "raw={raw}");
+            assert_eq!(dto.file.prefs.ui_font_scale, Some(expected), "raw={raw}");
+            assert_eq!(dto.file.prefs.color_scheme.as_deref(), Some("light"));
+            assert_eq!(dto.file.prefs.daily_review_goal, Some(Some(19)));
+            assert_eq!(startup_font_scale(root), expected);
+        }
+
+        // Tệp hỏng hoàn toàn hoặc lỗi I/O → startup_font_scale về 100 an toàn.
+        fs::write(&path, "{").unwrap();
+        assert_eq!(startup_font_scale(root), 100);
+        fs::write(&path, r#"{"version":2,"uiFontScale":175}"#).unwrap();
+        assert_eq!(startup_font_scale(root), 100);
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert_eq!(startup_font_scale(root), 100);
+        assert_eq!(startup_font_scale_script(50), "window.__ASH_STARTUP_FONT_SCALE__=100;");
+        assert_eq!(startup_font_scale_script(999), "window.__ASH_STARTUP_FONT_SCALE__=200;");
     }
 
     #[cfg(windows)]
