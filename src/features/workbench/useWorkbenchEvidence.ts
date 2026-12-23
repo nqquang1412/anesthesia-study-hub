@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ashApi,
   type FlashcardRecord,
@@ -42,6 +43,7 @@ export interface UseWorkbenchEvidenceOptions {
   previewDetail: QBankPreviewDetail | null;
   previewChecked: boolean;
   leaveReader: (next: () => void) => void;
+  leaveSplit: (next: () => void) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onDataChanged?: () => void;
 }
@@ -60,6 +62,7 @@ export function useWorkbenchEvidence({
   previewDetail,
   previewChecked,
   leaveReader,
+  leaveSplit,
   onJumpToLibrary,
   onDataChanged,
 }: UseWorkbenchEvidenceOptions) {
@@ -524,10 +527,19 @@ export function useWorkbenchEvidence({
 
   const handleJumpToLibraryCleanly = useCallback(
     (bookId: string, pageIndex: number, highlightId?: string | null) => {
-      preserveDesktopBookRef.current = bookId;
-      onJumpToLibrary?.(bookId, pageIndex, highlightId ?? null);
+      // Hỏi nháp trước rồi mới giữ sách, để Ở lại không để sót trạng thái giữ sách.
+      leaveSplit(() => {
+        preserveDesktopBookRef.current = bookId;
+        // Gỡ khung đọc trước, để nơi chuyển màn không hỏi lại nháp vừa bỏ.
+        flushSync(() => {
+          setSplitOpen(false);
+          setInlineClozeSeed(null);
+        });
+        preserveDesktopBookRef.current = null;
+        onJumpToLibrary?.(bookId, pageIndex, highlightId ?? null);
+      });
     },
-    [onJumpToLibrary],
+    [leaveSplit, onJumpToLibrary],
   );
 
   const handleCreateClozeFromPdfHighlight = useCallback((target: PdfHighlightClozeTarget) => {

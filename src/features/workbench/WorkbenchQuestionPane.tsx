@@ -21,7 +21,7 @@ import type {
   StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { parseClozeSegments } from '../flashcards/cloze';
-import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
 import { QuestionNav } from './QuestionNav';
@@ -384,6 +384,7 @@ export interface WorkbenchQuestionPaneProps {
   resolvingCitationSource: string | null;
   isResolvingCitation: boolean;
   inlineClozeSeed: InlineClozeSeed | null;
+  clozeDraftRef?: RefObject<InlineClozeDraft | null>;
   linkedCards?: readonly FlashcardRecord[];
   loadingClozeOrdinal?: number | null;
   onJumpSessionOrdinal: (ordinal: number) => void;
@@ -436,6 +437,7 @@ export function WorkbenchQuestionPane({
   resolvingCitationSource,
   isResolvingCitation,
   inlineClozeSeed,
+  clozeDraftRef,
   linkedCards = [],
   loadingClozeOrdinal = null,
   onJumpSessionOrdinal,
@@ -1069,6 +1071,7 @@ export function WorkbenchQuestionPane({
                 <InlineClozeDrawer
                   seed={inlineClozeSeed}
                   compact={!isDesktop}
+                  draftRef={clozeDraftRef}
                   onClose={onCloseInlineCloze}
                   onSaved={onSavedInlineCard}
                 />

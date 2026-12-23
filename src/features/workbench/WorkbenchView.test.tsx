@@ -1522,7 +1522,8 @@ describe('Kiểm tra trước khi nộp', () => {
     await press('Tiếp tục sửa');
     expect(drawer()?.value).toBe('Nội dung chưa lưu');
     await press('Thiết lập');
-    await press('Bỏ thẻ chưa lưu');
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Bạn sẽ mất thẻ chưa lưu.');
+    await press('Bỏ nháp và rời');
     await press('Duyệt nhanh QBank');
     expect(drawer()).toBeNull();
   });
@@ -1752,14 +1753,98 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
     expect(note()?.value).toBe('Nháp dở');
   });
 
-  it('về thiết lập hỏi trước khi bỏ nháp', async () => {
-    await open();
+  describe('rời phiên đã trả lời chỉ hỏi một hộp (#269)', () => {
+    const leave = () => click(container!.querySelector('.workbench-subbar button'));
+    const setupPanel = () => container!.querySelector('[data-testid="study-setup-panel"]');
+    const draftCard = async () => {
+      await click(button('Tạo Cloze'));
+      await type(clozeText()!, 'Thẻ {{c1::dở}}');
+    };
+    it.each<[string, boolean, boolean, string]>([
+      ['chỉ ghi chú', true, false, 'Bạn sẽ mất ghi chú chưa lưu.'],
+      ['chỉ thẻ', false, true, 'Bạn sẽ mất thẻ chưa lưu.'],
+      ['cả hai', true, true, 'Bạn sẽ mất ghi chú và thẻ chưa lưu.'],
+    ])('%s: Ở lại giữ nháp, Bỏ thì rời ngay', async (_label, hasNote, hasCard, message) => {
+      await open();
+      if (hasNote) await draft();
+      if (hasCard) await draftCard();
+      await leave();
+      expect(document.querySelectorAll('.ash-confirm')).toHaveLength(1);
+      expect(dialog()?.textContent).toContain('Rời phiên Gia sư?');
+      expect(dialog()?.textContent).toContain(message);
+      await answer('cancel');
+      if (hasNote) expect(note()?.value).toBe('Nháp dở');
+      if (hasCard) expect(clozeText()?.value).toBe('Thẻ {{c1::dở}}');
+      await leave();
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(setupPanel()).toBeTruthy();
+      expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    });
+
+    it('đang lưu ghi chú hoặc thẻ thì chưa cho rời', async () => {
+      await open();
+      await draft();
+      let finishNote!: () => void;
+      mockedApi.libraryUpdateHighlight.mockReturnValueOnce(new Promise((resolve) => {
+        finishNote = () => resolve({} as LibraryHighlight);
+      }));
+      await click(button('Lưu highlight'));
+      await leave();
+      expect(dialog()).toBeNull();
+      expect(setupPanel()).toBeNull();
+      await act(async () => finishNote());
+
+      await draftCard();
+      mockedApi.flashcardCreateCard.mockReturnValueOnce(new Promise(() => {}));
+      await click(button('Lưu vào FSRS'));
+      expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+      await leave();
+      expect(dialog()).toBeNull();
+      expect(setupPanel()).toBeNull();
+    });
+
+    it('đóng riêng khung tạo thẻ vẫn hỏi như cũ', async () => {
+      await open();
+      await draftCard();
+      await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+      expect(dialog()?.textContent).toContain('Bỏ thẻ chưa lưu?');
+      await answer('cancel');
+      expect(clozeText()?.value).toBe('Thẻ {{c1::dở}}');
+    });
+  });
+
+  it('mở trong Thư viện rồi Ở lại không giữ sách, sách vẫn đóng khi rời tab (#129)', async () => {
+    const jump = vi.fn();
+    await open(() => {}, { onJumpToLibrary: jump });
     await draft();
-    await click(container!.querySelector('.workbench-subbar button'));
-    await answer('accept');
+    await click(button('Mở trong Thư viện'));
     expect(dialog()?.textContent).toContain('Bỏ thay đổi chưa lưu?');
     await answer('cancel');
+    expect(jump).not.toHaveBeenCalled();
     expect(note()?.value).toBe('Nháp dở');
+    mockedApi.libraryCloseBook.mockClear();
+    await click(tab('term'));
+    await answer('accept');
+    expect(mockedApi.libraryCloseBook).toHaveBeenCalledExactlyOnceWith(BOOK_MILLER.id);
+  });
+
+  it('mở trong Thư viện qua App chỉ hỏi một hộp và không đóng sách sắp đọc', async () => {
+    const state = makeTutorState(true);
+    const snapshot = makeAppSmokeSnapshot();
+    snapshot.resumableSessions[0].id = state.session.id;
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<App />));
+    await click(container!.querySelector('button[aria-label^="Tiếp tục:"]'));
+    await cite(0);
+    await draft();
+    mockedApi.libraryCloseBook.mockClear();
+    await click(button('Mở trong Thư viện'));
+    await answer('accept');
+    expect(dialog()).toBeNull();
+    expect(container!.querySelector('[data-library-book-card]')).toBeTruthy();
+    expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
   });
 
   it('từ xem lại bài thi về kết quả hỏi trước khi bỏ nháp', async () => {

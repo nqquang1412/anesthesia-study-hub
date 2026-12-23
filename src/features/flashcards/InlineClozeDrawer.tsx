@@ -2,7 +2,7 @@ import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
 import { desktopHost } from '../../app/layout';
 import { useBackLayer } from '../../app/backStack';
 import { Layers, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type FlashcardCardType,
@@ -92,11 +92,18 @@ function clearBlanks(template: string): string {
     .join('');
 }
 
+// Nơi chứa khung đọc trạng thái nháp để gộp câu hỏi khi rời. Không truyền thì khung tự hỏi như cũ.
+export interface InlineClozeDraft {
+  state: 'clean' | 'dirty' | 'busy';
+  discard: () => void;
+}
+
 export interface InlineClozeDrawerProps {
   seed: InlineClozeSeed;
   compact?: boolean;
   onClose: () => void;
   onSaved?: (card: FlashcardRecord) => void;
+  draftRef?: RefObject<InlineClozeDraft | null>;
 }
 
 const FALLBACK_DEFAULT_DECK: FlashcardDeckRecord = {
@@ -129,6 +136,7 @@ export function InlineClozeDrawer({
   compact = false,
   onClose,
   onSaved,
+  draftRef,
 }: InlineClozeDrawerProps) {
   const confirm = useConfirm();
   const pick = desktopHost() ? 'chọn' : 'chạm';
@@ -338,6 +346,14 @@ export function InlineClozeDrawer({
     window.addEventListener('resource-leave', leave);
     return () => window.removeEventListener('resource-leave', leave);
   }, [confirm, dirty, isSaving, onClose, seed]);
+
+  useImperativeHandle<InlineClozeDraft | null, InlineClozeDraft>(draftRef, () => ({
+    state: isSaving ? 'busy' : dirty ? 'dirty' : 'clean',
+    discard: () => {
+      localDrafts.delete(seed);
+      onClose();
+    },
+  }), [dirty, isSaving, onClose, seed]);
 
   useBackLayer(true, () => {
     requestLeave(onClose);

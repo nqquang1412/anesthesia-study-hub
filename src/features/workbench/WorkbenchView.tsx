@@ -3,6 +3,7 @@ import { desktopHost, useLargeTextZoom, usePaneWidth, useViewportWidth } from '.
 import { useBackLayer } from '../../app/backStack';
 import { requestLeave, SectionDrafts, useConfirm, useSectionDraft, useSectionDrafts } from '../../app/ConfirmDialog';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ashApi,
   type LibraryBook,
@@ -13,7 +14,7 @@ import {
   type StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
-import { InlineClozeDrawer } from '../flashcards/InlineClozeDrawer';
+import { type InlineClozeDraft, InlineClozeDrawer } from '../flashcards/InlineClozeDrawer';
 import { MobileEvidenceSheet } from '../knowledge/MobileEvidenceSheet';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
@@ -273,10 +274,11 @@ export function WorkbenchView({
     draftStore.current = null;
     next();
   }), [leaveDrafts]);
-  const leaveSplit = (next: () => void) => leaveSection(() => {
+  const leaveSplit = useCallback((next: () => void) => leaveSection(() => {
     draftStore.current = null;
     next();
-  });
+  }), [leaveSection]);
+  const clozeDraftRef = useRef<InlineClozeDraft>(null);
 
   const evidence = useWorkbenchEvidence({
     unmountedRef,
@@ -292,6 +294,7 @@ export function WorkbenchView({
     previewDetail: preview.previewDetail,
     previewChecked: preview.previewChecked,
     leaveReader,
+    leaveSplit,
     onJumpToLibrary: onJumpToLibrary ? handleJumpToLibraryWithContext : undefined,
     onDataChanged,
   });
@@ -593,17 +596,17 @@ export function WorkbenchView({
       preview.setActivePreviewQuestionId(id);
       onSelectQuestionId?.(id);
     });
-  const setup = () =>
-    leaveSplit(() => {
-      invalidateSessionWork();
-      setReview(null);
-      pendingReview.current = null;
-      handleCloseSplitPane();
-      evidence.setMobileSheetOpen(false);
-      if (viewMode === 'quickPreview') onSelectQuestionId?.(null);
-      setViewMode('setup');
-      void loadSetupData();
-    });
+  const showSetup = () => {
+    invalidateSessionWork();
+    setReview(null);
+    pendingReview.current = null;
+    handleCloseSplitPane();
+    evidence.setMobileSheetOpen(false);
+    if (viewMode === 'quickPreview') onSelectQuestionId?.(null);
+    setViewMode('setup');
+    void loadSetupData();
+  };
+  const setup = () => leaveSplit(showSetup);
 
   const confirmBack = useConfirm();
   const requestSetup = () => {
@@ -620,21 +623,31 @@ export function WorkbenchView({
       current.currentItemOrdinal > 1 ||
       session.selectedOptionOrdinal !== null ||
       session.sessionState?.navItems.some((item) => item.isSubmitted || item.hasDraft || item.isFlagged);
-    if (!hasProgress) return setup();
+    const note = readerDrafts.checkDrafts();
+    const card = clozeDraftRef.current?.state ?? 'clean';
+    if (note === 'busy' || card === 'busy') return;
+    const unsaved = [note === 'dirty' && 'ghi chú', card === 'dirty' && 'thẻ'].filter(Boolean).join(' và ');
+    if (!hasProgress && !unsaved) return setup();
+    // Một hộp cho cả việc rời phiên lẫn các nháp chưa lưu.
     void confirmBack({
       title: 'Rời phiên Gia sư?',
-      message: 'Bạn có thể mở lại phiên từ Bàn học.',
-      accept: 'Về thiết lập',
+      message: (unsaved ? `Bạn sẽ mất ${unsaved} chưa lưu. ` : '') + 'Bạn có thể mở lại phiên từ Bàn học.',
+      accept: unsaved ? 'Bỏ nháp và rời' : 'Về thiết lập',
       cancel: 'Ở lại',
-      variant: 'primary',
+      variant: unsaved ? 'danger' : 'primary',
     }).then((ok) => {
       if (
-        ok &&
-        activeSessionIdRef.current === current.id &&
-        !unmountedRef.current &&
-        !isStrictExamRef.current
+        !ok ||
+        activeSessionIdRef.current !== current.id ||
+        unmountedRef.current ||
+        isStrictExamRef.current
       )
-        setup();
+        return;
+      if (!unsaved) return setup();
+      draftStore.current = null;
+      // Gỡ khung tạo thẻ trước, để nó không hỏi lại nháp vừa bỏ.
+      if (card === 'dirty') flushSync(() => clozeDraftRef.current?.discard());
+      requestLeave(showSetup);
     });
   };
 
@@ -1002,6 +1015,7 @@ export function WorkbenchView({
         resolvingCitationSource={evidence.resolvingCitationSource}
         isResolvingCitation={evidence.isResolvingCitation}
         inlineClozeSeed={evidence.inlineClozeSeed}
+        clozeDraftRef={clozeDraftRef}
         linkedCards={evidence.linkedCards}
         loadingClozeOrdinal={loadingClozeOrdinal}
         onJumpSessionOrdinal={jump}
@@ -1039,6 +1053,7 @@ export function WorkbenchView({
             resolvedDesktopBook={evidence.resolvedDesktopBook}
             books={books}
             inlineClozeSeed={evidence.inlineClozeSeed}
+            clozeDraftRef={clozeDraftRef}
             draftStore={draftStore}
             hasJumpToLibrary={Boolean(onJumpToLibrary)}
             hasOpenLibrary={Boolean(onOpenLibrary)}

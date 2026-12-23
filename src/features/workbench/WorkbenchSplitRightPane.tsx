@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { openModal } from '../../app/useModal';
 import { MIN_QUESTION, type splitLayout } from './workbenchHelpers';
 import { ArrowLeftRight, BookOpen, ExternalLink, X } from 'lucide-react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type {
   FlashcardRecord,
   LibraryBook,
   TermEvidenceItem,
 } from '../../lib/tauriApi';
-import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
@@ -32,6 +32,7 @@ export interface WorkbenchSplitRightPaneProps {
   resolvedDesktopBook: LibraryBook | null;
   books: LibraryBook[];
   inlineClozeSeed: InlineClozeSeed | null;
+  clozeDraftRef?: RefObject<InlineClozeDraft | null>;
   draftStore: HighlightDraftStore;
   hasJumpToLibrary: boolean;
   hasOpenLibrary: boolean;
@@ -77,6 +78,7 @@ export function WorkbenchSplitRightPane({
   resolvedDesktopBook,
   books,
   inlineClozeSeed,
+  clozeDraftRef,
   draftStore,
   hasJumpToLibrary,
   hasOpenLibrary,
@@ -365,6 +367,7 @@ export function WorkbenchSplitRightPane({
           <InlineClozeDrawer
             seed={inlineClozeSeed}
             compact={true}
+            draftRef={clozeDraftRef}
             onClose={onCloseInlineCloze}
             onSaved={onSavedInlineCard}
           />
