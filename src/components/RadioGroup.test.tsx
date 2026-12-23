@@ -69,10 +69,11 @@ it('mũi tên chỉ dời tiêu điểm, bỏ qua mục khóa; rời nhóm thì 
 it('vẽ lại mà điểm Tab không đổi thì không ghi tabindex, để nút bị ẩn chưa mất tiêu điểm', async () => {
   await render(0);
   radios()[1].focus();
-  const observer = new MutationObserver(() => {});
+  let writes = 0;
+  const observer = new MutationObserver(records => { writes += records.length; });
   observer.observe(host, { subtree: true, attributes: true, attributeFilter: ['tabindex'] });
   await render(1);
-  expect(observer.takeRecords()).toHaveLength(0);
+  expect(writes + observer.takeRecords().length).toBe(0);
   observer.disconnect();
 });
 
