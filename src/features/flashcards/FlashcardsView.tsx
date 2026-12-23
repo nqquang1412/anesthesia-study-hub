@@ -39,6 +39,19 @@ import {
   safeBuildFlashcardMediaUrl,
   SwipeableClozeStack,
 } from './SwipeableClozeStack';
+import {
+  SWIPE_COMMIT_ANIMATION_MS,
+  computeReviewProgress,
+  describeClozeCardLabel,
+  describeFlashcardReviewSaved,
+  emptySessionStats,
+  formatRatingDistributionVi,
+  formatSessionNextDueVi,
+  getEarliestSessionNextDue,
+  prefersReducedMotion,
+  recordSessionReview,
+  type FlashcardSessionStats,
+} from './reviewFeedback';
 
 export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
@@ -96,7 +109,7 @@ function setReviewShortcuts(section: HTMLElement, shortcuts: boolean) {
     card.setAttribute('aria-keyshortcuts', 'Enter Space');
   }
   const reveal = section.querySelector<HTMLButtonElement>(
-    '.swipe-arena + button, .oc-dock > .ash-btn[data-variant="primary"]',
+    '.swipe-reveal-btn, .swipe-arena + button, .oc-dock > .ash-btn[data-variant="primary"]',
   );
   if (reveal) {
     reveal.title = 'Hiện đáp án (Space)';
@@ -178,6 +191,8 @@ export function FlashcardsView({
   const loadSeqRef = useRef<number>(0);
   const consumedCard = useRef(initialCardId ? { id: initialCardId, seq: initialCardSeq } : null);
   const submittingRef = useRef(false);
+  const swipeCommittingRef = useRef(false);
+  const swipeExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reviewIdemSeqRef = useRef<number>(0);
   const windowComposingRef = useRef<boolean>(false);
   const inputComposingRef = useRef<boolean>(false);
@@ -217,6 +232,16 @@ export function FlashcardsView({
     if (document.activeElement === document.body) group.focus();
   }, []);
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+  const [isSwipeCommitting, setIsSwipeCommitting] = useState<boolean>(false);
+  const [sessionStats, setSessionStats] = useState<FlashcardSessionStats>(() =>
+    emptySessionStats(),
+  );
+  const [reviewFeedback, setReviewFeedback] = useState<
+    | null
+    | { kind: 'saving' }
+    | { kind: 'saved'; text: string; compactText: string }
+    | { kind: 'error' }
+  >(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -244,8 +269,32 @@ export function FlashcardsView({
   useLayoutEffect(() => {
     if (swipeSection.current && activeReviewItem) setReviewShortcuts(swipeSection.current, shortcuts);
   }, [mobileReview, activeReviewItem, isRevealed, shortcuts]);
+  const isReviewBusy = isSubmittingReview || isSwipeCommitting;
+  const reviewProgress = computeReviewProgress(sessionStats.reviewedCount, dueQueue.length);
+  const earliestNextDue = useMemo(
+    () => getEarliestSessionNextDue(sessionStats),
+    [sessionStats],
+  );
+  const reviewStatusText =
+    reviewFeedback === null
+      ? ''
+      : reviewFeedback.kind === 'saving'
+        ? 'Đang lưu mức nhớ…'
+        : reviewFeedback.kind === 'error'
+          ? 'Không lưu được mức nhớ.'
+          : isDesktop
+            ? reviewFeedback.text
+            : reviewFeedback.compactText;
+
+  const handleSwipeCommitStateChange = useCallback((committing: boolean) => {
+    swipeCommittingRef.current = committing;
+    if (!unmountedRef.current) {
+      setIsSwipeCommitting(committing);
+    }
+  }, []);
+
   useBackLayer(mobileReview, () => {
-    if (!submittingRef.current) setMode('browse');
+    if (!submittingRef.current && !swipeCommittingRef.current) setMode('browse');
     return 'handled';
   });
   useEffect(() => {
@@ -298,6 +347,10 @@ export function FlashcardsView({
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
+      if (swipeExitTimerRef.current !== null) {
+        clearTimeout(swipeExitTimerRef.current);
+        swipeExitTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -334,6 +387,10 @@ export function FlashcardsView({
       setFocusedCardId(initialCardId);
       setSearchQuery('');
       setStatusFilter('all');
+      if (selectedDeckId !== null) {
+        setSessionStats(emptySessionStats());
+        setReviewFeedback(null);
+      }
       setBrowseRequest({ deckId: null, targetCardId: initialCardId });
       setBrowseLimit(BROWSE_PAGE_SIZE);
       setHasMoreCards(false);
@@ -453,29 +510,61 @@ export function FlashcardsView({
   }, []);
 
   const handleSubmitReview = useCallback(
-    async (cardId: string, rating: SrsRatingCode) => {
-      if (submittingRef.current || isSubmittingReview) {
-        return;
+    async (cardId: string, rating: SrsRatingCode): Promise<boolean> => {
+      if (submittingRef.current) {
+        return false;
       }
+      const fromSwipe = swipeCommittingRef.current;
       submittingRef.current = true;
       setIsSubmittingReview(true);
       setErrorMessage(null);
+      setReviewFeedback({ kind: 'saving' });
+      const startedAt = performance.now();
       const elapsedMs = clampActiveFocusMs(focusStopwatch.getActiveFocusMs());
       const idempotencyKey = makeReviewIdempotencyKey(cardId, ++reviewIdemSeqRef.current);
 
       try {
-        await ashApi.flashcardReviewCard(cardId, rating, idempotencyKey, elapsedMs);
+        const outcome = await ashApi.flashcardReviewCard(
+          cardId,
+          rating,
+          idempotencyKey,
+          elapsedMs,
+        );
         if (unmountedRef.current) {
-          return;
+          return true;
+        }
+        setSessionStats((prev) => recordSessionReview(prev, cardId, rating, outcome));
+        setReviewFeedback({
+          kind: 'saved',
+          text: describeFlashcardReviewSaved(outcome, rating, false),
+          compactText: describeFlashcardReviewSaved(outcome, rating, true),
+        });
+        refreshCountsSilently();
+        onDataChanged?.();
+
+        if (fromSwipe && !prefersReducedMotion()) {
+          const remainingMs = SWIPE_COMMIT_ANIMATION_MS - (performance.now() - startedAt);
+          if (remainingMs > 0) {
+            await new Promise<void>((resolve) => {
+              swipeExitTimerRef.current = setTimeout(() => {
+                swipeExitTimerRef.current = null;
+                resolve();
+              }, remainingMs);
+            });
+          }
+        }
+        if (unmountedRef.current) {
+          return true;
         }
         setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
         setIsRevealed(false);
-        refreshCountsSilently();
-        onDataChanged?.();
+        return true;
       } catch (err) {
         if (!unmountedRef.current) {
+          setReviewFeedback({ kind: 'error' });
           setErrorMessage(err instanceof Error ? err.message : String(err));
         }
+        return false;
       } finally {
         submittingRef.current = false;
         if (!unmountedRef.current) {
@@ -483,7 +572,7 @@ export function FlashcardsView({
         }
       }
     },
-    [focusStopwatch, isSubmittingReview, refreshCountsSilently],
+    [focusStopwatch, onDataChanged, refreshCountsSilently],
   );
 
   useEffect(() => {
@@ -503,7 +592,7 @@ export function FlashcardsView({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || isModalOpen || mode !== 'review' || !activeReviewItem || station(activeReviewItem.card.sourceRef) || isImage(activeReviewItem.card.sourceRef) || isSubmittingReview) {
+      if (e.defaultPrevented || e.repeat || isModalOpen || mode !== 'review' || !activeReviewItem || station(activeReviewItem.card.sourceRef) || isImage(activeReviewItem.card.sourceRef) || isReviewBusy || submittingRef.current || swipeCommittingRef.current) {
         return;
       }
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -535,7 +624,7 @@ export function FlashcardsView({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeReviewItem, handleSubmitReview, isModalOpen, isRevealed, isSubmittingReview, mode]);
+  }, [activeReviewItem, handleSubmitReview, isModalOpen, isRevealed, isReviewBusy, mode]);
 
   const handleOpenCreateDeck = () => {
     setConfirmDeleteDeckId(null);
@@ -621,6 +710,8 @@ export function FlashcardsView({
       setConfirmDeleteDeckId(null);
       setBrowseLimit(BROWSE_PAGE_SIZE);
       setHasMoreCards(false);
+      setSessionStats(emptySessionStats());
+      setReviewFeedback(null);
       setBrowseRequest({ deckId: null, targetCardId: null });
       setDeckForm(current => current !== 'create' && current?.id === selectedDeck.id ? null : current);
       onDataChanged?.();
@@ -753,13 +844,17 @@ export function FlashcardsView({
     setConfirmDeleteCardId(null);
     setBrowseLimit(BROWSE_PAGE_SIZE);
     setHasMoreCards(false);
+    if (nextDeckId !== selectedDeckId) {
+      setSessionStats(emptySessionStats());
+      setReviewFeedback(null);
+    }
     setBrowseRequest({ deckId: nextDeckId, targetCardId: null });
   };
 
   const manageCard = mobileReview && activeReviewItem && (
     <button type="button" className="ash-btn min-h-touch review-manage"
       data-variant="ghost" data-size="sm"
-      disabled={isSubmittingReview}
+      disabled={isReviewBusy}
       onClick={() => {
         const id = activeReviewItem.card.id;
         setSearchQuery('');
@@ -786,12 +881,16 @@ export function FlashcardsView({
             className="ash-btn min-h-touch"
             data-variant="ghost"
             data-size="sm"
-            disabled={isSubmittingReview}
+            disabled={isReviewBusy}
             onClick={() => setMode('browse')}
           >
             Về kho thẻ
           </button>
-          <span role="status">Còn {dueQueue.length} thẻ</span>
+          {reviewProgress && (
+            <span className="num text-label font-medium" data-testid="flashcard-review-progress">
+              Thẻ {reviewProgress.current}/{reviewProgress.total}
+            </span>
+          )}
         </div>
       )}
       <header
@@ -841,7 +940,7 @@ export function FlashcardsView({
                 setIsEditorOpen(true);
               }}
               className="ash-btn min-h-touch"
-              data-variant={mode === 'review' && activeReviewItem ? 'secondary' : 'primary'}
+              data-variant={mode === 'review' ? 'secondary' : 'primary'}
             >
               <Plus size={16} aria-hidden="true" />
               <span>Tạo thẻ mới</span>
@@ -1036,6 +1135,22 @@ export function FlashcardsView({
         </p>
       )}
 
+      {!isLoading && mode === 'review' && (
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="flashcard-review-status"
+          data-state={reviewFeedback?.kind ?? 'idle'}
+          className={
+            reviewStatusText
+              ? `fc-review-feedback num text-label${mobileReview ? ' is-mobile' : ''}`
+              : 'sr-only'
+          }
+        >
+          {reviewStatusText}
+        </p>
+      )}
+
       {isLoading ? (
         <InlineStatus
           busy={true}
@@ -1046,6 +1161,11 @@ export function FlashcardsView({
         activeReviewItem ? (
           linked ? (
             <section className="chart-panel">
+              {reviewProgress && (
+                <p className="fc-text-muted num m-0 pb-2 text-label" data-testid="flashcard-review-progress">
+                  Thẻ {reviewProgress.current}/{reviewProgress.total}
+                </p>
+              )}
               <h2 className="panel-title">{activeReviewItem.card.front}</h2>
               <p className="my-3">{activeReviewItem.card.back}</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -1068,11 +1188,21 @@ export function FlashcardsView({
               </div>
             </section>
           ) : imageActive ? (
-            <ImageReview key={activeReviewItem.card.id + ':' + activeReviewItem.card.updatedMs}
-              id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
-              front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isSubmittingReview}
-              rate={(rating) => void handleSubmitReview(activeReviewItem.card.id, rating)}
-              skip={() => { setDueQueue(prev => prev.slice(1)); setIsRevealed(false); }} />
+            <>
+              {isDesktop && reviewProgress && (
+                <div className="cloze-session mx-auto flex w-full items-center justify-between gap-2 pb-0">
+                  <span className="num text-label font-medium" data-testid="flashcard-review-progress">
+                    Thẻ {reviewProgress.current}/{reviewProgress.total}
+                  </span>
+                  <span className="fc-text-muted text-label">{activeReviewItem.card.deckName}</span>
+                </div>
+              )}
+              <ImageReview key={activeReviewItem.card.id + ':' + activeReviewItem.card.updatedMs}
+                id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
+                front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isReviewBusy}
+                rate={(rating) => void handleSubmitReview(activeReviewItem.card.id, rating)}
+                skip={() => { setDueQueue(prev => prev.slice(1)); setIsRevealed(false); }} />
+            </>
           ) : isDesktop ? (
             <section
               aria-label="Phiên ôn tập thẻ FSRS-5"
@@ -1080,7 +1210,18 @@ export function FlashcardsView({
             >
               <div className="cloze-status flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
+                  {reviewProgress && (
+                    <span
+                      className="fc-progress-pill num rounded-md px-2 py-0.5 font-semibold"
+                      data-testid="flashcard-review-progress"
+                    >
+                      Thẻ {reviewProgress.current}/{reviewProgress.total}
+                    </span>
+                  )}
                   <span className="font-semibold">{activeReviewItem.card.deckName}</span>
+                  <span className="fc-text-muted num" data-testid="flashcard-card-type">
+                    {describeClozeCardLabel(activeReviewItem)}
+                  </span>
                   <span className="fc-text-muted">
                     {describeCardStateVi(activeReviewItem.srs.state)} ·{' '}
                     {activeReviewItem.srs.reps} lượt ôn
@@ -1094,23 +1235,25 @@ export function FlashcardsView({
               </div>
 
               <div
+                key={activeReviewItem.card.id}
                 role="group"
+                data-card-id={activeReviewItem.card.id}
                 aria-description={isRevealed ? 'Đã hiện đáp án. Chọn mức độ nhớ' : 'Nhấn Enter hoặc phím cách để lật thẻ'}
                 aria-keyshortcuts="Enter Space"
                 tabIndex={0}
                 onClick={() => {
-                  if (!isSubmittingReview) setIsRevealed((prev) => !prev);
+                  if (!isReviewBusy) setIsRevealed((prev) => !prev);
                 }}
                 onKeyDown={(e) => {
                   // Keep native activation of the separate source actions.
-                  if (e.target !== e.currentTarget || e.defaultPrevented || e.repeat || isSubmittingReview) return;
+                  if (e.target !== e.currentTarget || e.defaultPrevented || e.repeat || isReviewBusy) return;
                   if (isSingleKeyShortcut(e.nativeEvent, 'Enter', e.currentTarget,
                     windowComposingRef.current || inputComposingRef.current)) {
                     e.preventDefault();
                     setIsRevealed((prev) => !prev);
                   }
                 }}
-                className="cloze-card ash-paper-surface"
+                className="cloze-card fc-card-enter ash-paper-surface"
               >
                 <div className="cloze-content reading-copy flex flex-col gap-4" aria-live="polite" aria-atomic="true">
                   {activeReviewItem.card.cardType === 'cloze' ? (
@@ -1166,7 +1309,7 @@ export function FlashcardsView({
 
                 <div className="cloze-footer">
                   <span role="status">
-                    {isSubmittingReview
+                    {isReviewBusy
                       ? 'Đang lưu kết quả…'
                       : isRevealed
                         ? 'Chọn mức độ nhớ để lên lịch ôn.'
@@ -1220,6 +1363,7 @@ export function FlashcardsView({
                   data-testid="flashcard-reveal-btn"
                   title="Hiện đáp án (Space)"
                   aria-keyshortcuts="Space"
+                  disabled={isReviewBusy}
                   onClick={(event) => {
                     focusRatings.current = document.activeElement === event.currentTarget;
                     setIsRevealed(true);
@@ -1242,7 +1386,7 @@ export function FlashcardsView({
                       <button
                         key={item.rating}
                         type="button"
-                        disabled={isSubmittingReview}
+                        disabled={isReviewBusy}
                         onClick={() =>
                           void handleSubmitReview(activeReviewItem.card.id, item.rating)
                         }
@@ -1271,30 +1415,23 @@ export function FlashcardsView({
                 isRevealed={isRevealed}
                 isSubmitting={isSubmittingReview}
                 onRevealChange={setIsRevealed}
+                onCommitStateChange={handleSwipeCommitStateChange}
                 onRate={handleSubmitReview}
                 onJumpToQuestion={onJumpToQuestion}
                 onJumpToLibrary={onJumpToLibrary}
               />
             </section>
           )
-        ) : (
+        ) : totalCardsCount === 0 && sessionStats.reviewedCount === 0 ? (
           <div className="cloze-empty fc-card-surface flex flex-col items-center gap-3 rounded-xl border p-8 text-center">
             <p className="fc-text-primary m-0 text-title font-medium">
-              {totalCardsCount === 0 ? 'Tạo thẻ ghi nhớ đầu tiên' : 'Đã ôn xong các thẻ đến hạn'}
+              Tạo thẻ ghi nhớ đầu tiên
             </p>
             <p className="fc-text-muted m-0 text-body">
-              {totalCardsCount === 0 ? 'Ghi lại kiến thức cần nhớ. Ứng dụng sẽ sắp lịch ôn cho từng thẻ' : 'Bạn có thể xem lại kho thẻ hoặc thêm kiến thức mới'}
+              Ghi lại kiến thức cần nhớ. Ứng dụng sẽ sắp lịch ôn cho từng thẻ
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              {totalCardsCount > 0 && <button
-                type="button"
-                onClick={() => setMode('browse')}
-                className="ash-btn min-h-touch"
-                data-variant="secondary"
-              >
-                <span>Xem kho thẻ</span>
-              </button>}
-              {totalCardsCount === 0 && <button
+              <button
                 type="button"
                 onClick={() => {
                   setEditingCard(null);
@@ -1305,9 +1442,126 @@ export function FlashcardsView({
               >
                 <Plus size={16} aria-hidden="true" />
                 <span>Tạo thẻ mới</span>
-              </button>}
+              </button>
             </div>
           </div>
+        ) : (
+          <section
+            aria-label="Tổng kết phiên ôn thẻ"
+            data-testid="flashcard-session-summary"
+            className="fc-session-summary fc-card-surface mx-auto flex w-full flex-col gap-5 rounded-xl border p-6"
+          >
+            <div className="flex flex-col gap-1">
+              <h2 className="fc-text-primary m-0 text-headline font-semibold">
+                {sessionStats.reviewedCount > 0
+                  ? 'Đã ôn xong các thẻ đến hạn'
+                  : 'Không có thẻ đến hạn'}
+              </h2>
+              <p className="fc-text-muted m-0 text-body">
+                {sessionStats.reviewedCount > 0
+                  ? selectedDeck
+                    ? `Hoàn thành hàng đợi của bộ ${selectedDeck.name}.`
+                    : 'Kết quả phiên ôn tập hiện tại.'
+                  : 'Chưa có lượt chấm trong phiên này.'}
+              </p>
+            </div>
+
+            <dl className="fc-summary-metrics m-0">
+              <div className="fc-summary-metric fc-page-box rounded-lg border p-3">
+                <dt className="fc-text-muted text-label">Số thẻ đã ôn</dt>
+                <dd
+                  className="fc-text-primary num m-0 pt-1 text-title font-semibold"
+                  data-testid="summary-reviewed-count"
+                >
+                  {sessionStats.reviewedCount > 0 ? sessionStats.reviewedCount : '—'}
+                </dd>
+              </div>
+              <div className="fc-summary-metric fc-page-box rounded-lg border p-3">
+                <dt className="fc-text-muted text-label">Lại / Khó / Tốt / Dễ</dt>
+                <dd
+                  className="fc-text-primary num m-0 pt-1 text-body font-semibold"
+                  data-testid="summary-rating-distribution"
+                >
+                  {sessionStats.reviewedCount > 0 ? (
+                    <>
+                      <span className="whitespace-nowrap">Lại {sessionStats.counts.again}</span>
+                      {' · '}
+                      <span className="whitespace-nowrap">Khó {sessionStats.counts.hard}</span>
+                      {' · '}
+                      <span className="whitespace-nowrap">Tốt {sessionStats.counts.good}</span>
+                      {' · '}
+                      <span className="whitespace-nowrap">Dễ {sessionStats.counts.easy}</span>
+                    </>
+                  ) : (
+                    formatRatingDistributionVi(sessionStats)
+                  )}
+                </dd>
+              </div>
+              <div className="fc-summary-metric fc-page-box rounded-lg border p-3">
+                <dt className="fc-text-muted text-label">Lần đến hạn kế tiếp</dt>
+                <dd
+                  className="fc-text-primary num m-0 pt-1 text-body font-semibold"
+                  data-testid="summary-next-due"
+                >
+                  {formatSessionNextDueVi(earliestNextDue)}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedDeckId !== null && (queueCounts?.flashcardDueCount ?? 0) > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDeck(null)}
+                    className="ash-btn min-h-touch"
+                    data-variant="primary"
+                  >
+                    <span>Ôn tất cả bộ thẻ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode('browse')}
+                    className="ash-btn min-h-touch"
+                    data-variant="secondary"
+                  >
+                    <span>Xem kho thẻ</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMode('browse')}
+                    className="ash-btn min-h-touch"
+                    data-variant="primary"
+                  >
+                    <span>Xem kho thẻ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCard(null);
+                      setIsEditorOpen(true);
+                    }}
+                    className="ash-btn min-h-touch"
+                    data-variant="secondary"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Tạo thẻ mới</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadWorkspaceData(selectedDeckId, browseLimit)}
+                className="ash-btn min-h-touch"
+                data-variant="ghost"
+              >
+                <span>Kiểm tra thẻ đến hạn</span>
+              </button>
+            </div>
+          </section>
         )
       ) : (
         <section aria-label="Danh sách thẻ ghi nhớ" className="flashcards-list flex flex-col gap-3">

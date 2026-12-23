@@ -137,31 +137,151 @@
   overflow-clip-margin: 5px;
 }
 .flashcards-page .swipe-front-card > * { flex-shrink: 0; }
+.swipe-rate-dock {
+  position: relative;
+  flex: none;
+}
+.swipe-rate-dock.has-hint .mobile-rate-grid {
+  opacity: 0.28;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
 .cloze-swipe-hint {
   position: absolute;
   z-index: var(--z-overlay);
-  inset: 8px 8px auto;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
   width: fit-content;
-  max-width: calc(100% - 16px);
-  margin-inline: auto;
-  padding: var(--space-8) var(--space-16);
+  max-width: calc(100% - var(--space-8));
+  padding: var(--space-8) var(--space-14);
   border-radius: var(--control-radius);
   background: var(--bg-raised);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--border-strong);
   color: var(--text-primary);
   pointer-events: none;
   font-size: var(--type-label);
   line-height: var(--type-label-lh);
   font-weight: 600;
+  box-shadow: var(--shadow-2);
 }
+.cloze-swipe-hint.is-left {
+  inset-inline-start: var(--space-4);
+  inset-inline-end: auto;
+}
+.cloze-swipe-hint.is-right {
+  inset-inline-end: var(--space-4);
+  inset-inline-start: auto;
+}
+.cloze-swipe-hint.is-left.is-ready {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.cloze-swipe-hint.is-right.is-ready {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+@keyframes fcCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fcCardFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fc-card-enter {
+  animation: fcCardEnter var(--motion-ui) var(--ease-standard);
+}
+
+.fc-progress-pill {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+
+.fc-review-feedback {
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.fc-review-feedback.is-mobile {
+  max-width: none;
+  flex: none;
+  padding: var(--space-6) var(--space-10);
+}
+
+.fc-review-feedback[data-state='saved'] {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.fc-review-feedback[data-state='error'] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.fc-review-feedback + .cloze-session {
+  padding-top: var(--space-4);
+}
+
+.fc-session-summary {
+  max-width: 44rem;
+}
+
+.fc-summary-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.2fr) minmax(0, 1.15fr);
+  gap: var(--space-12);
+}
+
+.fc-summary-metric {
+  min-width: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .flashcards-page .swipe-front-card { transition: none; }
+  .flashcards-page .swipe-front-card,
+  .flashcards-page .swipe-layer-2,
+  .swipe-rate-dock.has-hint .mobile-rate-grid {
+    transition: none;
+  }
+  .flashcards-page .swipe-front-card.is-committing,
+  .flashcards-page .swipe-front-card.is-committing-left,
+  .flashcards-page .swipe-front-card.is-committing-right {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.45;
+  }
+  .flashcards-page .swipe-arena[data-committing='true'] .swipe-layer-2 {
+    transform: none;
+  }
+  .fc-card-enter {
+    animation: fcCardFade var(--motion-fast) var(--ease-standard);
+  }
 }
 @media (width < 768px) {
   .flashcards-modes { flex: 1 0 100%; }
   .flashcards-modes [role='group'] { flex: 1 1 250px; }
   .flashcards-modes > button { flex-grow: 1; }
   .flashcards-list [role='group'] { flex: auto; }
+  .fc-summary-metrics { grid-template-columns: minmax(0, 1fr); }
 }
 
 .fc-border { border-color: var(--border); }

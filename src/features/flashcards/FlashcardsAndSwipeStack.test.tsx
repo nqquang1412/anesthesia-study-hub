@@ -44,6 +44,7 @@ import {
   type RatingIntervalPreview,
   type SrsCardRecord,
   type SrsQueueCounts,
+  type SrsRatingCode,
   type SrsReviewOutcome,
 } from '../../lib/tauriApi';
 import { FlashcardEditorModal, MAX_FLASHCARD_IMAGE_BYTES } from './FlashcardEditorModal';
@@ -1992,5 +1993,632 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     const editorSrc = fsMod.readFileSync('src/features/flashcards/FlashcardEditorModal.tsx', 'utf8');
     expect(editorSrc).not.toContain('max-w-[220px]');
     expect(editorSrc).toMatch(/aria-label="Chọn bộ thẻ"[\s\S]*?max-w-full/);
+  });
+
+  describe('RM-22 · Tiến độ, xác nhận chấm, tổng kết và vuốt chấm (#246)', () => {
+    const REVIEW_EPOCH = new Date(2026, 11, 22, 10, 0, 0).getTime();
+    const DAY_MS = 86_400_000;
+
+    function makeRealOutcome(
+      flashcardId: string,
+      rating: 'again' | 'hard' | 'good' | 'easy',
+      scheduledDays: number,
+      dueEpochMs: number,
+    ): SrsReviewOutcome {
+      return {
+        card: {
+          ...makeSrsCard(flashcardId),
+          state: rating === 'again' ? 'learning' : 'review',
+          scheduledDays,
+          dueEpochMs,
+          lastReviewEpochMs: REVIEW_EPOCH,
+          reps: 1,
+        },
+        log: {
+          id: `log-${flashcardId}-${rating}`,
+          cardId: `srs-${flashcardId}`,
+          idempotencyKey: `idem-${flashcardId}`,
+          supersedesLogId: null,
+          attemptId: null,
+          rating,
+          ratingSource: 'manual',
+          stateBefore: 'new',
+          stateAfter: rating === 'again' ? 'learning' : 'review',
+          stabilityBefore: 0,
+          stabilityAfter: 2.5,
+          difficultyBefore: 0,
+          difficultyAfter: 5.0,
+          elapsedDays: 0,
+          scheduledDays,
+          reviewEpochMs: REVIEW_EPOCH,
+          dueEpochMsAfter: dueEpochMs,
+          activeFocusMs: 3200,
+          schedulerVersion: 'fsrs-5',
+          sourceDeviceId: null,
+          createdMs: REVIEW_EPOCH,
+        },
+        idempotentReplay: false,
+        intervalPreviews: makeIntervalPreviews(),
+      };
+    }
+
+    function setReducedMotion(reduce: boolean, width = 390) {
+      Object.defineProperty(window, 'innerWidth', {
+        writable: true,
+        configurable: true,
+        value: width,
+      });
+      window.matchMedia = vi.fn().mockImplementation((query: string) => {
+        if (query.includes('prefers-reduced-motion')) {
+          return {
+            matches: reduce,
+            media: query,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+          };
+        }
+        const minMatch = /\(min-width:\s*(\d+(?:\.\d+)?)px\)/.exec(query);
+        if (minMatch) {
+          return {
+            matches: width >= Number.parseFloat(minMatch[1]),
+            media: query,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+          };
+        }
+        const maxMatch = /\(max-width:\s*(\d+(?:\.\d+)?)px\)/.exec(query);
+        return {
+          matches: maxMatch ? width <= Number.parseFloat(maxMatch[1]) : false,
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        };
+      });
+    }
+
+    it('gắn is-committing trước onRate, bay theo hướng vuốt, khóa nút/phím và không đè nhãn loại thẻ', async () => {
+      let resolveRate!: (value: boolean) => void;
+      let sawCommittingBeforeResolve = false;
+      let sawDirectionBeforeResolve = false;
+      const onRate = vi.fn<(cardId: string, rating: SrsRatingCode) => void | boolean | Promise<void | boolean>>(() => {
+        const cardEl = container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+        sawCommittingBeforeResolve = cardEl.classList.contains('is-committing');
+        sawDirectionBeforeResolve = cardEl.classList.contains('is-committing-right');
+        return new Promise<boolean>((resolve) => {
+          resolveRate = resolve;
+        });
+      });
+
+      await act(async () => {
+        root!.render(
+          <SwipeableClozeStack
+            items={[makeReviewItem(CARD_CLOZE_QBANK), makeReviewItem(CARD_BASIC_LIB)]}
+            isRevealed
+            onRate={onRate}
+          />,
+        );
+      });
+
+      const frontCard = () =>
+        container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+      const cardType = () =>
+        container!.querySelector<HTMLElement>('[data-testid="flashcard-card-type"]')!;
+
+      // Trong lúc kéo quá ngưỡng, nhãn vuốt nằm ở .swipe-rate-dock bên ngoài thẻ (không đè nhãn loại thẻ).
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 160, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: 230, clientY: 220 });
+      });
+      const hint = container!.querySelector<HTMLElement>('.cloze-swipe-hint')!;
+      expect(hint).not.toBeNull();
+      expect(hint.classList.contains('is-right')).toBe(true);
+      expect(hint.classList.contains('is-ready')).toBe(true);
+      expect(hint.closest('.swipe-rate-dock')).not.toBeNull();
+      expect(hint.closest('.swipe-front-card')).toBeNull();
+      expect(frontCard().contains(cardType())).toBe(true);
+      expect(frontCard().contains(hint)).toBe(false);
+
+      // Thả tay để chấm -> is-committing xuất hiện trong DOM trước khi onRate chạy.
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerup', { clientX: 230, clientY: 220 });
+      });
+      expect(onRate).toHaveBeenCalledExactlyOnceWith(CARD_CLOZE_QBANK.id, 3);
+      expect(sawCommittingBeforeResolve).toBe(true);
+      expect(sawDirectionBeforeResolve).toBe(true);
+      expect(frontCard().classList.contains('is-committing')).toBe(true);
+      expect(container!.querySelector('.swipe-arena')?.getAttribute('data-committing')).toBe('true');
+
+      // Trong lúc is-committing: khóa mọi nút chấm, khóa vuốt lại và khóa phím trên thẻ.
+      const rateButtons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.mobile-rate-btn'));
+      expect(rateButtons.every((b) => b.disabled)).toBe(true);
+      await act(async () => {
+        rateButtons[0].click();
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: 100, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointerup', { clientX: 100, clientY: 220 });
+        frontCard().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      });
+      expect(onRate).toHaveBeenCalledTimes(1);
+
+      // Hoàn tất onRate (trả false để kiểm thử đặt lại trạng thái cho nhánh vuốt trái).
+      await act(async () => {
+        resolveRate(false);
+        await Promise.resolve();
+      });
+      expect(frontCard().classList.contains('is-committing')).toBe(false);
+
+      // Vuốt trái -> is-committing-left trước onRate(id, 1).
+      let sawLeft = false;
+      onRate.mockImplementationOnce(() => {
+        const cardEl = container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+        sawLeft =
+          cardEl.classList.contains('is-committing') &&
+          cardEl.classList.contains('is-committing-left');
+      });
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: 120, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointerup', { clientX: 120, clientY: 220 });
+      });
+      expect(sawLeft).toBe(true);
+      expect(onRate).toHaveBeenLastCalledWith(CARD_CLOZE_QBANK.id, 1);
+    });
+
+    it('hủy vuốt (dưới ngưỡng hoặc pointercancel) bật thẻ về giữa và không gắn is-committing', async () => {
+      const onRate = vi.fn();
+      await act(async () => {
+        root!.render(
+          <SwipeableClozeStack
+            items={[makeReviewItem(CARD_CLOZE_QBANK)]}
+            isRevealed
+            onRate={onRate}
+          />,
+        );
+      });
+      const frontCard = () =>
+        container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+
+      // Kéo dưới ngưỡng (< 56px) rồi thả
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: 244, clientY: 220 });
+      });
+      expect(frontCard().classList.contains('is-dragging')).toBe(true);
+      expect(frontCard().style.transform).toMatch(/^translate3d\(44px,\s*0(?:px)?,\s*0(?:px)?\)$/);
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerup', { clientX: 244, clientY: 220 });
+      });
+      expect(frontCard().classList.contains('is-dragging')).toBe(false);
+      expect(frontCard().classList.contains('is-committing')).toBe(false);
+      expect(frontCard().style.transform).toBe('');
+      expect(onRate).not.toHaveBeenCalled();
+
+      // Kéo quá ngưỡng rồi pointercancel
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: 110, clientY: 220 });
+        dispatchPointer(frontCard(), 'pointercancel', { clientX: 110, clientY: 220 });
+      });
+      expect(frontCard().classList.contains('is-committing')).toBe(false);
+      expect(frontCard().style.transform).toBe('');
+      expect(onRate).not.toHaveBeenCalled();
+    });
+
+    it('chấm lỗi khi vuốt hoặc trên desktop: thẻ trở lại, không báo Đã lưu và giữ nguyên tiến độ', async () => {
+      // 1. Mobile swipe error -> card rolls back, no "Đã lưu"
+      setReducedMotion(false, 390);
+      let rejectMobile!: (err: Error) => void;
+      mockedApi.flashcardReviewCard.mockImplementationOnce(
+        () =>
+          new Promise<SrsReviewOutcome>((_, reject) => {
+            rejectMobile = reject;
+          }),
+      );
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+      const revealBtn = container!.querySelector<HTMLButtonElement>('.swipe-reveal-btn')!;
+      await act(async () => {
+        revealBtn.click();
+      });
+      const frontCard = () =>
+        container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 150, clientY: 200 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: 230, clientY: 200 });
+        dispatchPointer(frontCard(), 'pointerup', { clientX: 230, clientY: 200 });
+      });
+      expect(frontCard().classList.contains('is-committing')).toBe(true);
+      expect(container!.querySelector('[data-testid="flashcard-review-status"]')?.textContent).not.toContain('Đã lưu');
+
+      await act(async () => {
+        rejectMobile(new Error('SQLite busy'));
+        await Promise.resolve();
+      });
+      expect(frontCard().classList.contains('is-committing')).toBe(false);
+      expect(frontCard().getAttribute('data-card-id')).toBe(CARD_CLOZE_QBANK.id);
+      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 1/2');
+      const statusText = container!.querySelector('[data-testid="flashcard-review-status"]')?.textContent ?? '';
+      expect(statusText).not.toContain('Đã lưu');
+      expect(statusText).toContain('Không lưu được');
+      expect(container!.querySelector('[role="alert"]')?.textContent).toContain('SQLite busy');
+
+      // 2. Desktop rating error -> no "Đã lưu", card stays active
+      setViewportDesktop(true);
+      mockedApi.flashcardReviewCard.mockRejectedValueOnce(new Error('Mất kết nối DB'));
+      await act(async () => {
+        root!.render(<FlashcardsView key="desktop-error" />);
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!.click();
+      });
+      await act(async () => {
+        container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[2].click();
+      });
+      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 1/2');
+      expect(container!.querySelector('[data-testid="flashcard-review-status"]')?.textContent).not.toContain('Đã lưu');
+      expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối DB');
+    });
+
+    it('tôn trọng prefers-reduced-motion: không trì hoãn bay ra và CSS triệt tiêu dịch chuyển không gian', async () => {
+      setReducedMotion(true, 390);
+      mockedApi.flashcardReviewCard.mockResolvedValueOnce(
+        makeRealOutcome(CARD_CLOZE_QBANK.id, 'good', 4, REVIEW_EPOCH + 4 * DAY_MS),
+      );
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.swipe-reveal-btn')!.click();
+      });
+      const frontCard = () =>
+        container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 150, clientY: 200 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: 230, clientY: 200 });
+        dispatchPointer(frontCard(), 'pointerup', { clientX: 230, clientY: 200 });
+      });
+      // Với reduced motion, thẻ kế tiếp hiện ngay sau khi backend lưu mà không chờ 150ms.
+      expect(frontCard().getAttribute('data-card-id')).toBe(CARD_BASIC_LIB.id);
+      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 2/2');
+
+      const fsMod = (await import(/* @vite-ignore */ `node:${'fs'}`)) as {
+        readFileSync: (path: string, encoding: string) => string;
+      };
+      const clozeCss = fsMod.readFileSync('src/features/flashcards/clozeReview.css', 'utf8');
+      expect(clozeCss).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?is-committing-left[\s\S]*?transform:\s*translate3d\(0,\s*0,\s*0\)/);
+      expect(clozeCss).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.fc-card-enter\s*\{[\s\S]*?animation:\s*fcCardFade/);
+    });
+
+    it('chống bấm đúp và vẫn lưu đúng một lần khi component bị gỡ giữa chừng', async () => {
+      // 1. Bấm đúp nút + phím liên tiếp khi lệnh lưu đang chạy -> gọi backend đúng 1 lần.
+      setViewportDesktop(true);
+      let resolveFirst!: (outcome: SrsReviewOutcome) => void;
+      mockedApi.flashcardReviewCard.mockImplementationOnce(
+        () =>
+          new Promise<SrsReviewOutcome>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      );
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!.click();
+      });
+      const goodBtn = container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[2];
+      await act(async () => {
+        goodBtn.click();
+        goodBtn.click();
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+      });
+      expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        resolveFirst(makeRealOutcome(CARD_CLOZE_QBANK.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS));
+        await Promise.resolve();
+      });
+
+      // 2. Vuốt chấm (chuyển động đầy đủ): lưu ngay không chờ hiệu ứng, hiện trạng thái < 100ms, giữ is-committing rồi đổi thẻ.
+      vi.useFakeTimers();
+      try {
+        setReducedMotion(false, 390);
+        mockedApi.flashcardReviewCard.mockResolvedValueOnce(
+          makeRealOutcome(CARD_CLOZE_QBANK.id, 'good', 4, REVIEW_EPOCH + 4 * DAY_MS),
+        );
+        await act(async () => {
+          root!.render(<FlashcardsView key="mobile-swipe-animated" />);
+        });
+        await act(async () => {
+          container!.querySelector<HTMLButtonElement>('.swipe-reveal-btn')!.click();
+        });
+        const swipeCard = () =>
+          container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+        await act(async () => {
+          dispatchPointer(swipeCard(), 'pointerdown', { clientX: 150, clientY: 200 });
+          dispatchPointer(swipeCard(), 'pointermove', { clientX: 230, clientY: 200 });
+          dispatchPointer(swipeCard(), 'pointerup', { clientX: 230, clientY: 200 });
+          await Promise.resolve();
+        });
+        // Lệnh lưu đã gửi ngay tại t=0 và dòng xác nhận đã cập nhật ngay khi backend trả kết quả.
+        expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(2);
+        expect(swipeCard().classList.contains('is-committing')).toBe(true);
+        expect(container!.querySelector('[data-testid="flashcard-review-status"]')?.textContent).toContain(
+          'Đã lưu: Tốt, ôn lại sau 4 ngày',
+        );
+        await act(async () => {
+          vi.advanceTimersByTime(160);
+          await Promise.resolve();
+        });
+        expect(swipeCard().getAttribute('data-card-id')).toBe(CARD_BASIC_LIB.id);
+        expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 2/2');
+      } finally {
+        vi.useRealTimers();
+      }
+
+      // 3. Vuốt chấm rồi gỡ component ngay giữa chừng -> lệnh lưu đã được gửi đúng 1 lần và không mất.
+      setReducedMotion(false, 390);
+      let resolveUnmount!: (outcome: SrsReviewOutcome) => void;
+      mockedApi.flashcardReviewCard.mockImplementationOnce(
+        () =>
+          new Promise<SrsReviewOutcome>((resolve) => {
+            resolveUnmount = resolve;
+          }),
+      );
+      await act(async () => {
+        root!.render(<FlashcardsView key="unmount-during-swipe" />);
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.swipe-reveal-btn')!.click();
+      });
+      const frontCard = container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+      await act(async () => {
+        dispatchPointer(frontCard, 'pointerdown', { clientX: 150, clientY: 200 });
+        dispatchPointer(frontCard, 'pointermove', { clientX: 230, clientY: 200 });
+        dispatchPointer(frontCard, 'pointerup', { clientX: 230, clientY: 200 });
+      });
+      expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(3);
+      await act(async () => {
+        root!.render(null);
+      });
+      await act(async () => {
+        resolveUnmount(makeRealOutcome(CARD_CLOZE_QBANK.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS));
+        await Promise.resolve();
+      });
+      expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(3);
+    });
+
+    it('phân biệt hai thẻ Cloze anh em liên tiếp và hiện dòng role="status" thật từ backend trong <= 100ms', async () => {
+      const sibling1: FlashcardRecord = {
+        ...CARD_CLOZE_QBANK,
+        id: 'fc-sib-1',
+        front: 'Điều trị sốt cao ác tính: {{...}} với liều 2,5 mg/kg IV',
+        clozeTemplate: 'Điều trị sốt cao ác tính: {{c1::Dantrolene}} với liều 2,5 mg/kg IV',
+      };
+      const sibling2: FlashcardRecord = {
+        ...CARD_CLOZE_QBANK,
+        id: 'fc-sib-2',
+        front: 'Điều trị sốt cao ác tính: Dantrolene với liều {{...}}',
+        clozeTemplate: 'Điều trị sốt cao ác tính: Dantrolene với liều {{c2::2,5 mg/kg IV}}',
+      };
+      const item1: FlashcardReviewItem = {
+        ...makeReviewItem(sibling1),
+        clozeBlanks: [{ index: 1, answer: 'Dantrolene', hint: null, rawStartByte: 0, rawEndByte: 10 }],
+      };
+      const item2: FlashcardReviewItem = {
+        ...makeReviewItem(sibling2),
+        clozeBlanks: [{ index: 2, answer: '2,5 mg/kg IV', hint: null, rawStartByte: 0, rawEndByte: 12 }],
+      };
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([item1, item2]);
+      // Trả về lịch thật 5 ngày (khác preview 3 ngày) để chứng minh dùng kết quả backend thật.
+      const realDue = REVIEW_EPOCH + 5 * DAY_MS;
+      mockedApi.flashcardReviewCard.mockResolvedValueOnce(
+        makeRealOutcome(sibling1.id, 'good', 5, realDue),
+      );
+
+      setViewportDesktop(true);
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+
+      const progress1 = container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent;
+      const type1 = container!.querySelector('[data-testid="flashcard-card-type"]')?.textContent;
+      expect(progress1).toBe('Thẻ 1/2');
+      expect(type1).toBe('Cloze c1');
+
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!.click();
+      });
+      const t0 = performance.now();
+      await act(async () => {
+        container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[2].click();
+      });
+      const elapsed = performance.now() - t0;
+      const statusEl = container!.querySelector<HTMLElement>('[data-testid="flashcard-review-status"]')!;
+      expect(statusEl.getAttribute('role')).toBe('status');
+      expect(elapsed).toBeLessThan(100);
+      expect(statusEl.textContent).toContain('Đã lưu: Tốt, ôn lại sau 5 ngày');
+      expect(statusEl.textContent).not.toContain('3 ngày');
+
+      const progress2 = container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent;
+      const type2 = container!.querySelector('[data-testid="flashcard-card-type"]')?.textContent;
+      expect(progress2).toBe('Thẻ 2/2');
+      expect(type2).toBe('Cloze c2');
+      expect(progress2).not.toBe(progress1);
+      expect(type2).not.toBe(type1);
+    });
+
+    it('giữ đúng mẫu số x/N khi chấm Lại, thêm thẻ mới vào hàng, tải lại và đổi bộ thẻ', async () => {
+      const card3: FlashcardRecord = {
+        ...CARD_BASIC_LIB,
+        id: 'fc-basic-3',
+        deckId: DEFAULT_DECK.id,
+        deckName: DEFAULT_DECK.name,
+        front: 'Tác dụng phụ chính của Etomidate là gì',
+        back: 'Ức chế trục thượng thận thoáng qua',
+      };
+      const card4: FlashcardRecord = {
+        ...CARD_BASIC_LIB,
+        id: 'fc-new-4',
+        deckId: DEFAULT_DECK.id,
+        deckName: DEFAULT_DECK.name,
+        front: 'MAC của Sevoflurane ở người trưởng thành',
+        back: 'Khoảng 2,0%',
+      };
+      mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([
+        makeReviewItem(CARD_CLOZE_QBANK),
+        makeReviewItem(CARD_BASIC_LIB),
+        makeReviewItem(card3),
+      ]);
+      mockedApi.flashcardReviewCard.mockResolvedValueOnce(
+        makeRealOutcome(CARD_CLOZE_QBANK.id, 'again', 0, REVIEW_EPOCH + 10 * 60_000),
+      );
+
+      setViewportDesktop(true);
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 1/3');
+
+      // Chấm Lại -> tiến độ tăng sang 2/3, dòng trạng thái hiện 10 phút từ backend.
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!.click();
+      });
+      await act(async () => {
+        container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[0].click();
+      });
+      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 2/3');
+      expect(container!.querySelector('[data-testid="flashcard-review-status"]')?.textContent).toContain(
+        'Đã lưu: Lại, ôn lại sau 10 phút',
+      );
+
+      // Tạo thêm thẻ mới trong phiên -> tải lại hàng đợi (gồm cả thẻ mới + thẻ Lại quay lại = 4 thẻ còn lại).
+      mockedApi.flashcardCreateCard.mockResolvedValueOnce(card4);
+      mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([
+        makeReviewItem(CARD_BASIC_LIB),
+        makeReviewItem(card3),
+        makeReviewItem(card4),
+        makeReviewItem(CARD_CLOZE_QBANK),
+      ]);
+      const createBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Tạo thẻ mới'),
+      )!;
+      await act(async () => {
+        createBtn.click();
+      });
+      const clozeField = container!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Nội dung Cloze"]')!;
+      await act(async () => {
+        setInputValue(clozeField, 'MAC Sevoflurane là {{c1::2,0%}}');
+      });
+      const saveCardBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Lưu thẻ'),
+      )!;
+      await act(async () => {
+        saveCardBtn.click();
+      });
+      // Đã chấm 1 lượt + 4 thẻ còn trong hàng đợi => Thẻ 2/5.
+      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 2/5');
+
+      // Đổi sang bộ thẻ khác -> đặt lại phiên về Thẻ 1/1.
+      mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([makeReviewItem(CARD_BASIC_LIB)]);
+      const pharmaDeckBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.flashcards-decks button')).find((b) =>
+        b.textContent?.includes(CUSTOM_DECK.name),
+      )!;
+      await act(async () => {
+        pharmaDeckBtn.click();
+      });
+      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 1/1');
+    });
+
+    it.each([
+      { label: 'Windows desktop', width: 1280 },
+      { label: 'Android mobile', width: 390 },
+    ])('tổng kết sau khi ôn xong có đủ 3 chỉ số thật và bước tiếp theo trên $label', async ({ width }) => {
+      setReducedMotion(true, width);
+      const due10m = REVIEW_EPOCH + 10 * 60_000;
+      const due5d = REVIEW_EPOCH + 5 * DAY_MS;
+      mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([
+        makeReviewItem(CARD_CLOZE_QBANK),
+        makeReviewItem(CARD_BASIC_LIB),
+      ]);
+      mockedApi.flashcardReviewCard
+        .mockResolvedValueOnce(makeRealOutcome(CARD_CLOZE_QBANK.id, 'again', 0, due10m))
+        .mockResolvedValueOnce(makeRealOutcome(CARD_BASIC_LIB.id, 'good', 5, due5d));
+
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+
+      const rateNext = async (ratingIndex: number) => {
+        const reveal = container!.querySelector<HTMLButtonElement>(
+          '[data-testid="flashcard-reveal-btn"], .swipe-reveal-btn',
+        )!;
+        await act(async () => {
+          reveal.click();
+        });
+        const btns = container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn, .mobile-rate-btn');
+        await act(async () => {
+          btns[ratingIndex].click();
+        });
+      };
+
+      await rateNext(0); // Lại (+10m)
+      await rateNext(2); // Tốt (+5d)
+
+      const summary = container!.querySelector<HTMLElement>('[data-testid="flashcard-session-summary"]')!;
+      expect(summary).not.toBeNull();
+      expect(summary.querySelector('[data-testid="summary-reviewed-count"]')?.textContent).toBe('2');
+      expect(summary.querySelector('[data-testid="summary-rating-distribution"]')?.textContent).toBe(
+        'Lại 1 · Khó 0 · Tốt 1 · Dễ 0',
+      );
+      expect(summary.querySelector('[data-testid="summary-next-due"]')?.textContent).toContain('Sau 10 phút');
+      expect(summary.textContent).toContain('Xem kho thẻ');
+      expect(summary.textContent).toContain('Kiểm tra thẻ đến hạn');
+      const visiblePrimary = Array.from(
+        container!.querySelectorAll<HTMLButtonElement>('.ash-btn[data-variant="primary"]'),
+      ).filter((btn) => !btn.closest('.hidden') && !btn.closest('dialog:not([open])'));
+      expect(visiblePrimary.length).toBeLessThanOrEqual(1);
+    });
+
+    it.each([
+      { label: 'Windows desktop', width: 1280 },
+      { label: 'Android mobile', width: 390 },
+    ])('phiên rỗng hiện "—" cho cả 3 chỉ số tổng kết và có bước tiếp theo trên $label', async ({ width }) => {
+      setViewportWidth(width);
+      mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([]);
+      mockedApi.srsGetQueueCounts.mockResolvedValueOnce({
+        ...makeQueueCounts(),
+        flashcardDueCount: 0,
+        flashcardTotalCount: 2,
+      });
+
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+
+      const summary = container!.querySelector<HTMLElement>('[data-testid="flashcard-session-summary"]')!;
+      expect(summary).not.toBeNull();
+      expect(summary.querySelector('[data-testid="summary-reviewed-count"]')?.textContent).toBe('—');
+      expect(summary.querySelector('[data-testid="summary-rating-distribution"]')?.textContent).toBe('—');
+      expect(summary.querySelector('[data-testid="summary-next-due"]')?.textContent).toBe('—');
+      expect(summary.textContent).toContain('Xem kho thẻ');
+      expect(summary.textContent).toContain('Kiểm tra thẻ đến hạn');
+      const visiblePrimary = Array.from(
+        container!.querySelectorAll<HTMLButtonElement>('.ash-btn[data-variant="primary"]'),
+      ).filter((btn) => !btn.closest('.hidden') && !btn.closest('dialog:not([open])'));
+      expect(visiblePrimary.length).toBeLessThanOrEqual(1);
+    });
   });
 });
