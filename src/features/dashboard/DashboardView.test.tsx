@@ -888,6 +888,7 @@ describe('DashboardView', () => {
     await renderDashboard(snap);
     const panel = container!.querySelector('#dash-panel-mod')!;
     expect(panel.hasAttribute('hidden')).toBe(false);
+    expect(panel.querySelector('.today-table-scroll > table.today-table')).not.toBeNull();
     expect(panel.textContent).toContain('Thành thạo: đúng 2 lượt gần nhất trên phiên bản hiện tại');
     expect(panel.textContent).toContain('Đang học');
     expect(panel.textContent).toContain('Cần ôn lại hoặc chưa làm');

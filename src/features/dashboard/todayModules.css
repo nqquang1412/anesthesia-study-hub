@@ -178,6 +178,13 @@
   white-space: nowrap;
 }
 
+.today-table-scroll {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .today-table {
   width: 100%;
   border-collapse: collapse;
@@ -189,8 +196,6 @@
   text-align: left;
   padding: var(--space-8);
   border-bottom: 1px solid var(--border);
-  white-space: normal;
-  overflow-wrap: break-word;
 }
 
 .today-table td {
@@ -213,9 +218,6 @@
 .today-table td.today-col-num {
   text-align: right;
   color: var(--text-secondary);
-}
-
-.today-table td.today-col-num {
   white-space: nowrap;
 }
 
