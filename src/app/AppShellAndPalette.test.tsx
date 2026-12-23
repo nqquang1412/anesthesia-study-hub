@@ -1607,6 +1607,127 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  describe('dấu cách ở đầu, cuối truy vấn (#279)', () => {
+    const pending: { fts: Record<string, () => void>; resources: Record<string, () => void> } = { fts: {}, resources: {} };
+    const status = () => container!.querySelector('.cmd-meta [role=status]')!;
+    const titles = () => Array.from(container!.querySelectorAll('.cmd-row-title'), el => el.textContent);
+    const debounce = () => act(async () => { vi.advanceTimersByTime(150); });
+    const finish = (query: string) => act(async () => { pending.fts[query](); pending.resources[query](); });
+    const expectResults = (query: string) => {
+      expect(titles()).toEqual(expect.arrayContaining([`Câu ${query}`, `Trạm ${query}`]));
+      expect(status().getAttribute('aria-busy')).toBe('false');
+    };
+    beforeEach(() => {
+      vi.useFakeTimers();
+      pending.fts = {};
+      pending.resources = {};
+      mockedApi.qbankSearchFts.mockReset().mockImplementation((query: string) => new Promise(resolve => {
+        pending.fts[query] = () => resolve([
+          { entity_kind: 'qbank_question', entity_id: '7', title_nfc: `Câu ${query}`, snippet: '', rank: 1 },
+        ]);
+      }));
+      mockedApi.resourceSearch.mockReset().mockImplementation((query: string) => new Promise(resolve => {
+        pending.resources[query] = () => resolve([
+          { id: 'r', kind: 'osce', title: `Trạm ${query}`, scope: '', tags: [], origin: 'user' },
+        ]);
+      }));
+    });
+
+    it('thêm hoặc bớt dấu cách giữ kết quả, không tìm lại, danh sách vẫn về đầu', async () => {
+      const { input } = await openPalette();
+      await typeQuery(input, 'gây');
+      await debounce();
+      await finish('gây');
+      for (const value of ['gây ', 'gây', ' gây', '  gây  ']) {
+        await press(input, 'ArrowDown');
+        container!.querySelector('.cmd-list')!.scrollTop = 300;
+        await typeQuery(input, value);
+        expectResults('gây');
+        expect(container!.querySelector('.cmd-list')!.scrollTop).toBe(0);
+        expect(selected(input)).toBe(container!.querySelector('.cmd-row'));
+        await debounce();
+        expectResults('gây');
+      }
+      expect(mockedApi.qbankSearchFts).toHaveBeenCalledTimes(1);
+      expect(mockedApi.resourceSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['trước', 'sau'])('thêm dấu cách %s khi lượt tìm được gửi vẫn nhận kết quả', async when => {
+      const { input } = await openPalette();
+      await typeQuery(input, 'gây');
+      if (when === 'sau') await debounce();
+      await typeQuery(input, 'gây ');
+      expect(status().getAttribute('aria-busy')).toBe('true');
+      await debounce();
+      await finish('gây');
+      expectResults('gây');
+    });
+
+    it('xóa bớt một từ thì bỏ kết quả cũ ngay và tìm lại, kết quả về muộn không ghi đè', async () => {
+      const { input } = await openPalette();
+      await typeQuery(input, 'gây tê');
+      await debounce();
+      await finish('gây tê');
+      expectResults('gây tê');
+      await typeQuery(input, 'gây mê');
+      expect(titles()).not.toContain('Câu gây tê');
+      expect(titles()).not.toContain('Trạm gây tê');
+      await debounce();
+      await typeQuery(input, 'gây ');
+      await typeQuery(input, 'gây');
+      await debounce();
+      await finish('gây');
+      await finish('gây mê');
+      expectResults('gây');
+      expect(titles()).not.toContain('Câu gây mê');
+      expect(titles()).not.toContain('Trạm gây mê');
+    });
+
+    it('nút xóa bỏ kết quả và lượt tìm đang chạy, gõ lại cùng từ thì tìm lại', async () => {
+      const { input } = await openPalette();
+      await typeQuery(input, 'gây');
+      await debounce();
+      const late = [pending.fts['gây'], pending.resources['gây']];
+      await clickButton('[aria-label="Xóa truy vấn"]');
+      await act(async () => late.forEach(run => run()));
+      expect(status().getAttribute('aria-busy')).toBe('false');
+      expect(titles()).not.toContain('Câu gây');
+      expect(titles()).not.toContain('Trạm gây');
+      await typeQuery(input, 'gây ');
+      await debounce();
+      await finish('gây');
+      expectResults('gây');
+    });
+
+    it('đang ghép chữ thì chưa tìm, dấu cách sau khi ghép xong không làm treo', async () => {
+      const { input } = await openPalette();
+      await act(async () => { input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+      await typeQuery(input, 'gây');
+      await debounce();
+      expect(mockedApi.qbankSearchFts).not.toHaveBeenCalled();
+      await act(async () => { input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); });
+      await typeQuery(input, 'gây ');
+      await debounce();
+      expect(mockedApi.qbankSearchFts.mock.calls.map(call => call[0])).toEqual(['gây']);
+      await finish('gây');
+      expectResults('gây');
+    });
+
+    it('Thi thử nghiêm ngặt không tìm học liệu và không treo', async () => {
+      await act(async () => root!.render(<CommandPalette isOpen strictExam onClose={vi.fn()} onSelectSection={vi.fn()}
+        onOpenBook={vi.fn()} onOpenQuestion={vi.fn()} onToggleTheme={vi.fn()} onToggleSerif={vi.fn()}
+        theme="dark" serifReading={false} />));
+      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+      for (const value of ['gây', 'gây ', 'gây']) {
+        await typeQuery(input, value);
+        await debounce();
+        expect(status().getAttribute('aria-busy')).toBe('false');
+      }
+      expect(mockedApi.qbankSearchFts).not.toHaveBeenCalled();
+      expect(mockedApi.resourceSearch).not.toHaveBeenCalled();
+    });
+  });
+
   it('không mở kết quả từ truy vấn cũ trong khi chờ và cho thử lại khi lỗi', async () => {
     vi.useFakeTimers();
     const { input, onClose } = await openPalette();
