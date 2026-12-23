@@ -912,9 +912,10 @@ it('#253 · #243 · giữ nguyên 100% và áp dụng quy tắc data-text-zoom="
   expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-table', { name: 'container', params: '(width < 36rem)' }).get('display')).toBe('block');
   expect(todayResponsiveCss).not.toContain('overflow-x: auto');
 
-  // #243 Huy hiệu thanh dưới: không thêm margin-inline-start ở 100%, chỉ xếp cột trên :root[data-text-zoom="large"] trong pillnav < 36rem.
+  // #243 Huy hiệu thanh dưới: không thêm margin-inline-start ở 100%, chỉ xếp cột và ẩn nhãn tràn trên :root[data-text-zoom="large"] trong pillnav < 36rem.
   expect(declsOf(tokensCss, '.pill-tab-badge').has('margin-inline-start')).toBe(false);
   expect(declsOf(tokensCss, ':root[data-text-zoom="large"] .pill-tab-icon', { name: 'container', params: 'pillnav (width < 36rem)' }).get('flex-direction')).toBe('column-reverse');
+  expect(declsOf(tokensCss, ':root[data-text-zoom="large"] .pill-tab-label', { name: 'container', params: 'pillnav (width < 36rem)' }).get('display')).toBe('none');
 
   // RM-23: hộp Hiển thị có max-height + overflow-y: auto; Reader ẩn HUD rút padding; Gia sư ngang thấp co padding và giữ min-height theo --control-min.
   const displayPop = declsOf(tokensCss, '.top-nav-display-popover');
