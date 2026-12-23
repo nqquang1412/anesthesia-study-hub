@@ -1492,6 +1492,7 @@ export function FlashcardsView({
                   <button
                     type="button"
                     aria-label="Xác nhận xóa bộ thẻ"
+                    disabled={deleteProgress !== null}
                     onClick={() => void handleDeleteSelectedDeck()}
                     className="ash-btn min-h-touch"
                     data-variant="danger"
@@ -1516,6 +1517,7 @@ export function FlashcardsView({
                   onClick={() => setConfirmDeleteDeckId(selectedDeck.id)}
                   ref={focusDelete('deck')}
                   aria-label="Xóa bộ thẻ đang chọn"
+                  disabled={deleteProgress !== null}
                   className="ash-btn min-h-touch"
                   data-variant="ghost"
                   data-size="sm"

@@ -196,25 +196,37 @@ it('xóa N thẻ với một lần xác nhận, tuần tự, focus về danh sá
   expect(box.querySelectorAll('.flashcards-decks button')[1].textContent).toBe('Bộ a3');
 });
 
-it('đang xóa thì khóa chip bộ thẻ và nút Gọn, xong thì mở lại với số thẻ đúng', async () => {
+it.each([
+  ['Xóa bộ thẻ đang chọn', false],
+  ['Xác nhận xóa bộ thẻ', true],
+])('đang xóa thì khóa chip bộ thẻ, nút Gọn và nút "%s", xong thì mở lại với số thẻ đúng', async (label, confirmDeck) => {
+  // Bộ mặc định không xóa được nên dùng bộ b.
+  decks = [deck('b')];
+  store = store.map((c) => ({ ...c, deckId: 'b', deckName: 'Bộ b' }));
   let finish!: () => void;
   api.remove.mockImplementationOnce((id: string) => new Promise<void>((resolve) => {
     finish = () => { store = store.filter((c) => c.id !== id); resolve(); };
   }));
   await openList();
+  await click(box.querySelectorAll('.flashcards-decks button')[1]);
+  if (confirmDeck) await click(text('Xóa bộ thẻ'));
   await click(rows()[0]);
   await click(rows()[1], { ctrlKey: true });
   await click(text('Xóa 2 thẻ'));
   await click(text('Xác nhận xóa 2 thẻ'));
-  const locked = () => [...box.querySelectorAll<HTMLButtonElement>('.flashcards-decks button'), text('Gọn')!];
-  expect(locked().map((b) => b.disabled)).toEqual([true, true, true]);
+  const locked = () => [
+    ...box.querySelectorAll<HTMLButtonElement>('.flashcards-decks button'),
+    text('Gọn')!,
+    box.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!,
+  ];
+  expect(locked().map((b) => b.disabled)).toEqual([true, true, true, true]);
   const loads = api.list.mock.calls.length;
   await act(async () => locked().forEach((b) => b.click()));
   expect(api.list).toHaveBeenCalledTimes(loads);
   expect(rows()).toHaveLength(6);
   await act(async () => finish());
-  expect(locked().map((b) => b.disabled)).toEqual([false, false, false]);
-  expect(locked()[1].textContent).toBe('Bộ a4');
+  expect(locked().map((b) => b.disabled)).toEqual([false, false, false, false]);
+  expect(locked()[1].textContent).toBe('Bộ b4');
   expect(text('Quản lý thẻ (4)')).toBeDefined();
 });
 
