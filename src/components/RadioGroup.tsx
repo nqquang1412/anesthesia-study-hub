@@ -7,7 +7,11 @@ function syncTabStop(group: HTMLElement, leaving = false) {
   const usable = radios.filter(radio => !radio.matches(':disabled'));
   const stop = (leaving ? undefined : usable.find(radio => radio === document.activeElement)) ??
     usable.find(radio => radio.getAttribute('aria-checked') === 'true') ?? usable[0];
-  radios.forEach(radio => { radio.tabIndex = radio === stop ? 0 : -1; });
+  // Chỉ ghi khi đổi: ghi tabindex lên nút vừa bị ẩn làm Chromium bỏ tiêu điểm ngay, trước khi nơi khác kịp nhận.
+  for (const radio of radios) {
+    const tabIndex = radio === stop ? 0 : -1;
+    if (radio.tabIndex !== tabIndex || !radio.hasAttribute('tabindex')) radio.tabIndex = tabIndex;
+  }
 }
 
 /**

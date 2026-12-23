@@ -1557,11 +1557,9 @@ export function FlashcardsView({
                 onClick={() => handleSelectDeck(deck.id)}
                 className="ash-chip min-h-touch tabular-nums"
               >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: resolveDeckColorVar(deck.colorToken) }}
-                />
+                <svg className="h-2 w-2 shrink-0" viewBox="0 0 8 8" aria-hidden="true">
+                  <circle cx="4" cy="4" r="4" fill={resolveDeckColorVar(deck.colorToken)} />
+                </svg>
                 <span>{deck.name}</span>
                 <span className="fc-text-muted num text-label">
                   {deck.cardCount}

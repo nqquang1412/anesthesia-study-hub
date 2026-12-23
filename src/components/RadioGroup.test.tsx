@@ -66,6 +66,16 @@ it('mũi tên chỉ dời tiêu điểm, bỏ qua mục khóa; rời nhóm thì 
   expect(stops()).toEqual([0, -1, -1]);
 });
 
+it('vẽ lại mà điểm Tab không đổi thì không ghi tabindex, để nút bị ẩn chưa mất tiêu điểm', async () => {
+  await render(0);
+  radios()[1].focus();
+  const observer = new MutationObserver(() => {});
+  observer.observe(host, { subtree: true, attributes: true, attributeFilter: ['tabindex'] });
+  await render(1);
+  expect(observer.takeRecords()).toHaveLength(0);
+  observer.disconnect();
+});
+
 it('bỏ qua phím khi đang ghép chữ hoặc kèm phím tổ hợp', async () => {
   await render(0);
   radios()[0].focus();

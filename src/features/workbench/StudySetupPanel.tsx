@@ -825,9 +825,9 @@ export function StudySetupPanel({
                       </span>
                       <span className="num">{formatViNumber(count)}</span>
                       {option.id !== 'all' && (
-                        <span className="setup-meter" aria-hidden="true">
-                          <span style={{ width: `${(100 * count) / Math.max(1, totalQuestions)}%` }} />
-                        </span>
+                        <svg className="setup-meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+                          <rect width={(100 * count) / Math.max(1, totalQuestions)} height="4" />
+                        </svg>
                       )}
                     </Radio>
                   );

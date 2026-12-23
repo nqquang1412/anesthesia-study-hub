@@ -5063,11 +5063,8 @@ describe('WorkbenchView', () => {
         for (const el of panel.querySelectorAll('[class]')) {
           expect(el.getAttribute('class') ?? '').not.toMatch(/\bmin-h-(?:12|\[48px\])\b/);
         }
-        const styled = Array.from(panel.querySelectorAll('[style]'));
-        expect(styled.length).toBeGreaterThan(0);
-        for (const el of styled) {
-          expect(el.parentElement?.classList.contains('setup-meter')).toBe(true);
-        }
+        expect(panel.querySelectorAll('[style]')).toHaveLength(0);
+        expect(panel.querySelectorAll('.setup-meter > rect[width]').length).toBeGreaterThan(0);
       };
 
       assertCleanSetup();
@@ -5156,9 +5153,7 @@ describe('WorkbenchView', () => {
           const cls = h.getAttribute('class') ?? '';
           expect(cls, `${label}: tiêu đề <${h.tagName}> không được nhỏ hơn thân`).not.toMatch(/\btext-(?:caption|label)\b/);
         }
-        for (const styled of scope.querySelectorAll('[style]')) {
-          expect(styled.parentElement?.classList.contains('setup-meter'), `${label}: style ngoài .setup-meter`).toBe(true);
-        }
+        expect(scope.querySelectorAll('[style]'), `${label}: style nội tuyến`).toHaveLength(0);
       };
 
       mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, masteredCount: 1 });
@@ -5201,7 +5196,7 @@ describe('WorkbenchView', () => {
       assertSetupTypography(panel, 'bộ lọc + chuyên đề + bài + nhóm câu');
       expect(panel.querySelectorAll('.setup-module-count.num').length).toBeGreaterThanOrEqual(1);
       expect(panel.querySelectorAll('.setup-pool-btn .num').length).toBeGreaterThanOrEqual(1);
-      expect(panel.querySelectorAll('.setup-meter > span[style]').length).toBeGreaterThanOrEqual(1);
+      expect(panel.querySelectorAll('.setup-meter > rect[width]').length).toBeGreaterThanOrEqual(1);
 
       // Trạng thái kho trống và trạng thái lỗi tải
       mockedApi.practiceGetSession.mockResolvedValue(null);
