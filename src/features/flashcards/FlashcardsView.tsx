@@ -34,6 +34,7 @@ import { CompactCardList, cardFrontText, cardTypeLabel, stationId } from './Comp
 import { FlashcardEditorModal } from './FlashcardEditorModal';
 import { OcclusionThumbnail } from './OcclusionThumbnail';
 import {
+  AnswerAnnouncement,
   ClozeContentText,
   FSRS_RATING_META,
   getIntervalLabel,
@@ -1849,7 +1850,7 @@ export function FlashcardsView({
                 }}
                 className="cloze-card fc-card-enter ash-paper-surface"
               >
-                <div className="cloze-content reading-copy flex flex-col gap-4" aria-live="polite" aria-atomic="true">
+                <div className="cloze-content reading-copy flex flex-col gap-4">
                   {activeReviewItem.card.cardType === 'cloze' ? (
                     <div className="fc-text-primary text-title leading-8 font-normal">
                       <ClozeContentText
@@ -2014,6 +2015,7 @@ export function FlashcardsView({
                   })}
                 </div>
               )}
+              <AnswerAnnouncement card={activeReviewItem.card} revealed={isRevealed} />
             </section>
           ) : (
             <section ref={swipeSection} aria-label="Ôn thẻ FSRS-5">

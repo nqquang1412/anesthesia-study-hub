@@ -1259,6 +1259,45 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
   });
 
+  it.each([['máy tính', true], ['điện thoại', false]])(
+    '#282 · lật thẻ trên %s báo cả câu một lần trong một chuỗi, không lộ trước khi lật', async (_, desktop) => {
+    vi.useFakeTimers();
+    try {
+      setViewportDesktop(desktop);
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem(CARD_CLOZE_QBANK)]);
+      await act(async () => root!.render(<FlashcardsView />));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      const spoken = () => container!.querySelector('[data-testid="flashcard-answer-spoken"]')!;
+      const region = spoken();
+      const flip = () => act(async () => Array.from(container!.querySelectorAll('button'))
+        .find(button => button.textContent!.includes('Hiện đáp án'))!.click());
+      expect(region.textContent).toBe('');
+      expect(container!.innerHTML).not.toContain('Dantrolene');
+      await flip();
+      expect(spoken()).toBe(region);
+      expect(region.childNodes).toHaveLength(1);
+      expect(region.textContent)
+        .toBe('Liều cấp cứu sốt cao ác tính là Dantrolene 2.5 mg/kg IV. Lặp lại mỗi 5 phút đến khi ổn định');
+      const live = Array.from(container!.querySelectorAll('[aria-live], [role="status"], [role="alert"]'))
+        .filter(el => el.textContent!.includes('Dantrolene'));
+      expect(live).toEqual([region]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(region.textContent).toBe('');
+      expect(container!.querySelector('.cloze-content')!.textContent).toContain('Dantrolene 2.5 mg/kg IV');
+
+      // Sang thẻ cơ bản: im lặng tới khi lật, rồi chỉ đọc mặt sau.
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem(CARD_BASIC_LIB)]);
+      await act(async () => root!.render(<FlashcardsView key="basic" />));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(container!.textContent).toContain(CARD_BASIC_LIB.front);
+      expect(spoken().textContent).toBe('');
+      await flip();
+      expect(spoken().textContent).toBe(`${CARD_BASIC_LIB.back}. ${CARD_BASIC_LIB.extraNote}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('#282 · tiêu điểm không rơi khi giao diện đổi', () => {
     const find = (label: string) => container!.querySelector<HTMLButtonElement>(`[aria-label^="${label}"]`);
     const named = (text: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))

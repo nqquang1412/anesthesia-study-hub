@@ -110,6 +110,40 @@ function resolveSwipeRating(dx: number, dy: number): SrsRatingCode | null {
   return dx < 0 ? 1 : 3;
 }
 
+const ANSWER_SPOKEN_MS = 3000;
+
+/**
+ * Lời báo đáp án sau khi lật. TalkBack chỉ đọc đoạn đầu của một vùng báo gồm nhiều phần tử,
+ * nên cả câu nằm trong một chuỗi. Chuỗi rỗng trước khi lật và tự xóa sau khi báo,
+ * để vuốt qua màn không gặp lại đáp án lần thứ hai.
+ */
+export function AnswerAnnouncement({ card, revealed }: {
+  card: FlashcardReviewItem['card'];
+  revealed: boolean;
+}) {
+  const [spoken, setSpoken] = useState<{ id: string; text: string } | null>(null);
+  const latest = useRef(card);
+  latest.current = card;
+  useEffect(() => {
+    if (!revealed) {
+      setSpoken(null);
+      return;
+    }
+    const { id, cardType, clozeTemplate, front, back, extraNote } = latest.current;
+    const answer = cardType === 'cloze'
+      ? parseClozeSegments(clozeTemplate ?? front).map(seg => seg.kind === 'blank' ? seg.answer : seg.text).join('')
+      : back;
+    setSpoken({ id, text: [answer, extraNote].filter(Boolean).join('. ') });
+    const timer = window.setTimeout(() => setSpoken(null), ANSWER_SPOKEN_MS);
+    return () => window.clearTimeout(timer);
+  }, [card.id, revealed]);
+  return (
+    <p className="sr-only" aria-live="polite" aria-atomic="true" data-testid="flashcard-answer-spoken">
+      {revealed && spoken?.id === card.id ? spoken.text : ''}
+    </p>
+  );
+}
+
 function resolvePreviewHint(dx: number, dy: number): string | null {
   if (Math.abs(dx) < 24 || Math.abs(dx) < 2 * Math.abs(dy)) return null;
   const grade = dx < 0 ? 'Lại' : 'Tốt';
@@ -450,8 +484,6 @@ export function SwipeableClozeStack({
           <div
             key={card.id}
             className="cloze-content fc-card-enter reading-copy my-auto flex flex-col gap-3 py-2"
-            aria-live="polite"
-            aria-atomic="true"
           >
             {card.cardType === 'cloze' ? (
               <div className="fc-text-primary text-reading leading-7 font-normal">
@@ -612,6 +644,7 @@ export function SwipeableClozeStack({
           </div>
         </div>
       )}
+      <AnswerAnnouncement card={card} revealed={isRevealed} />
     </div>
   );
 }
