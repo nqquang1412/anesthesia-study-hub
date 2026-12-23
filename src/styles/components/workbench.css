@@ -899,7 +899,7 @@
 .split-head button:not(.split-book-tab) span { overflow: hidden; text-overflow: ellipsis; }
 /* Tên sách xuống dòng cho đủ. Tên quá dài thì cuộn trong tab, nút đóng luôn còn chỗ. */
 /* Vùng cuộn cắt vòng tiêu điểm (3px, cách 2px), nên chừa đệm 5px quanh các tab. */
-.split-tabs { max-height: 30dvh; margin: calc(-1 * var(--space-4)); padding: var(--space-5); overflow-y: auto; scroll-padding: var(--space-5); }
+.split-tabs { max-height: 30dvh; padding: var(--space-5); overflow-y: auto; scroll-padding: var(--space-5); }
 .split-book-tab { text-align: start; overflow-wrap: anywhere; }
 
 .split-head {
