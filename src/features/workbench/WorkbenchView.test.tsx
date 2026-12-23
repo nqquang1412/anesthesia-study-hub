@@ -87,6 +87,7 @@ import {
   type QBankFilterCatalog,
   type SrsReviewOutcome,
   type StudySessionItemDetailDto,
+  type QBankPreviewDetail,
   type StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
@@ -1804,6 +1805,124 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
       expect(setupPanel()).toBeNull();
     });
 
+    const both = async () => { await draft(); await draftCard(); };
+    const kept = () => {
+      expect(note()?.value).toBe('Nháp dở');
+      expect(clozeText()?.value).toBe('Thẻ {{c1::dở}}');
+    };
+    const onlyBox = (text: string) => {
+      expect(document.querySelectorAll('.ash-confirm')).toHaveLength(1);
+      expect(dialog()?.textContent).toContain(text);
+    };
+    const mixed = 'Nếu bỏ, bạn sẽ mất ghi chú và thẻ chưa lưu.';
+
+    it('Mở trong Thư viện qua App: Ở lại giữ cả hai và không giữ sách, Bỏ thì đi tiếp', async () => {
+      const state = makeTutorState(true);
+      const snapshot = makeAppSmokeSnapshot();
+      snapshot.resumableSessions[0].id = state.session.id;
+      mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+      mockedApi.studyGetSessionState.mockResolvedValue(state);
+      await act(async () => root!.render(<App />));
+      await click(container!.querySelector('button[aria-label^="Tiếp tục:"]'));
+      await cite(0);
+      await both();
+      await click(button('Mở trong Thư viện'));
+      onlyBox(mixed);
+      await answer('cancel');
+      kept();
+      mockedApi.libraryCloseBook.mockClear();
+      await click(button('Đóng khung bên cạnh'));
+      await answer('accept');
+      expect(mockedApi.libraryCloseBook).toHaveBeenCalledExactlyOnceWith(BOOK_MILLER.id);
+      expect(clozeText()?.value).toBe('Thẻ {{c1::dở}}');
+
+      await cite(0);
+      await draft();
+      mockedApi.libraryCloseBook.mockClear();
+      await click(button('Mở trong Thư viện'));
+      onlyBox(mixed);
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(container!.querySelector('[data-library-book-card]')).toBeTruthy();
+      expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+    });
+
+    it('Về kết quả từ xem lại bài thi', async () => {
+      await open((state) => Object.assign(state.session, { mode: 'exam', status: 'submitted' }), { initialSessionOrdinal: 1 });
+      await both();
+      await click(button('Kết quả'));
+      onlyBox(mixed);
+      await answer('cancel');
+      kept();
+      await click(button('Kết quả'));
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(container!.querySelector('.exam-results')).toBeTruthy();
+      expect(clozeText()).toBeNull();
+    });
+
+    it('Duyệt nhanh về Thiết lập', async () => {
+      const item = makeTutorItem(true);
+      const detail = { ...item, revisionId: 1, referenceSource: 'Miller tr. 15' } as unknown as QBankPreviewDetail;
+      mockedApi.libraryListBooks.mockResolvedValue([BOOK_MILLER]);
+      mockedApi.qbankGetPreviewQuestion.mockResolvedValue(detail);
+      mockedApi.knowledgeResolveCitation.mockResolvedValue({ bookId: BOOK_MILLER.id, bookTitle: BOOK_MILLER.title, pageIndex: 14, printedPage: '15', confidence: 'exact' });
+      await act(async () => root!.render(<WorkbenchView selectedQuestionId={detail.questionId} initialPreviewChecked />));
+      await cite(0);
+      await both();
+      await leave();
+      onlyBox(mixed);
+      await answer('cancel');
+      kept();
+      await leave();
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(setupPanel()).toBeTruthy();
+    });
+
+    it('Bỏ phiên nháp gộp vào hộp của phiên, lỗi khi bỏ thì nháp vẫn còn', async () => {
+      const state = makeTutorState(true);
+      state.session.id = 'practice:one';
+      let failing = true;
+      mockedApi.practiceApply.mockImplementation(async (_id, action) => {
+        if (action.type !== 'abandon') return { kind: 'practice', state };
+        if (failing) throw new Error('Chưa bỏ được phiên');
+        return null;
+      });
+      await open((next) => { next.session.id = 'practice:one'; });
+      await both();
+      await click(button('Bỏ phiên nháp'));
+      onlyBox('Bỏ phiên nháp?');
+      expect(dialog()?.textContent).toContain('cùng ghi chú và thẻ chưa lưu');
+      await answer('cancel');
+      kept();
+      await click(button('Bỏ phiên nháp'));
+      await answer('accept');
+      expect(container!.textContent).toContain('Chưa bỏ được phiên');
+      kept();
+      failing = false;
+      await click(button('Bỏ phiên nháp'));
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(setupPanel()).toBeTruthy();
+    });
+
+    it('đang chuyển câu thì chưa bỏ nháp, kể cả khi hộp hỏi đã mở', async () => {
+      const jump = vi.fn();
+      await open(() => {}, { onJumpToLibrary: jump });
+      await draft();
+      mockedApi.studyGetSessionState.mockReturnValue(new Promise(() => {}));
+      await click(button('Mở trong Thư viện'));
+      onlyBox('Nếu bỏ, bạn sẽ mất ghi chú chưa lưu.');
+      await click(nav(2));
+      await answer('accept');
+      expect(note()?.value).toBe('Nháp dở');
+      await click(button('Mở trong Thư viện'));
+      expect(dialog()).toBeNull();
+      expect(note()?.value).toBe('Nháp dở');
+      expect(jump).not.toHaveBeenCalled();
+    });
+
     it('đóng riêng khung tạo thẻ vẫn hỏi như cũ', async () => {
       await open();
       await draftCard();
@@ -1883,6 +2002,65 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
       window.dispatchEvent(new Event('resize'));
     });
     const jump = vi.fn();
+    const sheetOpen = () => container!.querySelector('.evidence-sheet.is-open');
+    const card = () => container!.querySelector<HTMLTextAreaElement>('.inline-cloze-drawer textarea');
+    const openBoth = async () => {
+      setViewportWidth(390);
+      jump.mockClear();
+      await open(() => {}, { onJumpToLibrary: jump });
+      await click(button('Đóng khung bằng chứng PDF'));
+      await click(button('Tạo thẻ') ?? button('Tạo thẻ ghi nhớ'));
+      await type(card()!, 'Thẻ {{c1::dở}}');
+      await cite(0);
+      expect(card()?.value).toBe('Thẻ {{c1::dở}}');
+    };
+
+    it('có cả ghi chú và thẻ: × chỉ hỏi ghi chú, thẻ nháp còn dưới câu hỏi (#269)', async () => {
+      await openBoth();
+      await draftInSheet();
+      await click(button('Đóng khung bằng chứng PDF'));
+      expect(document.querySelectorAll('.ash-confirm')).toHaveLength(1);
+      await answer('cancel');
+      expect(sheetNote()?.value).toBe('Nháp dở');
+      expect(card()?.value).toBe('Thẻ {{c1::dở}}');
+      await click(button('Đóng khung bằng chứng PDF'));
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(sheetOpen()).toBeNull();
+      expect(card()?.closest('.evidence-sheet')).toBeNull();
+      expect(card()?.value).toBe('Thẻ {{c1::dở}}');
+    });
+
+    it('chỉ có thẻ: × không hỏi; đang lưu thẻ thì × chưa đóng (#269)', async () => {
+      await openBoth();
+      await click(button('Đóng khung bằng chứng PDF'));
+      expect(dialog()).toBeNull();
+      expect(sheetOpen()).toBeNull();
+      expect(card()?.value).toBe('Thẻ {{c1::dở}}');
+      await cite(0);
+      mockedApi.flashcardCreateCard.mockReturnValueOnce(new Promise(() => {}));
+      await click(button('Lưu vào FSRS'));
+      await click(button('Đóng khung bằng chứng PDF'));
+      expect(sheetOpen()).toBeTruthy();
+    });
+
+    it('có cả ghi chú và thẻ: Thư viện hỏi một hộp (#269)', async () => {
+      await openBoth();
+      await draftInSheet();
+      await click(button('Mở sách trong Thư viện'));
+      expect(document.querySelectorAll('.ash-confirm')).toHaveLength(1);
+      expect(dialog()?.textContent).toContain('ghi chú và thẻ chưa lưu');
+      await answer('cancel');
+      expect(sheetNote()?.value).toBe('Nháp dở');
+      expect(card()?.value).toBe('Thẻ {{c1::dở}}');
+      expect(jump).not.toHaveBeenCalled();
+      mockedApi.libraryCloseBook.mockClear();
+      await click(button('Mở sách trong Thư viện'));
+      await answer('accept');
+      expect(dialog()).toBeNull();
+      expect(jump).toHaveBeenCalledTimes(1);
+      expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+    });
 
     it.each<[string, () => Promise<void>]>([
       ['nút đóng', () => click(button('Đóng khung bằng chứng PDF'))],

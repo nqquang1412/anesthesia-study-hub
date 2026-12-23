@@ -267,18 +267,56 @@ export function WorkbenchView({
   // Nháp trong khung PDF mất khi khung đọc đóng hoặc đổi sách; nháp thẻ Cloze thì không.
   const readerDrafts = useSectionDrafts();
   useSectionDraft(readerDrafts.checkDrafts);
-  const { leaveDrafts, leaveSection } = readerDrafts;
+  const { checkDrafts, leaveDrafts } = readerDrafts;
   // Đổi bố cục dựng lại khung đọc: nháp chuyển sang khung mới. Người dùng tự rời khung thì bỏ.
   const draftStore: HighlightDraftStore = useRef(null);
   const leaveReader = useCallback((next: () => void) => leaveDrafts(() => {
     draftStore.current = null;
     next();
   }), [leaveDrafts]);
-  const leaveSplit = useCallback((next: () => void) => leaveSection(() => {
-    draftStore.current = null;
-    next();
-  }), [leaveSection]);
   const clozeDraftRef = useRef<InlineClozeDraft>(null);
+  const confirmLeave = useConfirm();
+  const leaveBlockedRef = useRef(false);
+  leaveBlockedRef.current = isStrictExam || session.isSessionBusy || session.isCreatingSession;
+  // Ghi chú lề và thẻ đang tạo được hỏi chung một lần. Đang lưu thì trả null, không cho rời.
+  const unsavedDrafts = useCallback(() => {
+    const note = checkDrafts();
+    const card = clozeDraftRef.current?.state ?? 'clean';
+    if (note === 'busy' || card === 'busy') return null;
+    return [note === 'dirty' && 'ghi chú', card === 'dirty' && 'thẻ'].filter(Boolean).join(' và ');
+  }, [checkDrafts]);
+  const dropDrafts = useCallback(() => {
+    draftStore.current = null;
+    // Gỡ khung tạo thẻ trước, để nó không hỏi lại nháp vừa bỏ.
+    if (clozeDraftRef.current?.state === 'dirty') flushSync(() => clozeDraftRef.current?.discard());
+  }, []);
+  const askLeave = useCallback((next: () => void) => {
+    const unsaved = unsavedDrafts();
+    if (unsaved === null) return;
+    if (!unsaved) return next();
+    // Nơi đến chưa nhận chuyển màn thì chưa hỏi và chưa bỏ gì.
+    if (leaveBlockedRef.current) return;
+    void confirmLeave({
+      title: 'Bỏ thay đổi chưa lưu?',
+      message: `Nếu bỏ, bạn sẽ mất ${unsaved} chưa lưu.`,
+      accept: 'Bỏ thay đổi',
+      cancel: 'Ở lại',
+    }).then((ok) => {
+      if (ok && !unmountedRef.current && !leaveBlockedRef.current && !isStrictExamRef.current) next();
+    });
+  }, [confirmLeave, unsavedDrafts]);
+  const leaveSplit = useCallback((next: () => void) => askLeave(() => {
+    dropDrafts();
+    requestLeave(next);
+  }), [askLeave, dropDrafts]);
+  // Đóng khung sách trên điện thoại chỉ mất ghi chú. Thẻ đang tạo chuyển xuống dưới câu hỏi.
+  const leaveSheet = useCallback((close: () => void) => {
+    if (clozeDraftRef.current?.state !== 'busy') leaveReader(close);
+  }, [leaveReader]);
+  const sheetDrafts = useMemo(
+    () => ({ checks: readerDrafts.checks, leaveSection: leaveSplit }),
+    [readerDrafts.checks, leaveSplit],
+  );
 
   const evidence = useWorkbenchEvidence({
     unmountedRef,
@@ -302,12 +340,15 @@ export function WorkbenchView({
   onBeforeSessionOpenRef.current = () => {
     pendingReview.current = null;
     setReview(null);
+    draftStore.current = null;
     evidence.resetBeforeSessionOpen();
   };
   onSessionStateAppliedRef.current = (next) => {
     isStrictExamRef.current = next.session.mode === 'exam' && next.session.status === 'inProgress';
     const target = pendingReview.current;
     pendingReview.current = null;
+    // Bước còn khóa đóng khung sách, ghi chú dở đi theo khung.
+    if (next.activeItem.isLocked) draftStore.current = null;
     if (next.session.mode === 'exam' && next.session.status === 'submitted') {
       if (target?.id === next.session.id && target.ordinal === next.activeItem.itemOrdinal) {
         setReview({ id: target.id, filter: target.filter });
@@ -320,6 +361,7 @@ export function WorkbenchView({
     evidence.syncAfterSessionStateApplied(next);
   };
   onAbandonResetEvidenceRef.current = () => {
+    draftStore.current = null;
     evidence.setSplitOpen(false);
     evidence.setRightTab('pdf');
   };
@@ -562,7 +604,7 @@ export function WorkbenchView({
   const jump = (ordinal: number) => {
     // Bước tình huống còn khóa thì khung đôi đóng lại.
     const locked = session.sessionState?.navItems.some((item) => item.itemOrdinal === ordinal && item.isLocked);
-    (locked ? leaveSplit : requestLeave)(() => handleJumpSessionOrdinal(ordinal));
+    (locked ? askLeave : requestLeave)(() => handleJumpSessionOrdinal(ordinal));
   };
   const openReview = (nextFilter: ReviewFilter, ordinal: number) =>
     requestLeave(() => {
@@ -623,10 +665,8 @@ export function WorkbenchView({
       current.currentItemOrdinal > 1 ||
       session.selectedOptionOrdinal !== null ||
       session.sessionState?.navItems.some((item) => item.isSubmitted || item.hasDraft || item.isFlagged);
-    const note = readerDrafts.checkDrafts();
-    const card = clozeDraftRef.current?.state ?? 'clean';
-    if (note === 'busy' || card === 'busy') return;
-    const unsaved = [note === 'dirty' && 'ghi chú', card === 'dirty' && 'thẻ'].filter(Boolean).join(' và ');
+    const unsaved = unsavedDrafts();
+    if (unsaved === null) return;
     if (!hasProgress && !unsaved) return setup();
     // Một hộp cho cả việc rời phiên lẫn các nháp chưa lưu.
     void confirmBack({
@@ -640,13 +680,11 @@ export function WorkbenchView({
         !ok ||
         activeSessionIdRef.current !== current.id ||
         unmountedRef.current ||
-        isStrictExamRef.current
+        isStrictExamRef.current ||
+        leaveBlockedRef.current
       )
         return;
-      if (!unsaved) return setup();
-      draftStore.current = null;
-      // Gỡ khung tạo thẻ trước, để nó không hỏi lại nháp vừa bỏ.
-      if (card === 'dirty') flushSync(() => clozeDraftRef.current?.discard());
+      dropDrafts();
       requestLeave(showSetup);
     });
   };
@@ -841,7 +879,11 @@ export function WorkbenchView({
           className="ash-btn min-h-touch"
           data-variant="secondary"
           disabled={session.isSessionBusy}
-          onClick={() => leaveSplit(() => void handleFinishSession(true))}
+          onClick={() => {
+            if (session.currentSession?.status === 'submitted') return askLeave(() => void handleFinishSession(true));
+            const unsaved = unsavedDrafts();
+            if (unsaved !== null) void handleFinishSession(true, unsaved);
+          }}
         >
           {session.currentSession.status === 'submitted' ? 'Đóng kết quả' : 'Bỏ phiên nháp'}
         </button>
@@ -869,6 +911,7 @@ export function WorkbenchView({
             <InlineClozeDrawer
               seed={evidence.inlineClozeSeed}
               compact={narrow}
+              draftRef={clozeDraftRef}
               onClose={() => evidence.setInlineClozeSeed(null)}
               onSaved={evidence.handleInlineCardSaved}
             />
@@ -1031,8 +1074,8 @@ export function WorkbenchView({
         onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
         onSavedInlineCard={evidence.handleInlineCardSaved}
         onCreateClozeForSubmittedItem={handleCreateClozeForSubmittedItem}
-        onStartCramMissed={(ids) => leaveSplit(() => void session.handleStartCramMissed(ids))}
-        onStartTutorMissed={(ids) => leaveSplit(() => void session.handleStartTutorMissed(ids))}
+        onStartCramMissed={(ids) => askLeave(() => void session.handleStartCramMissed(ids))}
+        onStartTutorMissed={(ids) => askLeave(() => void session.handleStartTutorMissed(ids))}
         splitRightPane={
           <SectionDrafts.Provider value={readerDrafts}>
           <WorkbenchSplitRightPane
@@ -1142,7 +1185,7 @@ export function WorkbenchView({
       )}
 
       {!supportsSplit && !isStrictExam && (
-        <SectionDrafts.Provider value={readerDrafts}>
+        <SectionDrafts.Provider value={sheetDrafts}>
         <MobileEvidenceSheet
           isOpen={evidence.mobileSheetOpen}
           target={evidence.evidenceTarget}
@@ -1154,6 +1197,8 @@ export function WorkbenchView({
           onInlineCardSaved={evidence.handleInlineCardSaved}
           onEvidencePageChange={evidence.handleEvidencePageChange}
           draftStore={draftStore}
+          clozeDraftRef={clozeDraftRef}
+          onRequestClose={leaveSheet}
           onClose={() => evidence.setMobileSheetOpen(false)}
           onOpenInLibrary={onJumpToLibrary ? evidence.handleJumpToLibraryCleanly : undefined}
         />
