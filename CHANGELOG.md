@@ -13,25 +13,33 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 Bản Windows x64 Portable và Android (`versionCode 4000`) đang chuẩn bị phát hành [#297](https://github.com/nqquang1412/anesthesia-study-hub/issues/297). Mã SHA-256 sẽ được đính kèm trong `SHA256SUMS.txt` trên trang Release.
 
 ### Học và thi
-- Từ **Hôm nay**, bạn có thể tiếp tục phiên đang làm. Kết quả **Thi thử** cho biết chuyên đề yếu nhất và cho phép tạo phiên Gia sư từ các câu sai. [#209](https://github.com/nqquang1412/anesthesia-study-hub/pull/209) [#153](https://github.com/nqquang1412/anesthesia-study-hub/pull/153) [#170](https://github.com/nqquang1412/anesthesia-study-hub/pull/170)
+- Từ **Hôm nay**, bạn có thể tiếp tục phiên đang làm. Kết quả **Thi thử** nêu chuyên đề yếu nhất nếu có chênh lệch và cho phép tạo phiên Gia sư từ các câu sai. [#209](https://github.com/nqquang1412/anesthesia-study-hub/pull/209) [#153](https://github.com/nqquang1412/anesthesia-study-hub/pull/153) [#170](https://github.com/nqquang1412/anesthesia-study-hub/pull/170)
+- Khoảng ôn hiện trên bốn nút chấm khớp với lịch ôn thực tế, kèm dòng **Đã lưu** khi chấm thành công. [#122](https://github.com/nqquang1412/anesthesia-study-hub/pull/122) [#249](https://github.com/nqquang1412/anesthesia-study-hub/pull/249)
 
 ### Thẻ ghi nhớ
-- Bạn có thể tìm trong cả kho, xóa nhiều thẻ và vuốt để chấm khi ôn. Nếu lưu điểm thẻ ảnh bị lỗi, bạn có thể chấm lại ngay. [#267](https://github.com/nqquang1412/anesthesia-study-hub/pull/267) [#263](https://github.com/nqquang1412/anesthesia-study-hub/pull/263) [#249](https://github.com/nqquang1412/anesthesia-study-hub/pull/249) [#298](https://github.com/nqquang1412/anesthesia-study-hub/pull/298)
+- Chọn **Tất cả bộ thẻ** để tìm trong cả kho. [#267](https://github.com/nqquang1412/anesthesia-study-hub/pull/267)
+- Chỉ bản Windows có chế độ **Gọn** để chọn và xóa nhiều thẻ cùng lúc. Thẻ gắn với trạm OSCE chỉ xóa được cùng trạm. [#263](https://github.com/nqquang1412/anesthesia-study-hub/pull/263)
+- Ở bố cục điện thoại Android, thao tác vuốt để chấm chỉ áp dụng cho thẻ chữ và thẻ Cloze đã hiện đáp án. [#249](https://github.com/nqquang1412/anesthesia-study-hub/pull/249)
+- Bạn có thể lưu thẻ che ảnh cắt nguyên trang A4 và sẽ thấy lý do nếu ảnh vượt quá 5 MiB. [#292](https://github.com/nqquang1412/anesthesia-study-hub/pull/292)
+- Nếu lưu điểm thẻ ảnh bị lỗi, bạn có thể chấm lại ngay. [#298](https://github.com/nqquang1412/anesthesia-study-hub/pull/298)
 - Khi tạo thẻ từ lời giải, ứng dụng hỏi trước nếu đổi đoạn nguồn sẽ thay chữ bạn vừa sửa. Khi lưu bộ thẻ chậm, bạn vẫn giữ được phần gõ thêm. [#300](https://github.com/nqquang1412/anesthesia-study-hub/pull/300) [#301](https://github.com/nqquang1412/anesthesia-study-hub/pull/301)
 
 ### Đọc PDF
 - Nhấn Enter ngay sau khi gõ từ khóa không còn báo nhầm 0 kết quả. Xoay máy vẫn giữ nháp ghi chú lề. Lần lưu trước không đóng ô đổi tên dấu trang bạn đang sửa. [#291](https://github.com/nqquang1412/anesthesia-study-hub/pull/291) [#276](https://github.com/nqquang1412/anesthesia-study-hub/pull/276) [#301](https://github.com/nqquang1412/anesthesia-study-hub/pull/301)
 
 ### OSCE và Sổ tay
-- Khi luyện trạm, bạn thấy mình đang ở bước nào trong tổng số bước. Nếu có nhánh dài ngắn khác nhau, ứng dụng hiện số bước tối đa. Từ màn tổng kết, bạn có thể luyện lại hoặc đưa trạm vào lịch ôn. [#274](https://github.com/nqquang1412/anesthesia-study-hub/pull/274)
+- Khi luyện trạm, bạn thấy mình đang ở bước nào trong tổng số bước. Nếu có nhánh dài ngắn khác nhau, ứng dụng hiện số bước tối đa. Từ màn tổng kết, bạn có thể luyện lại hoặc đưa trạm chưa có lịch vào lịch ôn. [#274](https://github.com/nqquang1412/anesthesia-study-hub/pull/274)
 
 ### Giao diện và trợ năng
-- Nhấn `F6` hoặc `Shift+F6` để chuyển vùng, `Ctrl+/` để xem phím tắt. Trình đọc màn hình nhận thêm thông báo khi mở phiên, tìm trong sách và tự chấm. [#278](https://github.com/nqquang1412/anesthesia-study-hub/pull/278) [#289](https://github.com/nqquang1412/anesthesia-study-hub/pull/289)
+- Giao diện mới có thanh điều hướng ngang trên màn hình rộng, mục **Hôm nay** thay cho **Tổng quan**, bảng màu nhấn xanh mực và phông đọc có chân Literata. [#200](https://github.com/nqquang1412/anesthesia-study-hub/pull/200) [#201](https://github.com/nqquang1412/anesthesia-study-hub/pull/201) [#202](https://github.com/nqquang1412/anesthesia-study-hub/pull/202) [#212](https://github.com/nqquang1412/anesthesia-study-hub/pull/212)
+- Khi dùng bàn phím, nhấn `F6` hoặc `Shift+F6` để chuyển vùng, `Ctrl+/` để xem phím tắt. Trình đọc màn hình nhận thêm thông báo khi mở phiên, tìm trong sách và tự chấm. [#278](https://github.com/nqquang1412/anesthesia-study-hub/pull/278) [#289](https://github.com/nqquang1412/anesthesia-study-hub/pull/289)
 
 ### Windows
 - Chỉnh cỡ chữ giao diện từ 100% đến 200% trong **Cài đặt**. Cửa sổ nhớ vị trí và kích thước. [#258](https://github.com/nqquang1412/anesthesia-study-hub/pull/258) [#144](https://github.com/nqquang1412/anesthesia-study-hub/pull/144)
+- Ứng dụng lưu hồ sơ WebView2 trong `data\webview` và chuyển các tùy chọn giao diện cũ hợp lệ một lần khi nâng cấp. [#142](https://github.com/nqquang1412/anesthesia-study-hub/pull/142)
 
 ### Android
+- Nút **Back** lùi từng lớp, hỏi trước khi bỏ nháp và không còn làm ứng dụng văng khi thoát. [#125](https://github.com/nqquang1412/anesthesia-study-hub/pull/125) [#126](https://github.com/nqquang1412/anesthesia-study-hub/pull/126)
 - Ô đang nhập và nút thao tác được đưa lên trên bàn phím. Bố cục thích ứng với màn hình ngang thấp và cỡ chữ hệ thống 200%. [#128](https://github.com/nqquang1412/anesthesia-study-hub/pull/128) [#259](https://github.com/nqquang1412/anesthesia-study-hub/pull/259)
 
 ### An toàn dữ liệu và Drive
