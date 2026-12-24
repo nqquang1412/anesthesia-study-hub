@@ -292,18 +292,39 @@ describe('#80 · Ghi chú chưa có thẻ', () => {
     await click('Ghi chú (3)');
   };
   const create = (id: string) => act(async () => find(`[data-testid="sidebar-hl-cloze-${id}"]`)!.click());
+  const card = (id: string) => ({
+    id: 'card-' + id, deckId: 'deck-default', deckName: 'Ôn tập', cardType: 'cloze' as const,
+    front: '', back: '', clozeTemplate: '{{c1::Đoạn}}', extraNote: '', imageRefs: [],
+    sourceKind: 'libraryHighlight' as const, sourceRef: { bookId: book.id, highlightId: id },
+    sourceQuestionId: null, sourceHighlightId: id, bookId: book.id, bookTitle: book.title,
+    pageIndex: Number(id), isSuspended: false, dueEpochMs: 1, createdMs: 1, updatedMs: 1,
+  });
   const save = async (id: string) => {
-    mockedApi.flashcardCreateCard.mockResolvedValueOnce({
-      id: 'card-' + id, deckId: 'deck-default', deckName: 'Ôn tập', cardType: 'cloze',
-      front: '', back: '', clozeTemplate: '{{c1::Đoạn}}', extraNote: '', imageRefs: [],
-      sourceKind: 'libraryHighlight', sourceRef: { bookId: book.id, highlightId: id },
-      sourceQuestionId: null, sourceHighlightId: id, bookId: book.id, bookTitle: book.title,
-      pageIndex: Number(id), isSuspended: false, dueEpochMs: 1, createdMs: 1, updatedMs: 1,
-    });
+    mockedApi.flashcardCreateCard.mockResolvedValueOnce(card(id));
     await create(id);
     await click('Đoạn');
     await click('Lưu vào FSRS');
   };
+  // Lưu chậm: trả về hàm cho IPC trả kết quả.
+  const slowSave = async (id: string) => {
+    let finish!: () => void;
+    mockedApi.flashcardCreateCard.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve(card(id));
+    }));
+    await create(id);
+    await click('Đoạn');
+    await click('Lưu vào FSRS');
+    return () => act(async () => finish());
+  };
+  const clozeField = () => container!.querySelector<HTMLTextAreaElement>('[aria-label="Nội dung thẻ Cloze"]');
+  const typeCloze = (value: string) => act(async () => {
+    const field = clozeField()!;
+    field.focus();
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const focusedRow = () => document.activeElement?.closest('[data-highlight-card]')?.getAttribute('data-highlight-card');
+  const announcement = () => find('.reader-toc .sr-only[role="status"]')?.textContent;
   beforeEach(() => {
     mockedApi.libraryListBooks.mockResolvedValue([book]);
     mockedApi.libraryListHighlights.mockResolvedValue(notes);
@@ -361,6 +382,9 @@ describe('#80 · Ghi chú chưa có thẻ', () => {
     mockedApi.libraryListHighlights.mockResolvedValue(notes.map(n => ({ ...n, bookId: 'b' })));
     mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({ '2': 1 });
     await act(async () => root!.render(<LibraryView jumpTarget={{ bookId: 'b', pageIndex: 0 }} />));
+    // Như trước #80: sách mới mở ở Mục lục.
+    expect(find('[role="tab"][aria-selected="true"]')?.textContent).toBe('Mục lục');
+    await click('Ghi chú (3)');
     expect(button('Tất cả (3)')?.getAttribute('aria-checked')).toBe('true');
     await click('Chưa có thẻ (2)');
     expect(list()).toEqual(['0', '1']);
@@ -386,6 +410,134 @@ describe('#80 · Ghi chú chưa có thẻ', () => {
     await act(async () => { invalidateStoreGeneration(); finish(); });
     expect(find('[data-testid="highlight-has-card-1"]')).toBeNull();
     expect(button('Chưa có thẻ (—)')?.disabled).toBe(true);
+    // Không dựng lại khung vẫn phải đếm lại được từ kho mới.
+    await click('Thử lại');
+    expect(button('Chưa có thẻ (2)')?.disabled).toBe(false);
+    expect(find('[data-testid="highlight-has-card-1"]')).toBeTruthy();
+  });
+
+  it.each([752, 1280])('gõ thêm lúc đang lưu giữ khung Cloze và tiêu điểm, chỉ cập nhật số đếm ở %i px', async width => {
+    vi.stubGlobal('innerWidth', width);
+    await open();
+    await click('Chưa có thẻ (2)');
+    const finish = await slowSave('0');
+    await typeCloze('Gõ thêm');
+    const field = clozeField()!;
+    await finish();
+    expect(container!.querySelector('.toc-sheet[open]')).toBeNull();
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Gõ thêm');
+    expect(document.activeElement).toBe(field);
+    if (width < 888) await click('Hiện mục lục');
+    expect(list()).toEqual(['2']);
+  });
+
+  it('#129 vừa bắt đầu ghép chữ lúc lưu xong không gỡ khung Cloze', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    await open();
+    await click('Chưa có thẻ (2)');
+    const finish = await slowSave('0');
+    const field = clozeField()!;
+    await act(async () => {
+      field.focus();
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    await finish();
+    expect(field.isConnected).toBe(true);
+    expect(document.activeElement).toBe(field);
+    expect(list()).toEqual(['2']);
+  });
+
+  it('bỏ nháp để mở Cloze khác từ trang PDF không quay về Ghi chú', async () => {
+    vi.stubGlobal('innerWidth', 752);
+    await open();
+    await click('Chưa có thẻ (2)');
+    await create('2');
+    await typeCloze('Nháp dở');
+    await act(async () => find('[data-highlight-pin="0"]')!.click());
+    await click('Tạo thẻ Cloze');
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
+    expect(container!.querySelector('.toc-sheet[open]')).toBeNull();
+    expect(container!.querySelector('.inline-cloze-drawer')?.textContent).toContain('trang 1');
+  });
+
+  it('lưu đoạn cuối danh sách lọc chuyển tiêu điểm lên đoạn còn lại gần nhất', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    await open();
+    await click('Chưa có thẻ (2)');
+    await save('2');
+    expect(list()).toEqual(['0']);
+    expect(focusedRow()).toBe('0');
+  });
+
+  it('đếm lại số thẻ sau khi đồng bộ thành công', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    mockedApi.libraryPickAndImportPdfsAndroid.mockResolvedValueOnce({
+      imported: [], deduplicated: [{ book, deduplicated: true }], failed: [],
+    });
+    mockedApi.syncGetStatus.mockResolvedValueOnce({
+      deviceId: 'dev-android', syncStatus: 'ready', driveFolderId: 'drv-1', driveFolderName: 'ASH',
+      accountLabel: null, pendingOutboxCount: 0, appliedEventsCount: 0, lastSuccessfulSyncMs: null,
+      lastErrorCode: null, oauthConfigured: true, hasSealedToken: true,
+    });
+    mockedApi.syncGoogleRunNow.mockResolvedValueOnce({
+      uploadedEvents: 0, uploadedBlobs: 0, pulledEnvelopes: 1, syncedAtMs: 2,
+      applyReport: {
+        envelopesProcessed: 1, eventsApplied: 1, eventsSkipped: 0, eventsDeferred: 0,
+        blobsImported: 0, fsrsCardsReplayed: 0, sessionsImported: 0,
+      },
+    });
+    await act(async () => root!.render(<LibraryView />));
+    await act(async () => find('[data-testid="bookshelf-import-btn"]')!.click());
+    await act(async () => find('[data-testid="library-open-imported-book"]')!.click());
+    await click('Ghi chú (3)');
+    expect(button('Chưa có thẻ (2)')).toBeTruthy();
+    mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({ '0': 1, '1': 2 });
+    await act(async () => find('[data-testid="library-post-import-sync-btn"]')!.click());
+    expect(button('Chưa có thẻ (1)')).toBeTruthy();
+  });
+
+  it('không đọc lại thông báo tạo thẻ khi đổi tab hoặc mở lại sách, không nháy "Chưa xác định số thẻ"', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    await open();
+    await click('Chưa có thẻ (2)');
+    await save('0');
+    expect(announcement()).toContain('Đã tạo thẻ.');
+    await click('Mục lục');
+    await click('Ghi chú (3)');
+    expect(announcement()).toBe('');
+    await save('2');
+    expect(announcement()).toContain('Đã tạo thẻ.');
+    await act(async () => find('[data-testid="sidebar-open-shelf-btn"]')!.click());
+    const seen: string[] = [];
+    const observer = new MutationObserver(records => {
+      for (const r of records) {
+        if (r.oldValue) seen.push(r.oldValue);
+        for (const node of [...r.addedNodes, ...r.removedNodes]) seen.push(node.textContent ?? '');
+      }
+    });
+    observer.observe(container!, { subtree: true, childList: true, characterData: true, characterDataOldValue: true });
+    mockedApi.flashcardCountsByBookHighlights.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => find('[aria-label^="Mở sách "]')!.click());
+    observer.takeRecords().forEach(r => { if (r.oldValue) seen.push(r.oldValue); });
+    observer.disconnect();
+    expect(seen.join('\n')).not.toContain('Chưa xác định số thẻ');
+    expect(announcement()).toBe('');
+  });
+
+  it.each(['lưu', 'hủy'])('màn hẹp đóng bảng sau khi %s đưa tiêu điểm về nút Hiện mục lục', async mode => {
+    vi.stubGlobal('innerWidth', 752);
+    await open();
+    await click('Chưa có thẻ (2)');
+    if (mode === 'lưu') await save('0');
+    else {
+      await create('0');
+      await click('Đóng khung tạo thẻ');
+    }
+    expect(container!.querySelector('.toc-sheet[open]')).toBeTruthy();
+    await click('Đóng mục lục');
+    expect(container!.querySelector('.toc-sheet[open]')).toBeNull();
+    expect(document.activeElement).toBe(button('Hiện mục lục'));
   });
 
   it('xoay tablet 752×1200 → 1200×752 → 752×1200 giữ lọc và trang đang đọc', async () => {

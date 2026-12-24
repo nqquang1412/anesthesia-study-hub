@@ -17,7 +17,6 @@
 .library-layout[data-pinned] { grid-template-columns: 288px minmax(0, 1fr); }
 .reader-toc > * { flex-shrink: 0; min-width: 0; }
 .reader-toc [role="tabpanel"] { min-height: 10rem; }
-.reader-toc [data-tab="highlights"] button { @apply min-h-touch; }
 .reader-toc [role="tablist"] {
   grid-auto-flow: row;
   grid-auto-columns: auto;

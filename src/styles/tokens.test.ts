@@ -1295,3 +1295,18 @@ it('RM-30 · token highlight 5 màu và tông đọc: ΔE2000 tại mọi ô ch�
     readerStyle.remove();
   }
 });
+
+it('#80 nút trong thanh bên Reader giữ cỡ chuột thuần, chỉ nâng 48px theo truy vấn cảm ứng', () => {
+  const forced: string[] = [];
+  const inMedia = (node: { parent?: unknown }): boolean => {
+    const parent = node.parent as { type?: string; name?: string; parent?: unknown } | undefined;
+    return !!parent && ((parent.type === 'atrule' && parent.name === 'media') || inMedia(parent));
+  };
+  sheet.walkRules(rule => {
+    if (!rule.selectors.some(s => s.includes('.reader-toc') && /button$/.test(s.trim()))) return;
+    if (inMedia(rule)) return;
+    rule.walkAtRules('apply', a => { if (a.params.includes('min-h-touch')) forced.push(rule.selector); });
+    rule.walkDecls('min-height', d => { if (d.value.includes('--control-touch')) forced.push(rule.selector); });
+  });
+  expect(forced).toEqual([]);
+});

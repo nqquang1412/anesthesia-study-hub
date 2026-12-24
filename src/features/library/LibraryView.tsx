@@ -162,7 +162,6 @@ function LibraryContent({
   const unmountedRef = useRef<boolean>(false);
   const [writeStore] = useState(createStoreWriter);
   const tocGenRef = useRef<number>(0);
-  const [storeGeneration] = useState(getStoreGeneration);
   const openedBookReadyIdRef = useRef<string | null>(null);
   const booksRef = useRef<LibraryBook[]>([]);
   // Các giá trị khởi tạo bên dưới đã áp dụng đích đầu tiên.
@@ -222,6 +221,7 @@ function LibraryContent({
   );
   const [inlineClozeTarget, setInlineClozeTarget] = useState<(PdfHighlightClozeTarget & { fromFilter?: boolean }) | null>(null);
   const clozeDraft = useRef<InlineClozeDraft>(null);
+  const clozeComposing = useRef(false);
   const [returnToNotes, setReturnToNotes] = useState<{ id: string; saved: boolean } | null>(null);
   const [notesAnnouncement, setNotesAnnouncement] = useState('');
 
@@ -369,6 +369,7 @@ function LibraryContent({
     setTocItems([]);
     setBookmarks([]);
     setHighlights([]);
+    setSidebarTab('toc');
     setOnlyWithoutCard(false);
     setReturnToNotes(null);
     setNotesAnnouncement('');
@@ -378,18 +379,21 @@ function LibraryContent({
   // Mở lại cùng sách cũng phải đếm lại vì thẻ có thể đã bị xóa.
   useEffect(() => {
     setHighlightCardCounts(null);
-    if (viewMode !== 'reader' || !selectedBookId || !isStoreGenerationCurrent(storeGeneration)) return;
-    let active = true;
+    // Đặt đang tải ngay khi rời Reader để lúc mở lại không nháy "Chưa xác định".
     setLoadingCounts(true);
+    if (viewMode !== 'reader' || !selectedBookId) return;
+    // Chốt kho lúc bắt đầu từng lần đếm, bỏ kết quả trả về từ kho cũ.
+    const generation = getStoreGeneration();
+    let active = true;
     const finish = (counts: Record<string, number> | null) => {
       if (!active) return;
-      if (isStoreGenerationCurrent(storeGeneration)) setHighlightCardCounts(counts);
+      if (isStoreGenerationCurrent(generation)) setHighlightCardCounts(counts);
       setLoadingCounts(false);
     };
     void Promise.resolve(ashApi.flashcardCountsByBookHighlights?.(selectedBookId))
       .then(counts => finish(counts ?? null), () => finish(null));
     return () => { active = false; };
-  }, [selectedBookId, viewMode, countsRevision, storeGeneration]);
+  }, [selectedBookId, viewMode, countsRevision]);
 
   const handleBookOpened = useCallback((openedBookId: string) => {
     if (openedBookId !== selectedBookIdRef.current) {
@@ -510,6 +514,8 @@ function LibraryContent({
           return;
         }
         setShowPostImportSync(false);
+        // Đồng bộ có thể thêm hoặc xóa thẻ của sách đang mở.
+        retryCounts();
         await loadBooks();
         if (!unmountedRef.current) {
           setStatusMessage(
@@ -701,6 +707,11 @@ function LibraryContent({
   const sidebarOpen = sidebarChoice ?? libraryWidth >= AUTO_PIN_WIDTH_PX;
   const sidebarPinned = canPin && sidebarOpen;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
+  const sidebarShown = viewMode === 'reader' && (temporary || sidebarPinned);
+  // Thông báo đã đọc không được đọc lại khi thanh bên dựng lại.
+  useEffect(() => {
+    if (!sidebarShown) setNotesAnnouncement('');
+  }, [sidebarShown]);
   // Sáu mục tiêu chạm 48 px không vừa khi Windows còn dưới 304 px sau rail.
   const tiny = libraryWidth < 304;
   const isShortLandscape =
@@ -792,31 +803,53 @@ function LibraryContent({
   const tocDialog = useModal(temporary, closeDrawer);
   const resumeNotes = (id: string, saved: boolean) => {
     if (!inlineClozeTarget?.fromFilter || !onlyWithoutCard || sidebarTab !== 'highlights') return;
-    if (!canPin) setMobileDrawerOpen(true);
     setReturnToNotes({ id, saved });
   };
+  // Chỉ quay về Ghi chú khi khung Cloze đã đóng thật.
   useLayoutEffect(() => {
     if (!returnToNotes) return;
+    if (viewMode !== 'reader') {
+      setReturnToNotes(null);
+      return;
+    }
+    if (inlineClozeTarget) {
+      // Vừa lưu mà còn nháp hoặc đang ghép chữ thì giữ nguyên khung và tiêu điểm.
+      // Bỏ nháp để mở Cloze khác thì cũng ở lại.
+      if (returnToNotes.saved && clozeDraft.current?.state === 'clean' && !clozeComposing.current) {
+        setInlineClozeTarget(null);
+      } else {
+        setReturnToNotes(null);
+      }
+      return;
+    }
+    if (!canPin && !mobileDrawerOpen) {
+      // Bảng mở từ đây trả tiêu điểm về nút mở bảng khi đóng.
+      sidebarToggle.current?.focus({ preventScroll: true });
+      setMobileDrawerOpen(true);
+      return;
+    }
     setReturnToNotes(null);
-    const { id, saved } = returnToNotes;
     const panel = libraryHost.current?.querySelector('.reader-toc [role="tabpanel"]');
     if (!panel) return;
-    // Lấy thứ tự sau khi cập nhật, bỏ qua cả các đoạn đã có thẻ nằm xen giữa.
-    const index = highlights.findIndex(hl => hl.id === id);
-    const target = saved ? highlights.find((hl, i) => i > index && !highlightCardCounts?.[hl.id])?.id : id;
     const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-highlight-card]'));
-    const row = rows.find(item => item.dataset.highlightCard === target);
-    const focus = row?.querySelector<HTMLButtonElement>(saved ? 'button' : '.ash-btn')
+    const same = rows.find(row => row.dataset.highlightCard === returnToNotes.id);
+    // Đoạn vừa có thẻ rời danh sách: sang đoạn kế, hết thì đoạn gần nhất phía trên.
+    const order = (id?: string) => highlights.findIndex(hl => hl.id === id);
+    const index = order(returnToNotes.id);
+    const nearest = rows.find(row => order(row.dataset.highlightCard) > index) ?? rows.at(-1);
+    const focus = (same ? same.querySelector<HTMLButtonElement>('.ash-btn') : nearest?.querySelector<HTMLButtonElement>('button'))
       ?? panel.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]');
     focus?.focus();
-    if (saved) {
-      // Nếu đã gõ thêm trong lúc IPC đang chạy thì giữ nguyên khung và nháp mới.
-      if (clozeDraft.current?.state === 'clean') setInlineClozeTarget(null);
+    if (!same) {
       setNotesAnnouncement(rows.length
         ? `Đã tạo thẻ. Còn ${rows.length} đoạn chưa có thẻ.`
         : 'Đã tạo thẻ. Tất cả các đoạn đã có thẻ.');
     }
-  }, [returnToNotes, highlights, highlightCardCounts]);
+  }, [returnToNotes, inlineClozeTarget, canPin, mobileDrawerOpen, viewMode, highlights]);
+  // Lượt ghép chữ của khung cũ không tính cho khung mới.
+  useEffect(() => {
+    clozeComposing.current = false;
+  }, [inlineClozeSeed]);
   useEffect(() => {
     if (canPin && mobileDrawerOpen) {
       setSidebarChoice(true);
@@ -950,7 +983,10 @@ function LibraryContent({
       highlights={highlights}
       activeHighlightId={activeHighlightId}
       activeTab={sidebarTab}
-      setActiveTab={setSidebarTab}
+      setActiveTab={(tab) => {
+        setNotesAnnouncement('');
+        setSidebarTab(tab);
+      }}
       highlightCardCounts={highlightCardCounts}
       loadingCounts={loadingCounts}
       retryCounts={retryCounts}
@@ -1105,7 +1141,9 @@ function LibraryContent({
                 </LibrarySidebarPinnedContext.Provider>
               </div>
               {inlineClozeSeed && inlineClozeSeed.bookId === selectedBook.id && (
-                <div className="reader-cloze lib-divider mt-2 shrink-0 rounded-xl border">
+                <div className="reader-cloze lib-divider mt-2 shrink-0 rounded-xl border"
+                  onCompositionStart={() => { clozeComposing.current = true; }}
+                  onCompositionEnd={() => { clozeComposing.current = false; }}>
                   <InlineClozeDrawer
                     seed={inlineClozeSeed}
                     compact={true}
