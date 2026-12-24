@@ -16,6 +16,25 @@ import type { PendingTouchSelection } from './PdfQuickHighlightPill';
 import type { PdfHighlightClozeTarget } from './PdfReaderPane';
 import type { PdfHistoryEntry } from './pdfHistory';
 
+function isLibraryHighlight(value: unknown): value is LibraryHighlight {
+  return Boolean(
+    value &&
+      typeof value === 'object' &&
+      'id' in value &&
+      typeof (value as { id?: unknown }).id === 'string' &&
+      'bookId' in value &&
+      'pageIndex' in value,
+  );
+}
+
+function makeHighlightBase(hl: LibraryHighlight) {
+  return {
+    colorKey: resolveHighlightColorOption(hl.colorKey).key,
+    noteText: hl.noteText,
+    termTags: [...hl.termTags],
+  };
+}
+
 export interface UsePdfAnnotationsOptions {
   bookId: string;
   bookTitle: string;
@@ -77,20 +96,113 @@ export function usePdfAnnotations({
   const [preferredColor, setPreferredColor] = useState<HighlightColorKey>('amber');
   const [kept] = useState(() => (draftStore?.current?.bookId === bookId ? draftStore.current : null));
   const [highlightDraft, setHighlightDraft] = useState<HighlightDraft | null>(kept?.draft ?? null);
+  const draftRef = useRef<HighlightDraft | null>(highlightDraft);
+  draftRef.current = highlightDraft;
   const [customTagInput, setCustomTagInput] = useState<string>(kept?.customTagInput ?? '');
-  const [isSavingHighlight, setIsSavingHighlight] = useState<boolean>(false);
+  const [resumedSave, setResumedSave] = useState<SavingDraft | null>(() => kept?.activeSave ?? null);
+  const [isSavingHighlight, setIsSavingHighlight] = useState<boolean>(() => Boolean(kept?.activeSave));
   // Nháp khung trước đã gửi đi. Chưa biết kết quả thì không hiện, để khỏi lưu trùng; lỗi thì trả lại.
   const [handedOver, setHandedOver] = useState<SavingDraft[]>(() => draftStore?.current?.saving ?? []);
-  const savingRef = useRef<SavingDraft | null>(null);
+  const savingRef = useRef<SavingDraft | null>(kept?.activeSave ?? null);
   // Không theo bookId: khi đổi sách, nháp ở đây vẫn thuộc sách cũ cho tới lúc được xóa.
   useLayoutEffect(() => {
     if (!draftStore) return;
     const own = highlightDraft && isSavingHighlight ? savingRef.current : null;
-    const saving = own ? [...handedOver, own] : handedOver;
-    const draft = isSavingHighlight ? null : highlightDraft;
-    draftStore.current = draft || saving.length > 0 ? { bookId, draft, customTagInput, saving } : null;
+    const keepOpen = Boolean(own && own.kind !== 'delete' && own.edited);
+    if (own && keepOpen && highlightDraft) {
+      own.draft = highlightDraft;
+      own.customTagInput = customTagInput;
+    }
+    const saving = own && !keepOpen ? [...handedOver, own] : handedOver;
+    const draft = keepOpen ? highlightDraft : isSavingHighlight ? null : highlightDraft;
+    const activeSave = keepOpen ? own : null;
+    draftStore.current = draft || saving.length > 0 || activeSave
+      ? { bookId, draft, customTagInput, saving, activeSave }
+      : null;
   }, [draftStore, highlightDraft, customTagInput, isSavingHighlight, handedOver]);
   useSectionDraft(() => handedOver.length === 0 ? 'clean' : handedOver.every((item) => item.failed) ? 'dirty' : 'busy');
+
+  const markHighlightEdited = useCallback(() => {
+    if (savingRef.current && savingRef.current.kind !== 'delete') {
+      savingRef.current.edited = true;
+    }
+  }, []);
+
+  const clearHighlightSave = useCallback(() => {
+    savingRef.current = null;
+    setResumedSave(null);
+    setIsSavingHighlight(false);
+  }, []);
+
+  const isCurrentHighlightSave = (save: SavingDraft | null): save is SavingDraft =>
+    save !== null && savingRef.current === save;
+
+  const updateHighlightDraft = useCallback(
+    (updater: HighlightDraft | null | ((prev: HighlightDraft | null) => HighlightDraft | null)) => {
+      markHighlightEdited();
+      setHighlightDraft(updater);
+    },
+    [markHighlightEdited],
+  );
+
+  const updateCustomTagInput = useCallback(
+    (next: string) => {
+      markHighlightEdited();
+      setCustomTagInput(next);
+    },
+    [markHighlightEdited],
+  );
+
+  useEffect(() => {
+    if (!resumedSave) return;
+    let live = true;
+    resumedSave.result.then((value) => {
+      if (!live) return;
+      const saved = isLibraryHighlight(value) ? value : null;
+      if (saved && bookIdRef.current === resumedSave.bookId) {
+        const exists = highlightsRef.current.some((item) => item.id === saved.id);
+        applyHighlightsList(
+          exists
+            ? highlightsRef.current.map((item) => (item.id === saved.id ? saved : item))
+            : [...highlightsRef.current, saved],
+        );
+        setSelectedHighlightId(saved.id);
+        onSelectHighlightRef.current?.(saved.id);
+      } else {
+        const shown = highlightsRef.current;
+        void Promise.resolve(ashApi.libraryListHighlights(resumedSave.bookId)).then((list) => {
+          if (!unmountedRef.current && highlightsRef.current === shown) applyHighlightsList(list);
+        }).catch(() => {});
+      }
+      if (savingRef.current === resumedSave) {
+        savingRef.current = null;
+        setResumedSave(null);
+        setIsSavingHighlight(false);
+        if (saved) {
+          const savedBase = makeHighlightBase(saved);
+          setHighlightDraft((prev) =>
+            prev && (!prev.highlightId || prev.highlightId === saved.id)
+              ? {
+                  ...prev,
+                  mode: 'edit',
+                  highlightId: saved.id,
+                  base: savedBase,
+                }
+              : prev,
+          );
+        }
+      }
+    }, (err) => {
+      if (!live) return;
+      if (savingRef.current === resumedSave) {
+        savingRef.current = null;
+        setResumedSave(null);
+        setIsSavingHighlight(false);
+      }
+      reportError(String(err));
+    });
+    return () => { live = false; };
+  }, [resumedSave]);
 
   useEffect(() => {
     let live = true;
@@ -131,14 +243,21 @@ export function usePdfAnnotations({
   }, [handedOver, highlightDraft, customTagInput, isSavingHighlight, bookId]);
 
   /** Ghi lại nháp đi cùng yêu cầu, phòng khi khung bị dựng lại trước lúc có kết quả. */
-  const sendDraft = <T,>(draft: HighlightDraft | null, request: Promise<T>): Promise<T> => {
-    savingRef.current = draft && { bookId, draft, customTagInput, result: Promise.resolve(request) };
+  const sendDraft = <T,>(
+    draft: HighlightDraft | null,
+    request: Promise<T>,
+    kind: 'save' | 'delete' = 'save',
+  ): { save: SavingDraft | null; request: Promise<T> } => {
+    const save: SavingDraft | null = draft
+      ? { bookId, draft, customTagInput, result: Promise.resolve(request), kind, edited: false }
+      : null;
+    savingRef.current = save;
     // Lần gửi này thay mọi bản cũ của cùng highlight.
     if (draft?.highlightId) {
       setHandedOver((list) => list.some((item) => item.draft.highlightId === draft.highlightId)
         ? list.filter((item) => item.draft.highlightId !== draft.highlightId) : list);
     }
-    return request;
+    return { save, request };
   };
   isSavingHighlightRef.current = isSavingHighlight;
 
@@ -216,16 +335,22 @@ export function usePdfAnnotations({
   }, []);
 
   const closeHighlightDraft = useCallback(() => {
+    clearHighlightSave();
     setHighlightDraft(null);
     clearNativeSelection();
-  }, [clearNativeSelection]);
+  }, [clearHighlightSave, clearNativeSelection]);
 
   const resetAnnotationsForBook = useCallback(() => {
-    if (draftStore?.current?.bookId !== bookId) setHighlightDraft(null);
+    if (draftStore?.current?.bookId !== bookId) {
+      setHighlightDraft(null);
+      if (savingRef.current && savingRef.current.bookId !== bookId) {
+        clearHighlightSave();
+      }
+    }
     setHandedOver((list) => list.every((item) => item.bookId === bookId)
       ? list : list.filter((item) => item.bookId === bookId));
     setBookmarkPopoverOpenSafe(false);
-  }, [draftStore, bookId, setBookmarkPopoverOpenSafe]);
+  }, [draftStore, bookId, clearHighlightSave, setBookmarkPopoverOpenSafe]);
 
   const currentPageBookmark = useMemo(
     () => bookmarks.find((bm) => bm.pageIndex === visiblePage) ?? null,
@@ -245,6 +370,7 @@ export function usePdfAnnotations({
   const handleTextSelection = useCallback(
     (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => {
       const suggestSeq = ++suggestSeqRef.current;
+      clearHighlightSave();
       clearNativeSelection();
       setCustomTagInput('');
       setHighlightDraft({
@@ -270,11 +396,12 @@ export function usePdfAnnotations({
         })
         .catch(() => {});
     },
-    [clearNativeSelection, preferredColor, unmountedRef],
+    [clearHighlightSave, clearNativeSelection, preferredColor, unmountedRef],
   );
 
   const handleSelectHighlight = useCallback(
     (hl: LibraryHighlight) => {
+      clearHighlightSave();
       clearNativeSelection();
       setSelectedHighlightId(hl.id);
       onSelectHighlightRef.current?.(hl.id);
@@ -309,7 +436,7 @@ export function usePdfAnnotations({
         })
         .catch(() => {});
     },
-    [clearNativeSelection, onSelectHighlightRef, setSelectedHighlightId, unmountedRef],
+    [clearHighlightSave, clearNativeSelection, onSelectHighlightRef, setSelectedHighlightId, unmountedRef],
   );
 
   const toggleDraftTag = useCallback((tag: string) => {
@@ -317,6 +444,7 @@ export function usePdfAnnotations({
     if (!clean) {
       return;
     }
+    markHighlightEdited();
     setHighlightDraft((prev) => {
       if (!prev) {
         return prev;
@@ -327,56 +455,79 @@ export function usePdfAnnotations({
         : [...prev.termTags, clean];
       return { ...prev, termTags: nextTags };
     });
-  }, []);
+  }, [markHighlightEdited]);
 
   const addCustomTagToDraft = useCallback(() => {
     const clean = customTagInput.trim();
     if (!clean || !highlightDraft) {
       return;
     }
+    markHighlightEdited();
     if (!highlightDraft.termTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
       setHighlightDraft((prev) =>
         prev ? { ...prev, termTags: [...prev.termTags, clean] } : prev,
       );
     }
     setCustomTagInput('');
-  }, [customTagInput, highlightDraft]);
+  }, [customTagInput, highlightDraft, markHighlightEdited]);
 
   const handleSaveHighlight = useCallback(async () => {
-    if (!highlightDraft || isSavingHighlight) {
+    if (!highlightDraft || isSavingHighlight || savingRef.current) {
       return;
     }
+    const draftToSave = highlightDraft;
     setIsSavingHighlight(true);
     setPaneError(null);
+    let activeSave: SavingDraft | null = null;
     try {
-      if (highlightDraft.mode === 'create') {
-        const created = await sendDraft(highlightDraft, ashApi.libraryCreateHighlight({
+      if (draftToSave.mode === 'create') {
+        const sent = sendDraft(draftToSave, ashApi.libraryCreateHighlight({
           bookId,
-          pageIndex: highlightDraft.pageIndex,
-          rects: highlightDraft.rects,
-          colorKey: highlightDraft.colorKey,
-          quotedText: highlightDraft.quotedText,
-          noteText: highlightDraft.noteText,
-          termTags: highlightDraft.termTags,
-        }));
-        if (unmountedRef.current) {
+          pageIndex: draftToSave.pageIndex,
+          rects: draftToSave.rects,
+          colorKey: draftToSave.colorKey,
+          quotedText: draftToSave.quotedText,
+          noteText: draftToSave.noteText,
+          termTags: draftToSave.termTags,
+        }), 'save');
+        activeSave = sent.save;
+        const created = await sent.request;
+        if (unmountedRef.current || bookIdRef.current !== bookId) {
           return;
         }
         applyHighlightsList([...highlightsRef.current, created]);
         recordHistory({ kind: 'highlight-create', highlight: created });
         setSelectedHighlightId(created.id);
         onSelectHighlightRef.current?.(created.id);
-        closeHighlightDraft();
-      } else if (highlightDraft.highlightId) {
+        if (isCurrentHighlightSave(activeSave)) {
+          if (activeSave.edited) {
+            const savedBase = makeHighlightBase(created);
+            setHighlightDraft((prev) =>
+              prev && (!prev.highlightId || prev.highlightId === created.id)
+                ? {
+                    ...prev,
+                    mode: 'edit',
+                    highlightId: created.id,
+                    base: savedBase,
+                  }
+                : prev,
+            );
+          } else {
+            closeHighlightDraft();
+          }
+        }
+      } else if (draftToSave.highlightId) {
         const before = highlightsRef.current.find(
-          (item) => item.id === highlightDraft.highlightId,
+          (item) => item.id === draftToSave.highlightId,
         );
-        const updated = await sendDraft(highlightDraft, ashApi.libraryUpdateHighlight(highlightDraft.highlightId, {
-          colorKey: highlightDraft.colorKey,
-          noteText: highlightDraft.noteText,
-          termTags: highlightDraft.termTags,
-        }));
-        if (unmountedRef.current) {
+        const sent = sendDraft(draftToSave, ashApi.libraryUpdateHighlight(draftToSave.highlightId, {
+          colorKey: draftToSave.colorKey,
+          noteText: draftToSave.noteText,
+          termTags: draftToSave.termTags,
+        }), 'save');
+        activeSave = sent.save;
+        const updated = await sent.request;
+        if (unmountedRef.current || bookIdRef.current !== bookId) {
           return;
         }
         const nextList = highlightsRef.current.map((item) =>
@@ -386,12 +537,29 @@ export function usePdfAnnotations({
         if (before) {
           recordHistory({ kind: 'highlight-update', before, after: updated });
         }
-        closeHighlightDraft();
+        if (isCurrentHighlightSave(activeSave)) {
+          if (activeSave.edited) {
+            const savedBase = makeHighlightBase(updated);
+            setHighlightDraft((prev) =>
+              prev && prev.highlightId === updated.id
+                ? {
+                    ...prev,
+                    base: savedBase,
+                  }
+                : prev,
+            );
+          } else {
+            closeHighlightDraft();
+          }
+        }
       }
     } catch (err) {
-      reportError(String(err));
+      if (!unmountedRef.current && (!activeSave || isCurrentHighlightSave(activeSave))) {
+        reportError(String(err));
+      }
     } finally {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && (!activeSave || isCurrentHighlightSave(activeSave))) {
+        savingRef.current = null;
         setIsSavingHighlight(false);
       }
     }
@@ -412,7 +580,7 @@ export function usePdfAnnotations({
   ]);
 
   const handleCreateClozeFromDraft = useCallback(async () => {
-    if (!highlightDraft || isSavingHighlight || !onCreateClozeFromHighlightRef.current) {
+    if (!highlightDraft || isSavingHighlight || savingRef.current || !onCreateClozeFromHighlightRef.current) {
       return;
     }
     if (highlightDraft.mode === 'edit' && highlightDraft.highlightId) {
@@ -428,38 +596,61 @@ export function usePdfAnnotations({
       return;
     }
 
+    const draftToSave = highlightDraft;
     setIsSavingHighlight(true);
     setPaneError(null);
+    let activeSave: SavingDraft | null = null;
     try {
-      const created = await sendDraft(highlightDraft, ashApi.libraryCreateHighlight({
+      const sent = sendDraft(draftToSave, ashApi.libraryCreateHighlight({
         bookId,
-        pageIndex: highlightDraft.pageIndex,
-        rects: highlightDraft.rects,
-        colorKey: highlightDraft.colorKey,
-        quotedText: highlightDraft.quotedText,
-        noteText: highlightDraft.noteText,
-        termTags: highlightDraft.termTags,
-      }));
-      if (unmountedRef.current) {
+        pageIndex: draftToSave.pageIndex,
+        rects: draftToSave.rects,
+        colorKey: draftToSave.colorKey,
+        quotedText: draftToSave.quotedText,
+        noteText: draftToSave.noteText,
+        termTags: draftToSave.termTags,
+      }), 'save');
+      activeSave = sent.save;
+      const created = await sent.request;
+      if (unmountedRef.current || bookIdRef.current !== bookId) {
         return;
       }
       applyHighlightsList([...highlightsRef.current, created]);
       recordHistory({ kind: 'highlight-create', highlight: created });
       setSelectedHighlightId(created.id);
       onSelectHighlightRef.current?.(created.id);
-      closeHighlightDraft();
-      onCreateClozeFromHighlightRef.current({
-        highlightId: created.id,
-        bookId,
-        bookTitle,
-        pageIndex: created.pageIndex,
-        quotedText: created.quotedText,
-        noteText: created.noteText,
-      });
+      if (isCurrentHighlightSave(activeSave)) {
+        if (activeSave.edited) {
+          const savedBase = makeHighlightBase(created);
+          setHighlightDraft((prev) =>
+            prev && (!prev.highlightId || prev.highlightId === created.id)
+              ? {
+                  ...prev,
+                  mode: 'edit',
+                  highlightId: created.id,
+                  base: savedBase,
+                }
+              : prev,
+          );
+        } else {
+          closeHighlightDraft();
+          onCreateClozeFromHighlightRef.current({
+            highlightId: created.id,
+            bookId,
+            bookTitle,
+            pageIndex: created.pageIndex,
+            quotedText: created.quotedText,
+            noteText: created.noteText,
+          });
+        }
+      }
     } catch (err) {
-      reportError(String(err));
+      if (!unmountedRef.current && (!activeSave || isCurrentHighlightSave(activeSave))) {
+        reportError(String(err));
+      }
     } finally {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && (!activeSave || isCurrentHighlightSave(activeSave))) {
+        savingRef.current = null;
         setIsSavingHighlight(false);
       }
     }
@@ -594,15 +785,18 @@ export function usePdfAnnotations({
 
   const handleDeleteHighlight = useCallback(
     async (highlightId: string) => {
-      if (isSavingHighlight) {
+      if (isSavingHighlight || savingRef.current) {
         return;
       }
       const removed = highlightsRef.current.find((item) => item.id === highlightId);
       setIsSavingHighlight(true);
       setPaneError(null);
+      let activeSave: SavingDraft | null = null;
       try {
-        await sendDraft(highlightDraft, ashApi.libraryDeleteHighlight(highlightId));
-        if (unmountedRef.current) {
+        const sent = sendDraft(highlightDraft, ashApi.libraryDeleteHighlight(highlightId), 'delete');
+        activeSave = sent.save;
+        await sent.request;
+        if (unmountedRef.current || bookIdRef.current !== bookId) {
           return;
         }
         applyHighlightsList(highlightsRef.current.filter((item) => item.id !== highlightId));
@@ -613,18 +807,28 @@ export function usePdfAnnotations({
           setSelectedHighlightId(null);
           onSelectHighlightRef.current?.(null);
         }
-        closeHighlightDraft();
+        // Xóa thắng cho chính highlight vừa xóa, không đóng nhầm nháp của highlight khác.
+        if (draftRef.current?.highlightId === highlightId) {
+          clearNativeSelection();
+        }
+        setHighlightDraft((current) =>
+          current?.highlightId === highlightId ? null : current,
+        );
       } catch (err) {
-        reportError(String(err));
+        if (!unmountedRef.current && (!activeSave || isCurrentHighlightSave(activeSave))) {
+          reportError(String(err));
+        }
       } finally {
-        if (!unmountedRef.current) {
+        if (!unmountedRef.current && (!activeSave || isCurrentHighlightSave(activeSave))) {
+          savingRef.current = null;
           setIsSavingHighlight(false);
         }
       }
     },
     [
       applyHighlightsList,
-      closeHighlightDraft,
+      bookId,
+      clearNativeSelection,
       customTagInput,
       highlightDraft,
       highlightsRef,
@@ -759,9 +963,9 @@ export function usePdfAnnotations({
     preferredColor,
     setPreferredColor,
     highlightDraft,
-    setHighlightDraft,
+    setHighlightDraft: updateHighlightDraft,
     customTagInput,
-    setCustomTagInput,
+    setCustomTagInput: updateCustomTagInput,
     isSavingHighlight,
     pendingTouchSelection,
     capturingTouchBtnRef,

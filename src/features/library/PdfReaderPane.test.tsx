@@ -34,10 +34,11 @@ vi.mock('../../lib/tauriApi', () => ({
   },
 }));
 
-import { ashApi, type LibraryBook, type PdfPageMetrics } from '../../lib/tauriApi';
+import { ashApi, type LibraryBook, type LibraryHighlight, type PdfPageMetrics } from '../../lib/tauriApi';
 import { LibraryView } from './LibraryView';
 import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
-import { PdfReaderPane } from './PdfReaderPane';
+import { PdfReaderPane, type PdfHighlightClozeTarget } from './PdfReaderPane';
+import { usePdfAnnotations } from './usePdfAnnotations';
 
 const mockedApi = vi.mocked(ashApi);
 
@@ -2594,6 +2595,252 @@ describe('LibraryView resilience & mobile targets', () => {
       expect(note()).toBeNull();
       expect(container!.querySelector('[data-highlight-pin="new"]')).not.toBeNull();
       expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(1);
+    });
+
+    const selectNewSpan = async (onCloze?: (target: PdfHighlightClozeTarget) => void) => {
+      mockedApi.libraryGetPageTextLayout.mockResolvedValue({
+        page_index: 0, width_pt: 612, height_pt: 792,
+        spans: [{ text: 'Đoạn chữ mới', x: 0.1, y: 0.7, w: 0.3, h: 0.03 }],
+      } as never);
+      await act(async () => root!.render(
+        <PdfReaderPane
+          key={++layout}
+          book={TEST_BOOK}
+          jumpToPage={0}
+          compact
+          draftStore={store}
+          onCreateClozeFromHighlight={onCloze}
+        />,
+      ));
+      const range = document.createRange();
+      range.selectNodeContents(container!.querySelector('.pdf-text-span')!.firstChild!);
+      Object.defineProperty(range, 'getClientRects', { value: () => [new DOMRect(60, 560, 180, 24)] });
+      vi.spyOn(container!.querySelector('[data-page-canvas="0"]')!, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 0, 600, 800));
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      await act(async () => { document.dispatchEvent(new Event('selectionchange')); });
+      await click(container!.querySelector('[data-testid="touch-highlight-btn-0"]')!);
+    };
+
+    it('#129: gõ thêm khi đang tạo highlight giữ mở khung và lưu lần hai sửa đúng highlight vừa tạo, không tạo trùng', async () => {
+      await selectNewSpan();
+      await type('Ghi chú 1');
+      const save = hold('libraryCreateHighlight');
+      await click(button('Lưu highlight'));
+      await type('Ghi chú 1 + thêm');
+      await save.ok({ ...hl('new', 0.7), noteText: 'Ghi chú 1' });
+
+      expect(note()?.value).toBe('Ghi chú 1 + thêm');
+      expect((button('Lưu highlight') as HTMLButtonElement).disabled).toBe(false);
+
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...hl('new', 0.7), noteText: 'Ghi chú 1 + thêm' } as never);
+      await click(button('Lưu highlight'));
+      expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(1);
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledExactlyOnceWith(
+        'new',
+        expect.objectContaining({ noteText: 'Ghi chú 1 + thêm' }),
+      );
+      expect(note()).toBeNull();
+    });
+
+    it('#129: gõ thêm khi đang sửa highlight giữ chữ; lưu lỗi giữ chữ; lưu thường vẫn đóng', async () => {
+      await pin('a');
+      await type('Sửa 1');
+      const save = hold('libraryUpdateHighlight');
+      await click(button('Lưu highlight'));
+      await type('Sửa 2');
+      await save.ok({ ...hl('a', 0.2), noteText: 'Sửa 1' });
+
+      expect(note()?.value).toBe('Sửa 2');
+      expect((button('Lưu highlight') as HTMLButtonElement).disabled).toBe(false);
+
+      // Lưu lỗi -> giữ chữ và báo lỗi
+      const failSave = hold('libraryUpdateHighlight');
+      await click(button('Lưu highlight'));
+      await failSave.fail();
+      expect(note()?.value).toBe('Sửa 2');
+      expect(container!.querySelector('[data-error="true"]')).not.toBeNull();
+
+      // Lưu lại không gõ thêm -> đóng khung
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...hl('a', 0.2), noteText: 'Sửa 2' } as never);
+      await click(button('Lưu highlight'));
+      expect(note()).toBeNull();
+    });
+
+    it('#129: gõ thêm khi đang Lưu & Tạo Cloze giữ chữ và lần lưu sau sửa đúng highlight vừa tạo', async () => {
+      const onCloze = vi.fn();
+      await selectNewSpan(onCloze);
+      await type('Ghi chú cloze 1');
+      const save = hold('libraryCreateHighlight');
+      await click(button('Lưu & Tạo Cloze'));
+      await type('Ghi chú cloze 2');
+      await save.ok({ ...hl('cloze-new', 0.7), noteText: 'Ghi chú cloze 1' });
+
+      expect(note()?.value).toBe('Ghi chú cloze 2');
+      expect(onCloze).not.toHaveBeenCalled();
+
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...hl('cloze-new', 0.7), noteText: 'Ghi chú cloze 2' } as never);
+      await click(button('Lưu highlight'));
+      expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(1);
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledExactlyOnceWith(
+        'cloze-new',
+        expect.objectContaining({ noteText: 'Ghi chú cloze 2' }),
+      );
+      expect(note()).toBeNull();
+    });
+
+    it.each([1, 2])('#129 + #265: gõ thêm + xoay máy %i lần qua mốc 960 px + lưu xong giữ chữ và lưu lần hai không tạo trùng', async (times) => {
+      await selectNewSpan();
+      await type('Ghi chú trước xoay');
+      const save = hold('libraryCreateHighlight');
+      await click(button('Lưu highlight'));
+      await type('Ghi chú gõ thêm');
+      for (let i = 0; i < times; i += 1) await rotate();
+
+      // Sau khi xoay khi đang chờ lưu và đã gõ thêm: khung vẫn mở, nút Lưu vẫn khóa để tránh tạo trùng
+      expect(note()?.value).toBe('Ghi chú gõ thêm');
+      expect((button('Đang lưu...') as HTMLButtonElement).disabled).toBe(true);
+
+      // Gõ thêm tiếp sau khi xoay rồi mới nhận kết quả lưu lần 1
+      await type('Ghi chú sau xoay');
+      await save.ok({ ...hl('rot-new', 0.7), noteText: 'Ghi chú trước xoay' });
+
+      expect(note()?.value).toBe('Ghi chú sau xoay');
+      expect((button('Lưu highlight') as HTMLButtonElement).disabled).toBe(false);
+      expect(container!.querySelector('[data-highlight-pin="rot-new"]')).not.toBeNull();
+
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...hl('rot-new', 0.7), noteText: 'Ghi chú sau xoay' } as never);
+      await click(button('Lưu highlight'));
+      expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(1);
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledExactlyOnceWith(
+        'rot-new',
+        expect.objectContaining({ noteText: 'Ghi chú sau xoay' }),
+      );
+      expect(note()).toBeNull();
+    });
+
+    it.each(['create', 'edit'] as const)('#129 + #265: gõ thêm + xoay máy + lưu lỗi (%s) giữ chữ mới nhất và báo lỗi', async (mode) => {
+      if (mode === 'create') {
+        await selectNewSpan();
+      } else {
+        await pin('a');
+      }
+      await type('Nháp 1');
+      const method = mode === 'create' ? 'libraryCreateHighlight' : 'libraryUpdateHighlight';
+      const save = hold(method);
+      await click(button('Lưu highlight'));
+      await type('Nháp gõ thêm');
+      await rotate();
+
+      expect(note()?.value).toBe('Nháp gõ thêm');
+      await type('Nháp sau xoay');
+      await save.fail();
+
+      expect(note()?.value).toBe('Nháp sau xoay');
+      expect(container!.querySelector('[data-error="true"]')).not.toBeNull();
+      expect((button('Lưu highlight') as HTMLButtonElement).disabled).toBe(false);
+
+      mockedApi[method].mockResolvedValueOnce({ ...hl(mode === 'create' ? 'rot-retry' : 'a', 0.2), noteText: 'Nháp sau xoay' } as never);
+      await click(button('Lưu highlight'));
+      if (mode === 'create') {
+        expect(mockedApi.libraryCreateHighlight).toHaveBeenLastCalledWith(
+          expect.objectContaining({ noteText: 'Nháp sau xoay' }),
+        );
+      } else {
+        expect(mockedApi.libraryUpdateHighlight).toHaveBeenLastCalledWith(
+          'a',
+          expect.objectContaining({ noteText: 'Nháp sau xoay' }),
+        );
+      }
+      expect(note()).toBeNull();
+    });
+
+    it('#129 + #265: gõ thêm + gỡ khung tạm thời + lưu xong khi chưa có khung thì khung dựng sau giữ chữ và sửa đúng highlight mới', async () => {
+      await selectNewSpan();
+      await type('Ghi chú trước gỡ');
+      const save = hold('libraryCreateHighlight');
+      await click(button('Lưu highlight'));
+      await type('Ghi chú giữ sau gỡ');
+      await act(async () => root!.render(null));
+      await save.ok({ ...hl('unmount-new', 0.7), noteText: 'Ghi chú trước gỡ' });
+      await rotate();
+
+      expect(note()?.value).toBe('Ghi chú giữ sau gỡ');
+      expect((button('Lưu highlight') as HTMLButtonElement).disabled).toBe(false);
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...hl('unmount-new', 0.7), noteText: 'Ghi chú giữ sau gỡ' } as never);
+      await click(button('Lưu highlight'));
+      expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(1);
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledExactlyOnceWith(
+        'unmount-new',
+        expect.objectContaining({ noteText: 'Ghi chú giữ sau gỡ' }),
+      );
+      expect(note()).toBeNull();
+    });
+
+    it('#129: xóa highlight thắng kể cả khi gõ thêm, không đóng nhầm nháp của highlight khác', async () => {
+      await pin('a');
+      await type('Đang gõ trên a');
+      const remove = hold('libraryDeleteHighlight');
+      await click(button('Xóa highlight'));
+      await type('Gõ thêm lúc đang xóa a');
+      await remove.ok(undefined);
+
+      expect(note()).toBeNull();
+      expect(container!.querySelector('[data-highlight-pin="a"]')).toBeNull();
+      expect(container!.querySelector('[data-highlight-pin="b"]')).not.toBeNull();
+    });
+
+    it('#129: xóa highlight A xong không đóng nhầm nháp đang mở của highlight B', async () => {
+      let api!: ReturnType<typeof usePdfAnnotations>;
+      const hlA: LibraryHighlight = hl('a', 0.2);
+      const hlB: LibraryHighlight = hl('b', 0.5);
+      function Harness() {
+        const [list, setList] = useState<LibraryHighlight[]>([hlA, hlB]);
+        const listRef = { current: list };
+        api = usePdfAnnotations({
+          bookId: TEST_BOOK.id,
+          bookTitle: TEST_BOOK.title,
+          visiblePage: 0,
+          highlights: list,
+          highlightsRef: listRef,
+          bookmarks: [],
+          bookmarksRef: { current: [] },
+          selectedHighlightId: null,
+          setSelectedHighlightId: vi.fn(),
+          unmountedRef: { current: false },
+          composingRef: { current: false },
+          isComposing: false,
+          onSelectHighlightRef: { current: undefined },
+          onCreateClozeFromHighlightRef: { current: undefined },
+          isSavingHighlightRef: { current: false },
+          isSavingBookmarkRef: { current: false },
+          pendingTouchRef: { current: null },
+          applyHighlightsList: setList,
+          applyBookmarksList: vi.fn(),
+          recordHistory: vi.fn(),
+          setPaneError: vi.fn(),
+          reportError: vi.fn(),
+        });
+        return <div data-draft={api.highlightDraft?.highlightId ?? ''} data-note={api.highlightDraft?.noteText ?? ''} />;
+      }
+      await act(async () => root!.render(<Harness />));
+      await act(async () => api.handleSelectHighlight(hlA));
+      const remove = hold('libraryDeleteHighlight');
+      const deletePromise = act(async () => { void api.handleDeleteHighlight('a'); });
+      await deletePromise;
+      // Chuyển nháp sang highlight B trước khi lệnh xóa A hoàn tất
+      await act(async () => {
+        api.handleSelectHighlight(hlB);
+      });
+      await act(async () => {
+        api.setHighlightDraft((prev) => (prev ? { ...prev, noteText: 'Nháp của B' } : prev));
+      });
+      await remove.ok(undefined);
+
+      const probe = container!.querySelector<HTMLElement>('[data-draft]')!;
+      expect(probe.dataset.draft).toBe('b');
+      expect(probe.dataset.note).toBe('Nháp của B');
     });
   });
 

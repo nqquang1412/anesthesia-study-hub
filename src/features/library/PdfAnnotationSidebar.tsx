@@ -26,6 +26,8 @@ export interface SavingDraft {
   customTagInput: string;
   result: Promise<unknown>;
   failed?: boolean;
+  edited?: boolean;
+  kind?: 'save' | 'delete';
 }
 
 // Nơi giữ nháp khi khung đọc bị dựng lại do đổi bố cục.
@@ -34,6 +36,7 @@ export type HighlightDraftStore = MutableRefObject<{
   draft: HighlightDraft | null;
   customTagInput: string;
   saving: SavingDraft[];
+  activeSave?: SavingDraft | null;
 } | null>;
 
 export function isDraftDirty({ base, ...draft }: HighlightDraft, customTagInput: string): boolean {
