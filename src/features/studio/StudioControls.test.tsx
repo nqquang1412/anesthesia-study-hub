@@ -466,6 +466,7 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     const handleAfterCoarse = new Map<string, string>();
     let canvasOverflow = '';
     let coarseScrollPad = '';
+    let stageClip = false;
     root.walkRules(rule => {
       const inCoarse = rule.parent?.type === 'atrule' && rule.parent.name === 'media' && /pointer\s*:\s*coarse/i.test(rule.parent.params);
       const isTopLevel = rule.parent?.type === 'root';
@@ -477,6 +478,7 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
         if (inCoarse && s === '.oc-handle::after') rule.walkDecls(d => { handleAfterCoarse.set(d.prop, d.value.trim()); });
         if (inCoarse && s === '.oc-editor .oc-scroll') rule.walkDecls('--oc-pad', d => { coarseScrollPad = d.value.trim(); });
         if (isTopLevel && s === '.oc-canvas') rule.walkDecls('overflow', d => { canvasOverflow = d.value.trim(); });
+        if (isTopLevel && s === '.oc-stage') rule.walkDecls('overflow', d => { if (d.value.trim() === 'hidden') stageClip = true; });
       }
     });
     expect(handleBase.get('transform')).toBeUndefined();
@@ -488,5 +490,6 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     expect(handleAfterCoarse.get('height')).toBe('14px');
     expect(coarseScrollPad).toBe('var(--control-touch)');
     expect(canvasOverflow).toBe('visible');
+    expect(stageClip).toBe(true);
   });
 });

@@ -76,7 +76,7 @@
     "src/features/studio/ImageEditorCanvas.tsx": {
       "hex": ["2028a94374768f81a31eacca","68d85a94e5020e75a06eb911"],
       "style": ["4aa1f3a72e8cddd3c2938e27"],
-      "style-expression": ["8996e83257f1e50da047a20a","89e37c7f4e9f24fafd553b65"]
+      "style-expression": ["8996e83257f1e50da047a20a","a6bd0e187d195f46a808b1f7"]
     },
     "src/features/studio/image.css": {
       "@media": ["809b711e42e2481287ea1fd7","98a48b04c0790d785df48f8d"],

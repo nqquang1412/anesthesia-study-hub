@@ -1716,6 +1716,70 @@ test('#228 · ds-scale-check bắt text-[var(...)], [font-size:...], đổi alia
     );
     assert.deepEqual(res.issues, [], `${validSnippet} -> ${JSON.stringify(res.issues)}`);
   }
+
+  // 7. Ca bổ sung từ review #309: [--type-body:10px], hover:[--control-label:10px], style={{ fontSize }} viết tắt,
+  //    text-[calc(1rem/2)] có md:/!, hằng chuỗi cùng tệp qua className, và 2 ca không bắt nhầm ở font-mono.
+  const arbTypeOverride = await mutate(
+    'src/features/settings/SyncAndBackupPanel.tsx',
+    s => s.replace('text-label font-medium', 'text-label [--type-body:10px] font-medium'),
+  );
+  assert.ok(arbTypeOverride.issues.some(d => d.rule === 'ghi đè --type-*'), JSON.stringify(arbTypeOverride.issues));
+
+  const arbAliasOverride = await mutate(
+    'src/features/settings/SyncAndBackupPanel.tsx',
+    s => s.replace('text-label font-medium', 'text-label hover:[--control-label:10px] font-medium'),
+  );
+  assert.ok(arbAliasOverride.issues.some(d => d.rule === 'đổi alias thang chữ'), JSON.stringify(arbAliasOverride.issues));
+
+  const shorthandFontSize = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('return (', 'const fontSize = 10;\n  return (').replace('<section', '<section style={{ fontSize }}'),
+  );
+  assert.ok(shorthandFontSize.issues.some(d => d.rule === 'style={{ fontSize }}'), JSON.stringify(shorthandFontSize.issues));
+
+  const shorthandFontSizeValid = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('return (', 'const fontSize = "var(--type-body)";\n  return (').replace('<section', '<section style={{ fontSize }}'),
+  );
+  assert.deepEqual(shorthandFontSizeValid.issues, [], JSON.stringify(shorthandFontSizeValid.issues));
+
+  for (const calcCls of ['text-[calc(1rem/2)]', 'md:!text-[calc(1rem/2)]', 'md:text-[calc(1rem/2)]!']) {
+    const res = await mutate(
+      'src/features/settings/SyncAndBackupPanel.tsx',
+      s => s.replace('text-label font-medium', `${calcCls} font-medium`),
+    );
+    assert.ok(res.issues.some(d => d.rule === 'cỡ chữ tùy ý'), `${calcCls} -> ${JSON.stringify(res.issues)}`);
+  }
+
+  const localConstClsBad = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('return (', 'const sneakyCls = "text-[11px]";\n  return (').replace('<section', '<section className={sneakyCls}'),
+  );
+  assert.ok(localConstClsBad.issues.some(d => d.rule === 'cỡ chữ tùy ý'), JSON.stringify(localConstClsBad.issues));
+
+  const localConstClsValid = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('return (', 'const okCls = "text-body";\n  return (').replace('<section', '<section className={okCls}'),
+  );
+  assert.deepEqual(localConstClsValid.issues, [], JSON.stringify(localConstClsValid.issues));
+
+  const monoMapLengthValid = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('</section>', '<div className="font-mono">{["Đường thở", "Gây mê"].map(s => s.length)}</div></section>'),
+  );
+  assert.deepEqual(monoMapLengthValid.issues, [], JSON.stringify(monoMapLengthValid.issues));
+
+  const monoMapChildSansValid = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('</section>', '<div className="font-mono">{["Đường thở"].map(t => <span key={t} className="font-sans">{t}</span>)}</div></section>'),
+  );
+  assert.deepEqual(monoMapChildSansValid.issues, [], JSON.stringify(monoMapChildSansValid.issues));
+
+  const monoChildConstSansValid = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('return (', 'const sansCls = "font-sans";\n  return (').replace('</section>', '<div className="font-mono"><span className={sansCls}>Đường thở</span></div></section>'),
+  );
+  assert.deepEqual(monoChildConstSansValid.issues, [], JSON.stringify(monoChildConstSansValid.issues));
 });
 
 test('#228 · ds-tokens quy đổi rounded-* có tên và chặn tiền tố not-md:/not-lg:, giữ ca hợp lệ', async () => {

@@ -388,3 +388,38 @@ it.each([
   }));
   expect(close).toHaveBeenCalledWith(true);
 });
+
+it('#228 · ảnh cắt nằm trong lớp .oc-stage không tràn và kéo góc 48x48 lệch ngoài mép giữ đủ độ dịch', async () => {
+  ipc.mockResolvedValueOnce([
+    {
+      ...group,
+      source: { ...group.source, crop: { x: .1, y: .15, w: .2, h: .2 } },
+      questions: [{ id: 'edge', rect: { x: 0, y: 0, w: .5, h: .5 }, answer: 'Mép', pearl: null }],
+    },
+    png,
+  ]);
+  await editor('edge-group');
+  await load();
+
+  const img = host.querySelector('img')!;
+  expect(img.parentElement?.classList.contains('oc-stage')).toBe(true);
+  expect(img.style.clipPath).toBe('');
+
+  // Kéo góc nw từ tâm tay nắm lệch ngoài mép ảnh (-24px, -24px) sang (+6px, +6px) = dịch 30px trên khung 400x200.
+  const nw = host.querySelector('[data-corner=nw]')!;
+  await pointer('pointerdown', -24, -24, nw);
+  await pointer('pointerup', 6, 6, nw);
+  // 30 / 400 = 7.5%, 30 / 200 = 15% (nếu bị clamp trước thì chỉ dịch 6 / 400 = 1.5% và 6 / 200 = 3%).
+  expect(field('x').value).toBe('7.5');
+  expect(field('y').value).toBe('15');
+  expect(field('w').value).toBe('42.5');
+  expect(field('h').value).toBe('35');
+
+  // Kéo ngược ra ngoài mép trên/trái thì kết quả vẫn clamp về 0%.
+  await pointer('pointerdown', -24, -24, nw);
+  await pointer('pointerup', -84, -84, nw);
+  expect(field('x').value).toBe('0');
+  expect(field('y').value).toBe('0');
+  expect(field('w').value).toBe('50');
+  expect(field('h').value).toBe('50');
+});

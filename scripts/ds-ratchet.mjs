@@ -75,10 +75,15 @@ function migrationId(site) {
   return hash([site.file, site.rule, normalizeContext(site.context), site.prop, site.name, value]).slice(0, 24);
 }
 
-// Chỉ dùng khi so khớp nền phiên bản 3 lên 4: đổi riêng rounded-md sang rounded-sm/rounded-lg trong ngữ cảnh JSX vẫn giữ cùng vị trí.
-function normalizeRoundedContext(context) {
-  if (!context || !/\brounded-(?:md|lg|sm)\b/.test(context)) return context;
-  return splitContext(context)
+// Chỉ dùng khi so khớp nền phiên bản 3 lên 4: đổi riêng rounded-md sang rounded-sm/rounded-lg và bọc .oc-stage quanh img ở ImageEditorCanvas.
+function normalizeV3Context(site) {
+  let ctx = site.context;
+  if (!ctx) return ctx;
+  if (site.file === 'src/features/studio/ImageEditorCanvas.tsx') {
+    ctx = ctx.replace(' > div oc-stage > ', ' > ');
+  }
+  if (!/\brounded-(?:md|lg|sm)\b/.test(ctx)) return ctx;
+  return splitContext(ctx)
     .map(part => {
       if (!/\brounded-(?:md|lg|sm)\b/.test(part)) return part;
       const tokens = part.split(' ');
@@ -91,7 +96,7 @@ function normalizeRoundedContext(context) {
 
 function migrationIdV3(site) {
   const value = ['style', 'style-expression'].includes(site.rule) ? null : site.value;
-  return hash([site.file, site.rule, normalizeRoundedContext(site.context), site.prop, site.name, value]).slice(0, 24);
+  return hash([site.file, site.rule, normalizeV3Context(site), site.prop, site.name, value]).slice(0, 24);
 }
 
 export function snapshot(result, started = ['RM-15'], version = lockVersion) {

@@ -190,8 +190,9 @@ function normSizeKey(raw) {
 
 function stripVariants(term) {
   const parts = splitTopLevel(term, ':');
-  const base = parts.at(-1) ?? '';
-  return base.replace(/^!|!$/g, '').split('/')[0];
+  const base = (parts.at(-1) ?? '').replace(/^!|!$/g, '');
+  const slash = splitTopLevel(base, '/');
+  return (slash[0] ?? base).replace(/^!|!$/g, '');
 }
 
 function isCssLengthOrSize(raw) {
@@ -206,8 +207,10 @@ function isCssLengthOrSize(raw) {
 
 function parseArbitraryCssProp(base) {
   const decoded = decodeTwValue(base);
-  const m = decoded.match(/^\[([a-z-]+):([\s\S]+)\]$/i);
-  return m ? { prop: m[1].toLowerCase(), value: m[2].trim() } : null;
+  const m = decoded.match(/^\[(--[\w-]+|[a-z-]+):([\s\S]+)\]$/i);
+  if (!m) return null;
+  const prop = m[1].startsWith('--') ? m[1] : m[1].toLowerCase();
+  return { prop, value: m[2].trim() };
 }
 
 function parseArbitraryTextSize(base, resolveCssValue) {
@@ -248,22 +251,48 @@ function staticPropName(name) {
   return null;
 }
 
-function staticLiteralValue(expr) {
+function resolveConstExpr(ident, visited = new Set()) {
+  if (!ident || !ts.isIdentifier(ident)) return null;
+  const name = ident.text;
+  if (visited.has(name)) return null;
+  for (let p = ident.parent; p; p = p.parent) {
+    if (!ts.isBlock(p) && !ts.isSourceFile(p) && !ts.isModuleBlock(p)) continue;
+    for (const stmt of p.statements) {
+      if (!ts.isVariableStatement(stmt)) continue;
+      if ((stmt.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.name.text === name && decl.initializer && decl.pos < ident.pos) {
+          return decl.initializer;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function staticLiteralValue(expr, visited = new Set()) {
   if (!expr) return null;
   if (ts.isStringLiteralLike(expr) || ts.isNumericLiteral(expr)) return expr.text;
   if (ts.isNoSubstitutionTemplateLiteral(expr)) return expr.text;
+  if (ts.isIdentifier(expr)) {
+    const init = resolveConstExpr(expr, visited);
+    if (!init) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(expr.text);
+    return staticLiteralValue(init, nextVisited);
+  }
   if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
-    return staticLiteralValue(expr.expression);
+    return staticLiteralValue(expr.expression, visited);
   }
   if (ts.isPrefixUnaryExpression(expr) && (expr.operator === ts.SyntaxKind.MinusToken || expr.operator === ts.SyntaxKind.PlusToken)) {
-    const inner = staticLiteralValue(expr.operand);
+    const inner = staticLiteralValue(expr.operand, visited);
     if (inner !== null && /^\d+(?:\.\d+)?$/.test(inner)) {
       return expr.operator === ts.SyntaxKind.MinusToken ? `-${inner}` : inner;
     }
   }
   if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const a = staticLiteralValue(expr.left);
-    const b = staticLiteralValue(expr.right);
+    const a = staticLiteralValue(expr.left, visited);
+    const b = staticLiteralValue(expr.right, visited);
     if (a !== null && b !== null) return a + b;
   }
   return null;
@@ -271,44 +300,53 @@ function staticLiteralValue(expr) {
 
 function extractClassStrings(node) {
   const out = [];
-  function walk(expr) {
+  function walk(expr, visited = new Set()) {
     if (!expr) return;
     if (ts.isStringLiteralLike(expr)) {
       out.push(expr.text);
       return;
     }
+    if (ts.isIdentifier(expr)) {
+      const init = resolveConstExpr(expr, visited);
+      if (init) {
+        const nextVisited = new Set(visited);
+        nextVisited.add(expr.text);
+        walk(init, nextVisited);
+      }
+      return;
+    }
     if (ts.isTemplateExpression(expr)) {
       out.push(expr.head.text);
       for (const span of expr.templateSpans) {
-        walk(span.expression);
+        walk(span.expression, visited);
         out.push(span.literal.text);
       }
       return;
     }
     if (ts.isJsxExpression(expr)) {
-      walk(expr.expression);
+      walk(expr.expression, visited);
       return;
     }
     if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
-      walk(expr.expression);
+      walk(expr.expression, visited);
       return;
     }
     if (ts.isConditionalExpression(expr)) {
-      walk(expr.whenTrue);
-      walk(expr.whenFalse);
+      walk(expr.whenTrue, visited);
+      walk(expr.whenFalse, visited);
       return;
     }
     if (ts.isBinaryExpression(expr)) {
-      walk(expr.left);
-      walk(expr.right);
+      walk(expr.left, visited);
+      walk(expr.right, visited);
       return;
     }
     if (ts.isArrayLiteralExpression(expr)) {
-      for (const el of expr.elements) walk(el);
+      for (const el of expr.elements) walk(el, visited);
       return;
     }
     if (ts.isCallExpression(expr)) {
-      for (const arg of expr.arguments) walk(arg);
+      for (const arg of expr.arguments) walk(arg, visited);
     }
   }
   walk(node);
@@ -325,9 +363,53 @@ function classTokensOf(opening) {
     .filter(Boolean);
 }
 
+function hasMonoOptOut(opening) {
+  const rawTokens = classTokensOf(opening);
+  return rawTokens.some(t => t === 'num' || t === 'font-sans' || t === 'font-serif');
+}
+
 function collectStaticRenderedText(node) {
   const parts = [];
-  function walkChildren(children) {
+  function collectValueText(expr, env, visited = new Set()) {
+    const local = [];
+    function gather(e) {
+      if (!e) return;
+      if (ts.isStringLiteralLike(e)) { local.push(e.text); return; }
+      if (ts.isIdentifier(e)) {
+        if (env.has(e.text)) { local.push(env.get(e.text)); return; }
+        const init = resolveConstExpr(e, visited);
+        if (init) {
+          const nextVisited = new Set(visited);
+          nextVisited.add(e.text);
+          local.push(collectValueText(init, env, nextVisited));
+        }
+        return;
+      }
+      if (ts.isTemplateExpression(e)) {
+        local.push(e.head.text);
+        for (const span of e.templateSpans) {
+          gather(span.expression);
+          local.push(span.literal.text);
+        }
+        return;
+      }
+      if (ts.isArrayLiteralExpression(e)) {
+        for (const el of e.elements) gather(el);
+        return;
+      }
+      if (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isNonNullExpression(e)) {
+        gather(e.expression);
+        return;
+      }
+      if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) &&
+          ['filter', 'slice', 'concat'].includes(e.expression.name.text)) {
+        gather(e.expression.expression);
+      }
+    }
+    gather(expr);
+    return local.filter(Boolean).join(' ');
+  }
+  function walkChildren(children, env) {
     for (const child of children) {
       if (ts.isJsxText(child)) {
         const text = child.getText().trim();
@@ -335,104 +417,126 @@ function collectStaticRenderedText(node) {
         continue;
       }
       if (ts.isJsxElement(child)) {
-        const childTokens = classTokensOf(child.openingElement).map(stripVariants);
-        if (childTokens.includes('num') || childTokens.includes('font-sans')) continue;
-        walkChildren(child.children);
+        if (hasMonoOptOut(child.openingElement)) continue;
+        walkChildren(child.children, env);
         continue;
       }
       if (ts.isJsxFragment(child)) {
-        walkChildren(child.children);
+        walkChildren(child.children, env);
         continue;
       }
       if (ts.isJsxExpression(child) && child.expression) {
-        walkExpr(child.expression);
+        walkExpr(child.expression, env);
       }
     }
   }
-  function walkExpr(expr) {
+  function walkFnBody(fn, env) {
+    if (ts.isBlock(fn.body)) {
+      const walkStmt = (stmt) => {
+        if (!stmt) return;
+        if (ts.isReturnStatement(stmt)) {
+          walkExpr(stmt.expression, env);
+          return;
+        }
+        if (ts.isBlock(stmt)) {
+          for (const s of stmt.statements) walkStmt(s);
+          return;
+        }
+        if (ts.isIfStatement(stmt)) {
+          walkStmt(stmt.thenStatement);
+          walkStmt(stmt.elseStatement);
+          return;
+        }
+        if (ts.isVariableStatement(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            if (decl.initializer && (ts.isJsxElement(decl.initializer) || ts.isJsxFragment(decl.initializer))) {
+              walkExpr(decl.initializer, env);
+            }
+          }
+        }
+      };
+      walkStmt(fn.body);
+    } else {
+      walkExpr(fn.body, env);
+    }
+  }
+  function walkExpr(expr, env) {
     if (!expr) return;
     if (ts.isStringLiteralLike(expr)) {
       parts.push(expr.text);
       return;
     }
+    if (ts.isIdentifier(expr)) {
+      if (env.has(expr.text)) parts.push(env.get(expr.text));
+      return;
+    }
     if (ts.isTemplateExpression(expr)) {
       parts.push(expr.head.text);
       for (const span of expr.templateSpans) {
-        walkExpr(span.expression);
+        walkExpr(span.expression, env);
         parts.push(span.literal.text);
       }
       return;
     }
     if (ts.isJsxElement(expr)) {
-      const childTokens = classTokensOf(expr.openingElement).map(stripVariants);
-      if (!childTokens.includes('num') && !childTokens.includes('font-sans')) {
-        walkChildren(expr.children);
+      if (!hasMonoOptOut(expr.openingElement)) {
+        walkChildren(expr.children, env);
       }
       return;
     }
     if (ts.isJsxFragment(expr)) {
-      walkChildren(expr.children);
+      walkChildren(expr.children, env);
       return;
     }
     if (ts.isConditionalExpression(expr)) {
-      walkExpr(expr.whenTrue);
-      walkExpr(expr.whenFalse);
+      walkExpr(expr.whenTrue, env);
+      walkExpr(expr.whenFalse, env);
       return;
     }
     if (ts.isBinaryExpression(expr)) {
       if (expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-        walkExpr(expr.right);
+        walkExpr(expr.right, env);
       } else {
-        walkExpr(expr.left);
-        walkExpr(expr.right);
+        walkExpr(expr.left, env);
+        walkExpr(expr.right, env);
       }
       return;
     }
     if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr) || ts.isNonNullExpression(expr)) {
-      walkExpr(expr.expression);
+      walkExpr(expr.expression, env);
       return;
     }
     if (ts.isArrayLiteralExpression(expr)) {
-      for (const el of expr.elements) walkExpr(el);
+      for (const el of expr.elements) walkExpr(el, env);
       return;
     }
     if (ts.isCallExpression(expr)) {
-      if (ts.isPropertyAccessExpression(expr.expression)) {
-        walkExpr(expr.expression.expression);
-      } else {
-        walkExpr(expr.expression);
+      if (ts.isPropertyAccessExpression(expr.expression) &&
+          (expr.expression.name.text === 'map' || expr.expression.name.text === 'flatMap')) {
+        const cb = expr.arguments[0];
+        if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb))) {
+          const nextEnv = new Map(env);
+          const firstParam = cb.parameters[0]?.name;
+          if (firstParam && ts.isIdentifier(firstParam)) {
+            const receiverText = collectValueText(expr.expression.expression, env);
+            if (receiverText) nextEnv.set(firstParam.text, receiverText);
+            else nextEnv.delete(firstParam.text);
+          }
+          walkFnBody(cb, nextEnv);
+          return;
+        }
       }
-      for (const arg of expr.arguments) walkExpr(arg);
+      for (const arg of expr.arguments) {
+        if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) walkFnBody(arg, env);
+        else if (ts.isJsxElement(arg) || ts.isJsxFragment(arg)) walkExpr(arg, env);
+      }
       return;
     }
     if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
-      if (ts.isBlock(expr.body)) {
-        const walkStmt = (stmt) => {
-          if (!stmt) return;
-          if (ts.isReturnStatement(stmt)) {
-            walkExpr(stmt.expression);
-            return;
-          }
-          if (ts.isBlock(stmt)) {
-            for (const s of stmt.statements) walkStmt(s);
-            return;
-          }
-          if (ts.isIfStatement(stmt)) {
-            walkStmt(stmt.thenStatement);
-            walkStmt(stmt.elseStatement);
-            return;
-          }
-          if (ts.isVariableStatement(stmt)) {
-            for (const decl of stmt.declarationList.declarations) walkExpr(decl.initializer);
-          }
-        };
-        walkStmt(expr.body);
-      } else {
-        walkExpr(expr.body);
-      }
+      walkFnBody(expr, env);
     }
   }
-  if (ts.isJsxElement(node)) walkChildren(node.children);
+  if (ts.isJsxElement(node)) walkChildren(node.children, new Map());
   return parts.join(' ');
 }
 
@@ -790,6 +894,14 @@ export async function analyzeTypography(files, {
             if (isEnforced) issues.push({ file, line, rule: 'cỡ chữ tùy ý', value: `@apply ${raw}` });
           }
           const arbProp = parseArbitraryCssProp(base);
+          if (arbProp?.prop.startsWith('--')) {
+            if (isProtectedTypeToken(arbProp.prop)) {
+              issues.push({ file, line, rule: 'ghi đè --type-*', value: `@apply ${raw}` });
+            } else if (TYPE_SIZE_ALIASES.has(arbProp.prop)) {
+              issues.push({ file, line, rule: 'đổi alias thang chữ', value: `@apply ${raw}` });
+            }
+            continue;
+          }
           if (arbProp?.prop === 'font') {
             const parsed = parseFontShorthand(arbProp.value);
             if (parsed) {
@@ -922,6 +1034,14 @@ export async function analyzeTypography(files, {
           }
 
           const arbProp = parseArbitraryCssProp(base);
+          if (arbProp?.prop.startsWith('--')) {
+            if (isProtectedTypeToken(arbProp.prop)) {
+              issues.push({ file, line, rule: 'ghi đè --type-*', value: raw });
+            } else if (TYPE_SIZE_ALIASES.has(arbProp.prop)) {
+              issues.push({ file, line, rule: 'đổi alias thang chữ', value: raw });
+            }
+            continue;
+          }
           if (arbProp?.prop === 'font') {
             const parsed = parseFontShorthand(arbProp.value);
             if (parsed) {
@@ -983,17 +1103,26 @@ export async function analyzeTypography(files, {
           const isTransparentPdfLayer = baseTokens.includes('pdf-text-span') && styleColor === 'transparent';
 
           for (const propNode of styleObj.properties) {
-            if (!ts.isPropertyAssignment(propNode)) continue;
-            const pname = staticPropName(propNode.name);
-            if (!pname) continue;
+            let pname = null;
+            let valueExpr = null;
+            if (ts.isPropertyAssignment(propNode)) {
+              pname = staticPropName(propNode.name);
+              valueExpr = propNode.initializer;
+            } else if (ts.isShorthandPropertyAssignment(propNode)) {
+              pname = propNode.name.text;
+              valueExpr = propNode.name;
+            } else {
+              continue;
+            }
+            if (!pname || !valueExpr) continue;
             const pLine = lineOf(propNode);
-            const litVal = staticLiteralValue(propNode.initializer);
+            const litVal = staticLiteralValue(valueExpr);
 
             if (pname.startsWith('--')) {
               if (isProtectedTypeToken(pname)) {
-                issues.push({ file, line: pLine, rule: 'ghi đè --type-*', value: `style={{ ${pname}: ${litVal ?? propNode.initializer.getText()} }}` });
+                issues.push({ file, line: pLine, rule: 'ghi đè --type-*', value: `style={{ ${pname}: ${litVal ?? valueExpr.getText()} }}` });
               } else if (TYPE_SIZE_ALIASES.has(pname)) {
-                issues.push({ file, line: pLine, rule: 'đổi alias thang chữ', value: `style={{ ${pname}: ${litVal ?? propNode.initializer.getText()} }}` });
+                issues.push({ file, line: pLine, rule: 'đổi alias thang chữ', value: `style={{ ${pname}: ${litVal ?? valueExpr.getText()} }}` });
               }
               continue;
             }
@@ -1001,8 +1130,8 @@ export async function analyzeTypography(files, {
             const cssProp = pname.includes('-') ? pname.toLowerCase() : pname.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
             if (cssProp === 'font-size') {
               const isPdfCqhTemplate = isTransparentPdfLayer &&
-                ts.isTemplateExpression(propNode.initializer) &&
-                propNode.initializer.templateSpans.at(-1)?.literal.text === 'cqh';
+                ts.isTemplateExpression(valueExpr) &&
+                valueExpr.templateSpans.at(-1)?.literal.text === 'cqh';
               if (isPdfCqhTemplate) continue;
 
               const rawStr = litVal !== null ? (/^\d+(?:\.\d+)?$/.test(litVal) ? `${litVal}px` : litVal.trim()) : null;
@@ -1049,7 +1178,7 @@ export async function analyzeTypography(files, {
                     file,
                     line: pLine,
                     rule: 'style={{ fontSize }}',
-                    value: `<${tag} style={{ ${pname}: ${litVal ?? propNode.initializer.getText()} }}> phải dùng thang var(--type-*)`,
+                    value: `<${tag} style={{ ${pname}: ${litVal ?? valueExpr.getText()} }}> phải dùng thang var(--type-*)`,
                   });
                 }
                 if (isHeading && firstPx !== null && firstPx < minBodyPx) {
