@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useScreenChange } from '../../app/screenPause';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { tickSwipeThreshold } from '../../lib/androidTouch';
 import { buildFlashcardMediaUrl } from '../../lib/protocol';
 import type {
@@ -49,6 +50,18 @@ export function getIntervalLabel(
   rating: SrsRatingCode,
 ): string {
   return previews.find((item) => item.rating === rating)?.labelVi ?? '';
+}
+
+/**
+ * Khóa nút đang giữ tiêu điểm sẽ thả tiêu điểm về body trong lúc lưu và TalkBack đọc lại từ đầu trang (#293).
+ * Vì vậy nút chấm vừa bấm không khóa; ref ở FlashcardsView chặn ghi lặp.
+ */
+export function useRateLock(locked: boolean, pressed: SrsRatingCode | null) {
+  const showBusy = useDelayedBusy(pressed !== null);
+  return (rating: SrsRatingCode) => ({
+    disabled: locked && rating !== pressed,
+    ...busyButtonProps(showBusy && rating === pressed),
+  });
 }
 
 // Nút lật biến mất sau khi bấm: đưa tiêu điểm sang nhóm chấm, chưa chọn sẵn mức nào để tránh chấm nhầm.
@@ -95,6 +108,8 @@ export interface SwipeableClozeStackProps {
   items: FlashcardReviewItem[];
   isRevealed?: boolean;
   isSubmitting?: boolean;
+  /** Mức vừa bấm và đang lưu; vuốt cũng đặt giá trị này nhưng khi đó mọi nút đều khóa. */
+  pressedRating?: SrsRatingCode | null;
   onRevealChange?: (revealed: boolean) => void;
   onCommitStateChange?: (committing: boolean) => void;
   onRate: (cardId: string, rating: SrsRatingCode) => void | boolean | Promise<void | boolean>;
@@ -158,6 +173,7 @@ export function SwipeableClozeStack({
   items,
   isRevealed: controlledRevealed,
   isSubmitting = false,
+  pressedRating = null,
   onRevealChange,
   onCommitStateChange,
   onRate,
@@ -197,6 +213,7 @@ export function SwipeableClozeStack({
   const isRevealed = controlledRevealed ?? internalRevealed;
   const isCommitting = commitState !== null && commitState.cardId === topCardId;
   const isLocked = isSubmitting || isCommitting;
+  const rateLock = useRateLock(isLocked, isCommitting ? null : pressedRating);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -610,7 +627,7 @@ export function SwipeableClozeStack({
                 <button
                   key={item.rating}
                   type="button"
-                  disabled={isLocked}
+                  {...rateLock(item.rating)}
                   onClick={e => {
                     if (isLocked || committingRef.current) return;
                     if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;

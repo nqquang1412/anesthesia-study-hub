@@ -41,6 +41,7 @@ import {
   getIntervalLabel,
   safeBuildFlashcardMediaUrl,
   SwipeableClozeStack,
+  useRateLock,
   useRatingsFocus,
 } from './SwipeableClozeStack';
 import {
@@ -315,7 +316,8 @@ export function FlashcardsView({
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
   const ratingsFocus = useRatingsFocus();
   const changeScreen = useScreenChange([mode, isLoading, dueQueue[0]?.card.id].join());
-  const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+  const [submittingRating, setSubmittingRating] = useState<SrsRatingCode | null>(null);
+  const isSubmittingReview = submittingRating !== null;
   const [isSwipeCommitting, setIsSwipeCommitting] = useState<boolean>(false);
   const [sessionStats, setSessionStats] = useState<FlashcardSessionStats>(() =>
     emptySessionStats(),
@@ -353,6 +355,7 @@ export function FlashcardsView({
     if (swipeSection.current && activeReviewItem) setReviewShortcuts(swipeSection.current, shortcuts);
   }, [mobileReview, activeReviewItem, isRevealed, shortcuts]);
   const isReviewBusy = isSubmittingReview || isSwipeCommitting;
+  const rateLock = useRateLock(isReviewBusy, submittingRating);
   const exactBackendRemaining =
     selectedDeckId === null && queueCounts !== null
       ? queueCounts.flashcardDueCount
@@ -384,7 +387,7 @@ export function FlashcardsView({
     submittingSessionRef.current = null;
     swipeCommittingRef.current = false;
     pendingFocusRef.current = null;
-    setIsSubmittingReview(false);
+    setSubmittingRating(null);
     setIsSwipeCommitting(false);
     setSessionStats(emptySessionStats());
     setReviewFeedback(null);
@@ -809,7 +812,7 @@ export function FlashcardsView({
       const fromSwipe = swipeCommittingRef.current;
       submittingSessionRef.current = capturedSessionId;
       inFlightReviewCardIdsRef.current.add(cardId);
-      setIsSubmittingReview(true);
+      setSubmittingRating(rating);
       setErrorMessage(null);
       setReviewFeedback({ kind: 'saving' });
       const startedAt = performance.now();
@@ -902,7 +905,7 @@ export function FlashcardsView({
           submittingSessionRef.current = null;
         }
         if (!unmountedRef.current && reviewSessionIdRef.current === capturedSessionId) {
-          setIsSubmittingReview(false);
+          setSubmittingRating(null);
         }
       }
     },
@@ -1800,7 +1803,7 @@ export function FlashcardsView({
               )}
               <ImageReview key={activeReviewItem.card.id + ':' + activeReviewItem.card.updatedMs}
                 id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
-                front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isReviewBusy}
+                front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isReviewBusy} pressedRating={submittingRating}
                 rate={(rating) => void handleSubmitReview(activeReviewItem.card.id, rating)}
                 skip={() => { setDueQueue(prev => prev.slice(1)); setIsRevealed(false); }} />
             </>
@@ -1986,8 +1989,8 @@ export function FlashcardsView({
                       <button
                         key={item.rating}
                         type="button"
-                        disabled={isReviewBusy}
-                        onClick={() => void handleSubmitReview(activeReviewItem.card.id, item.rating)}
+                        {...rateLock(item.rating)}
+                        onClick={() => { if (!isReviewBusy) void handleSubmitReview(activeReviewItem.card.id, item.rating); }}
                         aria-keyshortcuts={shortcuts ? String(item.rating) : undefined}
                         title={shortcuts ? `${item.label} (${item.rating})` : item.label}
                         className="rate-btn min-h-touch"
@@ -2013,6 +2016,7 @@ export function FlashcardsView({
                 manageCard={manageCard}
                 isRevealed={isRevealed}
                 isSubmitting={isSubmittingReview}
+                pressedRating={submittingRating}
                 onRevealChange={setIsRevealed}
                 onCommitStateChange={handleSwipeCommitStateChange}
                 onRate={handleSubmitReview}

@@ -3456,6 +3456,8 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
 
     describe('#293 · tiêu điểm sau khi chấm và nhịp đổi thẻ trên Android', () => {
       const ONE = CARD_CLOZE_QBANK, TWO = CARD_BASIC_LIB;
+      const png = 'data:image/png;base64,YWJj';
+      beforeEach(() => { vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }); });
       const reveal = () => container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"], .swipe-reveal-btn');
       const rates = () => container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn, .mobile-rate-btn');
       const shownCard = () => container!.querySelector('[data-card-id]')?.getAttribute('data-card-id');
@@ -3474,7 +3476,12 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
           .mockResolvedValueOnce(makeRealOutcome(second.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS));
         await act(async () => root!.render(<FlashcardsView />));
       };
-      afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+      afterEach(async () => {
+        await act(async () => root!.render(null));
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+      });
 
       it.each([[1280, 1], [1280, 0], [640, 0]])('rộng %i, click detail=%i: tới thẻ kế rồi tới tổng kết', async (width, detail) => {
         await open(width);
@@ -3500,13 +3507,65 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       });
 
       it('thẻ kế là thẻ ảnh đang tải: tiêu điểm tới câu hỏi của thẻ đó', async () => {
-        vi.mocked(invoke).mockReturnValueOnce(new Promise(() => {}));
+        let load!: () => void;
+        vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => { load = () => resolve({ png }); }));
         await open(1280, { ...TWO, sourceRef: { occlusion: {} } });
         await tap(reveal()!, 1);
+        const seen: EventTarget[] = [];
+        const note = (e: FocusEvent) => seen.push(e.target!);
+        await act(async () => rates()[2].focus());
+        container!.addEventListener('focusin', note);
         await tap(rates()[2], 1);
-        expect(document.activeElement).toBe(container!.querySelector('.oc-review h2'));
+        const question = container!.querySelector('.oc-review h2');
+        expect(document.activeElement).toBe(question);
+        // Ảnh tải xong không dời tiêu điểm lần hai.
+        await act(async () => load());
+        await act(async () => { container!.querySelector('.oc-review img')!.dispatchEvent(new Event('load')); });
+        container!.removeEventListener('focusin', note);
+        expect(seen).toEqual([question]);
+        expect(document.activeElement).toBe(question);
         await act(async () => root!.render(null));
       });
+
+      it.each([['máy tính', 1280], ['điện thoại', 390], ['thẻ ảnh', 390]] as const)(
+        '%s: nút vừa chấm giữ tiêu điểm khi đang lưu, bấm dồn vẫn ghi một lần',
+        async (kind, width) => {
+          if (width === 390) vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux armv8l');
+          let save!: (o: SrsReviewOutcome) => void;
+          setViewportWidth(width);
+          const first = kind === 'thẻ ảnh' ? { ...ONE, sourceRef: { occlusion: {} } } : ONE;
+          mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([makeReviewItem(first), makeReviewItem(TWO)]);
+          mockedApi.flashcardReviewCard.mockImplementationOnce(() => new Promise((resolve) => { save = resolve; }));
+          const loaded = () => act(async () => { container!.querySelector('.oc-review img')!.dispatchEvent(new Event('load')); });
+          const all = () => container!.querySelectorAll<HTMLButtonElement>('.rate-btn, .mobile-rate-btn');
+          if (kind === 'thẻ ảnh') vi.mocked(invoke).mockResolvedValueOnce({ png }).mockResolvedValueOnce({ png, answer: 'Đáp án' });
+          await act(async () => root!.render(<FlashcardsView />));
+          if (kind === 'thẻ ảnh') await loaded();
+          await tap(reveal() ?? container!.querySelector<HTMLButtonElement>('.oc-dock > .ash-btn[data-variant="primary"]')!, 0);
+          if (kind === 'thẻ ảnh') await loaded();
+
+          const good = all()[2];
+          const press = (el: HTMLElement) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+          good.focus();
+          // Hai lần bấm trước khi React kịp vẽ lại.
+          await act(async () => { press(good); press(good); });
+          expect([...all()].map((b) => b.disabled)).toEqual([true, true, false, true]);
+          expect(document.activeElement).toBe(good);
+          // Giữ Enter phát click liên tiếp; phím 1-4 cũng không ghi thêm.
+          for (let i = 0; i < 5; i += 1) await act(async () => press(good));
+          for (const key of ['1', '2', '3', '4']) {
+            await act(async () => { good.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+          }
+          await act(async () => {
+            save(makeRealOutcome(ONE.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS));
+            // Đã lưu xong nhưng màn chưa vẽ lại: bấm thêm không ghi thẻ cũ lần hai.
+            for (let i = 0; i < 20; i += 1) { await Promise.resolve(); if (good.isConnected) press(good); }
+          });
+          expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
+          expect(shownCard()).toBe(TWO.id);
+          expect(document.activeElement).toBe(reveal());
+        },
+      );
 
       it('người dùng đã sang ô khác trong lúc lưu thì không bị kéo về', async () => {
         let save!: (o: SrsReviewOutcome) => void;

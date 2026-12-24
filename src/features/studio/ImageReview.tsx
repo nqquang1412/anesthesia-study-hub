@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { screenPause } from '../../app/screenPause';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import type { FlashcardReviewItem, SrsRatingCode } from '../../lib/tauriApi';
-import { FSRS_RATING_META, getIntervalLabel } from '../flashcards/SwipeableClozeStack';
+import { FSRS_RATING_META, getIntervalLabel, useRateLock } from '../flashcards/SwipeableClozeStack';
 import './image.css';
 import { ReviewPicture } from './ReviewPicture';
 import { useImageUrl } from './useImageUrl';
@@ -17,6 +17,8 @@ type Props = {
   busy: boolean;
   review?: FlashcardReviewItem;
   rate?: (rating: SrsRatingCode) => void;
+  /** Mức vừa bấm và đang lưu. */
+  pressedRating?: SrsRatingCode | null;
   repeat?: (again: boolean) => void;
   manageCard?: React.ReactNode;
   onFlip?: () => Promise<void>;
@@ -29,7 +31,7 @@ function validPng(source: string) {
 export function isImage(source: unknown) {
   return !!source && typeof source === 'object' && 'occlusion' in source;
 }
-export function ImageReview({ id, version, front, skip, busy, review, rate, repeat, onFlip, manageCard }: Props) {
+export function ImageReview({ id, version, front, skip, busy, review, rate, pressedRating = null, repeat, onFlip, manageCard }: Props) {
   const [face, setFace] = useState<Face>();
   const url = useImageUrl(face?.png);
   const [error, setError] = useState(false);
@@ -49,6 +51,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
   }, [face]);
   const ready = !!url && loaded === url && !error;
   const canRate = ready && face?.answer !== undefined && !busy && !revealing;
+  const rateLock = useRateLock(!canRate, pressedRating);
   function grade(action: () => void, pointer: boolean) {
     if (!canRate || (pointer && performance.now() - revealedAt.current < 350)) return;
     action();
@@ -189,7 +192,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
                     type="button"
                     className="rate-btn"
                     key={r.rating}
-                    disabled={!canRate}
+                    {...rateLock(r.rating)}
                     onClick={(e) => grade(() => rate?.(r.rating), e.detail > 0)}
                   >
                     {r.label}
