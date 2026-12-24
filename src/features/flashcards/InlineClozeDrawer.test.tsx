@@ -480,6 +480,48 @@ describe('InlineClozeDrawer', () => {
       );
     });
 
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(template(), value);
+      template().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const checked = () => Array.from(container!.querySelectorAll('[data-testid^="source-preset-"][aria-checked="true"]'))
+      .map((b) => b.textContent);
+    const answer = (value: string) => act(async () => {
+      document.querySelector<HTMLButtonElement>(`.ash-confirm [data-confirm="${value}"]`)!.click();
+    });
+
+    it('sửa chữ thì không đoạn nguồn nào còn được chọn, bấm lại phải hỏi trước khi thay', async () => {
+      await show(qbank());
+      expect(checked()).toEqual(['Nguồn một']);
+      await type('Chữ tôi {{c1::vừa gõ}}');
+      expect(checked()).toEqual([]);
+      await act(async () => button('Nguồn một').click());
+      expect(document.querySelector('.ash-confirm')?.textContent).toContain('Thay nội dung đang sửa?');
+      expect(template().value).toBe('Chữ tôi {{c1::vừa gõ}}');
+      await answer('cancel');
+      expect(template().value).toBe('Chữ tôi {{c1::vừa gõ}}');
+      await act(async () => button('Nguồn hai').click());
+      await answer('accept');
+      expect(template().value).toBe('Truyền {{c1::Dantrolene}}');
+      expect(checked()).toEqual(['Nguồn hai']);
+    });
+
+    it('đặt thêm chỗ trống vẫn là cùng đoạn nguồn, bấm lại không xóa chỗ trống', async () => {
+      await show(qbank());
+      await act(async () => button('Theo').click());
+      expect(checked()).toEqual(['Nguồn một']);
+      await act(async () => button('Nguồn một').click());
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(template().value).toBe('{{c2::Theo}} dõi {{c1::EtCO2}}');
+    });
+
+    it('chưa sửa gì thì đổi đoạn nguồn ngay, không hỏi', async () => {
+      await show(qbank());
+      await act(async () => button('Nguồn hai').click());
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(template().value).toBe('Truyền {{c1::Dantrolene}}');
+    });
+
     it.each([
       ['đoạn nguồn', () => button('Nguồn hai').click(), 'Truyền {{c1::Dantrolene}}'],
       ['chỗ trống', () => button('Theo').click(), '{{c2::Theo}} dõi {{c1::EtCO2}}'],

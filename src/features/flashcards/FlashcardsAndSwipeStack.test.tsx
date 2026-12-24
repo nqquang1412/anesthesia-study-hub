@@ -35,6 +35,13 @@ vi.mock('../../lib/tauriApi', () => ({
   },
 }));
 
+// jsdom không tải được ảnh nên không bấm Lưu thật trong trình sửa thẻ che ảnh.
+vi.mock('../studio/ImageEditor', () => ({
+  ImageEditor: ({ close }: { close: (saved: boolean) => void }) => (
+    <button type="button" onClick={() => close(true)}>Lưu thẻ ảnh</button>
+  ),
+}));
+
 import {
   ashApi,
   type FlashcardDeckRecord,
@@ -1371,6 +1378,17 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       await press(named('Lưu thẻ'));
       expect(container!.querySelector('dialog[open]')).toBeNull();
       expect(document.activeElement).toBe(find('Sửa thẻ: Liều cấp cứu'));
+    });
+
+    it('lưu thẻ che ảnh trở về nút Sửa của đúng thẻ sau khi danh sách tải lại', async () => {
+      const image = { ...CARD_BASIC_LIB, sourceRef: { occlusion: {} } };
+      mockedApi.flashcardListCards.mockResolvedValue([CARD_CLOZE_QBANK, image]);
+      await browse();
+      const edit = () => find('Sửa thẻ: ' + image.front)!;
+      await press(edit());
+      await press(named('Lưu thẻ ảnh'));
+      expect(named('Lưu thẻ ảnh')).toBeUndefined();
+      expect(document.activeElement).toBe(edit());
     });
 
     it('Lưu thẻ mới trên điện thoại làm mở phiên ôn thì tiêu điểm vào thẻ, không ở nút đã ẩn', async () => {

@@ -2428,6 +2428,8 @@ export function FlashcardsView({
       {imageEdit && <ImageEditor id={imageEdit} close={(saved) => {
         setImageEdit(undefined);
         if (saved) {
+          savedCard.current = true;
+          restoreFocus.current = 'edit:' + imageEdit;
           void loadWorkspaceData(selectedDeckId, browseLimit);
           onDataChanged?.();
         }
