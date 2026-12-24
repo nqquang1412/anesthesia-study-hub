@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use ash_storage::atomic::atomic_write_bytes;
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,11 @@ use tauri::{Monitor, WebviewWindow, WindowEvent};
 mod native;
 
 const FILE_NAME: &str = "window-state.json";
+const CORRUPT_NAME: &str = "window-state.json.corrupt";
+const CORRUPT_PREFIX: &str = "window-state.json.";
+const CORRUPT_SUFFIX: &str = ".corrupt";
+const MAX_CORRUPT_BACKUPS: usize = 3;
+const MONOTONIC_MTIME_STEP: Duration = Duration::from_secs(2);
 const MAX_BYTES: usize = 4096;
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
@@ -142,12 +147,121 @@ fn load(root: &Path) -> io::Result<Option<WindowState>> {
     {
         return Ok(Some(state));
     }
-    let mut backup = root.join("window-state.json.corrupt");
-    if backup.try_exists()? {
-        backup = root.join(format!("window-state.json.{}.corrupt", uuid::Uuid::new_v4()));
+    let mut backup = root.join(CORRUPT_NAME);
+    if fs::symlink_metadata(&backup).is_ok() {
+        backup = root.join(format!(
+            "{CORRUPT_PREFIX}{}{CORRUPT_SUFFIX}",
+            uuid::Uuid::new_v4()
+        ));
     }
-    fs::rename(path, backup)?;
+    fs::rename(path, &backup)?;
+    prune_corrupt_backups(root, &backup);
     Ok(None)
+}
+
+struct CorruptBackup {
+    path: PathBuf,
+    name: String,
+    is_newest: bool,
+    modified: Option<SystemTime>,
+    created: Option<SystemTime>,
+}
+
+fn is_corrupt_backup_name(name: &str) -> bool {
+    if name == CORRUPT_NAME {
+        return true;
+    }
+    let Some(id) = name
+        .strip_prefix(CORRUPT_PREFIX)
+        .and_then(|rest| rest.strip_suffix(CORRUPT_SUFFIX))
+    else {
+        return false;
+    };
+    uuid::Uuid::try_parse(id).is_ok_and(|u| {
+        u.get_version() == Some(uuid::Version::Random) && u.hyphenated().to_string() == id
+    })
+}
+
+fn prune_corrupt_backups(root: &Path, newest: &Path) {
+    let Ok(root_md) = fs::symlink_metadata(root) else {
+        return;
+    };
+    if crate::is_symlink_or_reparse(&root_md) || !root_md.is_dir() {
+        return;
+    }
+    let Ok(read_dir) = fs::read_dir(root) else {
+        return;
+    };
+    let newest_name = newest.file_name().and_then(|n| n.to_str());
+    let mut entries = Vec::new();
+    for entry in read_dir.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !is_corrupt_backup_name(&name) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(md) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if crate::is_symlink_or_reparse(&md) || !md.is_file() {
+            continue;
+        }
+        entries.push(CorruptBackup {
+            is_newest: newest_name == Some(name.as_str()),
+            path,
+            name,
+            modified: md.modified().ok(),
+            created: md.created().ok(),
+        });
+    }
+
+    // Giữ mtime đơn điệu tăng cho bản vừa tạo để chịu được mtime trùng nhau
+    // hoặc đồng hồ hệ thống bị lùi qua nhiều lần khởi động.
+    let max_other_mtime = entries
+        .iter()
+        .filter(|e| !e.is_newest)
+        .filter_map(|e| e.modified)
+        .max();
+    let now = SystemTime::now();
+    let target_mtime = match max_other_mtime {
+        Some(max_other) if max_other >= now => {
+            max_other.checked_add(MONOTONIC_MTIME_STEP).unwrap_or(max_other)
+        }
+        _ => now,
+    };
+    if let Some(newest_entry) = entries.iter_mut().find(|e| e.is_newest)
+        && let Ok(md) = fs::symlink_metadata(&newest_entry.path)
+        && !crate::is_symlink_or_reparse(&md)
+        && md.is_file()
+        && let Ok(file) = fs::OpenOptions::new().write(true).open(&newest_entry.path)
+        && file.set_modified(target_mtime).is_ok()
+    {
+        newest_entry.modified = Some(target_mtime);
+    }
+
+    if entries.len() <= MAX_CORRUPT_BACKUPS {
+        return;
+    }
+    entries.sort_by(|a, b| {
+        b.is_newest
+            .cmp(&a.is_newest)
+            .then_with(|| b.modified.cmp(&a.modified))
+            .then_with(|| b.created.cmp(&a.created))
+            .then_with(|| b.name.cmp(&a.name))
+    });
+    for old in &entries[MAX_CORRUPT_BACKUPS..] {
+        let Ok(md) = fs::symlink_metadata(&old.path) else {
+            continue;
+        };
+        if crate::is_symlink_or_reparse(&md) || !md.is_file() {
+            continue;
+        }
+        if let Err(error) = fs::remove_file(&old.path) {
+            eprintln!("Không thể xóa bản trạng thái cửa sổ hỏng cũ: {error}");
+        }
+    }
 }
 
 fn save(root: &Path, state: WindowState) -> io::Result<()> {
