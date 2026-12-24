@@ -9216,3 +9216,78 @@ describe('WorkbenchView', () => {
     }
   });
 });
+
+describe('#293 · nhịp đổi màn trắc nghiệm trên Android', () => {
+  const button = (text: string) => [...container!.querySelectorAll<HTMLButtonElement>('.workbench-action-bar button')]
+    .find((b) => b.textContent?.includes(text))!;
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const press = (text: string) => act(async () => { button(text).focus(); button(text).click(); });
+  const open = async (state: StudySessionStateDto) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    vi.useFakeTimers();
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+  };
+  const exam = (ordinal: number, remainingMs: number) => {
+    const state = makeTutorState(false, ordinal);
+    return { ...state, session: { ...state.session, id: 'exam-293', mode: 'exam' as const, remainingMs } };
+  };
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('Kiểm tra và Câu tiếp đợi đủ 100 ms, bấm đúp chỉ gửi một lần', async () => {
+    mockedApi.studySubmitTutorItem.mockResolvedValueOnce(makeTutorState(true));
+    await open(makeTutorState(false));
+    await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
+    await press('Kiểm tra');
+    await wait(50);
+    await press('Kiểm tra');
+    await wait(49);
+    expect(container!.querySelector('.study-verdict')).toBeNull();
+    await wait(1);
+    expect(document.activeElement).toBe(container!.querySelector('.study-verdict'));
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledTimes(1);
+
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 2));
+    await press('Câu tiếp');
+    await wait(99);
+    expect(container!.textContent).not.toContain('Câu thứ hai không có manh mối.');
+    await wait(1);
+    expect(document.activeElement?.textContent).toContain('Câu thứ hai không có manh mối.');
+  });
+
+  it('rời phiên trong lúc chờ thì câu mới không hiện nữa', async () => {
+    await open(makeTutorState(true));
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 2));
+    await press('Câu tiếp');
+    await act(async () => root!.render(<WorkbenchView key="khac" />));
+    await wait(500);
+    expect(container!.textContent).not.toContain('Câu thứ hai không có manh mối.');
+  });
+
+  it('thi có giờ: đồng hồ không được cộng thời gian chờ', async () => {
+    await open(exam(1, 60_000));
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(exam(2, 10_050));
+    await press('Câu tiếp');
+    await wait(100);
+    expect(container!.textContent).toContain('Câu thứ hai không có manh mối.');
+    // Còn 10.050 ms lúc máy trả lời, đã chờ 100 ms: phải hiện 10 giây, không phải 11.
+    expect(container!.textContent).toMatch(/00:10/);
+    expect(container!.textContent).not.toMatch(/00:11/);
+  });
+
+  it('hết giờ đúng lúc chờ thì bài đã nộp không bị đè bằng câu cũ', async () => {
+    await open(exam(1, 1_050));
+    const submitted = makeTutorState(true, 1);
+    submitted.session = { ...submitted.session, id: 'exam-293', mode: 'exam', status: 'submitted', remainingMs: 0 };
+    mockedApi.studyObserveClock.mockResolvedValue(submitted);
+    // Nhịp đồng hồ 500 ms: hết giờ được thấy ở mốc 1.500, giữa lần bấm 1.450 và lúc đổi màn 1.550.
+    await wait(1_450);
+    expect(mockedApi.studyObserveClock).not.toHaveBeenCalled();
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(exam(2, 60_000));
+    await press('Câu tiếp');
+    await wait(60);
+    expect(mockedApi.studyObserveClock).toHaveBeenCalledTimes(1);
+    await wait(500);
+    expect(container!.textContent).not.toContain('Câu thứ hai không có manh mối.');
+  });
+});

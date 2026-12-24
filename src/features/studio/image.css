@@ -188,6 +188,8 @@
   color: var(--text-primary);
   white-space: pre-wrap;
 }
+/* Khung cuộn cắt viền ngoài: vẽ viền vào trong và chừa chỗ để không đè chữ. */
+.ash-shell .oc-review .oc-prompt [tabindex]:focus-visible { outline-offset: -3px; padding-inline: var(--space-6); }
 .oc-ratings,
 .oc-coords {
   display: grid;

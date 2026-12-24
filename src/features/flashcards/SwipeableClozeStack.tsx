@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { useScreenChange } from '../../app/screenPause';
 import { tickSwipeThreshold } from '../../lib/androidTouch';
 import { buildFlashcardMediaUrl } from '../../lib/protocol';
 import type {
@@ -96,7 +97,6 @@ export interface SwipeableClozeStackProps {
   isSubmitting?: boolean;
   onRevealChange?: (revealed: boolean) => void;
   onCommitStateChange?: (committing: boolean) => void;
-  onKeyboardRate?: () => void;
   onRate: (cardId: string, rating: SrsRatingCode) => void | boolean | Promise<void | boolean>;
   manageCard?: React.ReactNode;
   onJumpToQuestion?: (questionId: number) => void;
@@ -160,7 +160,6 @@ export function SwipeableClozeStack({
   isSubmitting = false,
   onRevealChange,
   onCommitStateChange,
-  onKeyboardRate,
   onRate,
   manageCard,
   onJumpToQuestion,
@@ -181,7 +180,6 @@ export function SwipeableClozeStack({
   const unmountedRef = useRef<boolean>(false);
   const committingRef = useRef<boolean>(false);
   const commitTokenRef = useRef<number>(0);
-  const rateBtnPointerDownRef = useRef<boolean>(false);
   const onCommitStateChangeRef = useRef(onCommitStateChange);
   onCommitStateChangeRef.current = onCommitStateChange;
   const pointerStartRef = useRef<{
@@ -193,6 +191,7 @@ export function SwipeableClozeStack({
   } | null>(null);
   const revealedAt = useRef(0);
   const ratingsFocus = useRatingsFocus();
+  const changeScreen = useScreenChange(topCardId ?? '');
   const lastPointerTapAtRef = useRef<number>(0);
 
   const isRevealed = controlledRevealed ?? internalRevealed;
@@ -589,7 +588,7 @@ export function SwipeableClozeStack({
           disabled={isLocked}
           onClick={(event) => {
             ratingsFocus.fromReveal(event);
-            setRevealed(true);
+            changeScreen(() => setRevealed(true));
           }}
         >
           Hiện đáp án
@@ -612,24 +611,9 @@ export function SwipeableClozeStack({
                   key={item.rating}
                   type="button"
                   disabled={isLocked}
-                  onPointerDown={() => {
-                    rateBtnPointerDownRef.current = true;
-                  }}
-                  onKeyDown={() => {
-                    rateBtnPointerDownRef.current = false;
-                  }}
                   onClick={e => {
-                    const wasPointer = rateBtnPointerDownRef.current;
-                    rateBtnPointerDownRef.current = false;
                     if (isLocked || committingRef.current) return;
                     if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;
-                    const viaKeyboard =
-                      !wasPointer &&
-                      e.detail === 0 &&
-                      document.activeElement === e.currentTarget;
-                    if (viaKeyboard) {
-                      onKeyboardRate?.();
-                    }
                     void onRate(card.id, item.rating);
                   }}
                   className="mobile-rate-btn min-h-touch min-w-12 px-2 py-2"

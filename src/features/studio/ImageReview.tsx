@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { screenPause } from '../../app/screenPause';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import type { FlashcardReviewItem, SrsRatingCode } from '../../lib/tauriApi';
 import { FSRS_RATING_META, getIntervalLabel } from '../flashcards/SwipeableClozeStack';
@@ -77,6 +78,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
   }, [id, version, review]);
   async function flip(fromButton = false) {
     if (busy || flipping.current || !ready || !face || face.answer !== undefined) return;
+    const pressedAt = performance.now();
     focusAnswer.current = fromButton;
     flipping.current = true;
     setRevealing(true);
@@ -88,6 +90,8 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
         setError(true);
         return;
       }
+      // Chờ trước khi ghi lượt lật: rời màn lúc này thì chưa có gì thay đổi.
+      if (!(await screenPause(pressedAt)) || live.current !== seq) return;
       await onFlip?.();
       if (live.current === seq) {
         setLoaded(undefined);
@@ -139,7 +143,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
       <div className="oc-material">
         <div className="oc-prompt">
           <small>{review?.card.deckName ?? 'Ôn cấp tốc'} · Thẻ ảnh</small>
-          <h2>{front}</h2>
+          <h2 tabIndex={-1}>{front}</h2>
           {!error && face && face.answer === undefined && <p>Quan sát vùng màu cam rồi tự trả lời.</p>}
         </div>
         {!error && face && url && (

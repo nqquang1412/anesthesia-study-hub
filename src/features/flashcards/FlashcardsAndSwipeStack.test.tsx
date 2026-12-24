@@ -3187,7 +3187,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       const summaryHeading = container!.querySelector<HTMLElement>('[data-testid="summary-heading"]')!;
       expect(document.activeElement).toBe(summaryHeading);
 
-      // Không cướp focus khi chấm bằng chuột (pointerdown + click detail=1) hoặc khi đang focus ở chỗ khác.
+      // Chấm bằng chuột cũng tới nút lật của thẻ kế khi tiêu điểm đã rơi về body (#293).
       mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([
         makeReviewItem(CARD_CLOZE_QBANK),
         makeReviewItem(CARD_BASIC_LIB),
@@ -3207,7 +3207,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         rateBtnMouse.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
       });
       const nextRevealMouse = container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!;
-      expect(document.activeElement).not.toBe(nextRevealMouse);
+      expect(document.activeElement).toBe(nextRevealMouse);
 
       // Khi người dùng đang focus ở nút khác ngoài vùng ôn (ví dụ Tạo thẻ mới), phím chấm không cướp focus.
       await act(async () => {
@@ -3451,6 +3451,116 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         expect(button('Ôn tập').textContent).toBe('Ôn tập (101)');
         await click(button(DEFAULT_DECK.name));
         expect(button('Ôn tập').textContent).toBe('Ôn tập (100+)');
+      });
+    });
+
+    describe('#293 · tiêu điểm sau khi chấm và nhịp đổi thẻ trên Android', () => {
+      const ONE = CARD_CLOZE_QBANK, TWO = CARD_BASIC_LIB;
+      const reveal = () => container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"], .swipe-reveal-btn');
+      const rates = () => container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn, .mobile-rate-btn');
+      const shownCard = () => container!.querySelector('[data-card-id]')?.getAttribute('data-card-id');
+      const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      // Chạm, chuột và TalkBack đều có pointerdown trước click; bàn phím thì không.
+      const tap = (el: HTMLElement, detail: number) => act(async () => {
+        dispatchPointer(el, 'pointerdown', { clientX: 5, clientY: 5 });
+        el.focus();
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+      });
+      const open = async (width: number, second: FlashcardRecord = TWO) => {
+        setViewportWidth(width);
+        mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([makeReviewItem(ONE), makeReviewItem(second)]);
+        mockedApi.flashcardReviewCard
+          .mockResolvedValueOnce(makeRealOutcome(ONE.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS))
+          .mockResolvedValueOnce(makeRealOutcome(second.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS));
+        await act(async () => root!.render(<FlashcardsView />));
+      };
+      afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+      it.each([[1280, 1], [1280, 0], [640, 0]])('rộng %i, click detail=%i: tới thẻ kế rồi tới tổng kết', async (width, detail) => {
+        await open(width);
+        await tap(reveal()!, detail);
+        await tap(rates()[2], detail);
+        expect(shownCard()).toBe(TWO.id);
+        expect(document.activeElement).toBe(reveal());
+        await tap(reveal()!, detail);
+        await tap(rates()[2], detail);
+        expect(document.activeElement).toBe(container!.querySelector('[data-testid="summary-heading"]'));
+      });
+
+      it('màn vuốt trên điện thoại: chấm bằng nút cũng tới thẻ kế rồi tới tổng kết', async () => {
+        vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux armv8l');
+        await open(390);
+        await tap(reveal()!, 0);
+        await tap(rates()[2], 0);
+        expect(container!.querySelector('.swipe-arena')).toBeTruthy();
+        expect(document.activeElement).toBe(reveal());
+        await tap(reveal()!, 0);
+        await tap(rates()[2], 0);
+        expect(document.activeElement).toBe(container!.querySelector('[data-testid="summary-heading"]'));
+      });
+
+      it('thẻ kế là thẻ ảnh đang tải: tiêu điểm tới câu hỏi của thẻ đó', async () => {
+        vi.mocked(invoke).mockReturnValueOnce(new Promise(() => {}));
+        await open(1280, { ...TWO, sourceRef: { occlusion: {} } });
+        await tap(reveal()!, 1);
+        await tap(rates()[2], 1);
+        expect(document.activeElement).toBe(container!.querySelector('.oc-review h2'));
+        await act(async () => root!.render(null));
+      });
+
+      it('người dùng đã sang ô khác trong lúc lưu thì không bị kéo về', async () => {
+        let save!: (o: SrsReviewOutcome) => void;
+        setViewportWidth(1280);
+        mockedApi.flashcardGetDueQueue.mockResolvedValueOnce([makeReviewItem(ONE), makeReviewItem(TWO)]);
+        mockedApi.flashcardReviewCard.mockImplementationOnce(() => new Promise((resolve) => { save = resolve; }));
+        await act(async () => root!.render(<FlashcardsView />));
+        await tap(reveal()!, 1);
+        await tap(rates()[2], 1);
+        const other = Array.from(container!.querySelectorAll('button')).find((b) => b.textContent?.includes('Tạo thẻ mới'))!;
+        other.focus();
+        await act(async () => save(makeRealOutcome(ONE.id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS)));
+        expect(shownCard()).toBe(TWO.id);
+        expect(document.activeElement).toBe(other);
+      });
+
+      it.each([390, 800])('Android rộng %i: lật và chấm đều đợi đủ 100 ms, bấm đúp chỉ ghi một lần', async (width) => {
+        vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux armv8l');
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+        await open(width);
+        vi.useFakeTimers();
+        await tap(reveal()!, 0);
+        await wait(99);
+        expect(rates()).toHaveLength(0);
+        await wait(1);
+        expect(rates()).toHaveLength(4);
+        const good = rates()[2];
+        await tap(good, 0);
+        await wait(50);
+        await tap(good, 0);
+        await wait(49);
+        expect(shownCard()).toBe(ONE.id);
+        await wait(1);
+        expect(shownCard()).toBe(TWO.id);
+        expect(document.activeElement).toBe(reveal());
+        expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
+      });
+
+      it('Android: rời sang Kho thẻ trong lúc chờ lật thì quay lại vẫn thấy mặt hỏi', async () => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+        vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux armv8l');
+        await open(390);
+        vi.useFakeTimers();
+        const go = (name: RegExp) => act(async () => {
+          Array.from(container!.querySelectorAll('button')).find((b) => name.test(b.textContent ?? ''))!.click();
+        });
+        await tap(reveal()!, 0);
+        await go(/^(Về kho thẻ|Quản lý thẻ)/);
+        expect(reveal()).toBeNull();
+        await wait(500);
+        await go(/^Ôn tập/);
+        await wait(500);
+        expect(reveal()).toBeTruthy();
+        expect(rates()).toHaveLength(0);
       });
     });
   });

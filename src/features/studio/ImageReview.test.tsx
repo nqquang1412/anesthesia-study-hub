@@ -198,3 +198,47 @@ it('mở toàn khung, đặt lại tỷ lệ và đóng mà không lật hoặc 
   expect(document.activeElement).toBe(expand);
   expect(ipc).toHaveBeenCalledTimes(1);
 });
+
+describe('#293 · nhịp lật thẻ ảnh trên Android', () => {
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const onFlip = vi.fn(async () => {});
+  const flip = async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    ipc.mockResolvedValueOnce({ png }).mockResolvedValueOnce({ png, answer: 'Đáp án ảnh' });
+    await act(async () => root.render(
+      <ImageReview key="a" id="a" version={1} front="Vùng nào?" busy={false} skip={skip} onFlip={onFlip} />,
+    ));
+    await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
+    const reveal = host.querySelector<HTMLButtonElement>('.oc-dock .ash-btn[data-variant="primary"]')!;
+    await act(async () => { reveal.focus(); reveal.click(); });
+  };
+  beforeEach(() => { onFlip.mockClear(); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('đáp án chỉ hiện sau 100 ms và nhận tiêu điểm', async () => {
+    await flip();
+    await wait(99);
+    expect(host.textContent).not.toContain('Đáp án ảnh');
+    expect(onFlip).not.toHaveBeenCalled();
+    await wait(1);
+    expect(document.activeElement?.textContent).toBe('Đáp án ảnh');
+    expect(onFlip).toHaveBeenCalledOnce();
+  });
+
+  it.each(['đổi thẻ', 'chuyển nền'])('%s trong lúc chờ thì không lật và không ghi lượt lật', async (how) => {
+    await flip();
+    if (how === 'đổi thẻ') {
+      ipc.mockResolvedValueOnce({ png });
+      await mount('b');
+    } else {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      hidden.mockReturnValue(false);
+    }
+    await wait(500);
+    expect(host.textContent).not.toContain('Đáp án ảnh');
+    expect(onFlip).not.toHaveBeenCalled();
+    // Quay lại vẫn lật được.
+    if (how === 'chuyển nền') expect(host.querySelector<HTMLButtonElement>('.oc-dock .ash-btn')!.disabled).toBe(false);
+  });
+});

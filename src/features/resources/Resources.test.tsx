@@ -1461,3 +1461,73 @@ it('RM-19 · nút rẽ nhánh lưu đồ OSCE tôn trọng prefers-reduced-motio
     });
   }
 });
+
+describe('#293 · nhịp đổi màn OSCE trên Android', () => {
+  const asked = {
+    itemId: 'i', revisionId: 'r', title: 'Phản vệ', scope: '', sourceLabel: 'QA', runId: 'run', seq: 5,
+    status: 'open', paused: false, scheduled: false, canSkip: false, prompt: 'Bước này làm gì?',
+    step: { ordinal: 3, revealed: false },
+  } as unknown as Run;
+  const shown = { ...asked, seq: 6, answer: 'Tiêm adrenaline', step: { ...asked.step, revealed: true } } as Run;
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const answered = () => container.textContent!.includes('Tiêm adrenaline');
+  let hidden = false;
+  const start = async (ua: string) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+    await act(async () => root.render(<Practice initial={asked} open={vi.fn()} close={vi.fn()} />));
+    await act(async () => { button('Đối chiếu').focus(); button('Đối chiếu').click(); });
+  };
+  beforeEach(() => {
+    hidden = false;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); __resetStoreGenerationForTest(); });
+
+  it('IPC trả ngay thì vẫn đợi đủ 100 ms, bấm lặp không gửi lần hai, thời gian làm bài không đổi', async () => {
+    mock.mockResolvedValueOnce(shown);
+    await start('Android 16');
+    await wait(60);
+    await act(async () => button('Đối chiếu').click());
+    await wait(39);
+    expect(answered()).toBe(false);
+    expect(document.activeElement).toBe(button('Đối chiếu'));
+    await wait(1);
+    expect(document.activeElement?.textContent).toBe('Tiêm adrenaline');
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(mock).toHaveBeenCalledWith('osce_step', { request: expect.objectContaining({ elapsed: 0 }) });
+  });
+
+  it('IPC đã lâu hơn 100 ms thì không chờ thêm, Windows không chờ', async () => {
+    let done!: (r: Run) => void;
+    mock.mockImplementationOnce(() => new Promise(resolve => { done = resolve; }));
+    await start('Android 16');
+    await wait(150);
+    await act(async () => done(shown));
+    expect(answered()).toBe(true);
+    await act(async () => root.render(null));
+    mock.mockResolvedValueOnce(shown);
+    await start('Windows NT 10.0');
+    expect(answered()).toBe(true);
+  });
+
+  it('chuyển nền trong lúc chờ: bước đã ghi hiện ngay rồi tạm dừng, không đổi muộn', async () => {
+    mock.mockResolvedValueOnce(shown).mockResolvedValueOnce({ ...shown, paused: true, seq: 7 });
+    await start('Android 16');
+    await wait(20);
+    await act(async () => { hidden = true; document.dispatchEvent(new Event('visibilitychange')); });
+    expect(mock).toHaveBeenCalledTimes(2);
+    expect(mock).toHaveBeenLastCalledWith('osce_pause', { request: expect.objectContaining({ expectedSeq: 6, action: 'pause' }) });
+    expect(container.querySelector('.rs-paused')).toBeTruthy();
+  });
+
+  it.each(['rời màn', 'đổi kho'])('%s trong lúc chờ thì không đổi màn nữa', async (how) => {
+    mock.mockResolvedValueOnce(shown);
+    await start('Android 16');
+    if (how === 'rời màn') await act(async () => root.render(<p>Trang khác</p>));
+    else await act(async () => { invalidateStoreGeneration(); });
+    await wait(500);
+    expect(answered()).toBe(false);
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+});

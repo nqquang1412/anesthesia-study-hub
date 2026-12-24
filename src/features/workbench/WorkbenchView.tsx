@@ -1,5 +1,6 @@
 import './workbenchControls.css';
 import { desktopHost, useLargeTextZoom, usePaneWidth, useViewportWidth } from '../../app/layout';
+import { useScreenChange } from '../../app/screenPause';
 import { useBackLayer } from '../../app/backStack';
 import { requestLeave, SectionDrafts, useConfirm, useSectionDraft, useSectionDrafts } from '../../app/ConfirmDialog';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -462,6 +463,12 @@ export function WorkbenchView({
     (viewMode === 'session'
       ? session.currentSession?.id + ':' + session.activeItem?.itemOrdinal
       : preview.activePreviewQuestionId);
+  const changeScreen = useScreenChange(contextKey);
+  const { handleCheckPreview } = preview;
+  const checkPreview = useCallback(
+    () => changeScreen(handleCheckPreview),
+    [changeScreen, handleCheckPreview],
+  );
   const { setInlineClozeSeed } = evidence;
   useEffect(() => {
     setInlineClozeSeed(null);
@@ -662,10 +669,10 @@ export function WorkbenchView({
       setReview(null);
     });
   const selectPreview = (id: number) =>
-    requestLeave(() => {
+    requestLeave(() => changeScreen(() => {
       preview.setActivePreviewQuestionId(id);
       onSelectQuestionId?.(id);
-    });
+    }));
   const showSetup = () => {
     invalidateSessionWork();
     setReview(null);
@@ -775,7 +782,7 @@ export function WorkbenchView({
     onSubmitTutorItem: useCallback(() => {
       void handleSubmitTutorItem();
     }, [handleSubmitTutorItem]),
-    onCheckPreview: preview.handleCheckPreview,
+    onCheckPreview: checkPreview,
   });
 
   const hasCluesAvailable = useMemo(() => {
@@ -1184,7 +1191,7 @@ export function WorkbenchView({
           onSubmitTutorItem={() => void handleSubmitTutorItem()}
           onLockExamCaseStep={() => void handleLockExamCaseStep()}
           onFinishSession={finishSession}
-          onCheckPreview={preview.handleCheckPreview}
+          onCheckPreview={checkPreview}
           onSelectPreviewQuestion={selectPreview}
         />
       )}
