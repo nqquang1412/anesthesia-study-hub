@@ -14,6 +14,7 @@ import {
   type StudySessionItemNavDto,
   type StudySessionStateDto,
 } from '../../lib/tauriApi';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { type InlineClozeDraft, InlineClozeDrawer } from '../flashcards/InlineClozeDrawer';
 import { MobileEvidenceSheet } from '../knowledge/MobileEvidenceSheet';
@@ -519,7 +520,9 @@ export function WorkbenchView({
       if (isStrictExam || !session.currentSession || session.isSessionBusy) {
         return;
       }
+      const gen = getStoreGeneration();
       requestLeave(() => {
+        if (!isStoreGenerationCurrent(gen)) return;
         const targetSession = session.currentSession;
         if (!targetSession || isStrictExam) return;
         const targetSessionId = targetSession.id;
@@ -548,46 +551,45 @@ export function WorkbenchView({
         }
 
         const seq = ++submittedClozeSeqRef.current;
+        const isStillCurrent = () =>
+          !unmountedRef.current &&
+          submittedClozeSeqRef.current === seq &&
+          activeSessionIdRef.current === targetSessionId &&
+          isStoreGenerationCurrent(gen);
         setLoadingClozeOrdinal(item.itemOrdinal);
         setSessionError(null);
         const fetchItem = targetSessionId.startsWith('practice:')
           ? ashApi
               .practiceApply(targetSessionId, { type: 'openItem', itemOrdinal: item.itemOrdinal })
-              .then((res) => res?.state.activeItem ?? null)
-          : ashApi
-              .studyGetSessionState(targetSessionId, item.itemOrdinal)
-              .then((dto) => dto.activeItem);
+              .then((res) =>
+                isStillCurrent()
+                  ? { executed: true as const, value: res?.state.activeItem ?? null }
+                  : { executed: false as const },
+              )
+          : runStoreWrite(
+              gen,
+              () => ashApi.studyGetSessionState(targetSessionId, item.itemOrdinal).then((dto) => dto.activeItem),
+              isStillCurrent,
+            );
 
         void fetchItem
-          .then((detail) => {
-            if (
-              unmountedRef.current ||
-              submittedClozeSeqRef.current !== seq ||
-              activeSessionIdRef.current !== targetSessionId
-            ) {
+          .then((res) => {
+            if (!res.executed || !isStillCurrent()) {
               return;
             }
-            if (!detail) {
+            if (!res.value) {
               setSessionError(`Không tìm thấy nội dung câu #${item.itemOrdinal} trong phiên đã nộp.`);
               return;
             }
-            openFromDetail(detail);
+            openFromDetail(res.value);
           })
           .catch((err) => {
-            if (
-              !unmountedRef.current &&
-              submittedClozeSeqRef.current === seq &&
-              activeSessionIdRef.current === targetSessionId
-            ) {
+            if (isStillCurrent()) {
               setSessionError(err instanceof Error ? err.message : String(err));
             }
           })
           .finally(() => {
-            if (
-              !unmountedRef.current &&
-              submittedClozeSeqRef.current === seq &&
-              activeSessionIdRef.current === targetSessionId
-            ) {
+            if (!unmountedRef.current && submittedClozeSeqRef.current === seq) {
               setLoadingClozeOrdinal(null);
             }
           });

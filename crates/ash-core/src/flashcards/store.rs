@@ -396,7 +396,7 @@ pub fn ensure_default_deck(
 
     conn.execute_batch("SAVEPOINT ash_ensure_default_deck")?;
     let res = (|| -> Result<FlashcardDeckRecord, FlashcardError> {
-        conn.execute(
+        let changed = conn.execute(
             "INSERT INTO flashcard_decks (
                 id, name, description, color_token, sort_order, is_default,
                 created_ms, updated_ms, deleted_at_ms
@@ -410,7 +410,9 @@ pub fn ensure_default_deck(
         )?;
         let deck = get_active_deck(conn, DEFAULT_DECK_ID)?
             .ok_or_else(|| FlashcardError::DeckNotFound(DEFAULT_DECK_ID.to_string()))?;
-        enqueue_deck_upsert_by_id(conn, DEFAULT_DECK_ID, now_ms)?;
+        if changed > 0 {
+            enqueue_deck_upsert_by_id(conn, DEFAULT_DECK_ID, now_ms)?;
+        }
         Ok(deck)
     })();
 

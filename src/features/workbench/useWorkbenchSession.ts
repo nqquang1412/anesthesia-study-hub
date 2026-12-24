@@ -338,9 +338,18 @@ export function useWorkbenchSession({
         if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
           return;
         }
-        let dto = isPractice(sessionId)
-          ? await changePractice(sessionId, itemOrdinal == null || autoResumePaused ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal }, gen)
-          : await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
+        let dto: StudySessionStateDto;
+        if (isPractice(sessionId)) {
+          dto = await changePractice(sessionId, itemOrdinal == null || autoResumePaused ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal }, gen);
+        } else {
+          const res = await runStoreWrite(
+            gen,
+            () => ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null),
+            isStillCurrent,
+          );
+          if (!res.executed) return;
+          dto = res.value;
+        }
         if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
           return;
         }
@@ -360,8 +369,13 @@ export function useWorkbenchSession({
             return;
           }
           if (!isPractice(sessionId) && itemOrdinal != null && dto.activeItem.itemOrdinal !== itemOrdinal) {
-            dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal);
-            if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
+            const res = await runStoreWrite(
+              gen,
+              () => ashApi.studyGetSessionState(sessionId, itemOrdinal),
+              isStillCurrent,
+            );
+            if (!res.executed || !isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
+            dto = res.value;
           }
         }
         if (isPractice(sessionId) && autoResumePaused && itemOrdinal != null
@@ -738,7 +752,9 @@ export function useWorkbenchSession({
         if (!res.executed) return;
         dto = res.value;
       } else {
-        dto = await ashApi.studyGetSessionState(summary.id);
+        const res = await runStoreWrite(gen, () => ashApi.studyGetSessionState(summary.id), isStillCurrent);
+        if (!res.executed) return;
+        dto = res.value;
       }
       if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) {
         return;
@@ -1073,8 +1089,18 @@ export function useWorkbenchSession({
       return anchor ? Math.max(0, anchor.baseRemainingMs - Math.max(0, Date.now() - anchor.capturedAtMs)) : null;
     };
     const readCurrent = async () => {
-      const next = practice ? await changePractice(id, { type: 'observeClock' }, gen)
-        : await ashApi.studyGetSessionState(id, activeItem.itemOrdinal);
+      let next: StudySessionStateDto;
+      if (practice) {
+        next = await changePractice(id, { type: 'observeClock' }, gen);
+      } else {
+        const res = await runStoreWrite(
+          gen,
+          () => ashApi.studyGetSessionState(id, activeItem.itemOrdinal),
+          () => !stale(),
+        );
+        if (!res.executed) return;
+        next = res.value;
+      }
       if (stale()) return;
       if (next.session.id !== id || next.session.mode !== mode) throw new Error('Phiên đã thay đổi.');
       if (next.session.status !== status) {

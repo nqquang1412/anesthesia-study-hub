@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import type { LibraryBook } from '../../lib/tauriApi';
+import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/tauriApi';
 import { ImageCreator, ImageEditor } from './ImageEditor';
 import {
   __resetStoreGenerationForTest,
@@ -12,8 +12,9 @@ import {
 import { begin, commit, dragRect, full, hitRegion, recrop, relativePoint, step } from './imageGeometry';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
-vi.mock('../../lib/tauriApi', () => ({ ashApi: { flashcardListDecks: async () => [] } }));
+vi.mock('../../lib/tauriApi', () => ({ ashApi: { flashcardListDecks: vi.fn(async () => []) } }));
 const ipc = vi.mocked(invoke);
+const mockedListDecks = vi.mocked(ashApi.flashcardListDecks);
 const book = { id: 'book', fileSha256: 'abc' } as LibraryBook;
 const group = {
   group: 'group', deck: null, onlyTarget: false, expected: { card: 42 },
@@ -422,4 +423,49 @@ it('#228 · ảnh cắt nằm trong lớp .oc-stage không tràn và kéo góc 4
   expect(field('y').value).toBe('0');
   expect(field('w').value).toBe('50');
   expect(field('h').value).toBe('50');
+});
+
+it('#314 · flashcardListDecks trong ImageEditor đi qua cổng thế hệ và bỏ kết quả trễ', async () => {
+  try {
+    mockedListDecks.mockReset();
+    mockedListDecks.mockResolvedValue([]);
+    const guard = await beginStoreRestore();
+    await editor();
+    expect(mockedListDecks).not.toHaveBeenCalled();
+    await act(async () => {
+      guard.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedListDecks).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')).toBeNull();
+
+    let resolveDecks!: (decks: FlashcardDeckRecord[]) => void;
+    mockedListDecks.mockImplementationOnce(
+      () => new Promise<FlashcardDeckRecord[]>((resolve) => { resolveDecks = resolve; }),
+    );
+    await act(async () => root.render(<ImageEditor key="late-deck" book={book} page={2} close={close} />));
+    expect(mockedListDecks).toHaveBeenCalledTimes(1);
+    invalidateStoreGeneration();
+    await act(async () => {
+      resolveDecks([
+        {
+          id: 'deck-stale-img',
+          name: 'Bộ cũ trễ ảnh',
+          description: null,
+          colorToken: 'teal',
+          sortOrder: 1,
+          isDefault: false,
+          cardCount: 0,
+          createdMs: 1,
+          updatedMs: 1,
+        },
+      ]);
+      await Promise.resolve();
+    });
+    expect(host.textContent).not.toContain('Bộ cũ trễ ảnh');
+  } finally {
+    __resetStoreGenerationForTest();
+    mockedListDecks.mockResolvedValue([]);
+  }
 });

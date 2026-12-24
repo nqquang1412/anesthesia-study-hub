@@ -115,11 +115,13 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   }, [confirm]);
   useEffect(() => {
     let current = true;
-    void ashApi.flashcardListDecks().then(rows => {
-      if (current) setDecks(rows);
-    }).catch(() => {
-      if (current) setError('Không đọc được danh sách bộ thẻ.');
-    });
+    void runStoreWrite(mountGen, () => ashApi.flashcardListDecks(), () => current)
+      .then(res => {
+        if (res.executed && current && isStoreGenerationCurrent(mountGen)) setDecks(res.value);
+      })
+      .catch(() => {
+        if (current && isStoreGenerationCurrent(mountGen)) setError('Không đọc được danh sách bộ thẻ.');
+      });
     if (id) void invoke<[Group, string]>('studio_edit_image', { id })
       .then(([group, img]) => {
         if (!current) return;

@@ -300,11 +300,16 @@ export function InlineClozeDrawer({
     if (typeof ashApi.flashcardListDecks !== 'function') {
       return;
     }
-    void Promise.resolve(ashApi.flashcardListDecks())
-      .then((list) => {
-        if (unmountedRef.current || list.length === 0) {
+    void runStoreWrite(
+      mountGen,
+      () => Promise.resolve(ashApi.flashcardListDecks()),
+      () => !unmountedRef.current,
+    )
+      .then((res) => {
+        if (!res.executed || unmountedRef.current || !isStoreGenerationCurrent(mountGen) || res.value.length === 0) {
           return;
         }
+        const list = res.value;
         setDecks(list);
         setSelectedDeckId((prev) => {
           if (list.some((d) => d.id === prev)) {
@@ -314,7 +319,7 @@ export function InlineClozeDrawer({
         });
       })
       .catch(() => {});
-  }, []);
+  }, [mountGen]);
 
   const presetNote = (preset: InlineCardSourcePreset | null) =>
     (preset

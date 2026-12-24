@@ -14,6 +14,11 @@ vi.mock('../../lib/tauriApi', () => ({
 
 import { ashApi, type DashboardSnapshot, type StudySessionStateDto } from '../../lib/tauriApi';
 import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi, parseReviewGoal } from './DashboardCharts';
+import {
+  __resetStoreGenerationForTest,
+  beginStoreRestore,
+  invalidateStoreGeneration,
+} from '../../lib/storeGeneration';
 import { DashboardView, type DashboardUiState } from './DashboardView';
 import { LessonPoolActions } from './ModuleBook';
 import { resolveQuickCountOptions } from './TimeFit';
@@ -2898,5 +2903,54 @@ describe('DashboardView', () => {
     }
     const rateFig = container!.querySelector<HTMLElement>('#dash-panel-res .today-rate-figure');
     expect(rateFig?.classList.contains('text-headline')).toBe(true);
+  });
+
+  it('#314 · ResumeSessions TutorTopic đi qua cổng thế hệ: không gọi studyGetSessionState sang kho mới khi commit và bỏ kết quả trễ', async () => {
+    try {
+      const snap = makePopulatedSnapshot();
+      const baseTutor = {
+        ...snap.resumableSessions[0],
+        mode: 'tutor' as const,
+        status: 'inProgress',
+        currentItemOrdinal: 2,
+      };
+      snap.resumableSessions = [
+        { ...baseTutor, id: 'tutor-primary', updatedAtUtc: '2026-12-10T09:00:00Z' },
+        { ...baseTutor, id: 'tutor-secondary', updatedAtUtc: '2026-12-10T08:00:00Z' },
+      ];
+      vi.mocked(ashApi.studyGetSessionState).mockReset();
+      await renderDashboard(snap);
+
+      const guard = await beginStoreRestore();
+      const more = container!.querySelector<HTMLButtonElement>('.dash-more-sessions')!;
+      await act(async () => { more.click(); });
+      expect(ashApi.studyGetSessionState).not.toHaveBeenCalled();
+      await act(async () => {
+        guard.commit();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(ashApi.studyGetSessionState).not.toHaveBeenCalled();
+
+      // Đóng rồi mở lại sau khi đổi kho: lời gọi đang bay mà đổi kho tiếp -> bỏ kết quả trễ.
+      let resolveTopic!: (dto: StudySessionStateDto) => void;
+      vi.mocked(ashApi.studyGetSessionState).mockImplementationOnce(
+        () => new Promise<StudySessionStateDto>((resolve) => { resolveTopic = resolve; }),
+      );
+      await act(async () => { more.click(); });
+      await act(async () => { more.click(); });
+      expect(ashApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+      invalidateStoreGeneration();
+      await act(async () => {
+        resolveTopic({
+          session: { id: 'tutor-secondary' },
+          activeItem: { itemOrdinal: 2, moduleName: 'Chuyên đề kho cũ trễ' },
+        } as StudySessionStateDto);
+        await Promise.resolve();
+      });
+      expect(container!.textContent).not.toContain('Chuyên đề kho cũ trễ');
+    } finally {
+      __resetStoreGenerationForTest();
+    }
   });
 });
