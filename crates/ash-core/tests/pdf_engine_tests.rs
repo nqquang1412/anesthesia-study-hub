@@ -1194,3 +1194,84 @@ fn studio_crop_matches_rotated_page_at_multiple_scales() {
         engine.close_book(id).unwrap();
     }
 }
+
+/// Một trang có khối đen ở 25–75% bề ngang, 25–37,5% bề dọc tính từ trên xuống.
+fn marked_page(w: u32, h: u32) -> Vec<u8> {
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let (fw, fh) = (f64::from(w), f64::from(h));
+    let stream = format!("0 g {} {} {} {} re f", fw * 0.25, fh * 0.625, fw * 0.5, fh * 0.125);
+    let mut offsets = vec![0usize];
+    for body in [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Contents 4 0 R >>"),
+        format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+    ] {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", offsets.len() - 1).as_bytes());
+    }
+    finalize_pdf(out, &offsets, 1)
+}
+
+#[test]
+fn studio_crop_lowers_resolution_only_when_over_pixel_limit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = &guard.engine;
+    let open = |w: u32, h: u32| {
+        let path = tmp.path().join(format!("{w}x{h}.pdf"));
+        std::fs::write(&path, marked_page(w, h)).unwrap();
+        let id = Uuid::new_v4();
+        engine.open_book(id, path).unwrap();
+        id
+    };
+    let full = [0, 0, 1_000_000, 1_000_000];
+    let most = [100_003, 50_001, 1_000_000, 990_007];
+    // A4 đứng, A4 ngang, A0, trang rất rộng.
+    for (w, h) in [(595, 842), (842, 595), (2384, 3370), (3000, 1500)] {
+        let id = open(w, h);
+        for (crop, scale) in [(full, 2000), (full, 3000), (most, 2500)] {
+            let png = engine.render_page_tile_png(id, 0, scale, TileRegion::Crop(crop)).unwrap();
+            let img = image::load_from_memory(&png).unwrap().into_luma8();
+            let (iw, ih) = img.dimensions();
+            let label = format!("{w}x{h} crop={crop:?} scale={scale} -> {iw}x{ih}");
+            let pixels = u64::from(iw) * u64::from(ih);
+            assert!((7_900_000..=8_000_000).contains(&pixels), "{label}");
+
+            let [l, t, r, b] = crop.map(|v| f64::from(v) / 1e6);
+            let (cw, ch) = (r - l, b - t);
+            let ratio = (f64::from(iw) / f64::from(ih)) / (f64::from(w) * cw / (f64::from(h) * ch));
+            assert!((ratio - 1.0).abs() < 0.002, "{label} ratio={ratio}");
+
+            // Vùng che lưu theo phần của ảnh, nên khối đen phải nằm đúng chỗ cũ.
+            let dark = |x: f64, y: f64| {
+                let at = |v: f64, size: u32| (v * f64::from(size)).round() as u32;
+                img.get_pixel(at(x, iw), at(y, ih))[0] < 128
+            };
+            let (x0, x1) = ((0.25 - l) / cw, (0.75 - l) / cw);
+            let (y0, y1) = ((0.25 - t) / ch, (0.375 - t) / ch);
+            let d = 0.003;
+            let (mx, my) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            for (x, y, inside) in [
+                (x0 - d, my, false), (x0 + d, my, true), (x1 - d, my, true), (x1 + d, my, false),
+                (mx, y0 - d, false), (mx, y0 + d, true), (mx, y1 - d, true), (mx, y1 + d, false),
+            ] {
+                assert_eq!(dark(x, y), inside, "{label} x={x} y={y}");
+            }
+        }
+        engine.close_book(id).unwrap();
+    }
+
+    // Cắt nhỏ vẫn trùng từng điểm ảnh với trang dựng ở đúng độ nét đã chọn.
+    let id = open(595, 842);
+    let page = image::load_from_memory(&engine.render_page_png(id, 0, 2000).unwrap()).unwrap();
+    let (w, h) = page.dimensions();
+    assert!(u64::from(w) * u64::from(h) > 8_000_000);
+    let png = engine
+        .render_page_tile_png(id, 0, 2000, TileRegion::Crop([0, 0, 500_000, 500_000]))
+        .unwrap();
+    let small = image::load_from_memory(&png).unwrap().into_rgba8();
+    let expected = page.crop_imm(0, 0, w.div_ceil(2), h.div_ceil(2)).into_rgba8();
+    assert_eq!(small.dimensions(), expected.dimensions());
+    assert!(small == expected);
+}

@@ -270,6 +270,8 @@ const CLASSIFIED_PATTERNS: readonly [RegExp, string][] = [
   [/^Android bridge unavailable/i, contextMessages.unsupported_platform],
   [/(?:^|[\s:(])(?:database error|storage error|sqlite error)|SQLITE_/i, importMessages.storage],
   [/failed to bind PDFium|PDFium worker closed/i, importMessages.pdf_unavailable],
+  [/PDFium render failed: Hãy thu nhỏ vùng cắt\.$/, 'Hãy thu nhỏ vùng cắt.'],
+  [/PDFium render failed: Vùng cắt không hợp lệ$/, 'Vùng cắt không hợp lệ'],
   [/(?:^|[\s:(])(?:pdf engine error|PDFium render failed)/i, importMessages.pdf_engine],
   [/^sync digest mismatch\b|\b(?:digest mismatch|SHA-256 mismatch)\b/i, contextMessages.digest_mismatch],
   [/^forbidden sync content rejected:/i, contextMessages.forbidden_content],

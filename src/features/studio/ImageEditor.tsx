@@ -214,7 +214,9 @@ function EditorSession({ book, id, page = 0, close }: Props) {
         }
         setError(/stale|đã thay đổi/.test(String(e))
           ? 'Nguồn hoặc nhóm thẻ đã thay đổi. Hãy mở lại để kiểm tra trước khi lưu.'
-          : formatRestoreErrorVi(e));
+          : /flashcard image exceeds maximum size/.test(String(e))
+            ? 'Ảnh cắt vượt quá 5 MiB nên chưa lưu được. Các vùng đã vẽ vẫn còn. Hãy chọn Cắt lại, rồi thu nhỏ vùng cắt hoặc chọn độ phân giải 75%.'
+            : formatRestoreErrorVi(e));
         setConfirm(undefined);
       }
     });
