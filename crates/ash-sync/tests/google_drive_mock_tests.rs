@@ -1142,6 +1142,77 @@ fn drive_books_upload_list_download_and_reject_sha256_mismatch() {
 }
 
 #[test]
+fn relink_reset_from_drive_repairs_legacy_sources_in_one_pass() {
+    use ash_core::library::store::{CreateHighlightInput, NormalizedHighlightRect, create_highlight};
+
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client = GoogleDriveClient::new(&http, &store, test_config());
+    let mut a = MockDevice::new(now);
+    let mut b = MockDevice::new(now);
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+    let bank = a._root.path().join("bank.zip");
+    GmhsSyntheticFixture::new().write_zip(&bank);
+    let pdf = a._root.path().join("fixture.pdf");
+    fs::write(&pdf, build_test_pdf_bytes("Sample", "Test")).unwrap();
+    let book_id = Uuid::new_v4();
+    for dev in [&mut a, &mut b] {
+        import_gmhs_zip(&mut dev.conn, &dev.layout, &renderer, &bank, now).unwrap();
+        let guard = acquire_pdf_engine();
+        register_imported_pdf_in_library(
+            &mut dev.conn, &dev.layout, &guard.engine, book_id, &pdf, Some("fixture.pdf"), now,
+        ).unwrap();
+    }
+    let highlight = create_highlight(
+        &mut a.conn,
+        CreateHighlightInput {
+            book_id: book_id.to_string(),
+            page_index: 0,
+            rects: vec![NormalizedHighlightRect { x: 0.1, y: 0.2, w: 0.3, h: 0.05 }],
+            color_key: "amber".into(),
+            quoted_text: "Sample".into(),
+            note_text: String::new(),
+            term_tags: vec![],
+        },
+        now + 1,
+    ).unwrap();
+    let [q, h] = [FlashcardSourceKind::QBank, FlashcardSourceKind::LibraryHighlight].map(|kind| {
+        create_flashcard(
+            &mut a.conn,
+            CreateFlashcardInput {
+                deck_id: None,
+                card_type: FlashcardCardType::Basic,
+                front: "Mẫu".into(),
+                back: "Sau".into(),
+                cloze_template: None,
+                extra_note: None,
+                image_refs: vec![],
+                source_kind: kind,
+                source_ref: Some(json!({"a": "ref", "z": [1.0]})),
+                source_question_id: (kind == FlashcardSourceKind::QBank).then_some(1),
+                source_highlight_id: (kind == FlashcardSourceKind::LibraryHighlight)
+                    .then(|| highlight.id.clone()),
+            },
+            now + 2,
+        ).unwrap().id
+    });
+    client.sync_now(&mut a.conn, &a.layout, now + 3).unwrap();
+    client.sync_now(&mut b.conn, &b.layout, now + 4).unwrap();
+    // Mô phỏng kho cũ có biên nhận, không còn khóa chờ, JSON khác cách trình bày.
+    let rows = b.conn.execute(
+        "UPDATE flashcards SET source_question_id = NULL, source_highlight_id = NULL, source_ref_json = ?1",
+        [r#"{ "z": [1], "a": "ref" }"#],
+    ).unwrap();
+    assert_eq!(rows, 2);
+    client.reset_from_drive(&mut b.conn, &b.layout, now + 5).unwrap();
+    let question = get_flashcard(&b.conn, &q).unwrap().unwrap();
+    let pdf = get_flashcard(&b.conn, &h).unwrap().unwrap();
+    assert_eq!((question.source_question_id, pdf.source_highlight_id), (Some(1), Some(highlight.id)));
+    assert_eq!(client.get_sync_status(&b.conn).unwrap().pending_outbox_count, 0);
+}
+
+#[test]
 fn reset_from_drive_rotates_device_id_wipes_outbox_and_recovers_own_remote_envelope() {
     let http = MockDriveHttpClient::new();
     let cfg = test_config();

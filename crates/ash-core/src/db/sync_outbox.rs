@@ -364,7 +364,7 @@ pub fn enqueue_flashcard_upsert_by_id(
 
     let image_refs: Value = serde_json::from_str(&image_refs_json).unwrap_or_else(|_| json!([]));
     let mut source_ref: Value = serde_json::from_str(&source_ref_json).unwrap_or_else(|_| json!({}));
-    crate::flashcards::store::strip_pending_source(&mut source_ref);
+    let pending = crate::flashcards::store::take_pending_source(&mut source_ref);
 
     let mut required_blobs = Vec::new();
     if let Some(arr) = image_refs.as_array() {
@@ -391,9 +391,25 @@ pub fn enqueue_flashcard_upsert_by_id(
             },
         )
         .optional()?
+    } else if source_kind == "qbank" {
+        pending.as_ref().and_then(|key| {
+            let provider = key["providerKey"].as_str()?;
+            let catalog = key["catalogExternalId"].as_str()?;
+            let external = key["externalId"].as_str()?;
+            Some(json!({
+                "providerKey": provider,
+                "catalogExternalId": catalog,
+                "externalId": external,
+            }))
+        })
     } else {
         None
     };
+    let source_highlight_id = source_highlight_id.as_deref().or_else(|| {
+        pending.as_ref()
+            .filter(|_| source_kind == "library_highlight")
+            .and_then(|key| key["highlightId"].as_str())
+    });
 
     let payload = json!({
         "id": flashcard_id,

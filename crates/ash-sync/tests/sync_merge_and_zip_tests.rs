@@ -1079,6 +1079,16 @@ fn source_card(
     highlight: Option<&str>,
     now: i64,
 ) -> String {
+    source_card_with_ref(dev, question, highlight, json!({}), now)
+}
+
+fn source_card_with_ref(
+    dev: &mut TestDevice,
+    question: Option<i64>,
+    highlight: Option<&str>,
+    source_ref: serde_json::Value,
+    now: i64,
+) -> String {
     create_flashcard(
         &mut dev.conn,
         CreateFlashcardInput {
@@ -1094,7 +1104,7 @@ fn source_card(
             } else {
                 FlashcardSourceKind::LibraryHighlight
             },
-            source_ref: Some(json!({})),
+            source_ref: Some(source_ref),
             source_question_id: question,
             source_highlight_id: highlight.map(str::to_owned),
         },
@@ -1236,6 +1246,139 @@ fn relink_highlight_after_pdf_even_with_empty_ref_and_no_card_replay() {
     }
 }
 
+#[derive(PartialEq)]
+enum Relay {
+    Backfill,
+    Edit,
+    LegacyBackfill,
+    LegacyEdit,
+    LegacyEditBeforeSources,
+}
+
+fn check_relay(mode: Relay, b_first: bool) {
+    let edited = !matches!(mode, Relay::Backfill | Relay::LegacyBackfill);
+    let legacy = !matches!(mode, Relay::Backfill | Relay::Edit);
+    let now = 1_700_000_000_000;
+    let mut a = TestDevice::new(now);
+    let mut b = TestDevice::new(now);
+    let mut c = TestDevice::new(now);
+    import_sample_gmhs(&mut a, now);
+    let highlight = sample_highlight(&mut a, now);
+    let sources = a.dir().join("sources.zip");
+    export_sync_zip(&mut a.conn, &a.layout, &sources, now + 1).unwrap();
+    let load_sources = |dev: &mut TestDevice| {
+        import_sample_gmhs(dev, now);
+        import_sample_pdf(dev, Uuid::new_v4(), now);
+        import_sync_zip(&mut dev.conn, &dev.layout, &sources, now + 1).unwrap();
+    };
+    if mode != Relay::LegacyEditBeforeSources {
+        load_sources(&mut c);
+    }
+    let source_ref = json!({"z": [1.0], "a": "ref"});
+    let q = source_card_with_ref(&mut a, Some(1), None, source_ref.clone(), now + 2);
+    let h = source_card_with_ref(&mut a, None, Some(&highlight), source_ref, now + 2);
+    let from_a = a.dir().join("a.zip");
+    export_sync_zip(&mut a.conn, &a.layout, &from_a, now + 3).unwrap();
+    import_sync_zip(&mut b.conn, &b.layout, &from_a, now + 4).unwrap();
+    if edited {
+        for id in [&q, &h] {
+            let card = get_flashcard(&b.conn, id).unwrap().unwrap();
+            update_flashcard(
+                &mut b.conn,
+                id,
+                UpdateFlashcardInput {
+                    deck_id: None,
+                    card_type: card.card_type,
+                    front: card.front,
+                    back: card.back,
+                    cloze_template: None,
+                    extra_note: Some("B".into()),
+                    image_refs: vec![],
+                    source_kind: card.source_kind,
+                    source_ref: Some(json!({"a": "ref", "z": [1]})),
+                    source_question_id: None,
+                    source_highlight_id: None,
+                },
+                now + 5,
+            )
+            .unwrap();
+        }
+    }
+    let from_b = b.dir().join("b.zip");
+    export_sync_zip(&mut b.conn, &b.layout, &from_b, now + 6).unwrap();
+    let mut archive = zip::ZipArchive::new(File::open(&from_b).unwrap()).unwrap();
+    let entry = archive.by_name(&format!("envelopes/{}.json", b.device_id)).unwrap();
+    let mut relay: SyncEnvelope = serde_json::from_reader(entry).unwrap();
+    if legacy {
+        for event in relay.events.iter_mut().filter(|e| e.event_type == "flashcard_upsert") {
+            event.event_id = Uuid::new_v4().to_string();
+            event.payload["sourceQuestionKey"] = json!(null);
+            event.payload["sourceHighlightId"] = json!(null);
+            event.payload["sourceRef"]["z"] = json!([1]);
+            event.payload_sha256 = canonical_json_and_sha256(&event.payload).unwrap().1;
+        }
+    }
+    for receive_b in [b_first, !b_first] {
+        if receive_b {
+            apply_sync_envelope(&mut c.conn, &c.layout, &relay, |_| Ok(None), now + 7).unwrap();
+        } else {
+            import_sync_zip(&mut c.conn, &c.layout, &from_a, now + 7).unwrap();
+        }
+    }
+    if mode == Relay::LegacyEditBeforeSources {
+        load_sources(&mut c);
+    }
+    let question = get_flashcard(&c.conn, &q).unwrap().unwrap();
+    let pdf = get_flashcard(&c.conn, &h).unwrap().unwrap();
+    assert_eq!((question.source_question_id, pdf.source_highlight_id), (Some(1), Some(highlight)));
+    assert_eq!(question.extra_note.as_deref(), edited.then_some("B"));
+    assert_eq!(pdf.extra_note, question.extra_note);
+    if !legacy {
+        let mut cards = relay.events.iter().filter(|e| e.event_type == "flashcard_upsert");
+        assert_eq!(cards.clone().count(), 2);
+        assert!(cards.all(|e| {
+            e.payload["sourceRef"].get("_ashPendingSource").is_none()
+                && (!e.payload["sourceQuestionKey"].is_null()
+                    || !e.payload["sourceHighlightId"].is_null())
+        }));
+    }
+}
+
+#[test]
+fn relink_backfill_b_before_a() {
+    check_relay(Relay::Backfill, true);
+}
+
+#[test]
+fn relink_backfill_a_before_b() {
+    check_relay(Relay::Backfill, false);
+}
+
+#[test]
+fn relink_edited_b_before_a() {
+    check_relay(Relay::Edit, true);
+}
+
+#[test]
+fn relink_edited_a_before_b() {
+    check_relay(Relay::Edit, false);
+}
+
+#[test]
+fn relink_legacy_null_relay_before_original_at_same_timestamp() {
+    check_relay(Relay::LegacyBackfill, true);
+}
+
+#[test]
+fn relink_legacy_edit_with_null_keys_preserves_existing_links() {
+    check_relay(Relay::LegacyEdit, false);
+}
+
+#[test]
+fn relink_legacy_edit_with_equivalent_ref_preserves_pending_sources() {
+    check_relay(Relay::LegacyEditBeforeSources, false);
+}
+
 #[test]
 fn relink_preserves_edits_and_reverse_zip_preserves_both_original_sources() {
     let now = 1_700_000_000_000;
@@ -1288,8 +1431,6 @@ fn relink_preserves_edits_and_reverse_zip_preserves_both_original_sources() {
     };
     for id in [&q, &h] {
         let mut expected = payload(&a.conn, id);
-        expected["sourceQuestionKey"] = json!(null);
-        expected["sourceHighlightId"] = json!(null);
         expected["extraNote"] = json!("Sửa trên B");
         expected["updatedMs"] = json!(now + 5);
         assert_eq!(payload(&b.conn, id), expected);
@@ -1306,6 +1447,9 @@ fn relink_preserves_edits_and_reverse_zip_preserves_both_original_sources() {
     };
     import_sync_zip(&mut a.conn, &a.layout, &from_b, now + 7).unwrap();
     check(&a.conn);
+    let manual_a = get_flashcard(&a.conn, &switched).unwrap().unwrap();
+    assert_eq!(manual_a.source_kind, FlashcardSourceKind::Manual);
+    assert_eq!(manual_a.source_question_id, None);
     import_sample_gmhs(&mut b, now + 8);
     import_sample_pdf(&mut b, Uuid::new_v4(), now + 9);
     import_sync_zip(&mut b.conn, &b.layout, &from_a, now + 10).unwrap();
@@ -1321,12 +1465,15 @@ fn relink_legacy_card_only_from_its_original_applied_event() {
     let mut a = TestDevice::new(now);
     let mut b = TestDevice::new(now);
     import_sample_gmhs(&mut a, now);
-    let id = source_card(&mut a, Some(1), None, now + 1);
+    let id = source_card_with_ref(&mut a, Some(1), None, json!({"a": 1.0, "b": true}), now + 1);
     let zip = a.dir().join("legacy.zip");
     export_sync_zip(&mut a.conn, &a.layout, &zip, now + 2).unwrap();
     import_sync_zip(&mut b.conn, &b.layout, &zip, now + 3).unwrap();
     // Trạng thái v0.3/v0.4 sau lần nhận thẻ đầu tiên, chỉ còn mã băm trong biên nhận.
-    b.conn.execute("UPDATE flashcards SET source_ref_json = '{}' WHERE id = ?1", [&id]).unwrap();
+    b.conn.execute(
+        "UPDATE flashcards SET source_ref_json = ?1 WHERE id = ?2",
+        [r#"{ "b": true, "a": 1 }"#, &id],
+    ).unwrap();
     import_sample_gmhs(&mut b, now + 4);
     let mut archive = zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap();
     let mut altered: SyncEnvelope = serde_json::from_reader(
@@ -1337,6 +1484,16 @@ fn relink_legacy_card_only_from_its_original_applied_event() {
     event.payload_sha256 = canonical_json_and_sha256(&event.payload).unwrap().1;
     apply_sync_envelope(&mut b.conn, &b.layout, &altered, |_| Ok(None), now + 4).unwrap();
     assert_eq!(get_flashcard(&b.conn, &id).unwrap().unwrap().source_question_id, None);
+    // Một dòng khác trùng cặp máy và số thứ tự của sự kiện nhận lại.
+    b.conn.execute(
+        "UPDATE sync_applied_events SET source_device_id = 'other' WHERE event_type = 'flashcard_upsert'",
+        [],
+    ).unwrap();
+    b.conn.execute(
+        "INSERT INTO sync_applied_events SELECT 'collision', ?1, source_device_seq, namespace,
+         'deck_upsert', payload_sha256, applied_ms FROM sync_applied_events WHERE event_type = 'flashcard_upsert'",
+        [&a.device_id],
+    ).unwrap();
     let replay = import_sync_zip(&mut b.conn, &b.layout, &zip, now + 5).unwrap();
     assert_eq!(replay.events_applied, 0);
     assert!(replay.events_skipped > 0);
