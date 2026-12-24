@@ -1263,13 +1263,17 @@ export function SyncAndBackupPanel({
 
   const syncMeta = getSyncStatusMeta(syncStatus?.syncStatus);
   const canSignInCloud = Boolean(syncStatus?.oauthConfigured);
+  const isPausedAfterRestore = syncStatus?.syncStatus === 'pausedAfterRestore';
+  const needsReauthAfterRestore =
+    isPausedAfterRestore &&
+    (syncStatus.lastErrorCode === 'http_401' || syncStatus.lastErrorCode === 'auth_required');
   const isSignedIn = Boolean(
     syncStatus &&
       syncStatus.hasSealedToken &&
       syncStatus.syncStatus !== 'disabled' &&
-      syncStatus.syncStatus !== 'authRequired',
+      syncStatus.syncStatus !== 'authRequired' &&
+      !needsReauthAfterRestore,
   );
-  const isPausedAfterRestore = syncStatus?.syncStatus === 'pausedAfterRestore';
   const canUseDriveBooks = Boolean(
     syncStatus?.oauthConfigured &&
       syncStatus?.hasSealedToken &&

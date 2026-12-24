@@ -485,6 +485,8 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             merge_apply_report(&mut total_apply, &rep);
         }
 
+        // 'ready' ghi nhận v1 đã hoàn tất. Học liệu có hàng đợi riêng, chỉ xác nhận
+        // trong apply_batches để lần đồng bộ sau vẫn gửi lại nếu gặp lỗi.
         conn.execute(
             "UPDATE sync_device_state
              SET sync_status = 'ready',

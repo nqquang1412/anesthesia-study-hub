@@ -456,6 +456,62 @@ describe('SyncAndBackupPanel', () => {
     expect(container!.querySelector('[data-testid="sync-google-signin-btn"]')).not.toBeNull();
   });
 
+  it.each([
+    ['windows', 'http_401', 'Đã hủy đăng nhập Google.'],
+    ['android', 'auth_required', 'network offline'],
+  ])('giữ tạm dừng sau khôi phục khi đăng nhập lại trên %s (%s)', async (platform, lastErrorCode, failure) => {
+    const paused = makeStatus({
+      syncStatus: 'pausedAfterRestore', oauthConfigured: true, hasSealedToken: true, lastErrorCode,
+    });
+    mockedApi.syncGetStatus.mockResolvedValue(paused);
+    await act(async () => root!.render(<SyncAndBackupPanel platform={platform} />));
+    const button = (id: string) => container!.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+    const signIn = () => button('sync-google-signin-btn');
+    expect(signIn()?.disabled).toBe(false);
+    expect(button('sync-google-signout-btn')).not.toBeNull();
+    mockedApi.syncGoogleSignIn.mockRejectedValueOnce(failure);
+    await act(async () => signIn()!.click());
+    expect(signIn()?.disabled).toBe(false);
+    expect(container!.textContent).toContain(lastErrorCode);
+    expect(container!.querySelector('[data-testid="sync-paused-after-restore-banner"]')).not.toBeNull();
+
+    mockedApi.syncGoogleSignIn.mockResolvedValueOnce({ ...paused, lastErrorCode: null });
+    await act(async () => signIn()!.click());
+    expect(mockedApi.syncGoogleSignIn).toHaveBeenCalledTimes(2);
+    expect(signIn()).toBeNull();
+    expect(container!.textContent).not.toContain(lastErrorCode);
+    expect(button('sync-google-run-now-btn')?.disabled).toBe(true);
+    expect(button('sync-resume-after-restore-btn')?.disabled).toBe(false);
+    expect(button('sync-reset-from-drive-btn')?.disabled).toBe(false);
+    expect(mockedApi.syncGoogleSignOut).not.toHaveBeenCalled();
+    expect(mockedApi.syncResumeAfterRestore).not.toHaveBeenCalled();
+    expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+    expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
+  });
+
+  it('không yêu cầu đăng nhập lại vì lỗi khác khi đang tạm dừng', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(makeStatus({
+      syncStatus: 'pausedAfterRestore', oauthConfigured: true, hasSealedToken: true, lastErrorCode: 'http_503',
+    }));
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    expect(container!.querySelector('[data-testid="sync-google-signin-btn"]')).toBeNull();
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="sync-google-run-now-btn"]')?.disabled).toBe(true);
+  });
+
+  it('vẫn báo lỗi học liệu khi trạng thái v1 đã sẵn sàng', async () => {
+    const ready = makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true });
+    mockedApi.syncGetStatus.mockResolvedValueOnce(ready).mockResolvedValueOnce({ ...ready, pendingOutboxCount: 0 });
+    const message = 'Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại.';
+    mockedApi.syncGoogleRunNow.mockRejectedValueOnce(`invalid sync envelope or archive: OSCE & Sổ tay: ${message}`);
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    const run = container!.querySelector<HTMLButtonElement>('[data-testid="sync-google-run-now-btn"]')!;
+    await act(async () => run.click());
+    expect(mockedApi.syncGetStatus).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('[data-testid="sync-status-badge"]')?.textContent).toContain('Sẵn sàng');
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(run.disabled).toBe(false);
+  });
+
   it('refreshes_status_on_401_error_shows_signout_with_token_and_allows_signin_when_paused', async () => {
     mockedApi.syncGetStatus.mockResolvedValueOnce(
       makeStatus({

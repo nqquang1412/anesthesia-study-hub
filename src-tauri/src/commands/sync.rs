@@ -354,22 +354,27 @@ fn ensure_android_fresh_token_unlocked(
                 if db_manager.store_generation() != expected_gen {
                     return Ok(());
                 }
-                let _ = conn.execute(
-                    "UPDATE sync_device_state
-                     SET sync_status = CASE
-                             WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
-                             ELSE 'auth_required'
-                         END,
-                         last_error_code = 'auth_required',
-                         updated_ms = MAX(updated_ms, ?1)
-                     WHERE singleton_id = 1",
-                    [now_ms],
-                );
+                mark_android_auth_required(conn, now_ms);
                 Ok(())
             });
             Err(SyncError::AuthRequired)
         }
     }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn mark_android_auth_required(conn: &ash_core::db::Connection, now_ms: i64) {
+    let _ = conn.execute(
+        "UPDATE sync_device_state
+         SET sync_status = CASE
+                 WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
+                 ELSE 'auth_required'
+             END,
+             last_error_code = 'auth_required',
+             updated_ms = MAX(updated_ms, ?1)
+         WHERE singleton_id = 1",
+        [now_ms],
+    );
 }
 
 #[cfg(target_os = "android")]
@@ -1209,6 +1214,38 @@ pub async fn sync_drive_download_book(
     })
     .await
     .map_err(|e| format!("join sync_drive_download_book failed: {e}"))?
+}
+
+#[test]
+fn android_relogin_after_refresh_failure_clears_auth_error_but_keeps_pause() {
+    let conn = ash_core::db::open_in_memory_database().unwrap();
+    ash_core::db::ensure_sync_device_state(&conn, 1).unwrap();
+    let token = ash_sync::SealedOAuthToken {
+        access_token: "mock".into(),
+        refresh_token: None,
+        expires_at_ms: 3_600_000,
+        scope: ash_sync::DRIVE_FILE_SCOPE.into(),
+        account_email: None,
+        account_name: None,
+        updated_ms: 1,
+    };
+    let status = || {
+        conn.query_row(
+            "SELECT sync_status, last_error_code FROM sync_device_state WHERE singleton_id = 1",
+            [],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+        )
+        .unwrap()
+    };
+    ash_sync::persist_signed_in_device_state(&conn, &token, 1).unwrap();
+    assert!(ash_core::db::mark_sync_paused_after_restore(&conn, 2).unwrap());
+    mark_android_auth_required(&conn, 3);
+    assert_eq!(
+        status(),
+        ("paused_after_restore".into(), Some("auth_required".into()))
+    );
+    ash_sync::persist_signed_in_device_state(&conn, &token, 4).unwrap();
+    assert_eq!(status(), ("paused_after_restore".into(), None));
 }
 
 #[test]
