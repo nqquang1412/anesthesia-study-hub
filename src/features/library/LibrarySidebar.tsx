@@ -161,8 +161,7 @@ export function LibrarySidebar({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
 
-  const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
-  const [editingBookmarkLabel, setEditingBookmarkLabel] = useState<string>('');
+  const [bookmarkDraft, setBookmarkDraft] = useState<{ id: string; label: string } | null>(null);
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
@@ -186,11 +185,11 @@ export function LibrarySidebar({
   );
   const dismissMeta = useDraftBack(editingMeta && !!selectedBook, metaDirty, () => setEditingMeta(false), isSavingMeta);
   const editingBookmark = activeTab === 'bookmarks' && selectedBook
-    ? bookmarks.find(item => item.id === editingBookmarkId) : undefined;
-  const bookmarkDirty = !!editingBookmark && editingBookmarkLabel !== editingBookmark.label;
+    ? bookmarks.find(item => item.id === bookmarkDraft?.id) : undefined;
+  const bookmarkDirty = !!editingBookmark && bookmarkDraft?.label !== editingBookmark.label;
   const guardBookmark = useDraftGuard(bookmarkDirty);
   const dismissBookmark = (after?: () => void) => guardBookmark(() => {
-    setEditingBookmarkId(null);
+    setBookmarkDraft(null);
     after?.();
   });
   useBackLayer(!!editingBookmark, () => {
@@ -224,7 +223,7 @@ export function LibrarySidebar({
     setEditingMeta(false);
     setConfirmDeleteId(null);
     setBookMenuOpen(false);
-    setEditingBookmarkId(null);
+    setBookmarkDraft(null);
     if (selectedBook) {
       setMetaTitle(selectedBook.title);
       setMetaAuthors(selectedBook.authors);
@@ -293,19 +292,19 @@ export function LibrarySidebar({
     }
   };
 
-  const handleSaveBookmarkRename = async (event: FormEvent, bookmarkId: string) => {
+  const handleSaveBookmarkRename = async (event: FormEvent) => {
     event.preventDefault();
-    if (composingRef.current || isComposing) {
+    if (!bookmarkDraft || composingRef.current || isComposing) {
       return;
     }
-    const clean = editingBookmarkLabel.trim();
+    const clean = bookmarkDraft.label.trim();
     if (!clean) {
       return;
     }
     try {
-      const ok = await onRenameBookmark(bookmarkId, clean);
+      const ok = await onRenameBookmark(bookmarkDraft.id, clean);
       if (ok !== false) {
-        setEditingBookmarkId(null);
+        setBookmarkDraft(current => current === bookmarkDraft ? null : current);
       }
     } catch {
       // Parent handler populates errorMessage when available
@@ -947,15 +946,15 @@ export function LibrarySidebar({
                   key={bm.id}
                   className="lib-surface-recessed flex flex-col gap-1.5 rounded-lg border p-2"
                 >
-                  {editingBookmarkId === bm.id ? (
+                  {bookmarkDraft?.id === bm.id ? (
                     <form
-                      onSubmit={(e) => void handleSaveBookmarkRename(e, bm.id)}
+                      onSubmit={(e) => void handleSaveBookmarkRename(e)}
                       className="flex flex-wrap items-center gap-1"
                     >
                       <input
                         type="text"
-                        value={editingBookmarkLabel}
-                        onChange={(e) => setEditingBookmarkLabel(e.target.value)}
+                        value={bookmarkDraft.label}
+                        onChange={(e) => setBookmarkDraft({ id: bm.id, label: e.target.value })}
                         onCompositionStart={() => setComposingState(true)}
                         onCompositionEnd={() => setComposingState(false)}
                         aria-label="Sửa nhãn dấu trang"
@@ -999,10 +998,9 @@ export function LibrarySidebar({
                   <div className="flex flex-wrap items-center justify-end gap-1">
                     <button
                       type="button"
-                      disabled={editingBookmarkId === bm.id}
+                      disabled={bookmarkDraft?.id === bm.id}
                       onClick={() => dismissBookmark(() => {
-                        setEditingBookmarkId(bm.id);
-                        setEditingBookmarkLabel(bm.label);
+                        setBookmarkDraft({ id: bm.id, label: bm.label });
                       })}
                       className="ash-btn lib-compact-btn lib-badge-text min-h-touch px-2"
                       data-variant="ghost"
@@ -1014,7 +1012,7 @@ export function LibrarySidebar({
                     <button
                       type="button"
                       onClick={() => {
-                        if (editingBookmarkId === bm.id) guardBookmark(() => void handleDeleteBookmarkClick(bm.id));
+                        if (bookmarkDraft?.id === bm.id) guardBookmark(() => void handleDeleteBookmarkClick(bm.id));
                         else void handleDeleteBookmarkClick(bm.id);
                       }}
                       className="ash-btn lib-compact-btn lib-badge-text lib-danger-btn min-h-touch min-w-12 px-2"

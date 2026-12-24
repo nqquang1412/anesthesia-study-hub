@@ -341,6 +341,7 @@ export function FlashcardsView({
   const [deckDescInput, setDeckDescInput] = useState<string>('');
   const [deckColorInput, setDeckColorInput] = useState<string>('teal');
   const [isSavingDeck, setIsSavingDeck] = useState<boolean>(false);
+  const deckSaveRef = useRef<{ deckId?: string; edited: boolean } | null>(null);
   const showLoadMoreBusy = useDelayedBusy(isLoadingMore, { resetImmediate: Boolean(errorMessage) });
   const [confirmDeleteDeckId, setConfirmDeleteDeckId] = useState<string | null>(null);
   const [confirmDeleteCardId, setConfirmDeleteCardId] = useState<string | null>(null);
@@ -441,9 +442,17 @@ export function FlashcardsView({
   );
 
   const originalDeck = deckForm === 'create' ? null : deckForm;
+  const clearDeckSave = () => {
+    deckSaveRef.current = null;
+    setIsSavingDeck(false);
+  };
+  const closeDeckForm = () => {
+    clearDeckSave();
+    setDeckForm(null);
+  };
   useDraftBack(!!deckForm, deckNameInput !== (originalDeck?.name ?? '') ||
     deckDescInput !== (originalDeck?.description ?? '') || deckColorInput !== (originalDeck?.colorToken ?? 'teal'),
-    () => setDeckForm(null), isSavingDeck);
+    closeDeckForm, isSavingDeck);
   // Nút vừa bấm sẽ biến mất: ghi trước nơi nhận tiêu điểm, chỉ nhận khi tiêu điểm thật sự đã rơi.
   const restoreFocus = useRef<string | null>(null);
   const focusTarget = (id: string) => (node: HTMLElement | null) => {
@@ -1032,73 +1041,46 @@ export function FlashcardsView({
     };
   }, [activeReviewItem, handleSubmitReview, isModalOpen, isRevealed, isReviewBusy, markKeyboardRateIfFocused, mode]);
 
-  const handleOpenCreateDeck = () => {
+  const openDeckForm = (deck: FlashcardDeckRecord | null) => {
+    clearDeckSave();
     setConfirmDeleteDeckId(null);
-    setDeckForm('create');
-    setDeckNameInput('');
-    setDeckDescInput('');
-    setDeckColorInput('teal');
-    setErrorMessage(null);
-  };
-
-  const handleOpenEditDeck = () => {
-    if (!selectedDeck) {
-      return;
-    }
-    setConfirmDeleteDeckId(null);
-    setDeckForm(selectedDeck);
-    setDeckNameInput(selectedDeck.name);
-    setDeckDescInput(selectedDeck.description ?? '');
-    setDeckColorInput(selectedDeck.colorToken ?? 'teal');
+    setDeckForm(deck ?? 'create');
+    setDeckNameInput(deck?.name ?? '');
+    setDeckDescInput(deck?.description ?? '');
+    setDeckColorInput(deck?.colorToken ?? 'teal');
     setErrorMessage(null);
   };
 
   const handleSaveDeck = async () => {
+    if (!deckForm || deckSaveRef.current) return;
     const trimmedName = deckNameInput.trim();
     if (!trimmedName) {
       setErrorMessage('Vui lòng nhập tên bộ thẻ.');
       return;
     }
-    if (isSavingDeck) {
-      return;
-    }
+    const save = { deckId: originalDeck?.id, edited: false };
+    deckSaveRef.current = save;
     setIsSavingDeck(true);
     setErrorMessage(null);
     try {
       const trimmedDesc = deckDescInput.trim() || null;
-      if (deckForm === 'create') {
-        const created = await ashApi.flashcardCreateDeck(
-          trimmedName,
-          trimmedDesc,
-          deckColorInput,
-        );
-        if (unmountedRef.current) {
-          return;
-        }
-        setDecks((prev) => [...prev, created]);
-        setDeckForm(null);
-      } else if (originalDeck) {
-        const updated = await ashApi.flashcardUpdateDeck(
-          originalDeck.id,
-          trimmedName,
-          trimmedDesc,
-          deckColorInput,
-          originalDeck.sortOrder,
-        );
-        if (unmountedRef.current) {
-          return;
-        }
-        setDecks((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-        setDeckForm(null);
+      const saved = originalDeck
+        ? await ashApi.flashcardUpdateDeck(originalDeck.id, trimmedName, trimmedDesc, deckColorInput, originalDeck.sortOrder)
+        : await ashApi.flashcardCreateDeck(trimmedName, trimmedDesc, deckColorInput);
+      if (unmountedRef.current) return;
+      setDecks(prev => originalDeck
+        ? prev.map(deck => deck.id === saved.id ? saved : deck)
+        : [...prev, saved]);
+      if (deckSaveRef.current === save) {
+        // Nếu đang gõ tiếp, lần lưu sau phải sửa đúng bộ vừa tạo.
+        setDeckForm(save.edited ? saved : null);
       }
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && deckSaveRef.current === save) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSavingDeck(false);
-      }
+      if (!unmountedRef.current && deckSaveRef.current === save) clearDeckSave();
     }
   };
 
@@ -1119,6 +1101,7 @@ export function FlashcardsView({
       setHasMoreCards(false);
       beginNewReviewSession();
       setBrowseRequest({ deckId: null, targetCardId: null });
+      if (deckSaveRef.current?.deckId === selectedDeck.id) clearDeckSave();
       setDeckForm(current => current !== 'create' && current?.id === selectedDeck.id ? null : current);
       onDataChanged?.();
     } catch (err) {
@@ -1582,7 +1565,7 @@ export function FlashcardsView({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleOpenCreateDeck}
+              onClick={() => openDeckForm(null)}
               className="ash-btn min-h-touch"
               data-variant="ghost"
               data-size="sm"
@@ -1594,7 +1577,7 @@ export function FlashcardsView({
             {selectedDeck && (
               <button
                 type="button"
-                onClick={handleOpenEditDeck}
+                onClick={() => openDeckForm(selectedDeck)}
                 aria-label="Sửa bộ thẻ đang chọn"
                 className="ash-btn min-h-touch"
                 data-variant="ghost"
@@ -1655,7 +1638,10 @@ export function FlashcardsView({
         </div>
 
         {deckForm !== null && (
-          <div className="fc-deck-form flex flex-wrap items-end gap-3 rounded-lg border p-3">
+          <div
+            className="fc-deck-form flex flex-wrap items-end gap-3 rounded-lg border p-3"
+            onChange={() => { if (deckSaveRef.current) deckSaveRef.current.edited = true; }}
+          >
             <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-label">
               <span className="fc-text-secondary">Tên bộ thẻ</span>
               <input
@@ -1711,7 +1697,7 @@ export function FlashcardsView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setDeckForm(null)}
+                onClick={closeDeckForm}
                 className="ash-btn min-h-touch"
                 data-variant="ghost"
                 data-size="sm"

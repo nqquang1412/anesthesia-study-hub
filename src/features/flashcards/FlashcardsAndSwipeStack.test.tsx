@@ -586,6 +586,109 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardDeleteDeck).not.toHaveBeenCalled();
   });
 
+  describe('lưu bộ thẻ chậm (#129)', () => {
+    const name = () => container!.querySelector<HTMLInputElement>('[aria-label="Tên bộ thẻ"]');
+    const enter = (value: string) => act(async () => setInputValue(name()!, value));
+    const click = (label: string) => act(async () => Array.from(container!.querySelectorAll('button'))
+      .find(button => button.textContent === label || button.getAttribute('aria-label') === label)!.click());
+    const save = () => container!.querySelector<HTMLButtonElement>('.fc-deck-form button[data-variant="secondary"]')!;
+    const submit = () => act(async () => save().click());
+    const selectDeck = (index: number) => act(async () =>
+      container!.querySelectorAll<HTMLButtonElement>('.flashcards-decks button')[index].click());
+    const holdSave = (create: boolean) => {
+      let resolve!: (deck: FlashcardDeckRecord) => void;
+      let reject!: (error: Error) => void;
+      const pending = new Promise<FlashcardDeckRecord>((ok, fail) => { resolve = ok; reject = fail; });
+      (create ? mockedApi.flashcardCreateDeck : mockedApi.flashcardUpdateDeck).mockReturnValueOnce(pending);
+      return { resolve, reject };
+    };
+
+    beforeEach(async () => {
+      await act(async () => root!.render(<FlashcardsView initialCardId="fc-basic-2" />));
+    });
+
+    it.each(['tạo mới', 'sửa bộ khác', 'mở lại cùng bộ'])(
+      'lượt lưu cũ cập nhật danh sách và giữ nháp khi %s',
+      async mode => {
+        const create = mode === 'tạo mới';
+        const first = holdSave(create);
+        if (create) await click('Bộ thẻ mới');
+        else {
+          await selectDeck(2);
+          await click('Sửa bộ thẻ đang chọn');
+        }
+        await enter('Đã gửi');
+        await submit();
+        expect(save().disabled).toBe(true);
+        await click('Hủy');
+        if (create) await click('Bộ thẻ mới');
+        else {
+          if (mode === 'sửa bộ khác') await selectDeck(1);
+          await click('Sửa bộ thẻ đang chọn');
+        }
+        await enter('Đang gõ');
+        await act(async () => first.resolve({ ...CUSTOM_DECK, id: create ? 'new' : CUSTOM_DECK.id, name: 'Đã gửi' }));
+        expect(container!.querySelector('.flashcards-decks')?.textContent).toContain('Đã gửi');
+        expect(name()?.value).toBe('Đang gõ');
+        expect(save().disabled).toBe(false);
+      },
+    );
+
+    it('lỗi về muộn không hiện vào biểu mẫu mới', async () => {
+      const first = holdSave(true);
+      await click('Bộ thẻ mới');
+      await enter('Đã gửi');
+      await submit();
+      await click('Hủy');
+      await click('Bộ thẻ mới');
+      await enter('Đang gõ');
+      await act(async () => first.reject(new Error('Lỗi lượt cũ')));
+      expect(container!.textContent).not.toContain('Lỗi lượt cũ');
+      expect(name()?.value).toBe('Đang gõ');
+    });
+
+    it('lượt lưu cũ không khóa hay mở khóa lượt đang lưu của biểu mẫu mới', async () => {
+      const first = holdSave(true);
+      const second = holdSave(true);
+      await click('Bộ thẻ mới');
+      await enter('Lượt đầu');
+      await submit();
+      await click('Hủy');
+      await click('Bộ thẻ mới');
+      await enter('Lượt sau');
+      expect(save().disabled).toBe(false);
+      await submit();
+      expect(mockedApi.flashcardCreateDeck).toHaveBeenCalledTimes(2);
+      await act(async () => first.resolve({ ...CUSTOM_DECK, id: 'first', name: 'Lượt đầu' }));
+      expect(name()?.value).toBe('Lượt sau');
+      expect(save().disabled).toBe(true);
+      await act(async () => second.reject(new Error('Lỗi lượt sau')));
+      expect(container!.textContent).toContain('Lỗi lượt sau');
+      expect(save().disabled).toBe(false);
+    });
+
+    it.each(['tạo', 'sửa'])('giữ phần gõ thêm khi đang %s bộ thẻ và lưu tiếp vào đúng bộ', async mode => {
+      const create = mode === 'tạo';
+      const first = holdSave(create);
+      if (create) await click('Bộ thẻ mới');
+      else {
+        await selectDeck(2);
+        await click('Sửa bộ thẻ đang chọn');
+      }
+      await enter('Đã gửi');
+      await submit();
+      await enter('Gõ thêm');
+      const saved = { ...CUSTOM_DECK, id: create ? 'new' : CUSTOM_DECK.id, name: 'Đã gửi' };
+      await act(async () => first.resolve(saved));
+      expect(name()?.value).toBe('Gõ thêm');
+      expect(save().disabled).toBe(false);
+      mockedApi.flashcardUpdateDeck.mockResolvedValueOnce({ ...saved, name: 'Gõ thêm' });
+      await submit();
+      expect(mockedApi.flashcardUpdateDeck.mock.calls.at(-1)?.slice(0, 2)).toEqual([saved.id, 'Gõ thêm']);
+      expect(name()).toBeNull();
+    });
+  });
+
   it.each(['tạo mới', 'sửa bộ khác', 'sửa bộ bị xóa'])(
     'xóa bộ thẻ hoàn tất khi đang %s chỉ đóng biểu mẫu của bộ bị xóa',
     async (mode) => {
