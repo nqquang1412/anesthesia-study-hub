@@ -318,17 +318,13 @@ export function InlineClozeDrawer({
       : seed.basicBackDefault ?? currentBasePreset?.text ?? seed.quotedText
   ).trim();
   const defaultDeckId = (decks.find((deck) => deck.isDefault) ?? decks[0])?.id;
-  // Phần sẽ bị thay khi chọn đoạn nguồn khác. Mặt trước đã sửa tay thì luôn được giữ.
-  const sourceDirty =
+  const dirty =
     !savedCard &&
     (clozeTemplate !== (baseline?.template ?? baseTemplate) ||
+      basicFront !== (baseline?.front ?? baseBasicFront) ||
       basicBack !== (baseline?.back ?? baseBasicBack) ||
-      extraNote !== (baseline?.note ?? baseNote));
-  const dirty =
-    sourceDirty ||
-    (!savedCard &&
-      (basicFront !== (baseline?.front ?? baseBasicFront) ||
-        selectedDeckId !== (baseline?.deck ?? defaultDeckId)));
+      extraNote !== (baseline?.note ?? baseNote) ||
+      selectedDeckId !== (baseline?.deck ?? defaultDeckId));
 
   useEffect(() => {
     const leave = (event: Event) => {
@@ -365,22 +361,7 @@ export function InlineClozeDrawer({
     return 'handled';
   });
 
-  // Đặt hay bỏ chỗ trống vẫn là cùng đoạn nguồn; sửa chữ thì không còn.
-  const isPresetShown = (preset: InlineCardSourcePreset) =>
-    activePresetId === preset.id &&
-    clearBlanks(cardType === 'basic' ? basicBack : clozeTemplate).trim() === clearBlanks(preset.text).trim();
-
-  const handleSelectSourcePreset = async (preset: InlineCardSourcePreset) => {
-    if (isPresetShown(preset)) return;
-    if (sourceDirty) {
-      const ok = await confirm({
-        title: 'Thay nội dung đang sửa?',
-        message: 'Nội dung vừa chỉnh sửa sẽ được thay bằng đoạn nguồn này.',
-        accept: 'Thay nội dung',
-        cancel: 'Tiếp tục sửa',
-      });
-      if (!ok || unmountedRef.current || liveRef.current.seedKey !== seedKey) return;
-    }
+  const handleSelectSourcePreset = (preset: InlineCardSourcePreset) => {
     setActivePresetId(preset.id);
     setClozeTemplate(preset.text.trim());
     setBasicBack(preset.text.trim());
@@ -612,19 +593,22 @@ export function InlineClozeDrawer({
           )}
 
           {showSourcePresets && seed.sourcePresets && (
-            <RadioGroup className="flex flex-wrap items-center gap-1.5" aria-label="Chọn đoạn nguồn">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn đoạn nguồn">
               {seed.sourcePresets.map((preset) => (
-                <Radio
+                <button
                   key={preset.id}
+                  type="button"
                   data-testid={`source-preset-${preset.id}`}
-                  checked={isPresetShown(preset)}
-                  onClick={() => void handleSelectSourcePreset(preset)}
-                  className="ash-chip min-h-touch"
+                  aria-pressed={activePresetId === preset.id}
+                  onClick={() => handleSelectSourcePreset(preset)}
+                  className={`ash-chip min-h-touch${
+                    activePresetId === preset.id ? ' is-active' : ''
+                  }`}
                 >
                   {preset.label}
-                </Radio>
+                </button>
               ))}
-            </RadioGroup>
+            </div>
           )}
         </div>
       )}
