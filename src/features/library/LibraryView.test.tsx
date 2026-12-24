@@ -168,6 +168,27 @@ describe('LibrarySidebar · bảo vệ nháp', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('#129: đổi tên dấu trang không mất lượt ghép chữ trước input và lưu tiếp được sau blur', async () => {
+    const label = field('Sửa nhãn dấu trang')!;
+    let finish!: () => void;
+    mockedApi.libraryUpdateBookmark.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ ...bookmarkA, label: 'Nháp mới' });
+    }));
+    await click('Lưu nhãn dấu trang');
+    await act(async () => {
+      label.focus();
+      label.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    await act(async () => finish());
+    expect(document.activeElement).toBe(label);
+    await edit('Sửa nhãn dấu trang', 'Đã ghép');
+    await act(async () => label.blur());
+    mockedApi.libraryUpdateBookmark.mockResolvedValueOnce({ ...bookmarkA, label: 'Đã ghép' });
+    await click('Lưu nhãn dấu trang');
+    expect(mockedApi.libraryUpdateBookmark).toHaveBeenLastCalledWith(bookmarkA.id, 'Đã ghép');
+    expect(label.isConnected).toBe(false);
+  });
+
   it.each(['chuyển sang B', 'mở lại A', 'gõ tiếp trên A'])(
     'lưu nhãn A xong giữ nháp khi %s (#129)',
     async mode => {
@@ -1787,6 +1808,34 @@ describe('Lưu thông tin sách chậm (#129)', () => {
     const btn = Array.from(scope.querySelectorAll<HTMLButtonElement>('button')).find(matcher);
     expect(btn, desc).toBeTruthy();
     btn!.click();
+  });
+
+  it.each(['shelf', 'reader'] as const)('#129: giữ tên sách đang ghép và cho lưu sau blur thiếu compositionend (%s)', async (mode) => {
+    const book = makeBook('ime-book', 'Sách A');
+    mockedApi.libraryListBooks.mockResolvedValue([book]);
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} initialViewMode={mode} />));
+    await clickBtn(b => b.dataset.testid === (mode === 'reader' ? 'sidebar-book-more-btn' : 'bookshelf-more-ime-book'), 'menu');
+    await clickBtn(b => !!b.textContent?.includes('Sửa thông tin'), 'sửa');
+    await setField('Tên sách', 'Gửi đi');
+    const submit = () => clickBtn(b => b.type === 'submit' && !!b.textContent?.includes('Lưu'), 'lưu');
+    let finish!: () => void;
+    mockedApi.libraryUpdateBookMetadata.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ ...book, title: 'Gửi đi' });
+    }));
+    await submit();
+    const field = container!.querySelector<HTMLInputElement>('[aria-label="Tên sách"]')!;
+    await act(async () => {
+      field.focus();
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    await act(async () => finish());
+    expect(document.activeElement).toBe(field);
+    await setField('Tên sách', 'Gõ tiếp');
+    await act(async () => field.blur());
+    mockedApi.libraryUpdateBookMetadata.mockResolvedValueOnce({ ...book, title: 'Gõ tiếp' });
+    await submit();
+    expect(mockedApi.libraryUpdateBookMetadata).toHaveBeenCalledTimes(2);
+    expect(field.isConnected).toBe(false);
   });
 
   it('LibraryBookshelf: gõ thêm khi đang lưu thông tin sách giữ chữ và lưu tiếp được; lưu thường vẫn đóng; lưu lỗi giữ chữ', async () => {

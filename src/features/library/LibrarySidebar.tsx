@@ -146,7 +146,6 @@ export function LibrarySidebar({
   onDeleteBookmark,
 }: LibrarySidebarProps) {
   const composingRef = useRef<boolean>(false);
-  const [isComposing, setIsComposing] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<LibrarySidebarTab>('toc');
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
@@ -157,7 +156,7 @@ export function LibrarySidebar({
   const [metaAliases, setMetaAliases] = useState<string>('');
   const [metaOffset, setMetaOffset] = useState<string>('0');
   const [isSavingMeta, setIsSavingMeta] = useState<boolean>(false);
-  const metaSaveRef = useRef<{ bookId: string; edited: boolean } | null>(null);
+  const metaSaveRef = useRef<{ edited: boolean } | null>(null);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
@@ -186,6 +185,7 @@ export function LibrarySidebar({
   };
   const closeMetaForm = () => {
     clearMetaSave();
+    composingRef.current = false;
     setEditingMeta(false);
   };
   const metaDirty = editingMeta && !!selectedBook && (
@@ -220,11 +220,6 @@ export function LibrarySidebar({
     }
   }, [books.length]);
 
-  const setComposingState = (next: boolean) => {
-    composingRef.current = next;
-    setIsComposing(next);
-  };
-
   const previousBookId = useRef(selectedBook?.id);
   useEffect(() => {
     if (previousBookId.current === selectedBook?.id) return;
@@ -258,7 +253,7 @@ export function LibrarySidebar({
 
   const handleSaveMetadata = async (event: FormEvent) => {
     event.preventDefault();
-    if (!selectedBook || composingRef.current || isComposing || metaSaveRef.current) {
+    if (!selectedBook || composingRef.current || metaSaveRef.current) {
       return;
     }
     const parsedAliases = metaAliases
@@ -266,7 +261,7 @@ export function LibrarySidebar({
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
     const parsedOffset = Number.parseInt(metaOffset, 10);
-    const save = { bookId: selectedBook.id, edited: false };
+    const save = { edited: false };
     metaSaveRef.current = save;
     setIsSavingMeta(true);
     try {
@@ -308,7 +303,7 @@ export function LibrarySidebar({
 
   const handleSaveBookmarkRename = async (event: FormEvent) => {
     event.preventDefault();
-    if (!bookmarkDraft || composingRef.current || isComposing) {
+    if (!bookmarkDraft || composingRef.current) {
       return;
     }
     const clean = bookmarkDraft.label.trim();
@@ -760,6 +755,12 @@ export function LibrarySidebar({
       {editingMeta && selectedBook && (
         <form
           onSubmit={(e) => void handleSaveMetadata(e)}
+          onCompositionStart={() => {
+            composingRef.current = true;
+            if (metaSaveRef.current) metaSaveRef.current.edited = true;
+          }}
+          onCompositionEnd={() => { composingRef.current = false; }}
+          onBlur={() => { composingRef.current = false; }}
           onChange={() => {
             if (metaSaveRef.current) metaSaveRef.current.edited = true;
           }}
@@ -783,8 +784,6 @@ export function LibrarySidebar({
             type="text"
             value={metaTitle}
             onChange={(e) => setMetaTitle(e.target.value)}
-            onCompositionStart={() => setComposingState(true)}
-            onCompositionEnd={() => setComposingState(false)}
             placeholder="Tên sách"
             aria-label="Tên sách"
             className="lib-input min-h-touch rounded-lg border px-2.5 text-label outline-none"
@@ -794,8 +793,6 @@ export function LibrarySidebar({
             type="text"
             value={metaAuthors}
             onChange={(e) => setMetaAuthors(e.target.value)}
-            onCompositionStart={() => setComposingState(true)}
-            onCompositionEnd={() => setComposingState(false)}
             placeholder="Tác giả"
             aria-label="Tác giả"
             className="lib-input min-h-touch rounded-lg border px-2.5 text-label outline-none"
@@ -805,8 +802,6 @@ export function LibrarySidebar({
             type="text"
             value={metaAliases}
             onChange={(e) => setMetaAliases(e.target.value)}
-            onCompositionStart={() => setComposingState(true)}
-            onCompositionEnd={() => setComposingState(false)}
             placeholder="Biệt danh trích dẫn (cách nhau dấu phẩy: Millers, Miller 9e)"
             aria-label="Biệt danh trích dẫn"
             className="lib-input min-h-touch rounded-lg border px-2.5 text-label outline-none"
@@ -821,8 +816,6 @@ export function LibrarySidebar({
               type="number"
               value={metaOffset}
               onChange={(e) => setMetaOffset(e.target.value)}
-              onCompositionStart={() => setComposingState(true)}
-              onCompositionEnd={() => setComposingState(false)}
               className="lib-input num min-h-touch w-24 rounded-lg border px-2 text-center text-label outline-none"
             />
           </div>
@@ -910,8 +903,6 @@ export function LibrarySidebar({
                     type="search"
                     value={tocFilter}
                     onChange={(e) => setTocFilter(e.target.value)}
-                    onCompositionStart={() => setComposingState(true)}
-                    onCompositionEnd={() => setComposingState(false)}
                     placeholder="Lọc chương..."
                     aria-label="Lọc mục lục"
                     data-recessed="true"
@@ -972,8 +963,13 @@ export function LibrarySidebar({
                         type="text"
                         value={bookmarkDraft.label}
                         onChange={(e) => setBookmarkDraft({ id: bm.id, label: e.target.value })}
-                        onCompositionStart={() => setComposingState(true)}
-                        onCompositionEnd={() => setComposingState(false)}
+                        onCompositionStart={() => {
+                          composingRef.current = true;
+                          // Tách lượt ghép khỏi bản nháp mà lần lưu trước đang giữ.
+                          setBookmarkDraft({ ...bookmarkDraft });
+                        }}
+                        onCompositionEnd={() => { composingRef.current = false; }}
+                        onBlur={() => { composingRef.current = false; }}
                         aria-label="Sửa nhãn dấu trang"
                         className="lib-input min-h-touch min-w-0 flex-1 rounded border px-2 text-label outline-none"
                       />

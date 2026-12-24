@@ -107,6 +107,7 @@ export interface PdfReaderToolbarProps {
   onUndo: () => void;
   onOpenBookmarkPopover: () => void;
   onToggleSearch: () => void;
+  onBookmarkCompositionStart?: () => void;
   onBookmarkLabelChange: (val: string) => void;
   onSaveBookmark: (event: FormEvent) => void;
   onRemoveBookmark: () => void;
@@ -156,6 +157,7 @@ export function PdfReaderToolbar({
   onUndo,
   onOpenBookmarkPopover,
   onToggleSearch,
+  onBookmarkCompositionStart,
   onBookmarkLabelChange,
   onSaveBookmark,
   onRemoveBookmark,
@@ -730,7 +732,11 @@ export function PdfReaderToolbar({
             type="text"
             value={bookmarkLabelInput}
             onChange={(e) => onBookmarkLabelChange(e.target.value)}
-            onCompositionStart={() => onSetComposingState(true)}
+            onBlur={() => onSetComposingState(false)}
+            onCompositionStart={() => {
+              onBookmarkCompositionStart?.();
+              onSetComposingState(true);
+            }}
             onCompositionEnd={() => onSetComposingState(false)}
             placeholder="Nhãn dấu trang (từ 4 ký tự để lập chỉ mục thuật ngữ)..."
             aria-label="Nhãn dấu trang"

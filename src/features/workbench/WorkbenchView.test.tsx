@@ -9342,6 +9342,45 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
     intervalPreviewsExact: true,
   });
 
+  it.each(['thành công', 'lỗi', 'xong lúc quay lại'])('#129: A → B → A giữ đúng lượt chấm khi %s', async (mode) => {
+    setViewportDesktop(true);
+    const a = makeTutorState(true, 1);
+    const b = makeTutorState(true, 2);
+    b.activeItem.srs = { ...b.activeItem.srs!, lastLogId: 'log-B' };
+    const savingA = deferred<ReturnType<typeof makeOverrideOutcome>>();
+    const savingB = deferred<ReturnType<typeof makeOverrideOutcome>>();
+    const reloadA = deferred<StudySessionStateDto>();
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(a).mockResolvedValueOnce(b).mockReturnValueOnce(reloadA.promise);
+    mockedApi.srsOverrideReview.mockReturnValueOnce(savingA.promise).mockReturnValueOnce(savingB.promise);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={a.session.id} />));
+    const jump = (i: number) => act(async () => container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[i].click());
+    const rate = (i: number) => act(async () => container!.querySelectorAll<HTMLButtonElement>('button.rate-btn')[i].click());
+    const status = () => container!.querySelector<HTMLElement>('[data-testid="fsrs-saved-status"]')!;
+    await rate(3);
+    await jump(1);
+    await rate(1);
+    await jump(0);
+    const finishA = () => act(async () => {
+      if (mode === 'lỗi') savingA.reject(new Error('Lỗi chấm A'));
+      else savingA.resolve(makeOverrideOutcome('easy', 'log-A-new', 13));
+    });
+    if (mode === 'xong lúc quay lại') await finishA();
+    await act(async () => reloadA.resolve(a));
+    if (mode !== 'xong lúc quay lại') {
+      expect(status().dataset.state).toBe('saving');
+      await rate(2);
+      await finishA();
+    }
+    await act(async () => savingB.resolve(makeOverrideOutcome('hard', 'log-B-new', 4)));
+    expect(mockedApi.srsOverrideReview.mock.calls.map(([id, code]) => [id, code])).toEqual([['log-1', 4], ['log-B', 2]]);
+    expect(status().textContent).toContain(mode === 'lỗi' ? 'Không lưu được mức mới' : '13 ngày');
+    mockedApi.srsOverrideReview.mockResolvedValueOnce(makeOverrideOutcome('hard', 'log-A-retry', 2));
+    await rate(1);
+    expect(mockedApi.srsOverrideReview).toHaveBeenLastCalledWith(
+      mode === 'lỗi' ? 'log-1' : 'log-A-new', 2, expect.any(String),
+    );
+  });
+
   it('đổi câu trong lúc đang lưu mức mới không báo nhầm "Đã lưu" trên câu cũ, câu mới không hiện "Đang lưu mức mới…" và phản hồi cũ không đụng câu mới', async () => {
     setViewportDesktop(true);
     const q1 = makeTutorState(true, 1);

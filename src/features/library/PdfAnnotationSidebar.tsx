@@ -2,7 +2,7 @@ import { Highlighter, Plus, Trash2, X } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useDraftGuard } from '../../app/ConfirmDialog';
 import { useImperativeHandle, type MutableRefObject, type Ref } from 'react';
-import type { NormalizedRect } from '../../lib/tauriApi';
+import type { LibraryHighlight, NormalizedRect } from '../../lib/tauriApi';
 import { HIGHLIGHT_COLOR_OPTIONS, type HighlightColorKey } from './PdfPageCanvas';
 
 export interface HighlightDraft {
@@ -19,25 +19,28 @@ export interface HighlightDraft {
   base: { colorKey: HighlightColorKey; noteText: string; termTags: string[] };
 }
 
-/** Nháp đã gửi đi mà chưa biết kết quả, hoặc đã lỗi và đang chờ được hiện lại. */
-export interface SavingDraft {
-  bookId: string;
+export interface HighlightEditor {
+  id: symbol;
+  version: number;
   draft: HighlightDraft;
   customTagInput: string;
-  result: Promise<unknown>;
-  failed?: boolean;
-  edited?: boolean;
-  kind?: 'save' | 'delete';
 }
 
-// Nơi giữ nháp khi khung đọc bị dựng lại do đổi bố cục.
-export type HighlightDraftStore = MutableRefObject<{
+export interface HighlightWrite {
+  editor: HighlightEditor | null; // Tô nhanh không mở khung.
+  before?: LibraryHighlight;
+  kind: 'save' | 'delete' | 'cloze';
+  result: Promise<{ saved: LibraryHighlight | void } | { error: unknown }>;
+}
+
+export interface HighlightDraftState {
   bookId: string;
-  draft: HighlightDraft | null;
-  customTagInput: string;
-  saving: SavingDraft[];
-  activeSave?: SavingDraft | null;
-} | null>;
+  editor: HighlightEditor | null;
+  writes: HighlightWrite[];
+  waiting: HighlightEditor[]; // Lưu lỗi khi nháp khác đang mở.
+}
+
+export type HighlightDraftStore = MutableRefObject<HighlightDraftState | null>;
 
 export function isDraftDirty({ base, ...draft }: HighlightDraft, customTagInput: string): boolean {
   return draft.noteText !== base.noteText || draft.colorKey !== base.colorKey ||
@@ -249,6 +252,7 @@ export function PdfAnnotationSidebar({
   return (
     <div
       ref={panelRef}
+      onBlur={() => onSetComposingState(false)}
       tabIndex={-1}
       role="dialog"
       aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"

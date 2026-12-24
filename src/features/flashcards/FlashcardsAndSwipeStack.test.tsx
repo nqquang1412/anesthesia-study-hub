@@ -3732,6 +3732,30 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       const saveBtn = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
         .find((b) => b.textContent?.includes('Lưu thẻ') || b.textContent?.includes('Đang lưu'))!;
 
+      it('#129: tạo thẻ xong giữa compositionstart và input giữ nguyên ô đang ghép', async () => {
+        const close = vi.fn();
+        await act(async () => root!.render(
+          <FlashcardEditorModal isOpen decks={[DEFAULT_DECK]} onClose={close} onSaved={vi.fn()} />,
+        ));
+        await act(async () => setInputValue(clozeField()!, 'Thẻ {{c1::mới}}'));
+        let finish!: () => void;
+        mockedApi.flashcardCreateCard.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(CARD_CLOZE_QBANK); }));
+        await act(async () => saveBtn().click());
+        const field = noteField()!;
+        await act(async () => {
+          field.focus();
+          field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        });
+        await act(async () => finish());
+        expect(close).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(field);
+        await act(async () => { setInputValue(field, 'Chữ mới'); field.blur(); });
+        mockedApi.flashcardUpdateCard.mockResolvedValueOnce(CARD_CLOZE_QBANK);
+        await act(async () => saveBtn().click());
+        expect(mockedApi.flashcardUpdateCard).toHaveBeenCalledWith(CARD_CLOZE_QBANK.id, expect.objectContaining({ extraNote: 'Chữ mới' }));
+        expect(close).toHaveBeenCalledOnce();
+      });
+
       it('gõ tiếp khi đang tạo thẻ giữ mở khung và lưu lần hai sửa đúng thẻ vừa tạo, không tạo trùng', async () => {
         const onClose = vi.fn();
         const onSaved = vi.fn();

@@ -90,7 +90,7 @@ export function FlashcardEditorModal({
   const pressedOutsideRef = useRef<boolean>(false);
   const unmountedRef = useRef<boolean>(false);
   const modalSessionRef = useRef<number>(0);
-  const saveRef = useRef<{ sessionId: number; edited: boolean } | null>(null);
+  const saveRef = useRef<{ edited: boolean } | null>(null);
 
   const defaultDeckId =
     initialDeckId ?? decks.find((d) => d.isDefault)?.id ?? decks[0]?.id ?? 'deck-default';
@@ -269,9 +269,8 @@ export function FlashcardEditorModal({
       }
     }
 
-    const sessionId = modalSessionRef.current;
     const targetCard = currentCard;
-    const save = { sessionId, edited: false };
+    const save = { edited: false };
     saveRef.current = save;
     setIsSaving(true);
     try {
@@ -361,6 +360,12 @@ export function FlashcardEditorModal({
       }}
       onKeyDown={handleDialogKeyDown}
       onPaste={handlePaste}
+      onCompositionStart={() => {
+        composingRef.current = true;
+        markEdited();
+      }}
+      onCompositionEnd={() => { composingRef.current = false; }}
+      onBlur={() => { composingRef.current = false; }}
     >
       <div className="flashcard-editor-head fc-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -445,12 +450,6 @@ export function FlashcardEditorModal({
                   setFront(e.target.value);
                   setErrorMessage(null);
                 }}
-                onCompositionStart={() => {
-                  composingRef.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composingRef.current = false;
-                }}
                 placeholder="Nhập câu hỏi hoặc khái niệm cần nhớ..."
                 className="field-textarea"
               />
@@ -468,12 +467,6 @@ export function FlashcardEditorModal({
                   markEdited();
                   setBack(e.target.value);
                   setErrorMessage(null);
-                }}
-                onCompositionStart={() => {
-                  composingRef.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composingRef.current = false;
                 }}
                 placeholder="Nhập đáp án hoặc giải thích..."
                 className="field-textarea"
@@ -507,12 +500,6 @@ export function FlashcardEditorModal({
                 setClozeTemplate(e.target.value);
                 setErrorMessage(null);
               }}
-              onCompositionStart={() => {
-                composingRef.current = true;
-              }}
-              onCompositionEnd={() => {
-                composingRef.current = false;
-              }}
               placeholder="Nhập câu cần nhớ, chọn cụm từ rồi bấm Ẩn cụm từ đã chọn"
               className="field-textarea"
             />
@@ -536,12 +523,6 @@ export function FlashcardEditorModal({
             onChange={(e) => {
               markEdited();
               setExtraNote(e.target.value);
-            }}
-            onCompositionStart={() => {
-              composingRef.current = true;
-            }}
-            onCompositionEnd={() => {
-              composingRef.current = false;
             }}
             placeholder="Mẹo nhớ lâm sàng, chống chỉ định (tùy chọn)..."
             className="field-input min-h-touch"

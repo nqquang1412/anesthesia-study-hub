@@ -2500,6 +2500,11 @@ describe('LibraryView resilience & mobile targets', () => {
       await rotate();
     });
 
+    afterEach(() => {
+      mockedApi.libraryCreateHighlight.mockReset();
+      mockedApi.libraryUpdateHighlight.mockReset();
+    });
+
     it.each([1, 2])('lưu lỗi sau %i lần dựng lại thì nháp về đúng highlight', async (times) => {
       await pin('a');
       await type('Nháp dở');
@@ -2597,6 +2602,17 @@ describe('LibraryView resilience & mobile targets', () => {
       expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(1);
     });
 
+    const selectSpan = async (index: number, top: number) => {
+      const range = document.createRange();
+      range.selectNodeContents(container!.querySelectorAll('.pdf-text-span')[index].firstChild!);
+      Object.defineProperty(range, 'getClientRects', { value: () => [new DOMRect(60, top, 180, 24)] });
+      vi.spyOn(container!.querySelector('[data-page-canvas="0"]')!, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 0, 600, 800));
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      await act(async () => { document.dispatchEvent(new Event('selectionchange')); });
+    };
+
     const selectNewSpan = async (onCloze?: (target: PdfHighlightClozeTarget) => void) => {
       mockedApi.libraryGetPageTextLayout.mockResolvedValue({
         page_index: 0, width_pt: 612, height_pt: 792,
@@ -2612,16 +2628,165 @@ describe('LibraryView resilience & mobile targets', () => {
           onCreateClozeFromHighlight={onCloze}
         />,
       ));
-      const range = document.createRange();
-      range.selectNodeContents(container!.querySelector('.pdf-text-span')!.firstChild!);
-      Object.defineProperty(range, 'getClientRects', { value: () => [new DOMRect(60, 560, 180, 24)] });
-      vi.spyOn(container!.querySelector('[data-page-canvas="0"]')!, 'getBoundingClientRect')
-        .mockReturnValue(new DOMRect(0, 0, 600, 800));
-      window.getSelection()!.removeAllRanges();
-      window.getSelection()!.addRange(range);
-      await act(async () => { document.dispatchEvent(new Event('selectionchange')); });
+      await selectSpan(0, 560);
       await click(container!.querySelector('[data-testid="touch-highlight-btn-0"]')!);
     };
+
+    it.each([true, false])('#129: tô nhanh A về trước B không làm B được tạo lần hai sau xoay (gõ thêm %s)', async more => {
+      mockedApi.libraryGetPageTextLayout.mockResolvedValue({
+        page_index: 0, width_pt: 612, height_pt: 792,
+        spans: ['Đoạn A', 'Đoạn B'].map((text, i) => ({ text, x: 0.1, y: 0.6 + i / 10, w: 0.3, h: 0.03 })),
+      } as never);
+      await rotate();
+      const quick = hold('libraryCreateHighlight');
+      await selectSpan(0, 480);
+      await click(container!.querySelector('[data-testid="quick-hl-teal"]')!);
+      await selectSpan(1, 560);
+      await click(container!.querySelector('[data-testid="touch-highlight-btn-0"]')!);
+      await type('Gửi B');
+      const save = hold('libraryCreateHighlight');
+      await click(button('Lưu highlight'));
+      if (more) await type('Gõ tiếp B');
+      await quick.ok(hl('A', 0.6));
+      await rotate();
+      await save.ok({ ...hl('B', 0.7), noteText: 'Gửi B' });
+      if (!more) {
+        expect(note()).toBeNull();
+        return;
+      }
+      expect(note()?.value).toBe('Gõ tiếp B');
+      mockedApi.libraryCreateHighlight.mockResolvedValue(hl('duplicate', 0.7));
+      mockedApi.libraryUpdateHighlight.mockResolvedValue({ ...hl('B', 0.7), noteText: 'Gõ tiếp B' });
+      await click(button('Lưu highlight'));
+      expect(mockedApi.libraryCreateHighlight.mock.calls.map(([p]) => p.quotedText)).toEqual(['Đoạn A', 'Đoạn B']);
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledWith('B', expect.objectContaining({ noteText: 'Gõ tiếp B' }));
+    });
+
+    it('#129: tô nhanh ở sách A về muộn không hiện pin A trong sách B', async () => {
+      const other = { ...TEST_BOOK, id: '22222222-2222-4222-8222-222222222223', title: 'Sách B' };
+      const opened = await mockedApi.libraryOpenBook.mock.results.at(-1)!.value;
+      mockedApi.libraryListBooks.mockResolvedValue([TEST_BOOK, other]);
+      mockedApi.libraryListHighlights.mockResolvedValue([]);
+      mockedApi.libraryOpenBook.mockImplementation(async (id) => ({
+        ...opened, book: id === other.id ? other : TEST_BOOK, metadata: { ...opened.metadata, bookId: id },
+      }));
+      const jump = (bookId: string) => act(async () => root!.render(<LibraryView jumpTarget={{ bookId, pageIndex: 0 }} />));
+      await jump(TEST_BOOK.id);
+      await selectSpan(0, 160);
+      const quick = hold('libraryCreateHighlight');
+      await click(container!.querySelector('[data-testid="quick-hl-teal"]')!);
+      expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledOnce();
+      await jump(other.id);
+      expect(container!.querySelector('[aria-label="Trình đọc PDF: Sách B"]')).not.toBeNull();
+      await quick.ok(hl('fromA', 0.2));
+      expect(container!.querySelector('[data-highlight-pin="fromA"]')).toBeNull();
+    });
+
+    it('#129: mở PDF chậm sau xoay không đè lần sửa vừa lưu', async () => {
+      await selectNewSpan();
+      await type('Lần đầu');
+      const save = hold('libraryCreateHighlight');
+      await click(button('Lưu highlight'));
+      await type('Lần hai');
+      const first = { ...hl('new', 0.7), noteText: 'Lần đầu' };
+      const opened = await mockedApi.libraryOpenBook.mock.results.at(-1)!.value;
+      let finish!: () => void;
+      mockedApi.libraryOpenBook.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(opened); }));
+      mockedApi.libraryListHighlights.mockResolvedValueOnce([first, hl('a', 0.2)]);
+      await rotate();
+      await save.ok(first);
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...first, noteText: 'Lần hai' });
+      await click(button('Lưu highlight'));
+      await act(async () => finish());
+      expect(container!.querySelector('[data-highlight-pin="a"]')).not.toBeNull();
+      await pin('new');
+      expect(note()?.value).toBe('Lần hai');
+    });
+
+    it('#129: mở lại cùng pin khi đang lưu rồi đổi màu không ghi đè chữ đã gửi', async () => {
+      await pin('a');
+      await type('Ghi mới');
+      const save = hold('libraryUpdateHighlight');
+      await click(button('Lưu highlight'));
+      await rotate();
+      await pin('a');
+      await click(container!.querySelector('.pdf-annotation button[data-hl-color="amber"]')!);
+      const saved = { ...hl('a', 0.2), noteText: 'Ghi mới' };
+      await save.ok(saved);
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...saved, colorKey: 'amber' });
+      await click(button('Lưu highlight'));
+      expect(mockedApi.libraryUpdateHighlight).toHaveBeenLastCalledWith('a',
+        expect.objectContaining({ noteText: 'Ghi mới', colorKey: 'amber' }));
+    });
+
+    it('#129: xóa lỗi sau xoay trả cả chữ gõ trong khi xóa', async () => {
+      await pin('a');
+      const remove = hold('libraryDeleteHighlight');
+      await click(button('Xóa highlight'));
+      await type('Gõ thêm sau khi xóa');
+      await rotate();
+      await remove.fail();
+      expect(note()?.value).toBe('Gõ thêm sau khi xóa');
+      expect(button('Lưu highlight').disabled).toBe(false);
+    });
+
+    it('#129: lưu ghi chú xong giữa compositionstart và input giữ tiêu điểm', async () => {
+      await pin('a');
+      const save = hold('libraryUpdateHighlight');
+      await click(button('Lưu highlight'));
+      const field = note()!;
+      await act(async () => {
+        field.focus();
+        field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      });
+      await save.ok(hl('a', 0.2));
+      expect(field.isConnected).toBe(true);
+      expect(document.activeElement).toBe(field);
+      await act(async () => field.blur());
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce(hl('a', 0.2));
+      await click(button('Lưu highlight'));
+      expect(note()).toBeNull();
+    });
+
+    it.each(['đổi trang', 'ghép chữ', 'tải trễ dấu cùng trang'])('#129: giữ đích dấu trang khi %s giữa hai lần lưu', async (action) => {
+      const bm = (id: string, pageIndex: number) => ({
+        id, bookId: TEST_BOOK.id, pageIndex, label: 'Nhãn ' + id, createdMs: 1, updatedMs: 1,
+      });
+      let load!: () => void;
+      if (action === 'tải trễ dấu cùng trang') {
+        mockedApi.libraryListBookmarks.mockReturnValueOnce(new Promise(resolve => { load = () => resolve([bm('B', 0)]); }));
+      } else {
+        mockedApi.libraryListBookmarks.mockResolvedValueOnce([bm('B', 1)]);
+      }
+      await rotate();
+      await click(button('Thêm công cụ PDF'));
+      await click(container!.querySelector('[data-testid="pdf-more-bookmark-btn"]')!);
+      const field = container!.querySelector<HTMLInputElement>('[aria-label="Nhãn dấu trang"]')!;
+      const submit = () => click(field.form!.querySelector('button[type="submit"]')!);
+      const label = () => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Tiếp A');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      let finish!: () => void;
+      mockedApi.libraryCreateBookmark.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(bm('A', 0)); }));
+      await submit();
+      field.focus();
+      if (action === 'ghép chữ') {
+        await act(async () => { field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+      } else {
+        await label();
+        if (action === 'đổi trang') await click(button('Trang sau'));
+      }
+      await act(async () => finish());
+      if (action === 'tải trễ dấu cùng trang') await act(async () => load());
+      expect(field.isConnected).toBe(true);
+      await label();
+      await act(async () => field.blur()); // WebView không gửi compositionend.
+      mockedApi.libraryUpdateBookmark.mockResolvedValueOnce(bm('A', 0));
+      await submit();
+      expect(mockedApi.libraryUpdateBookmark).toHaveBeenCalledExactlyOnceWith('A', 'Tiếp A');
+      expect(field.isConnected).toBe(false);
+    });
 
     it('#129: gõ thêm khi đang tạo highlight giữ mở khung và lưu lần hai sửa đúng highlight vừa tạo, không tạo trùng', async () => {
       await selectNewSpan();

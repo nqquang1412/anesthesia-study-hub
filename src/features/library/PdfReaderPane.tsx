@@ -398,14 +398,7 @@ export function PdfReaderPane({
   requestScrollToPageRef.current = viewport.requestScrollToPage;
   scrollIfDifferentPageRef.current = viewport.scrollIfDifferentPage;
   showUndoToastRef.current = history.showUndoToast;
-  onApplyLoadedAnnotationsRef.current = (loadedHighlights, loadedBookmarks) => {
-    setHighlights(loadedHighlights);
-    highlightsRef.current = loadedHighlights;
-    setBookmarks(loadedBookmarks);
-    bookmarksRef.current = loadedBookmarks;
-    onHighlightsChangedRef.current?.(loadedHighlights);
-    onBookmarksChangedRef.current?.(loadedBookmarks);
-  };
+  onApplyLoadedAnnotationsRef.current = annotations.applyLoadedAnnotations;
   onResetBookAuxStateRef.current = () => {
     search.resetSearchForBook();
     annotations.clearNativeSelection();
@@ -466,8 +459,8 @@ export function PdfReaderPane({
     return 'handled';
   });
   const dismissBookmark = useDraftBack(annotations.bookmarkPopoverOpen,
-    annotations.bookmarkLabelInput !== (annotations.currentPageBookmark?.label ?? `Trang ${viewport.visiblePage + 1}`),
-    () => annotations.setBookmarkPopoverOpen(false), annotations.isSavingBookmark);
+    annotations.bookmarkLabelInput !== (annotations.currentPageBookmark?.label ?? `Trang ${annotations.bookmarkPage + 1}`),
+    annotations.closeBookmark, annotations.isSavingBookmark);
   useLayoutEffect(() => {
     // Chỉ khôi phục khi đóng thanh tìm hoặc khung nháp highlight của cùng sách và tiêu điểm vừa mất.
     const wasSearching = searchingBook.current === book.id;
@@ -700,6 +693,7 @@ export function PdfReaderPane({
             requestAnimationFrame(() => searchInputRef.current?.focus());
           }
         }}
+        onBookmarkCompositionStart={annotations.markBookmarkEdited}
         onBookmarkLabelChange={annotations.setBookmarkLabelInput}
         onSaveBookmark={(e) => void annotations.handleSaveBookmark(e)}
         onRemoveBookmark={() => void annotations.handleRemoveBookmark()}
@@ -916,7 +910,10 @@ export function PdfReaderPane({
             canCreateCloze={Boolean(onCreateClozeFromHighlight)}
             composingRef={composingRef}
             isComposing={isComposing}
-            onSetComposingState={setComposingState}
+            onSetComposingState={next => {
+              if (next) annotations.markHighlightEdited();
+              setComposingState(next);
+            }}
             onCloseDraft={annotations.closeHighlightDraft}
             guardRef={draftGuard}
             panelRef={annotationPanel}
