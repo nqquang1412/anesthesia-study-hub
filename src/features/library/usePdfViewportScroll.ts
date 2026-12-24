@@ -15,6 +15,7 @@ import {
   type LibraryHighlight,
   type PdfPageLink,
   type PdfPageMetrics,
+  type PdfSearchHit,
 } from '../../lib/tauriApi';
 import { type NavHistoryEntry, clampPage, clampScale } from './PdfReaderToolbar';
 import { viewportWidth } from '../../app/layout';
@@ -25,6 +26,7 @@ import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../
 const closingBooks = new Map<string, Promise<void>>();
 
 const PAGE_GAP_PX = 16;
+const PAGE_TOP_PX = 12;
 const METRICS_BATCH_SIZE = 200;
 const POSITION_SAVE_DEBOUNCE_MS = 350;
 const MAX_NAV_HISTORY = 30;
@@ -34,9 +36,23 @@ const EMPTY_METRICS_BY_PAGE: Record<number, PdfPageMetrics> = {};
 
 interface ViewportInlineMetrics {
   clientWidth: number;
+  clientHeight: number;
   inlinePad: number | null;
   fitWidth: number | null;
   narrowFallback: boolean;
+}
+
+// Mỗi đoạn là hai mép của một mảnh khớp, theo cùng một trục trong vùng cuộn.
+export function searchScrollOffset(current: number, size: number, spans: [number, number][]) {
+  const start = Math.floor(Math.min(...spans.map(([a]) => a)));
+  const end = Math.ceil(Math.max(...spans.map(([, b]) => b)));
+  if (end - start <= size) return Math.max(end - size, Math.min(current, start));
+
+  // Không vừa: giữ trọn mảnh đầu và lấy thêm phần còn lại về phía khung bao.
+  const [first, last] = spans[0];
+  const min = Math.max(start, Math.ceil(last) - size);
+  const max = Math.min(end - size, Math.floor(first));
+  return Math.min(max, Math.max(min, current));
 }
 
 interface ScrollbarOscillationContext {
@@ -213,7 +229,9 @@ export function usePdfViewportScroll({
   setPaneError,
   reportError,
 }: UsePdfViewportScrollOptions) {
-  const programmaticTop = useRef<number | null>(null);
+  const programmaticScroll = useRef<{ top: number; left: number } | null>(null);
+  const searchHit = useRef<PdfSearchHit | null>(null);
+  const trimLeft = useRef<number | null>(null);
   const [openedBookKey, setOpenedBookKey] = useState<string | null>(null);
   const openedBookKeyRef = useRef<string | null>(null);
   openedBookKeyRef.current = openedBookKey;
@@ -245,6 +263,7 @@ export function usePdfViewportScroll({
   }>({ bookId, byPage: {} });
   const [viewportBox, setViewportBox] = useState<ViewportInlineMetrics>({
     clientWidth: 0,
+    clientHeight: 0,
     inlinePad: null,
     fitWidth: null,
     narrowFallback: false,
@@ -409,6 +428,7 @@ export function usePdfViewportScroll({
         return;
       }
       const clientWidth = el.clientWidth;
+      const clientHeight = el.clientHeight;
       if (clientWidth <= 0) {
         return;
       }
@@ -530,6 +550,7 @@ export function usePdfViewportScroll({
               : clientWidth - inlinePad;
       if (
         prev.clientWidth === clientWidth &&
+        prev.clientHeight === clientHeight &&
         prev.inlinePad === inlinePad &&
         prev.fitWidth === nextFitWidth &&
         prev.narrowFallback === narrowFallback
@@ -538,6 +559,7 @@ export function usePdfViewportScroll({
       }
       const next: ViewportInlineMetrics = {
         clientWidth,
+        clientHeight,
         inlinePad,
         fitWidth: nextFitWidth,
         narrowFallback,
@@ -610,7 +632,7 @@ export function usePdfViewportScroll({
         ? Math.max(240, Math.min(920, viewportBox.fitWidth))
         : baseAvailW;
     const slots: { pageIndex: number; widthPx: number; heightPx: number; topPx: number }[] = [];
-    let topPx = 12;
+    let topPx = PAGE_TOP_PX;
     for (let i = 0; i < pageCount; i += 1) {
       const m = metricsByPage[i];
       const widthPt = Math.max(1, m?.widthPt ?? fallbackDims.widthPt);
@@ -635,10 +657,18 @@ export function usePdfViewportScroll({
   ]);
 
   const requestScrollToPage = useCallback(
-    (targetBookId: string, targetPage: number, offsetPermille = 0, totalPages?: number) => {
+    (
+      targetBookId: string,
+      targetPage: number,
+      offsetPermille = 0,
+      totalPages?: number,
+      hit: PdfSearchHit | null = null,
+    ) => {
       const effectiveTotal = totalPages ?? pageCountRef.current;
       const clamped = clampPage(targetPage, effectiveTotal);
       const clampedOffset = Math.min(1000, Math.max(0, Math.round(offsetPermille)));
+      searchHit.current = hit;
+      if (!hit) trimLeft.current = null;
       setVisiblePage(clamped);
       setPageJumpInput(String(clamped + 1));
       setScrollOffsetPermille(clampedOffset);
@@ -651,6 +681,22 @@ export function usePdfViewportScroll({
     },
     [],
   );
+
+  const requestScrollToHit = useCallback((hit: PdfSearchHit) => {
+    if (fitModeRef.current === 'trim' && scrollContainerRef.current) {
+      trimLeft.current ??= scrollContainerRef.current.scrollLeft;
+    }
+    requestScrollToPage(bookId, hit.pageIndex, 0, pageCountRef.current, hit.rects.length ? hit : null);
+  }, [bookId, requestScrollToPage, scrollContainerRef]);
+
+  const clearSearchTarget = useCallback(() => {
+    searchHit.current = null;
+    const el = scrollContainerRef.current;
+    if (el && trimLeft.current !== null && fitModeRef.current === 'trim') {
+      el.scrollLeft = trimLeft.current;
+    }
+    trimLeft.current = null;
+  }, [scrollContainerRef]);
 
   // Giữ đích hiện tại theo trang, tỷ lệ trong trang và khoảng cách tới mép khung.
   // Kích thước tải muộn của các trang trước có thể làm lệch cả nghìn pixel.
@@ -665,18 +711,61 @@ export function usePdfViewportScroll({
   useLayoutEffect(() => {
     const layoutChanged = previousLayout.current !== pageLayoutSlots;
     previousLayout.current = pageLayoutSlots;
+    const container = scrollContainerRef.current;
+    if (!container || (pendingScroll && pendingScroll.bookId !== bookId)) return;
+    const hit = searchHit.current;
+    if (hit) {
+      // Đích tìm tồn tại qua đổi zoom, xoay máy, bàn phím ảo và khổ trang tải muộn.
+      // Dùng kích thước trang đã bố trí, không cần đợi ảnh hay lớp chữ.
+      const slot = pageLayoutSlots.slots[hit.pageIndex];
+      if (!slot) return;
+      readingAnchor.current = null;
+      const page = container.firstElementChild?.children[hit.pageIndex];
+      const bounds = page?.getBoundingClientRect();
+      const viewport = container.getBoundingClientRect();
+      const top = page && bounds?.height
+        ? container.scrollTop + bounds.top - viewport.top + page.clientTop : slot.topPx;
+      const left = page && bounds?.width
+        ? container.scrollLeft + bounds.left - viewport.left + page.clientLeft
+        : (container.scrollWidth - slot.widthPx) / 2;
+      const width = page?.clientWidth || slot.widthPx;
+      const height = page?.clientHeight || slot.heightPx;
+      const columns = container.parentElement?.querySelector('.pdf-col-snap-bar');
+      const available = columns
+        ? Math.min(container.clientHeight, columns.getBoundingClientRect().top - viewport.top)
+        : container.clientHeight;
+      if (fitModeRef.current === 'trim') {
+        // Vừa chuyển sang Khử lề (kể cả xoay về dọc): lấy vị trí đọc mặc định
+        // của khổ mới vì ở chế độ này người đọc không thể vuốt ngang.
+        trimLeft.current ??= Math.round((container.scrollWidth - container.clientWidth) / 2);
+      } else {
+        trimLeft.current = null;
+      }
+      container.scrollLeft = searchScrollOffset(
+        container.scrollLeft, container.clientWidth,
+        hit.rects.map(r => [left + r.x * width, left + (r.x + Math.max(r.w, 0.004)) * width]),
+      );
+      container.scrollTop = searchScrollOffset(
+        container.scrollTop, available,
+        hit.rects.map(r => [top + r.y * height, top + (r.y + Math.max(r.h, 0.006)) * height]),
+      );
+      const offset = (container.scrollTop - top) / height;
+      setScrollOffsetPermille(Math.max(0, Math.round(offset * 1000)));
+      programmaticScroll.current = { top: container.scrollTop, left: container.scrollLeft };
+      if (pendingScroll) setPendingScroll(null);
+      return;
+    }
     if (!pendingScroll && !layoutChanged) return;
     if (pendingScroll) {
       readingAnchor.current = {
         bookId: pendingScroll.bookId,
         pageIndex: pendingScroll.pageIndex,
         offsetPermille: pendingScroll.offsetPermille,
-        insetPx: pendingScroll.anchor?.y ?? 12,
+        insetPx: pendingScroll.anchor?.y ?? PAGE_TOP_PX,
       };
     }
     const target = readingAnchor.current;
-    const container = scrollContainerRef.current;
-    if (!container || !target || target.bookId !== bookId) return;
+    if (!target || target.bookId !== bookId) return;
     const slot = pageLayoutSlots.slots[target.pageIndex];
     if (!slot) return;
 
@@ -697,9 +786,9 @@ export function usePdfViewportScroll({
     const offsetPx = Math.round((target.offsetPermille / 1000) * slot.heightPx);
     container.scrollTop = Math.max(0, slot.topPx - target.insetPx + offsetPx);
     // Chỉ bỏ qua sự kiện do chính lần đặt vị trí này, không nuốt cuộn tay cùng khung hình.
-    programmaticTop.current = container.scrollTop;
+    programmaticScroll.current = { top: container.scrollTop, left: container.scrollLeft };
     if (pendingScroll) setPendingScroll(null);
-  }, [pendingScroll, bookId, pageLayoutSlots, scrollContainerRef]);
+  }, [pendingScroll, bookId, pageLayoutSlots, scrollContainerRef, viewportBox.clientHeight]);
 
   const ensureMetricsWindow = useCallback(
     (targetBookId: string, centerPage: number, totalPages: number, openGen: number) => {
@@ -939,8 +1028,13 @@ export function usePdfViewportScroll({
     if (!el || pageLayoutSlots.slots.length === 0) {
       return;
     }
-    if (el.scrollTop === programmaticTop.current) return;
-    programmaticTop.current = null;
+    const expected = programmaticScroll.current;
+    if (expected && el.scrollTop === expected.top) {
+      // Chỉ cuộn ngang cũng thay thế đích tìm kiếm khi đang phóng to.
+      if (!searchHit.current || el.scrollLeft === expected.left) return;
+    }
+    programmaticScroll.current = null;
+    clearSearchTarget();
     const probeY = el.scrollTop + Math.max(40, el.clientHeight * 0.25);
     let foundPage = pageLayoutSlots.slots[0].pageIndex;
     let foundOffsetPermille = 0;
@@ -967,7 +1061,7 @@ export function usePdfViewportScroll({
     }
     setScrollOffsetPermille(foundOffsetPermille);
     schedulePositionSave(foundPage, foundOffsetPermille, scalePermille);
-  }, [bookId, pageLayoutSlots.slots, scalePermille, schedulePositionSave, scrollContainerRef, visiblePage]);
+  }, [bookId, clearSearchTarget, pageLayoutSlots.slots, scalePermille, schedulePositionSave, scrollContainerRef, visiblePage]);
 
   const changePage = useCallback(
     (targetPage: number) => {
@@ -1284,6 +1378,8 @@ export function usePdfViewportScroll({
     windowEnd,
     currentMetrics,
     requestScrollToPage,
+    requestScrollToHit,
+    clearSearchTarget,
     scrollIfDifferentPage,
     handleScroll,
     changePage,

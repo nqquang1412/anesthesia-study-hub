@@ -35,9 +35,7 @@ export interface UsePdfBookSearchOptions {
   setPaneError: (msg: string | null) => void;
   reportError: (msg: string) => void;
   clearNativeSelectionRef: MutableRefObject<() => void>;
-  requestScrollToPageRef: MutableRefObject<
-    (targetBookId: string, targetPage: number, offsetPermille?: number, totalPages?: number) => void
-  >;
+  requestScrollToHit: (hit: PdfSearchHit) => void;
 }
 
 export function usePdfBookSearch({
@@ -50,7 +48,7 @@ export function usePdfBookSearch({
   setPaneError,
   reportError,
   clearNativeSelectionRef,
-  requestScrollToPageRef,
+  requestScrollToHit,
 }: UsePdfBookSearchOptions) {
   const searchLaunchIdRef = useRef<number>(0);
   const activeSearchSeqRef = useRef<number>(0);
@@ -174,7 +172,7 @@ export function usePdfBookSearch({
         if (!jumpedToFirstHit) {
           jumpedToFirstHit = true;
           setActiveHitIndex(0);
-          requestScrollToPageRef.current(bookId, batchHits[0].pageIndex, 0, pageCount);
+          requestScrollToHit(batchHits[0]);
         }
       };
 
@@ -249,7 +247,7 @@ export function usePdfBookSearch({
       cancelActiveSearch,
       pageCount,
       reportError,
-      requestScrollToPageRef,
+      requestScrollToHit,
       setPaneError,
       unmountedRef,
       visiblePage,
@@ -289,9 +287,9 @@ export function usePdfBookSearch({
       }
       const nextIdx = (activeHitIndex + delta + searchHits.length) % searchHits.length;
       setActiveHitIndex(nextIdx);
-      requestScrollToPageRef.current(bookId, searchHits[nextIdx].pageIndex, 0, pageCount);
+      requestScrollToHit(searchHits[nextIdx]);
     },
-    [activeHitIndex, bookId, pageCount, requestScrollToPageRef, searchHits],
+    [activeHitIndex, requestScrollToHit, searchHits],
   );
 
   const handleSearchInputChange = useCallback(
@@ -354,21 +352,14 @@ export function usePdfBookSearch({
   );
 
   const searchRectsByPage = useMemo(() => {
-    const map = new Map<number, { rects: NormalizedRect[]; hasActiveHit: boolean }>();
-    searchHits.forEach((hit, idx) => {
-      const existing = map.get(hit.pageIndex);
-      const isCurrent = idx === activeHitIndex;
-      if (existing) {
-        existing.rects.push(...hit.rects);
-        if (isCurrent) {
-          existing.hasActiveHit = true;
-        }
-      } else {
-        map.set(hit.pageIndex, { rects: [...hit.rects], hasActiveHit: isCurrent });
-      }
+    const map = new Map<number, NormalizedRect[]>();
+    searchHits.forEach((hit) => {
+      const rects = map.get(hit.pageIndex) ?? [];
+      rects.push(...hit.rects);
+      map.set(hit.pageIndex, rects);
     });
     return map;
-  }, [searchHits, activeHitIndex]);
+  }, [searchHits]);
 
   const activeHit = searchHits[activeHitIndex] ?? null;
 
