@@ -683,6 +683,132 @@ describe('PdfReaderPane', () => {
     expect(container!.querySelector('[data-testid="pdf-search-spoken"]')).toBe(region);
   });
 
+  describe('thứ tự lệnh tìm và hủy (#290)', () => {
+    // Backend như library.rs: begin và cancel cùng tăng một bộ đếm, lô mang số cũ bị hủy.
+    // Lệnh cancel tới chậm hơn begin gửi sau nó, như IPC trên Windows.
+    function backend(cancelDelay = 60) {
+      vi.useFakeTimers();
+      let seq = 0;
+      const after = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
+      mockedApi.libraryBeginBookSearch.mockImplementation(async () => { await after(5); return ++seq; });
+      mockedApi.libraryCancelBookSearch.mockImplementation(async () => { await after(cancelDelay); return ++seq; });
+      mockedApi.librarySearchBookBatch.mockImplementation(async (_book, query, start, count, mine) => {
+        for (let t = 0; t < 10; t += 1) {
+          if (mine !== seq) return { query, scannedPages: t, nextPageIndex: start, done: false, cancelled: true, hits: [] };
+          await after(10);
+        }
+        return {
+          query, scannedPages: count, nextPageIndex: null, done: true, cancelled: false,
+          hits: query === 'không có' ? [] : [4, 6].filter((p) => p >= start && p < start + count).map((pageIndex) => ({
+            pageIndex, pageLabel: null, snippet: `đoạn ${query}`, rects: [{ x: 0.1, y: 0.2, w: 0.15, h: 0.03 }],
+          })),
+        };
+      });
+    }
+    const input = () => container!.querySelector<HTMLInputElement>('[data-testid="pdf-search-input"]')!;
+    const shown = () => container!.querySelector('.pdf-search-bar')!.textContent!;
+    const openSearch = () => act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    });
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const enter = () => act(async () => {
+      input().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    /** Chờ và trả về mọi trạng thái đã hiện trong lúc chờ. */
+    const watch = async (ms: number) => {
+      const seen: string[] = [];
+      for (let t = 0; t < ms; t += 5) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(5); });
+        if (seen.at(-1) !== shown()) seen.push(shown());
+      }
+      return seen;
+    };
+    const start = async () => {
+      await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />); });
+      await openSearch();
+    };
+
+    it.each([0, 100, 295, 300, 305, 350])('Enter sau khi gõ %i ms ra đủ kết quả, không hiện 0 kết quả', async (gap) => {
+      backend();
+      await start();
+      await type('đường thở');
+      const seen = gap ? await watch(gap) : [];
+      await enter();
+      seen.push(...await watch(1000));
+      expect(seen.join(' | ')).not.toContain('0 kết quả');
+      expect(shown()).toContain('1 / 2');
+      expect(mockedApi.libraryBeginBookSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it('đổi từ khóa khi đang quét chỉ ra kết quả của từ mới', async () => {
+      backend();
+      await start();
+      await type('gây mê');
+      await watch(330);
+      await type('đường thở');
+      await enter();
+      const seen = (await watch(1000)).join(' | ');
+      expect(seen).not.toContain('0 kết quả');
+      expect(seen).not.toContain('đoạn gây mê');
+      expect(shown()).toContain('đoạn đường thở');
+      expect(shown()).toContain('1 / 2');
+    });
+
+    it('đóng rồi mở lại ngay, hoặc đổi sách, không hủy nhầm lượt mới', async () => {
+      backend();
+      await start();
+      await type('gây mê');
+      await watch(330);
+      await act(async () => { container!.querySelector<HTMLButtonElement>('[aria-label="Đóng thanh tìm kiếm"]')!.click(); });
+      await openSearch();
+      await type('đường thở');
+      await enter();
+      let seen = (await watch(1000)).join(' | ');
+      expect(seen).not.toContain('0 kết quả');
+      expect(shown()).toContain('đoạn đường thở');
+
+      await type('gây mê');
+      await watch(330);
+      await act(async () => { root!.render(<PdfReaderPane key="khac" book={{ ...TEST_BOOK, id: 'sach-khac' }} jumpToPage={0} />); });
+      await openSearch();
+      await type('đường thở');
+      await enter();
+      seen = (await watch(1000)).join(' | ');
+      expect(seen).not.toContain('0 kết quả');
+      expect(seen).not.toContain('đoạn gây mê');
+      expect(shown()).toContain('đoạn đường thở');
+    });
+
+    it('lượt bị nơi khác hủy hoặc bị lỗi không hiện 0 kết quả, Enter tìm lại được', async () => {
+      backend();
+      await start();
+      mockedApi.librarySearchBookBatch.mockResolvedValueOnce({
+        query: 'đường thở', scannedPages: 3, nextPageIndex: 3, done: false, cancelled: true, hits: [],
+      });
+      await type('đường thở');
+      expect((await watch(600)).join(' | ')).not.toContain('0 kết quả');
+      mockedApi.librarySearchBookBatch.mockRejectedValueOnce(new Error('đọc lỗi'));
+      await enter();
+      expect((await watch(300)).join(' | ')).not.toContain('0 kết quả');
+      await enter();
+      await watch(1000);
+      expect(shown()).toContain('1 / 2');
+    });
+
+    it('từ không có thật vẫn báo 0 kết quả', async () => {
+      backend();
+      await start();
+      await type('không có');
+      await watch(300);
+      await enter();
+      await watch(1000);
+      expect(shown()).toContain('0 kết quả');
+    });
+  });
+
   it.each([false, true])('clears completed PDF hits before debounce (IME: %s)', async (ime) => {
     vi.useFakeTimers();
     const result = (query: string) => ({

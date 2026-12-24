@@ -13,6 +13,18 @@ import { clampPage } from './PdfReaderToolbar';
 
 const SEARCH_BATCH_PAGES = 15;
 
+// Bắt đầu và hủy cùng tăng một số lượt ở backend, lệnh tới sau thắng. IPC trên Windows không giữ
+// thứ tự gửi: lệnh hủy lượt cũ có thể tới sau và hủy luôn lượt mới. Vì vậy gửi lần lượt từng lệnh.
+let searchControl: Promise<unknown> = Promise.resolve();
+function sendSearchControl(command: () => Promise<number>): Promise<number> {
+  const sent = searchControl.then(command);
+  searchControl = sent.catch(() => {});
+  return sent;
+}
+const cancelBackendSearch = () => {
+  sendSearchControl(() => ashApi.libraryCancelBookSearch()).catch(() => {});
+};
+
 export interface UsePdfBookSearchOptions {
   bookId: string;
   visiblePage: number;
@@ -42,7 +54,8 @@ export function usePdfBookSearch({
 }: UsePdfBookSearchOptions) {
   const searchLaunchIdRef = useRef<number>(0);
   const activeSearchSeqRef = useRef<number>(0);
-  const searchInFlightRef = useRef<boolean>(false);
+  // Từ khóa của lượt đang chạy. Dùng ref vì Enter có thể tới trước lần vẽ lại kế tiếp.
+  const searchInFlightRef = useRef<string | null>(null);
   const searchDebounceRef = useRef<number | null>(null);
 
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
@@ -59,11 +72,11 @@ export function usePdfBookSearch({
         window.clearTimeout(searchDebounceRef.current);
         searchDebounceRef.current = null;
       }
-      if (activeSearchSeqRef.current !== 0 || searchInFlightRef.current) {
+      if (activeSearchSeqRef.current !== 0 || searchInFlightRef.current !== null) {
         searchLaunchIdRef.current += 1;
         activeSearchSeqRef.current = 0;
-        searchInFlightRef.current = false;
-        void Promise.resolve(ashApi.libraryCancelBookSearch()).catch(() => {});
+        searchInFlightRef.current = null;
+        cancelBackendSearch();
       }
     };
   }, []);
@@ -74,11 +87,11 @@ export function usePdfBookSearch({
       searchDebounceRef.current = null;
     }
     searchLaunchIdRef.current += 1;
-    const hadActive = activeSearchSeqRef.current !== 0 || searchInFlightRef.current;
+    const hadActive = activeSearchSeqRef.current !== 0 || searchInFlightRef.current !== null;
     activeSearchSeqRef.current = 0;
-    searchInFlightRef.current = false;
+    searchInFlightRef.current = null;
     if (hadActive || alwaysNotifyBackend) {
-      void Promise.resolve(ashApi.libraryCancelBookSearch()).catch(() => {});
+      cancelBackendSearch();
     }
     setIsSearching(false);
   }, []);
@@ -116,7 +129,7 @@ export function usePdfBookSearch({
       }
 
       const launchId = ++searchLaunchIdRef.current;
-      searchInFlightRef.current = true;
+      searchInFlightRef.current = trimmed;
       setIsSearching(true);
       setSearchHits([]);
       setActiveHitIndex(0);
@@ -125,12 +138,13 @@ export function usePdfBookSearch({
 
       let seq = 0;
       try {
-        seq = await ashApi.libraryBeginBookSearch();
+        seq = await sendSearchControl(() => ashApi.libraryBeginBookSearch());
       } catch (err) {
         if (launchId === searchLaunchIdRef.current) {
-          searchInFlightRef.current = false;
+          searchInFlightRef.current = null;
           if (!unmountedRef.current) {
             setIsSearching(false);
+            setExecutedQuery('');
             reportError(String(err));
           }
         }
@@ -148,6 +162,7 @@ export function usePdfBookSearch({
         activeSearchSeqRef.current === seq;
       const originPage = clampPage(visiblePage, pageCount);
       let jumpedToFirstHit = false;
+      let completed = false;
       const accumulatedHits: PdfSearchHit[] = [];
 
       const applyBatchHits = (batchHits: PdfSearchHit[]) => {
@@ -214,6 +229,7 @@ export function usePdfBookSearch({
             wrapCursor = res.nextPageIndex;
           }
         }
+        completed = true;
       } catch (err) {
         if (isActive()) {
           reportError(String(err));
@@ -221,8 +237,10 @@ export function usePdfBookSearch({
       } finally {
         if (isActive()) {
           activeSearchSeqRef.current = 0;
-          searchInFlightRef.current = false;
+          searchInFlightRef.current = null;
           setIsSearching(false);
+          // Chưa quét hết thì chưa kết luận được là không có kết quả.
+          if (!completed) setExecutedQuery('');
         }
       }
     },
@@ -296,6 +314,9 @@ export function usePdfBookSearch({
         searchDebounceRef.current = null;
       }
       const trimmed = searchQuery.trim();
+      if (trimmed && trimmed === searchInFlightRef.current) {
+        return;
+      }
       if (trimmed && trimmed === executedQuery && searchHits.length > 0 && !isSearching) {
         stepSearchHit(1);
         return;
