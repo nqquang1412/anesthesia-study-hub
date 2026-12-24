@@ -271,7 +271,9 @@ export async function closeWindowsQA(browser, child, kill = command) {
   }
 }
 
-const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' }).first();
+const byRole = role => (p, name) => p.getByRole(role, { name, exact: typeof name === 'string' }).first();
+const button = byRole('button');
+const radio = byRole('radio');
 async function click(loc, ms = 500) { await loc.click(); await delay(ms); }
 export const nav = (p, name) => click(desktopNavButton(p, name), 750);
 const shot = async (p, c, id) => c.shot(id, await p.screenshot());
@@ -310,7 +312,7 @@ export async function palette(p, open) {
 }
 async function review(p) {
   await nav(p, 'Thẻ ghi nhớ');
-  await click(button(p, /^Ôn tập/));
+  await click(radio(p, /^Ôn tập/));
   await button(p, /Hiện đáp án/).waitFor();
 }
 
@@ -571,8 +573,8 @@ export function matchesStatus(status, row) {
 
 async function tutorQuestion(p, c, tag, question) {
   await setup(p);
-  await button(p, 'Bộ lọc').click();
-  await button(p.getByRole('group', { name: 'Số lượng câu' }), 'Tất cả').click();
+  await radio(p, 'Bộ lọc').click();
+  await radio(p.getByRole('radiogroup', { name: 'Số lượng câu' }), 'Tất cả').click();
   await button(p, 'Bắt đầu phiên Gia sư').click();
   const desk = p.locator('.study-desk[data-question-code]');
   const next = button(p.locator('footer.workbench-action-bar'), 'Câu tiếp');
@@ -696,16 +698,16 @@ async function settings(p) {
 
 export async function chooseTheme(p, mode) {
   await settings(p);
-  const group = name => p.getByRole('group', { name, exact: true });
-  await click(button(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
-  if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
+  const group = name => p.getByRole('radiogroup', { name, exact: true });
+  await click(radio(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
+  if (mode !== 'ivory') await click(radio(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
   return group('Chọn giao diện');
 }
 
 export async function openBackup(p) {
   await settings(p);
   await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
-  await click(button(p, 'Sao lưu'));
+  await click(radio(p, 'Sao lưu'));
 }
 
 export async function captureMatrix(c, run, withSeed, measure) {

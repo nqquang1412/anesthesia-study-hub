@@ -14,6 +14,7 @@ import { atScreen, collect, measure, runAxeAndroid, verifyAxeApk } from './axe-a
 import { axeFailed, axeFailure, axeReport, axeSummary, finishAxe, loadAxe, options, recordAxe, scan } from './axe-common.mjs';
 import { closeWindowsQA, stageEmptyBackup, waitDesktopNavReady } from './windows.mjs';
 import { emptyPreflight, runAxeWin } from './axe-win.mjs';
+import { checkRole, radiogroups } from './fixtures/ui-roles.mjs';
 
 const pkg = 'app.anesthesiastudyhub.rs.w4qa';
 const page = (id, url = 'http://tauri.localhost/') => ({ id, url, type: 'page' });
@@ -459,6 +460,20 @@ test('Axe-avd · lỗi dọn dẹp giữ trạng thái vi phạm A và mã lỗi
   assert.match(c.result.reason, /Lỗi dọn AVD.*2 lượt vi phạm mức A/);
 });
 
+test('Bảng role của mock khớp mã giao diện và mốc OSCE chỉ nhận mục đang chọn', () => {
+  const read = file => fs.readFileSync(new URL('../../src/features/' + file, import.meta.url), 'utf8');
+  for (const [label, file] of Object.entries(radiogroups)) {
+    assert.match(read(file), new RegExp('<RadioGroup\\b[^>]*aria-label="' + label + '"'), label);
+  }
+  assert.throws(() => checkRole('group', 'Chọn giao diện'), /Sai role/);
+  assert.throws(() => checkRole('button', 'Sao lưu'), /Sai role/);
+  const document = documentMock();
+  document.querySelectorAll = sel => sel === '.rs-tabs button:first-child[aria-checked="true"]'
+    ? [{ getClientRects: () => [{}], closest: () => null }] : [];
+  assert.equal(runInNewContext('(' + atScreen + ')("ivory", "osce")',
+    { document, location: { origin: 'https://tauri.localhost' } }), true);
+});
+
 function mockPreflight(t, missing) {
   const timeout = t.mock.method(timers, 'setTimeout', async () => {});
   syncBuiltinESMExports();
@@ -466,7 +481,7 @@ function mockPreflight(t, missing) {
   const actions = [];
   const fail = () => { throw Object.assign(new Error('KHONG_LUU'), { name: 'TimeoutError' }); };
   const locator = name => ({
-    getByRole: (_, opts) => locator(opts.name), getByTestId: locator, locator,
+    getByRole(role, opts) { checkRole(role, opts.name); return locator(opts.name); }, getByTestId: locator, locator,
     count: async () => 0, isVisible: async () => false,
     first() { return this; },
     click() { if (name === missing) fail(); actions.push(name); },

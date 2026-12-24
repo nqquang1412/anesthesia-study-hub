@@ -201,8 +201,9 @@ export function examMode(ns) {
   if (direct?.visible) return direct;
   const radios = ns.filter(radio);
   const pair = radios.filter(inGroup);
-  if (radios.length === 2 && named(radios[0], /^(Gia sư|tutor)$/i) && named(radios[1], /^exam$/i) &&
-      radios[1].visible) return radios[1];
+  // Từ #282 màn này có thêm các nhóm radio khác, nên tìm đúng một cặp Gia sư rồi exam liền nhau.
+  const exams = radios.filter((n, i) => i && named(radios[i - 1], /^(Gia sư|tutor)$/i) && named(n, /^exam$/i));
+  if (exams.length === 1 && exams[0].visible) return exams[0];
   const second = pair.length === 2 && !named(pair[1], /^Gia sư$/) &&
     (named(pair[0], /^Gia sư$/) || pair.every(n => !n.label && !n.desc)) ? pair[1] : null;
   if (second?.visible) return second;
