@@ -16,7 +16,7 @@ import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import './studySetup.css';
-import { type FocusEvent, type FormEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   type QBankFilterCatalog,
   type QuestionPoolFilter,
@@ -70,6 +70,7 @@ const POOL_OPTIONS: readonly {
 
 const QUESTION_LIMIT_PRESETS = [5, 10, 20, 40, 60, 80, 100, null];
 const EXAM_MINUTE_PRESETS: readonly number[] = [15, 30, 45, 60, 90, 120];
+const EXAM_RECHECK_INTERVAL_MS = 15_000;
 
 function formatViNumber(value: number): string {
   return value.toLocaleString('vi-VN');
@@ -192,20 +193,6 @@ export function StudySetupPanel({
     };
   }, [catalog, isLoading]);
 
-  const handlePanelFocus = (event: FocusEvent<HTMLDivElement>) => {
-    const target = event.target;
-    const bar = launchBarRef.current;
-    if (!(target instanceof HTMLElement) || !bar || bar.contains(target)) return;
-    if (getComputedStyle(bar).position !== 'sticky') return;
-    const stage = bar.closest<HTMLElement>('.main-stage');
-    if (!stage || stage.scrollHeight <= stage.clientHeight) return;
-    const barRect = bar.getBoundingClientRect();
-    const elRect = target.getBoundingClientRect();
-    if (elRect.height <= 0 || barRect.height <= 0) return;
-    if (elRect.bottom > barRect.top - 8) {
-      stage.scrollTop += Math.ceil(elRect.bottom - barRect.top + 16);
-    }
-  };
   const [mode, setMode] = useState<StudyMode>(initialPreset?.mode ?? 'tutor');
   const [pool, setPool] = useState<QuestionPoolFilter>(initialPreset?.pool ?? 'all');
   const [selectedModules, setSelectedModules] = useState<string[]>(
@@ -242,54 +229,65 @@ export function StudySetupPanel({
   const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
   const practiceBusy = !!practice && (practiceOnly || mode === 'exam' ||
     (practice.mode === 'exam' && practice.status === 'inProgress'));
-  const rawActiveExam =
+  const activeExamSession =
     practice?.mode === 'exam' && practice.status === 'inProgress'
       ? practice
       : sessions.find((s) => s.mode === 'exam' && s.status === 'inProgress') ?? null;
-  const rawExamKey = rawActiveExam
-    ? `${rawActiveExam.id}:${rawActiveExam.lastObservedEpochMs}:${rawActiveExam.remainingMs ?? ''}:${rawActiveExam.deadlineEpochMs ?? ''}`
+  const activeExamLocked = activeExamSession !== null;
+  const activeExamKey = activeExamSession
+    ? `${activeExamSession.id}:${activeExamSession.lastObservedEpochMs}:${activeExamSession.remainingMs ?? ''}:${activeExamSession.deadlineEpochMs ?? ''}`
     : null;
   const examObservedRef = useRef<{ key: string | null; at: number }>({ key: null, at: 0 });
-  const [examClockTick, setExamClockTick] = useState(0);
-  if (examObservedRef.current.key !== rawExamKey) {
-    examObservedRef.current = { key: rawExamKey, at: Date.now() };
+  if (examObservedRef.current.key !== activeExamKey) {
+    examObservedRef.current = { key: activeExamKey, at: Date.now() };
   }
-  const activeExamRemainingMs = (() => {
-    if (!rawActiveExam) return null;
-    if (rawActiveExam.remainingMs !== null && rawActiveExam.remainingMs <= 0) return 0;
-    const now = Date.now();
-    const elapsed = Math.max(0, now - examObservedRef.current.at);
-    const hasRealDeadline =
-      rawActiveExam.deadlineEpochMs !== null && rawActiveExam.deadlineEpochMs >= 946_684_800_000;
-    const byDeadline = hasRealDeadline ? rawActiveExam.deadlineEpochMs! - now : null;
-    const byRemaining = rawActiveExam.remainingMs !== null ? rawActiveExam.remainingMs - elapsed : null;
-    if (byDeadline !== null && byRemaining !== null) return Math.min(byDeadline, byRemaining);
-    return byDeadline ?? byRemaining;
-  })();
-  const activeExamExpired =
-    rawActiveExam !== null && activeExamRemainingMs !== null && activeExamRemainingMs <= 0;
-  const activeExamSession = activeExamExpired ? null : rawActiveExam;
-  const activeExamLocked = activeExamSession !== null;
-  const refreshedExpiredExamRef = useRef<string | null>(null);
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
   useEffect(() => {
-    if (!rawActiveExam || !rawExamKey) {
-      refreshedExpiredExamRef.current = null;
-      return;
+    if (!activeExamSession) return;
+    let cancelled = false;
+    let timerId: number | undefined;
+
+    const remainingUntilCheckMs = () => {
+      if (activeExamSession.remainingMs !== null && activeExamSession.remainingMs <= 0) return 0;
+      const now = Date.now();
+      const elapsed = Math.max(0, now - examObservedRef.current.at);
+      const hasRealDeadline =
+        activeExamSession.deadlineEpochMs !== null && activeExamSession.deadlineEpochMs >= 946_684_800_000;
+      const byDeadline = hasRealDeadline ? activeExamSession.deadlineEpochMs! - now : null;
+      const byRemaining =
+        activeExamSession.remainingMs !== null ? activeExamSession.remainingMs - elapsed : null;
+      if (byDeadline !== null && byRemaining !== null) return Math.min(byDeadline, byRemaining);
+      return byDeadline ?? byRemaining;
+    };
+
+    const scheduleSparseRecheck = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        onRefreshRef.current();
+        scheduleSparseRecheck();
+      }, EXAM_RECHECK_INTERVAL_MS);
+    };
+
+    const left = remainingUntilCheckMs();
+    if (left === null) return;
+    if (left <= 0) {
+      onRefreshRef.current();
+      scheduleSparseRecheck();
+    } else {
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        onRefreshRef.current();
+        scheduleSparseRecheck();
+      }, Math.min(left + 50, 2_147_483_647));
     }
-    if (activeExamRemainingMs === null) return;
-    if (activeExamRemainingMs <= 0) {
-      if (refreshedExpiredExamRef.current !== rawExamKey) {
-        refreshedExpiredExamRef.current = rawExamKey;
-        onRefresh();
-      }
-      return;
-    }
-    const waitMs = Math.min(activeExamRemainingMs + 50, 2_147_483_647);
-    const timer = window.setTimeout(() => {
-      setExamClockTick((value) => value + 1);
-    }, waitMs);
-    return () => window.clearTimeout(timer);
-  }, [rawActiveExam, rawExamKey, activeExamRemainingMs, examClockTick, onRefresh]);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [activeExamSession, activeExamKey]);
 
   const filterInvalid = unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const invalid = activeExamLocked || practiceBusy || filterInvalid;
@@ -537,7 +535,6 @@ export function StudySetupPanel({
     <div
       data-testid="study-setup-panel"
       className="study-setup mx-auto w-full max-w-[1240px] px-4 py-4 pb-28 md:px-7 md:pb-8"
-      onFocus={handlePanelFocus}
     >
       {practice && (
         <div className="practice-notice mb-3">

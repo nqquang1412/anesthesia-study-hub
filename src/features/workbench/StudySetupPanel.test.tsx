@@ -589,6 +589,20 @@ describe('StudySetupPanel (#85 compact setup)', () => {
         );
       });
       expect(Number.parseInt(stage.style.scrollPaddingBottom || '0', 10)).toBeGreaterThanOrEqual(92);
+
+      // Chạm/nhấn vào thẻ mẫu sát mép thanh ghim tuyệt đối KHÔNG được tự cuộn .main-stage giữa pointerdown và pointerup
+      Object.defineProperty(stage, 'scrollHeight', { value: 1600, configurable: true });
+      Object.defineProperty(stage, 'clientHeight', { value: 792, configurable: true });
+      stage.scrollTop = 22;
+      const dueCard = stage.querySelector<HTMLButtonElement>('[data-testid="study-preset-tutor-fsrs-due"]')!;
+      vi.spyOn(dueCard, 'getBoundingClientRect').mockReturnValue({
+        top: 640, bottom: 710, left: 16, right: 374, width: 358, height: 70, x: 16, y: 640, toJSON: () => ({}),
+      });
+      await act(async () => {
+        dueCard.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        dueCard.focus();
+      });
+      expect(stage.scrollTop).toBe(22);
     } finally {
       await act(async () => stageRoot.unmount());
       stage.remove();
@@ -686,12 +700,43 @@ describe('StudySetupPanel (#85 compact setup)', () => {
       )!;
       expect(saveBtn.disabled).toBe(false);
 
-      // Hết giờ trong lúc đang đứng ở Thiết lập: không khóa oan và gọi onRefresh
+      // Hết giờ trong lúc đang đứng ở Thiết lập: gọi onRefresh để hỏi Rust, KHÔNG tự mở khóa theo đồng hồ máy
       await act(async () => {
         vi.advanceTimersByTime(2_100);
       });
       expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(launchBtn().disabled).toBe(true);
+
+      // Rust vẫn báo đang chạy (hoặc lỗi làm mới): giữ khóa và hẹn hỏi lại thưa
+      await act(async () => {
+        vi.advanceTimersByTime(15_000);
+      });
+      expect(onRefresh).toHaveBeenCalledTimes(2);
+      expect(launchBtn().disabled).toBe(true);
+
+      // Chỉ mở khóa khi Rust trả trạng thái không còn inProgress
+      await act(async () => {
+        root.render(
+          <StudySetupPanel
+            catalog={CATALOG}
+            sessions={[{ ...runningExam, status: 'submitted', submissionReason: 'timeout', remainingMs: 0 }]}
+            practice={null}
+            isLoading={false}
+            isSubmitting={false}
+            errorMessage={null}
+            onStartSession={vi.fn()}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={onRefresh}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
       expect(launchBtn().disabled).toBe(false);
+      await act(async () => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(onRefresh).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
