@@ -1387,3 +1387,76 @@ fn list_flashcard_counts_by_book_highlights_counts_only_active_non_osce_cards() 
 
     verify_database_integrity(&conn).unwrap();
 }
+
+#[test]
+fn ensure_default_deck_only_enqueues_sync_event_when_creating_or_restoring_default_deck() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let t0 = 1_750_000_000_000i64;
+
+    conn.execute(
+        "INSERT INTO sync_device_state (singleton_id, device_id, last_outbox_seq, updated_ms)
+         VALUES (1, 'device-win-314', 0, ?1)",
+        params![t0],
+    )
+    .unwrap();
+
+    // Lần đầu: tạo mới bộ mặc định -> thêm đúng 1 sự kiện deck_upsert.
+    let first = ensure_default_deck(&conn, t0).unwrap();
+    assert_eq!(first.id, DEFAULT_DECK_ID);
+    let outbox_after_create: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_outbox WHERE event_type = 'deck_upsert'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let seq_after_create: i64 = conn
+        .query_row(
+            "SELECT last_outbox_seq FROM sync_device_state WHERE singleton_id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(outbox_after_create, 1);
+    assert_eq!(seq_after_create, 1);
+
+    // Mô phỏng kho sau khôi phục hoặc sau khi đã dọn outbox: bộ mặc định đã tồn tại và đang hoạt động.
+    conn.execute("DELETE FROM sync_outbox", []).unwrap();
+
+    // Gọi lại ensure_default_deck (như flashcard_list_decks) không được thêm sự kiện thừa hay tăng seq.
+    let second = ensure_default_deck(&conn, t0 + 1_000).unwrap();
+    assert_eq!(second.id, DEFAULT_DECK_ID);
+    let outbox_after_noop: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sync_outbox", [], |r| r.get(0))
+        .unwrap();
+    let seq_after_noop: i64 = conn
+        .query_row(
+            "SELECT last_outbox_seq FROM sync_device_state WHERE singleton_id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(outbox_after_noop, 0);
+    assert_eq!(seq_after_noop, 1);
+
+    // Khi bộ mặc định bị đánh dấu xóa mềm hoặc mất cờ mặc định, ensure_default_deck phải phục hồi và ghi sự kiện.
+    conn.execute(
+        "UPDATE flashcard_decks SET deleted_at_ms = ?1 WHERE id = ?2",
+        params![t0 + 1_500, DEFAULT_DECK_ID],
+    )
+    .unwrap();
+    let restored = ensure_default_deck(&conn, t0 + 2_000).unwrap();
+    assert_eq!(restored.id, DEFAULT_DECK_ID);
+    assert!(restored.is_default);
+    let outbox_after_restore: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_outbox WHERE event_type = 'deck_upsert'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(outbox_after_restore, 1);
+}

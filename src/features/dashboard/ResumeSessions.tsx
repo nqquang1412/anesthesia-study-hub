@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { ashApi, type ActiveSessionCard } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
 import {
@@ -39,12 +40,21 @@ function TutorTopic({ session }: { session: ActiveSessionCard }) {
   const [topic, setTopic] = useState('');
   useEffect(() => {
     let cancelled = false;
-    // Chỉ đọc câu hiện tại của Gia sư, không truyền vị trí mới.
-    // Với Thi thử, lệnh này có thể cập nhật đồng hồ hoặc tự nộp bài.
+    const gen = getStoreGeneration();
+    // Chỉ đọc câu hiện tại của Gia sư, không truyền vị trí mới; vẫn đi qua cổng thế hệ
+    // để lời gọi từ kho cũ không ghi vào kho mới và không hiển thị kết quả trễ.
     async function loadTopic() {
       try {
-        const { session: current, activeItem } = await ashApi.studyGetSessionState(session.id);
-        if (!cancelled && current.id === session.id && activeItem.itemOrdinal === session.currentItemOrdinal) {
+        const res = await runStoreWrite(
+          gen,
+          () => ashApi.studyGetSessionState(session.id),
+          () => !cancelled,
+        );
+        if (!res.executed || cancelled || !isStoreGenerationCurrent(gen)) {
+          return;
+        }
+        const { session: current, activeItem } = res.value;
+        if (current.id === session.id && activeItem.itemOrdinal === session.currentItemOrdinal) {
           setTopic(activeItem.moduleName);
         }
       } catch {

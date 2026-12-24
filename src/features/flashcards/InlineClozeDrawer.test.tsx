@@ -1249,4 +1249,54 @@ describe('InlineClozeDrawer', () => {
       await Promise.resolve();
     });
   });
+
+  it('#314 · flashcardListDecks trong InlineClozeDrawer đi qua cổng thế hệ và bỏ kết quả trễ', async () => {
+    try {
+      mockedApi.flashcardListDecks.mockClear();
+      const guard = await beginStoreRestore();
+      await act(async () => {
+        root!.render(
+          <InlineClozeDrawer
+            key="deck-gate-commit"
+            seed={{ quotedText: 'Propofol {{c1::khởi mê}}', sourceKind: 'manual' }}
+            onClose={() => {}}
+          />,
+        );
+      });
+      expect(mockedApi.flashcardListDecks).not.toHaveBeenCalled();
+      await act(async () => {
+        guard.commit();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(mockedApi.flashcardListDecks).not.toHaveBeenCalled();
+
+      let resolveDecks!: (decks: FlashcardDeckRecord[]) => void;
+      mockedApi.flashcardListDecks.mockImplementationOnce(
+        () => new Promise<FlashcardDeckRecord[]>((resolve) => { resolveDecks = resolve; }),
+      );
+      await act(async () => {
+        root!.render(
+          <InlineClozeDrawer
+            key="deck-gate-late"
+            seed={{ quotedText: 'Etomidate {{c1::ổn định}}', sourceKind: 'manual' }}
+            onClose={() => {}}
+          />,
+        );
+      });
+      expect(mockedApi.flashcardListDecks).toHaveBeenCalledTimes(1);
+      invalidateStoreGeneration();
+      await act(async () => {
+        resolveDecks([
+          DEFAULT_DECK,
+          { ...DEFAULT_DECK, id: 'deck-stale-314', name: 'Bộ cũ trễ', isDefault: false },
+        ]);
+        await Promise.resolve();
+      });
+      const deckSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="Chọn bộ thẻ lưu Cloze"]');
+      expect(deckSelect?.textContent ?? '').not.toContain('Bộ cũ trễ');
+    } finally {
+      __resetStoreGenerationForTest();
+    }
+  });
 });

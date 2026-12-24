@@ -9519,4 +9519,147 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
     expect(status()?.getAttribute('data-state')).toBe('idle');
     expect(container!.textContent).not.toContain('Lỗi muộn sau khi kết thúc');
   });
+
+  it('#314 · studyGetSessionState đi qua cổng thế hệ: chặn ghi kho mới khi khôi phục, bỏ kết quả trễ và giữ đồng hồ/đáp án Thi thử', async () => {
+    setViewportDesktop(true);
+    const makeExam = (ordinal: number, stem: string, draft: number | null = null): StudySessionStateDto => {
+      const base = makeTutorState(false, ordinal);
+      return {
+        ...base,
+        session: {
+          ...base.session,
+          id: 'exam-314-gate',
+          mode: 'exam',
+          status: 'inProgress',
+          currentItemOrdinal: ordinal,
+          totalItems: 3,
+          remainingMs: 300_000,
+          deadlineEpochMs: Date.now() + 300_000,
+        },
+        activeItem: {
+          ...base.activeItem,
+          itemOrdinal: ordinal,
+          stem,
+          draftOptionOrdinal: draft,
+          selectedOptionOrdinal: null,
+          isSubmitted: false,
+        },
+        navItems: [1, 2, 3].map((ord) => ({
+          ...base.navItems[0],
+          sessionItemId: 1000 + ord,
+          itemOrdinal: ord,
+          questionId: 100 + ord,
+          externalId: `EX-${ord}`,
+          isSubmitted: false,
+          isCorrect: null,
+          isFlagged: false,
+          isLocked: false,
+          hasDraft: ord === 1 && draft !== null,
+          draftOptionOrdinal: ord === 1 ? draft : null,
+        })),
+      };
+    };
+
+    const q1 = makeExam(1, 'Câu thi 1 kho cũ', 2);
+    const q2 = makeExam(2, 'Câu thi 2 sau abort');
+    const q3Stale = makeExam(3, 'Câu thi 3 trễ từ kho cũ');
+
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(q1);
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="exam-314-gate" />);
+    });
+    expect(container!.textContent).toContain('Câu thi 1 kho cũ');
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+
+    const navBtn = (ordinal: number) =>
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.getAttribute('aria-label')?.startsWith(`Câu ${ordinal}`) || b.textContent?.trim() === String(ordinal),
+      )!;
+
+    // 1) Đang khôi phục kho -> chuyển sang câu 2 bị tạm giữ; commit -> không gọi sang kho mới, không hiện lỗi, giữ câu 1.
+    const guardCommit = await beginStoreRestore(500);
+    await act(async () => {
+      navBtn(2).click();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      guardCommit.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.textContent).toContain('Câu thi 1 kho cũ');
+    expect(container!.textContent).toMatch(/0[45]:[0-5]\d/);
+    expect(
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.option-btn'))[1]?.getAttribute('aria-checked'),
+    ).toBe('true');
+
+    // 2) Khi khôi phục bị hủy (abort) -> chuyển câu đi tiếp bình thường, giữ đồng hồ & không báo lỗi.
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(q2);
+    const guardAbort = await beginStoreRestore(500);
+    await act(async () => {
+      navBtn(2).click();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      guardAbort.abort();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(2);
+    expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('exam-314-gate', 2);
+    expect(container!.textContent).toContain('Câu thi 2 sau abort');
+    expect(container!.textContent).toMatch(/0[45]:[0-5]\d/);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+
+    // 3) Kết quả studyGetSessionState đang bay trả về trễ sau khi đổi kho -> không được hiển thị.
+    const lateQ3 = deferred<StudySessionStateDto>();
+    mockedApi.studyGetSessionState.mockReturnValueOnce(lateQ3.promise);
+    await act(async () => {
+      navBtn(3).click();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(3);
+    const guardLate = await beginStoreRestore(0);
+    guardLate.commit();
+    await act(async () => {
+      lateQ3.resolve(q3Stale);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container!.textContent).not.toContain('Câu thi 3 trễ từ kho cũ');
+    expect(container!.textContent).toContain('Câu thi 2 sau abort');
+  });
+
+  it('#314 · WorkbenchView tạo Cloze từ câu đã nộp chặn studyGetSessionState sang kho mới khi commit và bỏ kết quả trễ', async () => {
+    setViewportDesktop(true);
+    const submitted = makeTutorState(true, 1);
+    submitted.session = { ...submitted.session, id: 'sub-314-cloze', status: 'submitted', totalItems: 2 };
+    submitted.navItems = [
+      { ...submitted.navItems[0], itemOrdinal: 1, isSubmitted: true, isCorrect: true },
+      { ...submitted.navItems[0], sessionItemId: 2002, itemOrdinal: 2, questionId: 202, externalId: 'Q-202', isSubmitted: true, isCorrect: false },
+    ];
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(submitted);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sub-314-cloze" />);
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+
+    const clozeBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Tạo Cloze câu 2"]')!;
+    expect(clozeBtn).toBeTruthy();
+
+    const guard = await beginStoreRestore(500);
+    await act(async () => {
+      clozeBtn.click();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      guard.commit();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+  });
 });

@@ -4,7 +4,7 @@
 
 | Lệnh | Nơi gọi | Trước | Sau |
 | --- | --- | --- | --- |
-| `flashcardListDecks` (Rust có thể tạo bộ mặc định), `flashcardCreateDeck`, `flashcardUpdateDeck`, `flashcardDeleteDeck` | FlashcardsView | Chưa | Có |
+| `flashcardListDecks` (Rust chỉ thêm sự kiện đồng bộ khi tạo mới/phục hồi bộ mặc định, #314), `flashcardCreateDeck`, `flashcardUpdateDeck`, `flashcardDeleteDeck` | FlashcardsView, InlineClozeDrawer, ImageEditor | Chưa | Có |
 | `flashcardReviewCard`, `flashcardSetSuspended`, `flashcardDeleteCard` (đơn và từng thẻ trong lô) | FlashcardsView | Chưa | Có |
 | `flashcardCreateCard`, `flashcardUpdateCard`, `flashcardImportImagePath`, `flashcardImportImageBytes`, `flashcardCaptureImageAndroid`, `flashcardPickImageAndroid` | FlashcardEditorModal | Chưa | Có |
 | `flashcardCreateCard`, `studio_save_image` | InlineClozeDrawer, ImageEditor | Có | Có |
@@ -17,7 +17,7 @@
 | `syncExportLocalZip`, `syncImportLocalZip`, `syncGoogleSignIn`, `syncGoogleSignOut`, `syncGoogleRunNow`, `syncResumeAfterRestore` | SyncAndBackupPanel | Chưa | Có |
 | `syncDriveListBooks` (lưu ID thư mục), `syncDriveUploadBook`, `syncDriveDownloadBook` | SyncAndBackupPanel, kể cả từng cuốn và các bước sau truyền | Chưa | Có |
 | `backupRunDailyAutoCheck`, `backupExportZipDialog` | SyncAndBackupPanel | Chưa | Có |
-| `studyCreateSession`, `studyObserveClock`, `studyLockExamCaseStep`, `studySubmitTutorItem`, `studyPauseTutorSession`, `studyResumeTutorSession`, `studyFinishOrAbandonSession`, `srsOverrideReview` | useWorkbenchSession | Có | Có |
+| `studyCreateSession`, `studyGetSessionState` (#314), `studyObserveClock`, `studyLockExamCaseStep`, `studySubmitTutorItem`, `studyPauseTutorSession`, `studyResumeTutorSession`, `studyFinishOrAbandonSession`, `srsOverrideReview` | useWorkbenchSession, WorkbenchView, ResumeSessions | Có (riêng `studyGetSessionState`: Chưa) | Có |
 | `studyUpdateItemDraft`, `practiceApply`, `practiceCreateSession`, `practiceCramQuestions` | useWorkbenchSession, sessionDrafts (nhánh `alreadyTracked` nằm trong `writeDraft`) | Có | Có |
 | `resource_draft`, `resource_validate`, `resource_save` | Editor | Có | Có |
 | `resource_note`, `resource_discard`, `resource_delete`, `resource_resolve_conflict`, `resource_schedule`, `osce_start`, `osce_pause`, `osce_finish` | Resources, Practice tùy thao tác | Có | Có |
@@ -34,8 +34,7 @@
 | `studio_cram`, `studio_card_action`, `practiceCramQuestions`, `practiceApply` với `openItem`, `studio_image` | Studio, WorkbenchView, ImageReview, OcclusionThumbnail | Trạng thái luyện tập hoặc hiển thị ảnh trong bộ nhớ, không ghi dữ liệu học vào kho. |
 | `ui_prefs_set`, `set_system_bar_theme`, `set_window_title` | uiPrefs, App, AppShell | Tùy chọn giao diện và cửa sổ tách khỏi kho học. |
 | `library_retry_pdf_index`, `library_pdf_index_visibility`, `libraryBeginBookSearch`, `libraryCancelBookSearch`, `libraryCloseBook` | CrossBookSearch, App, usePdfBookSearch, usePdfViewportScroll, workbenchHelpers, MobileEvidenceSheet | Điều khiển chỉ mục, phiên tìm kiếm hoặc giải phóng PDFium. |
-| `dashboardGetSnapshot`, `flashcardListDecks` | App, DashboardView, InlineClozeDrawer, ImageEditor | Rust có thể xử lý bài thi hết hạn hoặc khởi tạo bộ mặc định theo kho đang mở. Không mang nội dung chỉnh sửa từ kho cũ. Các nơi gọi này ngoài phạm vi #211. |
-| `studyGetSessionState` | useWorkbenchSession, WorkbenchView, ResumeSessions | Ngoài phạm vi #211. Cần rà riêng vì `crates/ash-core/src/qbank/session.rs` có thể cập nhật đồng hồ, câu hiện tại hoặc nộp bài hết hạn. Kiểm tra thế hệ trước hoặc sau một số lời gọi chưa tương đương với chờ cổng. |
+| `dashboardGetSnapshot` | App, DashboardView | Rust có thể xử lý bài thi hết hạn theo kho đang mở. Không mang nội dung chỉnh sửa từ kho cũ. Nơi gọi này ngoài phạm vi #211/#314. |
 
 Các hàm chỉ khai báo trong `tauriApi.ts` như `libraryImportPdfPath`, `libraryPickAndImportPdfAndroid`, `spikePickAndImportPdf` và `backupCreateArchive` chưa có nơi gọi trong ứng dụng.
 
