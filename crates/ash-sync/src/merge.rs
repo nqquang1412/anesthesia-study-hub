@@ -5,7 +5,8 @@ use ash_core::db::{
 };
 use ash_core::flashcards::media::ingest_flashcard_image_bytes;
 use ash_core::flashcards::store::{
-    DEFAULT_DECK_ID, FLASHCARD_FTS_ENTITY_KIND, get_flashcard, upsert_flashcard_fts,
+    DEFAULT_DECK_ID, FLASHCARD_FTS_ENTITY_KIND, PENDING_SOURCE_KEY, get_flashcard,
+    relink_pending_questions, same_source_ref, take_pending_source, upsert_flashcard_fts,
 };
 use ash_core::flashcards::{FlashcardCardType, FlashcardSourceKind};
 use ash_core::library::store::{
@@ -20,7 +21,7 @@ use ash_core::srs::{
 use ash_storage::StorageLayout;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::SyncError;
 use crate::model::{
@@ -217,6 +218,23 @@ struct FlashcardUpsertPayload {
     source_highlight_id: Option<String>,
     created_ms: i64,
     updated_ms: i64,
+}
+
+impl FlashcardUpsertPayload {
+    fn pending_source(&self) -> Option<Value> {
+        match self.source_kind.as_str() {
+            "qbank" => self.source_question_key.as_ref().map(|key| {
+                json!({
+                    "providerKey": key.provider_key,
+                    "catalogExternalId": key.catalog_external_id,
+                    "externalId": key.external_id,
+                })
+            }),
+            "library_highlight" => self.source_highlight_id.as_ref()
+                .map(|id| json!({"highlightId": id})),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -512,19 +530,29 @@ where
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut replay_card_ids: BTreeSet<String> = BTreeSet::new();
     let mut deferred_map: BTreeMap<(String, String), DeferredSyncSourceDto> = BTreeMap::new();
+    let mut relink = HashSet::new();
 
     for idx in ordered_indices {
         let event = &envelope.events[idx];
-        let already_applied: Option<i64> = tx
-            .query_row(
-                "SELECT 1 FROM sync_applied_events
+        let already_applied: Option<bool> = tx
+            .prepare_cached(
+                "SELECT event_id = ?1 AND payload_sha256 = ?4 AND event_type = 'flashcard_upsert'
+                 FROM sync_applied_events
                  WHERE event_id = ?1 OR (source_device_id = ?2 AND source_device_seq = ?3)
+                 ORDER BY (event_id = ?1) DESC
                  LIMIT 1",
-                params![&event.event_id, &envelope.source_device_id, event.device_seq],
+            )?
+            .query_row(
+                params![
+                    &event.event_id, &envelope.source_device_id, event.device_seq, &event.payload_sha256
+                ],
                 |r| r.get(0),
             )
             .optional()?;
-        if already_applied.is_some() {
+        if let Some(same_card_event) = already_applied {
+            if same_card_event && event.event_type == "flashcard_upsert" {
+                relink.extend(recover_pending_source(&tx, &event.payload)?);
+            }
             report.events_skipped += 1;
             continue;
         }
@@ -562,16 +590,41 @@ where
                 record_deferred_source(&mut deferred_map, info.kind, info.key, info.label);
             }
             ApplyOutcome::Skipped => {
+                // Gói cũ thiếu nguồn có thể đến trước bản gốc cùng phiên bản.
+                // Tải lại từ Drive cũng giữ thẻ nhưng đã xóa biên nhận cũ.
+                if event.event_type == "flashcard_upsert" {
+                    relink.extend(recover_pending_source(&tx, &event.payload)?);
+                }
                 record_applied_event(&tx, &envelope.source_device_id, event, now_ms)?;
                 report.events_skipped += 1;
             }
             ApplyOutcome::Applied => {
                 record_applied_event(&tx, &envelope.source_device_id, event, now_ms)?;
+                if event.event_type == "highlight_upsert" {
+                    relink.insert(FlashcardSourceKind::LibraryHighlight);
+                }
                 report.events_applied += 1;
             }
         }
     }
 
+    // Mỗi loại nguồn chỉ cần duyệt thẻ một lần cho cả gói, sau cả tombstone.
+    if relink.contains(&FlashcardSourceKind::QBank) {
+        relink_pending_questions(&tx)?;
+    }
+    if relink.contains(&FlashcardSourceKind::LibraryHighlight) {
+        tx.execute(
+            "UPDATE flashcards AS f
+             SET source_highlight_id = h.id,
+                 source_ref_json = json_remove(f.source_ref_json, '$._ashPendingSource')
+             FROM library_highlights AS h
+             WHERE f.deleted_at_ms IS NULL AND f.source_kind = 'library_highlight'
+               AND f.source_highlight_id IS NULL AND h.deleted_at_ms IS NULL
+               AND h.id = COALESCE(json_extract(f.source_ref_json, '$._ashPendingSource.highlightId'),
+                                   json_extract(f.source_ref_json, '$.highlightId'))",
+            [],
+        )?;
+    }
     report.deferred_sources = deferred_map.into_values().collect();
 
     for card_id in &replay_card_ids {
@@ -986,11 +1039,47 @@ fn resolve_question_id_and_revision(
     Ok(Some((question_id, active_rev_id)))
 }
 
+// Chỉ bổ sung khóa thiếu của đúng phiên bản thẻ, không phát lại nội dung hay lịch ôn.
+fn recover_pending_source(
+    tx: &Connection,
+    payload: &Value,
+) -> Result<Option<FlashcardSourceKind>, SyncError> {
+    if payload["sourceQuestionKey"].is_null() && payload["sourceHighlightId"].is_null() {
+        return Ok(None);
+    }
+    let p = FlashcardUpsertPayload::deserialize(payload)?;
+    let Some(key) = p.pending_source() else {
+        return Ok(None);
+    };
+    let existing: Option<String> = tx
+        .prepare_cached(
+            "SELECT source_ref_json FROM flashcards
+             WHERE id = ?1 AND updated_ms = ?2 AND created_ms = ?3 AND deleted_at_ms IS NULL
+               AND source_kind = ?4 AND json_type(source_ref_json, '$._ashPendingSource') IS NULL
+               AND source_question_id IS NULL AND source_highlight_id IS NULL",
+        )?
+        .query_row(params![p.id, p.updated_ms, p.created_ms, p.source_kind], |r| r.get(0))
+        .optional()?;
+    let Some(raw) = existing else {
+        return Ok(None);
+    };
+    if !same_source_ref(&serde_json::from_str(&raw)?, &p.source_ref) {
+        return Ok(None);
+    }
+    tx.prepare_cached(
+        "UPDATE flashcards
+         SET source_ref_json = json_insert(source_ref_json, '$._ashPendingSource', json(?1))
+         WHERE id = ?2",
+    )?
+    .execute(params![key.to_string(), p.id])?;
+    Ok(FlashcardSourceKind::from_db_str(&p.source_kind))
+}
+
 fn apply_flashcard_upsert(
     tx: &Connection,
     payload_val: &Value,
 ) -> Result<ApplyOutcome, SyncError> {
-    let p: FlashcardUpsertPayload = serde_json::from_value(payload_val.clone())?;
+    let mut p = FlashcardUpsertPayload::deserialize(payload_val)?;
     if p.id.trim().is_empty() || p.front.trim().is_empty() {
         return Err(SyncError::InvalidEnvelope(
             "invalid flashcard_upsert payload".into(),
@@ -1007,14 +1096,18 @@ fn apply_flashcard_upsert(
         )?;
     }
 
-    let existing: Option<(i64, Option<i64>)> = tx
+    let existing: Option<(i64, Option<i64>, Option<String>)> = tx
         .query_row(
-            "SELECT updated_ms, deleted_at_ms FROM flashcards WHERE id = ?1",
-            params![&p.id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            "SELECT updated_ms, deleted_at_ms,
+                    CASE WHEN source_kind = ?2 AND deleted_at_ms IS NULL
+                          AND source_question_id IS NULL AND source_highlight_id IS NULL
+                         THEN source_ref_json END
+             FROM flashcards WHERE id = ?1",
+            params![&p.id, &p.source_kind],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    if let Some((ex_updated, ex_deleted)) = existing
+    if let Some((ex_updated, ex_deleted, _)) = existing
         && (ex_deleted.is_some_and(|d| d >= p.updated_ms) || ex_updated >= p.updated_ms)
     {
         return Ok(ApplyOutcome::Skipped);
@@ -1063,6 +1156,29 @@ fn apply_flashcard_upsert(
         None => None,
     };
 
+    take_pending_source(&mut p.source_ref);
+    if source_question_id.is_none() && source_highlight_id.is_none() {
+        let mut pending = p.pending_source();
+        if pending.is_none()
+            && let Some((_, _, Some(raw))) = existing
+        {
+            let mut old_ref = serde_json::from_str(&raw)?;
+            let old_key = take_pending_source(&mut old_ref);
+            if same_source_ref(&old_ref, &p.source_ref) {
+                pending = old_key;
+            }
+        }
+        if let Some(key) = pending
+            && let Some(fields) = p.source_ref.as_object_mut()
+        {
+            fields.insert(PENDING_SOURCE_KEY.to_string(), key);
+        }
+    }
+    // Chỉ bỏ liên kết khi chuyển sang thẻ thủ công. Bản cũ có thể gửi hai
+    // trường null chỉ vì máy đó chưa có học liệu, vẫn phải giữ COALESCE.
+    let removed_source = p.source_kind == "manual"
+        && p.source_question_key.is_none()
+        && p.source_highlight_id.is_none();
     let image_refs_json = serde_json::to_string(&p.image_refs)?;
     let source_ref_json = serde_json::to_string(&p.source_ref)?;
 
@@ -1082,8 +1198,10 @@ fn apply_flashcard_upsert(
             image_refs_json = excluded.image_refs_json,
             source_kind = excluded.source_kind,
             source_ref_json = excluded.source_ref_json,
-            source_question_id = COALESCE(excluded.source_question_id, flashcards.source_question_id),
-            source_highlight_id = COALESCE(excluded.source_highlight_id, flashcards.source_highlight_id),
+            source_question_id = CASE WHEN ?15 THEN NULL
+                ELSE COALESCE(excluded.source_question_id, flashcards.source_question_id) END,
+            source_highlight_id = CASE WHEN ?15 THEN NULL
+                ELSE COALESCE(excluded.source_highlight_id, flashcards.source_highlight_id) END,
             updated_ms = excluded.updated_ms,
             deleted_at_ms = NULL",
         params![
@@ -1101,6 +1219,7 @@ fn apply_flashcard_upsert(
             source_highlight_id,
             p.created_ms.max(0),
             p.updated_ms.max(0),
+            removed_source,
         ],
     )?;
 
@@ -1528,16 +1647,6 @@ fn apply_highlight_upsert(
             p.created_ms.max(0),
             p.updated_ms.max(0),
         ],
-    )?;
-
-    // Back-link any flashcard synced before this PDF book arrived on this device.
-    tx.execute(
-        "UPDATE flashcards
-         SET source_highlight_id = ?1
-         WHERE source_kind = 'library_highlight'
-           AND source_highlight_id IS NULL
-           AND json_extract(source_ref_json, '$.highlightId') = ?1",
-        params![&p.id],
     )?;
 
     upsert_highlight_fts(

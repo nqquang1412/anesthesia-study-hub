@@ -159,6 +159,7 @@ pub(super) fn persist_archive(
             svg_asset_count,
             srs_cards_reset: 0,
         };
+        crate::flashcards::store::relink_pending_questions(&tx)?;
         insert_committed_import_run(&tx, source_id, &summary, verified, &now_utc)?;
         before_commit(&tx)?;
         tx.commit()?;
@@ -250,6 +251,7 @@ pub(super) fn persist_archive(
         svg_asset_count,
         srs_cards_reset,
     };
+    crate::flashcards::store::relink_pending_questions(&tx)?;
     insert_committed_import_run(&tx, source_id, &summary, verified, &now_utc)?;
     before_commit(&tx)?;
     tx.commit()?;

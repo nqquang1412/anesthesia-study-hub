@@ -25,6 +25,35 @@ pub const DEFAULT_DECK_ID: &str = "deck-default";
 pub const FLASHCARD_FTS_ENTITY_KIND: &str = "flashcard";
 pub const TOMBSTONE_TTL_MS: i64 = crate::db::TOMBSTONE_TTL_MS;
 
+// Chỉ lưu trong SQLite. Khi gửi tiếp, ánh xạ về các trường nguồn v1,
+// không để khóa nội bộ xuất hiện trong sourceRef hoặc UI.
+pub const PENDING_SOURCE_KEY: &str = "_ashPendingSource";
+
+pub fn take_pending_source(source_ref: &mut Value) -> Option<Value> {
+    source_ref.as_object_mut()?.remove(PENDING_SOURCE_KEY)
+}
+
+/// Trình sửa có thể trả 1 thay cho 1.0, kể cả trong mảng hoặc đối tượng lồng nhau.
+pub fn same_source_ref(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same_source_ref(v, w)))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| same_source_ref(v, w))
+        }
+        (Value::Number(x), Value::Number(y)) if x.is_f64() != y.is_f64() => {
+            // Tránh làm tròn hai mã nguyên lớn khác nhau về cùng một f64.
+            let (float, int) = if x.is_f64() { (x, y) } else { (y, x) };
+            float
+                .as_f64()
+                .is_some_and(|f| f.fract() == 0.0 && Some(f as i128) == int.as_i128())
+        }
+        _ => a == b,
+    }
+}
+
 const DEFAULT_DECK_NAME: &str = "Bộ thẻ mặc định";
 const DEFAULT_DECK_COLOR: &str = "teal";
 const MAX_DECK_NAME_CHARS: usize = 120;
@@ -674,7 +703,8 @@ fn validate_and_normalize_card_fields(
     let image_refs_json = serde_json::to_string(&image_refs)
         .map_err(|_| FlashcardError::InvalidInput("failed to serialize image_refs"))?;
 
-    let source_ref_val = input.source_ref.cloned().unwrap_or_else(|| json!({}));
+    let mut source_ref_val = input.source_ref.cloned().unwrap_or_else(|| json!({}));
+    take_pending_source(&mut source_ref_val);
     if !source_ref_val.is_object() {
         return Err(FlashcardError::InvalidInput(
             "source_ref must be a JSON object",
@@ -816,9 +846,10 @@ fn map_flashcard_row(row: &Row<'_>) -> rusqlite::Result<FlashcardRecord> {
         )
     })?;
     let source_ref_raw: String = row.get(10)?;
-    let source_ref: Value = serde_json::from_str(&source_ref_raw).map_err(|err| {
+    let mut source_ref: Value = serde_json::from_str(&source_ref_raw).map_err(|err| {
         rusqlite::Error::FromSqlConversionFailure(10, rusqlite::types::Type::Text, Box::new(err))
     })?;
+    take_pending_source(&mut source_ref);
 
     let source_highlight_id: Option<String> = row.get(12)?;
     let linked_book_id: Option<String> = row.get(13)?;
@@ -1012,10 +1043,21 @@ pub(super) fn update_in_tx(
         },
     )?;
 
+    // Sửa nội dung không được làm mất khóa chờ mà trình sửa không nhìn thấy.
+    let keep_pending = existing.source_kind == input.source_kind
+        && existing.source_question_id.is_none()
+        && existing.source_highlight_id.is_none()
+        && input.source_question_id.is_none()
+        && normalized.source_highlight_id.is_none()
+        && same_source_ref(
+            &existing.source_ref,
+            input.source_ref.as_ref().unwrap_or(&json!({})),
+        );
     tx.execute(
         "UPDATE flashcards
          SET deck_id = ?1, card_type = ?2, front = ?3, back = ?4, cloze_template = ?5,
-             extra_note = ?6, image_refs_json = ?7, source_kind = ?8, source_ref_json = ?9,
+             extra_note = ?6, image_refs_json = ?7, source_kind = ?8,
+             source_ref_json = CASE WHEN ?14 THEN source_ref_json ELSE ?9 END,
              source_question_id = ?10, source_highlight_id = ?11, updated_ms = ?12
          WHERE id = ?13 AND deleted_at_ms IS NULL",
         params![
@@ -1032,6 +1074,7 @@ pub(super) fn update_in_tx(
             &normalized.source_highlight_id,
             now_ms,
             &trimmed_id,
+            keep_pending,
         ],
     )?;
 
@@ -1085,6 +1128,24 @@ pub(super) fn delete_in_tx(
     write_sync_tombstone(tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
     enqueue_tombstone_event(tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
     Ok(())
+}
+
+/// Chỉ nối các thẻ còn thiếu nguồn trong giao dịch nhập QBank hoặc đồng bộ.
+pub fn relink_pending_questions(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<usize> {
+    tx.execute(
+        "UPDATE flashcards AS f
+         SET source_question_id = q.id,
+             source_ref_json = json_remove(f.source_ref_json, '$._ashPendingSource')
+         FROM qbank_sources AS s
+         JOIN questions AS q ON q.source_id = s.id
+         JOIN question_heads AS h ON h.question_id = q.id
+         WHERE f.deleted_at_ms IS NULL AND f.source_kind = 'qbank'
+           AND f.source_question_id IS NULL
+           AND s.provider_key = json_extract(f.source_ref_json, '$._ashPendingSource.providerKey')
+           AND s.catalog_external_id = json_extract(f.source_ref_json, '$._ashPendingSource.catalogExternalId')
+           AND q.external_id = json_extract(f.source_ref_json, '$._ashPendingSource.externalId')",
+        [],
+    )
 }
 
 /// Lists active non-OSCE flashcards linked to a QBank question ID.
