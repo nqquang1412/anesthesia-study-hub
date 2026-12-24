@@ -631,6 +631,115 @@ describe('PdfReaderPane', () => {
     ]);
   });
 
+  describe('đưa kết quả tìm vào vùng đọc (#286)', () => {
+    async function searchPending() {
+      let release!: (items: PdfPageMetrics[]) => void;
+      mockedApi.libraryGetPageMetricsWindow.mockImplementationOnce(
+        () => new Promise(resolve => { release = resolve; }),
+      );
+      const hit = (pageIndex: number, x: number, y: number) => ({
+        pageIndex, pageLabel: null, snippet: 'đường thở', rects: [{ x, y, w: 0.1, h: 0.02 }],
+      });
+      const hits = [hit(2, 0.01, 0.01), hit(2, 0.85, 0.48), hit(6, 0.8, 0.94)];
+      hits[2].rects.push({ x: 0.7, y: 0.97, w: 0.1, h: 0.02 });
+      mockedApi.librarySearchBookBatch.mockResolvedValueOnce({
+        query: 'đường thở', scannedPages: 10, nextPageIndex: null, done: true, cancelled: false, hits,
+      });
+      await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
+      const view = container!.querySelector<HTMLElement>('.ash-paper-surface')!;
+      const page = (i: number) => view.firstElementChild!.children[i] as HTMLElement;
+      const height = (i: number) => parseFloat(page(i).style.height);
+      const top = (i: number) => Array.from({ length: i }, (_, n) => height(n) + 16)
+        .reduce((sum, h) => sum + h, 12);
+      Object.defineProperties(view, {
+        clientHeight: { value: 300 }, clientWidth: { value: 400 },
+        scrollWidth: { get: () => parseFloat(page(0).style.width) },
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-zoom-preset="2000"]')!.click();
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
+      });
+      const input = container!.querySelector<HTMLInputElement>('[data-testid="pdf-search-input"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'đường thở');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      const submit = () => act(async () => {
+        input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      const measure = () => act(async () => {
+        release(makeMetrics(10).map(m => m.pageIndex === 3 || m.pageIndex === 6 ? { ...m, heightPt: 1300 } : m));
+      });
+      const expectVisible = (index: number) => {
+        const { pageIndex, rects } = hits[index];
+        for (const r of rects) {
+          const y = top(pageIndex) + r.y * height(pageIndex) - view.scrollTop;
+          const x = r.x * view.scrollWidth - view.scrollLeft;
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(y + r.h * height(pageIndex)).toBeLessThanOrEqual(view.clientHeight);
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x + r.w * view.scrollWidth).toBeLessThanOrEqual(view.clientWidth);
+        }
+        expect(view.querySelectorAll('.is-current-hit')).toHaveLength(rects.length);
+      };
+      return { view, submit, measure, expectVisible, top };
+    }
+
+    it('Enter tới đầu, giữa cùng trang và cuối trang ảo, kể cả khi đổi khổ muộn', async () => {
+      const { submit, measure, expectVisible } = await searchPending();
+      await submit();
+      expectVisible(0);
+      await submit();
+      expectVisible(1);
+      await submit();
+      expectVisible(2);
+      await measure();
+      expectVisible(2);
+      await act(async () => { container!.querySelector<HTMLButtonElement>('[aria-label="Kết quả trước"]')!.click(); });
+      expectVisible(1);
+    });
+
+    it('để người đọc cuộn sang chỗ khác trước khi biết khổ thật', async () => {
+      const { view, submit, measure, expectVisible, top } = await searchPending();
+      await submit();
+      await submit();
+      await submit();
+      expectVisible(2);
+      await act(async () => {
+        view.scrollTop = top(5);
+        view.scrollLeft = 23;
+        view.dispatchEvent(new Event('scroll'));
+      });
+      await measure();
+      expect(view.scrollTop).toBe(top(5));
+      expect(view.scrollLeft).toBe(23);
+    });
+
+    it('không kéo về kết quả khi chỉ cuộn ngang trong lúc chờ', async () => {
+      const { view, submit, measure } = await searchPending();
+      await submit();
+      await submit();
+      expect(view.scrollLeft).toBeGreaterThan(100);
+      await act(async () => {
+        view.scrollLeft = 100;
+        view.dispatchEvent(new Event('scroll'));
+      });
+      await measure();
+      expect(view.scrollLeft).toBe(100);
+    });
+
+    it('nhảy tới đầu trang mới thay thế đích tìm trong lúc chờ', async () => {
+      const { view, submit, measure, top } = await searchPending();
+      await submit();
+      await submit();
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={4} jumpSeq={1} />);
+      });
+      await measure();
+      expect(view.scrollTop).toBe(top(4) - 12);
+    });
+  });
+
   it('báo vị trí, tổng và trang của kết quả tìm một lần, không báo khi đang gõ (#288)', async () => {
     vi.useFakeTimers();
     const hit = (pageIndex: number) => ({

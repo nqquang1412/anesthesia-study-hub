@@ -15,6 +15,7 @@ import {
   type LibraryHighlight,
   type PdfPageLink,
   type PdfPageMetrics,
+  type PdfSearchHit,
 } from '../../lib/tauriApi';
 import { type NavHistoryEntry, clampPage, clampScale } from './PdfReaderToolbar';
 import { viewportWidth } from '../../app/layout';
@@ -25,6 +26,7 @@ import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../
 const closingBooks = new Map<string, Promise<void>>();
 
 const PAGE_GAP_PX = 16;
+const PAGE_TOP_PX = 12;
 const METRICS_BATCH_SIZE = 200;
 const POSITION_SAVE_DEBOUNCE_MS = 350;
 const MAX_NAV_HISTORY = 30;
@@ -37,6 +39,11 @@ interface ViewportInlineMetrics {
   inlinePad: number | null;
   fitWidth: number | null;
   narrowFallback: boolean;
+}
+
+interface SearchCenter {
+  x: number;
+  y: number;
 }
 
 interface ScrollbarOscillationContext {
@@ -213,7 +220,7 @@ export function usePdfViewportScroll({
   setPaneError,
   reportError,
 }: UsePdfViewportScrollOptions) {
-  const programmaticTop = useRef<number | null>(null);
+  const programmaticScroll = useRef<{ top: number; left: number } | null>(null);
   const [openedBookKey, setOpenedBookKey] = useState<string | null>(null);
   const openedBookKeyRef = useRef<string | null>(null);
   openedBookKeyRef.current = openedBookKey;
@@ -299,6 +306,7 @@ export function usePdfViewportScroll({
     offsetPermille: number;
     seq: number;
     anchor?: { x: number; y: number; fractionX: number; centerX?: boolean };
+    searchCenter?: SearchCenter;
   } | null>(null);
   const [pageJumpInput, setPageJumpInput] = useState<string>(() =>
     String(clampPage(jumpToPage ?? 0, Math.max(1, bookPageCount)) + 1),
@@ -610,7 +618,7 @@ export function usePdfViewportScroll({
         ? Math.max(240, Math.min(920, viewportBox.fitWidth))
         : baseAvailW;
     const slots: { pageIndex: number; widthPx: number; heightPx: number; topPx: number }[] = [];
-    let topPx = 12;
+    let topPx = PAGE_TOP_PX;
     for (let i = 0; i < pageCount; i += 1) {
       const m = metricsByPage[i];
       const widthPt = Math.max(1, m?.widthPt ?? fallbackDims.widthPt);
@@ -635,7 +643,13 @@ export function usePdfViewportScroll({
   ]);
 
   const requestScrollToPage = useCallback(
-    (targetBookId: string, targetPage: number, offsetPermille = 0, totalPages?: number) => {
+    (
+      targetBookId: string,
+      targetPage: number,
+      offsetPermille = 0,
+      totalPages?: number,
+      searchCenter?: SearchCenter,
+    ) => {
       const effectiveTotal = totalPages ?? pageCountRef.current;
       const clamped = clampPage(targetPage, effectiveTotal);
       const clampedOffset = Math.min(1000, Math.max(0, Math.round(offsetPermille)));
@@ -646,11 +660,30 @@ export function usePdfViewportScroll({
         bookId: targetBookId,
         pageIndex: clamped,
         offsetPermille: clampedOffset,
+        searchCenter,
         seq: ++scrollRequestSeqRef.current,
       });
     },
     [],
   );
+
+  const requestScrollToHit = useCallback((hit: PdfSearchHit) => {
+    if (!hit.rects.length) {
+      requestScrollToPage(bookId, hit.pageIndex);
+      return;
+    }
+    // Một kết quả có thể trải trên nhiều dòng. Lấy tâm của khung bao toàn bộ các dòng.
+    let left = 1, top = 1, right = 0, bottom = 0;
+    for (const rect of hit.rects) {
+      left = Math.min(left, rect.x);
+      top = Math.min(top, rect.y);
+      right = Math.max(right, rect.x + rect.w);
+      bottom = Math.max(bottom, rect.y + rect.h);
+    }
+    requestScrollToPage(bookId, hit.pageIndex, 0, pageCountRef.current, {
+      x: (left + right) / 2, y: (top + bottom) / 2,
+    });
+  }, [bookId, requestScrollToPage]);
 
   // Giữ đích hiện tại theo trang, tỷ lệ trong trang và khoảng cách tới mép khung.
   // Kích thước tải muộn của các trang trước có thể làm lệch cả nghìn pixel.
@@ -660,6 +693,7 @@ export function usePdfViewportScroll({
     pageIndex: number;
     offsetPermille: number;
     insetPx: number;
+    searchCenter?: SearchCenter;
   } | null>(null);
   const previousLayout = useRef(pageLayoutSlots);
   useLayoutEffect(() => {
@@ -671,7 +705,8 @@ export function usePdfViewportScroll({
         bookId: pendingScroll.bookId,
         pageIndex: pendingScroll.pageIndex,
         offsetPermille: pendingScroll.offsetPermille,
-        insetPx: pendingScroll.anchor?.y ?? 12,
+        insetPx: pendingScroll.anchor?.y ?? PAGE_TOP_PX,
+        searchCenter: pendingScroll.searchCenter,
       };
     }
     const target = readingAnchor.current;
@@ -681,7 +716,7 @@ export function usePdfViewportScroll({
     if (!slot) return;
 
     const anchor = pendingScroll?.anchor;
-    const targetFractionX = fitModeFractionX(fitModeRef.current);
+    const targetFractionX = target.searchCenter?.x ?? fitModeFractionX(fitModeRef.current);
     if (targetFractionX !== null && (!anchor || anchor.centerX)) {
       const left = (container.scrollWidth - slot.widthPx) / 2;
       container.scrollLeft = Math.max(
@@ -694,10 +729,21 @@ export function usePdfViewportScroll({
       const left = (container.scrollWidth - slot.widthPx) / 2;
       container.scrollLeft = left + anchor.fractionX * slot.widthPx - anchor.x;
     }
-    const offsetPx = Math.round((target.offsetPermille / 1000) * slot.heightPx);
-    container.scrollTop = Math.max(0, slot.topPx - target.insetPx + offsetPx);
+    if (target.searchCenter) {
+      // Slot đã có kích thước ngay cả khi chưa có ảnh hoặc lớp chữ. Đo sau khi thanh tìm
+      // hiện đoạn trích và tính lại nếu khổ trang thật về muộn.
+      const pad = parseCssPx(window.getComputedStyle(container).paddingTop) ?? PAGE_TOP_PX;
+      const pageTop = slot.topPx - PAGE_TOP_PX + pad;
+      const center = pageTop + target.searchCenter.y * slot.heightPx;
+      container.scrollTop = Math.max(0, Math.round(center - container.clientHeight / 2));
+      const offset = (container.scrollTop - pageTop) / slot.heightPx;
+      setScrollOffsetPermille(Math.max(0, Math.round(offset * 1000)));
+    } else {
+      const offsetPx = Math.round((target.offsetPermille / 1000) * slot.heightPx);
+      container.scrollTop = Math.max(0, slot.topPx - target.insetPx + offsetPx);
+    }
     // Chỉ bỏ qua sự kiện do chính lần đặt vị trí này, không nuốt cuộn tay cùng khung hình.
-    programmaticTop.current = container.scrollTop;
+    programmaticScroll.current = { top: container.scrollTop, left: container.scrollLeft };
     if (pendingScroll) setPendingScroll(null);
   }, [pendingScroll, bookId, pageLayoutSlots, scrollContainerRef]);
 
@@ -939,8 +985,12 @@ export function usePdfViewportScroll({
     if (!el || pageLayoutSlots.slots.length === 0) {
       return;
     }
-    if (el.scrollTop === programmaticTop.current) return;
-    programmaticTop.current = null;
+    const expected = programmaticScroll.current;
+    if (expected && el.scrollTop === expected.top) {
+      // Chỉ cuộn ngang cũng thay thế đích tìm kiếm khi đang phóng to.
+      if (!readingAnchor.current?.searchCenter || el.scrollLeft === expected.left) return;
+    }
+    programmaticScroll.current = null;
     const probeY = el.scrollTop + Math.max(40, el.clientHeight * 0.25);
     let foundPage = pageLayoutSlots.slots[0].pageIndex;
     let foundOffsetPermille = 0;
@@ -1284,6 +1334,7 @@ export function usePdfViewportScroll({
     windowEnd,
     currentMetrics,
     requestScrollToPage,
+    requestScrollToHit,
     scrollIfDifferentPage,
     handleScroll,
     changePage,

@@ -160,17 +160,29 @@
   transition: opacity var(--motion-enter) var(--ease-standard), transform var(--motion-enter) var(--ease-standard);
 }
 .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
+  z-index: var(--z-panel);
+  border-radius: var(--radius-12);
+}
+.pdf-reader[data-immersive="true"] .pdf-bookmark-form {
   position: absolute;
   top: 10px;
   left: 10px;
   right: 10px;
-  z-index: var(--z-panel);
-  border-radius: var(--radius-12);
   transform: translateY(58px);
   transition: transform var(--motion-enter) var(--ease-standard);
 }
-.pdf-reader[data-immersive="true"][data-hud-hidden="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .pdf-bookmark-form {
   transform: translateY(0);
+}
+/* Dành đúng chiều cao thanh tìm, kể cả khi xuống dòng. Ở đầu trang đầu tiên
+   không thể cuộn lên thêm để lộ phần chữ bị thanh nổi che. */
+.pdf-reader[data-immersive="true"] .pdf-search-bar {
+  position: relative;
+  flex-shrink: 0;
+  margin: calc(var(--control-touch) + var(--space-20)) var(--space-10) 0;
+}
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .pdf-search-bar {
+  margin-top: var(--space-10);
 }
 .pdf-reader[data-immersive="true"] .pdf-hud-top[data-hud-hidden="true"] {
   opacity: 0;

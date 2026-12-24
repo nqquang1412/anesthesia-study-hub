@@ -156,9 +156,6 @@ export function PdfReaderPane({
 
   // Hook bridge refs to prevent ordering/dependency cycles across modular hooks
   const clearNativeSelectionRef = useRef<() => void>(() => {});
-  const requestScrollToPageRef = useRef<
-    (targetBookId: string, targetPage: number, offsetPermille?: number, totalPages?: number) => void
-  >(() => {});
   const scrollIfDifferentPageRef = useRef<(targetBookId: string, pageIndex: number) => void>(
     () => {},
   );
@@ -384,7 +381,7 @@ export function PdfReaderPane({
     setPaneError,
     reportError,
     clearNativeSelectionRef,
-    requestScrollToPageRef,
+    requestScrollToHit: viewport.requestScrollToHit,
   });
 
   const [temporary, setTemporary] = useState(matchRects);
@@ -395,7 +392,6 @@ export function PdfReaderPane({
 
   // Update inter-hook bridge refs
   clearNativeSelectionRef.current = annotations.clearNativeSelection;
-  requestScrollToPageRef.current = viewport.requestScrollToPage;
   scrollIfDifferentPageRef.current = viewport.scrollIfDifferentPage;
   showUndoToastRef.current = history.showUndoToast;
   onApplyLoadedAnnotationsRef.current = (loadedHighlights, loadedBookmarks) => {
@@ -769,9 +765,7 @@ export function PdfReaderPane({
               label: null,
             };
             const pageHighlights = annotations.highlightsByPage.get(idx) ?? [];
-            const pageSearchInfo = idx === jumpToPage && temporary?.length
-              ? { rects: temporary, hasActiveHit: true }
-              : search.searchRectsByPage.get(idx);
+            const citation = idx === jumpToPage && temporary?.length ? temporary : undefined;
 
             return (
               <PdfPageCanvas
@@ -788,8 +782,8 @@ export function PdfReaderPane({
                 peekOriginal={peekOriginal}
                 highlights={pageHighlights}
                 activeHighlightId={selectedHighlightId}
-                searchRects={pageSearchInfo?.rects}
-                activeSearchRect={pageSearchInfo?.hasActiveHit}
+                searchRects={citation ?? search.searchRectsByPage.get(idx)}
+                activeSearchRects={citation ?? search.activeHit?.rects}
                 onSelectHighlight={effectiveReadOnly ? undefined : selectHighlight}
                 onActivateLink={(link, srcPage) => void viewport.handleActivatePdfLink(link, srcPage)}
                 onTextSelection={effectiveReadOnly ? undefined : annotations.handleTextSelection}
