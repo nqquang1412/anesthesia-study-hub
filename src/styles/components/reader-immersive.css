@@ -31,6 +31,7 @@
   background: linear-gradient(to top, var(--reader-backdrop) 48%, transparent);
 }
 .pdf-reader[data-immersive="true"][data-hud-hidden="true"]::before,
+.pdf-reader[data-immersive="true"]:has(> .pdf-search-bar)::after,
 .pdf-reader[data-immersive="true"][data-hud-hidden="true"]::after {
   opacity: 0;
 }

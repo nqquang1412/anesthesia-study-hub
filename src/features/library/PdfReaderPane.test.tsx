@@ -38,6 +38,7 @@ import { ashApi, type LibraryBook, type PdfPageMetrics } from '../../lib/tauriAp
 import { LibraryView } from './LibraryView';
 import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
 import { PdfReaderPane } from './PdfReaderPane';
+import { searchScrollOffset } from './usePdfViewportScroll';
 
 const mockedApi = vi.mocked(ashApi);
 
@@ -632,7 +633,15 @@ describe('PdfReaderPane', () => {
   });
 
   describe('đưa kết quả tìm vào vùng đọc (#286)', () => {
-    async function searchPending() {
+    it('cuộn tối thiểu theo từng trục, ưu tiên mảnh đầu nếu khung bao quá lớn', () => {
+      expect(searchScrollOffset(35, 390, [[80, 190]])).toBe(35);
+      expect(searchScrollOffset(0, 390, [[290, 350], [370, 440.5]])).toBe(51);
+      expect(searchScrollOffset(300, 390, [[250.5, 350], [200.5, 230]])).toBe(200);
+      expect(searchScrollOffset(0, 390, [[630, 700], [30, 100]])).toBe(310);
+      expect(searchScrollOffset(0, 390, [[50, 120], [630, 700]])).toBe(50);
+    });
+
+    async function searchPending(split = false) {
       let release!: (items: PdfPageMetrics[]) => void;
       mockedApi.libraryGetPageMetricsWindow.mockImplementationOnce(
         () => new Promise(resolve => { release = resolve; }),
@@ -642,6 +651,7 @@ describe('PdfReaderPane', () => {
       });
       const hits = [hit(2, 0.01, 0.01), hit(2, 0.85, 0.48), hit(6, 0.8, 0.94)];
       hits[2].rects.push({ x: 0.7, y: 0.97, w: 0.1, h: 0.02 });
+      if (split) hits[2].rects[1] = { x: 0.01, y: 0.01, w: 0.1, h: 0.02 };
       mockedApi.librarySearchBookBatch.mockResolvedValueOnce({
         query: 'đường thở', scannedPages: 10, nextPageIndex: null, done: true, cancelled: false, hits,
       });
@@ -652,7 +662,7 @@ describe('PdfReaderPane', () => {
       const top = (i: number) => Array.from({ length: i }, (_, n) => height(n) + 16)
         .reduce((sum, h) => sum + h, 12);
       Object.defineProperties(view, {
-        clientHeight: { value: 300 }, clientWidth: { value: 400 },
+        clientHeight: { value: 300, configurable: true }, clientWidth: { value: 400 },
         scrollWidth: { get: () => parseFloat(page(0).style.width) },
       });
       await act(async () => {
@@ -670,20 +680,64 @@ describe('PdfReaderPane', () => {
       const measure = () => act(async () => {
         release(makeMetrics(10).map(m => m.pageIndex === 3 || m.pageIndex === 6 ? { ...m, heightPt: 1300 } : m));
       });
-      const expectVisible = (index: number) => {
+      const expectVisible = (index: number, firstOnly = false) => {
         const { pageIndex, rects } = hits[index];
-        for (const r of rects) {
-          const y = top(pageIndex) + r.y * height(pageIndex) - view.scrollTop;
-          const x = r.x * view.scrollWidth - view.scrollLeft;
-          expect(y).toBeGreaterThanOrEqual(0);
-          expect(y + r.h * height(pageIndex)).toBeLessThanOrEqual(view.clientHeight);
-          expect(x).toBeGreaterThanOrEqual(0);
-          expect(x + r.w * view.scrollWidth).toBeLessThanOrEqual(view.clientWidth);
+        for (const r of firstOnly ? rects.slice(0, 1) : rects) {
+          const y = (fraction: number) => top(pageIndex) + fraction * height(pageIndex) - view.scrollTop;
+          const x = (fraction: number) => fraction * view.scrollWidth - view.scrollLeft;
+          expect(y(r.y)).toBeGreaterThanOrEqual(0);
+          expect(y(r.y + r.h)).toBeLessThanOrEqual(view.clientHeight);
+          expect(x(r.x)).toBeGreaterThanOrEqual(0);
+          expect(x(r.x + r.w)).toBeLessThanOrEqual(view.clientWidth);
         }
         expect(view.querySelectorAll('.is-current-hit')).toHaveLength(rects.length);
       };
       return { view, submit, measure, expectVisible, top };
     }
+
+    it('giữ trọn mảnh đầu khi hai mảnh ở hai cột cách nhau quá xa', async () => {
+      const { submit, expectVisible } = await searchPending(true);
+      await submit();
+      await submit();
+      await submit();
+      expectVisible(2, true);
+    });
+
+    it('cuộn bù khi bàn phím chỉ đổi chiều cao, trừ khi đã cuộn tay', async () => {
+      const { view, submit, expectVisible } = await searchPending();
+      await submit();
+      await submit();
+      const resize = (height: number) => act(async () => {
+        Object.defineProperty(view, 'clientHeight', { value: height });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await resize(100);
+      expectVisible(1);
+      await act(async () => {
+        view.scrollTop -= 200;
+        view.dispatchEvent(new Event('scroll'));
+      });
+      const manual = view.scrollTop;
+      await resize(80);
+      expect(view.scrollTop).toBe(manual);
+    });
+
+    it('giữ kết quả khi đổi zoom và ngừng bám khi đóng thanh tìm', async () => {
+      const { view, submit, measure, expectVisible } = await searchPending();
+      await submit();
+      await submit();
+      await submit();
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Phóng to trang"]')!.click();
+      });
+      expectVisible(2);
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Đóng thanh tìm kiếm"]')!.click();
+      });
+      const closed = view.scrollTop;
+      await measure();
+      expect(view.scrollTop).toBe(closed);
+    });
 
     it('Enter tới đầu, giữa cùng trang và cuối trang ảo, kể cả khi đổi khổ muộn', async () => {
       const { submit, measure, expectVisible } = await searchPending();

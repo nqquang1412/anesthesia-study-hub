@@ -384,6 +384,10 @@ export function PdfReaderPane({
     requestScrollToHit: viewport.requestScrollToHit,
   });
 
+  useLayoutEffect(() => {
+    if (!search.activeHit) viewport.clearSearchTarget();
+  }, [search.activeHit, viewport.clearSearchTarget]);
+
   const [temporary, setTemporary] = useState(matchRects);
   useEffect(() => { setTemporary(matchRects); }, [matchRects, jumpSeq]);
   useEffect(() => {
