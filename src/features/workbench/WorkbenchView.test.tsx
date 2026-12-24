@@ -9291,3 +9291,210 @@ describe('#293 · nhịp đổi màn trắc nghiệm trên Android', () => {
     expect(container!.textContent).not.toContain('Câu thứ hai không có manh mối.');
   });
 });
+
+describe('isOverridingSrs theo từng câu (#129)', () => {
+  const makeOverrideOutcome = (rating: 'hard' | 'easy', logId: string, days: number) => ({
+    card: {
+      cardId: 'qbank:1:MH-01',
+      cardKind: 'qbank' as const,
+      questionId: 1,
+      flashcardId: null,
+      pinnedRevisionId: 1,
+      schedulerVersion: 'fsrs-5',
+      state: 'review' as const,
+      stability: 8.4,
+      difficulty: 4.5,
+      elapsedDays: 0,
+      scheduledDays: days,
+      dueEpochMs: 1_750_000_000_000 + days * 86_400_000,
+      lastReviewEpochMs: 1_750_000_000_000,
+      reps: 2,
+      lapses: 0,
+      isSuspended: false,
+      createdMs: 1_749_999_000_000,
+      updatedMs: 1_750_000_005_000,
+    },
+    log: {
+      id: logId,
+      cardId: 'qbank:1:MH-01',
+      idempotencyKey: `override-${logId}`,
+      supersedesLogId: 'log-1',
+      attemptId: 1,
+      rating,
+      ratingSource: 'userOverride' as const,
+      stateBefore: 'learning' as const,
+      stateAfter: 'review' as const,
+      stabilityBefore: 2.5,
+      stabilityAfter: 8.4,
+      difficultyBefore: 5.0,
+      difficultyAfter: 4.5,
+      elapsedDays: 0,
+      scheduledDays: days,
+      reviewEpochMs: 1_750_000_000_000,
+      dueEpochMsAfter: 1_750_000_000_000 + days * 86_400_000,
+      activeFocusMs: 1200,
+      schedulerVersion: 'fsrs-5' as const,
+      sourceDeviceId: 'dev-1',
+      createdMs: 1_750_000_005_000,
+    },
+    idempotentReplay: false,
+    intervalPreviews: makeTutorState(true, 1).activeItem.srs!.intervalPreviews,
+    intervalPreviewsExact: true,
+  });
+
+  it.each(['thành công', 'lỗi', 'xong lúc quay lại'])('#129: A → B → A giữ đúng lượt chấm khi %s', async (mode) => {
+    setViewportDesktop(true);
+    const a = makeTutorState(true, 1);
+    const b = makeTutorState(true, 2);
+    b.activeItem.srs = { ...b.activeItem.srs!, lastLogId: 'log-B' };
+    const savingA = deferred<ReturnType<typeof makeOverrideOutcome>>();
+    const savingB = deferred<ReturnType<typeof makeOverrideOutcome>>();
+    const reloadA = deferred<StudySessionStateDto>();
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(a).mockResolvedValueOnce(b).mockReturnValueOnce(reloadA.promise);
+    mockedApi.srsOverrideReview.mockReturnValueOnce(savingA.promise).mockReturnValueOnce(savingB.promise);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={a.session.id} />));
+    const jump = (i: number) => act(async () => container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[i].click());
+    const rate = (i: number) => act(async () => container!.querySelectorAll<HTMLButtonElement>('button.rate-btn')[i].click());
+    const status = () => container!.querySelector<HTMLElement>('[data-testid="fsrs-saved-status"]')!;
+    await rate(3);
+    await jump(1);
+    await rate(1);
+    await jump(0);
+    const finishA = () => act(async () => {
+      if (mode === 'lỗi') savingA.reject(new Error('Lỗi chấm A'));
+      else savingA.resolve(makeOverrideOutcome('easy', 'log-A-new', 13));
+    });
+    if (mode === 'xong lúc quay lại') await finishA();
+    await act(async () => reloadA.resolve(a));
+    if (mode !== 'xong lúc quay lại') {
+      expect(status().dataset.state).toBe('saving');
+      await rate(2);
+      await finishA();
+    }
+    await act(async () => savingB.resolve(makeOverrideOutcome('hard', 'log-B-new', 4)));
+    expect(mockedApi.srsOverrideReview.mock.calls.map(([id, code]) => [id, code])).toEqual([['log-1', 4], ['log-B', 2]]);
+    expect(status().textContent).toContain(mode === 'lỗi' ? 'Không lưu được mức mới' : '13 ngày');
+    mockedApi.srsOverrideReview.mockResolvedValueOnce(makeOverrideOutcome('hard', 'log-A-retry', 2));
+    await rate(1);
+    expect(mockedApi.srsOverrideReview).toHaveBeenLastCalledWith(
+      mode === 'lỗi' ? 'log-1' : 'log-A-new', 2, expect.any(String),
+    );
+  });
+
+  it('đổi câu trong lúc đang lưu mức mới không báo nhầm "Đã lưu" trên câu cũ, câu mới không hiện "Đang lưu mức mới…" và phản hồi cũ không đụng câu mới', async () => {
+    setViewportDesktop(true);
+    const q1 = makeTutorState(true, 1);
+    q1.session.id = 'sess-129-srs-jump';
+    const q2 = makeTutorState(true, 2);
+    q2.session.id = 'sess-129-srs-jump';
+    q2.activeItem = {
+      ...q2.activeItem,
+      srs: { ...q2.activeItem.srs!, lastLogId: 'log-q2', currentRating: 'good' },
+    };
+
+    const overrideQ1 = deferred<ReturnType<typeof makeOverrideOutcome>>();
+    const loadQ2 = deferred<StudySessionStateDto>();
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(q1)
+      .mockReturnValueOnce(loadQ2.promise);
+    mockedApi.srsOverrideReview.mockReturnValueOnce(overrideQ1.promise);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-129-srs-jump" initialSessionSeq={1} />);
+    });
+
+    const status = () => container!.querySelector<HTMLElement>('[data-testid="fsrs-saved-status"]');
+    const spoken = () => container!.querySelector<HTMLElement>('[data-testid="fsrs-saved-spoken"]');
+    const rateBtns = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button.rate-btn'));
+
+    // Bấm đổi mức câu 1 -> hiện "Đang lưu mức mới…"
+    await act(async () => rateBtns()[3].click());
+    expect(status()?.textContent).toBe('Đang lưu mức mới…');
+
+    // Chuyển sang câu 2 khi studyGetSessionState còn đang tải -> câu 1 không được báo giả "Đã lưu"
+    await act(async () => {
+      container!.querySelectorAll<HTMLButtonElement>('.study-qs-btn')[1].click();
+    });
+    expect(status()?.textContent).toBe('Đang lưu mức mới…');
+    expect(spoken()?.textContent).not.toContain('Đã lưu');
+
+    // Câu 2 tải xong khi lần lưu câu 1 vẫn đang bay -> câu 2 không hiện "Đang lưu mức mới…" và bấm được ngay
+    await act(async () => {
+      loadQ2.resolve(q2);
+      await Promise.resolve();
+    });
+    expect(status()?.textContent).not.toContain('Đang lưu mức mới…');
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+
+    // Bấm lưu mức mới trên câu 2 -> câu 2 hiện "Đang lưu mức mới…"
+    const overrideQ2 = deferred<ReturnType<typeof makeOverrideOutcome>>();
+    mockedApi.srsOverrideReview.mockReturnValueOnce(overrideQ2.promise);
+    await act(async () => rateBtns()[1].click());
+    expect(status()?.textContent).toBe('Đang lưu mức mới…');
+
+    // Lần lưu cũ của câu 1 về muộn (lỗi) -> không xóa trạng thái đang lưu hay gắn lỗi lên câu 2
+    await act(async () => {
+      overrideQ1.reject(new Error('Lỗi muộn câu 1'));
+      await Promise.resolve();
+    });
+    expect(status()?.textContent).toBe('Đang lưu mức mới…');
+    expect(status()?.getAttribute('data-state')).toBe('saving');
+    expect(container!.textContent).not.toContain('Lỗi muộn câu 1');
+
+    // Lần lưu câu 2 hoàn tất -> câu 2 cập nhật đúng kết quả của câu 2
+    await act(async () => {
+      overrideQ2.resolve(makeOverrideOutcome('hard', 'log-q2-new', 12));
+      await Promise.resolve();
+    });
+    expect(status()?.textContent).toContain('Đã lưu: Khó, ôn lại sau 12 ngày');
+  });
+
+  it('kết thúc phiên sang câu khác khi đang lưu mức mới không giữ nhãn "Đang lưu mức mới…" trên câu mới', async () => {
+    setViewportDesktop(true);
+    const q1 = makeTutorState(true, 1);
+    q1.session.id = 'sess-129-srs-finish';
+    const submittedOnQ2 = makeTutorState(true, 2);
+    submittedOnQ2.session = { ...submittedOnQ2.session, id: 'sess-129-srs-finish', status: 'submitted' };
+    submittedOnQ2.activeItem = {
+      ...submittedOnQ2.activeItem,
+      srs: { ...submittedOnQ2.activeItem.srs!, lastLogId: 'log-q2-sub', currentRating: 'good' },
+    };
+
+    const overrideQ1 = deferred<ReturnType<typeof makeOverrideOutcome>>();
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(q1)
+      .mockResolvedValueOnce(q1)
+      .mockResolvedValueOnce(q1);
+    mockedApi.srsOverrideReview.mockReturnValueOnce(overrideQ1.promise);
+    mockedApi.studyFinishOrAbandonSession.mockResolvedValueOnce(submittedOnQ2);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-129-srs-finish" initialSessionSeq={2} />);
+    });
+
+    const status = () => container!.querySelector<HTMLElement>('[data-testid="fsrs-saved-status"]');
+    const rateBtns = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button.rate-btn'));
+
+    await act(async () => rateBtns()[3].click());
+    expect(status()?.textContent).toBe('Đang lưu mức mới…');
+
+    // Kết thúc phiên gia sư trong lúc override câu 1 vẫn đang bay
+    const finishBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.classList.contains('study-finish-tutor'))!;
+    await act(async () => finishBtn.click());
+    const acceptBtn = document.querySelector<HTMLButtonElement>('.ash-confirm[open] [data-confirm="accept"]')!;
+    await act(async () => acceptBtn.click());
+
+    // Câu 2 sau khi kết thúc không được hiện "Đang lưu mức mới…"
+    expect(status()?.textContent).not.toContain('Đang lưu mức mới…');
+    expect(rateBtns().every((b) => !b.disabled)).toBe(true);
+
+    // Lần lưu cũ của câu 1 lỗi về muộn không ảnh hưởng câu mới
+    await act(async () => {
+      overrideQ1.reject(new Error('Lỗi muộn sau khi kết thúc'));
+      await Promise.resolve();
+    });
+    expect(status()?.getAttribute('data-state')).toBe('idle');
+    expect(container!.textContent).not.toContain('Lỗi muộn sau khi kết thúc');
+  });
+});

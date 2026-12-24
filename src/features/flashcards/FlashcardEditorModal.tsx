@@ -90,10 +90,13 @@ export function FlashcardEditorModal({
   const pressedOutsideRef = useRef<boolean>(false);
   const unmountedRef = useRef<boolean>(false);
   const modalSessionRef = useRef<number>(0);
+  const saveRef = useRef<{ edited: boolean } | null>(null);
 
   const defaultDeckId =
     initialDeckId ?? decks.find((d) => d.isDefault)?.id ?? decks[0]?.id ?? 'deck-default';
+  const initialCloze = editingCard?.clozeTemplate ?? editingCard?.front ?? '';
 
+  const [savedCard, setSavedCard] = useState<FlashcardRecord | null>(null);
   const [deckId, setDeckId] = useState<string>(defaultDeckId);
   const [cardType, setCardType] = useState<FlashcardCardType>('cloze');
   const [front, setFront] = useState<string>('');
@@ -114,7 +117,9 @@ export function FlashcardEditorModal({
 
   useEffect(() => {
     modalSessionRef.current += 1;
+    saveRef.current = null;
     picking.current = false;
+    setSavedCard(null);
     setFallback(false);
     setImageNotice('');
     setIsAttachingImage(false);
@@ -122,12 +127,12 @@ export function FlashcardEditorModal({
     if (isOpen) {
       composingRef.current = false;
       setErrorMessage(null);
+      setClozeTemplate(initialCloze);
       if (editingCard) {
         setDeckId(editingCard.deckId);
         setCardType(editingCard.cardType);
         setFront(editingCard.front);
         setBack(editingCard.back);
-        setClozeTemplate(editingCard.clozeTemplate ?? editingCard.front);
         setExtraNote(editingCard.extraNote ?? '');
         setImageRefs(editingCard.imageRefs ?? []);
       } else {
@@ -135,13 +140,12 @@ export function FlashcardEditorModal({
         setCardType('cloze');
         setFront('');
         setBack('');
-        setClozeTemplate('');
         setExtraNote('');
         setImageRefs([]);
       }
 
     }
-  }, [isOpen, editingCard, defaultDeckId]);
+  }, [isOpen, editingCard, defaultDeckId, initialCloze]);
 
   useEffect(() => {
     const input = fallbackRef.current;
@@ -222,6 +226,11 @@ export function FlashcardEditorModal({
     void attachImage(file);
   };
 
+  const currentCard = savedCard ?? editingCard;
+  const markEdited = () => {
+    if (saveRef.current) saveRef.current.edited = true;
+  };
+
   const handleWrapSelection = () => {
     setErrorMessage(null);
     const el = clozeTextareaRef.current;
@@ -229,10 +238,12 @@ export function FlashcardEditorModal({
     const rawEnd = el?.selectionEnd ?? 0;
 
     if (rawEnd > rawStart) {
+      markEdited();
       setClozeTemplate(wrapSelectionAsCloze(clozeTemplate, rawStart, rawEnd));
       return;
     }
     if (!hasValidClozeMarkup(clozeTemplate) && clozeTemplate.trim().length > 0) {
+      markEdited();
       setClozeTemplate(wrapSelectionAsCloze(clozeTemplate, 0, clozeTemplate.length));
       return;
     }
@@ -240,7 +251,7 @@ export function FlashcardEditorModal({
   };
 
   const handleSave = async () => {
-    if (isSaving || picking.current) {
+    if (saveRef.current || isSaving || picking.current) {
       return;
     }
     setErrorMessage(null);
@@ -258,7 +269,9 @@ export function FlashcardEditorModal({
       }
     }
 
-    const sessionId = modalSessionRef.current;
+    const targetCard = currentCard;
+    const save = { edited: false };
+    saveRef.current = save;
     setIsSaving(true);
     try {
       const payload = {
@@ -269,38 +282,46 @@ export function FlashcardEditorModal({
         clozeTemplate: cardType === 'cloze' ? clozeTemplate.trim() : null,
         extraNote: extraNote.trim() || null,
         imageRefs,
-        sourceKind: editingCard?.sourceKind ?? 'manual',
-        sourceRef: editingCard?.sourceRef ?? {},
-        sourceQuestionId: editingCard?.sourceQuestionId ?? null,
-        sourceHighlightId: editingCard?.sourceHighlightId ?? null,
+        sourceKind: targetCard?.sourceKind ?? 'manual',
+        sourceRef: targetCard?.sourceRef ?? {},
+        sourceQuestionId: targetCard?.sourceQuestionId ?? null,
+        sourceHighlightId: targetCard?.sourceHighlightId ?? null,
       };
 
-      const saved = editingCard
-        ? await ashApi.flashcardUpdateCard(editingCard.id, payload)
+      const saved = targetCard
+        ? await ashApi.flashcardUpdateCard(targetCard.id, payload)
         : await ashApi.flashcardCreateCard(payload);
 
-      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
+      if (unmountedRef.current) {
         return;
       }
-      onSaved(saved, Boolean(editingCard));
-      onClose();
+      onSaved(saved, Boolean(targetCard));
+      if (saveRef.current === save) {
+        // Nếu đang gõ tiếp khi tạo hoặc sửa, giữ khung mở để lần lưu sau sửa đúng thẻ vừa tạo.
+        if (save.edited) {
+          setSavedCard(saved);
+        } else {
+          onClose();
+        }
+      }
     } catch (err) {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
+      if (!unmountedRef.current && saveRef.current === save) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
+      if (!unmountedRef.current && saveRef.current === save) {
+        saveRef.current = null;
         setIsSaving(false);
       }
     }
   };
 
-  const dirty = deckId !== (editingCard?.deckId ?? defaultDeckId) ||
-    cardType !== (editingCard?.cardType ?? 'cloze') ||
-    front !== (editingCard?.front ?? '') || back !== (editingCard?.back ?? '') ||
-    clozeTemplate !== (editingCard?.clozeTemplate ?? editingCard?.front ?? '') ||
-    extraNote !== (editingCard?.extraNote ?? '') ||
-    JSON.stringify(imageRefs) !== JSON.stringify(editingCard?.imageRefs ?? []);
+  const dirty = deckId !== (currentCard?.deckId ?? defaultDeckId) ||
+    cardType !== (currentCard?.cardType ?? 'cloze') ||
+    front !== (currentCard?.front ?? '') || back !== (currentCard?.back ?? '') ||
+    clozeTemplate !== (currentCard?.clozeTemplate ?? initialCloze) ||
+    extraNote !== (currentCard?.extraNote ?? '') ||
+    JSON.stringify(imageRefs) !== JSON.stringify(currentCard?.imageRefs ?? []);
   const dismiss = useDraftDismiss(dirty, onClose, isSaving || isAttachingImage);
 
   const handleDialogKeyDown = (e: ReactKeyboardEvent<HTMLDialogElement>) => {
@@ -320,7 +341,7 @@ export function FlashcardEditorModal({
     <dialog
       ref={dialogRef}
       data-testid="flashcard-editor-dialog"
-      aria-label={editingCard ? 'Chỉnh sửa thẻ ghi nhớ' : 'Tạo thẻ ghi nhớ mới'}
+      aria-label={currentCard ? 'Chỉnh sửa thẻ ghi nhớ' : 'Tạo thẻ ghi nhớ mới'}
       className="cmd-dialog flashcard-editor"
       onCancel={(e) => {
         e.preventDefault();
@@ -339,12 +360,18 @@ export function FlashcardEditorModal({
       }}
       onKeyDown={handleDialogKeyDown}
       onPaste={handlePaste}
+      onCompositionStart={() => {
+        composingRef.current = true;
+        markEdited();
+      }}
+      onCompositionEnd={() => { composingRef.current = false; }}
+      onBlur={() => { composingRef.current = false; }}
     >
       <div className="flashcard-editor-head fc-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Layers size={16} className="fc-icon-accent" aria-hidden="true" />
           <h2 className="fc-text-primary m-0 text-title font-semibold">
-            {editingCard ? 'Chỉnh sửa thẻ ghi nhớ' : 'Tạo thẻ ghi nhớ mới'}
+            {currentCard ? 'Chỉnh sửa thẻ ghi nhớ' : 'Tạo thẻ ghi nhớ mới'}
           </h2>
         </div>
 
@@ -366,6 +393,7 @@ export function FlashcardEditorModal({
           <RadioGroup className="ash-seg-group fc-seg-wrap" aria-label="Loại thẻ">
             <Radio
               onClick={() => {
+                markEdited();
                 setCardType('cloze');
                 setErrorMessage(null);
               }}
@@ -376,6 +404,7 @@ export function FlashcardEditorModal({
             </Radio>
             <Radio
               onClick={() => {
+                markEdited();
                 setCardType('basic');
                 setErrorMessage(null);
               }}
@@ -391,7 +420,10 @@ export function FlashcardEditorModal({
             <select
               aria-label="Chọn bộ thẻ"
               value={deckId}
-              onChange={(e) => setDeckId(e.target.value)}
+              onChange={(e) => {
+                markEdited();
+                setDeckId(e.target.value);
+              }}
               className="field-input min-h-touch w-auto max-w-full py-1"
             >
               {decks.map((d) => (
@@ -414,14 +446,9 @@ export function FlashcardEditorModal({
                 aria-label="Mặt trước thẻ"
                 value={front}
                 onChange={(e) => {
+                  markEdited();
                   setFront(e.target.value);
                   setErrorMessage(null);
-                }}
-                onCompositionStart={() => {
-                  composingRef.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composingRef.current = false;
                 }}
                 placeholder="Nhập câu hỏi hoặc khái niệm cần nhớ..."
                 className="field-textarea"
@@ -437,14 +464,9 @@ export function FlashcardEditorModal({
                 aria-label="Mặt sau thẻ"
                 value={back}
                 onChange={(e) => {
+                  markEdited();
                   setBack(e.target.value);
                   setErrorMessage(null);
-                }}
-                onCompositionStart={() => {
-                  composingRef.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composingRef.current = false;
                 }}
                 placeholder="Nhập đáp án hoặc giải thích..."
                 className="field-textarea"
@@ -474,14 +496,9 @@ export function FlashcardEditorModal({
               aria-label="Nội dung Cloze"
               value={clozeTemplate}
               onChange={(e) => {
+                markEdited();
                 setClozeTemplate(e.target.value);
                 setErrorMessage(null);
-              }}
-              onCompositionStart={() => {
-                composingRef.current = true;
-              }}
-              onCompositionEnd={() => {
-                composingRef.current = false;
               }}
               placeholder="Nhập câu cần nhớ, chọn cụm từ rồi bấm Ẩn cụm từ đã chọn"
               className="field-textarea"
@@ -503,12 +520,9 @@ export function FlashcardEditorModal({
             type="text"
             aria-label="Ghi chú bổ sung"
             value={extraNote}
-            onChange={(e) => setExtraNote(e.target.value)}
-            onCompositionStart={() => {
-              composingRef.current = true;
-            }}
-            onCompositionEnd={() => {
-              composingRef.current = false;
+            onChange={(e) => {
+              markEdited();
+              setExtraNote(e.target.value);
             }}
             placeholder="Mẹo nhớ lâm sàng, chống chỉ định (tùy chọn)..."
             className="field-input min-h-touch"
@@ -587,6 +601,7 @@ export function FlashcardEditorModal({
                       type="button"
                       aria-label={'Xóa ảnh ' + (index + 1)}
                       onClick={() => {
+                        markEdited();
                         setImageNotice('Đã gỡ ảnh khỏi thẻ.');
                         setImageRefs(prev => prev.filter(item => item.sha256 !== ref.sha256));
                       }}

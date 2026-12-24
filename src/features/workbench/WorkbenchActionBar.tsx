@@ -7,7 +7,7 @@ import type {
   StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { SavedRatingAnnouncement, WorkbenchFsrsBar } from './WorkbenchFsrsBar';
-import { formatOptionLetter, type WorkbenchViewMode } from './workbenchHelpers';
+import { formatOptionLetter, makeSrsOverrideKey, type WorkbenchViewMode } from './workbenchHelpers';
 
 // Đo từ đầu câu, không từ vị trí đang cuộn: sau khi chọn vẫn có thể
 // trở lại đúng phương án. Không dùng độ dài chuỗi để đoán số dòng.
@@ -85,6 +85,7 @@ export interface WorkbenchActionBarProps {
   isStrictExam: boolean;
   isSessionBusy: boolean;
   isOverridingSrs: boolean;
+  overridingSrsKey?: string | null;
   selectedOptionOrdinal: number | null;
   onOverrideSrsRating: (code: SrsRatingCode) => void;
   onJumpSessionOrdinal: (ordinal: number) => void;
@@ -110,6 +111,7 @@ export function WorkbenchActionBar({
   isStrictExam,
   isSessionBusy,
   isOverridingSrs,
+  overridingSrsKey,
   selectedOptionOrdinal,
   onOverrideSrsRating,
   onJumpSessionOrdinal,
@@ -136,6 +138,15 @@ export function WorkbenchActionBar({
     activeItem?.options.findIndex((opt) => opt.ordinal === selectedOptionOrdinal) ?? -1;
   const count = Math.min(4, (viewMode === 'session' ? activeItem : previewDetail)?.options.length ?? 0);
   const pickHint = count > 1 ? `Phím 1–${count} chọn` : 'Phím 1 chọn';
+  const activeSrsKey = makeSrsOverrideKey(
+    currentSession?.id,
+    activeItem?.sessionItemId,
+    activeItem?.srs?.lastLogId,
+  );
+  const isOverridingCurrentSrs =
+    overridingSrsKey !== undefined
+      ? Boolean(activeSrsKey && overridingSrsKey === activeSrsKey)
+      : isOverridingSrs;
 
   return (
     <footer className={`workbench-action-bar study-dock${isStrictExam ? ' is-strict-exam' : ''}`}>
@@ -143,7 +154,7 @@ export function WorkbenchActionBar({
         <SavedRatingAnnouncement
           itemKey={`${currentSession.id}:${activeItem.sessionItemId}`}
           srs={revealSessionAnswers && !isStrictExam ? activeItem.srs : null}
-          isSaving={isOverridingSrs}
+          isSaving={isOverridingCurrentSrs}
           compact={compactFsrs}
         />
       )}
@@ -155,7 +166,7 @@ export function WorkbenchActionBar({
                 <WorkbenchFsrsBar
                   isStrictExam={isStrictExam}
                   srs={activeItem.srs}
-                  isOverridingSrs={isOverridingSrs}
+                  isOverridingSrs={isOverridingCurrentSrs}
                   compact={compactFsrs}
                   onOverrideSrsRating={onOverrideSrsRating}
                 />

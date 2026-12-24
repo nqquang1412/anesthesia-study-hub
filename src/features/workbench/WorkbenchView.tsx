@@ -1167,6 +1167,7 @@ export function WorkbenchView({
           compactFsrs={compactFsrs}
           onJump={jump}
           saving={session.isOverridingSrs}
+          overridingSrsKey={session.overridingSrsKey}
           onRate={(code) => void handleOverrideSrsRating(code)}
         />
       ) : (
@@ -1184,6 +1185,7 @@ export function WorkbenchView({
           isStrictExam={isStrictExam}
           isSessionBusy={session.isSessionBusy}
           isOverridingSrs={session.isOverridingSrs}
+          overridingSrsKey={session.overridingSrsKey}
           selectedOptionOrdinal={session.selectedOptionOrdinal}
           onOverrideSrsRating={(code) => void handleOverrideSrsRating(code)}
           onJumpSessionOrdinal={jump}

@@ -10,6 +10,8 @@ import {
   formatDueDateTimeVi,
   formatDueDateVi,
 } from './WorkbenchFsrsBar';
+import { WorkbenchActionBar } from './WorkbenchActionBar';
+import { makeSrsOverrideKey } from './workbenchHelpers';
 
 type Srs = NonNullable<StudySessionStateDto['activeItem']['srs']>;
 
@@ -220,5 +222,65 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     const onOverride = render(makeSrs());
     act(() => buttons()[3].click());
     expect(onOverride).toHaveBeenCalledWith(4);
+  });
+
+  it('WorkbenchActionBar (#129): chỉ hiện "Đang lưu mức mới…" đúng câu khớp overridingSrsKey', () => {
+    const session = {
+      id: 'sess-bar-129',
+      mode: 'tutor' as const,
+      status: 'inProgress' as const,
+      totalItems: 2,
+    } as StudySessionStateDto['session'];
+    const makeItem = (sessionItemId: number, itemOrdinal: number, lastLogId: string) => ({
+      sessionItemId,
+      itemOrdinal,
+      options: [],
+      isLocked: false,
+      isSubmitted: true,
+      srs: makeSrs({ lastLogId }),
+    }) as unknown as StudySessionStateDto['activeItem'];
+    const item1 = makeItem(101, 1, 'log-1');
+    const item2 = makeItem(102, 2, 'log-2');
+    const key1 = makeSrsOverrideKey(session.id, item1.sessionItemId, 'log-1');
+
+    const renderBar = (activeItem: StudySessionStateDto['activeItem']) => {
+      act(() => {
+        root.render(
+          <WorkbenchActionBar
+            narrowHost={null}
+            viewMode="session"
+            currentSession={session}
+            activeItem={activeItem}
+            previewDetail={null}
+            previewChecked={false}
+            activePreviewIdx={-1}
+            previewQuestions={[]}
+            revealSessionAnswers={true}
+            isStrictExam={false}
+            isSessionBusy={false}
+            isOverridingSrs={true}
+            overridingSrsKey={key1}
+            selectedOptionOrdinal={null}
+            onOverrideSrsRating={vi.fn()}
+            onJumpSessionOrdinal={vi.fn()}
+            onReturnToSetup={vi.fn()}
+            onSubmitTutorItem={vi.fn()}
+            onLockExamCaseStep={vi.fn()}
+            onFinishSession={vi.fn()}
+            onCheckPreview={vi.fn()}
+            onSelectPreviewQuestion={vi.fn()}
+          />,
+        );
+      });
+    };
+
+    renderBar(item1);
+    expect(status().textContent).toBe('Đang lưu mức mới…');
+    expect(buttons().every((b) => b.disabled)).toBe(true);
+
+    // Đổi sang câu 2 khi overridingSrsKey vẫn trỏ tới câu 1 -> câu 2 không hiện nhãn đang lưu
+    renderBar(item2);
+    expect(status().textContent).not.toContain('Đang lưu mức mới…');
+    expect(buttons().every((b) => !b.disabled)).toBe(true);
   });
 });
