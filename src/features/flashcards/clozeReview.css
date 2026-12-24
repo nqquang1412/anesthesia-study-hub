@@ -354,9 +354,9 @@
 }
 @media (width < 768px) {
   .flashcards-modes { flex: 1 0 100%; }
-  .flashcards-modes [role='group'] { flex: 1 1 250px; }
+  .flashcards-modes [role='radiogroup'] { flex: 1 1 250px; }
   .flashcards-modes > button { flex-grow: 1; }
-  .flashcards-list [role='group'] { flex: auto; }
+  .flashcards-list :is([role='group'], [role='radiogroup']) { flex: auto; }
   .fc-compact-row { min-height: var(--control-compact); }
   .fc-compact-row > .fc-text-muted,
   .fc-compact-row > .fc-compact-deck { display: none; }

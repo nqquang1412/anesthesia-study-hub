@@ -1363,7 +1363,7 @@ test('RM-17c · kiểm dương thang chữ nhóm Thiết lập phiên và kiểm
   assert.equal(ok.scoped.monoWithVi, 0);
   assert.equal(ok.scoped.weight700, 0);
   assert.equal(ok.scoped.weightOver700, 0);
-  assert.equal(ok.scoped.inlineStyle, 1);
+  assert.equal(ok.scoped.inlineStyle, 0);
   assert.equal(ok.scoped.headingBelowBody, 0);
 
   const mutate = (file, fn) => {

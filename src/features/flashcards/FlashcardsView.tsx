@@ -34,11 +34,13 @@ import { CompactCardList, cardFrontText, cardTypeLabel, stationId } from './Comp
 import { FlashcardEditorModal } from './FlashcardEditorModal';
 import { OcclusionThumbnail } from './OcclusionThumbnail';
 import {
+  AnswerAnnouncement,
   ClozeContentText,
   FSRS_RATING_META,
   getIntervalLabel,
   safeBuildFlashcardMediaUrl,
   SwipeableClozeStack,
+  useRatingsFocus,
 } from './SwipeableClozeStack';
 import {
   DUE_QUEUE_BATCH_SIZE,
@@ -55,6 +57,7 @@ import {
   recordSessionReview,
   type FlashcardSessionStats,
 } from './reviewFeedback';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
@@ -163,6 +166,12 @@ function setReviewShortcuts(section: HTMLElement, shortcuts: boolean) {
       if (mobileLabel.textContent !== text) mobileLabel.textContent = text;
     }
   });
+}
+
+// Hộp vừa đóng có thể còn giữ tiêu điểm tới lần vẽ sau, nên cũng tính là đã rơi.
+function focusLost() {
+  const focused = document.activeElement;
+  return !focused || focused === document.body || !!focused.closest('dialog:not([open])');
 }
 
 function cardSummary(front: string, index: number) {
@@ -303,13 +312,7 @@ export function FlashcardsView({
   const [dueBatchHasMore, setDueBatchHasMore] = useState<boolean>(false);
   const [nextBatchError, setNextBatchError] = useState<string | null>(null);
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
-  const focusRatings = useRef(false);
-  const attachRatings = useCallback((group: HTMLDivElement | null) => {
-    if (!group || !focusRatings.current) return;
-    focusRatings.current = false;
-    // Nút lật đã biến mất. Tab tiếp theo mới chọn nút đầu, tránh chấm nhầm.
-    if (document.activeElement === document.body) group.focus();
-  }, []);
+  const ratingsFocus = useRatingsFocus();
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
   const [isSwipeCommitting, setIsSwipeCommitting] = useState<boolean>(false);
   const [sessionStats, setSessionStats] = useState<FlashcardSessionStats>(() =>
@@ -436,13 +439,30 @@ export function FlashcardsView({
   useDraftBack(!!deckForm, deckNameInput !== (originalDeck?.name ?? '') ||
     deckDescInput !== (originalDeck?.description ?? '') || deckColorInput !== (originalDeck?.colorToken ?? 'teal'),
     () => setDeckForm(null), isSavingDeck);
-  const restoreDelete = useRef<string | null>(null);
-  const focusDelete = (id: string) => (node: HTMLButtonElement | null) => {
-    if (node && restoreDelete.current === id) {
-      restoreDelete.current = null;
-      node.focus({ preventScroll: true });
+  // Nút vừa bấm sẽ biến mất: ghi trước nơi nhận tiêu điểm, chỉ nhận khi tiêu điểm thật sự đã rơi.
+  const restoreFocus = useRef<string | null>(null);
+  const focusTarget = (id: string) => (node: HTMLElement | null) => {
+    if (node && restoreFocus.current === id) {
+      restoreFocus.current = null;
+      if (focusLost()) node.focus({ preventScroll: true });
     }
   };
+  const pageRef = useRef<HTMLDivElement>(null);
+  const savedCard = useRef(false);
+  useLayoutEffect(() => {
+    if (isLoading) return;
+    const saved = savedCard.current;
+    savedCard.current = false;
+    if (saved) restoreFocus.current = null;
+    const page = pageRef.current;
+    const focused = document.activeElement;
+    // Vào ôn trên điện thoại thì phần đầu trang bị ẩn cùng nút đang giữ tiêu điểm.
+    const lost = (saved && focusLost()) ||
+      (mobileReview && !!page?.querySelector(':scope > header')?.contains(focused));
+    if (!page || !lost || document.querySelector('dialog[open]')) return;
+    (page.querySelector<HTMLElement>('.swipe-front-card, .cloze-card, .flashcards-list') ??
+      page.querySelector<HTMLElement>('.review-exit button'))?.focus({ preventScroll: true });
+  }, [isLoading, mobileReview]);
   // srsGetQueueCounts không đếm thẻ OSCE, số thẻ của từng bộ thì có.
   const totalCardsCount = Math.max(
     queueCounts?.flashcardTotalCount ?? 0,
@@ -453,7 +473,7 @@ export function FlashcardsView({
   const deleteDeckVisible = deckControlsVisible && !!selectedDeck && !selectedDeck.isDefault &&
     confirmDeleteDeckId === selectedDeck.id;
   useBackLayer(deleteDeckVisible, () => {
-    restoreDelete.current = 'deck';
+    restoreFocus.current = 'deck';
     setConfirmDeleteDeckId(null);
     return 'handled';
   });
@@ -1082,6 +1102,7 @@ export function FlashcardsView({
         return;
       }
       setDecks((prev) => prev.filter((d) => d.id !== selectedDeck.id));
+      restoreFocus.current = 'decks';
       setConfirmDeleteDeckId(null);
       setBrowseLimit(BROWSE_PAGE_SIZE);
       setHasMoreCards(false);
@@ -1156,6 +1177,10 @@ export function FlashcardsView({
       if (unmountedRef.current) {
         return;
       }
+      const index = shownCards.findIndex((card) => card.id === cardId);
+      const deletable = (card: FlashcardRecord) => card.id !== cardId && !stationId(card.sourceRef);
+      const next = shownCards.slice(index + 1).find(deletable) ?? shownCards.slice(0, index).filter(deletable).pop();
+      restoreFocus.current = next?.id ?? 'list';
       setConfirmDeleteCardId(null);
       dropDeletedCards(new Set([cardId]));
       if (focusedCardId === cardId) {
@@ -1229,7 +1254,7 @@ export function FlashcardsView({
   const deleteVisible = !!confirmDeleteCardId && !isLoading && mode === 'browse' &&
     shownCards.some(card => card.id === confirmDeleteCardId);
   useBackLayer(deleteVisible, () => {
-    restoreDelete.current = confirmDeleteCardId;
+    restoreFocus.current = confirmDeleteCardId;
     setConfirmDeleteCardId(null);
     return 'handled';
   });
@@ -1366,6 +1391,7 @@ export function FlashcardsView({
       ) : <>
       <button
         type="button"
+        ref={focusTarget('edit:' + card.id)}
         aria-label={`Sửa thẻ: ${summary}`}
         onClick={() => {
           // Lưu xong danh sách tải lại, vẫn trở về đúng dòng vừa sửa.
@@ -1432,7 +1458,7 @@ export function FlashcardsView({
   );
 
   return (
-    <div className={mobileReview ? 'flashcards-page mobile-review' : 'flashcards-page mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}
+    <div ref={pageRef} className={mobileReview ? 'flashcards-page mobile-review' : 'flashcards-page mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}
       onLoadCapture={imageActive && activeReviewItem ? event => {
         // Phím của thẻ ảnh chỉ có hiệu lực sau khi tải xong từng mặt.
         const review = event.target instanceof HTMLImageElement && event.target.closest<HTMLElement>('.oc-review');
@@ -1472,10 +1498,9 @@ export function FlashcardsView({
           </div>
 
           <div className={`flashcards-modes flex flex-wrap items-center gap-2 ${totalCardsCount === 0 ? 'hidden' : ''}`}>
-            <div role="group" aria-label="Chế độ thẻ" className="ash-seg-group flashcards-mode-switch">
-              <button
-                type="button"
-                aria-pressed={mode === 'review'}
+            <RadioGroup aria-label="Chế độ thẻ" className="ash-seg-group flashcards-mode-switch">
+              <Radio
+                checked={mode === 'review'}
                 onClick={() => {
                   setConfirmDeleteCardId(null);
                   setMode('review');
@@ -1483,10 +1508,9 @@ export function FlashcardsView({
                 className="ash-seg min-h-touch"
               >
                 <span>Ôn tập ({displayDueCount})</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'browse'}
+              </Radio>
+              <Radio
+                checked={mode === 'browse'}
                 onClick={() => {
                   setConfirmDeleteCardId(null);
                   setMode('browse');
@@ -1494,8 +1518,8 @@ export function FlashcardsView({
                 className="ash-seg min-h-touch"
               >
                 <span>Quản lý thẻ ({deckTotal})</span>
-              </button>
-            </div>
+              </Radio>
+            </RadioGroup>
             <button
               type="button"
               onClick={() => {
@@ -1514,38 +1538,35 @@ export function FlashcardsView({
         <div
           className={`fc-border flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${deckControlsVisible ? '' : 'hidden'}`}
         >
-          <div className="flashcards-decks ash-filter-chips" role="group" aria-label="Chọn bộ thẻ">
-            <button
-              type="button"
-              aria-pressed={selectedDeckId === null}
+          <RadioGroup className="flashcards-decks ash-filter-chips" aria-label="Chọn bộ thẻ">
+            <Radio
+              ref={focusTarget('decks')}
+              checked={selectedDeckId === null}
               disabled={deleteProgress !== null}
               onClick={() => handleSelectDeck(null)}
-              className={`ash-chip min-h-touch tabular-nums ${selectedDeckId === null ? 'is-active' : ''}`}
+              className="ash-chip min-h-touch tabular-nums"
             >
               <span>Tất cả bộ thẻ</span>
-            </button>
+            </Radio>
 
             {decks.map((deck) => (
-              <button
+              <Radio
                 key={deck.id}
-                type="button"
-                aria-pressed={selectedDeckId === deck.id}
+                checked={selectedDeckId === deck.id}
                 disabled={deleteProgress !== null}
                 onClick={() => handleSelectDeck(deck.id)}
-                className={`ash-chip min-h-touch tabular-nums ${selectedDeckId === deck.id ? 'is-active' : ''}`}
+                className="ash-chip min-h-touch tabular-nums"
               >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: resolveDeckColorVar(deck.colorToken) }}
-                />
+                <svg className="h-2 w-2 shrink-0" viewBox="0 0 8 8" aria-hidden="true">
+                  <circle cx="4" cy="4" r="4" fill={resolveDeckColorVar(deck.colorToken)} />
+                </svg>
                 <span>{deck.name}</span>
                 <span className="fc-text-muted num text-label">
                   {deck.cardCount}
                 </span>
-              </button>
+              </Radio>
             ))}
-          </div>
+          </RadioGroup>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1590,7 +1611,12 @@ export function FlashcardsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteDeckId(null)}
+                    autoFocus
+                    aria-label="Hủy xóa bộ thẻ"
+                    onClick={() => {
+                      restoreFocus.current = 'deck';
+                      setConfirmDeleteDeckId(null);
+                    }}
                     className="ash-btn min-h-touch"
                     data-variant="ghost"
                     data-size="sm"
@@ -1602,7 +1628,7 @@ export function FlashcardsView({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteDeckId(selectedDeck.id)}
-                  ref={focusDelete('deck')}
+                  ref={focusTarget('deck')}
                   aria-label="Xóa bộ thẻ đang chọn"
                   disabled={deleteProgress !== null}
                   className="ash-btn min-h-touch"
@@ -1822,7 +1848,7 @@ export function FlashcardsView({
                 }}
                 className="cloze-card fc-card-enter ash-paper-surface"
               >
-                <div className="cloze-content reading-copy flex flex-col gap-4" aria-live="polite" aria-atomic="true">
+                <div className="cloze-content reading-copy flex flex-col gap-4">
                   {activeReviewItem.card.cardType === 'cloze' ? (
                     <div className="fc-text-primary text-title leading-8 font-normal">
                       <ClozeContentText
@@ -1931,7 +1957,7 @@ export function FlashcardsView({
                   aria-keyshortcuts="Space"
                   disabled={isReviewBusy}
                   onClick={(event) => {
-                    focusRatings.current = document.activeElement === event.currentTarget;
+                    ratingsFocus.fromReveal(event);
                     setIsRevealed(true);
                   }}
                   className="ash-btn min-h-touch w-full justify-center"
@@ -1942,7 +1968,7 @@ export function FlashcardsView({
                   <kbd className="touch-hide-hint" aria-hidden="true">Space</kbd>
                 </button>
               ) : (
-                <div ref={attachRatings} tabIndex={-1} className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+                <div ref={ratingsFocus.attach} tabIndex={-1} className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
                   {FSRS_RATING_META.map((item) => {
                     const intervalLabel = getIntervalLabel(
                       activeReviewItem.intervalPreviews,
@@ -1987,6 +2013,7 @@ export function FlashcardsView({
                   })}
                 </div>
               )}
+              <AnswerAnnouncement card={activeReviewItem.card} revealed={isRevealed} />
             </section>
           ) : (
             <section ref={swipeSection} aria-label="Ôn thẻ FSRS-5">
@@ -2185,7 +2212,7 @@ export function FlashcardsView({
           </section>
         )
       ) : (
-        <section aria-label="Danh sách thẻ ghi nhớ" className="flashcards-list flex flex-col gap-3">
+        <section ref={focusTarget('list')} tabIndex={-1} aria-label="Danh sách thẻ ghi nhớ" className="flashcards-list flex flex-col gap-3">
           <div className="fc-card-surface flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
             <label className="relative flex min-w-[220px] flex-1 items-center">
               <Search
@@ -2210,7 +2237,7 @@ export function FlashcardsView({
               />
             </label>
 
-            <div className="ash-filter-chips" role="group" aria-label="Lọc trạng thái thẻ">
+            <RadioGroup className="ash-filter-chips" aria-label="Lọc trạng thái thẻ">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
@@ -2218,17 +2245,16 @@ export function FlashcardsView({
                   { id: 'suspended', label: 'Tạm hoãn' },
                 ] as const
               ).map((opt) => (
-                <button
+                <Radio
                   key={opt.id}
-                  type="button"
-                  aria-pressed={statusFilter === opt.id}
+                  checked={statusFilter === opt.id}
                   onClick={() => changeFilter(searchQuery, opt.id)}
-                  className={`ash-chip min-h-touch ${statusFilter === opt.id ? 'is-active' : ''}`}
+                  className="ash-chip min-h-touch"
                 >
                   <span>{opt.label}</span>
-                </button>
+                </Radio>
               ))}
-            </div>
+            </RadioGroup>
 
             {isDesktop && !android && (
               <button
@@ -2360,7 +2386,12 @@ export function FlashcardsView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteCardId(null)}
+                            autoFocus
+                            aria-label={`Hủy xóa thẻ: ${summary}`}
+                            onClick={() => {
+                              restoreFocus.current = card.id;
+                              setConfirmDeleteCardId(null);
+                            }}
                             className="ash-btn min-h-touch"
                             data-variant="ghost"
                             data-size="sm"
@@ -2371,7 +2402,7 @@ export function FlashcardsView({
                       ) : (
                         <button
                           type="button"
-                          ref={focusDelete(card.id)}
+                          ref={focusTarget(card.id)}
                           aria-label={`Xóa thẻ: ${summary}`}
                           onClick={() => setConfirmDeleteCardId(card.id)}
                           className="ash-btn min-h-touch"
@@ -2397,6 +2428,8 @@ export function FlashcardsView({
       {imageEdit && <ImageEditor id={imageEdit} close={(saved) => {
         setImageEdit(undefined);
         if (saved) {
+          savedCard.current = true;
+          restoreFocus.current = 'edit:' + imageEdit;
           void loadWorkspaceData(selectedDeckId, browseLimit);
           onDataChanged?.();
         }
@@ -2411,7 +2444,10 @@ export function FlashcardsView({
           setIsEditorOpen(false);
           setEditingCard(null);
         }}
-        onSaved={() => {
+        onSaved={(card, isEdit) => {
+          // Danh sách tải lại nên nút đã mở trình sửa có thể biến mất.
+          savedCard.current = true;
+          if (isEdit) restoreFocus.current = 'edit:' + card.id;
           void loadWorkspaceData(selectedDeckId, browseLimit);
           onDataChanged?.();
         }}

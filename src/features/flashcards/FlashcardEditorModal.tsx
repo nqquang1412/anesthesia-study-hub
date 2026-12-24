@@ -18,6 +18,7 @@ import { useDraftDismiss } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { hasValidClozeMarkup, wrapSelectionAsCloze } from './cloze';
 import { ClozeContentText, safeBuildFlashcardMediaUrl } from './SwipeableClozeStack';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './clozeReview.css';
 
 export const MAX_FLASHCARD_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -362,30 +363,28 @@ export function FlashcardEditorModal({
 
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="ash-seg-group fc-seg-wrap" role="group" aria-label="Loại thẻ">
-            <button
-              type="button"
+          <RadioGroup className="ash-seg-group fc-seg-wrap" aria-label="Loại thẻ">
+            <Radio
               onClick={() => {
                 setCardType('cloze');
                 setErrorMessage(null);
               }}
-              aria-pressed={cardType === 'cloze'}
+              checked={cardType === 'cloze'}
               className="ash-seg min-h-touch"
             >
               <span>Ẩn từ (Cloze)</span>
-            </button>
-            <button
-              type="button"
+            </Radio>
+            <Radio
               onClick={() => {
                 setCardType('basic');
                 setErrorMessage(null);
               }}
-              aria-pressed={cardType === 'basic'}
+              checked={cardType === 'basic'}
               className="ash-seg min-h-touch"
             >
               <span>Thẻ cơ bản</span>
-            </button>
-          </div>
+            </Radio>
+          </RadioGroup>
 
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-label">
             <span className="fc-text-muted">Bộ thẻ</span>

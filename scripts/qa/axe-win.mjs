@@ -31,7 +31,7 @@ export async function emptyPreflight(page, cdp, audit, pause = delay, stage = ()
       throw e;
     }
   };
-  await ui('Mở Cài đặt và chọn Ivory', page.getByRole('group', { name: 'Chọn giao diện' }),
+  await ui('Mở Cài đặt và chọn Ivory', page.getByRole('radiogroup', { name: 'Chọn giao diện' }),
     () => chooseTheme(page, 'ivory'));
   await ui('Mở Sao lưu', page.getByTestId('backup-latest-summary'), () => openBackup(page));
   const zip = page.getByTestId('backup-restore-internal-ash_ui_audit_seed.zip');

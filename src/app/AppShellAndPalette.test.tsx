@@ -1705,6 +1705,9 @@ describe('CommandPalette', () => {
       await typeQuery(input, 'gây');
       await debounce();
       expect(mockedApi.qbankSearchFts).not.toHaveBeenCalled();
+      // #282: chưa tìm thì không báo số kết quả.
+      expect(status().textContent).toBe('');
+      expect(container!.querySelector('.cmd-meta')!.textContent).toBe('Đang gõ IME');
       await act(async () => { input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); });
       await typeQuery(input, 'gây ');
       await debounce();
@@ -2192,7 +2195,7 @@ describe('App integration smoke', () => {
       expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
       await back();
       expect(name()?.value).toBe('Bộ A mới');
-      expect(container!.querySelector(selectDeck)?.getAttribute('aria-pressed')).toBe('true');
+      expect(container!.querySelector(selectDeck)?.getAttribute('aria-checked')).toBe('true');
       const save = Array.from(container!.querySelectorAll('button')).find(b => b.textContent === 'Lưu bộ thẻ')!;
       await act(async () => save.click());
       expect(mockedApi.flashcardUpdateDeck).toHaveBeenCalledExactlyOnceWith('deck-a', 'Bộ A mới', null, 'teal', 3);
@@ -2206,7 +2209,7 @@ describe('App integration smoke', () => {
       await back();
       expect(confirm()).toBeTruthy();
       await openCard();
-      expect(container!.querySelector(selectDeck)?.getAttribute('aria-pressed')).toBe('false');
+      expect(container!.querySelector(selectDeck)?.getAttribute('aria-checked')).toBe('false');
       expect(confirm()).toBeNull();
       await back();
       expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeTruthy();
@@ -2477,7 +2480,7 @@ describe('App integration smoke', () => {
     localStorage.setItem('ash-surface-mode', 'uniform');
     const fonts = '[aria-label="Chọn phông chữ đọc"]';
     const preview = () => container!.querySelector('#settings-panel-general .reading-copy');
-    const selected = () => container!.querySelector(fonts + ' [aria-pressed="true"]')?.textContent;
+    const selected = () => container!.querySelector(fonts + ' [aria-checked="true"]')?.textContent;
     await act(async () => { root!.render(<App />); });
     await clickButton('header.top-nav [aria-label="Cài đặt"]');
     expect(preview()?.textContent).toContain('trang sách');
@@ -2503,7 +2506,7 @@ describe('App integration smoke', () => {
     expect(selected()).toBe('Có chân');
     expect(preview()?.closest('[data-surface-mode="uniform"]')).not.toBeNull();
     await clickButton('.top-nav-display-btn');
-    expect(container!.querySelector('#top-nav-display-popover [aria-label="Phông chữ đọc"] [aria-pressed="true"]')?.textContent).toContain('Có chân');
+    expect(container!.querySelector('#top-nav-display-popover [aria-label="Phông chữ đọc"] [aria-checked="true"]')?.textContent).toContain('Có chân');
   });
 
   it('Android giữ theme mới trong phiên và báo lỗi khi IPC ghi thất bại', async () => {
@@ -2542,7 +2545,7 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('#settings-panel-general .ash-paper-surface')).toBeNull();
     await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:last-child');
     expect(container!.querySelector('#surface-mode-hint')?.textContent).toContain('đã tắt');
-    expect(container!.querySelector('[aria-label="Nền khi dùng giao diện tối"] [aria-pressed="true"]')?.textContent).toBe('Thuần tối');
+    expect(container!.querySelector('[aria-label="Nền khi dùng giao diện tối"] [aria-checked="true"]')?.textContent).toBe('Thuần tối');
     expect(shell.dataset.surfaceMode).toBe('uniform');
     expect(document.documentElement.dataset.surfaceMode).toBe('uniform');
     expect(localStorage.getItem('ash-surface-mode')).toBe('uniform');

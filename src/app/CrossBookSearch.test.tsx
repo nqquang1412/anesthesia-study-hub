@@ -185,7 +185,7 @@ it('RM-16d3 · CrossBookSearch dùng .ash-seg-group/.ash-seg, .ash-btn và tối
   expect(scopeGroup).not.toBeNull();
   const segBtns = [...scopeGroup!.querySelectorAll<HTMLButtonElement>('button.ash-seg')];
   expect(segBtns).toHaveLength(2);
-  expect(segBtns.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(segBtns.map(b => b.getAttribute('aria-checked'))).toEqual(['false', 'true']);
 
   const refreshBtn = host.querySelector<HTMLButtonElement>('.cb-status button[aria-label="Làm mới"]')!;
   expect(refreshBtn.classList.contains('ash-btn')).toBe(true);

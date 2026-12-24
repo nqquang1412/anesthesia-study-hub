@@ -14,6 +14,7 @@ import { ImageEditorCanvas, type Preview, type Tool } from './ImageEditorCanvas'
 import {
   begin, commit, full, recrop, sameRect, setCoordinate, step, type Geometry, type History, type Rect,
 } from './imageGeometry';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 type Question = { id: string; rect: Rect; answer: string; pearl: string | null };
 type Group = {
@@ -254,13 +255,13 @@ function EditorSession({ book, id, page = 0, close }: Props) {
           <div className="oc-grid">
             <div className="oc-picture">
               {!preview && (
-                <div className="studio-filters" role="group" aria-label="Công cụ ảnh">
+                <RadioGroup className="studio-filters" aria-label="Công cụ ảnh">
                   {(['draw', 'select', 'pan'] as const).map((mode, i) => (
-                    <button key={mode} type="button" className="ash-btn" data-variant="secondary" aria-pressed={mode === tool}
+                    <Radio key={mode} className="ash-btn" data-variant="secondary" checked={mode === tool}
                       disabled={!ready || (mode === 'draw' && !crop && regions.length >= 100)}
-                      onClick={() => setTool(mode)}>{['Vẽ', 'Chọn', 'Di chuyển'][i]}</button>
+                      onClick={() => setTool(mode)}>{['Vẽ', 'Chọn', 'Di chuyển'][i]}</Radio>
                   ))}
-                </div>
+                </RadioGroup>
               )}
               <p role="status" className="num">
                 {preview ? 'Xem thử vùng ' + (active + 1) + (preview === 'question' ? ' · Mặt hỏi' : ' · Mặt sau')
@@ -279,11 +280,13 @@ function EditorSession({ book, id, page = 0, close }: Props) {
             </div>
             <div className="oc-prompt">
               {!crop && (
-                <div className="studio-filters oc-regions" role="group" aria-label="Chọn vùng che">
-                  {regions.map((r, i) => (
-                    <button type="button" className="ash-btn num" data-variant="secondary" key={r.id} aria-pressed={i === active}
-                      onClick={() => select(i)}>Vùng {i + 1}</button>
-                  ))}
+                <div className="studio-filters oc-regions">
+                  <RadioGroup className="contents" aria-label="Chọn vùng che">
+                    {regions.map((r, i) => (
+                      <Radio className="ash-btn num" data-variant="secondary" key={r.id} checked={i === active}
+                        onClick={() => select(i)}>Vùng {i + 1}</Radio>
+                    ))}
+                  </RadioGroup>
                   {!preview && <button type="button" className="ash-btn" data-variant="secondary" disabled={!ready || regions.length >= 100}
                     onClick={() => add({ x: .2, y: .2, w: .3, h: .1 })}>Thêm vùng</button>}
                 </div>

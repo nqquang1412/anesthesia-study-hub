@@ -468,6 +468,8 @@ export function CommandPalette({
     if (isOpen && !inBooks && sourcesReady && activeId === null && firstId) setActiveId(firstId);
   }, [isOpen, inBooks, sourcesReady, activeId, firstId]);
 
+  // Từ cuối còn đang ghép thì chưa tìm, nên chưa có số kết quả để báo.
+  const unsearched = isComposing && !!query.trim();
   const busy = booksPending || ftsPending || resourcesPending || pdf.busy;
   const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
@@ -675,11 +677,11 @@ export function CommandPalette({
 
       <div className="cmd-meta">
         <span role="status" aria-atomic="true" aria-busy={busy}>
-          {busy ? 'Đang tìm học liệu…' : selectionLost && count
+          {busy ? 'Đang tìm học liệu…' : unsearched ? '' : selectionLost && count
             ? 'Kết quả đã thay đổi. Hãy chọn lại.'
             : count.toLocaleString('vi-VN') + ' kết quả'}
         </span>
-        <span className="hidden num md:inline">
+        <span className={unsearched ? 'num' : 'hidden num md:inline'}>
           {isComposing ? 'Đang gõ IME' : hasTarget ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
         </span>
       </div>

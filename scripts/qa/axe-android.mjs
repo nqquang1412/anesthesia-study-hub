@@ -34,7 +34,7 @@ export function atScreen(theme, screen) {
     reader: '[role="region"][aria-label^="Nội dung PDF:"]',
     front: '.swipe-front-card:not(.is-revealed), [data-testid="flashcard-reveal-btn"]',
     back: '[role="group"][aria-label="Chấm mức độ nhớ FSRS-5"]',
-    osce: '.rs-tabs button:first-child[aria-pressed="true"]',
+    osce: '.rs-tabs button:first-child[aria-checked="true"]',
   };
   const overlays = [...document.querySelectorAll('dialog[open]:not(.is-docked)')];
   return !!markers[screen] && [...document.querySelectorAll(markers[screen])].some(el =>

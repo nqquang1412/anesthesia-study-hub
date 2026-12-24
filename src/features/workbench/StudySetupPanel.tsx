@@ -34,6 +34,7 @@ import {
   saveCustomStudyPresets,
   type StudyPreset,
 } from './studyPresets';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export interface StudySetupPanelProps {
   catalog: QBankFilterCatalog | null;
@@ -485,16 +486,16 @@ export function StudySetupPanel({
 
       <div className="setup-layout">
         <section className="setup-filters bg-[var(--bg-card)]" aria-label="Mẫu đề và bộ lọc">
-          <div className="ash-seg-group setup-switch" role="group" aria-label="Cách chọn câu hỏi">
-            <button type="button" className="ash-seg min-h-touch" aria-pressed={!showFilters} aria-controls={`${summaryId}-presets`}
+          <RadioGroup className="ash-seg-group setup-switch" aria-label="Cách chọn câu hỏi">
+            <Radio className="ash-seg min-h-touch" checked={!showFilters} aria-controls={`${summaryId}-presets`}
               onClick={() => setShowFilters(false)}>
               Mẫu đề
-            </button>
-            <button ref={filterSwitch} type="button" className="ash-seg min-h-touch" aria-pressed={showFilters} aria-controls={`${summaryId}-filters`}
+            </Radio>
+            <Radio ref={filterSwitch} className="ash-seg min-h-touch" checked={showFilters} aria-controls={`${summaryId}-filters`}
               onClick={() => setShowFilters(true)}>
               <ListFilter size={16} aria-hidden="true" /> Bộ lọc
-            </button>
-          </div>
+            </Radio>
+          </RadioGroup>
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Phân loại mẫu đề">
             <div className="ash-seg-group setup-mode-group" role="radiogroup" aria-label="Chế độ làm bài">
               {(['tutor', 'exam'] as const).map((value) => (
@@ -720,26 +721,24 @@ export function StudySetupPanel({
                 </p>
               )}
               <h3>Số lượng câu</h3>
-              <div
+              <RadioGroup
                 className="ash-seg-group setup-seg-grid setup-limit-grid"
-                role="group"
                 aria-label="Số lượng câu"
               >
                 {QUESTION_LIMIT_PRESETS.map((limit) => (
-                  <button
-                    type="button"
+                  <Radio
                     key={limit ?? 'all'}
                     className="ash-seg"
-                    aria-pressed={questionLimit === limit}
+                    checked={questionLimit === limit}
                     onClick={() => {
                       markEdited();
                       setLimitText(limit === null ? null : String(limit));
                     }}
                   >
                     {limit ?? 'Tất cả'}
-                  </button>
+                  </Radio>
                 ))}
-              </div>
+              </RadioGroup>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
                   Tùy chỉnh
@@ -805,16 +804,15 @@ export function StudySetupPanel({
             </div>
             <div className="setup-part">
               <h3>Nhóm câu hỏi</h3>
-              <div className="setup-pools" role="group" aria-label="Nguồn câu hỏi">
+              <RadioGroup className="setup-pools" aria-label="Nguồn câu hỏi">
                 {POOL_OPTIONS.map((option) => {
                   const count = catalog[option.countKey];
                   if (count === undefined) return null;
                   const active = pool === option.id;
                   return (
-                    <button
+                    <Radio
                       key={option.id}
-                      type="button"
-                      aria-pressed={active}
+                      checked={active}
                       data-pool={option.id}
                       className="setup-pool-btn"
                       onClick={() => {
@@ -827,14 +825,14 @@ export function StudySetupPanel({
                       </span>
                       <span className="num">{formatViNumber(count)}</span>
                       {option.id !== 'all' && (
-                        <span className="setup-meter" aria-hidden="true">
-                          <span style={{ width: `${(100 * count) / Math.max(1, totalQuestions)}%` }} />
-                        </span>
+                        <svg className="setup-meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+                          <rect width={(100 * count) / Math.max(1, totalQuestions)} height="4" />
+                        </svg>
                       )}
-                    </button>
+                    </Radio>
                   );
                 })}
-              </div>
+              </RadioGroup>
               <p className="panel-sub">
                 Số câu theo từng nhóm, trước khi lọc chuyên đề, bài và độ khó. Một câu có thể thuộc nhiều
                 nhóm.
@@ -884,22 +882,21 @@ export function StudySetupPanel({
                   <Clock size={16} /> Thời lượng bài thi (phút)
                 </h3>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="ash-seg-group setup-minutes-group" role="group" aria-label="Mốc thời lượng thi thử">
+                  <RadioGroup className="ash-seg-group setup-minutes-group" aria-label="Mốc thời lượng thi thử">
                     {EXAM_MINUTE_PRESETS.map((mins) => (
-                      <button
+                      <Radio
                         key={mins}
-                        type="button"
                         className="ash-seg"
-                        aria-pressed={examMinutes === mins}
+                        checked={examMinutes === mins}
                         onClick={() => {
                           markEdited();
                           setMinutesText(String(mins));
                         }}
                       >
                         {mins}
-                      </button>
+                      </Radio>
                     ))}
-                  </div>
+                  </RadioGroup>
                   <input
                     aria-label="Số phút thi thử"
                     type="number"

@@ -46,6 +46,7 @@ import { RestorePreflightDialog } from './RestorePreflightDialog';
 import { beginStoreRestore, getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
 import { busyButtonProps, useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export interface SyncAndBackupPanelProps {
   platform?: string;
@@ -1392,22 +1393,21 @@ export function SyncAndBackupPanel({
       )}
 
       {!rescueMode && (
-        <div className="ash-seg-group settings-sync-switch" role="group" aria-label="Tác vụ đồng bộ và sao lưu">
+        <RadioGroup className="ash-seg-group settings-sync-switch" aria-label="Tác vụ đồng bộ và sao lưu">
           {visibleSections.map(({ id, label, icon: Icon }) => (
-            <button
+            <Radio
               key={id}
-              type="button"
               className="ash-seg min-h-touch"
-              aria-pressed={section === id}
+              checked={section === id}
               aria-controls={`settings-sync-${id}`}
               disabled={(isBusy || isPreflighting || preflightConfirming) && section !== id}
               onClick={() => setSection(id)}
             >
               <Icon size={16} aria-hidden="true" />
               {label}
-            </button>
+            </Radio>
           ))}
-        </div>
+        </RadioGroup>
       )}
 
       {hasCleanupWarning && (

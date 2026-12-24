@@ -64,7 +64,8 @@ async function configure(page, cdp, cell, owns) {
   await page.waitForFunction(v => innerWidth === v.width && innerHeight === v.height, cell.target);
   await page.locator('[data-testid=dashboard-view]').waitFor();
   if (!owns) {
-    // Các build trước #123 lưu tùy chọn trong WebView. Chọn qua UI như Matrix-win.
+    // Các build trước #123 lưu tùy chọn trong WebView nên phải chọn qua UI.
+    // Bản đó còn dùng role=group và button, chưa phải radiogroup của #282.
     await desktopNavButton(page, 'Cài đặt').click();
     await page.getByRole('tab', { name: 'Chung' }).click();
     const choose = (group, name) => page.getByRole('group', { name: group, exact: true })

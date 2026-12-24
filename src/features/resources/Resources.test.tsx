@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import {
   __resetStoreGenerationForTest,
@@ -328,6 +328,9 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
   await act(async () => {
     press({});
   });
+  // #282: đối chiếu xong đọc tiếp từ đáp án, không về câu dẫn; đáp án không kèm lời báo thứ hai.
+  expect(document.activeElement?.textContent).toBe('Đáp án ẩn');
+  expect(document.activeElement?.closest('[role=status], [aria-live]')).toBeNull();
   expect(button('Nhớ đủ').disabled).toBe(true);
   act(() => container.querySelectorAll<HTMLInputElement>('[name=branch]')[1].click());
   expect(container.textContent).toContain('Vì B');
@@ -337,6 +340,7 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
   expect(container.querySelector('.rs-paused')?.textContent).toContain('· 1 giây');
   mock.mockResolvedValueOnce({ ...revealed, seq: 5 });
   await act(async () => button('Tiếp tục').click());
+  expect(document.activeElement).toBe(container.querySelector('h3'));
   expect(button('Nhớ đủ').disabled).toBe(false);
   mock.mockResolvedValueOnce({ ...r, seq: 6, step: { ordinal: 4, revealed: false } });
   await act(async () => button('Nhớ đủ').click());
@@ -348,7 +352,68 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
       mark: 'known',
     }),
   });
+  expect(document.activeElement).toBe(container.querySelector('h3'));
   expect(container.textContent).not.toContain('Đáp án ẩn');
+});
+
+describe('#282 · tiêu điểm ở bước rẽ nhánh', () => {
+  const asked = {
+    itemId: 'i', revisionId: 'r', title: 'Phản vệ', scope: '', sourceLabel: 'QA', runId: 'run', seq: 5,
+    status: 'open', paused: false, scheduled: false, canSkip: false, prompt: 'Diễn biến nào?',
+    step: { ordinal: 3, revealed: false },
+  } as unknown as Run;
+  const shown = {
+    ...asked, seq: 6, answer: 'Đánh giá lại huyết áp', step: { ...asked.step, revealed: true },
+    edges: [{ label: 'Đáp ứng kém', reason: 'Vì A' }, { label: 'Đã ổn định', reason: 'Vì B' }],
+  } as Run;
+  const press = (text: string) => act(async () => { button(text).focus(); button(text).click(); });
+  const reply = () => {
+    let done!: (r: Run) => void;
+    mock.mockImplementationOnce(() => new Promise(resolve => { done = resolve; }));
+    return (r: Run) => act(async () => done(r));
+  };
+
+  it('nút Đối chiếu giữ tiêu điểm trong lúc chờ, bấm lặp không gửi lần hai, xong thì vào đáp án', async () => {
+    await act(async () => root.render(<Practice initial={asked} open={vi.fn()} close={vi.fn()} />));
+    const finish = reply();
+    await press('Đối chiếu');
+    // jsdom không thả tiêu điểm khi nút bị khóa như Chromium, nên phải xét cả thuộc tính disabled.
+    expect(button('Đối chiếu').disabled).toBe(false);
+    expect(document.activeElement).toBe(button('Đối chiếu'));
+    expect(button('Tạm dừng').disabled).toBe(true);
+    await press('Đối chiếu');
+    expect(mock).toHaveBeenCalledTimes(1);
+    await finish(shown);
+    expect(document.activeElement?.textContent).toBe('Đánh giá lại huyết áp');
+  });
+
+  it('dữ liệu cập nhật thêm hai lần ở cùng bước không kéo tiêu điểm khỏi đáp án hay ô tình tiết', async () => {
+    await act(async () => root.render(<Practice initial={asked} open={vi.fn()} close={vi.fn()} />));
+    mock.mockResolvedValueOnce(shown);
+    await press('Đối chiếu');
+    // Máy trả lại đúng trạng thái đang xem, chỉ khác seq.
+    const refresh = (seq: number) => act(async () => {
+      mock.mockResolvedValueOnce({ ...shown, seq });
+      window.dispatchEvent(new Event('blur'));
+    });
+    await refresh(7);
+    expect(document.activeElement?.textContent).toBe('Đánh giá lại huyết áp');
+    const option = container.querySelectorAll<HTMLInputElement>('[name=branch]')[0];
+    act(() => { option.focus(); option.click(); });
+    expect(option.checked).toBe(true);
+    expect(document.activeElement).toBe(option);
+    await refresh(8);
+    expect(mock).toHaveBeenCalledTimes(3);
+    expect(document.activeElement).toBe(option);
+    expect(option.checked).toBe(true);
+
+    const next = reply();
+    await press('Nhớ đủ');
+    expect(button('Nhớ đủ').disabled).toBe(false);
+    expect(button('Cần ôn').disabled).toBe(true);
+    await next({ ...asked, seq: 9, prompt: 'Bước sau', step: { ...asked.step, ordinal: 4 } });
+    expect(document.activeElement?.textContent).toBe('Bước sau');
+  });
 });
 
 it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial { id, seq } chuyển tab sạch sẽ', async () => {
@@ -389,7 +454,7 @@ it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial {
   expect(returnBtn.className).toContain('min-h-touch');
   expect(returnBtn.className).toContain('ash-btn');
   expect(Boolean(bannerEl.compareDocumentPosition(returnBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-  expect(container.querySelector('.rs-tabs button:first-child')?.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.rs-tabs button:first-child')?.getAttribute('aria-checked')).toBe('true');
 
   // Mở lại cùng item với seq tăng lên vẫn gọi resource_get
   const getCountBefore = mock.mock.calls.filter(([op]) => op === 'resource_get').length;
@@ -418,7 +483,7 @@ it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial {
       />,
     ),
   );
-  expect(container.querySelector('.rs-tabs button:last-child')?.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.rs-tabs button:last-child')?.getAttribute('aria-checked')).toBe('true');
   expect(container.textContent).toContain('Công thức Test');
 
   await act(async () => {
@@ -626,7 +691,7 @@ it('xếp 2 cột rẽ nhánh Lưu đồ OSCE, bỏ Tiếp → Bước lặp và
     await act(async () => container.querySelector<HTMLButtonElement>('.rs-entry')!.click());
     const toggle = container.querySelector('[data-testid="osce-view-mode-toggle"]')!;
     expect(toggle).not.toBeNull();
-    expect(button('Lưu đồ').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Lưu đồ').getAttribute('aria-checked')).toBe('true');
     const branchGrid = container.querySelector('[data-testid="osce-branch-grid"]')!;
     expect(branchGrid).not.toBeNull();
     expect(branchGrid.querySelectorAll('.rs-branch-col')).toHaveLength(2);

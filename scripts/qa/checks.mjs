@@ -14,6 +14,7 @@ import { artifacts, matrix, old, newRun, clean, Missing, qa, command, save, sha2
 import { EventEmitter } from 'node:events';
 import { axeReport, finishAxe } from './axe-common.mjs';
 import { runAxeWin } from './axe-win.mjs';
+import { checkRole } from './fixtures/ui-roles.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { captureLog, diagExit, symbols, redactLog } from './android-exit.mjs';
 import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './android-dka.mjs';
@@ -120,7 +121,7 @@ test('V2 · giữ nguyên 1 → Enter từ sidebar, palette và BODY trước c�
     });
     const keydown = keyCode => listener({ key:'Enter', keyCode, isTrusted:true, isComposing:false });
     const page = {
-      locator, getByRole:(_,opts) => locator(opts.name), getByText:locator, evaluate,
+      locator, getByRole(role,opts) { checkRole(role,opts.name); return locator(opts.name); }, getByText:locator, evaluate,
       evaluateHandle:fn => {
         const saved = evaluate(fn);
         return { evaluate:f => f(saved), dispose:() => assert.equal(document.activeElement,saved) };
@@ -843,7 +844,7 @@ function matrixHarness(t, missing) {
     const events = [];
     copies.push(events);
     let mode;
-    const getByRole = (_, { name }) => locator(name);
+    const getByRole = (role, { name }) => { checkRole(role, name); return locator(name); };
     const locator = name => ({
       getByRole, first() { return this; }, isVisible: () => name === 'Gia sư',
       fill() {}, press() {},

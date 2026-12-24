@@ -2,6 +2,7 @@ import { useContext, useMemo, useState } from 'react';
 import { formatPercentVi } from '../../lib/formatAccuracyVi';
 import { UiPrefsContext, parseReviewGoal, readReviewGoal, storeReviewGoal } from '../../lib/uiPrefs';
 import { type DailyTrendPoint, type ForecastDayBucket, type HeatmapDayCell } from '../../lib/tauriApi';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export function formatIntVi(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -118,24 +119,22 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           </div>
         </div>
 
-        <div className="ash-seg-group dash-seg-group" role="group" aria-label="Chọn chỉ số xu hướng">
-          <button
-            type="button"
-            aria-pressed={mode === 'accuracy'}
+        <RadioGroup className="ash-seg-group dash-seg-group" aria-label="Chọn chỉ số xu hướng">
+          <Radio
+            checked={mode === 'accuracy'}
             className="ash-seg"
             onClick={() => changeMode('accuracy')}
           >
             Chính xác QBank
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === 'retention'}
+          </Radio>
+          <Radio
+            checked={mode === 'retention'}
             className="ash-seg"
             onClick={() => changeMode('retention')}
           >
             Giữ nhớ FSRS
-          </button>
-        </div>
+          </Radio>
+        </RadioGroup>
       </div>
 
       {nonNullEntries.length > 1 && (
@@ -300,12 +299,11 @@ export function ActivityHeatmapChart({
     <section className="chart-panel dash-heatmap">
       <div className="panel-head">
         <h2 className="panel-title text-subhead">Nhịp học tập</h2>
-        <div className="ash-seg-group dash-seg-group" role="group" aria-label="Khoảng thời gian heatmap">
+        <RadioGroup className="ash-seg-group dash-seg-group" aria-label="Khoảng thời gian heatmap">
           {([12, 26] as const).map((weeks) => (
-            <button
-              type="button"
+            <Radio
               key={weeks}
-              aria-pressed={weeksWindow === weeks}
+              checked={weeksWindow === weeks}
               className="ash-seg"
               onClick={() => {
                 setWeeksWindow(weeks);
@@ -314,9 +312,9 @@ export function ActivityHeatmapChart({
               }}
             >
               {weeks} tuần
-            </button>
+            </Radio>
           ))}
-        </div>
+        </RadioGroup>
       </div>
       <div className="panel-sub">
         Chuỗi hiện tại <strong>{formatIntVi(currentStreakDays)} ngày</strong>, kỷ lục{' '}

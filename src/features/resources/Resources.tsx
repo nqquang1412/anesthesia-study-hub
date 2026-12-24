@@ -29,6 +29,7 @@ import {
 } from './model';
 import { Editor, Preview, type OsceViewMode } from './Editor';
 import { Calculate, Citation, Practice } from './Practice';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './resources.css';
 
 export type ResourceInitialTarget = string | { id: string; seq?: number };
@@ -358,29 +359,26 @@ function Article({
             </small>
           </div>
           {osce && (
-            <div
+            <RadioGroup
               className="rs-view-seg ash-seg-group"
-              role="group"
               aria-label="Chế độ xem OSCE"
               data-testid="osce-view-mode-toggle"
             >
-              <button
-                type="button"
+              <Radio
                 className="ash-seg"
-                aria-pressed={osceViewMode === 'flow'}
+                checked={osceViewMode === 'flow'}
                 onClick={() => onChangeOsceViewMode('flow')}
               >
                 Lưu đồ
-              </button>
-              <button
-                type="button"
+              </Radio>
+              <Radio
                 className="ash-seg"
-                aria-pressed={osceViewMode === 'rubric'}
+                checked={osceViewMode === 'rubric'}
                 onClick={() => onChangeOsceViewMode('rubric')}
               >
                 Bảng chấm
-              </button>
-            </div>
+              </Radio>
+            </RadioGroup>
           )}
         </div>
         <div className="rs-article-header">
@@ -1128,16 +1126,16 @@ export function Resources({
       ) : (
         <>
           <div className="rs-panel rs-tabs-bar">
-            <div className="rs-tabs">
-              <button type="button" aria-pressed={osce} onClick={() => changeTab(true)}>
+            <RadioGroup className="rs-tabs" aria-label="Loại học liệu">
+              <Radio checked={osce} onClick={() => changeTab(true)}>
                 <GitBranch size={16} aria-hidden="true" />
                 Lưu đồ OSCE
-              </button>
-              <button type="button" aria-pressed={!osce} onClick={() => changeTab(false)}>
+              </Radio>
+              <Radio checked={!osce} onClick={() => changeTab(false)}>
                 <BookOpen size={16} aria-hidden="true" />
                 Sổ tay
-              </button>
-            </div>
+              </Radio>
+            </RadioGroup>
             <button
               type="button"
               className="ash-btn rs-create-btn"
@@ -1180,7 +1178,7 @@ export function Resources({
                   onChange={(e) => changeResults(e.target.value, filter)}
                 />
               </div>
-              <div className="rs-filter-chips" role="group" aria-label="Bộ lọc nhanh">
+              <RadioGroup className="rs-filter-chips" aria-label="Bộ lọc nhanh">
                 {(osce
                   ? [
                       ['', 'Tất cả'],
@@ -1196,19 +1194,18 @@ export function Resources({
                       ['saved', 'Đã lưu'],
                     ]
                 ).map(([value, label]) => (
-                  <button
+                  <Radio
                     key={value}
-                    type="button"
                     className="ash-chip rs-filter-chip"
                     data-size="sm"
                     data-filter-chip={value || 'all'}
-                    aria-pressed={filter === value}
+                    checked={filter === value}
                     onClick={() => changeResults(query, value)}
                   >
                     {label}
-                  </button>
+                  </Radio>
                 ))}
-              </div>
+              </RadioGroup>
               {(query || filter) && (
                 <button
                   type="button"

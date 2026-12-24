@@ -215,6 +215,9 @@ export function Practice({
     [enrolled, setEnrolled] = useState(false),
     [error, tell] = useState('');
   const busy = busyAction !== null;
+  // Khóa nút đang giữ tiêu điểm sẽ thả tiêu điểm về body trong lúc chờ và TalkBack đọc lại từ đầu trang.
+  // Vì vậy nút vừa bấm không khóa; `pending` đã chặn bấm lặp.
+  const locked = (actionKey: string) => busy && busyAction !== actionKey;
   const showBusy = useDelayedBusy(busy, { resetImmediate: Boolean(error) });
   const showReloading = useDelayedBusy(reloading);
   const displayBusyAction = showBusy ? (busyAction ?? lastBusyAction) : null;
@@ -240,15 +243,24 @@ export function Practice({
     };
   }, []);
   const title = useRef<HTMLHeadingElement>(null);
+  const answer = useRef<HTMLParagraphElement>(null);
+  const recalling = useRef(false);
   const again = useRef<HTMLButtonElement>(null);
   const stationSeq = useRef(0);
   const active = run.status === 'open' && !run.paused;
   useLayoutEffect(() => {
     latest.current = run;
     if (active && !run.step.revealed && !document.hidden) start.current = performance.now();
-    title.current?.focus();
     if (active && document.hidden) pause();
   }, [run, active]);
+  // Chỉ dời tiêu điểm khi màn thật sự đổi chỗ; dữ liệu mới của cùng một chỗ thì để yên.
+  const place = [run.runId, run.status, run.step.ordinal, run.step.revealed, run.paused, run.log].join();
+  useLayoutEffect(() => {
+    // Vừa đối chiếu thì đọc tiếp từ đáp án, không quay lại câu dẫn.
+    const compared = recalling.current && active && run.step.revealed;
+    recalling.current = active && !run.step.revealed;
+    (compared ? answer : title).current?.focus();
+  }, [place]);
   function elapsed() {
     const before = start.current;
     start.current = null;
@@ -542,7 +554,7 @@ export function Practice({
                     type="button"
                     className="ash-btn"
                     data-variant="secondary"
-                    disabled={busy}
+                    disabled={locked(`rate:${v.rating}`)}
                     {...busyButtonProps(displayBusyAction === `rate:${v.rating}`)}
                     key={v.rating}
                     onClick={() => void act('rate', { rating: v.rating }, `rate:${v.rating}`)}
@@ -586,7 +598,7 @@ export function Practice({
               type="button"
               className="ash-btn"
               data-variant={unrated || blocked ? 'secondary' : 'primary'}
-              disabled={busy || unrated || blocked}
+              disabled={locked('restart') || unrated || blocked}
               aria-describedby={
                 blocked ? 'rs-station-note' : unrated ? 'rs-rate-first' : undefined
               }
@@ -600,7 +612,7 @@ export function Practice({
                 type="button"
                 className="ash-btn"
                 data-variant="secondary"
-                disabled={busy}
+                disabled={locked('schedule')}
                 {...busyButtonProps(displayBusyAction === 'schedule')}
                 onClick={() => void enroll()}
               >
@@ -633,7 +645,7 @@ export function Practice({
                 className="ash-btn"
                 data-variant="secondary"
                 data-size="sm"
-                disabled={busy}
+                disabled={locked('pause')}
                 {...busyButtonProps(displayBusyAction === 'pause')}
                 onClick={pause}
               >
@@ -652,7 +664,7 @@ export function Practice({
                   type="button"
                   className="ash-btn"
                   data-variant="primary"
-                  disabled={busy}
+                  disabled={locked('resume')}
                   {...busyButtonProps(displayBusyAction === 'resume')}
                   onClick={() => void act('resume')}
                 >
@@ -680,8 +692,9 @@ export function Practice({
                   type="button"
                   className="ash-btn"
                   data-variant="ghost"
-                  disabled={busy}
+                  disabled={locked('abandon')}
                   onClick={async () => {
+                    if (pending.current) return;
                     if (
                       (await confirm({
                         title: 'Bỏ lượt đang luyện?',
@@ -713,7 +726,7 @@ export function Practice({
                         className="ash-btn"
                         data-variant="primary"
                         aria-keyshortcuts="Space"
-                        disabled={busy}
+                        disabled={locked('reveal')}
                         {...busyButtonProps(displayBusyAction === 'reveal')}
                         onClick={() => void act('reveal')}
                       >
@@ -724,7 +737,7 @@ export function Practice({
                           type="button"
                           className="ash-btn"
                           data-variant="ghost"
-                          disabled={busy}
+                          disabled={locked('advance:skip')}
                           {...busyButtonProps(displayBusyAction === 'advance:skip')}
                           onClick={() => void act('advance', { mark: 'skip' }, 'advance:skip')}
                         >
@@ -735,7 +748,7 @@ export function Practice({
                   </>
                 ) : (
                   <>
-                    <p role="status">{run.answer}</p>
+                    <p ref={answer} tabIndex={-1}>{run.answer}</p>
                     {run.source && (
                       <details>
                         <summary>
@@ -769,7 +782,7 @@ export function Practice({
                           className="ash-btn"
                           data-variant="secondary"
                           key={mark}
-                          disabled={busy || ((run.edges?.length ?? 0) > 1 && !choice)}
+                          disabled={locked(`advance:${mark}`) || ((run.edges?.length ?? 0) > 1 && !choice)}
                           {...busyButtonProps(displayBusyAction === `advance:${mark}`)}
                           onClick={() => void act('advance', { mark }, `advance:${mark}`)}
                         >
@@ -786,8 +799,9 @@ export function Practice({
                   className="ash-btn"
                   data-variant="ghost"
                   data-size="sm"
-                  disabled={busy}
+                  disabled={locked('back')}
                   onClick={async () => {
+                    if (pending.current) return;
                     if (
                       (await confirm({
                         title: 'Chọn lại nhánh?',

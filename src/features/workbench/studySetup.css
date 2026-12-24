@@ -23,8 +23,8 @@
   gap: var(--space-6);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
 }
-.study-setup .setup-pool-btn[data-pool="unanswered"] .setup-meter span {
-  background: var(--text-muted);
+.study-setup .setup-pool-btn[data-pool="unanswered"] .setup-meter rect {
+  fill: var(--text-muted);
 }
 .study-setup .setup-mode { cursor: pointer; }
 .study-setup .setup-mode input { accent-color: var(--btn-primary-bg); }

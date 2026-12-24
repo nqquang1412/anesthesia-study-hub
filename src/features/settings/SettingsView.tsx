@@ -33,6 +33,7 @@ import {
 import { BuiltinQBankRow } from './BuiltinQBankRow';
 import { formatVi } from './formatVi';
 import { SyncAndBackupPanel } from './SyncAndBackupPanel';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export type SettingsTab = 'general' | 'content' | 'sync' | 'diagnostics';
 
@@ -522,10 +523,9 @@ export function SettingsView({
                     Chọn nền sáng hoặc tối cho khung ứng dụng.
                   </div>
                 </div>
-                <div className="ash-seg-group" role="group" aria-label="Chọn giao diện">
-                  <button
-                    type="button"
-                    aria-pressed={!isLightTheme}
+                <RadioGroup className="ash-seg-group" aria-label="Chọn giao diện">
+                  <Radio
+                    checked={!isLightTheme}
                     onClick={() => {
                       if (isLightTheme) {
                         onToggleTheme?.();
@@ -535,10 +535,9 @@ export function SettingsView({
                   >
                     <Moon size={16} aria-hidden="true" />
                     <span>Tối</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={isLightTheme}
+                  </Radio>
+                  <Radio
+                    checked={isLightTheme}
                     onClick={() => {
                       if (!isLightTheme) {
                         onToggleTheme?.();
@@ -548,8 +547,8 @@ export function SettingsView({
                   >
                     <Sun size={16} aria-hidden="true" />
                     <span>Sáng</span>
-                  </button>
-                </div>
+                  </Radio>
+                </RadioGroup>
               </div>
 
               <div className="settings-row">
@@ -563,29 +562,26 @@ export function SettingsView({
                         : 'Đề bài, lời giải và nội dung đọc dùng giấy ngà. Các bảng điều khiển vẫn tối.'}
                   </div>
                 </div>
-                <div
+                <RadioGroup
                   className="ash-seg-group"
-                  role="group"
                   aria-label="Nền khi dùng giao diện tối"
                   aria-describedby="surface-mode-hint"
                 >
-                  <button
-                    type="button"
+                  <Radio
                     className="ash-seg"
-                    aria-pressed={surfaceMode === 'hybrid'}
+                    checked={surfaceMode === 'hybrid'}
                     onClick={() => onSurfaceModeChange?.('hybrid')}
                   >
                     Giấy ngà
-                  </button>
-                  <button
-                    type="button"
+                  </Radio>
+                  <Radio
                     className="ash-seg"
-                    aria-pressed={surfaceMode === 'uniform'}
+                    checked={surfaceMode === 'uniform'}
                     onClick={() => onSurfaceModeChange?.('uniform')}
                   >
                     Thuần tối
-                  </button>
-                </div>
+                  </Radio>
+                </RadioGroup>
               </div>
 
               <div className="settings-row">
@@ -595,15 +591,13 @@ export function SettingsView({
                     Xem trước cách hiển thị câu hỏi và lời giải.
                   </div>
                 </div>
-                <div
+                <RadioGroup
                   className="ash-seg-group"
-                  role="group"
                   aria-label="Chọn phông chữ đọc"
                   aria-describedby="reading-font-preview"
                 >
-                  <button
-                    type="button"
-                    aria-pressed={!serifReading}
+                  <Radio
+                    checked={!serifReading}
                     onClick={() => {
                       if (serifReading) {
                         onToggleSerif?.();
@@ -612,10 +606,9 @@ export function SettingsView({
                     className="ash-seg"
                   >
                     {READING_FONT.sans}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={Boolean(serifReading)}
+                  </Radio>
+                  <Radio
+                    checked={Boolean(serifReading)}
                     onClick={() => {
                       if (!serifReading) {
                         onToggleSerif?.();
@@ -624,8 +617,8 @@ export function SettingsView({
                     className="ash-seg"
                   >
                     {READING_FONT.serif}
-                  </button>
-                </div>
+                  </Radio>
+                </RadioGroup>
                 <p id="reading-font-preview" className="settings-reading-preview reading-copy" lang="vi">
                   Theo trang sách: EtCO2 35&nbsp;mmHg, SpO2 98%; đường capnography đều, rõ từng nhịp thở.
                 </p>
@@ -649,25 +642,23 @@ export function SettingsView({
                       Phóng chữ giao diện 100–200% (Ctrl+= / - / 0 ngoài khung đọc).
                     </div>
                   </div>
-                  <div
+                  <RadioGroup
                     className="settings-row-actions"
-                    role="group"
                     aria-labelledby="ui-font-scale-label"
                     aria-describedby="ui-font-scale-hint"
                   >
                     {UI_FONT_SCALE_PRESETS.map((scale) => (
-                      <button
+                      <Radio
                         key={scale}
-                        type="button"
                         className="ash-btn num"
                         data-variant="secondary"
-                        aria-pressed={fontScale === scale}
+                        checked={fontScale === scale}
                         onClick={() => handleFontScaleChange(scale)}
                       >
                         {scale}%
-                      </button>
+                      </Radio>
                     ))}
-                  </div>
+                  </RadioGroup>
                 </div>
               )}
             </div>
@@ -684,18 +675,18 @@ export function SettingsView({
                     Khi tắt, bạn vẫn dùng được tổ hợp phím như Ctrl+K.
                   </div>
                 </div>
-                <div className="ash-seg-group" role="group"
+                <RadioGroup className="ash-seg-group"
                   aria-labelledby="single-key-label" aria-describedby="single-key-hint">
                   {[true, false].map(enabled => (
-                    <button key={String(enabled)} type="button" className="ash-seg"
-                      aria-pressed={shortcuts === enabled}
+                    <Radio key={String(enabled)} className="ash-seg"
+                      checked={shortcuts === enabled}
                       onClick={() => {
                         if (shortcuts !== enabled) void prefs?.save({ singleKeyShortcuts: enabled });
                       }}>
                       {enabled ? 'Bật' : 'Tắt'}
-                    </button>
+                    </Radio>
                   ))}
-                </div>
+                </RadioGroup>
               </div>
             </div>
           </section>

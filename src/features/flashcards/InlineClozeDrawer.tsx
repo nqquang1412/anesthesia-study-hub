@@ -23,6 +23,7 @@ import {
   tokenizeClozeInteractive,
   wrapSelectionAsCloze,
 } from './cloze';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './clozeReview.css';
 
 export interface InlineCardSourcePreset {
@@ -565,10 +566,9 @@ export function InlineClozeDrawer({
       {(showCardTypeToggle || showSourcePresets) && (
         <div className="flex flex-wrap items-center gap-2">
           {showCardTypeToggle && (
-            <div className="ash-seg-group fc-seg-wrap" role="group" aria-label="Loại thẻ ghi nhớ">
-              <button
-                type="button"
-                aria-pressed={cardType === 'cloze'}
+            <RadioGroup className="ash-seg-group fc-seg-wrap" aria-label="Loại thẻ ghi nhớ">
+              <Radio
+                checked={cardType === 'cloze'}
                 onClick={() => {
                   setCardType('cloze');
                   setErrorMessage(null);
@@ -577,10 +577,9 @@ export function InlineClozeDrawer({
                 className="ash-seg min-h-touch"
               >
                 Cloze
-              </button>
-              <button
-                type="button"
-                aria-pressed={cardType === 'basic'}
+              </Radio>
+              <Radio
+                checked={cardType === 'basic'}
                 onClick={() => {
                   setCardType('basic');
                   setErrorMessage(null);
@@ -589,8 +588,8 @@ export function InlineClozeDrawer({
                 className="ash-seg min-h-touch"
               >
                 Thẻ cơ bản
-              </button>
-            </div>
+              </Radio>
+            </RadioGroup>
           )}
 
           {showSourcePresets && seed.sourcePresets && (

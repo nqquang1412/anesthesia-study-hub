@@ -19,9 +19,10 @@ const node = (cls, text, b, attrs = '', children = '') =>
   '" bounds="[' + b.slice(0,2) + '][' + b.slice(2) + ']" ' + attrs + '>' + children + '</node>';
 const text = (s, y) => node('TextView', s, [40,y,840,y+40]);
 const button = (s, y) => node('Button', s, [60,y,310,y+70], 'clickable="true"');
+const choice = (s, y) => node('RadioButton', s, [60,y,310,y+70], 'clickable="true"');
 const tree = body => {
   const xml = '<hierarchy>' + node('WebView','',[0,0,1080,2400],'',
-    text('Thiết lập phiên học',250) + text('Mẫu đề',310) + button('Bộ lọc',400) + body) + '</hierarchy>';
+    text('Thiết lập phiên học',250) + choice('Mẫu đề',310) + choice('Bộ lọc',400) + body) + '</hierarchy>';
   return parse(xml, qaPkg);
 };
 const group = (box, attrs = 'content-desc="Thi thử"', value = 'exam') =>
@@ -241,6 +242,12 @@ test('NP05J · radio thứ hai mất nhãn, bounds rỗng và giới hạn cuộ
   assert.equal(swipes, 3);
   const split = tree(group([0,0,0,0]) + node('TextView','Thi thử',[530,530,720,590]));
   assert.equal(examMode(split).cls, 'TextView');
+});
+
+test('Thi thử · cặp radio tutor/exam mất tên nhóm vẫn nhận đúng giữa các nhóm radio khác', () => {
+  const pair = tree(node('RadioButton','tutor',[70,530,270,590],'clickable="true"') +
+    node('RadioButton','exam',[530,530,820,610],'clickable="true"') + choice('10',700) + choice('Tất cả',780));
+  assert.equal(examMode(pair)?.label, 'exam');
 });
 
 // Đi qua configure thật bằng UI giả thay đổi sau từng chạm và sau khi đóng IME.

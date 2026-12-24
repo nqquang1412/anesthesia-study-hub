@@ -82,12 +82,12 @@
 
 .setup-pool-btn:hover { background: var(--bg-raised); }
 .setup-pool-btn:active:not(:disabled) { border-color: var(--accent); background: var(--accent-soft-active); }
-.setup-pool-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.setup-meter { grid-column: 1 / -1; height: 5px; background: var(--border); border-radius: var(--radius-4); overflow: hidden; }
-.setup-meter span { display: block; height: 100%; background: var(--info); }
-.setup-pool-btn[data-pool="dueSrs"] .setup-meter span { background: var(--monitor-capno); }
-.setup-pool-btn[data-pool="incorrect"] .setup-meter span { background: var(--monitor-alert); }
-.setup-pool-btn[data-pool="flagged"] .setup-meter span { background: var(--monitor-ecg); }
+.setup-pool-btn[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.setup-meter { grid-column: 1 / -1; width: 100%; height: 5px; background: var(--border); border-radius: var(--radius-4); overflow: hidden; }
+.setup-meter rect { fill: var(--info); }
+.setup-pool-btn[data-pool="dueSrs"] .setup-meter rect { fill: var(--monitor-capno); }
+.setup-pool-btn[data-pool="incorrect"] .setup-meter rect { fill: var(--monitor-alert); }
+.setup-pool-btn[data-pool="flagged"] .setup-meter rect { fill: var(--monitor-ecg); }
 
 .setup-module-grid {
   display: grid;

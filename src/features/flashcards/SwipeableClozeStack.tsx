@@ -1,7 +1,9 @@
 import { BookOpen, ExternalLink, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -46,6 +48,20 @@ export function getIntervalLabel(
   rating: SrsRatingCode,
 ): string {
   return previews.find((item) => item.rating === rating)?.labelVi ?? '';
+}
+
+// Nút lật biến mất sau khi bấm: đưa tiêu điểm sang nhóm chấm, chưa chọn sẵn mức nào để tránh chấm nhầm.
+export function useRatingsFocus() {
+  const pending = useRef(false);
+  const attach = useCallback((group: HTMLDivElement | null) => {
+    if (!group || !pending.current) return;
+    pending.current = false;
+    if (document.activeElement === document.body) group.focus();
+  }, []);
+  const fromReveal = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    pending.current = document.activeElement === event.currentTarget;
+  };
+  return { attach, fromReveal };
 }
 
 export function ClozeContentText({
@@ -94,6 +110,42 @@ function resolveSwipeRating(dx: number, dy: number): SrsRatingCode | null {
   return dx < 0 ? 1 : 3;
 }
 
+const ANSWER_SPOKEN_MS = 3000;
+
+/**
+ * Lời báo đáp án sau khi lật. TalkBack chỉ đọc đoạn đầu của một vùng báo gồm nhiều phần tử,
+ * nên cả câu nằm trong một chuỗi. Chuỗi rỗng trước khi lật và tự xóa sau khi báo,
+ * để vuốt qua màn không gặp lại đáp án lần thứ hai.
+ */
+export function AnswerAnnouncement({ card, revealed }: {
+  card: FlashcardReviewItem['card'];
+  revealed: boolean;
+}) {
+  const [spoken, setSpoken] = useState<{ id: string; text: string } | null>(null);
+  const latest = useRef(card);
+  latest.current = card;
+  useEffect(() => {
+    if (!revealed) {
+      setSpoken(null);
+      return;
+    }
+    const { id, cardType, clozeTemplate, front, back, extraNote } = latest.current;
+    const answer = cardType === 'cloze'
+      ? parseClozeSegments(clozeTemplate ?? front).map(seg => seg.kind === 'blank' ? seg.answer : seg.text).join('')
+      : back;
+    const spokenAnswer = answer.trimEnd();
+    const gap = /[.!?…]$/.test(spokenAnswer) ? ' ' : '. ';
+    setSpoken({ id, text: [spokenAnswer, extraNote].filter(Boolean).join(gap) });
+    const timer = window.setTimeout(() => setSpoken(null), ANSWER_SPOKEN_MS);
+    return () => window.clearTimeout(timer);
+  }, [card.id, revealed]);
+  return (
+    <p className="sr-only" aria-live="polite" aria-atomic="true" data-testid="flashcard-answer-spoken">
+      {revealed && spoken?.id === card.id ? spoken.text : ''}
+    </p>
+  );
+}
+
 function resolvePreviewHint(dx: number, dy: number): string | null {
   if (Math.abs(dx) < 24 || Math.abs(dx) < 2 * Math.abs(dy)) return null;
   const grade = dx < 0 ? 'Lại' : 'Tốt';
@@ -140,6 +192,7 @@ export function SwipeableClozeStack({
     ticked: boolean;
   } | null>(null);
   const revealedAt = useRef(0);
+  const ratingsFocus = useRatingsFocus();
   const lastPointerTapAtRef = useRef<number>(0);
 
   const isRevealed = controlledRevealed ?? internalRevealed;
@@ -433,8 +486,6 @@ export function SwipeableClozeStack({
           <div
             key={card.id}
             className="cloze-content fc-card-enter reading-copy my-auto flex flex-col gap-3 py-2"
-            aria-live="polite"
-            aria-atomic="true"
           >
             {card.cardType === 'cloze' ? (
               <div className="fc-text-primary text-reading leading-7 font-normal">
@@ -536,7 +587,10 @@ export function SwipeableClozeStack({
           data-variant="primary"
           data-size="lg"
           disabled={isLocked}
-          onClick={() => setRevealed(true)}
+          onClick={(event) => {
+            ratingsFocus.fromReveal(event);
+            setRevealed(true);
+          }}
         >
           Hiện đáp án
         </button>
@@ -550,7 +604,7 @@ export function SwipeableClozeStack({
               {previewBadge}
             </span>
           )}
-          <div className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+          <div ref={ratingsFocus.attach} tabIndex={-1} className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
             {FSRS_RATING_META.map((item) => {
               const intervalLabel = getIntervalLabel(intervalPreviews, item.rating);
               return (
@@ -592,6 +646,7 @@ export function SwipeableClozeStack({
           </div>
         </div>
       )}
+      <AnswerAnnouncement card={card} revealed={isRevealed} />
     </div>
   );
 }

@@ -227,7 +227,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     const opts = [...popover.querySelectorAll<HTMLButtonElement>('button.top-nav-display-opt')];
     expect(document.activeElement).toBe(opts[0]);
     expect(opts.map(b => b.textContent?.trim())).toEqual(['Sáng', 'Tối', 'Không chân', 'Có chân']);
-    expect(opts.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'true', 'false']);
+    expect(opts.map(b => b.getAttribute('aria-checked'))).toEqual(['false', 'true', 'true', 'false']);
 
     // Bấm lại mục đang chọn không đảo trạng thái.
     await act(async () => opts[1].click());
@@ -358,7 +358,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(tokensCss).toMatch(/\.top-nav-display-btn,\s*\.top-nav-settings\s*\{[\s\S]*min-width:\s*40px;[\s\S]*border:\s*0;[\s\S]*background:\s*transparent;/);
     expect(tokensCss).toMatch(/\.top-nav-display-popover\s*\{[\s\S]*width:\s*min\(17rem,\s*calc\(100cqi - var\(--space-16\)\)\);/);
     expect(tokensCss).toMatch(/\.top-nav-search-box\s*\{[\s\S]*min-height:\s*var\(--space-32\);[\s\S]*border:\s*1px solid var\(--border-input\);/);
-    expect(tokensCss).toMatch(/\.top-nav-display-opt\[aria-pressed="true"\]\s*\{[\s\S]*background:\s*var\(--accent-soft\);[\s\S]*color:\s*var\(--accent-on-soft\);/);
+    expect(tokensCss).toMatch(/\.top-nav-display-opt\[aria-checked="true"\]\s*\{[\s\S]*background:\s*var\(--accent-soft\);[\s\S]*color:\s*var\(--accent-on-soft\);/);
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill\s*\{[\s\S]*min-height:\s*var\(--space-32\);/);
     expect(tokensCss).toMatch(/\.top-nav \.sync-status-pill:not\(\[data-urgent="true"\]\)/);
     expect(tokensCss).toMatch(/\.top-nav-badge\s*\{[^}]*color:\s*var\(--due\);[^}]*font-variant-numeric:\s*tabular-nums;/);

@@ -12,6 +12,7 @@ import { ashApi, type StudioRowDto } from '../../lib/tauriApi';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { ImageReview } from './ImageReview';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './studio.css';
 type Plan = { items: [string, number][]; session: string | null; removed: number; added: number };
 type Card = {
@@ -457,13 +458,13 @@ function Report({
             <X size={20} aria-hidden="true" />
           </button>
         </header>
-        <fieldset className="studio-mode-switch ash-seg-group" disabled={busy}>
+        <RadioGroup className="studio-mode-switch ash-seg-group" aria-label="Loại nội dung">
           {[false, true].map((v) => (
-            <button
+            <Radio
               key={String(v)}
-              type="button"
               className="ash-seg"
-              aria-pressed={cards === v}
+              checked={cards === v}
+              disabled={busy}
               onClick={() => {
                 requestLeave(() => {
                   setClozeSeed(null);
@@ -477,9 +478,9 @@ function Report({
               }}
             >
               {v ? 'Thẻ' : 'Câu hỏi'}
-            </button>
+            </Radio>
           ))}
-        </fieldset>
+        </RadioGroup>
         <fieldset className="studio-filters" disabled={busy}>
           <select
             aria-label={cards ? 'Bộ thẻ' : 'Chuyên đề'}

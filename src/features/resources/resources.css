@@ -188,8 +188,8 @@
   border-inline-color: transparent;
   box-shadow: none;
 }
-.rs-tabs button[aria-pressed='true'],
-.rs-tabs button[aria-pressed='true']:hover:not(:disabled) {
+.rs-tabs button[aria-checked='true'],
+.rs-tabs button[aria-checked='true']:hover:not(:disabled) {
   color: var(--text-primary);
   font-weight: 600;
   border-color: transparent;

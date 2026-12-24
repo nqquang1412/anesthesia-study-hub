@@ -35,6 +35,13 @@ vi.mock('../../lib/tauriApi', () => ({
   },
 }));
 
+// jsdom không tải được ảnh nên không bấm Lưu thật trong trình sửa thẻ che ảnh.
+vi.mock('../studio/ImageEditor', () => ({
+  ImageEditor: ({ close }: { close: (saved: boolean) => void }) => (
+    <button type="button" onClick={() => close(true)}>Lưu thẻ ảnh</button>
+  ),
+}));
+
 import {
   ashApi,
   type FlashcardDeckRecord,
@@ -450,7 +457,7 @@ describe('Ảnh thu nhỏ trong danh sách thẻ', () => {
     let finish!: () => void;
     vi.mocked(invoke).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ png }); }));
     await renderList(card, { ...card, id: 'fc-image-2' });
-    const review = container!.querySelector<HTMLButtonElement>('.flashcards-modes [role="group"] button:first-child')!;
+    const review = container!.querySelector<HTMLButtonElement>('.flashcards-modes [role="radiogroup"] button:first-child')!;
     await act(async () => review.click());
     await act(async () => finish());
     expect(invoke).toHaveBeenCalledTimes(1);
@@ -567,7 +574,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     await click('.flashcards-decks button:last-child');
     await click('[aria-label="Xóa bộ thẻ đang chọn"]');
     expect(confirm()).toBeTruthy();
-    await click('.flashcards-modes [role="group"] button:first-child');
+    await click('.flashcards-modes [role="radiogroup"] button:first-child');
     expect(container!.querySelector('.mobile-review')).toBeTruthy();
     expect(confirm()).toBeNull();
     await act(async () => {
@@ -1257,6 +1264,153 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(document.activeElement).toBe(ratings);
     expect(ratings.querySelectorAll('button')).toHaveLength(4);
     expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+  });
+
+  it.each([['máy tính', true], ['điện thoại', false]])(
+    '#282 · lật thẻ trên %s báo cả câu một lần trong một chuỗi, không lộ trước khi lật', async (_, desktop) => {
+    vi.useFakeTimers();
+    try {
+      setViewportDesktop(desktop);
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem(CARD_CLOZE_QBANK)]);
+      await act(async () => root!.render(<FlashcardsView />));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      const spoken = () => container!.querySelector('[data-testid="flashcard-answer-spoken"]')!;
+      const region = spoken();
+      const flip = () => act(async () => Array.from(container!.querySelectorAll('button'))
+        .find(button => button.textContent!.includes('Hiện đáp án'))!.click());
+      expect(region.textContent).toBe('');
+      expect(container!.innerHTML).not.toContain('Dantrolene');
+      await flip();
+      expect(spoken()).toBe(region);
+      expect(region.childNodes).toHaveLength(1);
+      expect(region.textContent)
+        .toBe('Liều cấp cứu sốt cao ác tính là Dantrolene 2.5 mg/kg IV. Lặp lại mỗi 5 phút đến khi ổn định');
+      const live = Array.from(container!.querySelectorAll('[aria-live], [role="status"], [role="alert"]'))
+        .filter(el => el.textContent!.includes('Dantrolene'));
+      expect(live).toEqual([region]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(region.textContent).toBe('');
+      expect(container!.querySelector('.cloze-content')!.textContent).toContain('Dantrolene 2.5 mg/kg IV');
+
+      // Sang thẻ cơ bản: im lặng tới khi lật, rồi chỉ đọc mặt sau.
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem(CARD_BASIC_LIB)]);
+      await act(async () => root!.render(<FlashcardsView key="basic" />));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(container!.textContent).toContain(CARD_BASIC_LIB.front);
+      expect(spoken().textContent).toBe('');
+      await flip();
+      expect(spoken().textContent).toBe(`${CARD_BASIC_LIB.back}. ${CARD_BASIC_LIB.extraNote}`);
+
+      // Đáp án đã có dấu kết câu thì không thêm dấu chấm thứ hai.
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem({ ...CARD_BASIC_LIB, back: 'Rocuronium.' })]);
+      await act(async () => root!.render(<FlashcardsView key="dot" />));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      await flip();
+      expect(spoken().textContent).toBe(`Rocuronium. ${CARD_BASIC_LIB.extraNote}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('#282 · tiêu điểm không rơi khi giao diện đổi', () => {
+    const find = (label: string) => container!.querySelector<HTMLButtonElement>(`[aria-label^="${label}"]`);
+    const named = (text: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent!.trim() === text)!;
+    const press = (button: HTMLButtonElement) => act(async () => { button.focus(); button.click(); });
+    const browse = () => act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
+
+    it('Hiện đáp án trên điện thoại đưa tiêu điểm sang nhóm chấm, không chọn sẵn mức nhớ', async () => {
+      setViewportDesktop(false);
+      await act(async () => root!.render(<FlashcardsView />));
+      await press(named('Hiện đáp án'));
+      expect(document.activeElement).toBe(container!.querySelector('.mobile-rate-grid'));
+      expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+    });
+
+    it('chạm vào thẻ để lật không dời tiêu điểm khỏi thẻ', async () => {
+      setViewportDesktop(false);
+      await act(async () => root!.render(<FlashcardsView />));
+      const card = container!.querySelector<HTMLElement>('.swipe-front-card')!;
+      await act(async () => { card.focus(); card.click(); });
+      expect(container!.querySelector('.mobile-rate-grid')).toBeTruthy();
+      expect(document.activeElement).toBe(card);
+    });
+
+    it('Xóa thẻ dừng ở Hủy, Hủy trả về nút Xóa, xóa xong sang thẻ còn lại', async () => {
+      mockedApi.flashcardDeleteCard.mockResolvedValue(undefined);
+      await browse();
+      await press(find('Xóa thẻ: Liều cấp cứu')!);
+      expect(document.activeElement).toBe(find('Hủy xóa thẻ: Liều cấp cứu'));
+      await press(find('Hủy xóa thẻ: Liều cấp cứu')!);
+      expect(document.activeElement).toBe(find('Xóa thẻ: Liều cấp cứu'));
+      expect(mockedApi.flashcardDeleteCard).not.toHaveBeenCalled();
+      while (find('Xóa thẻ: ')) {
+        await press(find('Xóa thẻ: ')!);
+        await press(find('Xác nhận xóa thẻ: ')!);
+        expect(document.activeElement).toBe(find('Xóa thẻ: ') ?? container!.querySelector('.flashcards-list'));
+      }
+      expect(mockedApi.flashcardDeleteCard.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it('xóa thẻ xong không giành tiêu điểm của ô đang nhập', async () => {
+      let finish!: () => void;
+      mockedApi.flashcardDeleteCard.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+      await browse();
+      await press(find('Xóa thẻ: Liều cấp cứu')!);
+      await press(find('Xác nhận xóa thẻ: Liều cấp cứu')!);
+      const search = container!.querySelector<HTMLInputElement>('[aria-label="Tìm kiếm thẻ ghi nhớ"]')!;
+      search.focus();
+      await act(async () => finish());
+      expect(find('Xóa thẻ: Liều cấp cứu')).toBeNull();
+      expect(document.activeElement).toBe(search);
+    });
+
+    it('Xóa bộ thẻ dừng ở Hủy, Hủy trả về nút Xóa bộ, xóa xong về nhóm chọn bộ', async () => {
+      mockedApi.flashcardDeleteDeck.mockResolvedValue(undefined);
+      await browse();
+      await press(container!.querySelector<HTMLButtonElement>('.flashcards-decks button:last-child')!);
+      await press(find('Xóa bộ thẻ đang chọn')!);
+      expect(document.activeElement).toBe(find('Hủy xóa bộ thẻ'));
+      await press(find('Hủy xóa bộ thẻ')!);
+      expect(document.activeElement).toBe(find('Xóa bộ thẻ đang chọn'));
+      await press(find('Xóa bộ thẻ đang chọn')!);
+      await press(find('Xác nhận xóa bộ thẻ')!);
+      expect(document.activeElement).toBe(container!.querySelector('.flashcards-decks button'));
+    });
+
+    it('sửa thẻ rồi Lưu thẻ trở về nút Sửa của đúng thẻ sau khi danh sách tải lại', async () => {
+      mockedApi.flashcardUpdateCard.mockResolvedValue(CARD_CLOZE_QBANK);
+      await browse();
+      await press(find('Sửa thẻ: Liều cấp cứu')!);
+      await press(named('Lưu thẻ'));
+      expect(container!.querySelector('dialog[open]')).toBeNull();
+      expect(document.activeElement).toBe(find('Sửa thẻ: Liều cấp cứu'));
+    });
+
+    it('lưu thẻ che ảnh trở về nút Sửa của đúng thẻ sau khi danh sách tải lại', async () => {
+      const image = { ...CARD_BASIC_LIB, sourceRef: { occlusion: {} } };
+      mockedApi.flashcardListCards.mockResolvedValue([CARD_CLOZE_QBANK, image]);
+      await browse();
+      const edit = () => find('Sửa thẻ: ' + image.front)!;
+      await press(edit());
+      await press(named('Lưu thẻ ảnh'));
+      expect(named('Lưu thẻ ảnh')).toBeUndefined();
+      expect(document.activeElement).toBe(edit());
+    });
+
+    it('Lưu thẻ mới trên điện thoại làm mở phiên ôn thì tiêu điểm vào thẻ, không ở nút đã ẩn', async () => {
+      setViewportDesktop(false);
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([]);
+      mockedApi.flashcardCreateCard.mockResolvedValue(CARD_CLOZE_QBANK);
+      await act(async () => root!.render(<FlashcardsView />));
+      await press(named('Tạo thẻ mới'));
+      await act(async () => setInputValue(
+        container!.querySelector<HTMLTextAreaElement>('[aria-label="Nội dung Cloze"]')!, 'Liều {{c1::2 mg}}'));
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem(CARD_CLOZE_QBANK)]);
+      await press(named('Lưu thẻ'));
+      expect(container!.querySelector('.mobile-review')).toBeTruthy();
+      expect(document.activeElement).toBe(container!.querySelector('.swipe-front-card'));
+    });
   });
 
   it('handles_desktop_Space_flip_and_1_to_4_FSRS_rating_while_blocking_IME_inputs_and_modals', async () => {

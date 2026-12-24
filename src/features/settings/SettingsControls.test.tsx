@@ -148,7 +148,7 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     for (const seg of segButtons) {
       expect(seg.className).toContain('min-h-touch');
       await act(async () => seg.click());
-      expect(seg.getAttribute('aria-pressed')).toBe('true');
+      expect(seg.getAttribute('aria-checked')).toBe('true');
       assertCleanSettingsDom(container);
       for (const card of container.querySelectorAll('.settings-group')) {
         expect(card.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
@@ -398,11 +398,11 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
       </UiPrefsContext.Provider>,
     ));
     assertCleanSettingsDom(container);
-    const group = container.querySelector('[role="group"][aria-labelledby="ui-font-scale-label"]');
+    const group = container.querySelector('[role="radiogroup"][aria-labelledby="ui-font-scale-label"]');
     expect(group).not.toBeNull();
     const buttons = [...group!.querySelectorAll<HTMLButtonElement>('button')];
     expect(buttons.map(b => b.textContent)).toEqual(['100%', '125%', '150%', '175%', '200%']);
-    expect(buttons[0]?.getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[0]?.getAttribute('aria-checked')).toBe('true');
 
     await act(async () => buttons[4]!.click());
     expect(save).toHaveBeenCalledWith({ uiFontScale: 200 });
@@ -423,6 +423,6 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
         <SettingsView initialTab="general" />
       </UiPrefsContext.Provider>,
     ));
-    expect(container.querySelector('[role="group"][aria-labelledby="ui-font-scale-label"]')).toBeNull();
+    expect(container.querySelector('[role="radiogroup"][aria-labelledby="ui-font-scale-label"]')).toBeNull();
   });
 });

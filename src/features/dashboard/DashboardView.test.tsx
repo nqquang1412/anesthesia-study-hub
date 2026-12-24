@@ -2289,7 +2289,7 @@ describe('DashboardView', () => {
     await flushUi();
     expect(stage.scrollTop).toBe(420);
     expect(stage.querySelector<HTMLButtonElement>('[data-testid="dash-tab-plan"]')!.getAttribute('aria-selected')).toBe('true');
-    expect(stage.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-20"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(stage.querySelector<HTMLButtonElement>('[data-testid="dash-time-fit-20"]')!.getAttribute('aria-checked')).toBe('true');
   });
 
   it('Minor-1, Minor-2 & Minor-3: lọc đủ 3 trạng thái, giữ học phần không bài khi lọc/tìm, ẩn sắp xếp khi không có bài, đổi học phần gửi đúng ID, nút Luyện Kết quả hoạt động và đồng bộ tiêu đề h2', async () => {
