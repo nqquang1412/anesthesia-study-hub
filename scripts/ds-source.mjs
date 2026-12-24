@@ -270,7 +270,7 @@ function typescript(file, code, out) {
     if (ts.isStringLiteralLike(n) || ts.isTemplateExpression(n) || concatenation) {
       let text = literal(n);
       if (ts.isTemplateExpression(n)) text = n.head.text + n.templateSpans.map(s => '${…}' + s.literal.text).join('');
-      if (text != null && /#|var\s*\(|--|z-|rounded|duration-|ease-|min-h-|\[|pdf-tone-zoom-badge|\btext-(?:caption|label|body|reading|title|headline|display)\b|(?:^|[\s:])(?:not-)?(?:(?:min|max)-)?(?:sm|xl|2xl):|(?:^|[\s:])(?:not-)?@(?:(?:min|max)-)?(?:3xs|2xs|xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)(?:\/[\w-]+)?:/i.test(text)) {
+      if (text != null && /#|var\s*\(|--|z-|rounded|duration-|ease-|min-h-|\[|pdf-tone-zoom-badge|\btext-(?:caption|label|body|reading|title|headline|display)\b|(?:^|[\s:])(?:(?:not-)?(?:(?:min|max)-)?(?:sm|xl|2xl)|not-(?:(?:min|max)-)?(?:md|lg)):|(?:^|[\s:])(?:not-)?@(?:(?:min|max)-)?(?:3xs|2xs|xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)(?:\/[\w-]+)?:/i.test(text)) {
         const site = at(n, 'string', text);
         const role = stringRole(n);
         if (role !== 'text') {

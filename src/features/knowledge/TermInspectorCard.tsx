@@ -173,7 +173,7 @@ export function TermInspectorCard({
                 )}
 
                 {item.noteText && (
-                  <div className="term-inspector-note flex flex-col gap-0.5 rounded-md border-l-2 px-2.5 py-1.5">
+                  <div className="term-inspector-note flex flex-col gap-0.5 rounded-lg border-l-2 px-2.5 py-1.5">
                     <span className="term-inspector-micro">
                       {meta.noteLabel}
                     </span>

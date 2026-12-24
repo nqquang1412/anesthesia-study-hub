@@ -11,8 +11,13 @@ export const sameRect = (a: Rect, b: Rect) =>
   a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 // Khung đo là phần hình đã cắt và thu phóng, không bao gồm lề của vùng cuộn.
+export function rawRelativePoint(p: Point, box: DOMRect): Point {
+  return { x: (p.x - box.left) / box.width, y: (p.y - box.top) / box.height };
+}
+
 export function relativePoint(p: Point, box: DOMRect): Point {
-  return { x: clamp((p.x - box.left) / box.width), y: clamp((p.y - box.top) / box.height) };
+  const raw = rawRelativePoint(p, box);
+  return { x: clamp(raw.x), y: clamp(raw.y) };
 }
 
 export function hitRegion(regions: Rect[], active: number, p: Point) {

@@ -485,7 +485,7 @@ export function SwipeableClozeStack({
           onKeyDown={handleCardKeyDown}
         >
           <div className="flex flex-wrap items-center gap-2 text-label">
-            <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
+            <span className="fc-deck-badge rounded-sm px-2 py-0.5 font-medium">
               {card.deckName}
             </span>
             <span className="fc-text-muted num" data-testid="flashcard-card-type">

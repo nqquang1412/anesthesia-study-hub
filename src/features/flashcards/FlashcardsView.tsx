@@ -1802,7 +1802,7 @@ export function FlashcardsView({
                 <div className="flex flex-wrap items-center gap-2">
                   {reviewProgress && (
                     <span
-                      className="fc-progress-pill num rounded-md px-2 py-0.5 font-semibold"
+                      className="fc-progress-pill num rounded-sm px-2 py-0.5 font-semibold"
                       data-testid="flashcard-review-progress"
                     >
                       {formatReviewProgressVi(reviewProgress)}
@@ -2288,13 +2288,13 @@ export function FlashcardsView({
                   >
                     <div className="flex flex-wrap items-center gap-2 text-label">
                       {decks.length > 1 && (
-                        <span className="fc-deck-badge rounded-md px-2 py-0.5 font-medium">
+                        <span className="fc-deck-badge rounded-sm px-2 py-0.5 font-medium">
                           {card.deckName}
                         </span>
                       )}
                       <span className="fc-text-muted">{cardTypeLabel(card)}</span>
                       {card.isSuspended && (
-                        <span className="fc-suspended-badge rounded-md px-2 py-0.5 font-medium">
+                        <span className="fc-suspended-badge rounded-sm px-2 py-0.5 font-medium">
                           Đang tạm hoãn
                         </span>
                       )}

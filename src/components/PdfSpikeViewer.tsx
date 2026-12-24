@@ -72,7 +72,7 @@ export function PdfSpikeViewer({
   const widthPct = `${Math.round((scalePermille / 1000) * 100)}%`;
 
   return (
-    <div className="flex w-full justify-center overflow-auto rounded-md border p-4" style={{ borderColor: 'var(--ash-border)', backgroundColor: 'var(--ash-surface-alt)' }}>
+    <div className="flex w-full justify-center overflow-auto rounded-lg border p-4" style={{ borderColor: 'var(--ash-border)', backgroundColor: 'var(--ash-surface-alt)' }}>
       <div
         className="pdf-page-surface relative shrink-0 select-text shadow-sm"
         style={{

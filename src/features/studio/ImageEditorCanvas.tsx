@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { corners, dragRect, full, hitRegion, relativePoint, type Gesture, type Point, type Rect } from './imageGeometry';
+import { corners, dragRect, full, hitRegion, rawRelativePoint, relativePoint, type Gesture, type Point, type Rect } from './imageGeometry';
 
 export type Tool = 'draw' | 'select' | 'pan';
 export type Preview = 'question' | 'answer' | undefined;
@@ -107,20 +107,27 @@ export function ImageEditorCanvas({ url, tool, crop, cropping, rects, active, pr
     if (mode === 'pan' && e.pointerType === 'touch') return;
     const bounds = e.currentTarget.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
-    const point = relativePoint({ x: e.clientX, y: e.clientY }, bounds);
+    const clampedPoint = relativePoint({ x: e.clientX, y: e.clientY }, bounds);
+    const rawPoint = rawRelativePoint({ x: e.clientX, y: e.clientY }, bounds);
     const corner = corners.find(c => c === (e.target as HTMLElement).dataset.corner);
     let index = cropping ? 0 : -1;
     if (mode === 'select') {
-      index = corner ? active : hitRegion(rects, active, point);
+      index = corner ? active : hitRegion(rects, active, clampedPoint);
       if (index === -1) return;
     }
     if (mode === 'draw' && !cropping && rects.length >= 100) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const { scrollLeft, scrollTop } = viewport.current!;
+    const kind: Drag['kind'] = mode === 'select' ? corner ?? 'move' : mode;
     drag.current = {
-      pointer: e.pointerId, kind: mode === 'select' ? corner ?? 'move' : mode,
-      index, bounds, start: mode === 'pan' ? { x: e.clientX, y: e.clientY } : point,
-      rect: rects[index] ?? full, scrollLeft, scrollTop,
+      pointer: e.pointerId,
+      kind,
+      index,
+      bounds,
+      start: kind === 'pan' ? { x: e.clientX, y: e.clientY } : kind === 'draw' ? clampedPoint : rawPoint,
+      rect: rects[index] ?? full,
+      scrollLeft,
+      scrollTop,
     };
   }
 
@@ -136,7 +143,9 @@ export function ImageEditorCanvas({ url, tool, crop, cropping, rects, active, pr
     const bounds = e.currentTarget.getBoundingClientRect();
     if (bounds.width !== d.bounds.width || bounds.height !== d.bounds.height ||
         bounds.left !== d.bounds.left || bounds.top !== d.bounds.top) return abort();
-    const point = relativePoint({ x: e.clientX, y: e.clientY }, bounds);
+    const point = d.kind === 'draw'
+      ? relativePoint({ x: e.clientX, y: e.clientY }, bounds)
+      : rawRelativePoint({ x: e.clientX, y: e.clientY }, bounds);
     const rect = dragRect(d.kind, d.rect, d.start, point);
     if (!finish) return setDraft({ index: d.index, rect });
     abort();
@@ -154,17 +163,19 @@ export function ImageEditorCanvas({ url, tool, crop, cropping, rects, active, pr
         <div className="oc-canvas" ref={canvas} data-tool={mode} style={{ aspectRatio: aspect }}
           onPointerDown={start} onPointerMove={e => move(e, false)} onPointerUp={e => move(e, true)}
           onPointerCancel={abort} onLostPointerCapture={abort}>
-          {preview === 'question' ? (
-            image && <DraftPicture image={image} crop={crop} active={active} onlyTarget={onlyTarget} rects={rects} />
-          ) : (
-            <img src={url} alt="Hình nguồn đang chỉnh sửa" draggable={false}
-              onLoad={e => {
-                if (!e.currentTarget.naturalWidth || !e.currentTarget.naturalHeight) return loaded();
-                loaded(e.currentTarget);
-              }}
-              onError={() => loaded()}
-              style={position({ x: -crop.x / crop.w, y: -crop.y / crop.h, w: 1 / crop.w, h: 1 / crop.h })} />
-          )}
+          <div className="oc-stage">
+            {preview === 'question' ? (
+              image && <DraftPicture image={image} crop={crop} active={active} onlyTarget={onlyTarget} rects={rects} />
+            ) : (
+              <img src={url} alt="Hình nguồn đang chỉnh sửa" draggable={false}
+                onLoad={e => {
+                  if (!e.currentTarget.naturalWidth || !e.currentTarget.naturalHeight) return loaded();
+                  loaded(e.currentTarget);
+                }}
+                onError={() => loaded()}
+                style={position({ x: -crop.x / crop.w, y: -crop.y / crop.h, w: 1 / crop.w, h: 1 / crop.h })} />
+            )}
+          </div>
           {!preview && visible.map((r, i) => (
             <span key={i} className={cropping ? 'oc-crop' : 'oc-mask'} aria-hidden="true"
               data-active={i === selected || (i === rects.length && selected === -1)} style={position(r)}>

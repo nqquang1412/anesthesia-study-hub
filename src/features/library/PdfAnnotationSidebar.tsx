@@ -123,7 +123,7 @@ export function PdfAnnotationSidebar({
         </button>
       </div>
 
-      <div className="lib-surface-card shrink-0 rounded-md border px-2.5 py-1.5">
+      <div className="lib-surface-card shrink-0 rounded-lg border px-2.5 py-1.5">
         <p className="reading-copy lib-text-secondary line-clamp-2 text-label">
           {highlightDraft.quotedText}
         </p>

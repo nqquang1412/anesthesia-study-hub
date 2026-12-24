@@ -145,7 +145,7 @@ export function PdfSearchBar({
       <SearchAnnouncement text={announcement} />
 
       {activeHit && (
-        <div className="lib-surface-card flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-label">
+        <div className="lib-surface-card flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-label">
           <span className="lib-text-secondary min-w-0 flex-1 truncate">
             {activeHit.snippet}
           </span>
