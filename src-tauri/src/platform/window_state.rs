@@ -146,86 +146,28 @@ fn load(root: &Path) -> io::Result<Option<WindowState>> {
     {
         return Ok(Some(state));
     }
-    let backup = next_corrupt_backup_path(root)?;
+    let backup = root.join(format!(
+        "{CORRUPT_PREFIX}{}{CORRUPT_SUFFIX}",
+        uuid::Uuid::new_v4()
+    ));
     fs::rename(path, &backup)?;
     prune_corrupt_backups(root, &backup);
     Ok(None)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CorruptKind {
-    Legacy,
-    Sequenced(u64),
-}
-
-struct CorruptBackup {
-    path: PathBuf,
-    name: String,
-    kind: CorruptKind,
-    is_newest: bool,
-    modified: Option<SystemTime>,
-    created: Option<SystemTime>,
-}
-
-fn parse_corrupt_backup_name(name: &str) -> Option<CorruptKind> {
+fn is_corrupt_backup_name(name: &str) -> bool {
     if name == CORRUPT_NAME {
-        return Some(CorruptKind::Legacy);
+        return true;
     }
-    let id = name
-        .strip_prefix(CORRUPT_PREFIX)
-        .and_then(|rest| rest.strip_suffix(CORRUPT_SUFFIX))?;
-    if let Ok(seq) = id.parse::<u64>()
-        && seq >= 1
-        && seq.to_string() == id
-    {
-        return Some(CorruptKind::Sequenced(seq));
-    }
-    if uuid::Uuid::try_parse(id).is_ok_and(|u| {
-        u.get_version() == Some(uuid::Version::Random)
-            && u.get_variant() == uuid::Variant::RFC4122
-            && u.hyphenated().to_string() == id
-    }) {
-        return Some(CorruptKind::Legacy);
-    }
-    None
-}
-
-fn next_corrupt_backup_path(root: &Path) -> io::Result<PathBuf> {
-    let mut max_seq: u64 = 0;
-    for entry in fs::read_dir(root)?.flatten() {
-        if let Some(name) = entry.file_name().to_str()
-            && let Some(CorruptKind::Sequenced(seq)) = parse_corrupt_backup_name(name)
-        {
-            max_seq = max_seq.max(seq);
-        }
-    }
-    let mut next = max_seq.checked_add(1);
-    for _ in 0..64 {
-        let Some(seq) = next else {
-            break;
-        };
-        let candidate = root.join(format!("{CORRUPT_PREFIX}{seq}{CORRUPT_SUFFIX}"));
-        match fs::symlink_metadata(&candidate) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(candidate),
-            Err(e) => return Err(e),
-            Ok(_) => next = seq.checked_add(1),
-        }
-    }
-    for _ in 0..8 {
-        let candidate = root.join(format!(
-            "{CORRUPT_PREFIX}{}{CORRUPT_SUFFIX}",
-            uuid::Uuid::new_v4()
-        ));
-        match fs::symlink_metadata(&candidate) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(candidate),
-            Err(e) => return Err(e),
-            Ok(_) => {}
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "Không tìm được tên bản sao lưu trạng thái cửa sổ hỏng chưa tồn tại",
-    ))
+    name.strip_prefix(CORRUPT_PREFIX)
+        .and_then(|rest| rest.strip_suffix(CORRUPT_SUFFIX))
+        .is_some_and(|id| {
+            uuid::Uuid::try_parse(id).is_ok_and(|u| {
+                u.get_version() == Some(uuid::Version::Random)
+                    && u.get_variant() == uuid::Variant::RFC4122
+                    && u.hyphenated().to_string() == id
+            })
+        })
 }
 
 fn prune_corrupt_backups(root: &Path, newest: &Path) {
@@ -239,14 +181,14 @@ fn prune_corrupt_backups(root: &Path, newest: &Path) {
         return;
     };
     let newest_name = newest.file_name().and_then(|n| n.to_str());
-    let mut entries = Vec::new();
+    let mut entries: Vec<(bool, Option<SystemTime>, String, PathBuf)> = Vec::new();
     for entry in read_dir.flatten() {
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        let Some(kind) = parse_corrupt_backup_name(&name) else {
+        if !is_corrupt_backup_name(&name) {
             continue;
-        };
+        }
         let path = entry.path();
         let Ok(md) = fs::symlink_metadata(&path) else {
             continue;
@@ -254,39 +196,27 @@ fn prune_corrupt_backups(root: &Path, newest: &Path) {
         if crate::is_symlink_or_reparse(&md) || !md.is_file() {
             continue;
         }
-        entries.push(CorruptBackup {
-            is_newest: newest_name == Some(name.as_str()),
-            path,
-            name,
-            kind,
-            modified: md.modified().ok(),
-            created: md.created().ok(),
-        });
+        let is_newest = newest_name == Some(name.as_str());
+        entries.push((is_newest, md.modified().ok(), name, path));
     }
-
     if entries.len() <= MAX_CORRUPT_BACKUPS {
         return;
     }
+    // Đồng hồ lùi hoặc mtime trùng có thể làm chọn khác thứ tự thật giữa các bản cũ;
+    // vô hại vì bản vừa tạo luôn được giữ.
     entries.sort_by(|a, b| {
-        b.is_newest.cmp(&a.is_newest).then_with(|| match (a.kind, b.kind) {
-            (CorruptKind::Sequenced(sa), CorruptKind::Sequenced(sb)) => sb.cmp(&sa),
-            (CorruptKind::Sequenced(_), CorruptKind::Legacy) => std::cmp::Ordering::Less,
-            (CorruptKind::Legacy, CorruptKind::Sequenced(_)) => std::cmp::Ordering::Greater,
-            (CorruptKind::Legacy, CorruptKind::Legacy) => b
-                .modified
-                .cmp(&a.modified)
-                .then_with(|| b.created.cmp(&a.created))
-                .then_with(|| b.name.cmp(&a.name)),
-        })
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| b.2.cmp(&a.2))
     });
-    for old in &entries[MAX_CORRUPT_BACKUPS..] {
-        let Ok(md) = fs::symlink_metadata(&old.path) else {
+    for (_, _, _, path) in &entries[MAX_CORRUPT_BACKUPS..] {
+        let Ok(md) = fs::symlink_metadata(path) else {
             continue;
         };
         if crate::is_symlink_or_reparse(&md) || !md.is_file() {
             continue;
         }
-        if let Err(error) = fs::remove_file(&old.path) {
+        if let Err(error) = fs::remove_file(path) {
             eprintln!("Không thể xóa bản trạng thái cửa sổ hỏng cũ: {error}");
         }
     }
