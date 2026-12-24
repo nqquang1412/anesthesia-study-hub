@@ -162,6 +162,29 @@
 @container (width >= 50rem) {
   .exam-layout { grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr); }
 }
+@media (height < 480px) {
+  /* Ở 640px, trừ hai lề 32px còn 36rem với cỡ chữ mặc định. */
+  @media (width >= 600px) {
+    .exam-results { padding: var(--space-4) var(--space-32); }
+  }
+  @container (width >= 36rem) {
+    .exam-results > header { margin-bottom: var(--space-4); }
+    .exam-layout { grid-template-columns: minmax(0, 1fr); }
+    .exam-paper { padding: var(--space-10); }
+    .exam-composition { margin-block: var(--space-6); }
+    .exam-actions { margin-top: var(--space-8); }
+    .exam-legend { column-gap: var(--space-8); }
+    .exam-results :is(th, td) { padding-block: var(--space-4); }
+
+    /* Giữ thứ tự đọc, ngắt cột trước chuyên đề. WebView phóng chữ độc lập với rem. */
+    :root:not([data-text-zoom="large"]) .exam-paper {
+      column-count: 2;
+      column-gap: var(--space-16);
+    }
+    .exam-paper > h3 { break-before: column; margin-top: 0; }
+    .exam-paper > :is(details, .inline-cloze-drawer) { column-span: all; }
+  }
+}
 @container (width < 36rem) {
   .exam-results > header { gap: var(--space-6) var(--space-10); margin-bottom: var(--space-8); }
   .exam-results > header > span { margin-inline-start: 0; }
