@@ -149,13 +149,14 @@ export function InlineClozeDrawer({
   const composingRef = useRef(false);
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const savedStatusRef = useRef<HTMLSpanElement | null>(null);
+  const presetConfirmRef = useRef<AbortController | null>(null);
 
   const initialPreset = resolveInitialPreset(seed);
   const initialCardType: FlashcardCardType = seed.initialCardType ?? 'cloze';
   const initialTemplate = (initialPreset?.text ?? seed.quotedText).trim();
   const initialNote = (initialPreset?.extraNote ?? seed.extraNote ?? '').trim();
   const initialBasicFront = (initialPreset?.basicFront ?? seed.basicFrontDefault ?? '').trim();
-  const initialBasicBack = (seed.basicBackDefault ?? initialPreset?.text ?? seed.quotedText).trim();
+  const initialBasicBack = (initialPreset?.text ?? seed.basicBackDefault ?? seed.quotedText).trim();
 
   const [decks, setDecks] = useState<FlashcardDeckRecord[]>([FALLBACK_DEFAULT_DECK]);
   const previous = localDrafts.get(seed);
@@ -203,6 +204,8 @@ export function InlineClozeDrawer({
   const isSaving = pending?.seedKey === seedKey;
   const live = {
     seedKey,
+    isSaving,
+    basicFrontEdited,
     content: JSON.stringify([
       seedKey, cardType, activePresetId, clozeTemplate, basicFront, basicBack, extraNote,
       selectedDeckId,
@@ -219,6 +222,12 @@ export function InlineClozeDrawer({
   useLayoutEffect(() => {
     liveRef.current = live;
   });
+  useLayoutEffect(() => {
+    return () => {
+      presetConfirmRef.current?.abort();
+      presetConfirmRef.current = null;
+    };
+  }, [seedKey]);
   const prevSeedKeyRef = useRef<string>(seedKey);
   useEffect(() => {
     if (prevSeedKeyRef.current === seedKey) {
@@ -274,7 +283,7 @@ export function InlineClozeDrawer({
     setActivePresetId(nextPreset?.id ?? null);
     setClozeTemplate((nextPreset?.text ?? seed.quotedText).trim());
     setBasicFront((nextPreset?.basicFront ?? seed.basicFrontDefault ?? '').trim());
-    setBasicBack((seed.basicBackDefault ?? nextPreset?.text ?? seed.quotedText).trim());
+    setBasicBack((nextPreset?.text ?? seed.basicBackDefault ?? seed.quotedText).trim());
     setBasicFrontEdited(false);
     setExtraNote((nextPreset?.extraNote ?? seed.extraNote ?? '').trim());
     setErrorMessage(null);
@@ -306,25 +315,32 @@ export function InlineClozeDrawer({
       .catch(() => {});
   }, []);
 
+  const presetNote = (preset: InlineCardSourcePreset | null) =>
+    (preset
+      ? (preset.extraNote ?? (preset.id === initialPreset?.id ? (seed.extraNote ?? '') : ''))
+      : (seed.extraNote ?? '')).trim();
+  const presetBack = (preset: InlineCardSourcePreset | null) =>
+    (preset ? preset.text : (seed.basicBackDefault ?? seed.quotedText)).trim();
+
   const currentBasePreset =
     (activePresetId ? seed.sourcePresets?.find((p) => p.id === activePresetId) : null) ??
     initialPreset;
   const baseTemplate = (currentBasePreset?.text ?? seed.quotedText).trim();
-  const baseNote = (currentBasePreset?.extraNote ?? seed.extraNote ?? '').trim();
+  const baseNote = presetNote(currentBasePreset);
   const baseBasicFront = (currentBasePreset?.basicFront ?? seed.basicFrontDefault ?? '').trim();
-  const baseBasicBack = (
-    activePresetId && currentBasePreset
-      ? currentBasePreset.text
-      : seed.basicBackDefault ?? currentBasePreset?.text ?? seed.quotedText
-  ).trim();
+  const baseBasicBack = presetBack(currentBasePreset);
   const defaultDeckId = (decks.find((deck) => deck.isDefault) ?? decks[0])?.id;
-  const dirty =
+  // Phần sẽ bị thay khi chọn đoạn nguồn khác, bỏ qua khoảng trắng đầu cuối. Mặt trước đã sửa tay luôn được giữ.
+  const sourceDirty =
     !savedCard &&
-    (clozeTemplate !== (baseline?.template ?? baseTemplate) ||
-      basicFront !== (baseline?.front ?? baseBasicFront) ||
-      basicBack !== (baseline?.back ?? baseBasicBack) ||
-      extraNote !== (baseline?.note ?? baseNote) ||
-      selectedDeckId !== (baseline?.deck ?? defaultDeckId));
+    (clozeTemplate.trim() !== (baseline?.template ?? baseTemplate).trim() ||
+      basicBack.trim() !== (baseline?.back ?? baseBasicBack).trim() ||
+      extraNote.trim() !== (baseline?.note ?? baseNote).trim());
+  const dirty =
+    sourceDirty ||
+    (!savedCard &&
+      (basicFront.trim() !== (baseline?.front ?? baseBasicFront).trim() ||
+        selectedDeckId !== (baseline?.deck ?? defaultDeckId)));
 
   useEffect(() => {
     const leave = (event: Event) => {
@@ -361,14 +377,57 @@ export function InlineClozeDrawer({
     return 'handled';
   });
 
-  const handleSelectSourcePreset = (preset: InlineCardSourcePreset) => {
+  // Đặt hay bỏ chỗ trống vẫn là cùng đoạn nguồn; sửa chữ ở một trong ba ô thì không còn.
+  const isPresetShown = (preset: InlineCardSourcePreset) =>
+    activePresetId === preset.id &&
+    clearBlanks(clozeTemplate).trim() === clearBlanks(preset.text).trim() &&
+    basicBack.trim() === presetBack(preset) &&
+    extraNote.trim() === presetNote(preset);
+
+  const isSaveInFlight = () =>
+    liveRef.current.isSaving || pendingSaves.get(seed)?.seedKey === seedKey;
+
+  const handleSelectSourcePreset = async (
+    preset: InlineCardSourcePreset,
+    trigger?: HTMLElement | null,
+  ) => {
+    if (isSaveInFlight() || presetConfirmRef.current) return;
+    if (isPresetShown(preset)) return;
+    if (sourceDirty) {
+      const controller = new AbortController();
+      presetConfirmRef.current = controller;
+      const ok = await confirm({
+        signal: controller.signal,
+        trigger: trigger ?? (document.activeElement as HTMLElement | null),
+        fallbackFocus: () =>
+          containerRef.current?.querySelector<HTMLElement>('[data-testid^="source-preset-"]') ??
+          containerRef.current?.querySelector<HTMLElement>('textarea, button') ??
+          null,
+        title: 'Thay nội dung đang sửa?',
+        message: 'Chữ bạn vừa sửa sẽ bị thay bằng đoạn nguồn này.',
+        accept: 'Thay nội dung',
+        cancel: 'Giữ lại',
+      });
+      if (presetConfirmRef.current === controller) {
+        presetConfirmRef.current = null;
+      }
+      if (
+        !ok ||
+        unmountedRef.current ||
+        controller.signal.aborted ||
+        liveRef.current.seedKey !== seedKey ||
+        isSaveInFlight()
+      ) {
+        return;
+      }
+    }
     setActivePresetId(preset.id);
     setClozeTemplate(preset.text.trim());
-    setBasicBack(preset.text.trim());
-    if (!basicFrontEdited && preset.basicFront !== undefined) {
+    setBasicBack(presetBack(preset));
+    if (!liveRef.current.basicFrontEdited && preset.basicFront !== undefined) {
       setBasicFront(preset.basicFront.trim());
     }
-    setExtraNote(preset.extraNote?.trim() ?? '');
+    setExtraNote(presetNote(preset));
     setErrorMessage(null);
     setSavedCard(null);
     setBaseline(null);
@@ -439,6 +498,8 @@ export function InlineClozeDrawer({
     if (isSaving || pendingSaves.has(seed) || savedCard || !isStoreGenerationCurrent(mountGen)) {
       return;
     }
+    presetConfirmRef.current?.abort();
+    presetConfirmRef.current = null;
     const trimmedCloze = clozeTemplate.trim();
     const trimmedBasicFront = basicFront.trim();
     const trimmedBasicBack = basicBack.trim();
@@ -593,22 +654,28 @@ export function InlineClozeDrawer({
           )}
 
           {showSourcePresets && seed.sourcePresets && (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn đoạn nguồn">
+            <RadioGroup className="flex flex-wrap items-center gap-1.5" aria-label="Chọn đoạn nguồn">
               {seed.sourcePresets.map((preset) => (
-                <button
+                <Radio
                   key={preset.id}
-                  type="button"
                   data-testid={`source-preset-${preset.id}`}
-                  aria-pressed={activePresetId === preset.id}
-                  onClick={() => handleSelectSourcePreset(preset)}
-                  className={`ash-chip min-h-touch${
-                    activePresetId === preset.id ? ' is-active' : ''
-                  }`}
+                  checked={isPresetShown(preset)}
+                  aria-disabled={isSaving || undefined}
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === 'Enter' || e.key === ' ') &&
+                      (e.repeat || composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229)
+                    ) {
+                      e.preventDefault();
+                    }
+                  }}
+                  onClick={(e) => void handleSelectSourcePreset(preset, e.currentTarget)}
+                  className="ash-chip min-h-touch"
                 >
                   {preset.label}
-                </button>
+                </Radio>
               ))}
-            </div>
+            </RadioGroup>
           )}
         </div>
       )}
