@@ -350,3 +350,41 @@ it('nhánh catch khi thế hệ kho đổi vẫn nhả saving và busy để ng�
     __resetStoreGenerationForTest();
   }
 });
+
+it.each([
+  ['flashcard image exceeds maximum size of 5242880 bytes', 'Ảnh cắt vượt quá 5 MiB nên chưa lưu được. Các vùng đã vẽ vẫn còn. Hãy chọn Cắt lại, rồi thu nhỏ vùng cắt hoặc chọn độ phân giải 75%.'],
+  ['PDFium render failed: Hãy thu nhỏ vùng cắt.', 'Hãy thu nhỏ vùng cắt.'],
+])('lưu ảnh nguyên trang lỗi "%s" thì báo đúng lý do và giữ phần đã vẽ (#287)', async (raw, shown) => {
+  ipc.mockRejectedValueOnce(raw).mockResolvedValueOnce(1);
+  await editor();
+  await load();
+  await click('Dùng vùng cắt');
+  await load();
+  await click('Thêm vùng');
+  await type(host.querySelector('textarea')!, 'Đáp án giữ lại');
+  await click('Lưu 1 thẻ');
+  await click('Xác nhận lưu');
+  const alert = host.querySelector('[role=alert]')!;
+  expect(alert.textContent).toContain(shown);
+  expect(alert.textContent).not.toContain('Không thể mở tệp PDF');
+  expect(close).not.toHaveBeenCalled();
+  expect(host.querySelector('textarea')!.value).toBe('Đáp án giữ lại');
+
+  // Làm theo lời báo: cắt lại, giảm độ phân giải rồi lưu, vùng đã vẽ vẫn còn.
+  await click('Cắt lại');
+  await load();
+  const scale = host.querySelector<HTMLSelectElement>('select')!;
+  await act(async () => {
+    scale.value = '750';
+    scale.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Dùng vùng cắt');
+  await load();
+  await click('Lưu 1 thẻ');
+  await click('Xác nhận lưu');
+  expect(ipc).toHaveBeenLastCalledWith('studio_save_image', expect.objectContaining({
+    scale: 750,
+    group: expect.objectContaining({ questions: [expect.objectContaining({ answer: 'Đáp án giữ lại' })] }),
+  }));
+  expect(close).toHaveBeenCalledWith(true);
+});

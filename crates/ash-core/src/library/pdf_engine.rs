@@ -473,6 +473,7 @@ fn bind_pdfium_library(
 const BASE_RENDER_DPI: f32 = 192.0;
 const MAX_RENDER_WIDTH_PX: i32 = 4800;
 const MAX_RENDER_HEIGHT_PX: i32 = 6400;
+const MAX_CROP_PIXELS: i64 = 8_000_000;
 
 fn compute_target_page_size(width_pt: f32, height_pt: f32, scale_permille: u32) -> (i32, i32) {
     let safe_w = width_pt.max(1.0);
@@ -487,6 +488,34 @@ fn compute_target_page_size(width_pt: f32, height_pt: f32, scale_permille: u32) 
             .clamp(320, MAX_RENDER_WIDTH_PX);
     }
     (target_w, target_h)
+}
+
+/// Khung cắt `[x, y, w, h]` theo điểm ảnh trên trang đã dựng.
+fn crop_box([l, t, r, b]: [u32; 4], full_w: i32, full_h: i32) -> [i32; 4] {
+    const UNIT: i64 = 1_000_000;
+    let edge = |v: u32, size: i32, round: i64| ((i64::from(v) * i64::from(size) + round) / UNIT) as i32;
+    let (x, y) = (edge(l, full_w, 0), edge(t, full_h, 0));
+    [x, y, edge(r, full_w, UNIT - 1) - x, edge(b, full_h, UNIT - 1) - y]
+}
+
+/// Hạ độ nét cả trang vừa đủ để khung cắt lọt `MAX_CROP_PIXELS`. Tỉ lệ trang và tọa độ
+/// vùng che (tính theo phần của ảnh) không đổi; khung cắt đã lọt thì giữ nguyên cỡ.
+fn fit_crop_page_size(crop: [u32; 4], full_w: i32, full_h: i32) -> (i32, i32) {
+    let area = |w: i32, h: i32| {
+        let [_, _, cw, ch] = crop_box(crop, w, h);
+        i64::from(cw) * i64::from(ch)
+    };
+    let full_area = area(full_w, full_h);
+    if full_area <= MAX_CROP_PIXELS {
+        return (full_w, full_h);
+    }
+    let height_for = |w: i32| ((f64::from(w) * f64::from(full_h) / f64::from(full_w)).round() as i32).max(1);
+    let mut w = (f64::from(full_w) * (MAX_CROP_PIXELS as f64 / full_area as f64).sqrt()) as i32;
+    // Làm tròn mép có thể dư vài điểm ảnh.
+    while w > 1 && area(w, height_for(w)) > MAX_CROP_PIXELS {
+        w -= 1;
+    }
+    (w, height_for(w))
 }
 
 fn encode_rgba_to_png(raw: &RawRenderedBitmap) -> Result<Vec<u8>, PdfError> {
@@ -579,14 +608,12 @@ fn render_raw_page_tile(
                 .map_err(|e| PdfError::RenderFailed(format!("render page {page_index}: {e}")))?
         }
         TileRegion::Crop([l, t, r, b]) => {
-            const UNIT: i64 = 1_000_000;
-            if l >= r || t >= b || r > UNIT as u32 || b > UNIT as u32 {
+            if l >= r || t >= b || r > 1_000_000 || b > 1_000_000 {
                 return Err(PdfError::RenderFailed("Vùng cắt không hợp lệ".into()));
             }
-            let edge = |v: u32, size: i32, round: i64| ((i64::from(v) * i64::from(size) + round) / UNIT) as i32;
-            let (x, y) = (edge(l, full_w, 0), edge(t, full_h, 0));
-            let (w, h) = (edge(r, full_w, UNIT - 1) - x, edge(b, full_h, UNIT - 1) - y);
-            if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) || i64::from(w) * i64::from(h) > 8_000_000 {
+            let (full_w, full_h) = fit_crop_page_size([l, t, r, b], full_w, full_h);
+            let [x, y, w, h] = crop_box([l, t, r, b], full_w, full_h);
+            if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) || i64::from(w) * i64::from(h) > MAX_CROP_PIXELS {
                 return Err(PdfError::RenderFailed("Hãy thu nhỏ vùng cắt.".into()));
             }
             let mut bmp = PdfBitmap::empty(w, h, PdfBitmapFormat::BGRA)
