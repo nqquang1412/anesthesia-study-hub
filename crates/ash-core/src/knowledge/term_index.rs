@@ -231,6 +231,44 @@ fn is_generic_bookmark_label(raw_label: &str) -> bool {
     false
 }
 
+fn looks_like_vietnamese_syllable(answer: &str) -> bool {
+    // Chữ hoa sau ký tự đầu phân biệt viết tắt ASCII (MAC, ACh) với viết hoa đầu từ (Tim).
+    let acronym = answer.is_ascii() && answer.bytes().skip(1).any(|b| b.is_ascii_uppercase());
+    if acronym || !answer.chars().all(char::is_alphabetic) {
+        return false;
+    }
+
+    // Thử cả âm đầu rỗng và các cách tách chồng nhau như g/gi (gìn, giãn).
+    // Sau khi bỏ dấu, ưu tiên bỏ qua vần nhập nhằng như "lung" để tránh gạch nhầm.
+    const ONSETS: &[&str] = &[
+        "", "b", "c", "ch", "d", "g", "gh", "gi", "h", "k", "kh", "l", "m", "n", "ng",
+        "ngh", "nh", "p", "ph", "qu", "r", "s", "t", "th", "tr", "v", "x",
+    ];
+    const CODAS: &[&str] = &["c", "ch", "m", "n", "ng", "nh", "p", "t"];
+    let folded = fold_vietnamese_search_text(answer);
+    let mut rimes = ONSETS.iter().filter_map(|onset| folded.strip_prefix(onset));
+    rimes.any(|rime| {
+        if let Some(vowels) = CODAS.iter().find_map(|coda| rime.strip_suffix(coda)) {
+            if vowels == "oo" {
+                return matches!(rime, "ooc" | "oong");
+            }
+            matches!(
+                vowels,
+                "a" | "e" | "i" | "o" | "u" | "ie" | "oa" | "oe" | "ua" | "ue"
+                    | "uo" | "uy" | "uye" | "ye"
+            )
+        } else {
+            matches!(
+                rime,
+                "a" | "ai" | "ao" | "au" | "ay" | "e" | "eo" | "eu" | "i" | "ia" | "ieu"
+                    | "iu" | "o" | "oa" | "oai" | "oao" | "oay" | "oe" | "oeo" | "oi" | "u"
+                    | "ua" | "uai" | "uao" | "uau" | "uay" | "ue" | "ui" | "uo" | "uoi"
+                    | "uou" | "uu" | "uy" | "uya" | "uyu" | "y" | "yeu"
+            )
+        }
+    })
+}
+
 fn extract_cloze_answers(template: &str) -> Vec<String> {
     let mut answers = Vec::new();
     let mut rest = template;
@@ -247,7 +285,9 @@ fn extract_cloze_answers(template: &str) -> Vec<String> {
                     let inner = &body_start[..close_idx];
                     let answer_part = inner.split_once("::").map_or(inner, |(ans, _hint)| ans);
                     let normalized = normalize_vietnamese_nfc(answer_part.trim());
-                    if normalized.chars().count() >= MIN_CLOZE_ANSWER_CHARS {
+                    if normalized.chars().count() >= MIN_CLOZE_ANSWER_CHARS
+                        && !looks_like_vietnamese_syllable(&normalized)
+                    {
                         answers.push(normalized);
                     }
                     rest = &body_start[close_idx + 2..];
@@ -361,7 +401,7 @@ impl KnowledgeIndex {
             }
         }
 
-        // 2 & 3. Active flashcards in active decks: Cloze ({{cN::answer}} >= 3) & Basic (front <= 60)
+        // 2 & 3. Active flashcards in active decks: filtered Cloze answers & Basic (front <= 60)
         {
             let mut stmt = conn.prepare(
                 "SELECT f.id, f.card_type, f.front, f.back, f.cloze_template, f.extra_note,
@@ -755,6 +795,32 @@ mod tests {
             "{{c1::Succinylcholine::depolarizing}} vs {{c2::Ok}} and {{c12::  Rocuronium  ::non-depolarizing}} and {{c3::Ô\u{0302}k}}",
         );
         assert_eq!(extracted, vec!["Succinylcholine", "Rocuronium", "Ô\u{0302}k"]);
+    }
+
+    #[test]
+    fn cloze_skips_single_vietnamese_syllables_in_nfc_and_nfd() {
+        for answer in [
+            "tiền", "Tiền", "TIỀN", "tim", "gan", "da", "mê", "thai", "van", "ho", "máu",
+            "đường", "nghiêng", "quản", "giãn", "gìn", "huyết", "thở", "phổi", "sốc", "đau",
+            "tĩnh", "mạch", "bệnh", "ngực", "thuốc", "tiêm", "lung", "Tim", "Gan", "soóc", "xoong",
+        ] {
+            let template = format!("{{{{c1:: {answer} ::hint}}}}");
+            for input in [template.nfd().collect(), template] {
+                assert!(extract_cloze_answers(&input).is_empty(), "{input}");
+            }
+        }
+    }
+
+    #[test]
+    fn cloze_keeps_phrases_acronyms_and_english_words() {
+        for answer in [
+            "tiền mê", "gây mê", "đặt nội khí quản", "MAC", "PEEP", "MAP", "SpO2", "Propofol",
+            "propofol", "ketamine", "sevoflurane", "opioid", "block", "pain", "shock",
+            "ACh", "CoA", "ChE", "root", "loop", "boot", "room",
+        ] {
+            let template = format!("{{{{c1::{answer}}}}}");
+            assert_eq!(extract_cloze_answers(&template), [answer]);
+        }
     }
 
     #[test]

@@ -59,7 +59,7 @@ export interface PdfPageCanvasProps {
   highlights: readonly LibraryHighlight[];
   activeHighlightId?: string | null;
   searchRects?: readonly NormalizedRect[];
-  activeSearchRect?: boolean;
+  activeSearchRects?: readonly NormalizedRect[];
   /** `fromPage`: chạm hoặc bấm trên trang, không qua nút vạch lề. */
   onSelectHighlight?: (highlight: LibraryHighlight, fromPage?: boolean) => void;
   onActivateLink?: (link: PdfPageLink, pageIndex: number) => void;
@@ -187,7 +187,7 @@ export function PdfPageCanvas({
   highlights,
   activeHighlightId = null,
   searchRects = [],
-  activeSearchRect = false,
+  activeSearchRects,
   onSelectHighlight,
   onActivateLink,
   onTextSelection,
@@ -656,7 +656,7 @@ export function PdfPageCanvas({
             <div
               key={`search-${pageIndex}-${idx}`}
               data-search-rect="true"
-              className={`pdf-search-rect absolute ${activeSearchRect ? 'is-current-hit' : ''}`}
+              className={`pdf-search-rect absolute ${activeSearchRects?.includes(rect) ? 'is-current-hit' : ''}`}
               style={{
                 left: `${rect.x * 100}%`,
                 top: `${rect.y * 100}%`,
