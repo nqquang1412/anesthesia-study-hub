@@ -38,7 +38,7 @@ gitleaks git --redact --no-banner; if ($LASTEXITCODE -ne 0) { throw "gitleaks fa
 ## 5. Bản đồ Tài liệu Sống (`8` tệp) & Tùy biến `.agents/`
 | Tài liệu / Cấu hình | Vai trò chính |
 | :--- | :--- |
-| [`README.md`](./README.md) · [`CHANGELOG.md`](./CHANGELOG.md) | Tổng quan repo, stack, khởi động nhanh và thay đổi từ `v0.1.0` đến `v0.4.0` (đang chuẩn bị) |
+| [`README.md`](./README.md) · [`CHANGELOG.md`](./CHANGELOG.md) | Tổng quan repo, stack, khởi động nhanh và thay đổi từ `v0.1.0` đến `v0.4.0` |
 | [`docs/HANDOFF.md`](./docs/HANDOFF.md) · [`docs/RUNBOOK.md`](./docs/RUNBOOK.md) | Bàn giao ngắn đầu phiên (`< 80` dòng), lệnh build/test/release, hooks & bẫy kỹ thuật |
 | [`docs/PRODUCT.md`](./docs/PRODUCT.md) · [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Đặc tả sản phẩm sống (`non-CDS`, 4 trụ cột) và kiến trúc `5` crates / `149` IPC / `Schema v1` |
 | [`docs/DECISIONS.md`](./docs/DECISIONS.md) · [`AGENTS.md`](./AGENTS.md) | Sổ quyết định PO & kỹ thuật (`1B..7B`) và điểm vào chuẩn hóa cho AI Agent *(tệp này)* |
