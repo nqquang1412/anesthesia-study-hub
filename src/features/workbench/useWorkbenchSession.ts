@@ -13,6 +13,7 @@ import {
 import type { WorkbenchLaunchPreset } from './WorkbenchView';
 import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
 import { useConfirm } from '../../app/ConfirmDialog';
+import { screenPause } from '../../app/screenPause';
 import { clearDrafts, flushDrafts, submissionSummary, writeDraft } from './sessionDrafts';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { type WorkbenchViewMode, formatCountdownMs, makeOverrideIdempotencyKey } from './workbenchHelpers';
@@ -223,8 +224,17 @@ export function useWorkbenchSession({
     if (viewMode === 'setup') void loadSetupData();
   }, [qbankRevision, viewMode, loadSetupData]);
 
+  // Lúc chờ đổi màn, hết giờ có thể đã nộp bài: khi đó không áp đè trạng thái cũ hơn.
+  const appliedSeqRef = useRef(0);
+  const settleScreen = useCallback(async (pressedAt: number) => {
+    const applied = appliedSeqRef.current;
+    await screenPause(pressedAt);
+    return applied === appliedSeqRef.current;
+  }, []);
+
   const applySessionState = useCallback(
-    (next: StudySessionStateDto) => {
+    (next: StudySessionStateDto, receivedAtMs = Date.now()) => {
+      appliedSeqRef.current += 1;
       if (next.session.status === 'submitted' || next.session.status === 'abandoned') {
         clearDrafts(next.session.id);
         finishing.current?.abort();
@@ -250,9 +260,9 @@ export function useWorkbenchSession({
         countdownAnchorRef.current = {
           sessionId: next.session.id,
           baseRemainingMs: next.session.remainingMs,
-          capturedAtMs: Date.now(),
+          capturedAtMs: receivedAtMs,
         };
-        setExamRemainingMs(next.session.remainingMs);
+        setExamRemainingMs(Math.max(0, next.session.remainingMs - (Date.now() - receivedAtMs)));
         if (next.session.remainingMs > 0) {
           observeExpiredFiredRef.current = false;
         }
@@ -268,7 +278,7 @@ export function useWorkbenchSession({
   );
 
   const loadSessionById = useCallback(
-    async (sessionId: string, itemOrdinal?: number | null, autoResumePaused = false) => {
+    async (sessionId: string, itemOrdinal?: number | null, autoResumePaused = false, pressedAt?: number) => {
       finishing.current?.abort();
       const seq = ++sessionSeqRef.current;
       const gen = getStoreGeneration();
@@ -317,7 +327,10 @@ export function useWorkbenchSession({
           dto = await changePractice(sessionId, { type: 'openItem', itemOrdinal }, gen);
           if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
         }
-        applySessionState(dto);
+        const receivedAtMs = Date.now();
+        if (pressedAt !== undefined && !(await settleScreen(pressedAt))) return;
+        if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
+        applySessionState(dto, receivedAtMs);
         onSessionViewEnteredRef.current();
         if (!isPractice(sessionId) && dto.session.mode === 'exam' && dto.session.status === 'submitted') {
           onDataChangedRef.current?.();
@@ -335,7 +348,7 @@ export function useWorkbenchSession({
         }
       }
     },
-    [applySessionState, unmountedRef],
+    [applySessionState, settleScreen, unmountedRef],
   );
 
   // Open initialSessionId if provided
@@ -727,7 +740,7 @@ export function useWorkbenchSession({
         return;
       }
       captureCurrentItemFocus();
-      void loadSessionById(currentSession.id, nextOrdinal);
+      void loadSessionById(currentSession.id, nextOrdinal, false, performance.now());
     },
     [currentSession, isSessionBusy, captureCurrentItemFocus, loadSessionById],
   );
@@ -829,6 +842,7 @@ export function useWorkbenchSession({
     const sid = currentSession.id;
     const itemOrdinal = activeItem.itemOrdinal;
     const picked = selectedOptionOrdinal;
+    const pressedAt = performance.now();
     const seq = ++sessionSeqRef.current;
     const gen = getStoreGeneration();
     const focusMs = clampActiveFocusMs(getActiveFocusMs());
@@ -856,10 +870,11 @@ export function useWorkbenchSession({
         next = res.value;
       }
       if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
-      applySessionState(next);
       if (!isPractice(sid)) {
         onDataChangedRef.current?.();
       }
+      if (!(await settleScreen(pressedAt)) || !isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
+      applySessionState(next);
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
         setSessionError(err instanceof Error ? err.message : String(err));
@@ -879,6 +894,7 @@ export function useWorkbenchSession({
     isSessionBusy,
     getActiveFocusMs,
     applySessionState,
+    settleScreen,
     unmountedRef,
   ]);
 

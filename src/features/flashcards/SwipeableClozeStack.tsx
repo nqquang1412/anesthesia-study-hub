@@ -9,6 +9,8 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { useScreenChange } from '../../app/screenPause';
+import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { tickSwipeThreshold } from '../../lib/androidTouch';
 import { buildFlashcardMediaUrl } from '../../lib/protocol';
 import type {
@@ -48,6 +50,18 @@ export function getIntervalLabel(
   rating: SrsRatingCode,
 ): string {
   return previews.find((item) => item.rating === rating)?.labelVi ?? '';
+}
+
+/**
+ * Khóa nút đang giữ tiêu điểm sẽ thả tiêu điểm về body trong lúc lưu và TalkBack đọc lại từ đầu trang (#293).
+ * Vì vậy nút chấm vừa bấm không khóa; ref ở FlashcardsView chặn ghi lặp.
+ */
+export function useRateLock(locked: boolean, pressed: SrsRatingCode | null) {
+  const showBusy = useDelayedBusy(pressed !== null);
+  return (rating: SrsRatingCode) => ({
+    disabled: locked && rating !== pressed,
+    ...busyButtonProps(showBusy && rating === pressed),
+  });
 }
 
 // Nút lật biến mất sau khi bấm: đưa tiêu điểm sang nhóm chấm, chưa chọn sẵn mức nào để tránh chấm nhầm.
@@ -94,9 +108,10 @@ export interface SwipeableClozeStackProps {
   items: FlashcardReviewItem[];
   isRevealed?: boolean;
   isSubmitting?: boolean;
+  /** Mức vừa bấm và đang lưu; vuốt cũng đặt giá trị này nhưng khi đó mọi nút đều khóa. */
+  pressedRating?: SrsRatingCode | null;
   onRevealChange?: (revealed: boolean) => void;
   onCommitStateChange?: (committing: boolean) => void;
-  onKeyboardRate?: () => void;
   onRate: (cardId: string, rating: SrsRatingCode) => void | boolean | Promise<void | boolean>;
   manageCard?: React.ReactNode;
   onJumpToQuestion?: (questionId: number) => void;
@@ -158,9 +173,9 @@ export function SwipeableClozeStack({
   items,
   isRevealed: controlledRevealed,
   isSubmitting = false,
+  pressedRating = null,
   onRevealChange,
   onCommitStateChange,
-  onKeyboardRate,
   onRate,
   manageCard,
   onJumpToQuestion,
@@ -181,7 +196,6 @@ export function SwipeableClozeStack({
   const unmountedRef = useRef<boolean>(false);
   const committingRef = useRef<boolean>(false);
   const commitTokenRef = useRef<number>(0);
-  const rateBtnPointerDownRef = useRef<boolean>(false);
   const onCommitStateChangeRef = useRef(onCommitStateChange);
   onCommitStateChangeRef.current = onCommitStateChange;
   const pointerStartRef = useRef<{
@@ -193,11 +207,13 @@ export function SwipeableClozeStack({
   } | null>(null);
   const revealedAt = useRef(0);
   const ratingsFocus = useRatingsFocus();
+  const changeScreen = useScreenChange(topCardId ?? '');
   const lastPointerTapAtRef = useRef<number>(0);
 
   const isRevealed = controlledRevealed ?? internalRevealed;
   const isCommitting = commitState !== null && commitState.cardId === topCardId;
   const isLocked = isSubmitting || isCommitting;
+  const rateLock = useRateLock(isLocked, isCommitting ? null : pressedRating);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -589,7 +605,7 @@ export function SwipeableClozeStack({
           disabled={isLocked}
           onClick={(event) => {
             ratingsFocus.fromReveal(event);
-            setRevealed(true);
+            changeScreen(() => setRevealed(true));
           }}
         >
           Hiện đáp án
@@ -611,25 +627,10 @@ export function SwipeableClozeStack({
                 <button
                   key={item.rating}
                   type="button"
-                  disabled={isLocked}
-                  onPointerDown={() => {
-                    rateBtnPointerDownRef.current = true;
-                  }}
-                  onKeyDown={() => {
-                    rateBtnPointerDownRef.current = false;
-                  }}
+                  {...rateLock(item.rating)}
                   onClick={e => {
-                    const wasPointer = rateBtnPointerDownRef.current;
-                    rateBtnPointerDownRef.current = false;
                     if (isLocked || committingRef.current) return;
                     if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;
-                    const viaKeyboard =
-                      !wasPointer &&
-                      e.detail === 0 &&
-                      document.activeElement === e.currentTarget;
-                    if (viaKeyboard) {
-                      onKeyboardRate?.();
-                    }
                     void onRate(card.id, item.rating);
                   }}
                   className="mobile-rate-btn min-h-touch min-w-12 px-2 py-2"

@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
+import { screenPause } from '../../app/screenPause';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import {
   getStoreGeneration,
@@ -269,6 +270,7 @@ export function Practice({
   async function act(action: string, data: object = {}, actionKey = action) {
     if (pending.current) return inflightRef.current ?? undefined;
     if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
+    const pressedAt = performance.now();
     pending.current = true;
     setBusyAction(actionKey);
     setLastBusyAction(actionKey);
@@ -314,6 +316,8 @@ export function Practice({
         ) {
           onDataChanged?.();
         }
+        await screenPause(pressedAt);
+        if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
         if (next.status === 'abandoned') {
           close();
           return;

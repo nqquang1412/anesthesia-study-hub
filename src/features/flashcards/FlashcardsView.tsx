@@ -1,6 +1,7 @@
 import { useBackLayer } from '../../app/backStack';
 import { useDraftBack } from '../../app/ConfirmDialog';
 import { androidHost, desktopHost, viewportWidth } from '../../app/layout';
+import { screenPause, useScreenChange } from '../../app/screenPause';
 import {
   BookOpen,
   Clock,
@@ -40,6 +41,7 @@ import {
   getIntervalLabel,
   safeBuildFlashcardMediaUrl,
   SwipeableClozeStack,
+  useRateLock,
   useRatingsFocus,
 } from './SwipeableClozeStack';
 import {
@@ -269,8 +271,8 @@ export function FlashcardsView({
   const reviewIdemSeqRef = useRef<number>(0);
   const windowComposingRef = useRef<boolean>(false);
   const inputComposingRef = useRef<boolean>(false);
-  const pendingKeyboardFocusRef = useRef<boolean>(false);
-  const desktopRatePointerDownRef = useRef<boolean>(false);
+  // Sau khi chấm: 'lost' chỉ dời tiêu điểm đã rơi, 'review' (phím 1-4) dời cả khi còn trong vùng ôn.
+  const pendingFocusRef = useRef<'lost' | 'review' | null>(null);
   const desktopRevealBtnRef = useRef<HTMLButtonElement | null>(null);
   const summaryHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -313,7 +315,9 @@ export function FlashcardsView({
   const [nextBatchError, setNextBatchError] = useState<string | null>(null);
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
   const ratingsFocus = useRatingsFocus();
-  const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+  const changeScreen = useScreenChange([mode, isLoading, dueQueue[0]?.card.id].join());
+  const [submittingRating, setSubmittingRating] = useState<SrsRatingCode | null>(null);
+  const isSubmittingReview = submittingRating !== null;
   const [isSwipeCommitting, setIsSwipeCommitting] = useState<boolean>(false);
   const [sessionStats, setSessionStats] = useState<FlashcardSessionStats>(() =>
     emptySessionStats(),
@@ -351,6 +355,7 @@ export function FlashcardsView({
     if (swipeSection.current && activeReviewItem) setReviewShortcuts(swipeSection.current, shortcuts);
   }, [mobileReview, activeReviewItem, isRevealed, shortcuts]);
   const isReviewBusy = isSubmittingReview || isSwipeCommitting;
+  const rateLock = useRateLock(isReviewBusy, submittingRating);
   const exactBackendRemaining =
     selectedDeckId === null && queueCounts !== null
       ? queueCounts.flashcardDueCount
@@ -381,8 +386,8 @@ export function FlashcardsView({
     cancelSwipeExitTimer();
     submittingSessionRef.current = null;
     swipeCommittingRef.current = false;
-    pendingKeyboardFocusRef.current = false;
-    setIsSubmittingReview(false);
+    pendingFocusRef.current = null;
+    setSubmittingRating(null);
     setIsSwipeCommitting(false);
     setSessionStats(emptySessionStats());
     setReviewFeedback(null);
@@ -416,7 +421,7 @@ export function FlashcardsView({
       return;
     }
     if (isFocusInsideReviewOrBody(document.activeElement)) {
-      pendingKeyboardFocusRef.current = true;
+      pendingFocusRef.current = 'review';
     }
   }, [isFocusInsideReviewOrBody]);
 
@@ -807,7 +812,7 @@ export function FlashcardsView({
       const fromSwipe = swipeCommittingRef.current;
       submittingSessionRef.current = capturedSessionId;
       inFlightReviewCardIdsRef.current.add(cardId);
-      setIsSubmittingReview(true);
+      setSubmittingRating(rating);
       setErrorMessage(null);
       setReviewFeedback({ kind: 'saving' });
       const startedAt = performance.now();
@@ -827,8 +832,12 @@ export function FlashcardsView({
         if (unmountedRef.current) {
           return true;
         }
-        refreshCountsSilently();
         onDataChanged?.();
+        if (!fromSwipe) {
+          await screenPause(startedAt);
+          if (unmountedRef.current) return true;
+        }
+        refreshCountsSilently();
 
         const sameSession = reviewSessionIdRef.current === capturedSessionId;
         if (!sameSession) {
@@ -879,13 +888,14 @@ export function FlashcardsView({
         if (unmountedRef.current || reviewSessionIdRef.current !== capturedSessionId) {
           return true;
         }
+        pendingFocusRef.current ??= 'lost';
         setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
         setIsRevealed(false);
         return true;
       } catch (err) {
         inFlightReviewCardIdsRef.current.delete(cardId);
         if (!unmountedRef.current && reviewSessionIdRef.current === capturedSessionId) {
-          pendingKeyboardFocusRef.current = false;
+          pendingFocusRef.current = null;
           setReviewFeedback(null);
           setErrorMessage(err instanceof Error ? err.message : String(err));
         }
@@ -895,17 +905,18 @@ export function FlashcardsView({
           submittingSessionRef.current = null;
         }
         if (!unmountedRef.current && reviewSessionIdRef.current === capturedSessionId) {
-          setIsSubmittingReview(false);
+          setSubmittingRating(null);
         }
       }
     },
     [focusStopwatch, onDataChanged, refreshCountsSilently],
   );
 
-  // Chuyển focus sau khi chấm bằng bàn phím: tới nút lật của thẻ kế, hoặc tiêu đề tổng kết khi hết hàng.
-  useEffect(() => {
+  // Chuyển focus sau khi chấm: tới nút lật của thẻ kế (thẻ ảnh còn đang tải thì tới câu hỏi),
+  // hoặc tiêu đề tổng kết khi hết hàng. Chạy trước khi lớp Back của màn ôn trả tiêu điểm về chỗ mở màn.
+  useLayoutEffect(() => {
     if (
-      !pendingKeyboardFocusRef.current ||
+      !pendingFocusRef.current ||
       mode !== 'review' ||
       isLoading ||
       isLoadingNextBatch ||
@@ -917,7 +928,8 @@ export function FlashcardsView({
     if (dueQueue.length === 0 && (dueBatchHasMore || nextBatchError)) {
       return;
     }
-    pendingKeyboardFocusRef.current = false;
+    const reason = pendingFocusRef.current;
+    pendingFocusRef.current = null;
     if (
       typeof document === 'undefined' ||
       isModalOpen ||
@@ -925,17 +937,16 @@ export function FlashcardsView({
     ) {
       return;
     }
-    if (!isFocusInsideReviewOrBody(document.activeElement)) {
+    if (!focusLost() && !(reason === 'review' && isFocusInsideReviewOrBody(document.activeElement))) {
       return;
     }
     if (activeReviewItem) {
       if (isDesktop && !linked && !imageActive && desktopRevealBtnRef.current) {
         desktopRevealBtnRef.current.focus({ preventScroll: true });
       } else {
-        const nextBtn =
-          swipeSection.current?.querySelector<HTMLButtonElement>('.swipe-reveal-btn') ??
-          document.querySelector<HTMLButtonElement>('.oc-dock > .ash-btn[data-variant="primary"]');
-        nextBtn?.focus({ preventScroll: true });
+        (swipeSection.current ?? pageRef.current)?.querySelector<HTMLElement>(
+          '.swipe-reveal-btn, .oc-review h2, .chart-panel .ash-btn',
+        )?.focus({ preventScroll: true });
       }
     } else if (summaryHeadingRef.current) {
       summaryHeadingRef.current.focus({ preventScroll: true });
@@ -1792,7 +1803,7 @@ export function FlashcardsView({
               )}
               <ImageReview key={activeReviewItem.card.id + ':' + activeReviewItem.card.updatedMs}
                 id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
-                front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isReviewBusy}
+                front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isReviewBusy} pressedRating={submittingRating}
                 rate={(rating) => void handleSubmitReview(activeReviewItem.card.id, rating)}
                 skip={() => { setDueQueue(prev => prev.slice(1)); setIsRevealed(false); }} />
             </>
@@ -1958,7 +1969,7 @@ export function FlashcardsView({
                   disabled={isReviewBusy}
                   onClick={(event) => {
                     ratingsFocus.fromReveal(event);
-                    setIsRevealed(true);
+                    changeScreen(() => setIsRevealed(true));
                   }}
                   className="ash-btn min-h-touch w-full justify-center"
                   data-variant="primary"
@@ -1978,25 +1989,8 @@ export function FlashcardsView({
                       <button
                         key={item.rating}
                         type="button"
-                        disabled={isReviewBusy}
-                        onPointerDown={() => {
-                          desktopRatePointerDownRef.current = true;
-                        }}
-                        onKeyDown={() => {
-                          desktopRatePointerDownRef.current = false;
-                        }}
-                        onClick={(event) => {
-                          const wasPointer = desktopRatePointerDownRef.current;
-                          desktopRatePointerDownRef.current = false;
-                          const viaKeyboard =
-                            !wasPointer &&
-                            event.detail === 0 &&
-                            document.activeElement === event.currentTarget;
-                          if (viaKeyboard) {
-                            markKeyboardRateIfFocused();
-                          }
-                          void handleSubmitReview(activeReviewItem.card.id, item.rating);
-                        }}
+                        {...rateLock(item.rating)}
+                        onClick={() => { if (!isReviewBusy) void handleSubmitReview(activeReviewItem.card.id, item.rating); }}
                         aria-keyshortcuts={shortcuts ? String(item.rating) : undefined}
                         title={shortcuts ? `${item.label} (${item.rating})` : item.label}
                         className="rate-btn min-h-touch"
@@ -2022,9 +2016,9 @@ export function FlashcardsView({
                 manageCard={manageCard}
                 isRevealed={isRevealed}
                 isSubmitting={isSubmittingReview}
+                pressedRating={submittingRating}
                 onRevealChange={setIsRevealed}
                 onCommitStateChange={handleSwipeCommitStateChange}
-                onKeyboardRate={markKeyboardRateIfFocused}
                 onRate={handleSubmitReview}
                 onJumpToQuestion={onJumpToQuestion}
                 onJumpToLibrary={onJumpToLibrary}
