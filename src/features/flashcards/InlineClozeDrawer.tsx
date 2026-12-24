@@ -66,13 +66,13 @@ const localDrafts = new WeakMap<InlineClozeSeed, {
   baseline: DraftBaseline | null;
 }>();
 
-// Nội dung còn lại sau khi lưu. Chỉ hỏi bỏ thẻ khi người dùng sửa tiếp từ đây.
+// Nội dung đã gửi sau khi lưu. Ô chưa gửi giữ mốc trước đó để vẫn hỏi khi sắp mất.
 interface DraftBaseline {
-  template: string;
-  front: string;
-  back: string;
-  note: string;
-  deck: string;
+  template?: string;
+  front?: string;
+  back?: string;
+  note?: string;
+  deck?: string;
 }
 
 // Lệnh lưu đang chờ sống lâu hơn khung, vì Bàn học dựng lại khung khi đổi bố cục.
@@ -147,6 +147,7 @@ export function InlineClozeDrawer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const basicFrontRef = useRef<HTMLTextAreaElement | null>(null);
   const composingRef = useRef(false);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const savedStatusRef = useRef<HTMLSpanElement | null>(null);
   const presetConfirmRef = useRef<AbortController | null>(null);
@@ -156,7 +157,7 @@ export function InlineClozeDrawer({
   const initialTemplate = (initialPreset?.text ?? seed.quotedText).trim();
   const initialNote = (initialPreset?.extraNote ?? seed.extraNote ?? '').trim();
   const initialBasicFront = (initialPreset?.basicFront ?? seed.basicFrontDefault ?? '').trim();
-  const initialBasicBack = (initialPreset?.text ?? seed.basicBackDefault ?? seed.quotedText).trim();
+  const initialBasicBack = (seed.basicBackDefault ?? initialPreset?.text ?? seed.quotedText).trim();
 
   const [decks, setDecks] = useState<FlashcardDeckRecord[]>([FALLBACK_DEFAULT_DECK]);
   const previous = localDrafts.get(seed);
@@ -283,7 +284,7 @@ export function InlineClozeDrawer({
     setActivePresetId(nextPreset?.id ?? null);
     setClozeTemplate((nextPreset?.text ?? seed.quotedText).trim());
     setBasicFront((nextPreset?.basicFront ?? seed.basicFrontDefault ?? '').trim());
-    setBasicBack((nextPreset?.text ?? seed.basicBackDefault ?? seed.quotedText).trim());
+    setBasicBack((seed.basicBackDefault ?? nextPreset?.text ?? seed.quotedText).trim());
     setBasicFrontEdited(false);
     setExtraNote((nextPreset?.extraNote ?? seed.extraNote ?? '').trim());
     setErrorMessage(null);
@@ -319,8 +320,6 @@ export function InlineClozeDrawer({
     (preset
       ? (preset.extraNote ?? (preset.id === initialPreset?.id ? (seed.extraNote ?? '') : ''))
       : (seed.extraNote ?? '')).trim();
-  const presetBack = (preset: InlineCardSourcePreset | null) =>
-    (preset ? preset.text : (seed.basicBackDefault ?? seed.quotedText)).trim();
 
   const currentBasePreset =
     (activePresetId ? seed.sourcePresets?.find((p) => p.id === activePresetId) : null) ??
@@ -328,19 +327,21 @@ export function InlineClozeDrawer({
   const baseTemplate = (currentBasePreset?.text ?? seed.quotedText).trim();
   const baseNote = presetNote(currentBasePreset);
   const baseBasicFront = (currentBasePreset?.basicFront ?? seed.basicFrontDefault ?? '').trim();
-  const baseBasicBack = presetBack(currentBasePreset);
+  const baseBasicBack = (
+    activePresetId && currentBasePreset
+      ? currentBasePreset.text
+      : seed.basicBackDefault ?? currentBasePreset?.text ?? seed.quotedText
+  ).trim();
   const defaultDeckId = (decks.find((deck) => deck.isDefault) ?? decks[0])?.id;
   // Phần sẽ bị thay khi chọn đoạn nguồn khác, bỏ qua khoảng trắng đầu cuối. Mặt trước đã sửa tay luôn được giữ.
   const sourceDirty =
-    !savedCard &&
-    (clozeTemplate.trim() !== (baseline?.template ?? baseTemplate).trim() ||
-      basicBack.trim() !== (baseline?.back ?? baseBasicBack).trim() ||
-      extraNote.trim() !== (baseline?.note ?? baseNote).trim());
+    clozeTemplate.trim() !== (baseline?.template ?? baseTemplate).trim() ||
+    basicBack.trim() !== (baseline?.back ?? baseBasicBack).trim() ||
+    extraNote.trim() !== (baseline?.note ?? baseNote).trim();
   const dirty =
     sourceDirty ||
-    (!savedCard &&
-      (basicFront.trim() !== (baseline?.front ?? baseBasicFront).trim() ||
-        selectedDeckId !== (baseline?.deck ?? defaultDeckId)));
+    basicFront.trim() !== (baseline?.front ?? baseBasicFront).trim() ||
+    selectedDeckId !== (baseline?.deck ?? defaultDeckId);
 
   useEffect(() => {
     const leave = (event: Event) => {
@@ -381,7 +382,7 @@ export function InlineClozeDrawer({
   const isPresetShown = (preset: InlineCardSourcePreset) =>
     activePresetId === preset.id &&
     clearBlanks(clozeTemplate).trim() === clearBlanks(preset.text).trim() &&
-    basicBack.trim() === presetBack(preset) &&
+    basicBack.trim() === preset.text.trim() &&
     extraNote.trim() === presetNote(preset);
 
   const isSaveInFlight = () =>
@@ -401,8 +402,7 @@ export function InlineClozeDrawer({
         trigger: trigger ?? (document.activeElement as HTMLElement | null),
         fallbackFocus: () =>
           containerRef.current?.querySelector<HTMLElement>('[data-testid^="source-preset-"]') ??
-          containerRef.current?.querySelector<HTMLElement>('textarea, button') ??
-          null,
+          closeButtonRef.current,
         title: 'Thay nội dung đang sửa?',
         message: 'Chữ bạn vừa sửa sẽ bị thay bằng đoạn nguồn này.',
         accept: 'Thay nội dung',
@@ -423,7 +423,7 @@ export function InlineClozeDrawer({
     }
     setActivePresetId(preset.id);
     setClozeTemplate(preset.text.trim());
-    setBasicBack(presetBack(preset));
+    setBasicBack(preset.text.trim());
     if (!liveRef.current.basicFrontEdited && preset.basicFront !== undefined) {
       setBasicFront(preset.basicFront.trim());
     }
@@ -482,12 +482,26 @@ export function InlineClozeDrawer({
     if (!card) return;
     if (now.content === save.sent) {
       const basic = now.cardType === 'basic';
-      const template = basic ? now.template : clearBlanks(now.template);
-      const front = basic ? '' : now.front;
-      setClozeTemplate(template);
-      setBasicFront(front);
-      if (basic) setBasicFrontEdited(false);
-      setBaseline({ template, front, back: now.back, note: now.note, deck: now.deck });
+      if (basic) {
+        setBasicFront('');
+        setBasicFrontEdited(false);
+        setBaseline((prev) => ({
+          ...prev,
+          front: '',
+          back: now.back,
+          note: now.note,
+          deck: now.deck,
+        }));
+      } else {
+        const template = clearBlanks(now.template);
+        setClozeTemplate(template);
+        setBaseline((prev) => ({
+          ...prev,
+          template,
+          note: now.note,
+          deck: now.deck,
+        }));
+      }
       setSavedCard(card);
     }
     now.onSaved?.(card);
@@ -612,6 +626,7 @@ export function InlineClozeDrawer({
             </button>
           )}
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={() => requestLeave(onClose)}
             aria-label="Đóng khung tạo thẻ"

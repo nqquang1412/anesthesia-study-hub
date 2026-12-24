@@ -849,6 +849,214 @@ describe('InlineClozeDrawer', () => {
       expect(document.querySelector('.ash-confirm')).toBeNull();
       expect(document.activeElement).toBe(radios[1]);
     });
+
+    it.each([false, true])(
+      'sửa Cloze hoặc đặt chỗ trống rồi lưu thẻ cơ bản vẫn hỏi khi đổi đoạn nguồn hoặc rời khung (dựng lại khung: %s)',
+      async (remount) => {
+        const seed1 = qbank(51);
+        const onClose1 = vi.fn();
+        const showSeed = (seed: React.ComponentProps<typeof InlineClozeDrawer>['seed'], onClose: () => void, key: string) =>
+          act(async () => {
+            root!.render(<InlineClozeDrawer key={key} seed={seed} onClose={onClose} />);
+          });
+
+        // 1. Sửa chữ Cloze, chuyển sang thẻ cơ bản rồi lưu (clozeTemplate gửi null).
+        await showSeed(seed1, onClose1, 'b1-a');
+        await typeInto(template(), 'Cloze chưa lưu {{c1::mới}}');
+        await act(async () => button('Thẻ cơ bản').click());
+        await act(async () => button('Lưu vào FSRS').click());
+        expect(container!.textContent).toContain('Đã lưu ✓');
+        if (remount) {
+          await act(async () => root!.render(null));
+          await showSeed(seed1, onClose1, 'b1-b');
+        }
+        expect(container!.textContent).toContain('Đã lưu ✓');
+        expect(button('Lưu vào FSRS').disabled).toBe(true);
+
+        await act(async () => button('Nguồn hai').click());
+        expect(document.querySelector('dialog.ash-confirm[open]')?.textContent).toContain('Thay nội dung đang sửa?');
+        await answer('cancel');
+
+        const leave1 = vi.fn();
+        await act(async () => requestLeave(leave1));
+        expect(document.querySelector('dialog.ash-confirm[open]')?.textContent).toContain('Bỏ thẻ chưa lưu?');
+        await answer('cancel');
+        expect(leave1).not.toHaveBeenCalled();
+
+        await act(async () => button('Cloze').click());
+        expect(template().value).toBe('Cloze chưa lưu {{c1::mới}}');
+
+        // 2. Đặt thêm chỗ trống Cloze, chuyển sang thẻ cơ bản rồi lưu.
+        const seed2 = qbank(52);
+        await showSeed(seed2, vi.fn(), 'b2-a');
+        await act(async () => button('Theo').click());
+        expect(template().value).toBe('{{c2::Theo}} dõi {{c1::EtCO2}}');
+        await act(async () => button('Thẻ cơ bản').click());
+        await act(async () => button('Lưu vào FSRS').click());
+        if (remount) {
+          await act(async () => root!.render(null));
+          await showSeed(seed2, vi.fn(), 'b2-b');
+        }
+        await act(async () => button('Nguồn hai').click());
+        expect(document.querySelector('dialog.ash-confirm[open]')?.textContent).toContain('Thay nội dung đang sửa?');
+        await answer('cancel');
+        await act(async () => button('Cloze').click());
+        expect(template().value).toBe('{{c2::Theo}} dõi {{c1::EtCO2}}');
+      },
+    );
+
+    it.each([false, true])(
+      'sửa mặt sau hoặc mặt trước rồi lưu Cloze vẫn hỏi khi sắp mất phần chưa lưu (dựng lại khung: %s)',
+      async (remount) => {
+        const showSeed = (seed: React.ComponentProps<typeof InlineClozeDrawer>['seed'], onClose: () => void, key: string) =>
+          act(async () => {
+            root!.render(<InlineClozeDrawer key={key} seed={seed} onClose={onClose} />);
+          });
+
+        // 1. Sửa mặt sau, chuyển sang Cloze rồi lưu (front/back gửi rỗng).
+        const seed1 = qbank(61);
+        await showSeed(seed1, vi.fn(), 'c1-a');
+        await act(async () => button('Thẻ cơ bản').click());
+        await typeInto(basicBack(), 'Mặt sau chưa lưu');
+        await act(async () => button('Cloze').click());
+        await act(async () => button('Lưu vào FSRS').click());
+        expect(container!.textContent).toContain('Đã lưu ✓');
+        if (remount) {
+          await act(async () => root!.render(null));
+          await showSeed(seed1, vi.fn(), 'c1-b');
+        }
+        expect(container!.textContent).toContain('Đã lưu ✓');
+        expect(button('Lưu vào FSRS').disabled).toBe(true);
+
+        await act(async () => button('Nguồn hai').click());
+        expect(document.querySelector('dialog.ash-confirm[open]')?.textContent).toContain('Thay nội dung đang sửa?');
+        await answer('cancel');
+
+        const leave1 = vi.fn();
+        await act(async () => requestLeave(leave1));
+        expect(document.querySelector('dialog.ash-confirm[open]')?.textContent).toContain('Bỏ thẻ chưa lưu?');
+        await answer('cancel');
+        expect(leave1).not.toHaveBeenCalled();
+
+        await act(async () => button('Thẻ cơ bản').click());
+        expect(basicBack().value).toBe('Mặt sau chưa lưu');
+
+        // 2. Sửa mặt trước, chuyển sang Cloze rồi lưu: rời khung phải hỏi, đổi đoạn nguồn vẫn giữ mặt trước.
+        const seed2 = qbank(62);
+        await showSeed(seed2, vi.fn(), 'c2-a');
+        await act(async () => button('Thẻ cơ bản').click());
+        await typeInto(basicFront(), 'Mặt trước chưa lưu?');
+        await act(async () => button('Cloze').click());
+        await act(async () => button('Lưu vào FSRS').click());
+        if (remount) {
+          await act(async () => root!.render(null));
+          await showSeed(seed2, vi.fn(), 'c2-b');
+        }
+        const leave2 = vi.fn();
+        await act(async () => requestLeave(leave2));
+        expect(document.querySelector('dialog.ash-confirm[open]')?.textContent).toContain('Bỏ thẻ chưa lưu?');
+        await answer('cancel');
+        expect(leave2).not.toHaveBeenCalled();
+
+        await act(async () => button('Nguồn hai').click());
+        await act(async () => button('Thẻ cơ bản').click());
+        expect(basicFront().value).toBe('Mặt trước chưa lưu?');
+      },
+    );
+
+    it('lưu bình thường xong không còn ô chưa gửi thì đổi đoạn nguồn hoặc rời khung không hỏi, vẫn hiện Đã lưu và chặn lưu trùng', async () => {
+      // Cloze lưu bình thường -> đổi đoạn nguồn không hỏi, chặn lưu trùng.
+      await renderDrawer(qbank(71), vi.fn(), 'clean-cloze-1');
+      await typeInto(template(), 'Nội dung lưu {{c1::ngay}}');
+      await act(async () => button('Lưu vào FSRS').click());
+      expect(container!.textContent).toContain('Đã lưu ✓');
+      expect(button('Lưu vào FSRS').disabled).toBe(true);
+      await act(async () => button('Lưu vào FSRS').click());
+      expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+      await act(async () => button('Nguồn hai').click());
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(template().value).toBe('Truyền {{c1::Dantrolene}}');
+
+      // Cloze lưu bình thường -> rời khung không hỏi.
+      const onCloseCloze = vi.fn();
+      const nextCloze = vi.fn();
+      await act(async () => {
+        root!.render(<InlineClozeDrawer key="clean-cloze-2" seed={qbank(72)} onClose={onCloseCloze} />);
+      });
+      await act(async () => button('Theo').click());
+      await act(async () => button('Lưu vào FSRS').click());
+      await act(async () => requestLeave(nextCloze));
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(nextCloze).toHaveBeenCalledTimes(1);
+
+      // Thẻ cơ bản lưu bình thường -> đổi đoạn nguồn không hỏi, chặn lưu trùng.
+      await renderDrawer(qbank(73), vi.fn(), 'clean-basic-1');
+      await act(async () => button('Thẻ cơ bản').click());
+      await typeInto(basicFront(), 'Câu hỏi cơ bản?');
+      await typeInto(basicBack(), 'Đáp án cơ bản');
+      await act(async () => button('Lưu vào FSRS').click());
+      expect(container!.textContent).toContain('Đã lưu ✓');
+      expect(button('Lưu vào FSRS').disabled).toBe(true);
+      await act(async () => button('Lưu vào FSRS').click());
+      expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(3);
+      await act(async () => button('Nguồn hai').click());
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(basicBack().value).toBe('Truyền {{c1::Dantrolene}}');
+
+      // Thẻ cơ bản lưu bình thường -> rời khung không hỏi.
+      const onCloseBasic = vi.fn();
+      const nextBasic = vi.fn();
+      await act(async () => {
+        root!.render(<InlineClozeDrawer key="clean-basic-2" seed={qbank(74)} onClose={onCloseBasic} />);
+      });
+      await act(async () => button('Thẻ cơ bản').click());
+      await typeInto(basicFront(), 'Câu hỏi rời?');
+      await typeInto(basicBack(), 'Đáp án rời');
+      await act(async () => button('Lưu vào FSRS').click());
+      await act(async () => requestLeave(nextBasic));
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(nextBasic).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([0, 1])(
+      'đổi sang thẻ cơ bản có %i đoạn nguồn khi hộp hỏi đang mở thì tiêu điểm vẫn ở trong khung, không rơi về body',
+      async (presetCount) => {
+        await renderDrawer(qbank(81), vi.fn(), 'switch-basic-focus');
+        await typeInto(template(), 'Đang sửa {{c1::câu một}}');
+        await act(async () => button('Nguồn hai').click());
+        expect(document.querySelector('dialog.ash-confirm[open]')).not.toBeNull();
+
+        const nextSeed: React.ComponentProps<typeof InlineClozeDrawer>['seed'] = {
+          quotedText: 'Câu hai cơ bản',
+          sourceKind: 'qbank',
+          sourceQuestionId: 82 + presetCount,
+          sourceQuestionExternalId: `Q-${82 + presetCount}`,
+          initialCardType: 'basic',
+          allowBasicToggle: true,
+          basicFrontDefault: 'Hỏi câu hai?',
+          basicBackDefault: 'Đáp câu hai',
+          ...(presetCount === 1
+            ? {
+                defaultPresetId: 'attendingTip' as const,
+                sourcePresets: [
+                  {
+                    id: 'attendingTip' as const,
+                    label: 'Nguồn một',
+                    text: 'Đáp câu hai',
+                    basicFront: 'Hỏi câu hai?',
+                  },
+                ],
+              }
+            : {}),
+        };
+
+        await renderDrawer(nextSeed, vi.fn(), 'switch-basic-focus');
+        expect(document.querySelector('.ash-confirm')).toBeNull();
+        expect(basicFront().value).toBe('Hỏi câu hai?');
+        expect(document.activeElement).not.toBe(document.body);
+        expect(container!.contains(document.activeElement)).toBe(true);
+      },
+    );
   });
 
   it('lưu lỗi giữ nguyên phần đã nhập và cho lưu lại', async () => {
