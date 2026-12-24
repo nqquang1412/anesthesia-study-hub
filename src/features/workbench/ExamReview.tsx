@@ -5,7 +5,7 @@ import { ExamInsights } from './ExamInsights';
 import { ExamFilters } from './ExamResults';
 import { submittedStatus } from './QuestionNav';
 import type { ReviewFilter, ReviewGroups } from './examStatistics';
-import { WorkbenchFsrsBar } from './WorkbenchFsrsBar';
+import { SavedRatingAnnouncement, WorkbenchFsrsBar } from './WorkbenchFsrsBar';
 
 interface ReviewProps {
   state: StudySessionStateDto;
@@ -68,6 +68,8 @@ export function ExamReviewActions({
   const next = items[index + 1];
   return (
     <footer className="workbench-action-bar study-dock">
+      <SavedRatingAnnouncement itemKey={`${state.session.id}:${activeItem.sessionItemId}`} srs={activeItem.srs}
+        isSaving={saving} compact={compactFsrs} />
       <div className="study-dock-inner">
         <div className="study-dock-lead">
           <WorkbenchFsrsBar isStrictExam={false} srs={activeItem.srs}

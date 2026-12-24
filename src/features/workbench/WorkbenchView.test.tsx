@@ -2717,6 +2717,91 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
   });
 });
 
+describe('Lời báo khi mở phiên và tự chấm (#288)', () => {
+  const heading = () => container!.querySelector<HTMLElement>('h1.study-stem');
+  const spoken = () => container!.querySelector<HTMLElement>('[data-testid="fsrs-saved-spoken"]');
+  const press = (key: string, init: KeyboardEventInit = {}) => act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+    );
+  });
+
+  it.each(['tutor', 'exam'] as const)('mở phiên %s từ màn thiết lập đưa tiêu điểm vào câu hỏi, phím mở không chấm nhầm', async mode => {
+    const state = makeTutorState(false);
+    state.session.mode = mode;
+    if (mode === 'exam') state.session.remainingMs = 600_000;
+    mockedApi.studyCreateSession.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView />));
+    const start = Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .find(b => b.textContent?.trim() === 'Bắt đầu phiên Gia sư')!;
+    start.focus();
+    await act(async () => start.click());
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledTimes(1);
+    expect(heading()!.textContent).toContain(TUTOR_STEM);
+    expect(document.activeElement).toBe(heading());
+    // Phím vừa mở phiên còn giữ hoặc bấm thêm không chọn và không nộp.
+    await press('Enter', { repeat: true });
+    await press('Enter');
+    await press(' ');
+    expect(container!.querySelector('.option-btn[aria-checked="true"]')).toBeNull();
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    await press('2');
+    expect(container!.querySelectorAll('.option-btn')[1].getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('không kéo tiêu điểm khi người dùng đang ở điều khiển khác lúc phiên mở xong', async () => {
+    const opening = deferred<StudySessionStateDto>();
+    mockedApi.studyGetSessionState.mockReturnValueOnce(opening.promise);
+    await act(async () => root!.render(<><button id="khac">Khác</button><WorkbenchView initialSessionId="sess-tutor-1" /></>));
+    const other = container!.querySelector<HTMLButtonElement>('#khac')!;
+    other.focus();
+    await act(async () => opening.resolve(makeTutorState(false)));
+    expect(heading()).not.toBeNull();
+    expect(document.activeElement).toBe(other);
+  });
+
+  it('mức tự chấm vào vùng báo có sẵn từ trước, chỉ một lần rồi tự xóa', async () => {
+    mockedApi.studyGetSessionState.mockResolvedValue(makeTutorState(false));
+    mockedApi.studySubmitTutorItem.mockResolvedValue(makeTutorState(true));
+    await act(async () => root!.render(<WorkbenchView initialSessionId="sess-tutor-1" />));
+    const region = spoken()!;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+    await press('1');
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    await press('Enter');
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledTimes(1);
+    const visible = container!.querySelector<HTMLElement>('[data-testid="fsrs-saved-status"]')!;
+    expect(visible.textContent).toMatch(/^Đã lưu/);
+    expect(spoken()).toBe(region);
+    expect(region.textContent).toBe(visible.textContent);
+    // Dòng nhìn thấy không phải vùng báo thứ hai.
+    expect(visible.closest('[role="status"], [aria-live]')).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    expect(region.textContent).toBe('');
+    expect(visible.textContent).toMatch(/^Đã lưu/);
+  });
+
+  it('chuyển sang câu đã chấm không báo lại, Thi thử chưa nộp không báo gì', async () => {
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 2)).mockResolvedValueOnce(makeTutorState(true, 1));
+    await act(async () => root!.render(<WorkbenchView initialSessionId="sess-tutor-1" />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Câu trước"]')!.click());
+    expect(container!.querySelector('[data-testid="fsrs-saved-status"]')!.textContent).toMatch(/^Đã lưu/);
+    expect(spoken()!.textContent).toBe('');
+
+    const exam = makeTutorState(true, 1);
+    exam.session.id = 'sess-exam-288';
+    exam.session.mode = 'exam';
+    exam.session.remainingMs = 600_000;
+    mockedApi.studyGetSessionState.mockResolvedValue(exam);
+    await act(async () => root!.render(<WorkbenchView key="exam" initialSessionId="sess-exam-288" />));
+    expect(container!.querySelector('[data-testid="fsrs-saved-status"]')).toBeNull();
+    expect(spoken()!.textContent).toBe('');
+  });
+});
+
 describe('Nhóm chọn và tiêu đề (#269)', () => {
   const options = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.option-btn'));
   const names = () => options().map((o) => o.getAttribute('aria-label'));
@@ -7532,7 +7617,7 @@ describe('WorkbenchView', () => {
       await Promise.resolve();
     });
     expect(rateBtns().every((b) => !b.disabled)).toBe(true);
-    const fsrsStatus = () => container!.querySelector('.fsrs-status[role="status"]');
+    const fsrsStatus = () => container!.querySelector('.fsrs-status');
     expect(fsrsStatus()?.textContent).not.toContain('99 ngày');
 
     // Khi srsOverrideReview lỗi -> hiển thị trạng thái lỗi và nhả ref khóa để thử lại thành công
@@ -8442,7 +8527,7 @@ describe('WorkbenchView', () => {
     expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
     expect(mockedApi.srsOverrideReview).toHaveBeenCalledWith('log-1', 2, expect.any(String));
     expect(rateBtns().every((b) => !b.disabled)).toBe(true);
-    expect(container!.querySelector('.fsrs-status[role="status"]')?.textContent).toContain('Đã lưu: Khó, ôn lại sau 11 ngày');
+    expect(container!.querySelector('.fsrs-status')?.textContent).toContain('Đã lưu: Khó, ôn lại sau 11 ngày');
 
     // 3) Lệnh srsOverrideReview đang bay trước khi khôi phục và trả về muộn sau commit -> không ghi đè UI, nhả bận
     const lateOverride = deferred<ReturnType<typeof makeOutcome>>();
@@ -8461,7 +8546,7 @@ describe('WorkbenchView', () => {
       await Promise.resolve();
     });
     expect(rateBtns().every((b) => !b.disabled)).toBe(true);
-    expect(container!.querySelector('.fsrs-status[role="status"]')?.textContent).not.toContain('77 ngày');
+    expect(container!.querySelector('.fsrs-status')?.textContent).not.toContain('77 ngày');
   });
 
   it('Khôi phục kho + lưu nháp đáp án/cờ (#192 + #197) · không ghi nháp cũ sang kho mới & không kẹt bận khi commit, gửi đủ khi abort', async () => {

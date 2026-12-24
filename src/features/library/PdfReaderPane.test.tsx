@@ -631,6 +631,58 @@ describe('PdfReaderPane', () => {
     ]);
   });
 
+  it('báo vị trí, tổng và trang của kết quả tìm một lần, không báo khi đang gõ (#288)', async () => {
+    vi.useFakeTimers();
+    const hit = (pageIndex: number) => ({
+      pageIndex, pageLabel: null, snippet: `đoạn ${pageIndex}`, rects: [{ x: 0.1, y: 0.2, w: 0.15, h: 0.03 }],
+    });
+    mockedApi.librarySearchBookBatch.mockImplementation(async (_bookId, query, start, count) => ({
+      query, scannedPages: count, nextPageIndex: null, done: true, cancelled: false,
+      hits: query === 'không có' ? [] : [4, 6].filter(p => p >= start && p < start + count).map(hit),
+    }));
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />); });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    });
+    const input = container!.querySelector<HTMLInputElement>('[data-testid="pdf-search-input"]')!;
+    const region = container!.querySelector<HTMLElement>('[data-testid="pdf-search-spoken"]')!;
+    expect(region.getAttribute('role')).toBe('status');
+    const heard: string[] = [];
+    const wait = async (ms: number) => {
+      for (let t = 0; t < ms; t += 50) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+        const text = region.textContent!;
+        if (text && text !== heard.at(-1)) heard.push(text);
+      }
+    };
+    const type = async (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const submit = () => act(async () => {
+      input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    // Gõ chậm hơn nhịp tìm: có kết quả trung gian nhưng chưa ngừng gõ nên không báo.
+    await type('đường');
+    await wait(500);
+    expect(container!.textContent).toContain('1 / 2');
+    await type('đường thở');
+    await wait(500);
+    expect(heard).toEqual([]);
+    await wait(500);
+    expect(heard).toEqual(['Kết quả 1 trên 2, trang 5']);
+    await submit();
+    await wait(600);
+    expect(heard).toEqual(['Kết quả 1 trên 2, trang 5', 'Kết quả 2 trên 2, trang 7']);
+    await wait(3500);
+    expect(region.textContent).toBe('');
+    await type('không có');
+    await wait(1000);
+    expect(heard.at(-1)).toBe('0 kết quả');
+    expect(heard).toHaveLength(3);
+    expect(container!.querySelector('[data-testid="pdf-search-spoken"]')).toBe(region);
+  });
+
   it.each([false, true])('clears completed PDF hits before debounce (IME: %s)', async (ime) => {
     vi.useFakeTimers();
     const result = (query: string) => ({

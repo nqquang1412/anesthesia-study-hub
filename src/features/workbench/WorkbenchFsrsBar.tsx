@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import type {
   RatingIntervalPreview,
@@ -101,6 +102,46 @@ export function describeSavedRatingCompact(
   return `Đã lưu, ôn lại ${dateText}`;
 }
 
+function savedRatingText(srs: SrsState, isSaving: boolean, compact: boolean): string {
+  const saveFailed = !isSaving && srs.overrideFailedRating != null;
+  return compact
+    ? describeSavedRatingCompact(srs, isSaving, saveFailed)
+    : describeSavedRating(srs, isSaving, saveFailed);
+}
+
+const SAVED_SPOKEN_MS = 3000;
+
+/**
+ * Lời báo mức nhớ, đặt trong thanh dưới từ trước khi chấm: vùng báo xuất hiện cùng lúc với chữ
+ * thì NVDA không đọc. Chỉ báo khi mức nhớ của chính câu đang mở thay đổi, rồi tự xóa.
+ */
+export function SavedRatingAnnouncement({ itemKey, srs, isSaving, compact }: {
+  itemKey: string;
+  srs: WorkbenchFsrsBarProps['srs'];
+  isSaving: boolean;
+  compact: boolean;
+}) {
+  const text = srs?.lastLogId ? savedRatingText(srs, isSaving, compact) : '';
+  const [spoken, setSpoken] = useState('');
+  const last = useRef({ itemKey, text, compact });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { itemKey, text, compact };
+    if (before.itemKey !== itemKey || before.compact !== compact || before.text === text) {
+      setSpoken('');
+      return;
+    }
+    setSpoken(text);
+    const timer = window.setTimeout(() => setSpoken(''), SAVED_SPOKEN_MS);
+    return () => window.clearTimeout(timer);
+  }, [itemKey, text, compact]);
+  return (
+    <p className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="fsrs-saved-spoken">
+      {spoken}
+    </p>
+  );
+}
+
 export function WorkbenchFsrsBar({
   isStrictExam,
   srs,
@@ -169,14 +210,10 @@ export function WorkbenchFsrsBar({
       </div>
       <p
         className="fsrs-status text-label"
-        role="status"
-        aria-live="polite"
         data-testid="fsrs-saved-status"
         data-state={isOverridingSrs ? 'saving' : saveFailed ? 'error' : 'idle'}
       >
-        {compact
-          ? describeSavedRatingCompact(srs, isOverridingSrs, saveFailed)
-          : describeSavedRating(srs, isOverridingSrs, saveFailed)}
+        {savedRatingText(srs, isOverridingSrs, compact)}
       </p>
     </div>
   );

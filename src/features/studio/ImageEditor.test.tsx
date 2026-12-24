@@ -162,6 +162,22 @@ it('nhập bằng số, giữ đáp án sau khi xóa rồi hoàn tác, lưu đú
   expect(close).toHaveBeenCalledExactlyOnceWith(true);
 });
 
+it('hỏi trước khi lưu: tiêu điểm sang nút mới có câu hỏi đi kèm, quay lại thì về nút Lưu (#288)', async () => {
+  ipc.mockResolvedValueOnce([group, png]);
+  await editor('a');
+  await load();
+  const save = button('Lưu 1 thẻ');
+  save.focus();
+  await click('Lưu 1 thẻ');
+  const back = button('Quay lại');
+  // Dùng lại chính phần tử cũ thì tiêu điểm không đổi và trình đọc im lặng.
+  expect(save.isConnected).toBe(false);
+  expect(document.activeElement).toBe(back);
+  expect(document.getElementById(back.getAttribute('aria-describedby')!)!.textContent).toBe('Lưu 1 thẻ vào bộ đã chọn?');
+  await click('Quay lại');
+  expect(document.activeElement).toBe(button('Lưu 1 thẻ'));
+});
+
 it('xem nháp che tròn ra ngoài, bỏ nguồn và lời giải khỏi mặt hỏi', async () => {
   const ctx = { fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: '' };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
