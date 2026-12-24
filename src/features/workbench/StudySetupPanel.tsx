@@ -70,7 +70,6 @@ const POOL_OPTIONS: readonly {
 
 const QUESTION_LIMIT_PRESETS = [5, 10, 20, 40, 60, 80, 100, null];
 const EXAM_MINUTE_PRESETS: readonly number[] = [15, 30, 45, 60, 90, 120];
-const EXAM_RECHECK_INTERVAL_MS = 15_000;
 
 function formatViNumber(value: number): string {
   return value.toLocaleString('vi-VN');
@@ -229,65 +228,39 @@ export function StudySetupPanel({
   const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
   const practiceBusy = !!practice && (practiceOnly || mode === 'exam' ||
     (practice.mode === 'exam' && practice.status === 'inProgress'));
-  const activeExamSession =
+  const inProgressExam =
     practice?.mode === 'exam' && practice.status === 'inProgress'
       ? practice
       : sessions.find((s) => s.mode === 'exam' && s.status === 'inProgress') ?? null;
-  const activeExamLocked = activeExamSession !== null;
-  const activeExamKey = activeExamSession
-    ? `${activeExamSession.id}:${activeExamSession.lastObservedEpochMs}:${activeExamSession.remainingMs ?? ''}:${activeExamSession.deadlineEpochMs ?? ''}`
-    : null;
-  const examObservedRef = useRef<{ key: string | null; at: number }>({ key: null, at: 0 });
-  if (examObservedRef.current.key !== activeExamKey) {
-    examObservedRef.current = { key: activeExamKey, at: Date.now() };
-  }
-  const onRefreshRef = useRef(onRefresh);
-  onRefreshRef.current = onRefresh;
+  const inProgressExamId = inProgressExam?.id ?? null;
+  const inProgressExamDeadlineMs =
+    inProgressExam?.deadlineEpochMs != null && inProgressExam.deadlineEpochMs >= 946_684_800_000
+      ? inProgressExam.deadlineEpochMs
+      : null;
+  const currentExamDeadlineKey =
+    inProgressExamId !== null && inProgressExamDeadlineMs !== null
+      ? `${inProgressExamId}:${inProgressExamDeadlineMs}`
+      : null;
+  const [expiredExamKey, setExpiredExamKey] = useState<string | null>(null);
   useEffect(() => {
-    if (!activeExamSession) return;
-    let cancelled = false;
-    let timerId: number | undefined;
-
-    const remainingUntilCheckMs = () => {
-      if (activeExamSession.remainingMs !== null && activeExamSession.remainingMs <= 0) return 0;
-      const now = Date.now();
-      const elapsed = Math.max(0, now - examObservedRef.current.at);
-      const hasRealDeadline =
-        activeExamSession.deadlineEpochMs !== null && activeExamSession.deadlineEpochMs >= 946_684_800_000;
-      const byDeadline = hasRealDeadline ? activeExamSession.deadlineEpochMs! - now : null;
-      const byRemaining =
-        activeExamSession.remainingMs !== null ? activeExamSession.remainingMs - elapsed : null;
-      if (byDeadline !== null && byRemaining !== null) return Math.min(byDeadline, byRemaining);
-      return byDeadline ?? byRemaining;
-    };
-
-    const scheduleSparseRecheck = () => {
-      if (cancelled) return;
-      timerId = window.setTimeout(() => {
-        if (cancelled) return;
-        onRefreshRef.current();
-        scheduleSparseRecheck();
-      }, EXAM_RECHECK_INTERVAL_MS);
-    };
-
-    const left = remainingUntilCheckMs();
-    if (left === null) return;
-    if (left <= 0) {
-      onRefreshRef.current();
-      scheduleSparseRecheck();
-    } else {
-      timerId = window.setTimeout(() => {
-        if (cancelled) return;
-        onRefreshRef.current();
-        scheduleSparseRecheck();
-      }, Math.min(left + 50, 2_147_483_647));
+    if (inProgressExamId === null || inProgressExamDeadlineMs === null) return;
+    const key = `${inProgressExamId}:${inProgressExamDeadlineMs}`;
+    const remaining = inProgressExamDeadlineMs - Date.now();
+    if (remaining <= 0) {
+      setExpiredExamKey(key);
+      return;
     }
-
-    return () => {
-      cancelled = true;
-      if (timerId !== undefined) window.clearTimeout(timerId);
-    };
-  }, [activeExamSession, activeExamKey]);
+    const timer = window.setTimeout(() => {
+      setExpiredExamKey(key);
+    }, Math.min(remaining + 50, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [inProgressExamId, inProgressExamDeadlineMs]);
+  const activeExamExpired =
+    inProgressExam !== null &&
+    ((inProgressExam.remainingMs !== null && inProgressExam.remainingMs <= 0) ||
+      (currentExamDeadlineKey !== null &&
+        (expiredExamKey === currentExamDeadlineKey || Date.now() >= inProgressExamDeadlineMs!)));
+  const activeExamLocked = inProgressExam !== null && !activeExamExpired;
 
   const filterInvalid = unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const invalid = activeExamLocked || practiceBusy || filterInvalid;
@@ -1162,7 +1135,7 @@ export function StudySetupPanel({
                   </div>
                 </details>
 
-                {activeExamLocked ? (
+                {activeExamLocked && inProgressExam ? (
                   <div role="alert" className="setup-lock-alert">
                     <p className="m-0">Đang có bài thi thử đang chạy. Hãy hoàn tất hoặc mở lại bài thi trước khi tạo phiên mới.</p>
                     <button
@@ -1171,7 +1144,7 @@ export function StudySetupPanel({
                       data-variant="secondary"
                       data-size="sm"
                       disabled={isLoading}
-                      onClick={() => onResumeOrOpenSession(activeExamSession)}
+                      onClick={() => onResumeOrOpenSession(inProgressExam)}
                     >
                       Mở bài thi đang chạy
                     </button>
@@ -1257,6 +1230,21 @@ export function StudySetupPanel({
                       {formatViNumber(questionLimit)} câu đã chọn.
                     </p>
                   )
+                )}
+                {inProgressExam && !activeExamLocked && (
+                  <div role="status" className="setup-lock-alert">
+                    <p className="m-0">Bài thi thử đã quá hạn. Bạn có thể mở lại bài thi hoặc bắt đầu phiên mới.</p>
+                    <button
+                      type="button"
+                      className="ash-btn mt-2"
+                      data-variant="secondary"
+                      data-size="sm"
+                      disabled={isLoading}
+                      onClick={() => onResumeOrOpenSession(inProgressExam)}
+                    >
+                      Mở bài thi đang chạy
+                    </button>
+                  </div>
                 )}
                 {errorMessage && (
                   <div role="alert" className="setup-lock-alert">

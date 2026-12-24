@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -655,13 +655,18 @@ describe('StudySetupPanel (#85 compact setup)', () => {
     expect(titleInput().value).toBe('');
   });
 
-  it('MINOR-4: bài Thi thử đang chạy không khóa Lưu mẫu và tự mở khóa + gọi làm mới khi hết giờ', async () => {
+  it('MINOR-4 & PR313: bài Thi thử quá hạn không tạo vòng lặp làm mới IPC, mở khóa nút, giữ nút Mở bài thi, hủy hẹn giờ khi rời màn', async () => {
     vi.useFakeTimers();
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout');
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
     try {
       const now = 1_750_000_000_000;
       vi.setSystemTime(now);
-      const onRefresh = vi.fn();
-      const runningExam = makeSession({
+      let refreshCalls = 0;
+      let reloadSessions!: () => void;
+      const onResume = vi.fn();
+
+      const baseExam = makeSession({
         id: 'sess-exam-expiring',
         mode: 'exam',
         status: 'inProgress',
@@ -673,26 +678,41 @@ describe('StudySetupPanel (#85 compact setup)', () => {
         remainingMs: 2_000,
       });
 
-      await act(async () => {
-        root.render(
+      function StatefulParent() {
+        const [sessionList, setSessionList] = useState<StudySessionSummaryDto[]>([{ ...baseExam }]);
+        const [errorMsg, setErrorMsg] = useState<string | null>(null);
+        // Giả lập loadSetupData thật: study_list_sessions chỉ đọc nên vẫn trả inProgress với đối tượng mới.
+        const handleRefresh = () => {
+          refreshCalls += 1;
+          if (refreshCalls > 50) return; // Chặn treo test khi tái hiện lỗi lặp vô hạn trên mã cũ
+          setSessionList([{ ...baseExam }]);
+        };
+        reloadSessions = () => setSessionList([{ ...baseExam }]);
+        return (
           <StudySetupPanel
             catalog={CATALOG}
-            sessions={[runningExam]}
+            sessions={sessionList}
             practice={null}
             isLoading={false}
             isSubmitting={false}
-            errorMessage={null}
-            onStartSession={vi.fn()}
-            onResumeOrOpenSession={vi.fn()}
+            errorMessage={errorMsg}
+            onStartSession={() => setErrorMsg('exam_active')}
+            onResumeOrOpenSession={onResume}
             onOpenQuickPreview={vi.fn()}
-            onRefresh={onRefresh}
-            onClearError={vi.fn()}
-          />,
+            onRefresh={handleRefresh}
+            onClearError={() => setErrorMsg(null)}
+          />
         );
+      }
+
+      await act(async () => {
+        root.render(<StatefulParent />);
       });
 
-      // Đang trong giờ: nút Bắt đầu khóa, nhưng Lưu mẫu KHÔNG bị khóa
+      // 1. Bài còn hạn: khóa nút Bắt đầu và Phiên nhanh, KHÔNG khóa Lưu mẫu
       expect(launchBtn().disabled).toBe(true);
+      expect(container.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-5"]')!.disabled).toBe(true);
+      expect(container.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-10"]')!.disabled).toBe(true);
       await click(container.querySelector('[data-testid="save-custom-preset-btn"]'));
       await fill('Tên mẫu đề tự lưu', 'Mẫu lưu lúc đang thi');
       const saveBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -700,26 +720,42 @@ describe('StudySetupPanel (#85 compact setup)', () => {
       )!;
       expect(saveBtn.disabled).toBe(false);
 
-      // Hết giờ trong lúc đang đứng ở Thiết lập: gọi onRefresh để hỏi Rust, KHÔNG tự mở khóa theo đồng hồ máy
-      await act(async () => {
-        vi.advanceTimersByTime(2_100);
-      });
-      expect(onRefresh).toHaveBeenCalledTimes(1);
-      expect(launchBtn().disabled).toBe(true);
+      // 2. Tải lại danh sách nhiều lần (tạo đối tượng phiên mới cùng id + deadlineEpochMs): không sinh thêm hẹn giờ
+      const timersBeforeReload = setTimeoutSpy.mock.calls.length;
+      await act(async () => { reloadSessions(); });
+      await act(async () => { reloadSessions(); });
+      await act(async () => { reloadSessions(); });
+      expect(setTimeoutSpy.mock.calls.length).toBe(timersBeforeReload);
 
-      // Rust vẫn báo đang chạy (hoặc lỗi làm mới): giữ khóa và hẹn hỏi lại thưa
+      // 3. Qua hạn 60 giây giả lập: 0 lần gọi làm mới từ hẹn giờ, nút Bắt đầu và Phiên nhanh mở khóa
       await act(async () => {
-        vi.advanceTimersByTime(15_000);
+        vi.advanceTimersByTime(62_000);
       });
-      expect(onRefresh).toHaveBeenCalledTimes(2);
-      expect(launchBtn().disabled).toBe(true);
+      expect(refreshCalls).toBe(0);
+      expect(launchBtn().disabled).toBe(false);
+      expect(container.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-5"]')!.disabled).toBe(false);
+      expect(container.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-10"]')!.disabled).toBe(false);
 
-      // Chỉ mở khóa khi Rust trả trạng thái không còn inProgress
+      // 4. Nút "Mở bài thi đang chạy" vẫn dùng được cho tới khi danh sách phiên được tải lại
+      const resumeBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Mở bài thi đang chạy'),
+      );
+      expect(resumeBtn).toBeDefined();
+      await click(resumeBtn!);
+      expect(onResume).toHaveBeenCalledWith(expect.objectContaining({ id: 'sess-exam-expiring' }));
+
+      // 5. Nếu Rust từ chối tạo phiên, giao diện hiện lỗi rõ, không nuốt lỗi
+      await click(launchBtn());
+      expect(container.querySelector('.setup-launch [role="alert"]')?.textContent).toContain('exam_active');
+
+      // 6. Rời màn khi bài còn hạn thì hẹn giờ phải bị hủy
+      const futureExam = { ...baseExam, id: 'sess-exam-unmount', deadlineEpochMs: Date.now() + 10_000, remainingMs: 10_000 };
+      clearTimeoutSpy.mockClear();
       await act(async () => {
         root.render(
           <StudySetupPanel
             catalog={CATALOG}
-            sessions={[{ ...runningExam, status: 'submitted', submissionReason: 'timeout', remainingMs: 0 }]}
+            sessions={[futureExam]}
             practice={null}
             isLoading={false}
             isSubmitting={false}
@@ -727,16 +763,15 @@ describe('StudySetupPanel (#85 compact setup)', () => {
             onStartSession={vi.fn()}
             onResumeOrOpenSession={vi.fn()}
             onOpenQuickPreview={vi.fn()}
-            onRefresh={onRefresh}
+            onRefresh={vi.fn()}
             onClearError={vi.fn()}
           />,
         );
       });
-      expect(launchBtn().disabled).toBe(false);
       await act(async () => {
-        vi.advanceTimersByTime(30_000);
+        root.render(null);
       });
-      expect(onRefresh).toHaveBeenCalledTimes(2);
+      expect(clearTimeoutSpy).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
