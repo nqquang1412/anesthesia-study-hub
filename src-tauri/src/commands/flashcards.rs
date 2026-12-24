@@ -11,7 +11,7 @@ use ash_core::flashcards::{
     review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
 };
 use ash_core::knowledge::KnowledgeIndex;
-use ash_core::srs::{SrsCardRecord, SrsReviewOutcome};
+use ash_core::srs::{SrsCardRecord, SrsRating, SrsReviewOutcome};
 use ash_storage::StorageLayout;
 use ash_core::flashcards::{get_flashcard, occlusion};
 use serde::Deserialize;
@@ -505,30 +505,59 @@ pub async fn flashcard_review_card(
     let db_manager = Arc::clone(&state.db_manager);
     let layout = state.storage_layout.clone();
     tokio::task::spawn_blocking(move || {
-        db_manager.with_practice(|conn, practice| {
-            super::studio::allowed(conn, practice, now_ms)?;
-            if let Some(card) = get_flashcard(conn, &flashcard_id).map_err(|e|e.to_string())?
-                && card.source_ref.get("occlusion").is_some() {
-                let mut permit = db_manager.revealed_card.lock().map_err(|_|"image lock")?;
-                if permit.as_ref() != Some(&(card.id.clone(), card.updated_ms)) {
-                    return Err("Hãy lật lại thẻ trước khi chấm.".into());
-                }
-                occlusion::face(&layout, &card, true).map_err(|e|e.to_string())?;
-                *permit = None;
-            }
-            review_flashcard(
-                conn,
-                &flashcard_id,
-                rating.0,
-                &idempotency_key,
-                active_focus_ms,
-                now_ms,
-            )
-            .map_err(|e| e.to_string())
-        })
+        review_flashcard_blocking(
+            &db_manager,
+            &layout,
+            &flashcard_id,
+            rating.0,
+            &idempotency_key,
+            active_focus_ms,
+            now_ms,
+        )
     })
     .await
     .map_err(|e| format!("join flashcard_review_card failed: {e}"))?
+}
+
+fn review_flashcard_blocking(
+    db_manager: &DbManager,
+    layout: &StorageLayout,
+    flashcard_id: &str,
+    rating: SrsRating,
+    idempotency_key: &str,
+    active_focus_ms: Option<i64>,
+    now_ms: i64,
+) -> Result<SrsReviewOutcome, String> {
+    db_manager.with_practice(|conn, practice| {
+        super::studio::allowed(conn, practice, now_ms)?;
+        let card = get_flashcard(conn, flashcard_id).map_err(|e| e.to_string())?;
+        let permit = if let Some(card) = card
+            && card.source_ref.get("occlusion").is_some()
+        {
+            let permit = db_manager.revealed_card.lock().map_err(|_| "image lock")?;
+            if permit.as_ref() != Some(&(card.id.clone(), card.updated_ms)) {
+                return Err("Hãy lật lại thẻ trước khi chấm.".into());
+            }
+            occlusion::face(layout, &card, true).map_err(|e| e.to_string())?;
+            Some(permit)
+        } else {
+            None
+        };
+        let outcome = review_flashcard(
+            conn,
+            flashcard_id,
+            rating,
+            idempotency_key,
+            active_focus_ms,
+            now_ms,
+        )
+        .map_err(|e| e.to_string())?;
+        // Chỉ xóa quyền chấm sau khi review_flashcard đã COMMIT thành công.
+        if let Some(mut permit) = permit {
+            *permit = None;
+        }
+        Ok(outcome)
+    })
 }
 
 #[tauri::command]
@@ -655,6 +684,101 @@ mod tests {
             0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
             0x00, 0x00, 0x00, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
         ]
+    }
+
+    fn image_card_fixture() -> (tempfile::TempDir, StorageLayout, DbManager, FlashcardRecord) {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db = DbManager::open(&db_path, &layout.backups_dir).unwrap();
+        let rect = serde_json::json!({"x": 0, "y": 0, "w": 1, "h": 1});
+        let group = serde_json::from_value(serde_json::json!({
+            "group": uuid::Uuid::new_v4(), "onlyTarget": false,
+            "source": {
+                "book": uuid::Uuid::new_v4(), "fileSha": "a".repeat(64), "page": 0, "crop": rect
+            },
+            "questions": [{"id": uuid::Uuid::new_v4(), "rect": rect, "answer": "A"}]
+        }))
+        .unwrap();
+        let card = db
+            .with_conn_mut(|conn| {
+                occlusion::save(conn, &layout, group, Some(&minimal_png_bytes()), 100).unwrap();
+                Ok(list_flashcards(conn, None, 1, 0).unwrap().pop().unwrap())
+            })
+            .unwrap();
+        (tmp, layout, db, card)
+    }
+
+    #[test]
+    fn image_review_requires_matching_card_and_version() {
+        let (_tmp, layout, db, card) = image_card_fixture();
+        for permit in [
+            ("other".to_string(), card.updated_ms),
+            (card.id.clone(), card.updated_ms - 1),
+        ] {
+            *db.revealed_card.lock().unwrap() = Some(permit.clone());
+            let result = review_flashcard_blocking(
+                &db, &layout, &card.id, SrsRating::Good, "wrong", None, 200,
+            );
+            assert_eq!(result.unwrap_err(), "Hãy lật lại thẻ trước khi chấm.");
+            assert_eq!(*db.revealed_card.lock().unwrap(), Some(permit));
+        }
+    }
+
+    fn check_image_review_retry(block_commit: bool) {
+        let (_tmp, layout, db, card) = image_card_fixture();
+        let permit = Some((card.id.clone(), card.updated_ms));
+        *db.revealed_card.lock().unwrap() = permit.clone();
+        let review = |key| {
+            review_flashcard_blocking(&db, &layout, &card.id, SrsRating::Good, key, None, 200)
+        };
+        let before = db
+            .with_conn(|conn| {
+                conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+                if block_commit {
+                    // Với rollback journal, khóa đọc cho phép ghi và chỉ chặn lúc COMMIT.
+                    conn.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA cache_spill=OFF;")
+                        .unwrap();
+                }
+                Ok(conn.total_changes())
+            })
+            .unwrap();
+        let other = ash_core::db::Connection::open(layout.db_dir.join("anesthesia.sqlite")).unwrap();
+        let log_count = || {
+            other
+                .query_row("SELECT COUNT(*) FROM srs_review_logs", [], |row| row.get::<_, i64>(0))
+                .unwrap()
+        };
+        let begin = if block_commit { "BEGIN" } else { "BEGIN IMMEDIATE" };
+        other.execute_batch(begin).unwrap();
+        assert_eq!(log_count(), 0);
+        let error = review("blocked").unwrap_err();
+        assert!(error.contains("database is locked"), "{error}");
+        other.execute_batch("ROLLBACK").unwrap();
+        // total_changes tính cả các lệnh ghi đã được SQLite hoàn tác.
+        let after = db.with_conn(|conn| Ok(conn.total_changes())).unwrap();
+        assert_eq!(after > before, block_commit);
+        assert_eq!(log_count(), 0);
+        assert_eq!(*db.revealed_card.lock().unwrap(), permit);
+
+        assert!(!review("retry").unwrap().idempotent_replay);
+        assert!(db.revealed_card.lock().unwrap().is_none());
+        assert_eq!(log_count(), 1);
+        assert_eq!(
+            review("duplicate").unwrap_err(),
+            "Hãy lật lại thẻ trước khi chấm."
+        );
+        assert_eq!(log_count(), 1);
+    }
+
+    #[test]
+    fn image_review_retries_after_busy_begin() {
+        check_image_review_retry(false);
+    }
+
+    #[test]
+    fn image_review_retries_after_busy_commit() {
+        check_image_review_retry(true);
     }
 
     #[test]
