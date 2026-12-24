@@ -247,6 +247,44 @@ fn aho_corasick_enforces_vietnamese_boundaries_excludes_generic_bookmarks_and_em
 }
 
 #[test]
+fn cloze_syllable_does_not_match_compounds_unless_explicitly_tagged() {
+    let conn = open_in_memory_database().unwrap();
+    conn.execute_batch(
+        "INSERT INTO flashcard_decks (id, name, created_ms, updated_ms)
+         VALUES ('deck', 'Test', 1, 1);
+         INSERT INTO flashcards (
+            id, deck_id, card_type, front, back, cloze_template, source_kind, created_ms, updated_ms
+         ) VALUES ('card', 'deck', 'cloze', 'Test', '', '{{c1::tiền}}', 'manual', 1, 1);",
+    )
+    .unwrap();
+
+    let text = "tiền sử và tiền mê";
+    let index = KnowledgeIndex::rebuild_from_db(&conn).unwrap();
+    assert_eq!(index.scan_text(text), []);
+    assert!(index.lookup_term("tiền").is_empty());
+
+    insert_test_book(&conn, "book", "Test", 1, 1);
+    insert_test_highlight(
+        &conn,
+        TestHighlight {
+            id: "tag",
+            book_id: "book",
+            page_index: 0,
+            quoted_text: text,
+            note_text: "",
+            term_tags_json: r#"["tiền"]"#,
+            updated_ms: 2,
+            deleted_at_ms: None,
+        },
+    );
+    let index = KnowledgeIndex::rebuild_from_db(&conn).unwrap();
+    assert_eq!(index.scan_text(text).len(), 2);
+    let evidence = index.lookup_term("tiền");
+    assert_eq!(evidence.len(), 1);
+    assert_eq!(evidence[0].source_kind, TermSourceKind::HighlightTag);
+}
+
+#[test]
 fn extracts_curated_terms_from_all_four_sources_and_ignores_soft_deleted_rows() {
     let conn = open_in_memory_database().unwrap();
     let book_id = Uuid::new_v4().to_string();
