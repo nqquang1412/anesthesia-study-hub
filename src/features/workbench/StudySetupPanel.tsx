@@ -16,7 +16,7 @@ import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import './studySetup.css';
-import { type FormEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
 import {
   type QBankFilterCatalog,
   type QuestionPoolFilter,
@@ -27,7 +27,6 @@ import {
 import {
   BUILTIN_STUDY_PRESETS,
   createQuickStudyInput,
-  presetParameters,
   studyModeLabel,
   loadCustomStudyPresets,
   resolvePresetModules,
@@ -108,16 +107,23 @@ function PresetChoice({ preset, catalog, loading, selectedMatch, onApply }: {
       onClick={() => onApply(resolved)}
     >
       <strong className={custom ? 'pr-10 wrap-anywhere' : undefined}>{preset.name}</strong>
-      <span className="panel-sub">
-        {custom ? presetParameters(resolved, option.label) : preset.subtitle}
-        {moduleExternalIds.length < preset.moduleExternalIds.length && (
-          moduleExternalIds.length ? ' · Chỉ dùng chuyên đề hiện có' : ' · Áp dụng cho tất cả chuyên đề'
+      <div className="setup-preset-chips">
+        <span className="setup-preset-chip num">
+          {resolved.questionLimit === null ? 'Tất cả câu' : `Yêu cầu ${formatViNumber(resolved.questionLimit)} câu`}
+        </span>
+        {custom && resolved.mode === 'exam' && (
+          <span className="setup-preset-chip num">{resolved.examMinutes} phút</span>
         )}
-      </span>
-      <span className="mt-auto text-label font-medium num">
-        {loading || count === undefined ? 'Đang đếm…'
-          : count === null ? 'Chưa đếm được' : `Khớp ${formatViNumber(count)} câu`}
-      </span>
+        <span className="mt-auto text-label font-medium num">
+          {loading || count === undefined ? 'Đang đếm…'
+            : count === null ? 'Chưa đếm được' : `Khớp ${formatViNumber(count)} câu`}
+        </span>
+      </div>
+      {moduleExternalIds.length < preset.moduleExternalIds.length && (
+        <span className="setup-meta-text">
+          {moduleExternalIds.length ? 'Chỉ dùng chuyên đề hiện có' : 'Áp dụng cho tất cả chuyên đề'}
+        </span>
+      )}
     </button>
   );
 }
@@ -151,23 +157,11 @@ export function StudySetupPanel({
   onOpenSettings,
 }: StudySetupPanelProps) {
   const [practiceOnly, setPracticeOnly] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
+  const [activeTab, setActiveTab] = useState<'presets' | 'filters' | 'recent'>('presets');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const showSubmitBusy = useDelayedBusy(isSubmitting, { resetImmediate: Boolean(errorMessage) });
   const filterSwitch = useRef<HTMLButtonElement>(null);
-  const summaryRef = useRef<HTMLElement>(null);
   const summaryId = useId();
-  const attachSummary = useCallback((panel: HTMLElement | null) => {
-    summaryRef.current = panel;
-    const stage = panel?.closest('.main-stage');
-    if (!panel || !stage || typeof ResizeObserver !== 'function') return;
-    // Chỉ ghim khi cả phần tóm tắt và nút bắt đầu còn vừa vùng cuộn.
-    const observer = new ResizeObserver(() => {
-      panel.toggleAttribute('data-fits', panel.offsetHeight + 32 <= stage.clientHeight);
-    });
-    observer.observe(panel);
-    observer.observe(stage);
-    return () => { observer.disconnect(); summaryRef.current = null; };
-  }, []);
   const [mode, setMode] = useState<StudyMode>(initialPreset?.mode ?? 'tutor');
   const [pool, setPool] = useState<QuestionPoolFilter>(initialPreset?.pool ?? 'all');
   const [selectedModules, setSelectedModules] = useState<string[]>(
@@ -204,10 +198,12 @@ export function StudySetupPanel({
   const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
   const practiceBusy = !!practice && (practiceOnly || mode === 'exam' ||
     (practice.mode === 'exam' && practice.status === 'inProgress'));
-  const activeExamLocked =
-    (practice?.mode === 'exam' && practice.status === 'inProgress') ||
-    sessions.some((s) => s.mode === 'exam' && s.status === 'inProgress');
-  const invalid = practiceBusy || unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
+  const activeExamSession =
+    practice?.mode === 'exam' && practice.status === 'inProgress'
+      ? practice
+      : sessions.find((s) => s.mode === 'exam' && s.status === 'inProgress') ?? null;
+  const activeExamLocked = activeExamSession !== null;
+  const invalid = activeExamLocked || practiceBusy || unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
   const [showCustom, setShowCustom] = useState(false);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
@@ -310,6 +306,19 @@ export function StudySetupPanel({
     }
   };
 
+  const handleResetFilters = () => {
+    if (errorMessage) onClearError();
+    setActivePresetId(null);
+    setPool('all');
+    setSelectedModules([]);
+    setSelectedLessons([]);
+    setSelectedDifficulties([]);
+    setLimitText('10');
+    setMinutesText('15');
+    setKeepCaseOrder(true);
+    setShuffle(false);
+  };
+
   const handleLaunch = () => {
     if (isSubmitting || isLoading || invalid || !available) {
       return;
@@ -359,6 +368,13 @@ export function StudySetupPanel({
     selectedDifficulties.length > 0
       ? ` · Độ khó ${[...selectedDifficulties].sort((a, b) => a - b).join(', ')}`
       : '';
+  const canResetFilters =
+    available === 0 ||
+    invalidLimit ||
+    (mode === 'exam' && invalidMinutes) ||
+    unavailable.length > 0 ||
+    unsupported ||
+    Boolean(errorMessage?.includes('no active questions matched the selected filters'));
 
   if (isLoading && !catalog) {
     return (
@@ -419,10 +435,10 @@ export function StudySetupPanel({
   return (
     <div
       data-testid="study-setup-panel"
-      className="study-setup mx-auto w-full max-w-[1240px] px-4 py-5 pb-28 md:px-7 md:pb-8"
+      className="study-setup mx-auto w-full max-w-[1240px] px-4 py-4 pb-28 md:px-7 md:pb-8"
     >
       {practice && (
-        <div className="practice-notice mb-4">
+        <div className="practice-notice mb-3">
           <span className="num">Luyện nháp · {practice.title} · {practice.answeredCount}/{practice.totalItems} câu</span>
           <button className="ash-btn" data-variant="secondary" type="button" disabled={isLoading}
             onClick={() => onResumeOrOpenSession(practice)}>
@@ -430,40 +446,11 @@ export function StudySetupPanel({
           </button>
         </div>
       )}
-      <div className="panel-head mb-4">
-        <h1 className="dash-title">Thiết lập phiên học</h1>
-        <button
-          type="button"
-          className="ash-btn"
-          data-variant="secondary"
-          onClick={onOpenQuickPreview}
-          disabled={isLoading || (practice?.mode === 'exam' && practice.status === 'inProgress')}
-        >
-          <Eye size={16} aria-hidden="true" /> Duyệt nhanh QBank
-        </button>
-      </div>
-
-      <section
-        data-testid="setup-quick-study"
-        aria-label="Phiên nhanh 5 đến 10 phút"
-        className="setup-quick-card mb-4 flex flex-col gap-2 rounded-xl border p-3.5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-0.5">
-            <h2 className="setup-text-primary m-0 text-title font-semibold">
-              Phiên nhanh 5–10 phút
-            </h2>
-            <p className="setup-text-secondary m-0 text-label">
-              {activeExamLocked
-                ? 'Đang có bài thi thử chưa nộp — khóa Phiên nhanh cho đến khi nộp bài.'
-                : totalQuestions === 0
-                  ? 'Chưa có câu hỏi khả dụng để tạo phiên nhanh.'
-                  : totalQuestions < 10
-                    ? `Ưu tiên câu đến hạn FSRS-5 và câu sai gần nhất (hiện có ${formatViNumber(totalQuestions)} câu khả dụng).`
-                    : 'Ưu tiên câu đến hạn FSRS-5 và câu sai gần nhất. Chấm từng câu.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <header className="setup-header mb-3" data-testid="setup-quick-study">
+        <div className="setup-header-row">
+          <h1 className="dash-title">Thiết lập phiên học</h1>
+          <div className="setup-quick-actions" role="group" aria-label="Phiên nhanh và duyệt câu hỏi">
+            <span className="setup-quick-label">Phiên nhanh</span>
             {([5, 10] as const).map((count) => (
               <button
                 key={count}
@@ -471,75 +458,87 @@ export function StudySetupPanel({
                 data-testid={`setup-quick-study-${count}`}
                 disabled={isLoading || isSubmitting || activeExamLocked || totalQuestions === 0}
                 onClick={() => onStartSession(createQuickStudyInput(count), false)}
-                className="ash-btn min-h-touch px-3.5 font-medium num"
+                className="ash-btn min-h-touch num"
                 data-variant="secondary"
+                aria-label={`Phiên nhanh ${count} câu (~${count} phút)`}
               >
                 <Play size={16} aria-hidden="true" />
-                <span>
-                  Phiên nhanh {count} câu (~{count} phút)
-                </span>
+                <span>{count} câu</span>
               </button>
             ))}
+            <button
+              type="button"
+              className="ash-btn min-h-touch"
+              data-variant="secondary"
+              onClick={onOpenQuickPreview}
+              disabled={isLoading || (practice?.mode === 'exam' && practice.status === 'inProgress')}
+            >
+              <Eye size={16} aria-hidden="true" /> Duyệt nhanh QBank
+            </button>
           </div>
         </div>
-      </section>
+        {(activeExamLocked || totalQuestions === 0 || totalQuestions < 10) && (
+          <p className="setup-text-secondary m-0 text-label" role={activeExamLocked ? 'status' : undefined}>
+            {activeExamLocked
+              ? 'Đang có bài thi thử chưa nộp — khóa Phiên nhanh cho đến khi nộp bài.'
+              : totalQuestions === 0
+                ? 'Chưa có câu hỏi khả dụng để tạo phiên nhanh.'
+                : `Hiện có ${formatViNumber(totalQuestions)} câu khả dụng.`}
+          </p>
+        )}
+      </header>
 
       <div className="setup-layout">
-        <section className="setup-filters bg-[var(--bg-card)]" aria-label="Mẫu đề và bộ lọc">
+        <section className="setup-filters bg-[var(--bg-card)]" aria-label="Mẫu đề, bộ lọc và phiên gần đây">
           <RadioGroup className="ash-seg-group setup-switch" aria-label="Cách chọn câu hỏi">
-            <Radio className="ash-seg min-h-touch" checked={!showFilters} aria-controls={`${summaryId}-presets`}
-              onClick={() => setShowFilters(false)}>
+            <Radio className="ash-seg min-h-touch" checked={activeTab === 'presets'} aria-controls={`${summaryId}-presets`}
+              onClick={() => setActiveTab('presets')}>
               Mẫu đề
             </Radio>
-            <Radio ref={filterSwitch} className="ash-seg min-h-touch" checked={showFilters} aria-controls={`${summaryId}-filters`}
-              onClick={() => setShowFilters(true)}>
+            <Radio ref={filterSwitch} className="ash-seg min-h-touch" checked={activeTab === 'filters'} aria-controls={`${summaryId}-filters`}
+              onClick={() => setActiveTab('filters')}>
               <ListFilter size={16} aria-hidden="true" /> Bộ lọc
             </Radio>
+            <Radio className="ash-seg min-h-touch" checked={activeTab === 'recent'} aria-controls={`${summaryId}-recent`}
+              onClick={() => setActiveTab('recent')}>
+              Gần đây{sessions.length > 0 ? ` (${sessions.length})` : ''}
+            </Radio>
           </RadioGroup>
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Phân loại mẫu đề">
-            <div className="ash-seg-group setup-mode-group" role="radiogroup" aria-label="Chế độ làm bài">
-              {(['tutor', 'exam'] as const).map((value) => (
-                <label key={value} className={`ash-seg setup-mode ${mode === value ? 'is-active' : ''}`}>
-                  <input
-                    type="radio"
-                    name="study-mode"
-                    value={value}
-                    checked={mode === value}
-                    onChange={() => {
-                      markEdited();
-                      setMode(value);
-                      setShowCustom(false);
-                    }}
-                  />
-                  {studyModeLabel(value)}
-                </label>
-              ))}
+          {activeTab !== 'recent' && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Phân loại mẫu đề">
+              <div className="ash-seg-group setup-mode-group" role="radiogroup" aria-label="Chế độ làm bài">
+                {(['tutor', 'exam'] as const).map((value) => (
+                  <label key={value} className={`ash-seg setup-mode ${mode === value ? 'is-active' : ''}`}>
+                    <input
+                      type="radio"
+                      name="study-mode"
+                      value={value}
+                      checked={mode === value}
+                      onChange={() => {
+                        markEdited();
+                        setMode(value);
+                        setShowCustom(false);
+                      }}
+                    />
+                    {studyModeLabel(value)}
+                  </label>
+                ))}
+              </div>
+              {activeTab === 'presets' && (
+                <button
+                  type="button"
+                  className="ash-btn min-h-touch"
+                  data-variant="ghost"
+                  aria-pressed={showCustom}
+                  aria-controls={`${summaryId}-presets`}
+                  onClick={() => setShowCustom((current) => !current)}
+                >
+                  Của tôi ({customPresets.length})
+                </button>
+              )}
             </div>
-            {!showFilters && (
-              <button
-                type="button"
-                className="ash-btn min-h-touch"
-                data-variant="ghost"
-                aria-pressed={showCustom}
-                aria-controls={`${summaryId}-presets`}
-                onClick={() => setShowCustom((current) => !current)}
-              >
-                Của tôi ({customPresets.length})
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            className="ash-btn setup-jump"
-            data-variant="secondary"
-            onClick={() => {
-              summaryRef.current?.focus({ preventScroll: true });
-              summaryRef.current?.scrollIntoView({ block: 'start' });
-            }}
-          >
-            Xem tóm tắt · {limitSummary}
-          </button>
-          <div className="setup-page" hidden={showFilters} id={`${summaryId}-presets`}>
+          )}
+          <div className="setup-page" hidden={activeTab !== 'presets'} id={`${summaryId}-presets`}>
             <div className="panel-head">
               <h2 className="panel-title">{showCustom ? 'Mẫu đã lưu' : 'Mẫu đề nhanh'}</h2>
               <button
@@ -590,7 +589,7 @@ export function StudySetupPanel({
             {storageError && (
               <p role="alert">Không ghi được vào bộ nhớ. Thay đổi mẫu chỉ có hiệu lực trong phiên này.</p>
             )}
-            {!showFilters && (visiblePresets.length === 0 ? (
+            {activeTab === 'presets' && (visiblePresets.length === 0 ? (
               <p className="panel-sub">Chưa có mẫu riêng. Chọn bộ lọc rồi bấm “Lưu cấu hình hiện tại”.</p>
             ) : (
               <div className="preset-grid">
@@ -618,7 +617,7 @@ export function StudySetupPanel({
               </div>
             ))}
           </div>
-          <div className="setup-page" hidden={!showFilters} id={`${summaryId}-filters`}>
+          <div className="setup-page" hidden={activeTab !== 'filters'} id={`${summaryId}-filters`}>
             <div className="setup-part">
               <div className="panel-head">
                 <h2 className="panel-title">Bộ lọc câu hỏi</h2>
@@ -834,286 +833,421 @@ export function StudySetupPanel({
                 })}
               </RadioGroup>
               <p className="panel-sub">
-                Số câu theo từng nhóm, trước khi lọc chuyên đề, bài và độ khó. Một câu có thể thuộc nhiều
-                nhóm.
+                Số câu từng nhóm trước khi lọc thêm.
               </p>
             </div>
+          </div>
 
-            <div className="setup-part">
-              <label className="setup-toggle min-h-touch min-w-12">
-                <input
-                  type="checkbox"
-                  checked={keepCaseOrder}
-                  onChange={(e) => {
-                    markEdited();
-                    setKeepCaseOrder(e.target.checked);
-                  }}
-                />
-                Giữ liền mạch ca lâm sàng tuần tự
-              </label>
-              <label className="setup-toggle min-h-touch min-w-12">
-                <input
-                  type="checkbox"
-                  checked={shuffle}
-                  onChange={(e) => {
-                    markEdited();
-                    setShuffle(e.target.checked);
-                  }}
-                />
-                Trộn thứ tự
-              </label>
-            </div>
+          <div className="setup-page" hidden={activeTab !== 'recent'} id={`${summaryId}-recent`}>
+            <section aria-label="Các phiên học gần đây" className="setup-recent-panel flex flex-col gap-2.5">
+              <h2 className="setup-text-primary m-0 text-title font-semibold">Phiên học gần đây</h2>
+              {sessions.length === 0 ? (
+                <p className="setup-text-muted m-0 text-label">
+                  Chưa có phiên học nào được lưu.
+                </p>
+              ) : (
+                <div className="setup-recent-list flex flex-col gap-2">
+                  {sessions.map((sess) => (
+                    <article
+                      key={sess.id}
+                      className="setup-session-card flex flex-col gap-2 rounded-lg border p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="setup-text-primary truncate text-label font-medium">
+                            {sess.title}
+                          </div>
+                          <div className="setup-meta-text mt-0.5">
+                            {sess.mode === 'exam' ? 'Thi thử' : 'Chấm từng câu'} · {formatSessionStatusLabel(sess)}
+                          </div>
+                        </div>
+                        {sess.scorePercent !== null && (
+                          <span
+                            className="setup-session-score num rounded px-1.5 py-0.5 font-medium"
+                            data-perfect={sess.scorePercent === 100 ? 'true' : undefined}
+                          >
+                            {Math.round(sess.scorePercent)}%
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="setup-session-count flex items-center justify-between gap-2">
+                        <span className="num">
+                          {sess.answeredCount} / {sess.totalItems} câu
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => onResumeOrOpenSession(sess)}
+                          className="ash-btn min-h-touch px-3"
+                          data-variant="secondary"
+                          data-size="sm"
+                        >
+                          {sess.status === 'paused'
+                            ? 'Tiếp tục'
+                            : sess.status === 'submitted'
+                              ? 'Xem lại'
+                              : 'Mở phiên'}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
         </section>
 
         <div className="setup-side">
-          {/* Khung bao giới hạn chỗ dính trong hàng của bộ lọc, không phủ danh sách bên dưới. */}
           <div className="setup-launch-slot">
-          <section
-            ref={attachSummary}
-            tabIndex={-1}
-            className="setup-launch"
-            aria-label="Thiết lập phiên học mới"
-          >
-            <h2 className="panel-title">Tóm tắt phiên học</h2>
-            {mode === 'exam' && (
-              <>
-                <h3 className="flex items-center gap-2">
-                  <Clock size={16} /> Thời lượng bài thi (phút)
-                </h3>
-                <div className="flex flex-wrap items-center gap-2">
-                  <RadioGroup className="ash-seg-group setup-minutes-group" aria-label="Mốc thời lượng thi thử">
-                    {EXAM_MINUTE_PRESETS.map((mins) => (
-                      <Radio
-                        key={mins}
-                        className="ash-seg"
-                        checked={examMinutes === mins}
-                        onClick={() => {
-                          markEdited();
-                          setMinutesText(String(mins));
-                        }}
-                      >
-                        {mins}
-                      </Radio>
-                    ))}
-                  </RadioGroup>
-                  <input
-                    aria-label="Số phút thi thử"
-                    type="number"
-                    min={1}
-                    max={240}
-                    inputMode="numeric"
-                    className="field-input w-20"
-                    value={minutesText}
-                    aria-invalid={invalidMinutes}
-                    onChange={(e) => {
-                      markEdited();
-                      setMinutesText(e.target.value);
-                    }}
-                  />
-                </div>
-                {invalidMinutes && <p role="alert">Nhập số phút nguyên từ 1 đến 240.</p>}
-              </>
-            )}
-            <div className="setup-summary">
-              <strong>
-                {scopeSummary}
-                {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
-                {difficultySummary} · {limitSummary}
-              </strong>
-              <p>
-                {selectedPool.label}
-                {shuffle && ' · Trộn thứ tự'}
-              </p>
-              <button
-                type="button"
-                className="ash-btn setup-edit-filters"
-                data-variant="ghost"
-                onClick={() => {
-                  setShowFilters(true);
-                  filterSwitch.current?.focus({ preventScroll: true });
-                  filterSwitch.current?.scrollIntoView({ block: 'center' });
-                }}
-              >
-                <ListFilter size={16} aria-hidden="true" /> Chỉnh bộ lọc
-              </button>
-              {mode === 'exam' && <p className="panel-sub">Thi nghiêm ngặt, không xem giải thích trong bài.</p>}
-            </div>
-
-            <div className="setup-part">
-              <label htmlFor={`${summaryId}-title`}>Tên phiên học (tùy chọn)</label>
-              <input
-                type="text"
-                id={`${summaryId}-title`}
-                value={customTitle}
-                onChange={(e) => setCustomTitle(e.target.value)}
-                aria-label="Tên phiên học (tùy chọn)"
-                className="field-input"
-              />
-            </div>
-            {matching.supported && (
-              <div className="setup-part">
-                <label className="setup-toggle min-h-touch">
-                  <input type="checkbox" checked={practiceOnly} onChange={(e) => setPracticeOnly(e.target.checked)} />
-                  Luyện nháp
-                </label>
-                <p className="panel-sub">{practiceBusy ? 'Mở lại và đóng phiên nháp hiện tại trước khi bắt đầu.'
-                  : practiceOnly ? 'Không lưu kết quả hay đổi lịch ôn. Thoát ứng dụng hoặc Android đóng tiến trình sẽ mất phiên.'
-                  : mode === 'exam' ? 'Cập nhật FSRS-5 khi nộp bài.'
-                  : 'Xem giải thích và cập nhật FSRS-5 khi chấm từng câu.'}</p>
-              </div>
-            )}
-            <div className="setup-launch-summary" aria-live="polite" aria-atomic="true" id={summaryId}>
-              <strong>{practiceOnly ? 'Luyện nháp' : 'Lưu kết quả'} · {duration}</strong>
-              {expected !== null && typeof available === 'number' && !unsupported && !unavailable.length && (
-                <p>
-                  {matching.supported ? 'Khớp' : 'Tối đa'} {formatViNumber(available)} câu · Yêu cầu {limitSummary}
-                  {expected > 0 && matching.supported && ` · Dự kiến ${formatViNumber(expected)} câu`}
-                </p>
-              )}
-              {keepCaseOrder && (
-                <p className="panel-sub">Giữ các bước phù hợp trong ca.
-                  {questionLimit !== null && ' Số câu thực tế có thể ít hơn hoặc vượt giới hạn.'}
-                </p>
-              )}
-            </div>
-            {invalidLimit || unavailable.length ? (
-              <p role="alert">{invalidLimit
-                ? 'Kiểm tra lại số câu trong bộ lọc.'
-                : 'Có bài ngoài chuyên đề đã chọn. Hãy chỉnh bộ lọc.'}</p>
-            ) : unsupported ? (
-              <p role="alert">Phiên bản này chưa hỗ trợ bộ lọc đã chọn. Hãy đổi mẫu hoặc tải lại.</p>
-            ) : available === undefined ? (
-              <p role="status">Đang đếm câu phù hợp…</p>
-            ) : available === null ? (
-              <div role="alert">Không thể đếm câu phù hợp. <button className="ash-btn" data-variant="secondary" data-size="sm" type="button" onClick={matching.refresh}>Thử đếm lại</button></div>
-            ) : available === 0 ? (
-              <div role="status">
-                <p>Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc bỏ bớt bộ lọc.</p>
-                {!errorMessage && (
+            <section
+              className="setup-launch"
+              aria-label="Thiết lập phiên học mới"
+            >
+              <div className="setup-launch-body">
+                <div className="panel-head">
+                  <h2 className="panel-title">Tóm tắt phiên học</h2>
                   <button
                     type="button"
-                    className="ash-btn mt-2"
+                    className="ash-btn setup-edit-filters"
                     data-variant="ghost"
-                    disabled={isLoading}
-                    onClick={onRefresh}
+                    data-size="sm"
+                    onClick={() => {
+                      setActiveTab('filters');
+                      filterSwitch.current?.focus({ preventScroll: true });
+                      filterSwitch.current?.scrollIntoView({ block: 'center' });
+                    }}
                   >
-                    <RefreshCw size={16} /> Tải lại bộ lọc
+                    <ListFilter size={16} aria-hidden="true" /> Chỉnh bộ lọc
                   </button>
-                )}
-              </div>
-            ) : (
-              !invalidLimit &&
-              questionLimit !== null &&
-              available < questionLimit && (
-                <p role="status" className="text-[var(--warn)]">
-                  {matching.supported ? 'Có' : 'Có tối đa'} {formatViNumber(available)} câu phù hợp, ít hơn{' '}
-                  {formatViNumber(questionLimit)} câu đã chọn.
-                </p>
-              )
-            )}
-            {errorMessage && (
-              <div role="alert">
-                <p>
-                  {errorMessage.includes('no active questions matched the selected filters')
-                    ? 'Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc bỏ bớt bộ lọc.'
-                    : `Không thể hoàn tất thao tác. ${errorMessage}`}
-                </p>
-                <button
-                  type="button"
-                  className="ash-btn mt-2"
-                  data-variant="ghost"
-                  onClick={onRefresh}
-                  disabled={isLoading}
-                >
-                  <RefreshCw size={16} /> Tải lại bộ lọc
-                </button>
-              </div>
-            )}
-            <button
-              type="button"
-              className="ash-btn min-h-touch w-full"
-              data-variant="primary"
-              disabled={isLoading || isSubmitting || invalid || !available}
-              {...busyButtonProps(showSubmitBusy)}
-              aria-describedby={summaryId}
-              onClick={handleLaunch}
-            >
-              <Play size={16} aria-hidden="true" />
-              {isSubmitting
-                ? 'Đang khởi tạo…'
-                : isLoading
-                  ? 'Đang tải…'
-                  : practiceOnly ? 'Bắt đầu luyện nháp'
-                  : mode === 'exam'
-                    ? 'Bắt đầu thi thử'
-                    : 'Bắt đầu phiên Gia sư'}
-            </button>
-          </section>
-          </div>
-          {/* Recent Sessions Column */}
-          <section
-            aria-label="Các phiên học gần đây"
-            className="setup-recent-card flex flex-col gap-2.5 rounded-xl border p-4 md:p-5"
-          >
-            <h2 className="setup-text-primary m-0 text-title font-semibold">
-              Phiên học gần đây
-            </h2>
+                </div>
 
-            {sessions.length === 0 ? (
-              <p className="setup-text-muted m-0 text-label">
-                Chưa có phiên học nào được lưu.
-              </p>
-            ) : (
-              <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-0.5">
-                {sessions.map((sess) => (
-                  <article
-                    key={sess.id}
-                    className="setup-session-card flex flex-col gap-2 rounded-lg border p-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="setup-text-primary truncate text-label font-medium">
-                          {sess.title}
-                        </div>
-                        <div className="setup-meta-text mt-0.5">
-                          {sess.mode === 'exam' ? 'Thi thử' : 'Chấm từng câu'} · {formatSessionStatusLabel(sess)}
-                        </div>
-                      </div>
-                      {sess.scorePercent !== null && (
-                        <span
-                          className="setup-session-score num rounded px-1.5 py-0.5 font-medium"
-                          data-perfect={sess.scorePercent === 100 ? 'true' : undefined}
-                        >
-                          {Math.round(sess.scorePercent)}%
-                        </span>
-                      )}
+                {mode === 'exam' && (
+                  <div className="setup-exam-time">
+                    <h3 className="flex items-center gap-2">
+                      <Clock size={16} aria-hidden="true" /> Thời lượng bài thi (phút)
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <RadioGroup className="ash-seg-group setup-minutes-group" aria-label="Mốc thời lượng thi thử">
+                        {EXAM_MINUTE_PRESETS.map((mins) => (
+                          <Radio
+                            key={mins}
+                            className="ash-seg"
+                            checked={examMinutes === mins}
+                            onClick={() => {
+                              markEdited();
+                              setMinutesText(String(mins));
+                            }}
+                          >
+                            {mins}
+                          </Radio>
+                        ))}
+                      </RadioGroup>
+                      <input
+                        aria-label="Số phút thi thử"
+                        type="number"
+                        min={1}
+                        max={240}
+                        inputMode="numeric"
+                        className="field-input w-20"
+                        value={minutesText}
+                        aria-invalid={invalidMinutes}
+                        onChange={(e) => {
+                          markEdited();
+                          setMinutesText(e.target.value);
+                        }}
+                      />
                     </div>
+                    {invalidMinutes && <p role="alert">Nhập số phút nguyên từ 1 đến 240.</p>}
+                  </div>
+                )}
 
-                    <div className="setup-session-count flex items-center justify-between gap-2">
-                      <span className="num">
-                        {sess.answeredCount} / {sess.totalItems} câu
-                      </span>
+                <div className="setup-summary setup-launch-summary" aria-live="polite" aria-atomic="true" id={summaryId}>
+                  <strong className="setup-summary-row">
+                    {practiceOnly ? 'Luyện nháp' : 'Lưu kết quả'} · {duration}
+                  </strong>
+                  <p className="setup-summary-row m-0">
+                    {selectedPool.label} · {scopeSummary}
+                    {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
+                    {difficultySummary} · {limitSummary}
+                    {shuffle && ' · Trộn'}
+                  </p>
+                  <p className="setup-summary-row m-0 num">
+                    {expected !== null && typeof available === 'number' && !unsupported && !unavailable.length ? (
+                      <>
+                        {matching.supported ? 'Khớp' : 'Tối đa'} {formatViNumber(available)} câu · Yêu cầu {limitSummary}
+                        {expected > 0 && matching.supported && ` · Dự kiến ${formatViNumber(expected)} câu`}
+                      </>
+                    ) : (
+                      limitSummary
+                    )}
+                  </p>
+                  {mode === 'exam' && (
+                    <p className="panel-sub m-0">Thi nghiêm ngặt, không xem giải thích trong bài.</p>
+                  )}
+                  {keepCaseOrder && questionLimit !== null && (
+                    <p className="panel-sub m-0">Giữ ca: số câu thực tế có thể ít hơn hoặc vượt giới hạn.</p>
+                  )}
+                </div>
+
+                <details className="setup-advanced" open={advancedOpen}>
+                  <summary
+                    className="min-h-touch"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setAdvancedOpen((open) => !open);
+                    }}
+                  >
+                    <span>
+                      Tùy chọn nâng cao
+                      {practiceOnly && ' · Luyện nháp'}
+                    </span>
+                    <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+                  </summary>
+                  <div className="setup-advanced-body">
+                    <div className="setup-part">
+                      <label htmlFor={`${summaryId}-title`}>Tên phiên học (tùy chọn)</label>
+                      <input
+                        type="text"
+                        id={`${summaryId}-title`}
+                        value={customTitle}
+                        onChange={(e) => setCustomTitle(e.target.value)}
+                        aria-label="Tên phiên học (tùy chọn)"
+                        className="field-input"
+                      />
+                    </div>
+                    {matching.supported && (
+                      <div className="setup-part">
+                        <label className="setup-toggle min-h-touch min-w-12">
+                          <input type="checkbox" checked={practiceOnly} onChange={(e) => setPracticeOnly(e.target.checked)} />
+                          Luyện nháp
+                        </label>
+                        {(practiceBusy || practiceOnly) && (
+                          <p className="panel-sub m-0">
+                            {practiceBusy
+                              ? 'Mở lại và đóng phiên nháp hiện tại trước khi bắt đầu.'
+                              : 'Không lưu kết quả hay đổi lịch ôn. Thoát ứng dụng hoặc Android đóng tiến trình sẽ mất phiên.'}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <div className="setup-part">
+                      <label className="setup-toggle min-h-touch min-w-12">
+                        <input
+                          type="checkbox"
+                          checked={keepCaseOrder}
+                          onChange={(e) => {
+                            markEdited();
+                            setKeepCaseOrder(e.target.checked);
+                          }}
+                        />
+                        Giữ liền mạch ca lâm sàng tuần tự
+                      </label>
+                      <label className="setup-toggle min-h-touch min-w-12">
+                        <input
+                          type="checkbox"
+                          checked={shuffle}
+                          onChange={(e) => {
+                            markEdited();
+                            setShuffle(e.target.checked);
+                          }}
+                        />
+                        Trộn thứ tự
+                      </label>
+                    </div>
+                  </div>
+                </details>
+
+                {activeExamLocked ? (
+                  <div role="alert" className="setup-lock-alert">
+                    <p className="m-0">Đang có bài thi thử đang chạy. Hãy hoàn tất hoặc mở lại bài thi trước khi tạo phiên mới.</p>
+                    <button
+                      type="button"
+                      className="ash-btn mt-2"
+                      data-variant="secondary"
+                      data-size="sm"
+                      disabled={isLoading}
+                      onClick={() => onResumeOrOpenSession(activeExamSession)}
+                    >
+                      Mở bài thi đang chạy
+                    </button>
+                  </div>
+                ) : practiceBusy ? (
+                  <div role="alert" className="setup-lock-alert">
+                    <p className="m-0">Mở lại và đóng phiên nháp hiện tại trước khi bắt đầu.</p>
+                  </div>
+                ) : invalidLimit || (mode === 'exam' && invalidMinutes) || unavailable.length ? (
+                  <div role="alert" className="setup-lock-alert">
+                    <p className="m-0">
+                      {invalidLimit
+                        ? 'Kiểm tra lại số câu trong bộ lọc.'
+                        : mode === 'exam' && invalidMinutes
+                          ? 'Kiểm tra lại số phút thi thử (1–240 phút).'
+                          : 'Có bài ngoài chuyên đề đã chọn. Hãy chỉnh hoặc đặt lại bộ lọc.'}
+                    </p>
+                    <button
+                      type="button"
+                      className="ash-btn mt-2"
+                      data-variant="secondary"
+                      data-size="sm"
+                      onClick={handleResetFilters}
+                    >
+                      Đặt lại bộ lọc
+                    </button>
+                  </div>
+                ) : unsupported ? (
+                  <div role="alert" className="setup-lock-alert">
+                    <p className="m-0">Phiên bản này chưa hỗ trợ bộ lọc đã chọn. Hãy đặt lại bộ lọc hoặc tải lại.</p>
+                    <button
+                      type="button"
+                      className="ash-btn mt-2"
+                      data-variant="secondary"
+                      data-size="sm"
+                      onClick={handleResetFilters}
+                    >
+                      Đặt lại bộ lọc
+                    </button>
+                  </div>
+                ) : available === undefined ? (
+                  <p role="status" className="m-0">Đang đếm câu phù hợp…</p>
+                ) : available === null ? (
+                  <div role="alert" className="setup-lock-alert">
+                    Không thể đếm câu phù hợp.{' '}
+                    <button className="ash-btn" data-variant="secondary" data-size="sm" type="button" onClick={matching.refresh}>
+                      Thử đếm lại
+                    </button>
+                  </div>
+                ) : available === 0 ? (
+                  <div role="status" className="setup-lock-alert">
+                    <p className="m-0">Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc đặt lại bộ lọc.</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
                       <button
                         type="button"
-                        disabled={isLoading}
-                        onClick={() => onResumeOrOpenSession(sess)}
-                        className="ash-btn min-h-touch px-3"
+                        className="ash-btn"
                         data-variant="secondary"
                         data-size="sm"
+                        onClick={handleResetFilters}
                       >
-                        {sess.status === 'paused'
-                          ? 'Tiếp tục'
-                          : sess.status === 'submitted'
-                            ? 'Xem lại'
-                            : 'Mở phiên'}
+                        Đặt lại bộ lọc
+                      </button>
+                      {!errorMessage && (
+                        <button
+                          type="button"
+                          className="ash-btn"
+                          data-variant="ghost"
+                          data-size="sm"
+                          disabled={isLoading}
+                          onClick={onRefresh}
+                        >
+                          <RefreshCw size={16} aria-hidden="true" /> Tải lại bộ lọc
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  !invalidLimit &&
+                  questionLimit !== null &&
+                  available < questionLimit && (
+                    <p role="status" className="m-0 text-[var(--warn)]">
+                      {matching.supported ? 'Có' : 'Có tối đa'} {formatViNumber(available)} câu phù hợp, ít hơn{' '}
+                      {formatViNumber(questionLimit)} câu đã chọn.
+                    </p>
+                  )
+                )}
+                {errorMessage && (
+                  <div role="alert" className="setup-lock-alert">
+                    <p className="m-0">
+                      {errorMessage.includes('no active questions matched the selected filters')
+                        ? 'Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc đặt lại bộ lọc.'
+                        : `Không thể hoàn tất thao tác. ${errorMessage}`}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {errorMessage.includes('no active questions matched the selected filters') && (
+                        <button
+                          type="button"
+                          className="ash-btn"
+                          data-variant="secondary"
+                          data-size="sm"
+                          onClick={handleResetFilters}
+                        >
+                          Đặt lại bộ lọc
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="ash-btn"
+                        data-variant="ghost"
+                        data-size="sm"
+                        onClick={onRefresh}
+                        disabled={isLoading}
+                      >
+                        <RefreshCw size={16} aria-hidden="true" /> Tải lại bộ lọc
                       </button>
                     </div>
-                  </article>
-                ))}
+                  </div>
+                )}
               </div>
-            )}
-          </section>
+
+              <div className="setup-launch-bar">
+                <div className="setup-launch-bar-meta num" aria-hidden="true">
+                  <strong>
+                    {practiceOnly
+                      ? 'Luyện nháp'
+                      : mode === 'exam'
+                        ? invalidMinutes
+                          ? 'Thi thử'
+                          : `Thi thử · ${examMinutes}p`
+                        : limitSummary}
+                  </strong>
+                  <span>
+                    {activeExamLocked
+                      ? 'Đang có bài thi thử'
+                      : invalidLimit
+                        ? 'Sai số câu'
+                        : mode === 'exam' && invalidMinutes
+                          ? 'Sai số phút'
+                          : available === 0
+                            ? 'Khớp 0 câu'
+                            : typeof available === 'number'
+                              ? `Khớp ${formatViNumber(available)} câu`
+                              : 'Đang đếm…'}
+                  </span>
+                </div>
+                <div className="setup-launch-bar-actions">
+                  {canResetFilters && !activeExamLocked && (
+                    <button
+                      type="button"
+                      className="ash-btn setup-launch-bar-reset min-h-touch"
+                      data-variant="secondary"
+                      data-size="sm"
+                      onClick={handleResetFilters}
+                    >
+                      Đặt lại bộ lọc
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ash-btn setup-launch-submit min-h-touch"
+                    data-variant="primary"
+                    disabled={isLoading || isSubmitting || invalid || !available}
+                    {...busyButtonProps(showSubmitBusy)}
+                    aria-describedby={summaryId}
+                    onClick={handleLaunch}
+                  >
+                    <Play size={16} aria-hidden="true" />
+                    {isSubmitting
+                      ? 'Đang khởi tạo…'
+                      : isLoading
+                        ? 'Đang tải…'
+                        : practiceOnly ? 'Bắt đầu luyện nháp'
+                        : mode === 'exam'
+                          ? 'Bắt đầu thi thử'
+                          : 'Bắt đầu phiên Gia sư'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>

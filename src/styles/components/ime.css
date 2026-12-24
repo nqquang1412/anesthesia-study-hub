@@ -8,6 +8,11 @@
   --safe-foot: 8px;
 }
 :root[data-ime-open] .ash-shell .floating-pill { display: none; }
+:root[data-ime-open] .study-setup .setup-launch-bar,
+:root[data-ime-open] .study-setup .setup-launch {
+  position: static;
+  max-height: none;
+}
 :root[data-ime-open] .main-stage { scroll-padding-block: 8px; }
 :root[data-ime-open] .rs-root .rs-panel {
   padding-bottom: var(--space-12);
