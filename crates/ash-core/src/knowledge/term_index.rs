@@ -232,8 +232,9 @@ fn is_generic_bookmark_label(raw_label: &str) -> bool {
 }
 
 fn looks_like_vietnamese_syllable(answer: &str) -> bool {
-    // Giữ chữ viết tắt ASCII (MAC, MAP) trước khi chuyển sang chữ thường và bỏ dấu.
-    if answer.bytes().all(|b| b.is_ascii_uppercase()) || !answer.chars().all(char::is_alphabetic) {
+    // Chữ hoa sau ký tự đầu phân biệt viết tắt ASCII (MAC, ACh) với viết hoa đầu từ (Tim).
+    let acronym = answer.is_ascii() && answer.bytes().skip(1).any(|b| b.is_ascii_uppercase());
+    if acronym || !answer.chars().all(char::is_alphabetic) {
         return false;
     }
 
@@ -248,9 +249,12 @@ fn looks_like_vietnamese_syllable(answer: &str) -> bool {
     let mut rimes = ONSETS.iter().filter_map(|onset| folded.strip_prefix(onset));
     rimes.any(|rime| {
         if let Some(vowels) = CODAS.iter().find_map(|coda| rime.strip_suffix(coda)) {
+            if vowels == "oo" {
+                return matches!(rime, "ooc" | "oong");
+            }
             matches!(
                 vowels,
-                "a" | "e" | "i" | "o" | "u" | "ie" | "oa" | "oe" | "oo" | "ua" | "ue"
+                "a" | "e" | "i" | "o" | "u" | "ie" | "oa" | "oe" | "ua" | "ue"
                     | "uo" | "uy" | "uye" | "ye"
             )
         } else {
@@ -798,7 +802,7 @@ mod tests {
         for answer in [
             "tiền", "Tiền", "TIỀN", "tim", "gan", "da", "mê", "thai", "van", "ho", "máu",
             "đường", "nghiêng", "quản", "giãn", "gìn", "huyết", "thở", "phổi", "sốc", "đau",
-            "tĩnh", "mạch", "bệnh", "ngực", "thuốc", "tiêm", "lung",
+            "tĩnh", "mạch", "bệnh", "ngực", "thuốc", "tiêm", "lung", "Tim", "Gan", "soóc", "xoong",
         ] {
             let template = format!("{{{{c1:: {answer} ::hint}}}}");
             for input in [template.nfd().collect(), template] {
@@ -812,6 +816,7 @@ mod tests {
         for answer in [
             "tiền mê", "gây mê", "đặt nội khí quản", "MAC", "PEEP", "MAP", "SpO2", "Propofol",
             "propofol", "ketamine", "sevoflurane", "opioid", "block", "pain", "shock",
+            "ACh", "CoA", "ChE", "root", "loop", "boot", "room",
         ] {
             let template = format!("{{{{c1::{answer}}}}}");
             assert_eq!(extract_cloze_answers(&template), [answer]);
