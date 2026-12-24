@@ -676,7 +676,7 @@ export async function measure(files, { includeStandardContainer = false, include
       if (kind !== 'css' || !/^-?\d+$/.test(value)) issues.push({ ...site, rule: 'lớp z-index' });
       else record('layers', site, String(Number(value)));
     }
-    if (kind !== 'css' && (/(?:^|-)color$|^font-size$/.test(prop) || radius.test(prop)) &&
+    if (kind !== 'css' && !site.named && (/(?:^|-)color$|^font-size$/.test(prop) || radius.test(prop)) &&
         !/^(?:var\(|inherit$|currentColor$|transparent$|0$)/.test(value)) debt('strict-' + kind, site);
     if (spacing.test(prop)) {
       const literal = !namesIn(value).length;

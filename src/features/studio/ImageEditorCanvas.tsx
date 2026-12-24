@@ -30,6 +30,10 @@ const percent = (n: number) => n * 100 + '%';
 const position = (r: Rect) => ({
   left: percent(r.x), top: percent(r.y), width: percent(r.w), height: percent(r.h),
 });
+const croppedImage = (crop: Rect) => ({
+  ...position({ x: -crop.x / crop.w, y: -crop.y / crop.h, w: 1 / crop.w, h: 1 / crop.h }),
+  clipPath: `inset(${percent(crop.y)} ${percent(1 - crop.x - crop.w)} ${percent(1 - crop.y - crop.h)} ${percent(crop.x)})`,
+});
 
 // Bản nháp chưa có thẻ trong kho. Chỉ dựng một bitmap đã che để đối chiếu ở trình sửa.
 // Luồng ôn luôn dùng PNG do Rust cấp và không dùng ảnh biên tập này.
@@ -163,7 +167,7 @@ export function ImageEditorCanvas({ url, tool, crop, cropping, rects, active, pr
                 loaded(e.currentTarget);
               }}
               onError={() => loaded()}
-              style={position({ x: -crop.x / crop.w, y: -crop.y / crop.h, w: 1 / crop.w, h: 1 / crop.h })} />
+              style={croppedImage(crop)} />
           )}
           {!preview && visible.map((r, i) => (
             <span key={i} className={cropping ? 'oc-crop' : 'oc-mask'} aria-hidden="true"

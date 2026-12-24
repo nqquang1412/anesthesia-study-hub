@@ -435,4 +435,58 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     expect(editorDialog.querySelector('.oc-coords input')?.classList.contains('num')).toBe(true);
     expect(editorDialog.querySelector('.oc-zoom [aria-label^="Vừa khung"]')?.classList.contains('num')).toBe(true);
   });
+
+  it('#228 · ôn cấp tốc thẻ ảnh (.studio-pane > .oc-review) giữ .oc-material cuộn độc lập trên >= 1024px và 4 tay kéo .oc-handle đạt --control-touch không che nhau', () => {
+    const root = parse(imageCss);
+
+    // 1. Trên >= 1024px (luật gốc ngoài @media width < 1024px), .studio-pane > .oc-review phải chia 2 hàng co giãn và .oc-material cuộn được.
+    const reviewDecls = new Map<string, string>();
+    const materialDecls = new Map<string, string>();
+    root.walkRules(rule => {
+      if (rule.parent?.type === 'atrule') return;
+      for (const sel of rule.selectors) {
+        const s = sel.trim();
+        if (s === '.studio-pane > .oc-review') {
+          rule.walkDecls(d => { reviewDecls.set(d.prop, d.value.trim()); });
+        }
+        if (s === '.oc-material' || s === '.studio-pane > .oc-review > .oc-material') {
+          rule.walkDecls(d => { materialDecls.set(d.prop, d.value.trim()); });
+        }
+      }
+    });
+    expect(reviewDecls.get('grid-template-rows')).toBe('minmax(0, 1fr) auto');
+    expect(reviewDecls.get('align-items')).toBe('stretch');
+    expect(reviewDecls.get('min-height')).toBe('0');
+    expect(materialDecls.get('overflow') === 'auto' || materialDecls.get('overflow-y') === 'auto').toBe(true);
+
+    // 2. 4 tay kéo .oc-handle mở rộng ra ngoài 4 góc (không translate(-50%,-50%) che nhau/che vùng chọn), vùng chạm pointer: coarse đủ --control-touch, giữ hình ::after 10px/14px.
+    const handleBase = new Map<string, string>();
+    const handleAfterBase = new Map<string, string>();
+    const handleCoarse = new Map<string, string>();
+    const handleAfterCoarse = new Map<string, string>();
+    let canvasOverflow = '';
+    let coarseScrollPad = '';
+    root.walkRules(rule => {
+      const inCoarse = rule.parent?.type === 'atrule' && rule.parent.name === 'media' && /pointer\s*:\s*coarse/i.test(rule.parent.params);
+      const isTopLevel = rule.parent?.type === 'root';
+      for (const sel of rule.selectors) {
+        const s = sel.trim();
+        if (isTopLevel && s === '.oc-handle') rule.walkDecls(d => { handleBase.set(d.prop, d.value.trim()); });
+        if (isTopLevel && s === '.oc-handle::after') rule.walkDecls(d => { handleAfterBase.set(d.prop, d.value.trim()); });
+        if (inCoarse && s === '.oc-handle') rule.walkDecls(d => { handleCoarse.set(d.prop, d.value.trim()); });
+        if (inCoarse && s === '.oc-handle::after') rule.walkDecls(d => { handleAfterCoarse.set(d.prop, d.value.trim()); });
+        if (inCoarse && s === '.oc-editor .oc-scroll') rule.walkDecls('--oc-pad', d => { coarseScrollPad = d.value.trim(); });
+        if (isTopLevel && s === '.oc-canvas') rule.walkDecls('overflow', d => { canvasOverflow = d.value.trim(); });
+      }
+    });
+    expect(handleBase.get('transform')).toBeUndefined();
+    expect(handleAfterBase.get('width')).toBe('10px');
+    expect(handleAfterBase.get('height')).toBe('10px');
+    expect(handleCoarse.get('width')).toBe('var(--control-touch)');
+    expect(handleCoarse.get('height')).toBe('var(--control-touch)');
+    expect(handleAfterCoarse.get('width')).toBe('14px');
+    expect(handleAfterCoarse.get('height')).toBe('14px');
+    expect(coarseScrollPad).toBe('var(--control-touch)');
+    expect(canvasOverflow).toBe('visible');
+  });
 });

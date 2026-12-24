@@ -731,6 +731,20 @@ const typeUtilities = new Set([
   'text-title', 'text-subhead', 'text-headline', 'text-display', 'text-hero',
 ]);
 
+const namedRadius = {
+  '': '4px',
+  none: '0',
+  xs: '2px',
+  sm: '4px',
+  md: '6px',
+  lg: '8px',
+  xl: '12px',
+  '2xl': '16px',
+  '3xl': '24px',
+  '4xl': '32px',
+  full: '999px',
+};
+
 function utilities(input, use) {
   const declarations = [];
   const classes = [];
@@ -778,6 +792,12 @@ function utilities(input, use) {
           input.widths.push({ ...item, prop: '@media', value: `(width: ${width})` });
           continue;
         }
+        const negatedStdMedia = variant.match(/^not-(?:(?:min|max)-)?(md|lg)$/i);
+        if (negatedStdMedia) {
+          const width = ({ md: '768px', lg: '1024px' })[negatedStdMedia[1].toLowerCase()];
+          input.widths.push({ ...item, prop: '@media', value: `not (width >= ${width})` });
+          continue;
+        }
         const namedContainer = variant.match(/^(?:not-)?@(?:(?:min|max)-)?(3xs|2xs|xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)(?:\/[\w-]+)?$/i);
         if (namedContainer) {
           const width = ({
@@ -816,6 +836,11 @@ function utilities(input, use) {
       else if (/^duration-\d+$/.test(name)) add('transition-duration', name.slice(9) + 'ms');
       else if (/^ease-(?:linear|in|out|in-out)$/.test(name)) add('transition-timing-function', name);
       else {
+        const namedRounded = name.match(/^rounded(?:-(?:s|e|t|r|b|l|ss|se|ee|es|tl|tr|br|bl))?(?:-(none|xs|sm|md|lg|xl|2xl|3xl|4xl|full))?$/);
+        if (namedRounded) {
+          declarations.push({ ...item, prop: 'border-radius', value: namedRadius[namedRounded[1] ?? ''], named: true });
+          continue;
+        }
         const custom = css.match(/^(rounded(?:-[a-z]+)?|duration|ease|text|min-h|bg|border)-\[(.+)\]$/);
         if (custom) {
           const [, prefix, raw] = custom;

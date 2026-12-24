@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 299 token theo giao diện
+## 300 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -159,7 +159,8 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--motion-fast` | Thời lượng chuyển động | `100ms` | `100ms` | `100ms` | — | `src/styles/tokens/scales.css` |
 | `--motion-sheet` | Thời lượng chuyển động | `240ms` | `240ms` | `240ms` | — | `src/styles/tokens/scales.css` |
 | `--motion-ui` | Thời lượng chuyển động | `150ms` | `150ms` | `150ms` | — | `src/styles/tokens/scales.css` |
-| `--oc-height` | Che ảnh | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | — | `src/features/studio/image.css` |
+| `--oc-height` | Che ảnh | `max(108px, calc(var(--visible-height, 100dvh) - 274px - 20px * 2))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px - 20px * 2))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px - 20px * 2))` | — | `src/features/studio/image.css` |
+| `--oc-pad` | Che ảnh | `20px` | `20px` | `20px` | — | `src/features/studio/image.css` |
 | `--ok` | Trạng thái phản hồi | `#216442` | `#67C796` | `#67C796` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--ok-dark` | Trạng thái phản hồi | `#67C796` | `#67C796` | `#67C796` | — | `src/styles/tokens/primitives.css` |
 | `--ok-soft` | Trạng thái phản hồi | `rgba(76, 168, 122, 0.10)` | `rgba(76, 168, 122, 0.12)` | `rgba(76, 168, 122, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -405,7 +406,8 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--hl-teal-fill` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-teal-fill-light)` |
 | `--hl-teal-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-teal-swatch-dark)` |
 | `--hl-teal-swatch` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-teal-swatch-light)` |
-| `--oc-height` | `@media (width < 768px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(120px, 42dvh)` |
+| `--oc-height` | `@media (width < 768px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(108px, calc(42dvh - var(--oc-pad) * 2))` |
+| `--oc-pad` | `@media (pointer: coarse) > .oc-editor .oc-scroll` | `var(--control-touch)` |
 | `--pdf-link-focus-ink` | `@media (forced-colors: active) > :root, [data-theme], .ash-paper-surface` | `Highlight` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `var(--reader-backdrop-night)` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `var(--reader-backdrop-sepia)` |

@@ -5,7 +5,7 @@ import { d2, measure } from './ds-measure.mjs';
 import { productFile } from './ds-source.mjs';
 
 export const debtFile = 'scripts/ds-debt.json';
-const lockVersion = 3;
+const lockVersion = 4;
 const bootstrapTree = '4fbbdc5d1d3ccbc2b5bb3e84b8d30fd7dee25d62';
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ordered = obj => Object.fromEntries(Object.keys(obj).sort().map(k => [k, obj[k]]));
@@ -75,8 +75,27 @@ function migrationId(site) {
   return hash([site.file, site.rule, normalizeContext(site.context), site.prop, site.name, value]).slice(0, 24);
 }
 
+// Chỉ dùng khi so khớp nền phiên bản 3 lên 4: đổi riêng rounded-md sang rounded-sm/rounded-lg trong ngữ cảnh JSX vẫn giữ cùng vị trí.
+function normalizeRoundedContext(context) {
+  if (!context || !/\brounded-(?:md|lg|sm)\b/.test(context)) return context;
+  return splitContext(context)
+    .map(part => {
+      if (!/\brounded-(?:md|lg|sm)\b/.test(part)) return part;
+      const tokens = part.split(' ');
+      const head = tokens.shift();
+      const normalized = tokens.map(t => /^rounded-(?:md|lg|sm)$/.test(t) ? 'rounded-scale' : t).sort();
+      return [head, ...normalized].join(' ');
+    })
+    .join(' > ');
+}
+
+function migrationIdV3(site) {
+  const value = ['style', 'style-expression'].includes(site.rule) ? null : site.value;
+  return hash([site.file, site.rule, normalizeRoundedContext(site.context), site.prop, site.name, value]).slice(0, 24);
+}
+
 export function snapshot(result, started = ['RM-15'], version = lockVersion) {
-  const siteId = version === 2 ? migrationId : id;
+  const siteId = version === 2 ? migrationId : version === 3 ? migrationIdV3 : id;
   const styles = {}, sites = {};
   for (const site of result.debts) {
     if (site.rule === 'style') styles[site.file] = (styles[site.file] ?? 0) + 1;
@@ -130,8 +149,8 @@ export function check(result, lock, previous, signals = new Set()) {
     if (!previous.exceptions.some(old => isDeepStrictEqual(entry, old))) fail(`Tái xuất hiện ${entry.context}`);
   }
   // Mỗi dấu vết chỉ được dùng một lần, không bù từ nơi khác.
-  // Chỉ bỏ trị số width (vẫn giữ chiều biên) khi so nền phiên bản 2 lên 3; v3 so v3 khớp chính xác.
-  const siteId = previous.version === 2 ? migrationId : id;
+  // v2→v4 bỏ trị số width giữ chiều biên; v3→v4 chuẩn hóa riêng rounded-md/sm/lg trong ngữ cảnh JSX; v4→v4 khớp chính xác.
+  const siteId = previous.version === 2 ? migrationId : previous.version === 3 ? migrationIdV3 : id;
   const allowed = structuredClone(previous.sites);
   for (const site of result.debts) {
     const group = allowed[site.file]?.[site.rule];
@@ -211,6 +230,11 @@ export async function trustedLock() {
   if (git('ls-tree', '--name-only', base, '--', debtFile)) {
     const saved = JSON.parse(git('show', `${base}:${debtFile}`));
     if (saved.version === lockVersion) return saved;
+    if (saved.version === 3) {
+      const rebuilt = snapshot(await measure(readGitSources(base)), saved.started, 3);
+      if (!sameSiteShape(saved.sites, rebuilt.sites)) throw Error('Mốc nền phiên bản 3 không khớp mã nguồn Git');
+      return { ...saved, version: 3, sites: rebuilt.sites };
+    }
     if (saved.version === 2) {
       const rebuilt = snapshot(
         await measure(readGitSources(base), { includeStandardContainer: true, includeStandardMedia: true }),

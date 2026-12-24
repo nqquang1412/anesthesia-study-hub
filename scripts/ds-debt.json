@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "started": [
     "RM-15",
     "RM-31"
@@ -35,9 +35,9 @@
       "spacing": ["022c0797f1b96616348c1e5b","088f7f5b8181df1950a6dcbc","65a895311a6a4626f081e322"]
     },
     "src/components/PdfSpikeViewer.tsx": {
-      "hex": ["17a0defb00670f556483dfc5"],
-      "strict-inline": ["946df9c3b3076b9e6f036978"],
-      "style": ["03fe4dd2b426de09117362f5","53706a539b49a38930237958","eaeda8911fd4ae8a03a5cea9"]
+      "hex": ["fdb0c6ebb8111c2aaf009e7e"],
+      "strict-inline": ["7a4c262f558898730eeb8a59"],
+      "style": ["05c47690d23e94ad49011c5b","66e2026e12dbc0a4ab1fda0a","d4d3c15f84d31005678d787d"]
     },
     "src/features/flashcards/SwipeableClozeStack.tsx": {
       "style": ["9beb92a1e9c6085cf7951787"]

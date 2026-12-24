@@ -48,7 +48,7 @@ const Row = memo(function Row({ card, index, selected, active, focused, showDeck
           ? <ClozeContentText template={card.clozeTemplate ?? card.front} revealed={true} />
           : cardFrontText(card.front) || `Thẻ số ${index + 1}`}
       </span>
-      {card.isSuspended && <span className="fc-suspended-badge rounded-md px-2 font-medium">Đang tạm hoãn</span>}
+      {card.isSuspended && <span className="fc-suspended-badge rounded-sm px-2 font-medium">Đang tạm hoãn</span>}
       <span className="fc-text-muted">{cardTypeLabel(card)}</span>
       {showDeck && <span className="fc-compact-deck fc-text-secondary">{card.deckName}</span>}
     </div>

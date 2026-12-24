@@ -59,12 +59,22 @@ export const VIETNAMESE_DIACRITIC_RE = /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì
 const scalesFile = 'src/styles/tokens/scales.css';
 const baseFile = 'src/styles/components/base.css';
 const roleByUtility = new Map(TYPE_ROLES.map(r => [`text-${r.name}`, r]));
+const typeRoleNames = new Set(TYPE_ROLES.map(r => r.name));
+const TYPE_SIZE_ALIASES = new Map([
+  ['--control-label', { file: 'src/styles/tokens/primitives.css', value: 'var(--type-label)' }],
+  ['--reading-size', { file: 'src/styles/tokens/primitives.css', value: 'var(--type-reading)' }],
+  ['--today-heading-lg', { file: 'src/features/dashboard/dashboard.css', value: 'var(--type-hero)' }],
+]);
 const allowedCssSizeTokens = new Set([
   ...TYPE_ROLES.map(r => r.sizeToken),
-  '--control-label',
-  '--reading-size',
-  '--today-heading-lg',
+  ...TYPE_SIZE_ALIASES.keys(),
 ]);
+const decodeTwValue = raw => raw.replace(/--[\w-]+|\\_|_/g, s => s.startsWith('--') ? s : s === '_' ? ' ' : '_');
+function isProtectedTypeToken(prop) {
+  if (/^--type-/.test(prop)) return true;
+  const m = prop.match(/^--text-([a-z-]+?)(?:--line-height)?$/);
+  return Boolean(m && typeRoleNames.has(m[1]));
+}
 const legacyTwSizePx = new Map([
   ['text-xs', 12],
   ['text-sm', 14],
@@ -184,17 +194,79 @@ function stripVariants(term) {
   return base.replace(/^!|!$/g, '').split('/')[0];
 }
 
-function parseArbitraryTextSize(base) {
-  const shorthand = base.match(/^text-\(length:(.+)\)$/);
-  if (shorthand) return shorthand[1].trim();
-  const m = base.match(/^text-\[(.+)\]$/);
-  if (!m) return null;
-  const raw = m[1].trim().replaceAll('_', ' ');
-  const hinted = raw.match(/^([a-z-]+):([\s\S]+)$/);
-  if (hinted) {
-    return hinted[1] === 'length' ? hinted[2].trim() : null;
+function isCssLengthOrSize(raw) {
+  const s = String(raw ?? '').trim();
+  return Boolean(s) && (
+    toPx(s) !== null ||
+    fontSizeUnitRe.test(s) ||
+    fontSizeKeywordRe.test(s) ||
+    /^(?:clamp|min|max|calc)\(/i.test(s)
+  );
+}
+
+function parseArbitraryCssProp(base) {
+  const decoded = decodeTwValue(base);
+  const m = decoded.match(/^\[([a-z-]+):([\s\S]+)\]$/i);
+  return m ? { prop: m[1].toLowerCase(), value: m[2].trim() } : null;
+}
+
+function parseArbitraryTextSize(base, resolveCssValue) {
+  const shorthandLen = base.match(/^text-\(length:(.+)\)$/);
+  if (shorthandLen) {
+    const inner = shorthandLen[1].trim();
+    return inner.startsWith('--') ? `var(${inner})` : inner;
   }
-  return /^(?:\d*\.)?\d+(?:r?em|px|pt|%)|^(?:clamp|min|max|calc)\(/i.test(raw) ? raw : null;
+  const shorthandVar = base.match(/^text-\((--[\w-]+(?:,[\s\S]*)?)\)$/);
+  if (shorthandVar) {
+    const varExpr = `var(${decodeTwValue(shorthandVar[1].trim())})`;
+    const resolved = resolveCssValue ? resolveCssValue(varExpr) : [];
+    return resolved.some(isCssLengthOrSize) ? varExpr : null;
+  }
+  const m = base.match(/^text-\[(.+)\]$/);
+  if (m) {
+    const raw = decodeTwValue(m[1].trim());
+    const hinted = raw.match(/^([a-z-]+):([\s\S]+)$/);
+    if (hinted) {
+      return hinted[1] === 'length' ? hinted[2].trim() : null;
+    }
+    if (isCssLengthOrSize(raw)) return raw;
+    if (/^var\(/i.test(raw)) {
+      const resolved = resolveCssValue ? resolveCssValue(raw) : [];
+      return resolved.some(isCssLengthOrSize) ? raw : null;
+    }
+    return null;
+  }
+  const arbProp = parseArbitraryCssProp(base);
+  if (arbProp?.prop === 'font-size') return arbProp.value;
+  return null;
+}
+
+function staticPropName(name) {
+  if (!name) return null;
+  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
+  if (ts.isComputedPropertyName(name)) return staticLiteralValue(name.expression);
+  return null;
+}
+
+function staticLiteralValue(expr) {
+  if (!expr) return null;
+  if (ts.isStringLiteralLike(expr) || ts.isNumericLiteral(expr)) return expr.text;
+  if (ts.isNoSubstitutionTemplateLiteral(expr)) return expr.text;
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+    return staticLiteralValue(expr.expression);
+  }
+  if (ts.isPrefixUnaryExpression(expr) && (expr.operator === ts.SyntaxKind.MinusToken || expr.operator === ts.SyntaxKind.PlusToken)) {
+    const inner = staticLiteralValue(expr.operand);
+    if (inner !== null && /^\d+(?:\.\d+)?$/.test(inner)) {
+      return expr.operator === ts.SyntaxKind.MinusToken ? `-${inner}` : inner;
+    }
+  }
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const a = staticLiteralValue(expr.left);
+    const b = staticLiteralValue(expr.right);
+    if (a !== null && b !== null) return a + b;
+  }
+  return null;
 }
 
 function extractClassStrings(node) {
@@ -316,8 +388,48 @@ function collectStaticRenderedText(node) {
       }
       return;
     }
-    if (ts.isParenthesizedExpression(expr)) {
+    if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr) || ts.isNonNullExpression(expr)) {
       walkExpr(expr.expression);
+      return;
+    }
+    if (ts.isArrayLiteralExpression(expr)) {
+      for (const el of expr.elements) walkExpr(el);
+      return;
+    }
+    if (ts.isCallExpression(expr)) {
+      if (ts.isPropertyAccessExpression(expr.expression)) {
+        walkExpr(expr.expression.expression);
+      } else {
+        walkExpr(expr.expression);
+      }
+      for (const arg of expr.arguments) walkExpr(arg);
+      return;
+    }
+    if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+      if (ts.isBlock(expr.body)) {
+        const walkStmt = (stmt) => {
+          if (!stmt) return;
+          if (ts.isReturnStatement(stmt)) {
+            walkExpr(stmt.expression);
+            return;
+          }
+          if (ts.isBlock(stmt)) {
+            for (const s of stmt.statements) walkStmt(s);
+            return;
+          }
+          if (ts.isIfStatement(stmt)) {
+            walkStmt(stmt.thenStatement);
+            walkStmt(stmt.elseStatement);
+            return;
+          }
+          if (ts.isVariableStatement(stmt)) {
+            for (const decl of stmt.declarationList.declarations) walkExpr(decl.initializer);
+          }
+        };
+        walkStmt(expr.body);
+      } else {
+        walkExpr(expr.body);
+      }
     }
   }
   if (ts.isJsxElement(node)) walkChildren(node.children);
@@ -334,12 +446,32 @@ function checkFoundation(files, issues) {
     const themeVars = new Map();
     const sourced = new Set();
     root.walkRules(rule => {
-      if (rule.selector.trim() !== ':root') return;
-      rule.walkDecls(/^--type-/, d => { rootVars.set(d.prop, d.value.trim()); });
+      if (rule.parent?.type !== 'root' || rule.selector.trim() !== ':root') return;
+      rule.walkDecls(/^--type-/, d => {
+        if (rootVars.has(d.prop)) {
+          issues.push({
+            file: scalesFile,
+            line: d.source?.start?.line ?? 1,
+            rule: 'ghi đè --type-*',
+            value: `Khai báo trùng ${d.prop}: ${d.value.trim()} trong :root`,
+          });
+        }
+        rootVars.set(d.prop, d.value.trim());
+      });
     });
     root.walkAtRules('theme', at => {
-      if (at.params.trim() !== 'inline') return;
-      at.walkDecls(/^--text-/, d => { themeVars.set(d.prop, d.value.trim()); });
+      if (at.parent?.type !== 'root' || at.params.trim() !== 'inline') return;
+      at.walkDecls(/^--text-/, d => {
+        if (themeVars.has(d.prop)) {
+          issues.push({
+            file: scalesFile,
+            line: d.source?.start?.line ?? 1,
+            rule: 'ghi đè --type-*',
+            value: `Khai báo trùng ${d.prop}: ${d.value.trim()} trong @theme inline`,
+          });
+        }
+        themeVars.set(d.prop, d.value.trim());
+      });
     });
     root.walkAtRules('source', at => {
       const m = at.params.trim().match(/^inline\(["']([^"']*)["']\)$/);
@@ -532,6 +664,8 @@ export async function analyzeTypography(files, {
     }
   }
 
+  const aliasSeen = new Map();
+
   for (const [file, code] of files) {
     const isEnforced = enforcedSet.has(file);
 
@@ -539,10 +673,51 @@ export async function analyzeTypography(files, {
       const root = postcss.parse(code, { from: file });
       root.walkDecls(d => {
         if (d.parent?.type === 'atrule' && d.parent.name.toLowerCase() === 'font-face') return;
-        const prop = d.prop.toLowerCase();
+        const rawProp = d.prop;
+        const prop = rawProp.startsWith('--') ? rawProp : rawProp.toLowerCase();
         const val = d.value.trim();
         const line = d.source?.start?.line ?? 1;
         const selector = d.parent?.type === 'rule' ? d.parent.selector.trim() : '';
+
+        if (prop.startsWith('--')) {
+          if (isProtectedTypeToken(prop)) {
+            const isCanonicalRoot =
+              file === scalesFile &&
+              prop.startsWith('--type-') &&
+              d.parent?.type === 'rule' &&
+              d.parent.parent?.type === 'root' &&
+              d.parent.selector.trim() === ':root';
+            const isCanonicalTheme =
+              file === scalesFile &&
+              prop.startsWith('--text-') &&
+              d.parent?.type === 'atrule' &&
+              d.parent.parent?.type === 'root' &&
+              d.parent.name.toLowerCase() === 'theme' &&
+              d.parent.params.trim() === 'inline';
+            if (!isCanonicalRoot && !isCanonicalTheme) {
+              issues.push({
+                file,
+                line,
+                rule: 'ghi đè --type-*',
+                value: `${normCssText(selector || `@${d.parent?.name ?? ''}`)} { ${prop}: ${val} } không được ghi đè token thang chữ`,
+              });
+            }
+          }
+          const aliasMeta = TYPE_SIZE_ALIASES.get(prop);
+          if (aliasMeta) {
+            if (file !== aliasMeta.file || val !== aliasMeta.value) {
+              issues.push({
+                file,
+                line,
+                rule: 'đổi alias thang chữ',
+                value: `${prop}: ${val} phải giữ ${aliasMeta.value} tại ${aliasMeta.file}`,
+              });
+            } else {
+              aliasSeen.set(prop, (aliasSeen.get(prop) ?? 0) + 1);
+            }
+          }
+          return;
+        }
 
         if (prop === 'font-size') {
           checkCssFontSize(file, line, selector, val, isEnforced);
@@ -580,6 +755,7 @@ export async function analyzeTypography(files, {
       });
       root.walkAtRules('apply', at => {
         const line = at.source?.start?.line ?? 1;
+        const resolveApplyVal = val => [...resolveForSite(tokenData.defs, { file, line, kind: 'utility', value: val })];
         for (const raw of at.params.trim().split(/\s+/).filter(Boolean)) {
           const base = stripVariants(raw);
           if (legacyTwSizePx.has(base)) {
@@ -595,22 +771,34 @@ export async function analyzeTypography(files, {
             });
             if (isEnforced) issues.push({ file, line, rule: 'cỡ chữ cũ Tailwind', value: `@apply ${raw}` });
           }
-          const arbSize = parseArbitraryTextSize(base);
+          const arbSize = parseArbitraryTextSize(base, resolveApplyVal);
           if (arbSize !== null) {
-            const px = toPx(arbSize);
+            const resolvedList = resolveApplyVal(arbSize);
+            const firstPx = resolvedList.map(toPx).find(p => p !== null) ?? toPx(arbSize);
             record(file, s => {
-              s.fontSizes.add(normSizeKey(arbSize));
+              for (const rv of resolvedList.length ? resolvedList : [arbSize]) {
+                s.fontSizes.add(normSizeKey(rv));
+              }
               s.arbitraryTextSize++;
-              if (px === 10) s.text10++;
-              if (px === 11) s.text11++;
-              if (px !== null && px < 13) {
+              if (firstPx === 10) s.text10++;
+              if (firstPx === 11) s.text11++;
+              if (firstPx !== null && firstPx < 13) {
                 s.sub13Total++;
                 s.sub13NonCaption++;
               }
             });
             if (isEnforced) issues.push({ file, line, rule: 'cỡ chữ tùy ý', value: `@apply ${raw}` });
           }
-          const twWeight = twWeightKind(base);
+          const arbProp = parseArbitraryCssProp(base);
+          if (arbProp?.prop === 'font') {
+            const parsed = parseFontShorthand(arbProp.value);
+            if (parsed) {
+              record(file, s => { s.fontShorthand++; });
+              issues.push({ file, line, rule: 'shorthand font', value: `@apply ${raw}` });
+            }
+          }
+          const arbWeight = arbProp?.prop === 'font-weight' ? weightKind(arbProp.value) : null;
+          const twWeight = twWeightKind(base) ?? arbWeight;
           if (twWeight) {
             record(file, s => {
               s.weight700++;
@@ -631,6 +819,20 @@ export async function analyzeTypography(files, {
     const lineOf = n => source.getLineAndCharacterOfPosition(n.getStart()).line + 1;
 
     function visit(n) {
+      if (ts.isCallExpression(n) &&
+          ((ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'setProperty') ||
+           (ts.isElementAccessExpression(n.expression) && staticLiteralValue(n.expression.argumentExpression) === 'setProperty'))) {
+        const key = staticLiteralValue(n.arguments[0]);
+        if (key) {
+          const line = lineOf(n);
+          if (isProtectedTypeToken(key)) {
+            issues.push({ file, line, rule: 'ghi đè --type-*', value: `setProperty(${key})` });
+          } else if (TYPE_SIZE_ALIASES.has(key)) {
+            issues.push({ file, line, rule: 'đổi alias thang chữ', value: `setProperty(${key})` });
+          }
+        }
+      }
+
       if (ts.isJsxAttribute(n) && n.name.text === 'style' && n.initializer) {
         const expr = ts.isJsxExpression(n.initializer) && n.initializer.expression;
         if (expr && ts.isObjectLiteralExpression(expr)) {
@@ -646,6 +848,8 @@ export async function analyzeTypography(files, {
         const line = lineOf(opening);
         const rawTokens = classTokensOf(opening);
         const baseTokens = rawTokens.map(stripVariants);
+        const resolveTwVal = val => [...resolveForSite(tokenData.defs, { file, line, kind: 'utility', value: val })];
+        let hasInlineMono = false;
 
         for (let i = 0; i < rawTokens.length; i++) {
           const raw = rawTokens[i];
@@ -666,21 +870,30 @@ export async function analyzeTypography(files, {
             continue;
           }
 
-          const arbSize = parseArbitraryTextSize(base);
+          const arbSize = parseArbitraryTextSize(base, resolveTwVal);
           if (arbSize !== null) {
-            const px = toPx(arbSize);
+            const resolvedList = resolveTwVal(arbSize);
+            const firstPx = resolvedList.map(toPx).find(p => p !== null) ?? toPx(arbSize);
             record(file, s => {
-              s.fontSizes.add(normSizeKey(arbSize));
+              for (const rv of resolvedList.length ? resolvedList : [arbSize]) {
+                s.fontSizes.add(normSizeKey(rv));
+              }
               s.arbitraryTextSize++;
-              if (px === 10) s.text10++;
-              if (px === 11) s.text11++;
-              if (px !== null && px < 13) {
+              if (firstPx === 10) s.text10++;
+              if (firstPx === 11) s.text11++;
+              if (firstPx !== null && firstPx < 13) {
                 s.sub13Total++;
                 s.sub13NonCaption++;
               }
             });
             if (isEnforced) {
               issues.push({ file, line, rule: 'cỡ chữ tùy ý', value: raw });
+            }
+            if (isHeading && firstPx !== null && firstPx < minBodyPx) {
+              record(file, s => { s.headingBelowBody++; });
+              if (isEnforced) {
+                issues.push({ file, line, rule: 'tiêu đề nhỏ hơn thân', value: `<${tag} className="${raw}"> (${firstPx}px < ${minBodyPx}px)` });
+              }
             }
             continue;
           }
@@ -708,7 +921,36 @@ export async function analyzeTypography(files, {
             continue;
           }
 
-          const twWeight = twWeightKind(base);
+          const arbProp = parseArbitraryCssProp(base);
+          if (arbProp?.prop === 'font') {
+            const parsed = parseFontShorthand(arbProp.value);
+            if (parsed) {
+              record(file, s => { s.fontShorthand++; });
+              issues.push({ file, line, rule: 'shorthand font', value: raw });
+              if (parsed.weight) {
+                const wk = weightKind(parsed.weight);
+                if (wk) {
+                  record(file, s => {
+                    s.weight700++;
+                    if (wk === 'over700') s.weightOver700++;
+                  });
+                  if (wk === 'over700' || isEnforced) {
+                    issues.push({ file, line, rule: wk === 'over700' ? 'độ đậm > 700' : 'độ đậm 700', value: raw });
+                  }
+                }
+              }
+              if (parsed.family && /--font-mono|JetBrains Mono/i.test(parsed.family)) {
+                hasInlineMono = true;
+              }
+            }
+            continue;
+          }
+          if (arbProp?.prop === 'font-family' && /--font-mono|JetBrains Mono/i.test(arbProp.value)) {
+            hasInlineMono = true;
+          }
+
+          const arbWeight = arbProp?.prop === 'font-weight' ? weightKind(arbProp.value) : null;
+          const twWeight = twWeightKind(base) ?? arbWeight;
           if (twWeight) {
             record(file, s => {
               s.weight700++;
@@ -722,7 +964,126 @@ export async function analyzeTypography(files, {
           }
         }
 
-        if (baseTokens.includes('font-mono') || baseTokens.includes('mono')) {
+        const styleAttr = opening.attributes.properties.find(
+          p => ts.isJsxAttribute(p) && p.name.text === 'style',
+        );
+        const styleExpr = styleAttr?.initializer && ts.isJsxExpression(styleAttr.initializer)
+          ? styleAttr.initializer.expression
+          : null;
+        const styleObj = styleExpr && (ts.isAsExpression(styleExpr) || ts.isSatisfiesExpression(styleExpr) || ts.isParenthesizedExpression(styleExpr))
+          ? styleExpr.expression
+          : styleExpr;
+        if (styleObj && ts.isObjectLiteralExpression(styleObj)) {
+          let styleColor = null;
+          for (const propNode of styleObj.properties) {
+            if (!ts.isPropertyAssignment(propNode)) continue;
+            const pname = staticPropName(propNode.name);
+            if (pname === 'color') styleColor = staticLiteralValue(propNode.initializer);
+          }
+          const isTransparentPdfLayer = baseTokens.includes('pdf-text-span') && styleColor === 'transparent';
+
+          for (const propNode of styleObj.properties) {
+            if (!ts.isPropertyAssignment(propNode)) continue;
+            const pname = staticPropName(propNode.name);
+            if (!pname) continue;
+            const pLine = lineOf(propNode);
+            const litVal = staticLiteralValue(propNode.initializer);
+
+            if (pname.startsWith('--')) {
+              if (isProtectedTypeToken(pname)) {
+                issues.push({ file, line: pLine, rule: 'ghi đè --type-*', value: `style={{ ${pname}: ${litVal ?? propNode.initializer.getText()} }}` });
+              } else if (TYPE_SIZE_ALIASES.has(pname)) {
+                issues.push({ file, line: pLine, rule: 'đổi alias thang chữ', value: `style={{ ${pname}: ${litVal ?? propNode.initializer.getText()} }}` });
+              }
+              continue;
+            }
+
+            const cssProp = pname.includes('-') ? pname.toLowerCase() : pname.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+            if (cssProp === 'font-size') {
+              const isPdfCqhTemplate = isTransparentPdfLayer &&
+                ts.isTemplateExpression(propNode.initializer) &&
+                propNode.initializer.templateSpans.at(-1)?.literal.text === 'cqh';
+              if (isPdfCqhTemplate) continue;
+
+              const rawStr = litVal !== null ? (/^\d+(?:\.\d+)?$/.test(litVal) ? `${litVal}px` : litVal.trim()) : null;
+              const varMatch = rawStr ? /^var\(\s*(--[\w-]+)\s*\)$/.exec(rawStr) : null;
+              const tokName = varMatch?.[1] ?? null;
+
+              if (tokName && allowedCssSizeTokens.has(tokName)) {
+                const resolvedList = resolveTwVal(rawStr);
+                const firstPx = resolvedList.map(toPx).find(p => p !== null);
+                for (const rv of resolvedList) {
+                  const px = toPx(rv);
+                  record(file, s => {
+                    s.fontSizes.add(normSizeKey(rv));
+                    if (px !== null && px < 13) {
+                      s.sub13Total++;
+                      if (tokName !== '--type-caption') s.sub13NonCaption++;
+                    }
+                  });
+                }
+                if (isHeading && firstPx !== undefined && firstPx < minBodyPx) {
+                  record(file, s => { s.headingBelowBody++; });
+                  if (isEnforced) {
+                    issues.push({ file, line: pLine, rule: 'tiêu đề nhỏ hơn thân', value: `<${tag} style={{ fontSize: ${rawStr} }}> (${firstPx}px < ${minBodyPx}px)` });
+                  }
+                }
+              } else {
+                const resolvedList = rawStr ? resolveTwVal(rawStr) : [];
+                const firstPx = resolvedList.map(toPx).find(p => p !== null) ?? (rawStr ? toPx(rawStr) : null);
+                if (rawStr) {
+                  record(file, s => {
+                    for (const rv of resolvedList.length ? resolvedList : [rawStr]) {
+                      s.fontSizes.add(normSizeKey(rv));
+                    }
+                    if (firstPx === 10) s.text10++;
+                    if (firstPx === 11) s.text11++;
+                    if (firstPx !== null && firstPx < 13) {
+                      s.sub13Total++;
+                      s.sub13NonCaption++;
+                    }
+                  });
+                }
+                if (isEnforced) {
+                  issues.push({
+                    file,
+                    line: pLine,
+                    rule: 'style={{ fontSize }}',
+                    value: `<${tag} style={{ ${pname}: ${litVal ?? propNode.initializer.getText()} }}> phải dùng thang var(--type-*)`,
+                  });
+                }
+                if (isHeading && firstPx !== null && firstPx < minBodyPx) {
+                  record(file, s => { s.headingBelowBody++; });
+                  if (isEnforced) {
+                    issues.push({ file, line: pLine, rule: 'tiêu đề nhỏ hơn thân', value: `<${tag} style={{ fontSize }}> (${firstPx}px < ${minBodyPx}px)` });
+                  }
+                }
+              }
+            } else if (cssProp === 'font-weight' && litVal !== null) {
+              const wk = weightKind(litVal);
+              if (wk) {
+                record(file, s => {
+                  s.weight700++;
+                  if (wk === 'over700') s.weightOver700++;
+                });
+                if (wk === 'over700' || isEnforced) {
+                  issues.push({ file, line: pLine, rule: wk === 'over700' ? 'độ đậm > 700' : 'độ đậm 700', value: `style={{ ${pname}: ${litVal} }}` });
+                }
+              }
+            } else if (cssProp === 'font' && litVal !== null) {
+              const parsed = parseFontShorthand(litVal);
+              if (parsed) {
+                record(file, s => { s.fontShorthand++; });
+                issues.push({ file, line: pLine, rule: 'shorthand font', value: `style={{ font: ${litVal} }}` });
+                if (parsed.family && /--font-mono|JetBrains Mono/i.test(parsed.family)) hasInlineMono = true;
+              }
+            } else if (cssProp === 'font-family' && litVal !== null && /--font-mono|JetBrains Mono/i.test(litVal)) {
+              hasInlineMono = true;
+            }
+          }
+        }
+
+        if (baseTokens.includes('font-mono') || baseTokens.includes('mono') || hasInlineMono) {
           record(file, s => { s.tsxMono++; });
           const renderedText = collectStaticRenderedText(n);
           if (VIETNAMESE_DIACRITIC_RE.test(renderedText)) {
@@ -740,6 +1101,17 @@ export async function analyzeTypography(files, {
       ts.forEachChild(n, visit);
     }
     visit(source);
+  }
+
+  for (const [aliasName, aliasMeta] of TYPE_SIZE_ALIASES) {
+    if (files.has(aliasMeta.file) && !aliasSeen.get(aliasName)) {
+      issues.push({
+        file: aliasMeta.file,
+        line: 1,
+        rule: 'đổi alias thang chữ',
+        value: `Thiếu khai báo chuẩn ${aliasName}: ${aliasMeta.value}`,
+      });
+    }
   }
 
   const settingsEnforced = SETTINGS_SURFACES.filter(f => enforcedSet.has(f));

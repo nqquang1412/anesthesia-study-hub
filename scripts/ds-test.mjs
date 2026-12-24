@@ -1572,3 +1572,202 @@ test('RM-28 · khóa 3 cỡ token icon lucide-react, 1 strokeWidth, 0 marker <su
   assert.deepEqual(formatBytesDefs, ['src/lib/restoreErrors.ts']);
   assert.deepEqual(formatMiBDefs, []);
 });
+
+test('#228 · ds-scale-check bắt text-[var(...)], [font-size:...], đổi alias token, ghi đè --type-*, style={{fontSize}}, font-mono bọc .map() và giữ ca hợp lệ', async () => {
+  const realFiles = readSources();
+  const mutate = (file, fn) => {
+    const copy = new Map(realFiles);
+    const prev = copy.get(file);
+    const next = fn(prev);
+    assert.notEqual(next, prev, `Đột biến không đổi ${file}`);
+    copy.set(file, next);
+    return analyzeTypography(copy);
+  };
+
+  // 1. text-[var(...)] và text-(--...) trỏ cỡ chữ bị bắt; màu chữ vẫn hợp lệ.
+  const textVarScale = await mutate(
+    'src/features/settings/SyncAndBackupPanel.tsx',
+    s => s.replace('text-label font-medium', 'text-[var(--type-caption)] font-medium'),
+  );
+  assert.ok(textVarScale.issues.some(d => d.rule === 'cỡ chữ tùy ý'), JSON.stringify(textVarScale.issues));
+
+  const textVarCustom = new Map(realFiles);
+  textVarCustom.set('src/styles/components/navigation-labels.css', textVarCustom.get('src/styles/components/navigation-labels.css') + '\n:root { --sneaky-size: 11px; }\n');
+  textVarCustom.set(
+    'src/features/settings/SyncAndBackupPanel.tsx',
+    textVarCustom.get('src/features/settings/SyncAndBackupPanel.tsx').replace('text-label font-medium', 'text-[var(--sneaky-size)] font-medium'),
+  );
+  const textVarCustomRes = await analyzeTypography(textVarCustom);
+  assert.ok(textVarCustomRes.issues.some(d => d.rule === 'cỡ chữ tùy ý'), JSON.stringify(textVarCustomRes.issues));
+
+  const textShortVar = new Map(realFiles);
+  textShortVar.set('src/styles/components/navigation-labels.css', textShortVar.get('src/styles/components/navigation-labels.css') + '\n:root { --sneaky-size: 11px; }\n');
+  textShortVar.set(
+    'src/features/settings/SyncAndBackupPanel.tsx',
+    textShortVar.get('src/features/settings/SyncAndBackupPanel.tsx').replace('text-label font-medium', 'text-(--sneaky-size) font-medium'),
+  );
+  const textShortVarRes = await analyzeTypography(textShortVar);
+  assert.ok(textShortVarRes.issues.some(d => d.rule === 'cỡ chữ tùy ý'), JSON.stringify(textShortVarRes.issues));
+
+  const textVarColorValid = await mutate(
+    'src/features/settings/SyncAndBackupPanel.tsx',
+    s => s.replace('text-label font-medium', 'text-label text-[var(--text-primary)] font-medium'),
+  );
+  assert.deepEqual(textVarColorValid.issues, [], JSON.stringify(textVarColorValid.issues));
+
+  // 2. [font-size:...] bị bắt (cả literal lẫn var(), cả JSX lẫn @apply); arbitrary property khác hợp lệ.
+  for (const [file, target, replacement, expectedRule] of [
+    ['src/features/settings/SyncAndBackupPanel.tsx', 'text-label font-medium', '[font-size:11px] font-medium', 'cỡ chữ tùy ý'],
+    ['src/features/settings/SyncAndBackupPanel.tsx', 'text-label font-medium', 'md:[font-size:var(--type-caption)] font-medium', 'cỡ chữ tùy ý'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', '[font-size:13px] font-semibold', 'tiêu đề nhỏ hơn thân'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-title [font-weight:700]', 'độ đậm 700'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-body);', '@apply [font-size:11px];', 'cỡ chữ tùy ý'],
+  ]) {
+    const res = await mutate(file, s => s.replace(target, replacement));
+    assert.ok(res.issues.some(d => d.rule === expectedRule), `${replacement} -> ${JSON.stringify(res.issues)}`);
+  }
+  const arbOtherValid = await mutate(
+    'src/features/settings/SyncAndBackupPanel.tsx',
+    s => s.replace('text-label font-medium', 'text-label [color:var(--text-primary)] font-medium'),
+  );
+  assert.deepEqual(arbOtherValid.issues, [], JSON.stringify(arbOtherValid.issues));
+
+  // 3. Đổi alias token (--control-label, --reading-size, --today-heading-lg) bị bắt; giữ nguyên hợp lệ.
+  for (const [file, from, to] of [
+    ['src/styles/tokens/primitives.css', '--control-label: var(--type-label);', '--control-label: 14px;'],
+    ['src/styles/tokens/primitives.css', '--control-label: var(--type-label);', '--control-label: var(--type-caption);'],
+    ['src/styles/tokens/primitives.css', '--reading-size: var(--type-reading);', '--reading-size: 0.875rem;'],
+    ['src/features/dashboard/dashboard.css', '--today-heading-lg: var(--type-hero);', '--today-heading-lg: 2rem;'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-body);', '--control-label: 14px; font-size: var(--control-label);'],
+  ]) {
+    const res = await mutate(file, s => s.replace(from, to));
+    assert.ok(res.issues.some(d => d.rule === 'đổi alias thang chữ'), `${file} ${to} -> ${JSON.stringify(res.issues)}`);
+  }
+
+  // 4. Ghi đè --type-* hoặc --text-<role> ở bất kỳ tệp CSS, @media, selector hay inline style/setProperty đều bị bắt.
+  for (const [file, mutator] of [
+    ['src/features/studio/studio.css', s => s + '\n.hack { --type-body: 11px; }\n'],
+    ['src/styles/tokens/scales.css', s => s + '\n@media (width < 768px) { :root { --type-title: 14px; } }\n'],
+    ['src/styles/tokens/scales.css', s => s + '\n[data-theme="dark"] { --type-label: 12px; }\n'],
+    ['src/styles/components/settings.css', s => s + '\n.hack { --text-body: 11px; }\n'],
+    ['src/features/dashboard/TodayHero.tsx', s => s.replace('<section', '<section style={{ "--type-body": "11px" } as React.CSSProperties}')],
+    ['src/features/dashboard/TodayHero.tsx', s => s + '\nfunction f(el: HTMLElement) { el.style.setProperty("--type-caption", "10px"); }\n'],
+  ]) {
+    const res = await mutate(file, mutator);
+    assert.ok(res.issues.some(d => d.rule === 'ghi đè --type-*'), `${file} -> ${JSON.stringify(res.issues)}`);
+  }
+  const unrelatedCustomPropValid = await mutate(
+    'src/styles/components/settings.css',
+    s => s + '\n.ok-prop { --local-offset: 4px; }\n',
+  );
+  assert.deepEqual(unrelatedCustomPropValid.issues, [], JSON.stringify(unrelatedCustomPropValid.issues));
+
+  // 5. style={{ fontSize }} bị bắt (literal, số, biến ngoài thang, động); var(--type-*) và style không phải fontSize hợp lệ.
+  for (const expr of [
+    "fontSize: '11px'",
+    'fontSize: 14',
+    "fontSize: '0.875rem'",
+    "['font-size']: '14px'",
+    'fontSize: dynamicSize',
+    "fontSize: 'var(--custom-size)'",
+  ]) {
+    const res = await mutate(
+      'src/features/dashboard/TodayHero.tsx',
+      s => s.replace('<section', `<section style={{ ${expr} }}`),
+    );
+    assert.ok(res.issues.some(d => d.rule === 'style={{ fontSize }}'), `${expr} -> ${JSON.stringify(res.issues)}`);
+  }
+  const inlineHeadingSmall = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('<h1', '<h1 style={{ fontSize: "var(--type-label)" }}'),
+  );
+  assert.ok(inlineHeadingSmall.issues.some(d => d.rule === 'tiêu đề nhỏ hơn thân'), JSON.stringify(inlineHeadingSmall.issues));
+  const inlineWeight700 = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('<section', '<section style={{ fontWeight: 700 }}'),
+  );
+  assert.ok(inlineWeight700.issues.some(d => d.rule === 'độ đậm 700'), JSON.stringify(inlineWeight700.issues));
+  const inlineTypeTokenValid = await mutate(
+    'src/features/dashboard/TodayHero.tsx',
+    s => s.replace('<section', '<section style={{ fontSize: "var(--type-body)" }}'),
+  );
+  assert.deepEqual(inlineTypeTokenValid.issues, [], JSON.stringify(inlineTypeTokenValid.issues));
+
+  // 6. font-mono bọc .map() chứa chữ Việt bị bắt; ASCII hoặc con bọc font-sans/num hợp lệ.
+  for (const snippet of [
+    '<div className="font-mono">{["a"].map(k => <span key={k}>Đường thở</span>)}</div>',
+    '<div className="font-mono">{["a"].map(k => { return <span key={k}>Gây mê</span>; })}</div>',
+    '<div className="font-mono">{["Chuyên đề", "Bài"].map(t => <span key={t}>{t}</span>)}</div>',
+  ]) {
+    const res = await mutate(
+      'src/features/dashboard/TodayHero.tsx',
+      s => s.replace('</section>', `${snippet}</section>`),
+    );
+    assert.ok(res.issues.some(d => d.rule === 'mono chữ Việt'), `${snippet} -> ${JSON.stringify(res.issues)}`);
+  }
+  for (const validSnippet of [
+    '<div className="font-mono">{["a", "b"].map(k => <code key={k}>{k}</code>)}</div>',
+    '<div className="font-mono">{["a"].map(k => <span key={k} className="font-sans">Đường thở</span>)}</div>',
+    '<div className="num">{["a"].map(k => <span key={k}>Đường thở</span>)}</div>',
+  ]) {
+    const res = await mutate(
+      'src/features/dashboard/TodayHero.tsx',
+      s => s.replace('</section>', `${validSnippet}</section>`),
+    );
+    assert.deepEqual(res.issues, [], `${validSnippet} -> ${JSON.stringify(res.issues)}`);
+  }
+});
+
+test('#228 · ds-tokens quy đổi rounded-* có tên và chặn tiền tố not-md:/not-lg:, giữ ca hợp lệ', async () => {
+  // Dựng fixture đủ 7 giá trị radius chuẩn (0, 2px, 4px, 8px, 12px, 16px, 999px).
+  const sevenRadiiCss = `
+    :root { --r2: 2px; --r4: 4px; --r12: 12px; --r16: 16px; --rpill: 999px; }
+    .r0 { border-radius: 0; }
+    .r2 { border-radius: var(--r2); }
+    .r4 { border-radius: var(--r4); }
+    .r12 { border-radius: var(--r12); }
+    .r16 { border-radius: var(--r16); }
+    .rpill { border-radius: var(--rpill); }
+  `;
+  const rBase = await changed(css, s => s + sevenRadiiCss);
+  const rLock = snapshot(rBase);
+  assert.equal(rBase.counts.radius, 7);
+
+  // Ca hợp lệ: tất cả rounded-* thuộc thang 7 giá trị đều quy đổi đúng, không tăng counts.radius và không tạo strict-utility.
+  const validRoundedFiles = fixture();
+  validRoundedFiles.set(css, validRoundedFiles.get(css) + sevenRadiiCss);
+  validRoundedFiles.set(
+    tsx,
+    validRoundedFiles.get(tsx) + '\nconst okRounded = <div className="rounded rounded-none rounded-xs rounded-sm rounded-lg rounded-xl rounded-2xl rounded-full rounded-t-lg md:flex max-md:sr-only" />;',
+  );
+  const validRounded = await measure(validRoundedFiles);
+  assert.deepEqual(check(validRounded, snapshot(validRounded), rLock), []);
+  assert.equal(validRounded.counts.radius, 7);
+  assert.ok(validRounded.radiusDeclarations >= rBase.radiusDeclarations + 9, `expected named rounded-* to count as border-radius decls (${validRounded.radiusDeclarations} vs ${rBase.radiusDeclarations})`);
+
+  // Ca bị bắt: rounded-md (6px), rounded-t-md (6px), rounded-3xl (24px), rounded-4xl (32px) làm vượt trần 7.
+  for (const cls of ['rounded-md', 'hover:rounded-t-md', 'rounded-3xl', 'rounded-4xl']) {
+    const badFiles = fixture();
+    badFiles.set(css, badFiles.get(css) + sevenRadiiCss);
+    badFiles.set(tsx, badFiles.get(tsx) + `\nconst badR = <div className="${cls}" />;`);
+    const bad = await measure(badFiles);
+    assert.equal(bad.counts.radius, 8, `${cls} phải đẩy số radius từ 7 lên 8`);
+    assert.ok(check(bad, snapshot(bad), rLock).some(d => d.rule === 'radius'), `${cls} phải bị chặn bởi radius`);
+  }
+
+  // Ca bị bắt: tiền tố not-md:, not-lg:, hover:not-md:, not-max-md: phải bị chặn bởi @media.
+  for (const cls of ['not-md:hidden', 'not-lg:block', 'hover:not-md:flex', 'not-max-md:hidden']) {
+    const bad = await changed(tsx, s => s + `\nconst badBp = <div className="${cls}" />;`);
+    rejects(bad, '@media');
+  }
+
+  // Nâng mốc v3→v4: đổi riêng rounded-md sang rounded-lg/sm trên tổ tiên nợ cũ được chấp nhận; v4→v4 vẫn khóa chặt.
+  const v3Before = await changed(tsx, s => s.replace('className="min-h-touch', 'className="rounded-md min-h-touch'));
+  const v3After = await changed(tsx, s => s.replace('className="min-h-touch', 'className="rounded-lg min-h-touch'));
+  assert.deepEqual(check(v3After, snapshot(v3After), snapshot(v3Before, ['RM-15'], 3)), []);
+  assert.ok(check(v3After, snapshot(v3After), snapshot(v3Before)).some(d => d.rule === 'style'));
+
+  // Nguồn thật không còn rounded-md (counts.radius <= 7).
+  const realMeasured = await measure(readSources());
+  assert.ok(realMeasured.counts.radius <= 7, `radius nguồn thật ${realMeasured.counts.radius} > 7`);
+});
