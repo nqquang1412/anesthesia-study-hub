@@ -25,6 +25,7 @@ vi.mock('../../lib/tauriApi', () => ({
     libraryPrefetchPages: vi.fn(),
     libraryListHighlights: vi.fn(),
     libraryListBookmarks: vi.fn(),
+    libraryUpdateBookmark: vi.fn(),
     librarySuggestTermTags: vi.fn(),
     libraryOpenExternalUrl: vi.fn(),
     libraryResolvePrintedPage: vi.fn(),
@@ -136,6 +137,7 @@ afterEach(async () => {
 });
 
 describe('LibrarySidebar · bảo vệ nháp', () => {
+  const bookmarkA = { id: 'b', bookId: 'a', pageIndex: 0, label: 'Mốc A', createdMs: 0, updatedMs: 0 };
   const click = (label: string) => act(async () => {
     const scope = document.querySelector('.ash-confirm[open]') ?? container!.querySelector('.toc-sheet[open]') ?? container!;
     const target = Array.from(scope.querySelectorAll('button')).find(button =>
@@ -145,25 +147,57 @@ describe('LibrarySidebar · bảo vệ nháp', () => {
     target!.click();
   });
   const field = (label: string) => container!.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
-  const edit = (label: string) => act(async () => {
+  const edit = (label: string, value = 'Nháp mới') => act(async () => {
     const input = field(label)!;
     input.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Nháp mới');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   beforeEach(async () => {
     vi.stubGlobal('innerWidth', 390);
     mockedApi.libraryListBooks.mockResolvedValue([makeBook('a', 'Sách A')]);
     mockedApi.libraryListBookmarks.mockResolvedValue([
-      { id: 'b', bookId: 'a', pageIndex: 0, label: 'Mốc A', createdMs: 0, updatedMs: 0 },
+      bookmarkA,
+      { ...bookmarkA, id: 'c', pageIndex: 1, label: 'Mốc B' },
     ]);
     await act(async () => root!.render(<LibraryView initialBookId="a" />));
     await click('Hiện mục lục');
-    await click('Dấu (1)');
+    await click('Dấu (2)');
     await click('Đổi tên');
     await edit('Sửa nhãn dấu trang');
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['chuyển sang B', 'mở lại A', 'gõ tiếp trên A'])(
+    'lưu nhãn A xong giữ nháp khi %s (#129)',
+    async mode => {
+      const label = 'Sửa nhãn dấu trang';
+      let finish!: () => void;
+      mockedApi.libraryUpdateBookmark.mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve({ ...bookmarkA, label: 'Nháp mới' });
+      }));
+      await click('Lưu nhãn dấu trang');
+      expect(mockedApi.libraryUpdateBookmark).toHaveBeenCalledExactlyOnceWith(bookmarkA.id, 'Nháp mới');
+      if (mode === 'chuyển sang B') {
+        const renameB = Array.from(container!.querySelectorAll<HTMLButtonElement>('.toc-sheet button'))
+          .find(button => button.textContent === 'Đổi tên' && !button.disabled)!;
+        await act(async () => renameB.click());
+        await click('Bỏ thay đổi');
+        expect(field(label)?.value).toBe('Mốc B');
+      } else if (mode === 'mở lại A') {
+        await click('Hủy đổi tên dấu trang');
+        await click('Bỏ thay đổi');
+        await click('Đổi tên');
+        expect(field(label)?.value).toBe('Mốc A');
+      }
+      await edit(label, 'Đang gõ');
+      await act(async () => finish());
+      expect(field(label)?.value).toBe('Đang gõ');
+      await click('Hủy đổi tên dấu trang');
+      await click('Bỏ thay đổi');
+      expect(container!.querySelector('.toc-sheet')?.textContent).toContain('Nháp mới');
+    },
+  );
 
   it('Esc trong ô sửa không bỏ nháp, Hủy, Đóng và Back cùng hỏi trước khi bỏ', async () => {
     const check = async (label: string, cancel: string) => {
@@ -200,7 +234,7 @@ describe('LibrarySidebar · bảo vệ nháp', () => {
     await click('Ghi chú (0)');
     await click('Bỏ thay đổi');
     expect(container!.querySelector('.toc-sheet [aria-selected=true]')?.textContent).toBe('Ghi chú (0)');
-    await click('Dấu (1)');
+    await click('Dấu (2)');
     expect(field('Sửa nhãn dấu trang')).toBeNull();
     expect(container!.textContent).toContain('Mốc A');
     await click('Mục lục');
