@@ -227,6 +227,8 @@ dialog.toc-sheet[open]::backdrop {
   padding: var(--space-6) var(--space-4);
 }
 .pdf-reader :is(input, select):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+/* Khung đọc cắt phần vòng nằm ngoài mép, nên vẽ vào trong. */
+.ash-shell .pdf-reader .pdf-annotation[tabindex]:focus-visible { outline-offset: -3px; }
 .pdf-tone-zoom-badge { font-size: var(--type-caption); line-height: var(--type-caption-lh); }
 .pdf-page-count { overflow-wrap: anywhere; }
 .pdf-zoom-select {

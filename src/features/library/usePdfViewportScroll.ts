@@ -203,8 +203,6 @@ export function usePdfViewportScroll({
   scrollContainerRef,
   unmountedRef,
   bookOpenGenRef,
-  composingRef,
-  isComposing,
   onCurrentPageChangeRef,
   onBookOpenedRef,
   jumpToPageRef,
@@ -1218,9 +1216,8 @@ export function usePdfViewportScroll({
   const handlePageJumpSubmit = useCallback(
     async (event: FormEvent) => {
       event.preventDefault();
-      if (composingRef.current || isComposing) {
-        return;
-      }
+      // Bàn phím Android giữ chữ số ở trạng thái đang ghép tới cả lúc Enter gửi biểu mẫu, nên không
+      // chặn ở đây. Trên Windows, Enter dùng để chốt chữ không gửi biểu mẫu.
       const trimmed = pageJumpInput.trim();
       if (!trimmed) {
         return;
@@ -1256,7 +1253,7 @@ export function usePdfViewportScroll({
         changePage(clamped);
       }
     },
-    [bookId, changePage, composingRef, isComposing, pageJumpInput, pushNavBackEntry, unmountedRef],
+    [bookId, changePage, pageJumpInput, pushNavBackEntry, unmountedRef],
   );
 
   // Virtualization window: strictly [visiblePage - 1 .. visiblePage + 1]

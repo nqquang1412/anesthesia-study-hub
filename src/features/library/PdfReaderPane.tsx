@@ -3,6 +3,7 @@ import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { useDraftBack } from '../../app/ConfirmDialog';
 import { X } from 'lucide-react';
 import {
+  type FormEvent,
   type ReactNode,
   type Ref,
   useImperativeHandle,
@@ -423,13 +424,32 @@ export function PdfReaderPane({
     if (draftGuard.current) draftGuard.current(leave);
     else leave();
   };
-  const selectHighlight = (hl: LibraryHighlight) => {
+  const submitPageJump = (event: FormEvent) => {
+    // Nhảy trang ghi lại số trong ô. Trình duyệt hủy lượt ghép mà không báo compositionend.
+    setComposingState(false);
+    void viewport.handlePageJumpSubmit(event);
+  };
+  const annotationPanel = useRef<HTMLDivElement>(null);
+  // Highlight mở bằng nút vạch lề: đưa tiêu điểm vào khung sửa, đóng khung thì trả về nút đó.
+  const openedPin = useRef<string | null>(null);
+  const selectHighlight = (hl: LibraryHighlight, fromPage = false) => {
     // Chạm lại highlight đang sửa thì giữ nguyên nháp.
     if (annotations.highlightDraft?.highlightId === hl.id) {
       setSelectedHighlightId(hl.id);
       onSelectHighlight?.(hl.id);
-    } else leaveDraft(() => annotations.handleSelectHighlight(hl));
+      if (!fromPage) {
+        openedPin.current = hl.id;
+        annotationPanel.current?.focus({ preventScroll: true });
+      }
+    } else leaveDraft(() => {
+      openedPin.current = fromPage ? null : hl.id;
+      annotations.handleSelectHighlight(hl);
+    });
   };
+  const draftId = annotations.highlightDraft?.highlightId;
+  useLayoutEffect(() => {
+    if (draftId && draftId === openedPin.current) annotationPanel.current?.focus({ preventScroll: true });
+  }, [draftId]);
   const draftOpenRef = useRef<boolean>(false);
   const searchOpen = search.searchOpen;
   // HUD dưới nằm đè lên nội dung ở chế độ cảm ứng. Chỉ trả lại khi đóng
@@ -455,7 +475,15 @@ export function PdfReaderPane({
     const hasDraft = Boolean(annotations.highlightDraft);
     const wasDraft = draftOpenRef.current;
     draftOpenRef.current = hasDraft;
+    const pinId = wasDraft && !hasDraft ? openedPin.current : null;
+    if (pinId) openedPin.current = null;
     if (document.activeElement !== document.body) {
+      return;
+    }
+    if (pinId) {
+      const paper = scrollContainerRef.current;
+      paper?.querySelector<HTMLElement>(`[data-highlight-pin="${CSS.escape(pinId)}"]`)?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) paper?.focus({ preventScroll: true });
       return;
     }
     if (standalone && wasSearching && !searchOpen) {
@@ -658,7 +686,7 @@ export function PdfReaderPane({
         onNavBack={viewport.handleNavBack}
         onChangePage={viewport.changePage}
         onPageJumpInputChange={viewport.setPageJumpInput}
-        onPageJumpSubmit={(e) => void viewport.handlePageJumpSubmit(e)}
+        onPageJumpSubmit={submitPageJump}
         onResetPageJumpInput={() => viewport.setPageJumpInput(String(viewport.visiblePage + 1))}
         onChangeScale={(nextScale) => viewport.changeScale(nextScale)}
         onUndo={() => void history.handleUndo()}
@@ -840,7 +868,7 @@ export function PdfReaderPane({
           onSetComposingState={setComposingState}
           onChangePage={viewport.changePage}
           onPageJumpInputChange={viewport.setPageJumpInput}
-          onPageJumpSubmit={(e) => void viewport.handlePageJumpSubmit(e)}
+          onPageJumpSubmit={submitPageJump}
           onResetPageJumpInput={() => viewport.setPageJumpInput(String(viewport.visiblePage + 1))}
         />
         </>
@@ -891,6 +919,7 @@ export function PdfReaderPane({
             onSetComposingState={setComposingState}
             onCloseDraft={annotations.closeHighlightDraft}
             guardRef={draftGuard}
+            panelRef={annotationPanel}
             onSelectColor={(colorKey) => {
               annotations.setPreferredColor(colorKey);
               annotations.setHighlightDraft((prev) => (prev ? { ...prev, colorKey } : prev));

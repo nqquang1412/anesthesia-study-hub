@@ -2183,6 +2183,108 @@ describe('LibraryView resilience & mobile targets', () => {
     });
   });
 
+  describe('#281 · bàn phím và trình đọc màn hình trong Reader', () => {
+    const hl = (id: string, y: number, noteText = '') => ({
+      id, bookId: TEST_BOOK.id, pageIndex: 0, rects: [{ x: 0.1, y, w: 0.3, h: 0.04 }], colorKey: 'teal',
+      quotedText: `Đoạn ${id}`, noteText, termTags: [], createdMs: 1, updatedMs: 1,
+    });
+    const panel = () => container!.querySelector<HTMLElement>('.pdf-annotation');
+    const pin = (id: string) => container!.querySelector<HTMLElement>(`[data-highlight-pin="${id}"]`)!;
+    const paper = () => container!.querySelector<HTMLElement>('.ash-paper-surface')!;
+    const button = (text: string, host: ParentNode = panel()!) => Array.from(host.querySelectorAll('button'))
+      .find((item) => item.textContent === text || item.getAttribute('aria-label') === text)!;
+    // Trình duyệt đặt tiêu điểm vào nút trước khi bấm, jsdom thì không.
+    const press = (target: HTMLElement) => act(async () => { target.focus(); target.click(); });
+    const type = (text: string) => act(async () => {
+      const note = container!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ghi chú lề"]')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, text);
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    beforeEach(async () => {
+      mockedApi.librarySuggestTermTags.mockResolvedValue([]);
+      // Tạo sau nhưng nằm cao hơn trên trang.
+      mockedApi.libraryListHighlights.mockResolvedValue([hl('duoi', 0.6), hl('tren', 0.2)]);
+      await act(async () => root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible />));
+    });
+
+    it('Enter ở ô số trang nhảy trang cả khi bàn phím Android còn đang ghép chữ số', async () => {
+      const input = container!.querySelector<HTMLInputElement>('.pdf-scrubber-jump input')!;
+      await act(async () => {
+        input.focus();
+        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '7');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(container!.querySelector('[data-page-canvas="6"]')).not.toBeNull();
+      // Lượt ghép coi như xong dù không có compositionend: Escape lại trả số trang đang xem.
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '9');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(input.value).toBe('7');
+    });
+
+    it('nút vạch lề xếp theo vị trí trên trang, không theo thứ tự tạo', () => {
+      expect(Array.from(container!.querySelectorAll<HTMLElement>('[data-highlight-pin]'), (el) => el.dataset.highlightPin))
+        .toEqual(['tren', 'duoi']);
+    });
+
+    it.each(['Hủy', 'Đóng khung ghi chú highlight'])('mở từ vạch thì tiêu điểm vào khung sửa, bấm %s thì về đúng vạch', async (close) => {
+      await press(pin('duoi'));
+      expect(document.activeElement).toBe(panel());
+      await type('x');
+      await type('');
+      expect(document.activeElement).toBe(panel());
+      await press(button(close));
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(pin('duoi'));
+    });
+
+    it('lưu xong về đúng vạch, xóa xong thì về trang vì vạch không còn', async () => {
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce(hl('tren', 0.2, 'Mới') as never);
+      await press(pin('tren'));
+      await type('Mới');
+      await press(button('Lưu highlight'));
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(pin('tren'));
+      mockedApi.libraryDeleteHighlight.mockResolvedValueOnce(undefined as never);
+      await press(pin('tren'));
+      await press(button('Xóa highlight'));
+      expect(pin('tren')).toBeNull();
+      expect(document.activeElement).toBe(paper());
+    });
+
+    it('bỏ nháp để mở vạch khác thì tiêu điểm vào khung mới và về vạch mới', async () => {
+      await press(pin('tren'));
+      await type('Nháp dở');
+      await press(pin('duoi'));
+      await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="accept"]')!.click());
+      expect(panel()!.querySelector('p')!.textContent).toBe('Đoạn duoi');
+      expect(document.activeElement).toBe(panel());
+      await press(button('Hủy'));
+      expect(document.activeElement).toBe(pin('duoi'));
+    });
+
+    it('chạm vào chữ được tô thì khung mở mà tiêu điểm ở nguyên trang', async () => {
+      const page = container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!;
+      vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 800));
+      paper().focus();
+      await act(async () => {
+        const at = { bubbles: true, clientX: 120, clientY: 170 };
+        page.dispatchEvent(new MouseEvent('pointerdown', at));
+        page.dispatchEvent(new MouseEvent('mouseup', at));
+      });
+      expect(panel()!.querySelector('p')!.textContent).toBe('Đoạn tren');
+      expect(document.activeElement).toBe(paper());
+    });
+  });
+
   describe('#270 · dựng lại khung đọc khi đang lưu ghi chú lề', () => {
     const hl = (id: string, y: number) => ({
       id, bookId: TEST_BOOK.id, pageIndex: 0, rects: [{ x: 0.1, y, w: 0.3, h: 0.04 }], colorKey: 'teal',
