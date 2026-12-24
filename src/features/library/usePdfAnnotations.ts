@@ -126,7 +126,8 @@ export function usePdfAnnotations({
   const customTagInput = editor?.customTagInput ?? '';
   // Khóa nút theo nháp, còn hoàn tác phải đợi tất cả lần ghi của sách.
   const isSavingHighlight = writes.some(write => write.editor?.id === editor?.id);
-  isSavingHighlightRef.current = writes.length > 0;
+  const hasPendingHighlightWrite = writes.length > 0;
+  isSavingHighlightRef.current = hasPendingHighlightWrite;
   useSectionDraft(() => writes.some(write => write.editor) ? 'busy' : waiting.length ? 'dirty' : 'clean');
 
   const changeEditor = (update: (entry: HighlightEditor) => HighlightEditor) => {
@@ -349,7 +350,8 @@ export function usePdfAnnotations({
       }
     }
     publish(next);
-    if (write.kind === 'cloze' && saved && !next.editor && (!submitted || active)) {
+    // Sau khi xoay, nháp đã gửi có thể đang ẩn. Mở thẻ nếu không còn khung đang sửa.
+    if (write.kind === 'cloze' && saved && !next.editor) {
       onCreateClozeFromHighlightRef.current?.({
         highlightId: saved.id, bookId, bookTitle, pageIndex: saved.pageIndex,
         quotedText: saved.quotedText, noteText: saved.noteText,
@@ -498,6 +500,7 @@ export function usePdfAnnotations({
     customTagInput,
     setCustomTagInput: updateCustomTagInput,
     isSavingHighlight,
+    hasPendingHighlightWrite,
     pendingTouchSelection,
     capturingTouchBtnRef,
     bookmarkPopoverOpen,

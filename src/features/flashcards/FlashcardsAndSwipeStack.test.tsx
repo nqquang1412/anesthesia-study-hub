@@ -3732,6 +3732,33 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       const saveBtn = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
         .find((b) => b.textContent?.includes('Lưu thẻ') || b.textContent?.includes('Đang lưu'))!;
 
+      it('#129: Hủy sau khi tạo thẻ cơ bản không hỏi nếu đã hủy ghép chữ mà chưa gõ thêm', async () => {
+        const close = vi.fn();
+        await act(async () => root!.render(
+          <FlashcardEditorModal isOpen decks={[DEFAULT_DECK]} onClose={close} onSaved={vi.fn()} />,
+        ));
+        const click = (label: string) => act(async () => {
+          Array.from(container!.querySelectorAll('button')).find(b => b.textContent === label)!.click();
+        });
+        await click('Thẻ cơ bản');
+        const saved = { ...CARD_BASIC_LIB, deckId: DEFAULT_DECK.id, extraNote: null };
+        const [front, back] = container!.querySelectorAll('textarea');
+        await act(async () => { setInputValue(front, saved.front); setInputValue(back, saved.back); });
+        let finish!: () => void;
+        mockedApi.flashcardCreateCard.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(saved); }));
+        await act(async () => saveBtn().click());
+        await act(async () => {
+          front.focus();
+          front.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        });
+        await act(async () => finish());
+        expect(close).not.toHaveBeenCalled();
+        await act(async () => { front.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); });
+        await click('Hủy');
+        expect(close).toHaveBeenCalledOnce();
+        expect(document.querySelector('.ash-confirm[open]')).toBeNull();
+      });
+
       it('#129: tạo thẻ xong giữa compositionstart và input giữ nguyên ô đang ghép', async () => {
         const close = vi.fn();
         await act(async () => root!.render(

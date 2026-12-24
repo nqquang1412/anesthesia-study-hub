@@ -94,6 +94,7 @@ export function FlashcardEditorModal({
 
   const defaultDeckId =
     initialDeckId ?? decks.find((d) => d.isDefault)?.id ?? decks[0]?.id ?? 'deck-default';
+  const initialCloze = editingCard?.clozeTemplate ?? editingCard?.front ?? '';
 
   const [savedCard, setSavedCard] = useState<FlashcardRecord | null>(null);
   const [deckId, setDeckId] = useState<string>(defaultDeckId);
@@ -126,12 +127,12 @@ export function FlashcardEditorModal({
     if (isOpen) {
       composingRef.current = false;
       setErrorMessage(null);
+      setClozeTemplate(initialCloze);
       if (editingCard) {
         setDeckId(editingCard.deckId);
         setCardType(editingCard.cardType);
         setFront(editingCard.front);
         setBack(editingCard.back);
-        setClozeTemplate(editingCard.clozeTemplate ?? editingCard.front);
         setExtraNote(editingCard.extraNote ?? '');
         setImageRefs(editingCard.imageRefs ?? []);
       } else {
@@ -139,13 +140,12 @@ export function FlashcardEditorModal({
         setCardType('cloze');
         setFront('');
         setBack('');
-        setClozeTemplate('');
         setExtraNote('');
         setImageRefs([]);
       }
 
     }
-  }, [isOpen, editingCard, defaultDeckId]);
+  }, [isOpen, editingCard, defaultDeckId, initialCloze]);
 
   useEffect(() => {
     const input = fallbackRef.current;
@@ -319,7 +319,7 @@ export function FlashcardEditorModal({
   const dirty = deckId !== (currentCard?.deckId ?? defaultDeckId) ||
     cardType !== (currentCard?.cardType ?? 'cloze') ||
     front !== (currentCard?.front ?? '') || back !== (currentCard?.back ?? '') ||
-    clozeTemplate !== (currentCard?.clozeTemplate ?? currentCard?.front ?? '') ||
+    clozeTemplate !== (currentCard?.clozeTemplate ?? initialCloze) ||
     extraNote !== (currentCard?.extraNote ?? '') ||
     JSON.stringify(imageRefs) !== JSON.stringify(currentCard?.imageRefs ?? []);
   const dismiss = useDraftDismiss(dirty, onClose, isSaving || isAttachingImage);

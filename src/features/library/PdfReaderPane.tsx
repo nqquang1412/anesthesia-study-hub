@@ -667,7 +667,7 @@ export function PdfReaderPane({
         scalePermille={viewport.scalePermille}
         undoCount={history.undoStack.length}
         isReplayingHistory={history.isReplayingHistory}
-        isSavingHighlight={annotations.isSavingHighlight}
+        isSavingHighlight={annotations.hasPendingHighlightWrite}
         isSavingBookmark={annotations.isSavingBookmark}
         currentPageBookmark={annotations.currentPageBookmark}
         searchOpen={search.searchOpen}

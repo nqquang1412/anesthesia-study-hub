@@ -2645,8 +2645,9 @@ describe('LibraryView resilience & mobile targets', () => {
     let store: { current: null };
     let layout = 0;
     // Đổi key giống Bàn học đổi giữa khung đôi và khung điện thoại khi xoay máy.
-    const rotate = () => act(async () => root!.render(
-      <PdfReaderPane key={++layout} book={TEST_BOOK} jumpToPage={0} compact draftStore={store} />,
+    const rotate = (onCloze?: (target: PdfHighlightClozeTarget) => void) => act(async () => root!.render(
+      <PdfReaderPane key={++layout} book={TEST_BOOK} jumpToPage={0} compact draftStore={store}
+        onCreateClozeFromHighlight={onCloze} />,
     ));
     const hold = (method: 'libraryUpdateHighlight' | 'libraryCreateHighlight' | 'libraryDeleteHighlight') => {
       let settle!: { ok: (value: unknown) => void; fail: (reason: unknown) => void };
@@ -2781,16 +2782,7 @@ describe('LibraryView resilience & mobile targets', () => {
         page_index: 0, width_pt: 612, height_pt: 792,
         spans: [{ text: 'Đoạn chữ mới', x: 0.1, y: 0.7, w: 0.3, h: 0.03 }],
       } as never);
-      await act(async () => root!.render(
-        <PdfReaderPane
-          key={++layout}
-          book={TEST_BOOK}
-          jumpToPage={0}
-          compact
-          draftStore={store}
-          onCreateClozeFromHighlight={onCloze}
-        />,
-      ));
+      await rotate(onCloze);
       await selectSpan(0, 560);
       await click(container!.querySelector('[data-testid="touch-highlight-btn-0"]')!);
     };
@@ -2994,6 +2986,35 @@ describe('LibraryView resilience & mobile targets', () => {
       mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...hl('a', 0.2), noteText: 'Sửa 2' } as never);
       await click(button('Lưu highlight'));
       expect(note()).toBeNull();
+    });
+
+    it('#129: xoay khi Lưu & Tạo Cloze chưa xong vẫn mở đúng một thẻ nếu không gõ thêm', async () => {
+      const onCloze = vi.fn();
+      await selectNewSpan(onCloze);
+      const save = hold('libraryCreateHighlight');
+      await click(button('Lưu & Tạo Cloze'));
+      await rotate(onCloze);
+      expect(note()).toBeNull();
+      expect(onCloze).not.toHaveBeenCalled();
+      await save.ok(hl('mới', 0.7));
+      expect(onCloze).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        bookId: TEST_BOOK.id, highlightId: 'mới',
+      }));
+    });
+
+    it('#129: Hoàn tác khóa khi highlight A còn ghi nền dù đã lưu xong B', async () => {
+      await pin('a');
+      const save = hold('libraryUpdateHighlight');
+      await click(button('Lưu highlight'));
+      await rotate();
+      await pin('b');
+      await type('Đã sửa B');
+      mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({ ...hl('b', 0.5), noteText: 'Đã sửa B' });
+      await click(button('Lưu highlight'));
+      await click(button('Thêm công cụ PDF'));
+      expect(button('Hoàn tác (Ctrl+Z)').disabled).toBe(true);
+      await save.ok(hl('a', 0.2));
+      expect(button('Hoàn tác (Ctrl+Z)').disabled).toBe(false);
     });
 
     it('#129: gõ thêm khi đang Lưu & Tạo Cloze giữ chữ và lần lưu sau sửa đúng highlight vừa tạo', async () => {
