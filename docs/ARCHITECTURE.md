@@ -1,6 +1,6 @@
 # Kiến trúc Hệ thống Sống (`ARCHITECTURE.md`) — Anesthesia Study Hub RS
 
-> Tài liệu này mô tả kiến trúc của bản `v0.4.0` đang chuẩn bị (Android `versionCode 4000`).
+> Tài liệu này mô tả kiến trúc của bản `v0.4.0` (Android `versionCode 4000`).
 
 ---
 

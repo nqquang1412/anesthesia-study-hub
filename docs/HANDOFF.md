@@ -7,8 +7,8 @@
 ## 1. Release Baseline & Cách Đọc `HEAD` Thực tế
 > Các liên kết phát hành và hồ sơ kế thừa chỉ dùng để đối chiếu lịch sử. Không ghi vào kho gốc hoặc đồng bộ hai kho.
 
-- **Mã nguồn** [`v0.4.0` (#297)](https://github.com/nqquang1412/anesthesia-study-hub/issues/297) dùng Android `versionCode 4000`, bốn crate nội bộ `0.1.0`, `149` lệnh IPC và SQLite Schema v1. Trang Release đang chuẩn bị.
-- **Bản đã phát hành gần nhất** là [`v0.3.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.3.0) (Android `versionCode 3000`). Đối chiếu nâng cấp từ bản này và mốc `v0.2.1` tại `d87642de`.
+- **Bản đã phát hành gần nhất:** [`v0.4.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.4.0) (tag `v0.4.0` tại `75c65088`, ngày `2026-12-24`; app `0.4.0`, Android `versionCode 4000`, bốn crate nội bộ `0.1.0`, `149` lệnh IPC và `SQLite Schema v1`).
+- **Mốc đối chiếu nâng cấp trước đó:** [`v0.3.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.3.0) (Android `versionCode 3000`) và mốc kế thừa [`v0.2.1`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1) tại `d87642de`.
 - **Mã nguồn hiện tại:** Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquang1412/anesthesia-study-hub/tree/main).
 
 ## 2. Quy trình Đầu Phiên cho Kỹ sư & AI Agent

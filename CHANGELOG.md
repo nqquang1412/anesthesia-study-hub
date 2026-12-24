@@ -8,9 +8,9 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ---
 
-## [0.4.0] — 2026-12-24
+## [0.4.0] — 2026-12-24 ([Release v0.4.0](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.4.0))
 
-Bản Windows x64 Portable và Android (`versionCode 4000`) đang chuẩn bị phát hành [#297](https://github.com/nqquang1412/anesthesia-study-hub/issues/297). Mã SHA-256 sẽ được đính kèm trong `SHA256SUMS.txt` trên trang Release.
+- **Phạm vi phát hành:** Windows x64 Portable (`ASH-0.4.0-windows-x64.zip`) và Android (`ASH-0.4.0-android-arm64-v8a.apk`, `ASH-0.4.0-android-x86_64.apk`; app `0.4.0`, crates `0.1.0`, Android `versionCode 4000`, tag `v0.4.0` tại `75c65088`). Mã băm `SHA-256` xác minh và hướng dẫn nâng cấp đính kèm tại `SHA256SUMS.txt` và `HUONG-DAN.md` của trang Release ([#297](https://github.com/nqquang1412/anesthesia-study-hub/issues/297)).
 
 ### Học và thi
 - Từ **Hôm nay**, bạn có thể tiếp tục phiên đang làm. Kết quả **Thi thử** nêu chuyên đề yếu nhất nếu có chênh lệch và cho phép tạo phiên Gia sư từ các câu sai. [#209](https://github.com/nqquang1412/anesthesia-study-hub/pull/209) [#153](https://github.com/nqquang1412/anesthesia-study-hub/pull/153) [#170](https://github.com/nqquang1412/anesthesia-study-hub/pull/170)
@@ -46,9 +46,11 @@ Bản Windows x64 Portable và Android (`versionCode 4000`) đang chuẩn bị p
 - Xem bản sao lưu gần nhất và tên bản bảo hiểm sau khi khôi phục. Nếu Google yêu cầu đăng nhập lại, bạn có thể đăng nhập ngay khi đồng bộ đang tạm dừng. Ứng dụng vẫn chờ bạn chọn cách tiếp tục. [#251](https://github.com/nqquang1412/anesthesia-study-hub/pull/251) [#299](https://github.com/nqquang1412/anesthesia-study-hub/pull/299)
 
 ### Hạn chế đã biết
+- Trên máy mới, đồng bộ thẻ trước khi nhập bộ câu hỏi hoặc sách PDF làm thẻ tạo từ câu hỏi hoặc đoạn tô mất liên kết mở về nguồn ở máy đó; nội dung thẻ, lịch ôn và máy gốc không bị ảnh hưởng. [#303](https://github.com/nqquang1412/anesthesia-study-hub/issues/303)
 - Android có thể dùng thêm bộ nhớ mỗi lần hệ thống tạo lại màn hình khi ứng dụng vẫn chạy. [#124](https://github.com/nqquang1412/anesthesia-study-hub/issues/124)
 - Trên máy ảo Android, sau khi vuốt chấm đôi khi phải chạm **Hiện đáp án** hai lần. Chưa thử bằng tay trên máy thật. [#295](https://github.com/nqquang1412/anesthesia-study-hub/issues/295)
 - Hãy chờ lưu xong rồi gõ tiếp. Chữ gõ trong lúc chờ có thể mất khi sửa thông tin sách ở Tủ sách hoặc thanh bên, đặt nhãn dấu trang trong PDF hay tạo thẻ trong hộp thoại. [#129](https://github.com/nqquang1412/anesthesia-study-hub/issues/129)
+- Chưa kiểm ở `0.4.0`: đồng bộ Google Drive trên Android, nâng cấp đè trên máy Android thật (NP05J là cài mới) và hộp chọn tệp của hệ thống khi sao lưu/khôi phục.
 - Chưa kiểm lời đọc và cây trợ năng UIA của Narrator sau [#288](https://github.com/nqquang1412/anesthesia-study-hub/issues/288). Chưa đo giọng đọc thật của NVDA và kết quả gõ EVKey từng ô. Lời báo tự chấm có thể bị câu kế tiếp ngắt. [#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)
 - Chưa kiểm lại TalkBack trên NP05J ở phần trắc nghiệm, thẻ ghi nhớ, ba tab Cài đặt, mục lục PDF, phiên Thi thử đang làm và tổng kết OSCE. [#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)
 
