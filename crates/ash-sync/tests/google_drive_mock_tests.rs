@@ -227,6 +227,8 @@ struct MockDriveState {
     request_count: usize,
     force_401_on_drive: bool,
     reject_refresh: bool,
+    reject_code_exchange: bool,
+    fail_upload_name: Option<String>,
 }
 
 #[derive(Clone)]
@@ -277,7 +279,9 @@ impl SyncHttpClient for MockDriveHttpClient {
 
         if parsed.host == "oauth2.googleapis.com" && parsed.path_and_query.starts_with("/token") {
             let body_str = String::from_utf8_lossy(&body_bytes);
-            if body_str.contains("grant_type=refresh_token") && st.reject_refresh {
+            if (body_str.contains("grant_type=refresh_token") && st.reject_refresh)
+                || (body_str.contains("grant_type=authorization_code") && st.reject_code_exchange)
+            {
                 return Ok(HttpResponse {
                     status: 400,
                     headers: Vec::new(),
@@ -429,6 +433,11 @@ impl SyncHttpClient for MockDriveHttpClient {
                 .unwrap_or_default();
             let boundary = ct.split("boundary=").nth(1).unwrap_or_default().trim();
             let (meta_json, media_bytes) = parse_multipart_related(boundary, &body_bytes);
+            if let Some(name) = &st.fail_upload_name
+                && meta_json["name"] == name.as_str()
+            {
+                return Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset).into());
+            }
 
             if request.method == HttpMethod::Patch {
                 let path_only = parsed.path_and_query.split('?').next().unwrap_or_default();
@@ -946,6 +955,86 @@ fn http_401_sets_auth_required_without_losing_local_data() {
     let status = client.get_sync_status(&dev.conn).unwrap();
     assert_eq!(status.sync_status, SyncStatusKind::AuthRequired);
     assert!(get_flashcard(&dev.conn, &card.id).unwrap().is_some());
+}
+
+#[test]
+fn paused_relogin_after_401_preserves_pause_and_only_clears_auth_errors() {
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let token = valid_sealed_token(now);
+    let store = InMemoryTokenStore::new(Some(token.clone()));
+    let mut dev = MockDevice::new(now);
+    let client = GoogleDriveClient::new(&http, &store, test_config());
+    ash_sync::persist_signed_in_device_state(&dev.conn, &token, now).unwrap();
+    assert!(mark_sync_paused_after_restore(&dev.conn, now + 1).unwrap());
+    ash_sync::persist_signed_in_device_state(&dev.conn, &token, now + 2).unwrap();
+    let restored = client.get_sync_status(&dev.conn).unwrap();
+    assert_eq!(
+        restored.last_error_code.as_deref(),
+        Some("restored_from_backup")
+    );
+
+    {
+        let mut st = http.state.lock().unwrap();
+        st.force_401_on_drive = true;
+        st.reject_refresh = true;
+    }
+    assert!(matches!(
+        client.reset_from_drive(&mut dev.conn, &dev.layout, now + 3),
+        Err(SyncError::AuthRequired)
+    ));
+    let rejected = client.get_sync_status(&dev.conn).unwrap();
+    assert!(rejected.has_sealed_token);
+    assert_eq!(rejected.sync_status, SyncStatusKind::PausedAfterRestore);
+    assert_eq!(rejected.last_error_code.as_deref(), Some("http_401"));
+
+    #[cfg(windows)]
+    {
+        let cancelled = ash_sync::sign_in_desktop_cancelable_with_launcher(
+            &http,
+            client.config(),
+            &store,
+            |_| panic!("Không mở trình duyệt khi đã hủy"),
+            |_| false,
+        );
+        assert!(matches!(cancelled, Err(SyncError::OAuthCancelled)));
+        assert_eq!(client.get_sync_status(&dev.conn).unwrap(), rejected);
+    }
+
+    let login = || {
+        exchange_code_and_persist(
+            &http,
+            client.config(),
+            &store,
+            &dev.conn,
+            "mock-code",
+            "mock-verifier",
+            "http://127.0.0.1:41234/oauth2/callback",
+            now + 4,
+        )
+    };
+    {
+        let mut st = http.state.lock().unwrap();
+        st.force_401_on_drive = false;
+        st.reject_code_exchange = true;
+    }
+    assert!(matches!(login(), Err(SyncError::OAuthFailed(_))));
+    assert_eq!(client.get_sync_status(&dev.conn).unwrap(), rejected);
+    assert!(store.load().unwrap().as_ref() == Some(&token));
+
+    http.state.lock().unwrap().reject_code_exchange = false;
+    login().unwrap();
+    let signed_in = client.get_sync_status(&dev.conn).unwrap();
+    assert_eq!(signed_in.sync_status, SyncStatusKind::PausedAfterRestore);
+    assert_eq!(signed_in.last_error_code, None);
+    assert!(signed_in.has_sealed_token);
+    assert!(signed_in.last_successful_sync_ms.is_none());
+    let count = http.request_count();
+    assert!(matches!(
+        client.sync_now(&mut dev.conn, &dev.layout, now + 5),
+        Err(SyncError::PausedAfterRestore)
+    ));
+    assert_eq!(http.request_count(), count);
 }
 
 #[test]
@@ -1519,6 +1608,63 @@ fn occlusion_roundtrips_without_the_pdf_through_mock_drive_and_zip() {
     }
 }
 
+fn sample_resource_body() -> Value {
+    json!({"kind":"osce","title":"QA","scope":"Tổng hợp","tags":"A",
+        "sources":[{"sourceId":"s","title":"QA","edition":"1","author":"QA","checked":"2026-12-13","version":"1","location":"p1","rights":"QA"}],
+        "nodes":[{"id":"one","kind":"end","source":"s","prompt":"A","answer":"B","edges":[]}]})
+}
+
+#[test]
+fn drive_resource_upload_failure_keeps_v1_ready_and_retries_pending_event() {
+    use ash_core::resources::{execute, pending};
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client = GoogleDriveClient::new(&http, &store, test_config());
+    let mut dev = MockDevice::new(now);
+    ash_core::flashcards::create_deck(&mut dev.conn, "QA", None, None, now).unwrap();
+    assert!(client.get_sync_status(&dev.conn).unwrap().pending_outbox_count > 0);
+    let request = json!({
+        "requestId": Uuid::new_v4(), "itemId": Uuid::new_v4(),
+        "payload": sample_resource_body(), "confirmed": true
+    });
+    let tx = dev.conn.transaction().unwrap();
+    execute(&tx, "resource_save", &request, now, None).unwrap();
+    tx.commit().unwrap();
+    let queued = pending(&dev.conn).unwrap();
+    assert_eq!(queued.len(), 1);
+    let bytes = queued[0].1.as_bytes();
+    let name = format!("{}.json", ash_core::db::sha256_hex_bytes(bytes));
+    let uploaded = || {
+        http.state
+            .lock()
+            .unwrap()
+            .files
+            .values()
+            .any(|file| file.name == name && file.bytes == bytes)
+    };
+    http.state.lock().unwrap().fail_upload_name = Some(name.clone());
+
+    let err = client
+        .sync_now(&mut dev.conn, &dev.layout, now + 1)
+        .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại.")
+    );
+    let status = client.get_sync_status(&dev.conn).unwrap();
+    assert_eq!(status.sync_status, SyncStatusKind::Ready);
+    assert_eq!(status.last_successful_sync_ms, Some(now + 1));
+    assert_eq!(status.pending_outbox_count, 0);
+    assert_eq!(pending(&dev.conn).unwrap(), queued);
+    assert!(!uploaded());
+
+    http.state.lock().unwrap().fail_upload_name = None;
+    client.sync_now(&mut dev.conn, &dev.layout, now + 2).unwrap();
+    assert!(uploaded());
+    assert!(pending(&dev.conn).unwrap().is_empty());
+}
+
 #[test]
 fn drive_study_resources_retry_after_upload_and_cross_device_notes() {
     use ash_core::resources::{execute, pending};
@@ -1539,13 +1685,10 @@ fn drive_study_resources_retry_after_upload_and_cross_device_notes() {
         tx.commit().unwrap();
         response
     };
-    let body = json!({"kind":"osce","title":"QA","scope":"Tổng hợp","tags":"A",
-        "sources":[{"sourceId":"s","title":"QA","edition":"1","author":"QA","checked":"2026-12-13","version":"1","location":"p1","rights":"QA"}],
-        "nodes":[{"id":"one","kind":"end","source":"s","prompt":"A","answer":"B","edges":[]}]});
     let rev = call(
         &mut a,
         "resource_save",
-        json!({"payload":body,"confirmed":true}),
+        json!({"payload":sample_resource_body(),"confirmed":true}),
     )["revisionId"]
         .clone();
     call(

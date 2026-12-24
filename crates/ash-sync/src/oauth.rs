@@ -353,7 +353,8 @@ pub fn persist_signed_in_device_state(
              END,
              account_label = COALESCE(?1, account_label),
              last_error_code = CASE
-                 WHEN sync_status = 'paused_after_restore' THEN last_error_code
+                 WHEN sync_status = 'paused_after_restore'
+                      AND last_error_code NOT IN ('http_401', 'auth_required') THEN last_error_code
                  ELSE NULL
              END,
              updated_ms = MAX(updated_ms, ?2)
