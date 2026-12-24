@@ -1300,6 +1300,13 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(spoken().textContent).toBe('');
       await flip();
       expect(spoken().textContent).toBe(`${CARD_BASIC_LIB.back}. ${CARD_BASIC_LIB.extraNote}`);
+
+      // Đáp án đã có dấu kết câu thì không thêm dấu chấm thứ hai.
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([makeReviewItem({ ...CARD_BASIC_LIB, back: 'Rocuronium.' })]);
+      await act(async () => root!.render(<FlashcardsView key="dot" />));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      await flip();
+      expect(spoken().textContent).toBe(`Rocuronium. ${CARD_BASIC_LIB.extraNote}`);
     } finally {
       vi.useRealTimers();
     }

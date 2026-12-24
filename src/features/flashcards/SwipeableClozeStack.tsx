@@ -133,7 +133,9 @@ export function AnswerAnnouncement({ card, revealed }: {
     const answer = cardType === 'cloze'
       ? parseClozeSegments(clozeTemplate ?? front).map(seg => seg.kind === 'blank' ? seg.answer : seg.text).join('')
       : back;
-    setSpoken({ id, text: [answer, extraNote].filter(Boolean).join('. ') });
+    const spokenAnswer = answer.trimEnd();
+    const gap = /[.!?…]$/.test(spokenAnswer) ? ' ' : '. ';
+    setSpoken({ id, text: [spokenAnswer, extraNote].filter(Boolean).join(gap) });
     const timer = window.setTimeout(() => setSpoken(null), ANSWER_SPOKEN_MS);
     return () => window.clearTimeout(timer);
   }, [card.id, revealed]);
