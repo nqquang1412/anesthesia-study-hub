@@ -1,3 +1,4 @@
+import { createStoreWriter, StoreChangedError } from '../../lib/storeGeneration';
 import { useBackLayer } from '../../app/backStack';
 import { useDraftBack } from '../../app/ConfirmDialog';
 import { androidHost, desktopHost, viewportWidth } from '../../app/layout';
@@ -254,6 +255,7 @@ export function FlashcardsView({
   onJumpToLibrary,
 }: FlashcardsViewProps) {
   const unmountedRef = useRef<boolean>(false);
+  const [writeStore] = useState(createStoreWriter);
   // Một trục thời gian chung cho lượt tải, lượt lưu và số đếm.
   const timelineSeqRef = useRef<number>(0);
   const latestLoadSeqRef = useRef<number>(0);
@@ -602,7 +604,8 @@ export function FlashcardsView({
             : Promise.resolve(null);
 
         const [nextDecks, initialBatch, rawNextDue, nextCounts] = await Promise.all([
-          ashApi.flashcardListDecks(),
+          // Rust khởi tạo bộ mặc định nếu thiếu khi lấy danh sách.
+          writeStore(() => ashApi.flashcardListDecks()),
           readCards(deckFilter, limit + 1),
           ashApi.flashcardGetDueQueue(deckFilter, DUE_QUEUE_BATCH_SIZE),
           countsPromise,
@@ -672,7 +675,7 @@ export function FlashcardsView({
         finishLoad(loadStartSeq);
       }
     },
-    [filterSavedSinceLoadStart, finishLoad],
+    [filterSavedSinceLoadStart, finishLoad, writeStore],
   );
 
   const loadNextDueBatch = useCallback(
@@ -829,12 +832,12 @@ export function FlashcardsView({
       const idempotencyKey = makeReviewIdempotencyKey(cardId, ++reviewIdemSeqRef.current);
 
       try {
-        const outcome = await ashApi.flashcardReviewCard(
+        const outcome = await writeStore(() => ashApi.flashcardReviewCard(
           cardId,
           rating,
           idempotencyKey,
           elapsedMs,
-        );
+        ));
         const saveFinishSeq = ++timelineSeqRef.current;
         lastSavedSeqByCardRef.current.set(cardId, saveFinishSeq);
         inFlightReviewCardIdsRef.current.delete(cardId);
@@ -918,7 +921,7 @@ export function FlashcardsView({
         }
       }
     },
-    [focusStopwatch, onDataChanged, refreshCountsSilently],
+    [focusStopwatch, onDataChanged, refreshCountsSilently, writeStore],
   );
 
   // Chuyển focus sau khi chấm: tới nút lật của thẻ kế (thẻ ảnh còn đang tải thì tới câu hỏi),
@@ -1064,9 +1067,9 @@ export function FlashcardsView({
     setErrorMessage(null);
     try {
       const trimmedDesc = deckDescInput.trim() || null;
-      const saved = originalDeck
-        ? await ashApi.flashcardUpdateDeck(originalDeck.id, trimmedName, trimmedDesc, deckColorInput, originalDeck.sortOrder)
-        : await ashApi.flashcardCreateDeck(trimmedName, trimmedDesc, deckColorInput);
+      const saved = await writeStore(() => originalDeck
+        ? ashApi.flashcardUpdateDeck(originalDeck.id, trimmedName, trimmedDesc, deckColorInput, originalDeck.sortOrder)
+        : ashApi.flashcardCreateDeck(trimmedName, trimmedDesc, deckColorInput));
       if (unmountedRef.current) return;
       setDecks(prev => originalDeck
         ? prev.map(deck => deck.id === saved.id ? saved : deck)
@@ -1090,7 +1093,7 @@ export function FlashcardsView({
     }
     setErrorMessage(null);
     try {
-      await ashApi.flashcardDeleteDeck(selectedDeck.id);
+      await writeStore(() => ashApi.flashcardDeleteDeck(selectedDeck.id));
       if (unmountedRef.current) {
         return;
       }
@@ -1114,7 +1117,7 @@ export function FlashcardsView({
   const handleToggleSuspendCard = async (card: FlashcardRecord) => {
     setErrorMessage(null);
     try {
-      const updatedSrs = await ashApi.flashcardSetSuspended(card.id, !card.isSuspended);
+      const updatedSrs = await writeStore(() => ashApi.flashcardSetSuspended(card.id, !card.isSuspended));
       if (unmountedRef.current) {
         return;
       }
@@ -1166,7 +1169,7 @@ export function FlashcardsView({
   const handleDeleteCard = async (cardId: string) => {
     setErrorMessage(null);
     try {
-      await ashApi.flashcardDeleteCard(cardId);
+      await writeStore(() => ashApi.flashcardDeleteCard(cardId));
       deletedSeqByCardRef.current.set(cardId, ++timelineSeqRef.current);
       if (unmountedRef.current) {
         return;
@@ -1201,10 +1204,14 @@ export function FlashcardsView({
     for (const [done, id] of ids.entries()) {
       if (!unmountedRef.current) setDeleteProgress({ done, total: ids.length });
       try {
-        await ashApi.flashcardDeleteCard(id);
+        await writeStore(() => ashApi.flashcardDeleteCard(id));
         deletedSeqByCardRef.current.set(id, ++timelineSeqRef.current);
         deleted.add(id);
       } catch (err) {
+        if (err instanceof StoreChangedError) {
+          reason = err.message;
+          break;
+        }
         reason ||= err instanceof Error ? err.message : String(err);
       }
     }

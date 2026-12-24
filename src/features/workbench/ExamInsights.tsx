@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useModal } from '../../app/useModal';
 import { InlineStatus } from '../../components/InlineStatus';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { createStoreWriter } from '../../lib/storeGeneration';
 import { useBusyAction, type BusyActionState } from '../../lib/useDelayedBusy';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
 import { seconds } from './examStatistics';
@@ -73,6 +74,7 @@ function ReportBody({
   saveAction,
 }: InsightsProps & { saveAction: BusyActionState }) {
   const [report, setReport] = useState<Report>();
+  const [writeStore] = useState(createStoreWriter);
   const [error, setError] = useState('');
   const liveRef = useRef(true);
   useEffect(() => {
@@ -87,9 +89,9 @@ function ReportBody({
     await saveAction.run(async () => {
       setError('');
       try {
-        const next = await invoke<Report>('studio_exam', {
+        const next = await writeStore(() => invoke<Report>('studio_exam', {
           session: session.id, item: activeItem.sessionItemId, tag: tag || null,
-        });
+        }));
         if (liveRef.current) setReport(next);
       } catch (reason) {
         saveAction.resetVisual();

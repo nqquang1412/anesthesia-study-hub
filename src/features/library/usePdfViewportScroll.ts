@@ -19,7 +19,7 @@ import {
 } from '../../lib/tauriApi';
 import { type NavHistoryEntry, clampPage, clampScale } from './PdfReaderToolbar';
 import { viewportWidth } from '../../app/layout';
-import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import { createStoreWriter, getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 
 // Sequence rapid close/reopen of the same book, including StrictMode remounts.
 // A close that completes late must not invalidate the next reader's PDF handle.
@@ -861,9 +861,10 @@ export function usePdfViewportScroll({
     requestScrollToPage(bookId, initialTarget, 0, rawCount);
 
     const previousClose = closingBooks.get(bookId);
-    const opening = previousClose
-      ? previousClose.then(() => ashApi.libraryOpenBook(bookId))
-      : ashApi.libraryOpenBook(bookId);
+    // Mở sách cũng ghi last_opened_ms, có thể phải chờ lần đóng trước.
+    const writeStore = createStoreWriter(openStoreGen);
+    const open = () => writeStore(() => ashApi.libraryOpenBook(bookId));
+    const opening = previousClose ? previousClose.then(open) : open();
     Promise.all([
       opening,
       ashApi.libraryListHighlights(bookId),

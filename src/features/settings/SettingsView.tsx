@@ -17,7 +17,9 @@ import {
   formatImportErrorVi,
   formatRestoreErrorVi,
 } from '../../lib/restoreErrors';
-import { subscribeStoreGeneration } from '../../lib/storeGeneration';
+import {
+  createStoreWriter, getStoreGeneration, isStoreGenerationCurrent, STORE_CHANGED_MESSAGE, subscribeStoreGeneration,
+} from '../../lib/storeGeneration';
 import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { ProgressBar } from '../../components/ProgressBar';
 import type { SurfaceMode } from '../../app/AppShell';
@@ -81,8 +83,9 @@ function revealTab(list: HTMLElement, tab = list.querySelector<HTMLElement>('[ar
 // Rời Cài đặt không hủy giao dịch Rust. Màn hình mở lại theo dõi đúng lượt đang chạy.
 async function importBuiltin() {
   const started = performance.now();
+  const writeStore = createStoreWriter();
   try {
-    const summary = await ashApi.gmhsImportBuiltinQBank();
+    const summary = await writeStore(() => ashApi.gmhsImportBuiltinQBank());
     return { summary, elapsed: performance.now() - started };
   } catch (error) {
     return { error: extractErrorRawString(error) };
@@ -159,7 +162,9 @@ export function SettingsView({
   const showImportBusy = manualImportAction.showBusy || showBuiltinBusy;
   const displayImportOp = manualImportAction.displayKey ?? (showBuiltinBusy ? 'builtin' : null);
 
-  const [gmhsZipPath, setGmhsZipPath] = useState<string>('');
+  const [{ path: gmhsZipPath, generation: zipGeneration }, setGmhsZip] = useState(
+    () => ({ path: '', generation: getStoreGeneration() }),
+  );
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [importMs, setImportMs] = useState<number | null>(null);
   const [qbankStats, setQbankStats] = useState<QBankStats | null>(null);
@@ -277,10 +282,11 @@ export function SettingsView({
 
   useEffect(() => {
     return subscribeStoreGeneration(() => {
-      builtinInFlight = null;
-      if (!unmountedRef.current) {
+      if (builtinInFlight && !unmountedRef.current) {
         setBuiltinJob(null);
+        setImportError(STORE_CHANGED_MESSAGE);
       }
+      builtinInFlight = null;
     });
   }, []);
 
@@ -291,11 +297,12 @@ export function SettingsView({
     setImportSummary(null);
     importStatusRef.current?.focus({ preventScroll: true });
     // Báo cho App đúng một lần, kể cả khi Cài đặt đã đóng trước khi IPC hoàn tất.
-    builtinInFlight = importBuiltin().then(result => {
+    const job = importBuiltin().then(result => {
       if (result.summary) onDataChanged?.('qbank');
       return result;
-    }).finally(() => { builtinInFlight = null; });
-    setBuiltinJob(builtinInFlight);
+    }).finally(() => { if (builtinInFlight === job) builtinInFlight = null; });
+    builtinInFlight = job;
+    setBuiltinJob(job);
   };
 
   useEffect(() => {
@@ -341,9 +348,15 @@ export function SettingsView({
       setImportError(null);
       setImportSummary(null);
       try {
+        const generation = getStoreGeneration();
         const path = await ashApi.qbankPickGmhsZipWindows();
         if (path !== null) {
-          setGmhsZipPath(path);
+          if (!isStoreGenerationCurrent(generation)) {
+            manualImportAction.resetVisual();
+            setImportError(`${STORE_CHANGED_MESSAGE} Hãy chọn lại tệp ZIP.`);
+            return;
+          }
+          setGmhsZip({ path, generation });
           setImportStatus('Đã chọn tệp. Nhấn Nhập gói để tiếp tục.');
         } else {
           setImportStatus('Đã hủy chọn tệp.');
@@ -381,11 +394,14 @@ export function SettingsView({
       setImportStatus('Đang nhập bộ đề GMHS...');
       const started = performance.now();
       try {
-        const summary = await ashApi.qbankImportGmhsZip(trimmed);
+        const writeStore = createStoreWriter(zipGeneration);
+        const summary = await writeStore(() => ashApi.qbankImportGmhsZip(trimmed));
         completeZipImport(summary, started);
       } catch (err) {
         manualImportAction.resetVisual();
-        setImportError(formatImportErrorVi(err, 'gmhs'));
+        setImportError(isStoreGenerationCurrent(zipGeneration)
+          ? formatImportErrorVi(err, 'gmhs')
+          : `${STORE_CHANGED_MESSAGE} Hãy chọn lại tệp ZIP.`);
       }
     });
 
@@ -396,7 +412,8 @@ export function SettingsView({
       setImportStatus('Đang mở chọn tệp bộ đề...');
       const started = performance.now();
       try {
-        const summary = await ashApi.qbankPickAndImportGmhsZipAndroid();
+        const writeStore = createStoreWriter();
+        const summary = await writeStore(() => ashApi.qbankPickAndImportGmhsZipAndroid());
         completeZipImport(summary, started);
       } catch (err) {
         const message = extractErrorRawString(err).replace(/^plugin invoke failed:\s*/i, '');
@@ -790,7 +807,13 @@ export function SettingsView({
                     disabled={isBusy}
                     aria-describedby="settings-import-status"
                     value={gmhsZipPath}
-                    onChange={(e) => { setGmhsZipPath(e.target.value); setImportError(null); setImportFailed(false); setImportSummary(null); setImportStatus('Sẵn sàng'); }}
+                    onChange={(e) => {
+                      setGmhsZip({ path: e.target.value, generation: getStoreGeneration() });
+                      setImportError(null);
+                      setImportFailed(false);
+                      setImportSummary(null);
+                      setImportStatus('Sẵn sàng');
+                    }}
                     placeholder="Đường dẫn tệp GMHS v1 (.zip)"
                     className="settings-input font-mono min-w-0 flex-1"
                   />

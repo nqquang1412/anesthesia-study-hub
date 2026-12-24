@@ -15,6 +15,7 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { formatImportErrorVi, formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { createStoreWriter } from '../../lib/storeGeneration';
 import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
@@ -159,6 +160,7 @@ function LibraryContent({
   onSetMobileChromeHidden,
 }: LibraryViewProps) {
   const unmountedRef = useRef<boolean>(false);
+  const [writeStore] = useState(createStoreWriter);
   const tocGenRef = useRef<number>(0);
   const highlightCountsSeqRef = useRef<number>(0);
   const openedBookReadyIdRef = useRef<string | null>(null);
@@ -453,7 +455,7 @@ function LibraryContent({
       setShowPostImportSync(false);
       try {
         if (isAndroidPlatform(platform)) {
-          const batch = await ashApi.libraryPickAndImportPdfsAndroid().catch((err: unknown) => {
+          const batch = await writeStore(() => ashApi.libraryPickAndImportPdfsAndroid()).catch((err: unknown) => {
             const message = err instanceof Error ? err.message : String(err);
             if (!/^(?:plugin invoke failed:\s*)?Người dùng đã hủy chọn tệp PDF[.!]?$/i.test(message)) {
               throw err;
@@ -474,7 +476,7 @@ function LibraryContent({
         if (unmountedRef.current || !pickedPaths || pickedPaths.length === 0) {
           return;
         }
-        const batch = await ashApi.libraryImportPdfPaths(pickedPaths);
+        const batch = await writeStore(() => ashApi.libraryImportPdfPaths(pickedPaths));
         if (unmountedRef.current || !batch) {
           return;
         }
@@ -492,7 +494,7 @@ function LibraryContent({
     await postImportSyncAction.run(async () => {
       setErrorMessage(null);
       try {
-        const report = await ashApi.syncGoogleRunNow();
+        const report = await writeStore(() => ashApi.syncGoogleRunNow());
         if (unmountedRef.current) {
           return;
         }
@@ -524,7 +526,7 @@ function LibraryContent({
   ): Promise<boolean> => {
     setErrorMessage(null);
     try {
-      const updated = await ashApi.libraryUpdateBookMetadata(bookId, input);
+      const updated = await writeStore(() => ashApi.libraryUpdateBookMetadata(bookId, input));
       if (unmountedRef.current) {
         return false;
       }
@@ -542,7 +544,7 @@ function LibraryContent({
   const handleDeleteBook = async (bookId: string): Promise<boolean> => {
     setErrorMessage(null);
     try {
-      await ashApi.libraryDeleteBook(bookId);
+      await writeStore(() => ashApi.libraryDeleteBook(bookId));
       if (unmountedRef.current) {
         return false;
       }
@@ -584,7 +586,7 @@ function LibraryContent({
   const handleRenameBookmark = async (bookmarkId: string, label: string): Promise<boolean> => {
     setErrorMessage(null);
     try {
-      const updated = await ashApi.libraryUpdateBookmark(bookmarkId, label);
+      const updated = await writeStore(() => ashApi.libraryUpdateBookmark(bookmarkId, label));
       if (!unmountedRef.current) {
         setBookmarks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       }
@@ -600,7 +602,7 @@ function LibraryContent({
   const handleDeleteBookmark = async (bookmarkId: string): Promise<boolean> => {
     setErrorMessage(null);
     try {
-      await ashApi.libraryDeleteBookmark(bookmarkId);
+      await writeStore(() => ashApi.libraryDeleteBookmark(bookmarkId));
       if (!unmountedRef.current) {
         setBookmarks((prev) => prev.filter((b) => b.id !== bookmarkId));
       }
