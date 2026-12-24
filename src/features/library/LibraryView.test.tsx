@@ -25,6 +25,7 @@ vi.mock('../../lib/tauriApi', () => ({
     libraryGetPageTextLayout: vi.fn(),
     libraryPrefetchPages: vi.fn(),
     libraryListHighlights: vi.fn(),
+    libraryCreateHighlight: vi.fn(),
     libraryListBookmarks: vi.fn(),
     libraryUpdateBookmark: vi.fn(),
     librarySuggestTermTags: vi.fn(),
@@ -268,6 +269,166 @@ describe('LibrarySidebar · bảo vệ nháp', () => {
   });
 });
 
+describe('#80 · Ghi chú chưa có thẻ', () => {
+  const book = makeBook('a', 'Sách A');
+  const notes = ['Một', 'Hai', 'Ba'].map((text, i) => ({
+    id: String(i), bookId: book.id, pageIndex: i, colorKey: 'teal',
+    quotedText: `Đoạn ${text}`, noteText: '', termTags: [], createdMs: 1, updatedMs: 1,
+    rects: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.03 }],
+  }));
+  const find = (selector: string) => container!.querySelector<HTMLButtonElement>(selector);
+  const button = (label: string) => [...container!.querySelectorAll('button')].find(b =>
+    b.getAttribute('aria-label') === label || b.textContent === label);
+  const click = (label: string) => act(async () => {
+    const target = button(label);
+    expect(target, label).toBeTruthy();
+    target!.click();
+  });
+  const list = () => [...container!.querySelectorAll<HTMLElement>('[data-highlight-card]')]
+    .map(row => row.dataset.highlightCard);
+  const open = async () => {
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} />));
+    if (!find('[role="tab"]')) await click('Hiện mục lục');
+    await click('Ghi chú (3)');
+  };
+  const create = (id: string) => act(async () => find(`[data-testid="sidebar-hl-cloze-${id}"]`)!.click());
+  const save = async (id: string) => {
+    mockedApi.flashcardCreateCard.mockResolvedValueOnce({
+      id: 'card-' + id, deckId: 'deck-default', deckName: 'Ôn tập', cardType: 'cloze',
+      front: '', back: '', clozeTemplate: '{{c1::Đoạn}}', extraNote: '', imageRefs: [],
+      sourceKind: 'libraryHighlight', sourceRef: { bookId: book.id, highlightId: id },
+      sourceQuestionId: null, sourceHighlightId: id, bookId: book.id, bookTitle: book.title,
+      pageIndex: Number(id), isSuspended: false, dueEpochMs: 1, createdMs: 1, updatedMs: 1,
+    });
+    await create(id);
+    await click('Đoạn');
+    await click('Lưu vào FSRS');
+  };
+  beforeEach(() => {
+    mockedApi.libraryListBooks.mockResolvedValue([book]);
+    mockedApi.libraryListHighlights.mockResolvedValue(notes);
+    mockedApi.librarySuggestTermTags.mockResolvedValue([]);
+    mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({ '1': 2 });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([752, 1280])('lọc, hủy, lưu, chuyển tiêu điểm và trở về tất cả ở %i px', async width => {
+    vi.stubGlobal('innerWidth', width);
+    await open();
+    await click('Chưa có thẻ (2)');
+    expect(list()).toEqual(['0', '2']);
+    await create('0');
+    await click('Đóng khung tạo thẻ');
+    expect(list()).toEqual(['0', '2']);
+    expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+    await save('0');
+    expect(list()).toEqual(['2']);
+    expect(document.activeElement?.closest('[data-highlight-card]')?.getAttribute('data-highlight-card')).toBe('2');
+    expect(find('.reader-toc [role="status"]')?.textContent).toContain('Đã tạo thẻ. Còn 1 đoạn');
+    await save('2');
+    expect(list()).toEqual([]);
+    expect(document.activeElement).toBe(button('Chưa có thẻ (0)'));
+    expect(container!.textContent).toContain('Tất cả các đoạn đã có thẻ');
+    await click('Xem tất cả');
+    expect(list()).toEqual(['0', '1', '2']);
+    expect(button('Tất cả (3)')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('chưa rõ số thẻ khi đang tải hoặc lỗi, thử lại mới cho lọc', async () => {
+    let fail!: () => void;
+    mockedApi.flashcardCountsByBookHighlights.mockReturnValueOnce(new Promise((_, reject) => {
+      fail = () => reject(new Error('offline'));
+    }));
+    await open();
+    expect(button('Chưa có thẻ (—)')?.disabled).toBe(true);
+    expect(list()).toHaveLength(3);
+    await act(async () => fail());
+    expect(container!.textContent).toContain('Chưa xác định số thẻ');
+    expect(button('Chưa có thẻ (—)')?.disabled).toBe(true);
+    expect(list()).toHaveLength(3);
+    await click('Thử lại');
+    await click('Chưa có thẻ (2)');
+    expect(list()).toEqual(['0', '2']);
+  });
+
+  it('đổi sách về Tất cả và dùng số thẻ của sách mới', async () => {
+    mockedApi.libraryListBooks.mockResolvedValue([book, makeBook('b', 'Sách B')]);
+    await open();
+    await click('Chưa có thẻ (2)');
+    mockedApi.libraryListHighlights.mockResolvedValue(notes.map(n => ({ ...n, bookId: 'b' })));
+    mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({ '2': 1 });
+    await act(async () => root!.render(<LibraryView jumpTarget={{ bookId: 'b', pageIndex: 0 }} />));
+    expect(button('Tất cả (3)')?.getAttribute('aria-checked')).toBe('true');
+    await click('Chưa có thẻ (2)');
+    expect(list()).toEqual(['0', '1']);
+  });
+
+  it('đọc lại số thẻ đã xóa khi mở lại cùng sách từ kệ', async () => {
+    await open();
+    await click('Chưa có thẻ (2)');
+    await act(async () => find('[data-testid="sidebar-open-shelf-btn"]')!.click());
+    mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({});
+    await act(async () => find('[aria-label^="Mở sách "]')!.click());
+    await click('Ghi chú (3)');
+    await click('Chưa có thẻ (3)');
+    expect(list()).toEqual(['0', '1', '2']);
+  });
+
+  it('#211 bỏ kết quả số thẻ trả về sau khi khôi phục kho', async () => {
+    let finish!: () => void;
+    mockedApi.flashcardCountsByBookHighlights.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ '1': 2 });
+    }));
+    await open();
+    await act(async () => { invalidateStoreGeneration(); finish(); });
+    expect(find('[data-testid="highlight-has-card-1"]')).toBeNull();
+    expect(button('Chưa có thẻ (—)')?.disabled).toBe(true);
+  });
+
+  it('xoay tablet 752×1200 → 1200×752 → 752×1200 giữ lọc và trang đang đọc', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android');
+    const rotate = (width: number, height: number) => act(async () => {
+      vi.stubGlobal('innerWidth', width);
+      vi.stubGlobal('innerHeight', height);
+      window.dispatchEvent(new Event('resize'));
+    });
+    await rotate(752, 1200);
+    await open();
+    await click('Chưa có thẻ (2)');
+    await act(async () => find('[data-highlight-card="2"] button')!.click());
+    await click('Hiện mục lục');
+    for (const [w, h] of [[1200, 752], [752, 1200]]) {
+      await rotate(w, h);
+      expect(list()).toEqual(['0', '2']);
+      expect(container!.querySelector<HTMLInputElement>('[aria-label^="Nhảy tới số trang"]')?.value).toBe('3');
+    }
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(1);
+  });
+
+  it('thêm highlight khi đang lọc cập nhật ngay danh sách và số đoạn', async () => {
+    mockedApi.libraryGetPageTextLayout.mockResolvedValue({
+      page_index: 0, width_pt: 612, height_pt: 792,
+      spans: [{ text: 'Đoạn mới', x: 0.1, y: 0.6, w: 0.2, h: 0.03 }],
+    });
+    mockedApi.libraryCreateHighlight.mockResolvedValueOnce({ ...notes[0], id: 'new', quotedText: 'Đoạn mới' });
+    await open();
+    await click('Chưa có thẻ (2)');
+    const page = find('[data-page-canvas="0"]')!;
+    vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 800));
+    const range = document.createRange();
+    range.selectNodeContents(page.querySelector('.pdf-text-span')!.firstChild!);
+    Object.defineProperty(range, 'getClientRects', { value: () => [new DOMRect(60, 480, 120, 24)] });
+    window.getSelection()!.addRange(range);
+    await act(async () => { page.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); });
+    await act(async () => find('[data-testid="quick-hl-teal"]')!.click());
+    expect(list()).toEqual(['0', '2', 'new']);
+    expect(button('Chưa có thẻ (3)')?.getAttribute('aria-checked')).toBe('true');
+  });
+});
+
 describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
   const context = { kind: 'session' as const, sessionId: 'sess-77', itemOrdinal: 3, externalId: 'QB-303' };
   const click = async (selector: string) => act(async () => {
@@ -379,6 +540,24 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     expect(document.querySelector('.ash-confirm')).toBeNull();
     if (exit === 'library-return-to-question-btn') expect(returnToQuestion).toHaveBeenCalledTimes(1);
     else expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeTruthy();
+  });
+
+  it('#80 #129 bật lọc khi đang ghép chữ giữ nguyên nháp của đoạn bị ẩn', async () => {
+    const book = setupBook();
+    mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({ 'hl-draft': 1 });
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} />));
+    const field = await editDraft('Ghi chú lề', '[data-highlight-pin="hl-draft"]');
+    await click('[role="tab"]:last-child');
+    await act(async () => {
+      field.focus();
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Đang ghép chữ');
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    });
+    await click('.reader-toc [role="radio"]:last-child');
+    expect(container!.querySelector('[data-highlight-card]')).toBeNull();
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Đang ghép chữ');
   });
 
   it('chọn highlight khác trong danh sách ghi chú vẫn giữ nháp đang sửa (#264)', async () => {

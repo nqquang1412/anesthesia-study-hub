@@ -15,12 +15,12 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { formatImportErrorVi, formatRestoreErrorVi } from '../../lib/restoreErrors';
-import { createStoreWriter } from '../../lib/storeGeneration';
+import { createStoreWriter, getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
 import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
-import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { InlineClozeDrawer, type InlineClozeDraft, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
-import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
+import { isAndroidPlatform, LibrarySidebar, type LibrarySidebarTab } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 import { LibrarySidebarPinnedContext } from './PdfReaderToolbar';
 
@@ -162,7 +162,7 @@ function LibraryContent({
   const unmountedRef = useRef<boolean>(false);
   const [writeStore] = useState(createStoreWriter);
   const tocGenRef = useRef<number>(0);
-  const highlightCountsSeqRef = useRef<number>(0);
+  const [storeGeneration] = useState(getStoreGeneration);
   const openedBookReadyIdRef = useRef<string | null>(null);
   const booksRef = useRef<LibraryBook[]>([]);
   // Các giá trị khởi tạo bên dưới đã áp dụng đích đầu tiên.
@@ -181,7 +181,12 @@ function LibraryContent({
   const [tocItems, setTocItems] = useState<PdfTocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
   const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
-  const [highlightCardCounts, setHighlightCardCounts] = useState<Record<string, number>>({});
+  const [highlightCardCounts, setHighlightCardCounts] = useState<Record<string, number> | null>(null);
+  const [loadingCounts, setLoadingCounts] = useState(true);
+  const [countsRevision, retryCounts] = useReducer(n => n + 1, 0);
+  // Bảng tạm bị gỡ khi chọn đoạn, mở Cloze hoặc chuyển sang bố cục ghim.
+  const [sidebarTab, setSidebarTab] = useState<LibrarySidebarTab>('toc');
+  const [onlyWithoutCard, setOnlyWithoutCard] = useState(false);
 
   const [matchRects, setMatchRects] = useState(jumpTarget?.matchRects);
   const [readerJumpPage, setReaderJumpPage] = useState<number | null>(
@@ -215,7 +220,10 @@ function LibraryContent({
   const [viewMode, setViewMode] = useState<'shelf' | 'reader'>(
     () => initialViewMode ?? (jumpTarget || initialBookId ? 'reader' : 'shelf'),
   );
-  const [inlineClozeTarget, setInlineClozeTarget] = useState<PdfHighlightClozeTarget | null>(null);
+  const [inlineClozeTarget, setInlineClozeTarget] = useState<(PdfHighlightClozeTarget & { fromFilter?: boolean }) | null>(null);
+  const clozeDraft = useRef<InlineClozeDraft>(null);
+  const [returnToNotes, setReturnToNotes] = useState<{ id: string; saved: boolean } | null>(null);
+  const [notesAnnouncement, setNotesAnnouncement] = useState('');
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -354,31 +362,34 @@ function LibraryContent({
     onActiveBookChange?.(viewMode === 'reader' ? selectedBook : null);
   }, [selectedBook, viewMode, onActiveBookChange]);
 
-  // Clear stale book sidebar data immediately on book switch; TOC & card counts reload cleanly
-  useEffect(() => {
+  // Không mang bộ lọc hoặc dữ liệu của sách trước sang sách mới.
+  useLayoutEffect(() => {
     tocGenRef.current += 1;
     openedBookReadyIdRef.current = null;
-    const countsSeq = ++highlightCountsSeqRef.current;
     setTocItems([]);
     setBookmarks([]);
     setHighlights([]);
-    setHighlightCardCounts({});
+    setOnlyWithoutCard(false);
+    setReturnToNotes(null);
+    setNotesAnnouncement('');
     setInlineClozeTarget(null);
-    if (!selectedBookId || typeof ashApi.flashcardCountsByBookHighlights !== 'function') {
-      return;
-    }
-    void Promise.resolve(ashApi.flashcardCountsByBookHighlights(selectedBookId))
-      .then((counts) => {
-        if (!unmountedRef.current && highlightCountsSeqRef.current === countsSeq) {
-          setHighlightCardCounts(counts ?? {});
-        }
-      })
-      .catch(() => {
-        if (!unmountedRef.current && highlightCountsSeqRef.current === countsSeq) {
-          setHighlightCardCounts({});
-        }
-      });
   }, [selectedBookId]);
+
+  // Mở lại cùng sách cũng phải đếm lại vì thẻ có thể đã bị xóa.
+  useEffect(() => {
+    setHighlightCardCounts(null);
+    if (viewMode !== 'reader' || !selectedBookId || !isStoreGenerationCurrent(storeGeneration)) return;
+    let active = true;
+    setLoadingCounts(true);
+    const finish = (counts: Record<string, number> | null) => {
+      if (!active) return;
+      if (isStoreGenerationCurrent(storeGeneration)) setHighlightCardCounts(counts);
+      setLoadingCounts(false);
+    };
+    void Promise.resolve(ashApi.flashcardCountsByBookHighlights?.(selectedBookId))
+      .then(counts => finish(counts ?? null), () => finish(null));
+    return () => { active = false; };
+  }, [selectedBookId, viewMode, countsRevision, storeGeneration]);
 
   const handleBookOpened = useCallback((openedBookId: string) => {
     if (openedBookId !== selectedBookIdRef.current) {
@@ -779,6 +790,33 @@ function LibraryContent({
   }, [touchHost, viewMode, selectedBook, hudVisible, showHudAndFocusToolbar]);
   const closeDrawer = useCallback(() => leaveSidebar(() => setMobileDrawerOpen(false)), [leaveSidebar]);
   const tocDialog = useModal(temporary, closeDrawer);
+  const resumeNotes = (id: string, saved: boolean) => {
+    if (!inlineClozeTarget?.fromFilter || !onlyWithoutCard || sidebarTab !== 'highlights') return;
+    if (!canPin) setMobileDrawerOpen(true);
+    setReturnToNotes({ id, saved });
+  };
+  useLayoutEffect(() => {
+    if (!returnToNotes) return;
+    setReturnToNotes(null);
+    const { id, saved } = returnToNotes;
+    const panel = libraryHost.current?.querySelector('.reader-toc [role="tabpanel"]');
+    if (!panel) return;
+    // Lấy thứ tự sau khi cập nhật, bỏ qua cả các đoạn đã có thẻ nằm xen giữa.
+    const index = highlights.findIndex(hl => hl.id === id);
+    const target = saved ? highlights.find((hl, i) => i > index && !highlightCardCounts?.[hl.id])?.id : id;
+    const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-highlight-card]'));
+    const row = rows.find(item => item.dataset.highlightCard === target);
+    const focus = row?.querySelector<HTMLButtonElement>(saved ? 'button' : '.ash-btn')
+      ?? panel.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]');
+    focus?.focus();
+    if (saved) {
+      // Nếu đã gõ thêm trong lúc IPC đang chạy thì giữ nguyên khung và nháp mới.
+      if (clozeDraft.current?.state === 'clean') setInlineClozeTarget(null);
+      setNotesAnnouncement(rows.length
+        ? `Đã tạo thẻ. Còn ${rows.length} đoạn chưa có thẻ.`
+        : 'Đã tạo thẻ. Tất cả các đoạn đã có thẻ.');
+    }
+  }, [returnToNotes, highlights, highlightCardCounts]);
   useEffect(() => {
     if (canPin && mobileDrawerOpen) {
       setSidebarChoice(true);
@@ -911,7 +949,14 @@ function LibraryContent({
       bookmarks={bookmarks}
       highlights={highlights}
       activeHighlightId={activeHighlightId}
+      activeTab={sidebarTab}
+      setActiveTab={setSidebarTab}
       highlightCardCounts={highlightCardCounts}
+      loadingCounts={loadingCounts}
+      retryCounts={retryCounts}
+      onlyWithoutCard={onlyWithoutCard}
+      setOnlyWithoutCard={setOnlyWithoutCard}
+      notesAnnouncement={notesAnnouncement}
       statusMessage={statusMessage}
       errorMessage={errorMessage}
       onEdit={sidebarPinned ? () => setSidebarChoice(true) : undefined}
@@ -927,7 +972,9 @@ function LibraryContent({
       onCreateClozeFromHighlight={(hl) => {
         const create = () => requestLeave(() => {
           setMobileDrawerOpen(false);
+          setNotesAnnouncement('');
           setInlineClozeTarget({
+            fromFilter: onlyWithoutCard && !!highlightCardCounts,
             highlightId: hl.id,
             bookId: hl.bookId,
             bookTitle: selectedBook?.title ?? '',
@@ -1062,14 +1109,20 @@ function LibraryContent({
                   <InlineClozeDrawer
                     seed={inlineClozeSeed}
                     compact={true}
-                    onClose={() => setInlineClozeTarget(null)}
+                    draftRef={clozeDraft}
+                    onClose={() => {
+                      if (inlineClozeSeed.highlightId) resumeNotes(inlineClozeSeed.highlightId, false);
+                      setInlineClozeTarget(null);
+                    }}
                     onSaved={(card) => {
                       const highlightId = card.sourceHighlightId;
                       if (highlightId) {
-                        setHighlightCardCounts((prev) => ({
+                        if (!highlightCardCounts) retryCounts();
+                        else setHighlightCardCounts((prev) => prev && ({
                           ...prev,
                           [highlightId]: (prev[highlightId] ?? 0) + 1,
                         }));
+                        resumeNotes(highlightId, true);
                       }
                       setStatusMessage(`Đã tạo thẻ Cloze vào ${card.deckName}.`);
                       onDataChanged?.();

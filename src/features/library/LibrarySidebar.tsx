@@ -1,4 +1,5 @@
 import { useBackLayer } from '../../app/backStack';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
 import { useDraftBack, useDraftGuard, useSectionLeave } from '../../app/ConfirmDialog';
 import {
   ArrowLeft,
@@ -49,7 +50,14 @@ export interface LibrarySidebarProps {
   bookmarks: readonly LibraryBookmark[];
   highlights: readonly LibraryHighlight[];
   activeHighlightId: string | null;
-  highlightCardCounts?: Record<string, number>;
+  activeTab: LibrarySidebarTab;
+  setActiveTab: (tab: LibrarySidebarTab) => void;
+  highlightCardCounts: Record<string, number> | null;
+  loadingCounts: boolean;
+  retryCounts: () => void;
+  onlyWithoutCard: boolean;
+  notesAnnouncement: string;
+  setOnlyWithoutCard: (value: boolean) => void;
   statusMessage: string | null;
   errorMessage: string | null;
   onSelectBook: (bookId: string) => void;
@@ -133,7 +141,14 @@ export function LibrarySidebar({
   bookmarks,
   highlights,
   activeHighlightId,
+  activeTab,
+  setActiveTab,
   highlightCardCounts,
+  loadingCounts,
+  retryCounts,
+  onlyWithoutCard,
+  notesAnnouncement,
+  setOnlyWithoutCard,
   statusMessage,
   errorMessage,
   onSelectBook,
@@ -146,7 +161,11 @@ export function LibrarySidebar({
   onDeleteBookmark,
 }: LibrarySidebarProps) {
   const composingRef = useRef<boolean>(false);
-  const [activeTab, setActiveTab] = useState<LibrarySidebarTab>('toc');
+  const withoutCard = useMemo(() => highlightCardCounts &&
+    highlights.filter(hl => !highlightCardCounts[hl.id]), [highlights, highlightCardCounts]);
+  const filtered = onlyWithoutCard && withoutCard !== null;
+  const visibleHighlights = filtered ? withoutCard : highlights;
+  const allNotes = useRef<HTMLButtonElement>(null);
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
 
@@ -884,7 +903,32 @@ export function LibrarySidebar({
       </div>
 
       {/* Tab Panel Body */}
-      <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+      <div role="tabpanel" data-tab={activeTab} className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+        {selectedBook && activeTab === 'highlights' && (
+          <>
+            <span className="sr-only" role="status">{notesAnnouncement}</span>
+            <RadioGroup aria-label="Lọc ghi chú" className="ash-seg-group mb-2">
+              <Radio ref={allNotes} checked={!filtered} className="ash-seg min-h-touch tabular-nums"
+                onClick={() => setOnlyWithoutCard(false)}>
+                Tất cả ({highlights.length})
+              </Radio>
+              <Radio checked={filtered} disabled={!withoutCard} className="ash-seg min-h-touch tabular-nums"
+                onClick={() => setOnlyWithoutCard(true)}>
+                Chưa có thẻ ({withoutCard?.length ?? '—'})
+              </Radio>
+            </RadioGroup>
+            {!withoutCard && (
+              <div className="lib-text-secondary mb-2 flex flex-wrap items-center gap-2 text-label">
+                <span role="status">{loadingCounts ? 'Đang tải số thẻ…' : 'Chưa xác định số thẻ.'}</span>
+                {!loadingCounts && (
+                  <button type="button" className="ash-btn min-h-touch" data-variant="secondary" onClick={retryCounts}>
+                    Thử lại
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
         {!selectedBook ? (
           <p className="lib-text-muted p-2 text-label">
             Chọn một sách trong tủ sách để xem mục lục, dấu trang và highlight.
@@ -1044,9 +1088,9 @@ export function LibrarySidebar({
               Chưa có dấu trang nào trong sách này.
             </p>
           )
-        ) : highlights.length > 0 ? (
+        ) : visibleHighlights.length > 0 ? (
           <div className="flex flex-col gap-2">
-            {highlights.map((hl) => {
+            {visibleHighlights.map((hl) => {
               const colorMeta = resolveHighlightColorOption(hl.colorKey);
               const isSelected = hl.id === activeHighlightId;
               const linkedCardCount = highlightCardCounts?.[hl.id] ?? 0;
@@ -1061,7 +1105,7 @@ export function LibrarySidebar({
                   <button
                     type="button"
                     onClick={() => onJumpToPage(hl.pageIndex, hl.id)}
-                    className="flex w-full flex-col gap-1.5 text-left"
+                    className="flex min-h-touch w-full flex-col gap-1.5 text-left"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="lib-badge-text inline-flex items-center gap-1.5 font-medium">
@@ -1136,9 +1180,15 @@ export function LibrarySidebar({
             })}
           </div>
         ) : (
-          <p className="lib-text-muted p-2 text-label">
-            Kéo chọn văn bản trên trang PDF để tạo highlight 5 màu và ghi chú lề.
-          </p>
+          <div className="lib-text-muted flex flex-col gap-2 p-2 text-label">
+            {highlights.length ? 'Tất cả các đoạn đã có thẻ.' : 'Kéo chọn văn bản trên trang PDF để tạo highlight 5 màu và ghi chú lề.'}
+            {filtered && (
+              <button type="button" className="ash-btn min-h-touch" data-variant="secondary"
+                onClick={() => { setOnlyWithoutCard(false); allNotes.current?.focus(); }}>
+                Xem tất cả
+              </button>
+            )}
+          </div>
         )}
       </div>
     </aside>
