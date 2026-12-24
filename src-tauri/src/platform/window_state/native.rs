@@ -97,8 +97,9 @@ pub(super) fn prepare(window: &WebviewWindow, state: Option<WindowState>) -> tau
 ///
 /// Tài liệu Microsoft `WINDOWPLACEMENT` nêu `rcNormalPosition` dùng workspace coordinates
 /// (tính cả thanh tác vụ) nhưng không quy định công thức đổi riêng cho đa màn hình.
-/// Giữ phép bù theo màn hình hiện tại (`work_area - monitor_origin`, tương đồng WPF và Chromium);
-/// cấu hình hai màn hình thật chưa được kiểm chứng (`NOT_TESTED`).
+/// WPF và Chromium cũng cộng `rcWork - rcMonitor` của màn chứa cửa sổ; giữ nguyên phép tính
+/// theo màn hình hiện tại (`work_area - monitor_origin`), chưa đo hai màn hình thật
+/// (`NOT_TESTED`).
 fn window_state_from_native_rect(
     maximized: bool,
     rect: RECT,
@@ -238,7 +239,7 @@ mod tests {
                 expected: Some(Rect { x: 164, y: 80, width: 1000, height: 720 }),
             },
             Case {
-                label: "secondary_right_bottom_taskbar_independent_of_primary",
+                label: "secondary_right_bottom_taskbar",
                 maximized: true,
                 raw: mk_rect(2020, 100, 3020, 820),
                 monitor_origin: (1920, 0),

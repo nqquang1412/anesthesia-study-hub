@@ -128,10 +128,8 @@ fn corrupt_state_falls_back_and_is_preserved_even_if_corrupted_again() {
     fs::write(&path, invalid).unwrap();
     save(root, restored).unwrap();
     assert_eq!(load(root).unwrap(), Some(restored));
-    assert_eq!(fs::read(root.join("window-state.json.corrupt")).unwrap(), b"{");
-    assert!(fs::read_dir(root).unwrap().any(|entry| {
-        fs::read(entry.unwrap().path()).unwrap() == invalid
-    }));
+    assert_eq!(fs::read(root.join("window-state.json.1.corrupt")).unwrap(), b"{");
+    assert_eq!(fs::read(root.join("window-state.json.2.corrupt")).unwrap(), invalid);
 }
 
 #[test]
@@ -161,17 +159,11 @@ fn collect_generated_corrupt_contents(root: &Path) -> Vec<Vec<u8>> {
         if crate::is_symlink_or_reparse(&md) || !md.is_file() {
             continue;
         }
-        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
             continue;
         };
-        let is_match = name == "window-state.json.corrupt"
-            || name
-                .strip_prefix("window-state.json.")
-                .and_then(|rest| rest.strip_suffix(".corrupt"))
-                .is_some_and(|id| {
-                    uuid::Uuid::try_parse(id).is_ok_and(|u| u.hyphenated().to_string() == id)
-                });
-        if is_match {
+        if parse_corrupt_backup_name(name).is_some() {
             contents.push(fs::read(&path).unwrap());
         }
     }
@@ -198,6 +190,11 @@ fn corrupt_backups_keep_at_most_three_newest_across_repeated_failures() {
         assert_eq!(load(root).unwrap(), None);
         assert!(!path.exists());
     }
+    assert!(!root.join("window-state.json.1.corrupt").exists());
+    assert!(!root.join("window-state.json.2.corrupt").exists());
+    assert_eq!(fs::read(root.join("window-state.json.3.corrupt")).unwrap(), b"{v3");
+    assert_eq!(fs::read(root.join("window-state.json.4.corrupt")).unwrap(), b"{v4");
+    assert_eq!(fs::read(root.join("window-state.json.5.corrupt")).unwrap(), b"{v5");
     assert_eq!(
         collect_generated_corrupt_contents(root),
         vec![b"{v3".to_vec(), b"{v4".to_vec(), b"{v5".to_vec()]
@@ -278,24 +275,30 @@ fn corrupt_pruning_ignores_unrelated_files_ui_prefs_subdirs_and_junctions() {
 
     let ui_prefs_1 = root.join("ui-prefs.json.corrupt");
     let ui_prefs_2 = root.join(format!("ui-prefs.json.{}.corrupt", uuid::Uuid::new_v4()));
+    let ui_prefs_3 = root.join("ui-prefs.json.1.corrupt");
     let manual = root.join("window-state.json.manual.corrupt");
-    let numeric = root.join("window-state.json.12345.corrupt");
+    let zero_seq = root.join("window-state.json.0.corrupt");
+    let leading_zero = root.join("window-state.json.01.corrupt");
+    let overflow_seq = root.join("window-state.json.18446744073709551616.corrupt");
+    let non_rfc_uuid =
+        root.join("window-state.json.00000000-0000-4000-0000-000000000000.corrupt");
     let empty_id = root.join("window-state.json..corrupt");
     let upper_uuid = root.join(format!(
         "window-state.json.{}.corrupt",
         uuid::Uuid::new_v4().hyphenated().to_string().to_ascii_uppercase()
     ));
-    let sub_corrupt = subdir.join("window-state.json.corrupt");
-    let dir_named_corrupt = root.join(format!(
-        "window-state.json.{}.corrupt",
-        uuid::Uuid::new_v4()
-    ));
+    let sub_corrupt = subdir.join("window-state.json.1.corrupt");
+    let dir_named_corrupt = root.join("window-state.json.999.corrupt");
     let dir_child = dir_named_corrupt.join("inside.txt");
 
     fs::write(&ui_prefs_1, b"ui-prefs-1").unwrap();
     fs::write(&ui_prefs_2, b"ui-prefs-2").unwrap();
+    fs::write(&ui_prefs_3, b"ui-prefs-3").unwrap();
     fs::write(&manual, b"manual").unwrap();
-    fs::write(&numeric, b"numeric").unwrap();
+    fs::write(&zero_seq, b"zero").unwrap();
+    fs::write(&leading_zero, b"leading-zero").unwrap();
+    fs::write(&overflow_seq, b"overflow").unwrap();
+    fs::write(&non_rfc_uuid, b"non-rfc4122").unwrap();
     fs::write(&empty_id, b"empty").unwrap();
     fs::write(&upper_uuid, b"upper").unwrap();
     fs::write(&sub_corrupt, b"sub").unwrap();
@@ -309,10 +312,7 @@ fn corrupt_pruning_ignores_unrelated_files_ui_prefs_subdirs_and_junctions() {
             let _ = fs::remove_dir(&self.0);
         }
     }
-    let junction_path = root.join(format!(
-        "window-state.json.{}.corrupt",
-        uuid::Uuid::new_v4()
-    ));
+    let junction_path = root.join("window-state.json.1000.corrupt");
     let status = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
         .arg(&junction_path)
@@ -336,25 +336,25 @@ fn corrupt_pruning_ignores_unrelated_files_ui_prefs_subdirs_and_junctions() {
     assert!(status_root.status.success(), "mklink /J root failed");
     let _root_junction_guard = JunctionGuard(root_junction.clone());
 
-    // Nếu bản đầu window-state.json.corrupt là junction, load() phải né sang tên UUID mới.
+    // Nếu số đầu window-state.json.1.corrupt là junction, load() phải né sang số 2 mà không ghi đè.
     let default_junc_dir = tmp.path().join("default-junc");
     fs::create_dir_all(&default_junc_dir).unwrap();
-    let default_corrupt_junc = default_junc_dir.join("window-state.json.corrupt");
+    let seq1_junc = default_junc_dir.join("window-state.json.1.corrupt");
     let status_default = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
-        .arg(&default_corrupt_junc)
+        .arg(&seq1_junc)
         .arg(&outside)
         .output()
         .unwrap();
-    assert!(status_default.status.success(), "mklink /J default failed");
-    let _default_junc_guard = JunctionGuard(default_corrupt_junc.clone());
+    assert!(status_default.status.success(), "mklink /J seq1 failed");
+    let _default_junc_guard = JunctionGuard(seq1_junc.clone());
     fs::write(default_junc_dir.join(FILE_NAME), b"{fallback").unwrap();
     assert_eq!(load(&default_junc_dir).unwrap(), None);
     assert_eq!(
-        collect_generated_corrupt_contents(&default_junc_dir),
-        vec![b"{fallback".to_vec()]
+        fs::read(default_junc_dir.join("window-state.json.2.corrupt")).unwrap(),
+        b"{fallback"
     );
-    assert!(fs::symlink_metadata(&default_corrupt_junc).is_ok());
+    assert!(fs::symlink_metadata(&seq1_junc).is_ok());
 
     let state_path = root.join(FILE_NAME);
     for payload in [b"{c1", b"{c2", b"{c3", b"{c4"] {
@@ -368,15 +368,19 @@ fn corrupt_pruning_ignores_unrelated_files_ui_prefs_subdirs_and_junctions() {
     );
     // Tạo thêm 1 bản hỏng hợp lệ trực tiếp để vượt ngưỡng 3 rồi gọi prune qua junction gốc:
     // phải bỏ qua hoàn toàn vì root là junction.
-    let extra = root.join(format!("window-state.json.{}.corrupt", uuid::Uuid::new_v4()));
+    let extra = root.join("window-state.json.2000.corrupt");
     fs::write(&extra, b"{c5-via-junction-check").unwrap();
     prune_corrupt_backups(&root_junction, &extra);
     assert_eq!(collect_generated_corrupt_contents(&root).len(), 4);
 
     assert_eq!(fs::read(&ui_prefs_1).unwrap(), b"ui-prefs-1");
     assert_eq!(fs::read(&ui_prefs_2).unwrap(), b"ui-prefs-2");
+    assert_eq!(fs::read(&ui_prefs_3).unwrap(), b"ui-prefs-3");
     assert_eq!(fs::read(&manual).unwrap(), b"manual");
-    assert_eq!(fs::read(&numeric).unwrap(), b"numeric");
+    assert_eq!(fs::read(&zero_seq).unwrap(), b"zero");
+    assert_eq!(fs::read(&leading_zero).unwrap(), b"leading-zero");
+    assert_eq!(fs::read(&overflow_seq).unwrap(), b"overflow");
+    assert_eq!(fs::read(&non_rfc_uuid).unwrap(), b"non-rfc4122");
     assert_eq!(fs::read(&empty_id).unwrap(), b"empty");
     assert_eq!(fs::read(&upper_uuid).unwrap(), b"upper");
     assert_eq!(fs::read(&sub_corrupt).unwrap(), b"sub");
@@ -431,4 +435,157 @@ fn corrupt_pruning_ignores_delete_error_and_does_not_fail_load() {
             b"locked-oldest".to_vec(),
         ]
     );
+}
+
+#[test]
+fn corrupt_backup_does_not_mutate_hard_link_mtime_or_content() {
+    use std::time::SystemTime;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    let outside = tmp.path().join("outside");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+
+    let now = SystemTime::now();
+    let orig_mtime = now - Duration::from_secs(7200);
+    let outside_file = outside.join("linked-target.txt");
+    fs::write(&outside_file, b"{hardlink-payload").unwrap();
+    set_mtime(&outside_file, orig_mtime);
+    let recorded_mtime = fs::metadata(&outside_file).unwrap().modified().unwrap();
+
+    // 3 bản tên cũ có mtime tương lai để ép mã cũ chạy set_modified.
+    for (idx, payload) in [b"f1", b"f2", b"f3"].into_iter().enumerate() {
+        let p = if idx == 0 {
+            root.join("window-state.json.corrupt")
+        } else {
+            root.join(format!("window-state.json.{}.corrupt", uuid::Uuid::new_v4()))
+        };
+        fs::write(&p, payload).unwrap();
+        set_mtime(&p, now + Duration::from_secs(3600 + idx as u64 * 5));
+    }
+
+    let state_path = root.join(FILE_NAME);
+    fs::hard_link(&outside_file, &state_path).unwrap();
+    assert_eq!(load(&root).unwrap(), None);
+    assert_eq!(fs::read(&outside_file).unwrap(), b"{hardlink-payload");
+    assert_eq!(
+        fs::metadata(&outside_file).unwrap().modified().unwrap(),
+        recorded_mtime
+    );
+}
+
+#[test]
+fn corrupt_backups_preserve_readonly_order_when_clock_rolls_back() {
+    use std::time::SystemTime;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let now = SystemTime::now();
+
+    let f1 = root.join("window-state.json.corrupt");
+    let f2 = root.join(format!("window-state.json.{}.corrupt", uuid::Uuid::new_v4()));
+    let f3 = root.join(format!("window-state.json.{}.corrupt", uuid::Uuid::new_v4()));
+    fs::write(&f1, b"old1").unwrap();
+    fs::write(&f2, b"old2").unwrap();
+    fs::write(&f3, b"old3").unwrap();
+    set_mtime(&f1, now + Duration::from_secs(3600));
+    set_mtime(&f2, now + Duration::from_secs(3605));
+    set_mtime(&f3, now + Duration::from_secs(3610));
+
+    let path = root.join(FILE_NAME);
+    fs::write(&path, b"ro4").unwrap();
+    set_mtime(&path, now - Duration::from_secs(3600));
+    let orig_perms = fs::metadata(&path).unwrap().permissions();
+    let mut ro_perms = orig_perms.clone();
+    ro_perms.set_readonly(true);
+    fs::set_permissions(&path, ro_perms).unwrap();
+    assert_eq!(load(root).unwrap(), None);
+
+    fs::write(&path, b"new5").unwrap();
+    set_mtime(&path, now - Duration::from_secs(3500));
+    assert_eq!(load(root).unwrap(), None);
+
+    // Khôi phục quyền gốc trước khi đọc/dọn thư mục tạm.
+    for entry in fs::read_dir(root).unwrap().flatten() {
+        let p = entry.path();
+        if let Ok(md) = fs::metadata(&p)
+            && md.permissions().readonly()
+        {
+            let _ = fs::set_permissions(&p, orig_perms.clone());
+        }
+    }
+
+    assert!(!f1.exists());
+    assert!(!f2.exists());
+    assert!(f3.exists());
+    assert_eq!(fs::read(root.join("window-state.json.1.corrupt")).unwrap(), b"ro4");
+    assert_eq!(fs::read(root.join("window-state.json.2.corrupt")).unwrap(), b"new5");
+    assert_eq!(
+        collect_generated_corrupt_contents(root),
+        vec![b"new5".to_vec(), b"old3".to_vec(), b"ro4".to_vec()]
+    );
+}
+
+#[test]
+fn corrupt_name_rejects_non_rfc4122_uuid_leading_zero_overflow_and_uppercase() {
+    let valid_v4 = format!("window-state.json.{}.corrupt", uuid::Uuid::new_v4());
+    assert_eq!(parse_corrupt_backup_name("window-state.json.corrupt"), Some(CorruptKind::Legacy));
+    assert_eq!(parse_corrupt_backup_name(&valid_v4), Some(CorruptKind::Legacy));
+    assert_eq!(parse_corrupt_backup_name("window-state.json.1.corrupt"), Some(CorruptKind::Sequenced(1)));
+    assert_eq!(
+        parse_corrupt_backup_name(&format!("window-state.json.{}.corrupt", u64::MAX)),
+        Some(CorruptKind::Sequenced(u64::MAX))
+    );
+
+    let upper_v4 = format!(
+        "window-state.json.{}.corrupt",
+        uuid::Uuid::new_v4().hyphenated().to_string().to_ascii_uppercase()
+    );
+    for rejected in [
+        "window-state.json.00000000-0000-4000-0000-000000000000.corrupt",
+        "window-state.json.0.corrupt",
+        "window-state.json.01.corrupt",
+        "window-state.json.007.corrupt",
+        "window-state.json.+1.corrupt",
+        "window-state.json.18446744073709551616.corrupt",
+        "window-state.json.99999999999999999999999999999.corrupt",
+        "WINDOW-STATE.JSON.CORRUPT",
+        "WINDOW-STATE.JSON.1.CORRUPT",
+        upper_v4.as_str(),
+        "ui-prefs.json.corrupt",
+        "ui-prefs.json.1.corrupt",
+    ] {
+        assert_eq!(parse_corrupt_backup_name(rejected), None, "should reject {rejected}");
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let non_rfc = root.join("window-state.json.00000000-0000-4000-0000-000000000000.corrupt");
+    fs::write(&non_rfc, b"non-rfc4122").unwrap();
+    set_mtime(&non_rfc, std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(10));
+
+    let path = root.join(FILE_NAME);
+    for payload in [b"{a1", b"{a2", b"{a3", b"{a4"] {
+        fs::write(&path, payload).unwrap();
+        assert_eq!(load(root).unwrap(), None);
+    }
+    // Tệp mang UUID không phải variant RFC4122 tuyệt đối không bị xóa.
+    assert_eq!(fs::read(&non_rfc).unwrap(), b"non-rfc4122");
+
+    // Kiểm tra xử lý tràn khi đã tồn tại bản mang số u64::MAX: không panic, không ghi đè, giữ tối đa 3.
+    let tmp_max = tempfile::tempdir().unwrap();
+    let max_root = tmp_max.path();
+    let max_file = max_root.join(format!("window-state.json.{}.corrupt", u64::MAX));
+    fs::write(&max_file, b"at-max").unwrap();
+    let max_state = max_root.join(FILE_NAME);
+    for payload in [b"{m1", b"{m2", b"{m3"] {
+        fs::write(&max_state, payload).unwrap();
+        assert_eq!(load(max_root).unwrap(), None);
+    }
+    assert_eq!(fs::read(&max_file).unwrap(), b"at-max");
+    let kept = collect_generated_corrupt_contents(max_root);
+    assert_eq!(kept.len(), 3);
+    assert!(kept.contains(&b"at-max".to_vec()));
+    assert!(kept.contains(&b"{m3".to_vec()));
 }

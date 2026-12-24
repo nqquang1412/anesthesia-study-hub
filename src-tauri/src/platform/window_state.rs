@@ -16,7 +16,6 @@ const CORRUPT_NAME: &str = "window-state.json.corrupt";
 const CORRUPT_PREFIX: &str = "window-state.json.";
 const CORRUPT_SUFFIX: &str = ".corrupt";
 const MAX_CORRUPT_BACKUPS: usize = 3;
-const MONOTONIC_MTIME_STEP: Duration = Duration::from_secs(2);
 const MAX_BYTES: usize = 4096;
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
@@ -147,39 +146,86 @@ fn load(root: &Path) -> io::Result<Option<WindowState>> {
     {
         return Ok(Some(state));
     }
-    let mut backup = root.join(CORRUPT_NAME);
-    if fs::symlink_metadata(&backup).is_ok() {
-        backup = root.join(format!(
-            "{CORRUPT_PREFIX}{}{CORRUPT_SUFFIX}",
-            uuid::Uuid::new_v4()
-        ));
-    }
+    let backup = next_corrupt_backup_path(root)?;
     fs::rename(path, &backup)?;
     prune_corrupt_backups(root, &backup);
     Ok(None)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CorruptKind {
+    Legacy,
+    Sequenced(u64),
+}
+
 struct CorruptBackup {
     path: PathBuf,
     name: String,
+    kind: CorruptKind,
     is_newest: bool,
     modified: Option<SystemTime>,
     created: Option<SystemTime>,
 }
 
-fn is_corrupt_backup_name(name: &str) -> bool {
+fn parse_corrupt_backup_name(name: &str) -> Option<CorruptKind> {
     if name == CORRUPT_NAME {
-        return true;
+        return Some(CorruptKind::Legacy);
     }
-    let Some(id) = name
+    let id = name
         .strip_prefix(CORRUPT_PREFIX)
-        .and_then(|rest| rest.strip_suffix(CORRUPT_SUFFIX))
-    else {
-        return false;
-    };
-    uuid::Uuid::try_parse(id).is_ok_and(|u| {
-        u.get_version() == Some(uuid::Version::Random) && u.hyphenated().to_string() == id
-    })
+        .and_then(|rest| rest.strip_suffix(CORRUPT_SUFFIX))?;
+    if let Ok(seq) = id.parse::<u64>()
+        && seq >= 1
+        && seq.to_string() == id
+    {
+        return Some(CorruptKind::Sequenced(seq));
+    }
+    if uuid::Uuid::try_parse(id).is_ok_and(|u| {
+        u.get_version() == Some(uuid::Version::Random)
+            && u.get_variant() == uuid::Variant::RFC4122
+            && u.hyphenated().to_string() == id
+    }) {
+        return Some(CorruptKind::Legacy);
+    }
+    None
+}
+
+fn next_corrupt_backup_path(root: &Path) -> io::Result<PathBuf> {
+    let mut max_seq: u64 = 0;
+    for entry in fs::read_dir(root)?.flatten() {
+        if let Some(name) = entry.file_name().to_str()
+            && let Some(CorruptKind::Sequenced(seq)) = parse_corrupt_backup_name(name)
+        {
+            max_seq = max_seq.max(seq);
+        }
+    }
+    let mut next = max_seq.checked_add(1);
+    for _ in 0..64 {
+        let Some(seq) = next else {
+            break;
+        };
+        let candidate = root.join(format!("{CORRUPT_PREFIX}{seq}{CORRUPT_SUFFIX}"));
+        match fs::symlink_metadata(&candidate) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(candidate),
+            Err(e) => return Err(e),
+            Ok(_) => next = seq.checked_add(1),
+        }
+    }
+    for _ in 0..8 {
+        let candidate = root.join(format!(
+            "{CORRUPT_PREFIX}{}{CORRUPT_SUFFIX}",
+            uuid::Uuid::new_v4()
+        ));
+        match fs::symlink_metadata(&candidate) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(candidate),
+            Err(e) => return Err(e),
+            Ok(_) => {}
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "Không tìm được tên bản sao lưu trạng thái cửa sổ hỏng chưa tồn tại",
+    ))
 }
 
 fn prune_corrupt_backups(root: &Path, newest: &Path) {
@@ -198,9 +244,9 @@ fn prune_corrupt_backups(root: &Path, newest: &Path) {
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if !is_corrupt_backup_name(&name) {
+        let Some(kind) = parse_corrupt_backup_name(&name) else {
             continue;
-        }
+        };
         let path = entry.path();
         let Ok(md) = fs::symlink_metadata(&path) else {
             continue;
@@ -212,44 +258,26 @@ fn prune_corrupt_backups(root: &Path, newest: &Path) {
             is_newest: newest_name == Some(name.as_str()),
             path,
             name,
+            kind,
             modified: md.modified().ok(),
             created: md.created().ok(),
         });
-    }
-
-    // Giữ mtime đơn điệu tăng cho bản vừa tạo để chịu được mtime trùng nhau
-    // hoặc đồng hồ hệ thống bị lùi qua nhiều lần khởi động.
-    let max_other_mtime = entries
-        .iter()
-        .filter(|e| !e.is_newest)
-        .filter_map(|e| e.modified)
-        .max();
-    let now = SystemTime::now();
-    let target_mtime = match max_other_mtime {
-        Some(max_other) if max_other >= now => {
-            max_other.checked_add(MONOTONIC_MTIME_STEP).unwrap_or(max_other)
-        }
-        _ => now,
-    };
-    if let Some(newest_entry) = entries.iter_mut().find(|e| e.is_newest)
-        && let Ok(md) = fs::symlink_metadata(&newest_entry.path)
-        && !crate::is_symlink_or_reparse(&md)
-        && md.is_file()
-        && let Ok(file) = fs::OpenOptions::new().write(true).open(&newest_entry.path)
-        && file.set_modified(target_mtime).is_ok()
-    {
-        newest_entry.modified = Some(target_mtime);
     }
 
     if entries.len() <= MAX_CORRUPT_BACKUPS {
         return;
     }
     entries.sort_by(|a, b| {
-        b.is_newest
-            .cmp(&a.is_newest)
-            .then_with(|| b.modified.cmp(&a.modified))
-            .then_with(|| b.created.cmp(&a.created))
-            .then_with(|| b.name.cmp(&a.name))
+        b.is_newest.cmp(&a.is_newest).then_with(|| match (a.kind, b.kind) {
+            (CorruptKind::Sequenced(sa), CorruptKind::Sequenced(sb)) => sb.cmp(&sa),
+            (CorruptKind::Sequenced(_), CorruptKind::Legacy) => std::cmp::Ordering::Less,
+            (CorruptKind::Legacy, CorruptKind::Sequenced(_)) => std::cmp::Ordering::Greater,
+            (CorruptKind::Legacy, CorruptKind::Legacy) => b
+                .modified
+                .cmp(&a.modified)
+                .then_with(|| b.created.cmp(&a.created))
+                .then_with(|| b.name.cmp(&a.name)),
+        })
     });
     for old in &entries[MAX_CORRUPT_BACKUPS..] {
         let Ok(md) = fs::symlink_metadata(&old.path) else {
