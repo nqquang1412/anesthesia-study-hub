@@ -46,7 +46,7 @@ const advancedKey = 'ash.study.customPresets.v2';
 
 type PresetSettings = Omit<StudyPreset, 'category' | 'subtitle' | 'name'>;
 
-function difficultyLabel(levels: number[]): string {
+export function difficultyLabel(levels: number[]): string {
   if (!levels.length) return 'Mọi độ khó';
   const sorted = [...levels].sort((a, b) => a - b);
   const contiguous = sorted.length > 1 && sorted.every((d, i) => d === sorted[0] + i);

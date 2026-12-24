@@ -16,7 +16,7 @@ import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import './studySetup.css';
-import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, type FormEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   type QBankFilterCatalog,
   type QuestionPoolFilter,
@@ -27,6 +27,7 @@ import {
 import {
   BUILTIN_STUDY_PRESETS,
   createQuickStudyInput,
+  difficultyLabel,
   studyModeLabel,
   loadCustomStudyPresets,
   resolvePresetModules,
@@ -111,6 +112,9 @@ function PresetChoice({ preset, catalog, loading, selectedMatch, onApply }: {
         <span className="setup-preset-chip num">
           {resolved.questionLimit === null ? 'Tất cả câu' : `Yêu cầu ${formatViNumber(resolved.questionLimit)} câu`}
         </span>
+        {resolved.difficulties.length > 0 && (
+          <span className="setup-preset-chip num">{difficultyLabel(resolved.difficulties)}</span>
+        )}
         {custom && resolved.mode === 'exam' && (
           <span className="setup-preset-chip num">{resolved.examMinutes} phút</span>
         )}
@@ -161,7 +165,47 @@ export function StudySetupPanel({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const showSubmitBusy = useDelayedBusy(isSubmitting, { resetImmediate: Boolean(errorMessage) });
   const filterSwitch = useRef<HTMLButtonElement>(null);
+  const launchBarRef = useRef<HTMLDivElement>(null);
   const summaryId = useId();
+  useLayoutEffect(() => {
+    const bar = launchBarRef.current;
+    const stage = bar?.closest<HTMLElement>('.main-stage');
+    if (!bar || !stage) return;
+    const prevScrollPad = stage.style.scrollPaddingBottom;
+    const syncPad = () => {
+      if (getComputedStyle(bar).position === 'sticky') {
+        const h = Math.ceil(bar.getBoundingClientRect().height);
+        stage.style.scrollPaddingBottom = h > 0 ? `${h + 16}px` : prevScrollPad;
+      } else {
+        stage.style.scrollPaddingBottom = prevScrollPad;
+      }
+    };
+    syncPad();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(syncPad) : null;
+    ro?.observe(bar);
+    ro?.observe(stage);
+    window.addEventListener('resize', syncPad);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncPad);
+      stage.style.scrollPaddingBottom = prevScrollPad;
+    };
+  }, [catalog, isLoading]);
+
+  const handlePanelFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const target = event.target;
+    const bar = launchBarRef.current;
+    if (!(target instanceof HTMLElement) || !bar || bar.contains(target)) return;
+    if (getComputedStyle(bar).position !== 'sticky') return;
+    const stage = bar.closest<HTMLElement>('.main-stage');
+    if (!stage || stage.scrollHeight <= stage.clientHeight) return;
+    const barRect = bar.getBoundingClientRect();
+    const elRect = target.getBoundingClientRect();
+    if (elRect.height <= 0 || barRect.height <= 0) return;
+    if (elRect.bottom > barRect.top - 8) {
+      stage.scrollTop += Math.ceil(elRect.bottom - barRect.top + 16);
+    }
+  };
   const [mode, setMode] = useState<StudyMode>(initialPreset?.mode ?? 'tutor');
   const [pool, setPool] = useState<QuestionPoolFilter>(initialPreset?.pool ?? 'all');
   const [selectedModules, setSelectedModules] = useState<string[]>(
@@ -198,13 +242,59 @@ export function StudySetupPanel({
   const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
   const practiceBusy = !!practice && (practiceOnly || mode === 'exam' ||
     (practice.mode === 'exam' && practice.status === 'inProgress'));
-  const activeExamSession =
+  const rawActiveExam =
     practice?.mode === 'exam' && practice.status === 'inProgress'
       ? practice
       : sessions.find((s) => s.mode === 'exam' && s.status === 'inProgress') ?? null;
+  const rawExamKey = rawActiveExam
+    ? `${rawActiveExam.id}:${rawActiveExam.lastObservedEpochMs}:${rawActiveExam.remainingMs ?? ''}:${rawActiveExam.deadlineEpochMs ?? ''}`
+    : null;
+  const examObservedRef = useRef<{ key: string | null; at: number }>({ key: null, at: 0 });
+  const [examClockTick, setExamClockTick] = useState(0);
+  if (examObservedRef.current.key !== rawExamKey) {
+    examObservedRef.current = { key: rawExamKey, at: Date.now() };
+  }
+  const activeExamRemainingMs = (() => {
+    if (!rawActiveExam) return null;
+    if (rawActiveExam.remainingMs !== null && rawActiveExam.remainingMs <= 0) return 0;
+    const now = Date.now();
+    const elapsed = Math.max(0, now - examObservedRef.current.at);
+    const hasRealDeadline =
+      rawActiveExam.deadlineEpochMs !== null && rawActiveExam.deadlineEpochMs >= 946_684_800_000;
+    const byDeadline = hasRealDeadline ? rawActiveExam.deadlineEpochMs! - now : null;
+    const byRemaining = rawActiveExam.remainingMs !== null ? rawActiveExam.remainingMs - elapsed : null;
+    if (byDeadline !== null && byRemaining !== null) return Math.min(byDeadline, byRemaining);
+    return byDeadline ?? byRemaining;
+  })();
+  const activeExamExpired =
+    rawActiveExam !== null && activeExamRemainingMs !== null && activeExamRemainingMs <= 0;
+  const activeExamSession = activeExamExpired ? null : rawActiveExam;
   const activeExamLocked = activeExamSession !== null;
-  const invalid = activeExamLocked || practiceBusy || unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
+  const refreshedExpiredExamRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!rawActiveExam || !rawExamKey) {
+      refreshedExpiredExamRef.current = null;
+      return;
+    }
+    if (activeExamRemainingMs === null) return;
+    if (activeExamRemainingMs <= 0) {
+      if (refreshedExpiredExamRef.current !== rawExamKey) {
+        refreshedExpiredExamRef.current = rawExamKey;
+        onRefresh();
+      }
+      return;
+    }
+    const waitMs = Math.min(activeExamRemainingMs + 50, 2_147_483_647);
+    const timer = window.setTimeout(() => {
+      setExamClockTick((value) => value + 1);
+    }, waitMs);
+    return () => window.clearTimeout(timer);
+  }, [rawActiveExam, rawExamKey, activeExamRemainingMs, examClockTick, onRefresh]);
+
+  const filterInvalid = unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
+  const invalid = activeExamLocked || practiceBusy || filterInvalid;
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
+  const [presetAutoTitle, setPresetAutoTitle] = useState<string | null>(null);
   const [showCustom, setShowCustom] = useState(false);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const windows = useWindowsPrefs();
@@ -228,6 +318,7 @@ export function StudySetupPanel({
     // Bỏ tên tự sinh khi tham số đã khác mẫu, giữ nguyên tên người học tự nhập.
     if (BUILTIN_STUDY_PRESETS.some((p) => p.id === activePresetId && p.name === customTitle)) {
       setCustomTitle('');
+      setPresetAutoTitle(null);
     }
     setActivePresetId(null);
     if (errorMessage) onClearError();
@@ -262,12 +353,13 @@ export function StudySetupPanel({
     setKeepCaseOrder(preset.keepCaseOrder);
     setShuffle(preset.shuffle);
     setCustomTitle(preset.name);
+    setPresetAutoTitle(preset.name);
   };
 
   const handleSaveCustomPreset = (event: FormEvent) => {
     event.preventDefault();
     const trimmedName = savePresetName.trim();
-    if (!trimmedName || invalid) {
+    if (!trimmedName || filterInvalid) {
       return;
     }
     const safeMinutes = invalidMinutes ? 15 : examMinutes;
@@ -308,6 +400,10 @@ export function StudySetupPanel({
 
   const handleResetFilters = () => {
     if (errorMessage) onClearError();
+    if (presetAutoTitle !== null && customTitle === presetAutoTitle) {
+      setCustomTitle('');
+    }
+    setPresetAutoTitle(null);
     setActivePresetId(null);
     setPool('all');
     setSelectedModules([]);
@@ -375,6 +471,11 @@ export function StudySetupPanel({
     unavailable.length > 0 ||
     unsupported ||
     Boolean(errorMessage?.includes('no active questions matched the selected filters'));
+  const advancedSummaryParts: string[] = [];
+  if (customTitle.trim()) advancedSummaryParts.push(`Tên: ${customTitle.trim()}`);
+  if (practiceOnly) advancedSummaryParts.push('Luyện nháp');
+  if (!keepCaseOrder) advancedSummaryParts.push('Không giữ ca');
+  if (shuffle) advancedSummaryParts.push('Trộn');
 
   if (isLoading && !catalog) {
     return (
@@ -436,6 +537,7 @@ export function StudySetupPanel({
     <div
       data-testid="study-setup-panel"
       className="study-setup mx-auto w-full max-w-[1240px] px-4 py-4 pb-28 md:px-7 md:pb-8"
+      onFocus={handlePanelFocus}
     >
       {practice && (
         <div className="practice-notice mb-3">
@@ -567,7 +669,7 @@ export function StudySetupPanel({
                 />
                 <button
                   type="submit"
-                  disabled={invalid || !savePresetName.trim()}
+                  disabled={filterInvalid || !savePresetName.trim()}
                   className="ash-btn min-h-touch px-3"
                   data-variant="secondary"
                   data-size="sm"
@@ -998,9 +1100,11 @@ export function StudySetupPanel({
                       setAdvancedOpen((open) => !open);
                     }}
                   >
-                    <span>
-                      Tùy chọn nâng cao
-                      {practiceOnly && ' · Luyện nháp'}
+                    <span className="setup-advanced-title">
+                      <span>Tùy chọn nâng cao</span>
+                      {advancedSummaryParts.length > 0 && (
+                        <span className="setup-advanced-summary">{advancedSummaryParts.join(' · ')}</span>
+                      )}
                     </span>
                     <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
                   </summary>
@@ -1011,7 +1115,10 @@ export function StudySetupPanel({
                         type="text"
                         id={`${summaryId}-title`}
                         value={customTitle}
-                        onChange={(e) => setCustomTitle(e.target.value)}
+                        onChange={(e) => {
+                          setCustomTitle(e.target.value);
+                          setPresetAutoTitle(null);
+                        }}
                         aria-label="Tên phiên học (tùy chọn)"
                         className="field-input"
                       />
@@ -1188,16 +1295,16 @@ export function StudySetupPanel({
                 )}
               </div>
 
-              <div className="setup-launch-bar">
-                <div className="setup-launch-bar-meta num" aria-hidden="true">
+              <div ref={launchBarRef} className="setup-launch-bar">
+                <div className="setup-launch-bar-meta num">
                   <strong>
                     {practiceOnly
-                      ? 'Luyện nháp'
+                      ? `Luyện nháp · ${limitSummary}`
                       : mode === 'exam'
                         ? invalidMinutes
                           ? 'Thi thử'
-                          : `Thi thử · ${examMinutes}p`
-                        : limitSummary}
+                          : `Thi thử · ${examMinutes}p · ${limitSummary}`
+                        : `Tóm tắt · ${limitSummary}`}
                   </strong>
                   <span>
                     {activeExamLocked
@@ -1206,11 +1313,13 @@ export function StudySetupPanel({
                         ? 'Sai số câu'
                         : mode === 'exam' && invalidMinutes
                           ? 'Sai số phút'
-                          : available === 0
-                            ? 'Khớp 0 câu'
-                            : typeof available === 'number'
-                              ? `Khớp ${formatViNumber(available)} câu`
-                              : 'Đang đếm…'}
+                          : available === null
+                            ? 'Chưa đếm được'
+                            : available === 0
+                              ? 'Khớp 0 câu'
+                              : typeof available === 'number'
+                                ? `Khớp ${formatViNumber(available)} câu`
+                                : 'Đang đếm…'}
                   </span>
                 </div>
                 <div className="setup-launch-bar-actions">

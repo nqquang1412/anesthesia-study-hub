@@ -468,4 +468,356 @@ describe('StudySetupPanel (#85 compact setup)', () => {
     await click(container.querySelector('input[name="study-mode"][value="exam"]'));
     expect(mockedCount.mock.calls.length).toBeLessThan(6);
   });
+
+  it('MAJOR-1: không trùng khóa khử trùng useMatchingCount khi mã chuyên đề chứa dấu phẩy', async () => {
+    const trickyCatalog: QBankFilterCatalog = {
+      ...CATALOG,
+      modules: [
+        { externalId: 'a,b', code: 1, name: 'Chuyên đề A,B', orderIndex: 1, questionCount: 10, lessons: [] },
+        { externalId: 'a', code: 2, name: 'Chuyên đề A', orderIndex: 2, questionCount: 10, lessons: [] },
+        { externalId: 'b', code: 3, name: 'Chuyên đề B', orderIndex: 3, questionCount: 10, lessons: [] },
+      ],
+    };
+    window.localStorage.setItem(
+      'ash.study.customPresets.v1',
+      JSON.stringify([
+        {
+          id: 'custom-ab-single',
+          category: 'custom',
+          name: 'Mẫu 1 mã có phẩy',
+          subtitle: '',
+          mode: 'tutor',
+          pool: 'all',
+          moduleExternalIds: ['a,b'],
+          difficulties: [],
+          questionLimit: 10,
+          examMinutes: 15,
+          keepCaseOrder: true,
+          shuffle: false,
+        },
+        {
+          id: 'custom-a-and-b',
+          category: 'custom',
+          name: 'Mẫu 2 mã tách',
+          subtitle: '',
+          mode: 'tutor',
+          pool: 'all',
+          moduleExternalIds: ['a', 'b'],
+          difficulties: [],
+          questionLimit: 10,
+          examMinutes: 15,
+          keepCaseOrder: true,
+          shuffle: false,
+        },
+      ]),
+    );
+    mockedCount.mockImplementation(async (input) => ({
+      matchedCount: input.moduleExternalIds?.length === 1 && input.moduleExternalIds[0] === 'a,b' ? 7 : 19,
+      asOfEpochMs: 1,
+    }));
+
+    await act(async () => {
+      root.render(
+        <StudySetupPanel
+          catalog={trickyCatalog}
+          sessions={[]}
+          practice={null}
+          isLoading={false}
+          isSubmitting={false}
+          errorMessage={null}
+          onStartSession={vi.fn()}
+          onResumeOrOpenSession={vi.fn()}
+          onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearError={vi.fn()}
+        />,
+      );
+    });
+
+    await click(
+      Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Của tôi'),
+      )!,
+    );
+    expect(container.querySelector('[data-testid="study-preset-custom-ab-single"]')?.textContent).toContain('Khớp 7 câu');
+    expect(container.querySelector('[data-testid="study-preset-custom-a-and-b"]')?.textContent).toContain('Khớp 19 câu');
+  });
+
+  it('MAJOR-2: cập nhật scrollPaddingBottom của .main-stage theo chiều cao thật của thanh ghim', async () => {
+    const stage = document.createElement('main');
+    stage.className = 'main-stage';
+    container.appendChild(stage);
+    const stageRoot = createRoot(stage);
+
+    const origGetComputedStyle = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = origGetComputedStyle.call(window, el, pseudo);
+      if ((el as HTMLElement).classList?.contains('setup-launch-bar')) {
+        return new Proxy(style, {
+          get(target, prop) {
+            if (prop === 'position') return 'sticky';
+            const value = Reflect.get(target, prop);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        });
+      }
+      return style;
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList?.contains('setup-launch-bar')) {
+        return { top: 700, bottom: 792, left: 0, right: 752, width: 752, height: 92, x: 0, y: 700, toJSON: () => ({}) };
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) };
+    });
+
+    try {
+      await act(async () => {
+        stageRoot.render(
+          <StudySetupPanel
+            catalog={CATALOG}
+            sessions={[]}
+            practice={null}
+            isLoading={false}
+            isSubmitting={false}
+            errorMessage={null}
+            onStartSession={vi.fn()}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={vi.fn()}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
+      expect(Number.parseInt(stage.style.scrollPaddingBottom || '0', 10)).toBeGreaterThanOrEqual(92);
+    } finally {
+      await act(async () => stageRoot.unmount());
+      stage.remove();
+    }
+  });
+
+  it('MAJOR-3: Đặt lại bộ lọc xóa tên phiên do mẫu tự điền, giữ tên người dùng tự gõ và giữ hành vi main khi tự đổi bộ lọc', async () => {
+    mockedCount.mockResolvedValue({ matchedCount: 0, asOfEpochMs: 1 });
+    await act(async () => {
+      root.render(
+        <StudySetupPanel
+          catalog={CATALOG}
+          sessions={[]}
+          practice={null}
+          isLoading={false}
+          isSubmitting={false}
+          errorMessage={null}
+          onStartSession={vi.fn()}
+          onResumeOrOpenSession={vi.fn()}
+          onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearError={vi.fn()}
+        />,
+      );
+    });
+
+    // 1. Chọn mẫu đề có sẵn -> tên tự điền -> bấm Đặt lại bộ lọc -> phải xóa tên tự điền
+    await click(container.querySelector('[data-testid="study-preset-tutor-fsrs-due"]'));
+    const titleInput = () => container.querySelector<HTMLInputElement>('input[aria-label="Tên phiên học (tùy chọn)"]')!;
+    expect(titleInput().value).toBe('Ôn đến hạn FSRS-5');
+    const resetBtn = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Đặt lại bộ lọc'),
+      )!;
+    await click(resetBtn());
+    expect(titleInput().value).toBe('');
+
+    // 2. Chọn mẫu đề rồi tự gõ tên riêng -> bấm Đặt lại bộ lọc -> PHẢI giữ nguyên tên tự gõ
+    await click(container.querySelector('[data-testid="study-preset-tutor-fsrs-due"]'));
+    await fill('Tên phiên học (tùy chọn)', 'Tên tự đặt của tôi');
+    await click(resetBtn());
+    expect(titleInput().value).toBe('Tên tự đặt của tôi');
+
+    // 3. Chọn mẫu có sẵn rồi tự đổi bộ lọc -> giống main: xóa tên tự sinh của mẫu
+    await fill('Tên phiên học (tùy chọn)', '');
+    await click(container.querySelector('[data-testid="study-preset-tutor-fsrs-due"]'));
+    expect(titleInput().value).toBe('Ôn đến hạn FSRS-5');
+    await click(switchBtn(/Bộ lọc/));
+    await click(container.querySelector('.setup-module-row'));
+    expect(titleInput().value).toBe('');
+  });
+
+  it('MINOR-4: bài Thi thử đang chạy không khóa Lưu mẫu và tự mở khóa + gọi làm mới khi hết giờ', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = 1_750_000_000_000;
+      vi.setSystemTime(now);
+      const onRefresh = vi.fn();
+      const runningExam = makeSession({
+        id: 'sess-exam-expiring',
+        mode: 'exam',
+        status: 'inProgress',
+        title: 'Thi thử sắp hết giờ',
+        timeLimitSeconds: 60,
+        startedEpochMs: now - 58_000,
+        deadlineEpochMs: now + 2_000,
+        lastObservedEpochMs: now,
+        remainingMs: 2_000,
+      });
+
+      await act(async () => {
+        root.render(
+          <StudySetupPanel
+            catalog={CATALOG}
+            sessions={[runningExam]}
+            practice={null}
+            isLoading={false}
+            isSubmitting={false}
+            errorMessage={null}
+            onStartSession={vi.fn()}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={onRefresh}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
+
+      // Đang trong giờ: nút Bắt đầu khóa, nhưng Lưu mẫu KHÔNG bị khóa
+      expect(launchBtn().disabled).toBe(true);
+      await click(container.querySelector('[data-testid="save-custom-preset-btn"]'));
+      await fill('Tên mẫu đề tự lưu', 'Mẫu lưu lúc đang thi');
+      const saveBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.trim() === 'Lưu mẫu',
+      )!;
+      expect(saveBtn.disabled).toBe(false);
+
+      // Hết giờ trong lúc đang đứng ở Thiết lập: không khóa oan và gọi onRefresh
+      await act(async () => {
+        vi.advanceTimersByTime(2_100);
+      });
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(launchBtn().disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('MINOR-5: thanh ghim báo Chưa đếm được khi IPC đếm lỗi thay vì Đang đếm', async () => {
+    mockedCount.mockRejectedValue(new Error('ipc fail'));
+    await act(async () => {
+      root.render(
+        <StudySetupPanel
+          catalog={CATALOG}
+          sessions={[]}
+          practice={null}
+          isLoading={false}
+          isSubmitting={false}
+          errorMessage={null}
+          onStartSession={vi.fn()}
+          onResumeOrOpenSession={vi.fn()}
+          onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearError={vi.fn()}
+        />,
+      );
+    });
+
+    const barMeta = container.querySelector('.setup-launch-bar-meta')?.textContent ?? '';
+    expect(barMeta).toContain('Chưa đếm được');
+    expect(barMeta).not.toContain('Đang đếm');
+  });
+
+  it('MINOR-6: khử trùng useMatchingCount vẫn hoạt động sau visibilitychange', async () => {
+    await act(async () => {
+      root.render(
+        <StudySetupPanel
+          catalog={CATALOG}
+          sessions={[]}
+          practice={null}
+          isLoading={false}
+          isSubmitting={false}
+          errorMessage={null}
+          onStartSession={vi.fn()}
+          onResumeOrOpenSession={vi.fn()}
+          onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearError={vi.fn()}
+        />,
+      );
+    });
+
+    await click(container.querySelector('input[name="study-mode"][value="exam"]'));
+    mockedCount.mockClear();
+
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    // 1 tóm tắt (all//) + 6 mẫu Exam (trong đó exam-sprint-15 trùng all// và exam-aba-edaic trùng [3,4,5]) = tối đa 5 IPC, không phải 7
+    expect(mockedCount.mock.calls.length).toBeLessThanOrEqual(5);
+    expect(mockedCount.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it('MINOR-7: tiêu đề mục gập Tùy chọn nâng cao hiện tóm tắt ngắn các mục khác mặc định', async () => {
+    await act(async () => {
+      root.render(
+        <StudySetupPanel
+          catalog={CATALOG}
+          sessions={[]}
+          practice={null}
+          isLoading={false}
+          isSubmitting={false}
+          errorMessage={null}
+          onStartSession={vi.fn()}
+          onResumeOrOpenSession={vi.fn()}
+          onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearError={vi.fn()}
+        />,
+      );
+    });
+
+    const summaryText = () => container.querySelector('details.setup-advanced > summary')?.textContent ?? '';
+    expect(summaryText().trim()).toBe('Tùy chọn nâng cao');
+
+    await click(container.querySelector('details.setup-advanced > summary'));
+    await fill('Tên phiên học (tùy chọn)', 'Ôn sáng');
+    const cbs = container.querySelectorAll<HTMLInputElement>('details.setup-advanced input[type="checkbox"]');
+    await click(cbs[0]); // Luyện nháp = true
+    await click(cbs[1]); // Giữ ca = false (khác mặc định)
+    await click(cbs[2]); // Trộn = true (khác mặc định)
+    await click(container.querySelector('details.setup-advanced > summary'));
+
+    const text = summaryText();
+    expect(text).toContain('Ôn sáng');
+    expect(text).toContain('Luyện nháp');
+    expect(text).toContain('Không giữ ca');
+    expect(text).toContain('Trộn');
+  });
+
+  it('MINOR-8: thẻ mẫu có điều kiện độ khó (Chuyên khoa sâu và mẫu khác) hiện chip Độ khó', async () => {
+    await act(async () => {
+      root.render(
+        <StudySetupPanel
+          catalog={CATALOG}
+          sessions={[]}
+          practice={null}
+          isLoading={false}
+          isSubmitting={false}
+          errorMessage={null}
+          onStartSession={vi.fn()}
+          onResumeOrOpenSession={vi.fn()}
+          onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearError={vi.fn()}
+        />,
+      );
+    });
+
+    const subCard = container.querySelector('[data-testid="study-preset-tutor-subspecialties"]')!;
+    const subChips = Array.from(subCard.querySelectorAll('.setup-preset-chips > span')).map((s) => s.textContent?.trim());
+    expect(subChips).toContain('Độ khó 3–5');
+
+    // Chuyển sang Thi thử: mẫu có difficulties cũng hiện chip Độ khó
+    await click(container.querySelector('input[name="study-mode"][value="exam"]'));
+    const ck2Card = container.querySelector('[data-testid="study-preset-exam-ck2-advanced"]')!;
+    const ck2Chips = Array.from(ck2Card.querySelectorAll('.setup-preset-chips > span')).map((s) => s.textContent?.trim());
+    expect(ck2Chips).toContain('Độ khó 4–5');
+  });
 });
