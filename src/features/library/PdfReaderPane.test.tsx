@@ -1,4 +1,5 @@
 import { act, Profiler, useState } from 'react';
+import { beginStoreRestore } from '../../lib/storeGeneration';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -2669,6 +2670,19 @@ describe('LibraryView resilience & mobile targets', () => {
       mockedApi.libraryUpdateHighlight.mockReset();
     });
 
+    it('#211: đổi kho khi chờ lưu highlight vẫn giữ chữ gõ tiếp', async () => {
+      hold('libraryUpdateHighlight');
+      await pin('a');
+      await type('Nháp');
+      const guard = await beginStoreRestore();
+      await click(button('Lưu highlight'));
+      await type('Nháp đang sửa');
+      await act(async () => { guard.commit(); });
+      expect(mockedApi.libraryUpdateHighlight).not.toHaveBeenCalled();
+      expect(note()?.value).toBe('Nháp đang sửa');
+      expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
+    });
+
     it.each([1, 2])('lưu lỗi sau %i lần dựng lại thì nháp về đúng highlight', async (times) => {
       await pin('a');
       await type('Nháp dở');
@@ -3741,6 +3755,48 @@ describe('LibraryView resilience & mobile targets', () => {
       });
       localStorage.removeItem('ash-pdf-reading-tone');
     }
+  });
+
+  it('#211: đổi kho khi chờ mở sách không cập nhật lần đọc cuối', async () => {
+    const guard = await beginStoreRestore();
+    await act(async () => root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />));
+    await act(async () => { guard.commit(); });
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
+  });
+
+  it('#211: đổi kho khi lưu dấu trang giữ nguyên nhãn', async () => {
+    mockedApi.libraryCreateBookmark.mockRejectedValue(new Error('Không lưu'));
+    mockedApi.libraryListBookmarks.mockResolvedValue([]);
+    await act(async () => root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="pdf-bookmark-toggle"]')!.click());
+    const input = container!.querySelector<HTMLInputElement>('[aria-label="Nhãn dấu trang"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Mốc mới');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const guard = await beginStoreRestore();
+    await act(async () => container!.querySelector<HTMLButtonElement>('.pdf-bookmark-form button[type="submit"]')!.click());
+    await act(async () => { guard.commit(); });
+    expect(mockedApi.libraryCreateBookmark).not.toHaveBeenCalled();
+    expect(input.isConnected && input.value).toBe('Mốc mới');
+    expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
+  });
+
+  it('#211: hoàn tác dấu trang không xóa dấu của kho mới', async () => {
+    mockedApi.libraryListBookmarks.mockResolvedValue([]);
+    mockedApi.libraryCreateBookmark.mockResolvedValueOnce({
+      id: 'bm', bookId: TEST_BOOK.id, label: 'Trang 1', pageIndex: 0, createdMs: 1, updatedMs: 1,
+    });
+    await act(async () => root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />));
+    const click = (selector: string) => act(async () => container!.querySelector<HTMLButtonElement>(selector)!.click());
+    await click('[data-testid="pdf-bookmark-toggle"]');
+    await click('.pdf-bookmark-form button[type="submit"]');
+    const guard = await beginStoreRestore();
+    await click('[data-testid="pdf-undo-btn"]');
+    await act(async () => { guard.commit(); });
+    expect(mockedApi.libraryDeleteBookmark).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
   });
 
   it('Esc trong nhãn dấu trang giữ nháp, chỉ Back mới hỏi bỏ thay đổi', async () => {

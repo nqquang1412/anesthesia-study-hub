@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { beginStoreRestore, invalidateStoreGeneration } from '../../lib/storeGeneration';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -269,6 +270,16 @@ describe('SyncAndBackupPanel', () => {
     expect(panel.querySelector('[data-testid="sync-apply-report"]')?.textContent).toContain('3 FSRS tính lại');
     expect(panel.textContent).toContain('Tạm hoãn: 0');
     expect(panel.textContent).not.toContain('GMHS .zip');
+  });
+
+  it('#211: đổi kho khi đợi nhập ZIP đồng bộ thì báo lỗi', async () => {
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    await openSection('zip');
+    const guard = await beginStoreRestore();
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="sync-import-local-btn"]')!.click());
+    await act(async () => { guard.commit(); });
+    expect(mockedApi.syncImportLocalZip).not.toHaveBeenCalled();
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Kho dữ liệu đã thay đổi');
   });
 
   it('explains deferred ZIP events when no events could be applied', async () => {
@@ -861,6 +872,25 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
       updatedMs: 1000,
     };
   }
+
+  it('#211: đổi kho sau cuốn đầu chặn tải tiếp và đồng bộ tự động', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }));
+    mockedApi.syncDriveListBooks.mockResolvedValue([1, 2].map(i => ({
+      driveFileId: 'd' + i, name: i + '.pdf', sizeBytes: 100, modifiedTime: '2026-12-10T07:00:00Z',
+      ashBookId: 'b' + i, ashSha256: String(i).repeat(64), localPresent: false,
+    })));
+    mockedApi.syncDriveDownloadBook.mockImplementationOnce(async () => {
+      invalidateStoreGeneration();
+      return { book: makeLocalBook('b1', '1.pdf', '1'.repeat(64), 100), deduplicated: false };
+    });
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    const click = (id: string) => act(async () => container!.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+    await click('sync-drive-list-books-btn');
+    await click('sync-drive-download-missing-btn');
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledTimes(1);
+    expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Kho dữ liệu đã thay đổi');
+  });
 
   it('shows_drive_pending_outbox_immediately_and_reconciles_by_file_size_and_sha256', async () => {
     mockedApi.syncGetStatus.mockResolvedValue(

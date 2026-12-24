@@ -1296,6 +1296,28 @@ describe('Kết quả Thi thử (RM-08)', () => {
     expect(invoke).not.toHaveBeenCalledWith('studio_exam', expect.anything());
   });
 
+  it('#211: đổi kho khi lưu nhãn sai chỉ cho phép đọc studio_exam', async () => {
+    await open();
+    await press('Xem lại câu sai & bỏ trống');
+    const ipc = vi.mocked(invoke).mockResolvedValue({
+      tracked: 1, changed: 0, blank: 1, untagged: 1, tags: {}, transitions: [0, 0, 0, 0],
+      items: { 102: { first: null, changes: null, wrong: true, tag: null } }, times: {},
+    });
+    await press('Phân tích bài thi');
+    const dialog = container!.querySelector<HTMLDialogElement>('dialog.exam-report[open]')!;
+    const select = dialog.querySelector('select')!;
+    const guard = await beginStoreRestore();
+    await act(async () => {
+      select.value = 'reading';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => { guard.commit(); });
+    expect(ipc.mock.calls.filter(([cmd]) => cmd === 'studio_exam')).toEqual([
+      ['studio_exam', { session: 'exam-rm08' }],
+    ]);
+    expect(dialog.textContent).toContain('Kho dữ liệu đã thay đổi');
+  });
+
   it('tách phạm vi câu và cả lượt, phân biệt 0 lần đổi với thiếu lịch sử, giữ thao tác phân loại sai', async () => {
     await open();
     const report = {

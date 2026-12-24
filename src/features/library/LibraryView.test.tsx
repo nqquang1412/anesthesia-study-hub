@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { invalidateStoreGeneration } from '../../lib/storeGeneration';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -1413,6 +1414,18 @@ describe('LibraryView · Windows multi-PDF import', () => {
       maxCacheBytes: 256 * 1024 * 1024,
       maxOpenDocs: 4,
     });
+  });
+
+  it('#211: đổi kho khi chọn PDF thì từ chối nhập và giải thích', async () => {
+    mockedApi.libraryPickPdfFiles.mockImplementationOnce(async () => {
+      invalidateStoreGeneration();
+      return ['test.pdf'];
+    });
+    await act(async () => root!.render(<LibraryView />));
+    await act(async () => Array.from(container!.querySelectorAll('button'))
+      .find(b => b.textContent?.includes('Nhập giáo trình PDF'))!.click());
+    expect(mockedApi.libraryImportPdfPaths).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
   });
 
   it('windows_cancel_pick_does_nothing_cleanly', async () => {

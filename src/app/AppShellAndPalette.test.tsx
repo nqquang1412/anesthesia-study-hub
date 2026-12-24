@@ -63,7 +63,7 @@ vi.mock('../lib/tauriApi', () => ({
 
 import { makeAppSmokeSnapshot } from './appSmokeFixture';
 import { clearDrafts, flushDrafts, writeDraft } from '../features/workbench/sessionDrafts';
-import { __resetStoreGenerationForTest, getStoreGeneration } from '../lib/storeGeneration';
+import { __resetStoreGenerationForTest, getStoreGeneration, invalidateStoreGeneration } from '../lib/storeGeneration';
 import { create } from '../features/resources/model';
 import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -3130,6 +3130,21 @@ it('opens Học liệu from the dashboard and reopens it via Ctrl+K after a manu
     await act(async () => { add.click(); });
     expect(container!.querySelector('#settings-tab-content')?.getAttribute('aria-selected')).toBe('true');
   }
+});
+
+it.each(['khi chọn', 'sau khi chọn'])('#211: đổi kho %s ZIP QBank buộc chọn lại', async when => {
+  mockedApi.qbankPickGmhsZipWindows.mockImplementationOnce(async () => {
+    if (when === 'khi chọn') invalidateStoreGeneration();
+    return 'test.zip';
+  });
+  await act(async () => root!.render(<SettingsView initialTab="content" />));
+  const click = (label: string) => act(async () => Array.from(container!.querySelectorAll('button'))
+    .find(button => button.textContent === label)!.click());
+  await click('Chọn tệp .zip');
+  if (when === 'sau khi chọn') await act(async () => { invalidateStoreGeneration(); });
+  await click('Nhập gói');
+  expect(mockedApi.qbankImportGmhsZip).not.toHaveBeenCalled();
+  expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
 });
 
 it('keeps a picked Windows ZIP until explicit import, including on cancel or dialog error', async () => {

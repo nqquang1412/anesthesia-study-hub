@@ -43,7 +43,9 @@ import {
   sanitizeBookLabel,
 } from '../../lib/restoreErrors';
 import { RestorePreflightDialog } from './RestorePreflightDialog';
-import { beginStoreRestore, getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
+import {
+  beginStoreRestore, createStoreWriter, getStoreGeneration, isStoreGenerationCurrent, StoreChangedError,
+} from '../../lib/storeGeneration';
 import { busyButtonProps, useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
@@ -503,7 +505,10 @@ export function SyncAndBackupPanel({
     void refreshPanelState();
   }, [refreshPanelState]);
 
-  const runBusy = async (op: SyncBusyOp, action: () => Promise<void>) => {
+  const runBusy = async (
+    op: SyncBusyOp,
+    action: (writeStore: ReturnType<typeof createStoreWriter>) => Promise<void>,
+  ) => {
     if (restoreAction.isBusy()) {
       return;
     }
@@ -516,10 +521,11 @@ export function SyncAndBackupPanel({
         setRestoreFeedback(null);
       }
       try {
-        await action();
+        await action(createStoreWriter(gen));
       } catch (err) {
         opAction.resetVisual();
-        if (!unmountedRef.current && (isStoreGenerationCurrent(gen) || resettingFromDriveRef.current)) {
+        const showError = err instanceof StoreChangedError || isStoreGenerationCurrent(gen) || resettingFromDriveRef.current;
+        if (!unmountedRef.current && showError) {
           const raw = extractErrorRawString(err);
           if (isStoreLockedError(raw)) {
             onRecoveryRequired?.(raw);
@@ -535,8 +541,8 @@ export function SyncAndBackupPanel({
   };
 
   const handleExportLocalSyncZip = () =>
-    void runBusy('exportLocalZip', async () => {
-      const res = await ashApi.syncExportLocalZip();
+    void runBusy('exportLocalZip', async (writeStore) => {
+      const res = await writeStore(() => ashApi.syncExportLocalZip());
       if (unmountedRef.current) {
         return;
       }
@@ -552,8 +558,8 @@ export function SyncAndBackupPanel({
     });
 
   const handleImportLocalSyncZip = () =>
-    void runBusy('importLocalZip', async () => {
-      const report = await ashApi.syncImportLocalZip();
+    void runBusy('importLocalZip', async (writeStore) => {
+      const report = await writeStore(() => ashApi.syncImportLocalZip());
       if (unmountedRef.current) {
         return;
       }
@@ -570,12 +576,12 @@ export function SyncAndBackupPanel({
     });
 
   const handleGoogleSignIn = () =>
-    void runBusy('googleSignIn', async () => {
+    void runBusy('googleSignIn', async (writeStore) => {
       const attempt = platform === 'windows' ? crypto.randomUUID() : undefined;
       setLoginAttempt(attempt ?? null);
       let updated: SyncDeviceStatusDto;
       try {
-        updated = await ashApi.syncGoogleSignIn(attempt);
+        updated = await writeStore(() => ashApi.syncGoogleSignIn(attempt));
       } catch (err) {
         if (String(err) !== 'Đã hủy đăng nhập Google.') throw err;
         if (!unmountedRef.current) setStatusMessage(String(err));
@@ -595,8 +601,8 @@ export function SyncAndBackupPanel({
     });
 
   const handleGoogleSignOut = () =>
-    void runBusy('googleSignOut', async () => {
-      const updated = await ashApi.syncGoogleSignOut();
+    void runBusy('googleSignOut', async (writeStore) => {
+      const updated = await writeStore(() => ashApi.syncGoogleSignOut());
       if (unmountedRef.current) {
         return;
       }
@@ -607,9 +613,9 @@ export function SyncAndBackupPanel({
     });
 
   const handleGoogleSyncNow = () =>
-    void runBusy('googleSyncNow', async () => {
+    void runBusy('googleSyncNow', async (writeStore) => {
       try {
-        const report = await ashApi.syncGoogleRunNow();
+        const report = await writeStore(() => ashApi.syncGoogleRunNow());
         if (unmountedRef.current) {
           return;
         }
@@ -624,8 +630,8 @@ export function SyncAndBackupPanel({
     });
 
   const handleResumeAfterRestore = () =>
-    void runBusy('resumeAfterRestore', async () => {
-      const updated = await ashApi.syncResumeAfterRestore();
+    void runBusy('resumeAfterRestore', async (writeStore) => {
+      const updated = await writeStore(() => ashApi.syncResumeAfterRestore());
       if (unmountedRef.current) {
         return;
       }
@@ -686,8 +692,8 @@ export function SyncAndBackupPanel({
     });
 
   const handleLoadRemoteBooks = () =>
-    void runBusy('loadRemoteBooks', async () => {
-      const list = await ashApi.syncDriveListBooks();
+    void runBusy('loadRemoteBooks', async (writeStore) => {
+      const list = await writeStore(() => ashApi.syncDriveListBooks());
       if (unmountedRef.current) {
         return;
       }
@@ -696,7 +702,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleUploadSelectedBook = () =>
-    void runBusy('uploadBook', async () => {
+    void runBusy('uploadBook', async (writeStore) => {
       if (!selectedUploadBookId) {
         return;
       }
@@ -714,13 +720,13 @@ export function SyncAndBackupPanel({
         cancelling: false,
       });
       try {
-        entry = await ashApi.syncDriveUploadBook(selectedUploadBookId, (percent) => {
+        entry = await writeStore(() => ashApi.syncDriveUploadBook(selectedUploadBookId, (percent) => {
           if (transferring && !unmountedRef.current) {
             setBookTransferProgress((prev) =>
               prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
             );
           }
-        });
+        }));
       } finally {
         transferring = false;
         if (!unmountedRef.current) setBookTransferProgress(null);
@@ -731,17 +737,18 @@ export function SyncAndBackupPanel({
       setStatusMessage(`Đã tải lên ${entry.name} (${formatBytesVi(entry.sizeBytes)})`);
       await refreshPanelState({ clearError: false });
       try {
-        const list = await ashApi.syncDriveListBooks();
+        const list = await writeStore(() => ashApi.syncDriveListBooks());
         if (!unmountedRef.current) {
           setRemoteBooks(list);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof StoreChangedError) throw err;
         // Giữ nguyên trạng thái tải lên thành công nếu làm mới danh sách lỗi nhẹ.
       }
     });
 
   const handleDownloadRemoteBook = (book: RemoteBookEntry) =>
-    void runBusy('downloadBook', async () => {
+    void runBusy('downloadBook', async (writeStore) => {
       setActiveDownloadId(book.driveFileId);
       setLastDownloadId(book.driveFileId);
       let imported: Awaited<ReturnType<typeof ashApi.syncDriveDownloadBook>>;
@@ -757,13 +764,13 @@ export function SyncAndBackupPanel({
         cancelling: false,
       });
       try {
-        imported = await ashApi.syncDriveDownloadBook(book.driveFileId, (percent) => {
+        imported = await writeStore(() => ashApi.syncDriveDownloadBook(book.driveFileId, (percent) => {
           if (transferring && !unmountedRef.current) {
             setBookTransferProgress((prev) =>
               prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
             );
           }
-        });
+        }));
       } finally {
         transferring = false;
         if (!unmountedRef.current) setBookTransferProgress(null);
@@ -774,12 +781,13 @@ export function SyncAndBackupPanel({
       let msg = `Đã tải "${imported.book.title}" (${formatVi(imported.book.pageCount)} trang)`;
       if (syncStatus?.syncStatus === 'ready' && syncStatus.hasSealedToken) {
         try {
-          const report = await ashApi.syncGoogleRunNow();
+          const report = await writeStore(() => ashApi.syncGoogleRunNow());
           if (!unmountedRef.current && report?.applyReport) {
             setLastReport(report);
             msg += ` · Đã đồng bộ metadata/ghi chú (+${formatVi(report.applyReport.eventsApplied)})`;
           }
-        } catch {
+        } catch (err) {
+          if (err instanceof StoreChangedError) throw err;
           if (!unmountedRef.current) {
             msg += ' · Chưa đồng bộ metadata tự động (thử lại sau)';
           }
@@ -791,11 +799,12 @@ export function SyncAndBackupPanel({
       await refreshPanelState({ clearError: false });
       onDataChanged?.();
       try {
-        const list = await ashApi.syncDriveListBooks();
+        const list = await writeStore(() => ashApi.syncDriveListBooks());
         if (!unmountedRef.current) {
           setRemoteBooks(list);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof StoreChangedError) throw err;
         if (!unmountedRef.current) {
           setRemoteBooks((prev) =>
             prev
@@ -816,7 +825,7 @@ export function SyncAndBackupPanel({
   };
 
   const handleBatchUploadMissing = (booksToUpload: LibraryBook[]) =>
-    void runBusy('batchUpload', async () => {
+    void runBusy('batchUpload', async (writeStore) => {
       if (booksToUpload.length === 0) {
         return;
       }
@@ -843,15 +852,16 @@ export function SyncAndBackupPanel({
             cancelling: cancelRequestedRef.current,
           });
           try {
-            await ashApi.syncDriveUploadBook(book.id, (percent) => {
+            await writeStore(() => ashApi.syncDriveUploadBook(book.id, (percent) => {
               if (transferring && !unmountedRef.current) {
                 setBookTransferProgress((prev) =>
                   prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
                 );
               }
-            });
+            }));
             uploadedCount += 1;
           } catch (err) {
+            if (err instanceof StoreChangedError) throw err;
             failedBookTitle = book.title;
             failedError = formatRestoreErrorVi(err);
             break;
@@ -871,11 +881,12 @@ export function SyncAndBackupPanel({
 
       await refreshPanelState({ clearError: false });
       try {
-        const list = await ashApi.syncDriveListBooks();
+        const list = await writeStore(() => ashApi.syncDriveListBooks());
         if (!unmountedRef.current) {
           setRemoteBooks(list);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof StoreChangedError) throw err;
         // Giữ danh sách cũ nếu làm mới thất bại sau lô.
       }
 
@@ -900,7 +911,7 @@ export function SyncAndBackupPanel({
     });
 
   const handleBatchDownloadMissing = (booksToDownload: RemoteBookEntry[]) =>
-    void runBusy('batchDownload', async () => {
+    void runBusy('batchDownload', async (writeStore) => {
       if (booksToDownload.length === 0) {
         return;
       }
@@ -927,15 +938,16 @@ export function SyncAndBackupPanel({
             cancelling: cancelRequestedRef.current,
           });
           try {
-            await ashApi.syncDriveDownloadBook(rb.driveFileId, (percent) => {
+            await writeStore(() => ashApi.syncDriveDownloadBook(rb.driveFileId, (percent) => {
               if (transferring && !unmountedRef.current) {
                 setBookTransferProgress((prev) =>
                   prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
                 );
               }
-            });
+            }));
             downloadedCount += 1;
           } catch (err) {
+            if (err instanceof StoreChangedError) throw err;
             failedBookTitle = rb.name;
             failedError = formatRestoreErrorVi(err);
             break;
@@ -956,12 +968,13 @@ export function SyncAndBackupPanel({
       let syncSuffix = '';
       if (downloadedCount >= 1 && syncStatus?.syncStatus === 'ready' && syncStatus.hasSealedToken) {
         try {
-          const report = await ashApi.syncGoogleRunNow();
+          const report = await writeStore(() => ashApi.syncGoogleRunNow());
           if (!unmountedRef.current && report?.applyReport) {
             setLastReport(report);
             syncSuffix = ` · Đã đồng bộ metadata/ghi chú (+${formatVi(report.applyReport.eventsApplied)})`;
           }
-        } catch {
+        } catch (err) {
+          if (err instanceof StoreChangedError) throw err;
           if (!unmountedRef.current) {
             syncSuffix = ' · Chưa đồng bộ metadata tự động (thử lại sau)';
           }
@@ -973,11 +986,12 @@ export function SyncAndBackupPanel({
         onDataChanged?.();
       }
       try {
-        const list = await ashApi.syncDriveListBooks();
+        const list = await writeStore(() => ashApi.syncDriveListBooks());
         if (!unmountedRef.current) {
           setRemoteBooks(list);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof StoreChangedError) throw err;
         // Giữ trạng thái các cuốn đã tải xong nếu liệt kê lại bị lỗi mạng.
       }
 
@@ -1002,8 +1016,8 @@ export function SyncAndBackupPanel({
     });
 
   const handleRunDailyAutoBackupCheck = () =>
-    void runBusy('dailyAutoBackup', async () => {
-      const outcome = await ashApi.backupRunDailyAutoCheck();
+    void runBusy('dailyAutoBackup', async (writeStore) => {
+      const outcome = await writeStore(() => ashApi.backupRunDailyAutoCheck());
       if (unmountedRef.current) {
         return;
       }
@@ -1016,8 +1030,8 @@ export function SyncAndBackupPanel({
     });
 
   const handleExportBackupDialog = () =>
-    void runBusy('exportBackupZip', async () => {
-      const res = await ashApi.backupExportZipDialog(includePdfsBackup);
+    void runBusy('exportBackupZip', async (writeStore) => {
+      const res = await writeStore(() => ashApi.backupExportZipDialog(includePdfsBackup));
       if (unmountedRef.current) {
         return;
       }

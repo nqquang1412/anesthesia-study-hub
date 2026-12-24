@@ -1,3 +1,5 @@
+import { STORE_CHANGED_MESSAGE } from './storeGeneration';
+
 const bytesIntVi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const bytesOneDigitVi = new Intl.NumberFormat('vi-VN', {
   minimumFractionDigits: 1,
@@ -127,6 +129,7 @@ const contextMessages = {
 
 // Danh sách cho phép toàn chuỗi các câu tiếng Việt do chính mã Rust/Kotlin/UI của ứng dụng sinh ra.
 const APP_VIETNAMESE_MESSAGES = new Set<string>([
+  STORE_CHANGED_MESSAGE,
   ...Object.values(restoreMessages),
   ...Object.values(importMessages),
   ...Object.values(contextMessages),
@@ -323,6 +326,7 @@ export function formatImportErrorVi(err: unknown, kind: 'gmhs' | 'pdf' | 'builti
     .trim()
     .replace(/^plugin invoke failed:\s*/i, '')
     .replace(/^\[[A-Z0-9_]+\]\s*-\s*/, '');
+  if (raw === STORE_CHANGED_MESSAGE) return STORE_CHANGED_MESSAGE;
   const code = parseRestoreErrorCode(raw);
   if (Object.hasOwn(restoreMessages, code)) return formatRestoreErrorVi(raw);
   if (kind === 'builtin') {

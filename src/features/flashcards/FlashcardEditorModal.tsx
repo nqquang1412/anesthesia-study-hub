@@ -16,6 +16,7 @@ import {
 } from '../../lib/tauriApi';
 import { useDraftDismiss } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
+import { createStoreWriter, StoreChangedError } from '../../lib/storeGeneration';
 import { hasValidClozeMarkup, wrapSelectionAsCloze } from './cloze';
 import { ClozeContentText, safeBuildFlashcardMediaUrl } from './SwipeableClozeStack';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
@@ -89,6 +90,7 @@ export function FlashcardEditorModal({
   const composingRef = useRef<boolean>(false);
   const pressedOutsideRef = useRef<boolean>(false);
   const unmountedRef = useRef<boolean>(false);
+  const [writeStore] = useState(createStoreWriter);
   const modalSessionRef = useRef<number>(0);
   const saveRef = useRef<{ edited: boolean } | null>(null);
 
@@ -175,15 +177,15 @@ export function FlashcardEditorModal({
           setImageNotice('Đã hủy chọn ảnh.');
           return;
         }
-        blob = await ashApi.flashcardImportImagePath(path);
+        blob = await writeStore(() => ashApi.flashcardImportImagePath(path));
       } else if (source === 'gallery' || source === 'camera') {
-        blob = await (source === 'camera'
+        blob = await writeStore(() => source === 'camera'
           ? ashApi.flashcardCaptureImageAndroid() : ashApi.flashcardPickImageAndroid());
       } else {
         if (source.size > MAX_FLASHCARD_IMAGE_BYTES) throw new Error(IMAGE_TOO_LARGE_ERROR);
         const bytes = new Uint8Array(await source.arrayBuffer());
         if (!current()) return;
-        blob = await ashApi.flashcardImportImageBytes(bytes);
+        blob = await writeStore(() => ashApi.flashcardImportImageBytes(bytes));
       }
       if (!current()) return;
       setImageRefs(prev => appendUniqueImageRef(prev, blob.sha256));
@@ -192,7 +194,9 @@ export function FlashcardEditorModal({
     } catch (err) {
       if (!current()) return;
       const message = err instanceof Error ? err.message : String(err);
-      if (/cancel|hủy|huỷ/i.test(message)) {
+      if (err instanceof StoreChangedError) {
+        setErrorMessage(message);
+      } else if (/cancel|hủy|huỷ/i.test(message)) {
         setImageNotice('Đã hủy chọn ảnh.');
       } else if (source === 'desktop' || source === 'gallery') {
         setFallback(true);
@@ -288,9 +292,9 @@ export function FlashcardEditorModal({
         sourceHighlightId: targetCard?.sourceHighlightId ?? null,
       };
 
-      const saved = targetCard
-        ? await ashApi.flashcardUpdateCard(targetCard.id, payload)
-        : await ashApi.flashcardCreateCard(payload);
+      const saved = await writeStore(() => targetCard
+        ? ashApi.flashcardUpdateCard(targetCard.id, payload)
+        : ashApi.flashcardCreateCard(payload));
 
       if (unmountedRef.current) {
         return;

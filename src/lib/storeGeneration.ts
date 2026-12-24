@@ -1,5 +1,17 @@
 const DEFAULT_DRAIN_TIMEOUT_MS = 1500;
 
+export const STORE_CHANGED_MESSAGE = 'Kho dữ liệu đã thay đổi. Không thể tiếp tục thao tác này.';
+
+export class StoreChangedError extends Error {
+  constructor() {
+    super(STORE_CHANGED_MESSAGE);
+  }
+
+  override toString() {
+    return this.message;
+  }
+}
+
 export type StoreWriteResult<T> =
   | { executed: true; value: T }
   | { executed: false };
@@ -135,6 +147,16 @@ export function runStoreWrite<T>(
     return executeTrackedWrite(write);
   }
   return runHeldStoreWrite(capturedGeneration, write, isStillValid);
+}
+
+/** Chốt một thế hệ cho cả thao tác. Mỗi IPC được kiểm tra riêng, kể cả sau khi chọn tệp. */
+export function createStoreWriter(gen = getStoreGeneration()) {
+  return async function writeStore<T>(send: () => Promise<T>): Promise<T> {
+    const result = await runStoreWrite(gen, send);
+    // Kho cũng có thể đổi trong khi IPC đang chạy nếu quá thời hạn chờ khôi phục.
+    if (!result.executed || !isStoreGenerationCurrent(gen)) throw new StoreChangedError();
+    return result.value;
+  };
 }
 
 /**

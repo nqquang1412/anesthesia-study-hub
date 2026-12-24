@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView } from './SettingsView';
+import { beginStoreRestore } from '../../lib/storeGeneration';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -53,6 +54,17 @@ afterEach(async () => {
 });
 
 describe('Gói đi kèm trong Cài đặt → Bộ câu hỏi', () => {
+  it.each([true, false])('#211: chờ khôi phục trước khi nạp gói đi kèm, đổi kho = %s', async changed => {
+    await mount();
+    const guard = await beginStoreRestore();
+    await click('Nạp 1.234 câu');
+    const callsWhileHeld = write.mock.calls.length;
+    await act(async () => { if (changed) guard.commit(); else guard.abort(); });
+    expect(callsWhileHeld).toBe(0);
+    expect(write).toHaveBeenCalledTimes(changed ? 0 : 1);
+    expect(container.textContent).toContain(changed ? 'Kho dữ liệu đã thay đổi' : 'Đã nạp 1.234 câu');
+  });
+
   it('chỉ kiểm tra khi mở Bộ câu hỏi; bản thường giữ nguyên luồng tệp', async () => {
     await act(async () => root.render(<SettingsView />));
     expect(read).not.toHaveBeenCalled();

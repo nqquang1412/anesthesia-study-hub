@@ -1,3 +1,4 @@
+import { createStoreWriter } from '../../lib/storeGeneration';
 import { type FormEvent, type MutableRefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
@@ -108,6 +109,7 @@ export function usePdfAnnotations({
   draftStore,
 }: UsePdfAnnotationsOptions) {
   const capturingTouchBtnRef = useRef(false);
+  const [writeStore] = useState(createStoreWriter);
   const [preferredColor, setPreferredColor] = useState<HighlightColorKey>('amber');
   const [drafts, setDrafts] = useState(() => openDrafts(bookId, draftStore));
   // Khóa ngay trong cùng lượt bấm, trước khi React vẽ lại.
@@ -389,7 +391,7 @@ export function usePdfAnnotations({
     const target = entry?.draft.highlightId;
     const before = target ? highlightsRef.current.find(item => item.id === target) : undefined;
     // Luôn nhận cả lỗi ngay khi gửi, dù khung đã gỡ trước khi IPC trả về.
-    const result = Promise.resolve().then(send).then(
+    const result = Promise.resolve().then(() => writeStore(send)).then(
       saved => ({ saved }),
       (error: unknown) => ({ error }),
     );
@@ -447,15 +449,15 @@ export function usePdfAnnotations({
     try {
       let saved: LibraryBookmark | null = null;
       if (remove && existing) {
-        await ashApi.libraryDeleteBookmark(existing.id);
+        await writeStore(() => ashApi.libraryDeleteBookmark(existing.id));
         if (!currentSave()) return;
         loading.current?.bookmarks.set(existing.id, null);
         applyBookmarksList(bookmarksRef.current.filter(item => item.id !== existing.id));
         recordHistory({ kind: 'bookmark-delete', bookmark: existing });
       } else {
-        saved = existing
-          ? await ashApi.libraryUpdateBookmark(existing.id, label)
-          : await ashApi.libraryCreateBookmark(bookId, pageIndex, label);
+        saved = await writeStore(() => existing
+          ? ashApi.libraryUpdateBookmark(existing.id, label)
+          : ashApi.libraryCreateBookmark(bookId, pageIndex, label));
         if (!currentSave()) return;
         loading.current?.bookmarks.set(saved.id, saved);
         applyBookmarksList(upsert(bookmarksRef.current, saved).sort((a, b) => a.pageIndex - b.pageIndex));

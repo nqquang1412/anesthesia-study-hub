@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { beginStoreRestore, invalidateStoreGeneration } from '../../lib/storeGeneration';
 import { invoke } from '@tauri-apps/api/core';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -586,6 +587,14 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardDeleteDeck).not.toHaveBeenCalled();
   });
 
+  it('#211: không khởi tạo bộ mặc định nếu đổi kho khi mở danh sách', async () => {
+    const guard = await beginStoreRestore();
+    await act(async () => root!.render(<FlashcardsView />));
+    await act(async () => { guard.commit(); });
+    expect(mockedApi.flashcardListDecks).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
+  });
+
   describe('lưu bộ thẻ chậm (#129)', () => {
     const name = () => container!.querySelector<HTMLInputElement>('[aria-label="Tên bộ thẻ"]');
     const enter = (value: string) => act(async () => setInputValue(name()!, value));
@@ -633,6 +642,18 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         expect(save().disabled).toBe(false);
       },
     );
+
+    it('#211: kho đổi khi chờ tạo bộ thì báo lỗi và giữ tên bộ', async () => {
+      mockedApi.flashcardCreateDeck.mockResolvedValue({ ...CUSTOM_DECK, id: 'new' });
+      await click('Bộ thẻ mới');
+      await enter('Tên đang gõ');
+      const guard = await beginStoreRestore();
+      await submit();
+      await act(async () => { guard.commit(); });
+      expect(mockedApi.flashcardCreateDeck).not.toHaveBeenCalled();
+      expect(name()?.value).toBe('Tên đang gõ');
+      expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
+    });
 
     it('lỗi về muộn không hiện vào biểu mẫu mới', async () => {
       const first = holdSave(true);
@@ -3731,6 +3752,38 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       const noteField = () => container!.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung"]');
       const saveBtn = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
         .find((b) => b.textContent?.includes('Lưu thẻ') || b.textContent?.includes('Đang lưu'))!;
+
+      it('#211: không nhập ảnh đã chọn ở kho cũ', async () => {
+        mockedApi.flashcardImportImagePath.mockResolvedValue(makeMediaBlob(SHA_PICKER, 4096));
+        mockedApi.flashcardPickImageFile.mockImplementationOnce(async () => {
+          invalidateStoreGeneration();
+          return 'image.png';
+        });
+        await act(async () => root!.render(
+          <FlashcardEditorModal isOpen decks={[DEFAULT_DECK]} platform="windows" onClose={vi.fn()} onSaved={vi.fn()} />,
+        ));
+        await act(async () => Array.from(container!.querySelectorAll('button'))
+          .find(b => b.textContent?.includes('Chọn ảnh từ máy'))!.click());
+        expect(mockedApi.flashcardImportImagePath).not.toHaveBeenCalled();
+        expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
+      });
+
+      it('#211: cổng từ chối lưu thẻ vẫn giữ phần vừa gõ thêm', async () => {
+        mockedApi.flashcardCreateCard.mockReturnValue(new Promise(() => {}));
+        const close = vi.fn();
+        await act(async () => root!.render(
+          <FlashcardEditorModal isOpen decks={[DEFAULT_DECK]} onClose={close} onSaved={vi.fn()} />,
+        ));
+        await act(async () => setInputValue(clozeField()!, 'Thẻ {{c1::mới}}'));
+        const guard = await beginStoreRestore();
+        await act(async () => saveBtn().click());
+        await act(async () => setInputValue(clozeField()!, 'Thẻ {{c1::mới}} sửa tiếp'));
+        await act(async () => { guard.commit(); });
+        expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
+        expect(clozeField()?.value).toBe('Thẻ {{c1::mới}} sửa tiếp');
+        expect(container!.textContent).toContain('Kho dữ liệu đã thay đổi');
+      });
 
       it('#129: Hủy sau khi tạo thẻ cơ bản không hỏi nếu đã hủy ghép chữ mà chưa gõ thêm', async () => {
         const close = vi.fn();

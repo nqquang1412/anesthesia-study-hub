@@ -1,3 +1,4 @@
+import { createStoreWriter } from '../../lib/storeGeneration';
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ashApi,
@@ -48,6 +49,7 @@ export function usePdfHighlightHistory({
 }: UsePdfHighlightHistoryOptions) {
   const [undoStack, setUndoStack] = useState<PdfHistoryEntry[]>([]);
   const undoStackRef = useRef<PdfHistoryEntry[]>([]);
+  const [writeStore] = useState(createStoreWriter);
   const redoStackRef = useRef<PdfHistoryEntry[]>([]);
   const [isReplayingHistory, setIsReplayingHistory] = useState<boolean>(false);
   const isReplayingHistoryRef = useRef<boolean>(false);
@@ -132,7 +134,7 @@ export function usePdfHighlightHistory({
     try {
       switch (entry.kind) {
         case 'highlight-create': {
-          await ashApi.libraryDeleteHighlight(entry.highlight.id);
+          await writeStore(() => ashApi.libraryDeleteHighlight(entry.highlight.id));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -150,11 +152,11 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'highlight-update': {
-          const restored = await ashApi.libraryUpdateHighlight(entry.before.id, {
+          const restored = await writeStore(() => ashApi.libraryUpdateHighlight(entry.before.id, {
             colorKey: entry.before.colorKey,
             noteText: entry.before.noteText,
             termTags: entry.before.termTags,
-          });
+          }));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -175,7 +177,7 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'highlight-delete': {
-          const restored = await ashApi.libraryCreateHighlight({
+          const restored = await writeStore(() => ashApi.libraryCreateHighlight({
             bookId: entry.highlight.bookId,
             pageIndex: entry.highlight.pageIndex,
             rects: entry.highlight.rects,
@@ -183,7 +185,7 @@ export function usePdfHighlightHistory({
             quotedText: entry.highlight.quotedText,
             noteText: entry.highlight.noteText,
             termTags: entry.highlight.termTags,
-          });
+          }));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -212,7 +214,7 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'bookmark-create': {
-          await ashApi.libraryDeleteBookmark(entry.bookmark.id);
+          await writeStore(() => ashApi.libraryDeleteBookmark(entry.bookmark.id));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -224,10 +226,10 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'bookmark-update': {
-          const restored = await ashApi.libraryUpdateBookmark(
+          const restored = await writeStore(() => ashApi.libraryUpdateBookmark(
             entry.before.id,
             entry.before.label,
-          );
+          ));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -248,11 +250,11 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'bookmark-delete': {
-          const restored = await ashApi.libraryCreateBookmark(
+          const restored = await writeStore(() => ashApi.libraryCreateBookmark(
             entry.bookmark.bookId,
             entry.bookmark.pageIndex,
             entry.bookmark.label,
-          );
+          ));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -309,6 +311,7 @@ export function usePdfHighlightHistory({
     unmountedRef,
     updateRedoStack,
     updateUndoStack,
+    writeStore,
   ]);
 
   const handleRedo = useCallback(async () => {
@@ -337,7 +340,7 @@ export function usePdfHighlightHistory({
     try {
       switch (entry.kind) {
         case 'highlight-create': {
-          const recreated = await ashApi.libraryCreateHighlight({
+          const recreated = await writeStore(() => ashApi.libraryCreateHighlight({
             bookId: entry.highlight.bookId,
             pageIndex: entry.highlight.pageIndex,
             rects: entry.highlight.rects,
@@ -345,7 +348,7 @@ export function usePdfHighlightHistory({
             quotedText: entry.highlight.quotedText,
             noteText: entry.highlight.noteText,
             termTags: entry.highlight.termTags,
-          });
+          }));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -374,11 +377,11 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'highlight-update': {
-          const updated = await ashApi.libraryUpdateHighlight(entry.after.id, {
+          const updated = await writeStore(() => ashApi.libraryUpdateHighlight(entry.after.id, {
             colorKey: entry.after.colorKey,
             noteText: entry.after.noteText,
             termTags: entry.after.termTags,
-          });
+          }));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -399,7 +402,7 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'highlight-delete': {
-          await ashApi.libraryDeleteHighlight(entry.highlight.id);
+          await writeStore(() => ashApi.libraryDeleteHighlight(entry.highlight.id));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -417,11 +420,11 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'bookmark-create': {
-          const recreated = await ashApi.libraryCreateBookmark(
+          const recreated = await writeStore(() => ashApi.libraryCreateBookmark(
             entry.bookmark.bookId,
             entry.bookmark.pageIndex,
             entry.bookmark.label,
-          );
+          ));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -451,7 +454,7 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'bookmark-update': {
-          const updated = await ashApi.libraryUpdateBookmark(entry.after.id, entry.after.label);
+          const updated = await writeStore(() => ashApi.libraryUpdateBookmark(entry.after.id, entry.after.label));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -472,7 +475,7 @@ export function usePdfHighlightHistory({
           break;
         }
         case 'bookmark-delete': {
-          await ashApi.libraryDeleteBookmark(entry.bookmark.id);
+          await writeStore(() => ashApi.libraryDeleteBookmark(entry.bookmark.id));
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
@@ -511,6 +514,7 @@ export function usePdfHighlightHistory({
     unmountedRef,
     updateRedoStack,
     updateUndoStack,
+    writeStore,
   ]);
 
   return {
