@@ -1069,6 +1069,280 @@ fn blob_media_sync_fts_indexing_and_digest_mismatch() {
     assert!(matches!(err, SyncError::DigestMismatch { .. }));
 }
 
+fn event_count(db: &Connection) -> i64 {
+    db.query_row("SELECT COUNT(*) FROM sync_outbox", [], |r| r.get(0)).unwrap()
+}
+
+fn source_card(
+    dev: &mut TestDevice,
+    question: Option<i64>,
+    highlight: Option<&str>,
+    now: i64,
+) -> String {
+    create_flashcard(
+        &mut dev.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Mặt trước".into(),
+            back: "Mặt sau".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: if question.is_some() {
+                FlashcardSourceKind::QBank
+            } else {
+                FlashcardSourceKind::LibraryHighlight
+            },
+            source_ref: Some(json!({})),
+            source_question_id: question,
+            source_highlight_id: highlight.map(str::to_owned),
+        },
+        now,
+    )
+    .unwrap()
+    .id
+}
+
+fn sample_highlight(dev: &mut TestDevice, now: i64) -> String {
+    let book_id = import_sample_pdf(dev, Uuid::new_v4(), now);
+    create_highlight(
+        &mut dev.conn,
+        CreateHighlightInput {
+            book_id,
+            page_index: 1,
+            rects: vec![NormalizedHighlightRect {
+                x: 0.1,
+                y: 0.2,
+                w: 0.3,
+                h: 0.05,
+            }],
+            color_key: "amber".into(),
+            quoted_text: "Đoạn mẫu".into(),
+            note_text: String::new(),
+            term_tags: vec![],
+        },
+        now + 1,
+    )
+    .unwrap()
+    .id
+}
+
+#[test]
+fn relink_question_on_import_without_resync_and_only_for_exact_source() {
+    use ash_core::qbank::importer::import_verified_archive_with_hook;
+    use ash_core::qbank::{QBankImportError, read_and_verify_gmhs_zip};
+
+    let now = 1_700_000_000_000;
+    let mut b = TestDevice::new(now);
+    let mut env = SyncEnvelope {
+        format: SYNC_FORMAT_V1.into(),
+        schema_version: 1,
+        source_device_id: "device-a".into(),
+        generated_at_ms: now,
+        events: vec![],
+    };
+    for (id, provider, catalog, external) in [
+        ("match", "gmhs", "LAB-CATALOG", "LAB-Q4"),
+        ("provider", "other", "LAB-CATALOG", "LAB-Q4"),
+        ("catalog", "gmhs", "other", "LAB-Q4"),
+        ("question", "gmhs", "LAB-CATALOG", "other"),
+        ("deleted", "gmhs", "LAB-CATALOG", "LAB-Q4"),
+    ] {
+        let payload = json!({
+            "id": id, "deckId": "deck-default", "cardType": "basic",
+            "front": "Trước", "back": "Sau", "imageRefs": [], "sourceKind": "qbank",
+            "sourceRef": {"questionExternalId": "LAB-Q4"},
+            "sourceQuestionKey": {
+                "providerKey": provider, "catalogExternalId": catalog, "externalId": external
+            },
+            "createdMs": now, "updatedMs": now,
+        });
+        env.events.push(SyncEventRecord {
+            event_id: format!("event-{id}"),
+            device_seq: env.events.len() as i64 + 1,
+            namespace: "flashcards".into(),
+            event_type: "flashcard_upsert".into(),
+            entity_key: format!("flashcard:{id}"),
+            payload_sha256: canonical_json_and_sha256(&payload).unwrap().1,
+            payload,
+            required_blob_sha256s: vec![],
+            created_ms: now,
+        });
+    }
+    let report = apply_sync_envelope(&mut b.conn, &b.layout, &env, |_| Ok(None), now).unwrap();
+    assert_eq!((report.events_applied, report.events_deferred), (5, 0));
+    assert_eq!(event_count(&b.conn), 0);
+    let card = get_flashcard(&b.conn, "match").unwrap().unwrap();
+    assert_eq!(card.source_question_id, None);
+    assert_eq!(card.source_ref, json!({"questionExternalId": "LAB-Q4"}));
+    review_flashcard(&mut b.conn, "match", SrsRating::Good, "review", None, now + 1).unwrap();
+    delete_flashcard(&mut b.conn, "deleted", now + 2).unwrap();
+    let before = event_count(&b.conn);
+    let path = b.dir().join("qbank.zip");
+    GmhsSyntheticFixture::new().write_zip(&path);
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+    let archive = read_and_verify_gmhs_zip(&path, &renderer).unwrap();
+    let check = |db: &Connection| {
+        let mut stmt = db.prepare(
+            "SELECT f.id, q.external_id FROM flashcards f JOIN questions q ON q.id = f.source_question_id",
+        ).unwrap();
+        let linked = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(linked, [("match".to_string(), "LAB-Q4".to_string())]);
+        assert_eq!(event_count(db), before);
+    };
+    let failed = import_verified_archive_with_hook(&mut b.conn, &b.layout, &archive, now + 3, |db| {
+        check(db);
+        Err(QBankImportError::InvalidPayload("rollback"))
+    });
+    assert!(matches!(failed, Err(QBankImportError::InvalidPayload("rollback"))));
+    assert_eq!(get_flashcard(&b.conn, "match").unwrap().unwrap().source_question_id, None);
+    assert!(!import_gmhs_zip(&mut b.conn, &b.layout, &renderer, &path, now + 4).unwrap().replay);
+    check(&b.conn);
+    assert!(import_gmhs_zip(&mut b.conn, &b.layout, &renderer, &path, now + 5).unwrap().replay);
+    check(&b.conn);
+}
+
+#[test]
+fn relink_highlight_after_pdf_even_with_empty_ref_and_no_card_replay() {
+    let now = 1_700_000_000_000;
+    let mut a = TestDevice::new(now);
+    let mut b = TestDevice::new(now);
+    let highlight = sample_highlight(&mut a, now);
+    let highlights_only = a.dir().join("highlights.zip");
+    export_sync_zip(&mut a.conn, &a.layout, &highlights_only, now + 2).unwrap();
+    let id = source_card(&mut a, None, Some(&highlight), now + 3);
+    let all = a.dir().join("all.zip");
+    export_sync_zip(&mut a.conn, &a.layout, &all, now + 4).unwrap();
+    let first = import_sync_zip(&mut b.conn, &b.layout, &all, now + 5).unwrap();
+    assert!(first.events_deferred > 0);
+    let card = get_flashcard(&b.conn, &id).unwrap().unwrap();
+    assert_eq!(card.source_ref, json!({}));
+    assert_eq!(card.source_highlight_id, None);
+    review_flashcard(&mut b.conn, &id, SrsRating::Good, "review", None, now + 6).unwrap();
+    let book = import_sample_pdf(&mut b, Uuid::new_v4(), now + 7);
+    let before = event_count(&b.conn);
+    for step in [8, 9] {
+        let report = import_sync_zip(&mut b.conn, &b.layout, &highlights_only, now + step).unwrap();
+        assert_eq!(report.events_deferred, 0);
+        assert_eq!(event_count(&b.conn), before);
+        let linked = get_flashcard(&b.conn, &id).unwrap().unwrap();
+        assert_eq!(linked.source_highlight_id.as_ref(), Some(&highlight));
+        assert_eq!(linked.book_id.as_ref(), Some(&book));
+        assert_eq!(linked.page_index, Some(1));
+        assert_eq!(linked.updated_ms, card.updated_ms);
+        assert_eq!(linked.source_ref, json!({}));
+    }
+}
+
+#[test]
+fn relink_preserves_edits_and_reverse_zip_preserves_both_original_sources() {
+    let now = 1_700_000_000_000;
+    let mut a = TestDevice::new(now);
+    let mut b = TestDevice::new(now);
+    import_sample_gmhs(&mut a, now);
+    let highlight = sample_highlight(&mut a, now);
+    let q = source_card(&mut a, Some(1), None, now + 2);
+    let h = source_card(&mut a, None, Some(&highlight), now + 2);
+    let switched = source_card(&mut a, Some(1), None, now + 2);
+    let from_a = a.dir().join("a.zip");
+    export_sync_zip(&mut a.conn, &a.layout, &from_a, now + 3).unwrap();
+    import_sync_zip(&mut b.conn, &b.layout, &from_a, now + 4).unwrap();
+    for id in [&q, &h, &switched] {
+        let card = get_flashcard(&b.conn, id).unwrap().unwrap();
+        assert_eq!((card.source_question_id, card.source_highlight_id), (None, None));
+        update_flashcard(
+            &mut b.conn,
+            id,
+            UpdateFlashcardInput {
+                deck_id: None,
+                card_type: card.card_type,
+                front: card.front,
+                back: card.back,
+                cloze_template: None,
+                extra_note: Some("Sửa trên B".into()),
+                image_refs: vec![],
+                source_kind: if id == &switched {
+                    FlashcardSourceKind::Manual
+                } else {
+                    card.source_kind
+                },
+                source_ref: Some(card.source_ref),
+                source_question_id: None,
+                source_highlight_id: None,
+            },
+            now + 5,
+        )
+        .unwrap();
+    }
+    let from_b = b.dir().join("b.zip");
+    export_sync_zip(&mut b.conn, &b.layout, &from_b, now + 6).unwrap();
+    let payload = |db: &Connection, id: &str| -> serde_json::Value {
+        let raw: String = db.query_row(
+            "SELECT payload_json FROM sync_outbox WHERE entity_key = ?1 AND event_type = 'flashcard_upsert'
+             ORDER BY device_seq DESC LIMIT 1",
+            [format!("flashcard:{id}")], |r| r.get(0),
+        ).unwrap();
+        serde_json::from_str(&raw).unwrap()
+    };
+    for id in [&q, &h] {
+        let mut expected = payload(&a.conn, id);
+        expected["sourceQuestionKey"] = json!(null);
+        expected["sourceHighlightId"] = json!(null);
+        expected["extraNote"] = json!("Sửa trên B");
+        expected["updatedMs"] = json!(now + 5);
+        assert_eq!(payload(&b.conn, id), expected);
+    }
+    let check = |db: &Connection| {
+        let question_card = get_flashcard(db, &q).unwrap().unwrap();
+        let highlight_card = get_flashcard(db, &h).unwrap().unwrap();
+        assert_eq!(question_card.source_question_id, Some(1));
+        assert_eq!(highlight_card.source_highlight_id.as_ref(), Some(&highlight));
+        for card in [question_card, highlight_card] {
+            assert_eq!(card.extra_note.as_deref(), Some("Sửa trên B"));
+            assert_eq!(card.updated_ms, now + 5);
+        }
+    };
+    import_sync_zip(&mut a.conn, &a.layout, &from_b, now + 7).unwrap();
+    check(&a.conn);
+    import_sample_gmhs(&mut b, now + 8);
+    import_sample_pdf(&mut b, Uuid::new_v4(), now + 9);
+    import_sync_zip(&mut b.conn, &b.layout, &from_a, now + 10).unwrap();
+    check(&b.conn);
+    let manual = get_flashcard(&b.conn, &switched).unwrap().unwrap();
+    assert_eq!(manual.source_kind, FlashcardSourceKind::Manual);
+    assert_eq!(manual.source_question_id, None);
+}
+
+#[test]
+fn relink_legacy_card_only_from_its_original_applied_event() {
+    let now = 1_700_000_000_000;
+    let mut a = TestDevice::new(now);
+    let mut b = TestDevice::new(now);
+    import_sample_gmhs(&mut a, now);
+    let id = source_card(&mut a, Some(1), None, now + 1);
+    let zip = a.dir().join("legacy.zip");
+    export_sync_zip(&mut a.conn, &a.layout, &zip, now + 2).unwrap();
+    import_sync_zip(&mut b.conn, &b.layout, &zip, now + 3).unwrap();
+    // Trạng thái v0.3/v0.4 sau lần nhận thẻ đầu tiên, chỉ còn mã băm trong biên nhận.
+    b.conn.execute("UPDATE flashcards SET source_ref_json = '{}' WHERE id = ?1", [&id]).unwrap();
+    import_sample_gmhs(&mut b, now + 4);
+    let mut archive = zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap();
+    let mut altered: SyncEnvelope = serde_json::from_reader(
+        archive.by_name(&format!("envelopes/{}.json", a.device_id)).unwrap(),
+    ).unwrap();
+    let event = altered.events.iter_mut().find(|e| e.event_type == "flashcard_upsert").unwrap();
+    event.payload["sourceQuestionKey"]["externalId"] = json!("LAB-Q5");
+    event.payload_sha256 = canonical_json_and_sha256(&event.payload).unwrap().1;
+    apply_sync_envelope(&mut b.conn, &b.layout, &altered, |_| Ok(None), now + 4).unwrap();
+    assert_eq!(get_flashcard(&b.conn, &id).unwrap().unwrap().source_question_id, None);
+    let replay = import_sync_zip(&mut b.conn, &b.layout, &zip, now + 5).unwrap();
+    assert_eq!(replay.events_applied, 0);
+    assert!(replay.events_skipped > 0);
+    assert_eq!(get_flashcard(&b.conn, &id).unwrap().unwrap().source_question_id, Some(1));
+}
+
 #[test]
 fn defers_missing_qbank_and_pdf_until_imported_then_applies_on_resync() {
     let mut dev_a = TestDevice::new(1_700_000_000_000);

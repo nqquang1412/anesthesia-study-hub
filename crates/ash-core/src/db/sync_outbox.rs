@@ -363,7 +363,8 @@ pub fn enqueue_flashcard_upsert_by_id(
     };
 
     let image_refs: Value = serde_json::from_str(&image_refs_json).unwrap_or_else(|_| json!([]));
-    let source_ref: Value = serde_json::from_str(&source_ref_json).unwrap_or_else(|_| json!({}));
+    let mut source_ref: Value = serde_json::from_str(&source_ref_json).unwrap_or_else(|_| json!({}));
+    crate::flashcards::store::strip_pending_source(&mut source_ref);
 
     let mut required_blobs = Vec::new();
     if let Some(arr) = image_refs.as_array() {
