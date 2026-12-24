@@ -10,6 +10,16 @@ import {
 
 export type WorkbenchViewMode = 'setup' | 'session' | 'quickPreview';
 
+export function makeSrsOverrideKey(
+  sessionId: string | null | undefined,
+  sessionItemId: number | null | undefined,
+  lastLogId: string | null | undefined,
+): string | null {
+  return sessionId && sessionItemId != null && lastLogId
+    ? `${sessionId}:${sessionItemId}:${lastLogId}`
+    : null;
+}
+
 export const LONG_STEM_THRESHOLD = 260;
 
 export function isLongStem(stem: string): boolean {

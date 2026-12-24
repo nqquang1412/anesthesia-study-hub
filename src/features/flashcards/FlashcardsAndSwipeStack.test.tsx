@@ -3725,5 +3725,121 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         expect(rates()).toHaveLength(0);
       });
     });
+
+    describe('FlashcardEditorModal · lưu thẻ chậm (#129)', () => {
+      const clozeField = () => container!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Nội dung Cloze"]');
+      const noteField = () => container!.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung"]');
+      const saveBtn = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.includes('Lưu thẻ') || b.textContent?.includes('Đang lưu'))!;
+
+      it('gõ tiếp khi đang tạo thẻ giữ mở khung và lưu lần hai sửa đúng thẻ vừa tạo, không tạo trùng', async () => {
+        const onClose = vi.fn();
+        const onSaved = vi.fn();
+        await act(async () => {
+          root!.render(
+            <FlashcardEditorModal
+              isOpen={true}
+              decks={[DEFAULT_DECK, CUSTOM_DECK]}
+              initialDeckId={DEFAULT_DECK.id}
+              onClose={onClose}
+              onSaved={onSaved}
+            />,
+          );
+        });
+
+        await act(async () => setInputValue(clozeField()!, 'Khởi mê bằng {{c1::Propofol}}'));
+
+        let resolveCreate!: (card: FlashcardRecord) => void;
+        mockedApi.flashcardCreateCard.mockReturnValueOnce(
+          new Promise<FlashcardRecord>((resolve) => { resolveCreate = resolve; }),
+        );
+        await act(async () => saveBtn().click());
+        expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+        expect(saveBtn().disabled).toBe(true);
+
+        // Gõ tiếp trong lúc đang chờ tạo thẻ
+        await act(async () => {
+          setInputValue(clozeField()!, 'Khởi mê bằng {{c1::Propofol}} liều 2 mg/kg');
+          setInputValue(noteField()!, 'Chú ý tụt huyết áp');
+        });
+
+        const created: FlashcardRecord = {
+          ...CARD_CLOZE_QBANK,
+          id: 'fc-created-late-1',
+          deckId: DEFAULT_DECK.id,
+          clozeTemplate: 'Khởi mê bằng {{c1::Propofol}}',
+          extraNote: null,
+        };
+        await act(async () => resolveCreate(created));
+
+        expect(onSaved).toHaveBeenCalledWith(created, false);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(clozeField()?.value).toBe('Khởi mê bằng {{c1::Propofol}} liều 2 mg/kg');
+        expect(noteField()?.value).toBe('Chú ý tụt huyết áp');
+        expect(saveBtn().disabled).toBe(false);
+
+        // Lưu lần hai phải gọi flashcardUpdateCard trên đúng fc-created-late-1 và đóng khung
+        const updated: FlashcardRecord = {
+          ...created,
+          clozeTemplate: 'Khởi mê bằng {{c1::Propofol}} liều 2 mg/kg',
+          extraNote: 'Chú ý tụt huyết áp',
+        };
+        mockedApi.flashcardUpdateCard.mockResolvedValueOnce(updated);
+        await act(async () => saveBtn().click());
+
+        expect(mockedApi.flashcardCreateCard).toHaveBeenCalledTimes(1);
+        expect(mockedApi.flashcardUpdateCard).toHaveBeenCalledExactlyOnceWith(
+          'fc-created-late-1',
+          expect.objectContaining({
+            clozeTemplate: 'Khởi mê bằng {{c1::Propofol}} liều 2 mg/kg',
+            extraNote: 'Chú ý tụt huyết áp',
+          }),
+        );
+        expect(onSaved).toHaveBeenLastCalledWith(updated, true);
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('gõ tiếp khi đang sửa thẻ giữ chữ, lưu bình thường vẫn đóng, lưu lỗi giữ chữ và báo lỗi', async () => {
+        const onClose = vi.fn();
+        const onSaved = vi.fn();
+        await act(async () => {
+          root!.render(
+            <FlashcardEditorModal
+              isOpen={true}
+              decks={[DEFAULT_DECK, CUSTOM_DECK]}
+              editingCard={CARD_CLOZE_QBANK}
+              onClose={onClose}
+              onSaved={onSaved}
+            />,
+          );
+        });
+
+        await act(async () => setInputValue(clozeField()!, 'Bản sửa {{c1::lần 1}}'));
+        let resolveUpdate!: (card: FlashcardRecord) => void;
+        mockedApi.flashcardUpdateCard.mockReturnValueOnce(
+          new Promise<FlashcardRecord>((resolve) => { resolveUpdate = resolve; }),
+        );
+        await act(async () => saveBtn().click());
+
+        await act(async () => setInputValue(clozeField()!, 'Bản sửa {{c1::lần 2}}'));
+        await act(async () => resolveUpdate({ ...CARD_CLOZE_QBANK, clozeTemplate: 'Bản sửa {{c1::lần 1}}' }));
+
+        expect(onClose).not.toHaveBeenCalled();
+        expect(clozeField()?.value).toBe('Bản sửa {{c1::lần 2}}');
+        expect(saveBtn().disabled).toBe(false);
+
+        // Lưu lỗi -> giữ chữ và báo lỗi trong modal
+        mockedApi.flashcardUpdateCard.mockRejectedValueOnce(new Error('Không lưu được thẻ'));
+        await act(async () => saveBtn().click());
+        expect(onClose).not.toHaveBeenCalled();
+        expect(clozeField()?.value).toBe('Bản sửa {{c1::lần 2}}');
+        expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không lưu được thẻ');
+
+        // Lưu lại bình thường không gõ thêm -> đóng modal
+        mockedApi.flashcardUpdateCard.mockResolvedValueOnce({ ...CARD_CLOZE_QBANK, clozeTemplate: 'Bản sửa {{c1::lần 2}}' });
+        await act(async () => saveBtn().click());
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 });

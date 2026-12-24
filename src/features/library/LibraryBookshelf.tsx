@@ -110,6 +110,7 @@ export function LibraryBookshelf({
 
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const editTrigger = useRef<HTMLButtonElement>(null);
+  const metaSaveRef = useRef<{ bookId: string; edited: boolean } | null>(null);
   const [metaTitle, setMetaTitle] = useState<string>('');
   const [metaAuthors, setMetaAuthors] = useState<string>('');
   const [metaAliases, setMetaAliases] = useState<string>('');
@@ -157,6 +158,7 @@ export function LibraryBookshelf({
   });
   const editing = books.find(book => book.id === editingBookId);
   const closeMetadata = () => {
+    metaSaveRef.current = null;
     setEditingBookId(null);
     // Mục “Sửa thông tin” đã bị gỡ cùng menu, nút tùy chọn vẫn thuộc đúng cuốn.
     (editTrigger.current ?? searchRef.current)?.focus({ preventScroll: true });
@@ -204,6 +206,7 @@ export function LibraryBookshelf({
     setOpenMenuBookId(null);
     setConfirmDeleteId(null);
     if (editingBookId === book.id) return;
+    metaSaveRef.current = null;
     setEditingBookId(book.id);
     setMetaTitle(book.title);
     setMetaAuthors(book.authors);
@@ -225,17 +228,25 @@ export function LibraryBookshelf({
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
     const parsedOffset = Number.parseInt(metaOffset, 10);
+    const save = { bookId: targetBook.id, edited: false };
+    metaSaveRef.current = save;
     await shelfAction.run('saveMeta', async () => {
-      const ok = await onUpdateBookMetadata(targetBook.id, {
-        title: metaTitle.trim() || targetBook.title,
-        authors: metaAuthors.trim(),
-        citationAliases: parsedAliases,
-        pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
-      });
-      if (ok === false) {
-        shelfAction.resetVisual();
-      } else {
-        closeMetadata();
+      try {
+        const ok = await onUpdateBookMetadata(targetBook.id, {
+          title: metaTitle.trim() || targetBook.title,
+          authors: metaAuthors.trim(),
+          citationAliases: parsedAliases,
+          pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
+        });
+        if (ok === false) {
+          shelfAction.resetVisual();
+        } else if (metaSaveRef.current === save && !save.edited) {
+          closeMetadata();
+        }
+      } finally {
+        if (metaSaveRef.current === save) {
+          metaSaveRef.current = null;
+        }
       }
     });
   };
@@ -355,6 +366,9 @@ export function LibraryBookshelf({
         <form
           inert={deletingEditedBook}
           onSubmit={(e) => void handleSaveMetadata(e)}
+          onChange={() => {
+            if (metaSaveRef.current) metaSaveRef.current.edited = true;
+          }}
           className="shelf-meta-form flex flex-col gap-3 rounded-xl border p-4"
         >
           <div className="flex items-center justify-between gap-2">

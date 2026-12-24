@@ -16,7 +16,12 @@ import { useConfirm } from '../../app/ConfirmDialog';
 import { screenPause } from '../../app/screenPause';
 import { clearDrafts, flushDrafts, submissionSummary, writeDraft } from './sessionDrafts';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
-import { type WorkbenchViewMode, formatCountdownMs, makeOverrideIdempotencyKey } from './workbenchHelpers';
+import {
+  type WorkbenchViewMode,
+  formatCountdownMs,
+  makeOverrideIdempotencyKey,
+  makeSrsOverrideKey,
+} from './workbenchHelpers';
 
 const isPractice = (id: string) => id.startsWith('practice:');
 
@@ -97,6 +102,7 @@ export function useWorkbenchSession({
   const busyRef = useRef(false);
   const creatingRef = useRef(false);
   const overridingSrsRef = useRef(false);
+  const overridingSrsKeyRef = useRef<string | null>(null);
   const setupSeqRef = useRef(0);
   const sessionSeqRef = useRef(0);
   const overrideSeqRef = useRef(0);
@@ -139,7 +145,7 @@ export function useWorkbenchSession({
   const [sessionState, setSessionState] = useState<StudySessionStateDto | null>(null);
   const [selectedOptionOrdinal, setSelectedOptionOrdinal] = useState<number | null>(null);
   const [isSessionBusy, setIsSessionBusy] = useState<boolean>(false);
-  const [isOverridingSrs, setIsOverridingSrs] = useState<boolean>(false);
+  const [overridingSrsKey, setOverridingSrsKey] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [showClues, setShowClues] = useState<boolean>(false);
   const [examRemainingMs, setExamRemainingMs] = useState<number | null>(null);
@@ -147,6 +153,23 @@ export function useWorkbenchSession({
 
   const currentSession = sessionState?.session ?? null;
   const activeItem = sessionState?.activeItem ?? null;
+  const activeSrsOverrideKey = makeSrsOverrideKey(
+    currentSession?.id,
+    activeItem?.sessionItemId,
+    activeItem?.srs?.lastLogId,
+  );
+  const isOverridingSrs = Boolean(
+    activeSrsOverrideKey && overridingSrsKey === activeSrsOverrideKey,
+  );
+
+  const clearSrsOverride = useCallback(() => {
+    overrideSeqRef.current += 1;
+    overridingSrsRef.current = false;
+    overridingSrsKeyRef.current = null;
+    if (!unmountedRef.current) {
+      setOverridingSrsKey(null);
+    }
+  }, [unmountedRef]);
 
   const initialItemFocusMs =
     viewMode === 'session' && activeItem
@@ -235,6 +258,14 @@ export function useWorkbenchSession({
   const applySessionState = useCallback(
     (next: StudySessionStateDto, receivedAtMs = Date.now()) => {
       appliedSeqRef.current += 1;
+      const nextSrsKey = makeSrsOverrideKey(
+        next.session.id,
+        next.activeItem.sessionItemId,
+        next.activeItem.srs?.lastLogId,
+      );
+      if (overridingSrsKeyRef.current !== null && overridingSrsKeyRef.current !== nextSrsKey) {
+        clearSrsOverride();
+      }
       if (next.session.status === 'submitted' || next.session.status === 'abandoned') {
         clearDrafts(next.session.id);
         finishing.current?.abort();
@@ -274,7 +305,7 @@ export function useWorkbenchSession({
 
       onSessionStateAppliedRef.current(next);
     },
-    [onSelectQuestionIdRef],
+    [clearSrsOverride, onSelectQuestionIdRef],
   );
 
   const loadSessionById = useCallback(
@@ -282,12 +313,12 @@ export function useWorkbenchSession({
       finishing.current?.abort();
       const seq = ++sessionSeqRef.current;
       const gen = getStoreGeneration();
-      overrideSeqRef.current += 1;
-      overridingSrsRef.current = false;
+      if (lastSessionIdRef.current !== sessionId) {
+        clearSrsOverride();
+      }
       creatingRef.current = false;
       busyRef.current = true;
       setIsCreatingSession(false);
-      setIsOverridingSrs(false);
       setIsSessionBusy(true);
       setSessionError(null);
       const isStillCurrent = () => !unmountedRef.current && sessionSeqRef.current === seq;
@@ -348,7 +379,7 @@ export function useWorkbenchSession({
         }
       }
     },
-    [applySessionState, settleScreen, unmountedRef],
+    [applySessionState, clearSrsOverride, settleScreen, unmountedRef],
   );
 
   // Open initialSessionId if provided
@@ -474,12 +505,10 @@ export function useWorkbenchSession({
     finishing.current?.abort();
     const seq = ++sessionSeqRef.current;
     const gen = getStoreGeneration();
-    overrideSeqRef.current += 1;
-    overridingSrsRef.current = false;
+    clearSrsOverride();
     busyRef.current = false;
     creatingRef.current = true;
     setIsSessionBusy(false);
-    setIsOverridingSrs(false);
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
@@ -578,11 +607,9 @@ export function useWorkbenchSession({
       }
       const seq = ++sessionSeqRef.current;
       const gen = getStoreGeneration();
-      overrideSeqRef.current += 1;
-      overridingSrsRef.current = false;
+      clearSrsOverride();
       creatingRef.current = true;
       busyRef.current = true;
-      setIsOverridingSrs(false);
       setIsCreatingSession(true);
       setIsSessionBusy(true);
       setSessionError(null);
@@ -616,7 +643,7 @@ export function useWorkbenchSession({
         }
       }
     },
-    [isStrictExam, isSessionBusy, isCreatingSession, applySessionState, unmountedRef],
+    [isStrictExam, isSessionBusy, isCreatingSession, applySessionState, clearSrsOverride, unmountedRef],
   );
 
   const handleStartTutorMissed = useCallback(
@@ -626,11 +653,9 @@ export function useWorkbenchSession({
       }
       const seq = ++sessionSeqRef.current;
       const gen = getStoreGeneration();
-      overrideSeqRef.current += 1;
-      overridingSrsRef.current = false;
+      clearSrsOverride();
       creatingRef.current = true;
       busyRef.current = true;
-      setIsOverridingSrs(false);
       setIsCreatingSession(true);
       setIsSessionBusy(true);
       setSessionError(null);
@@ -670,7 +695,7 @@ export function useWorkbenchSession({
         }
       }
     },
-    [isStrictExam, isSessionBusy, isCreatingSession, applySessionState, unmountedRef],
+    [isStrictExam, isSessionBusy, isCreatingSession, applySessionState, clearSrsOverride, unmountedRef],
   );
 
   const handleResumeOrOpenSession = async (summary: StudySessionSummaryDto) => {
@@ -680,12 +705,10 @@ export function useWorkbenchSession({
     finishing.current?.abort();
     const seq = ++sessionSeqRef.current;
     const gen = getStoreGeneration();
-    overrideSeqRef.current += 1;
-    overridingSrsRef.current = false;
+    clearSrsOverride();
     busyRef.current = false;
     creatingRef.current = true;
     setIsSessionBusy(false);
-    setIsOverridingSrs(false);
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
@@ -1155,17 +1178,15 @@ export function useWorkbenchSession({
   const invalidateSessionWork = useCallback(() => {
     finishing.current?.abort();
     sessionSeqRef.current += 1;
-    overrideSeqRef.current += 1;
+    clearSrsOverride();
     busyRef.current = false;
     creatingRef.current = false;
-    overridingSrsRef.current = false;
     lastSessionIdRef.current = null;
     if (!unmountedRef.current) {
       setIsSessionBusy(false);
       setIsCreatingSession(false);
-      setIsOverridingSrs(false);
     }
-  }, [unmountedRef]);
+  }, [clearSrsOverride, unmountedRef]);
 
   const handleOverrideSrsRating = useCallback(
     async (ratingCode: SrsRatingCode) => {
@@ -1182,20 +1203,20 @@ export function useWorkbenchSession({
       }
 
       const sid = currentSession?.id ?? null;
-      const sessSeq = sessionSeqRef.current;
       const logId = activeItem.srs.lastLogId;
       const itemOrdinal = activeItem.itemOrdinal;
+      const overrideKey = makeSrsOverrideKey(sid, activeItem.sessionItemId, logId);
       const seq = ++overrideSeqRef.current;
       const gen = getStoreGeneration();
       const idempotencyKey = makeOverrideIdempotencyKey(logId, ratingCode, seq);
       const isStillCurrent = () =>
         !unmountedRef.current &&
         overrideSeqRef.current === seq &&
-        sessionSeqRef.current === sessSeq &&
         (sid === null || lastSessionIdRef.current === sid);
 
       overridingSrsRef.current = true;
-      setIsOverridingSrs(true);
+      overridingSrsKeyRef.current = overrideKey;
+      setOverridingSrsKey(overrideKey);
       setSessionError(null);
       try {
         const res = await runStoreWrite(
@@ -1264,8 +1285,9 @@ export function useWorkbenchSession({
       } finally {
         if (overrideSeqRef.current === seq) {
           overridingSrsRef.current = false;
+          overridingSrsKeyRef.current = null;
           if (!unmountedRef.current) {
-            setIsOverridingSrs(false);
+            setOverridingSrsKey(null);
           }
         }
       }
@@ -1312,6 +1334,7 @@ export function useWorkbenchSession({
     selectedOptionOrdinal,
     isSessionBusy,
     isOverridingSrs,
+    overridingSrsKey,
     sessionError,
     setSessionError,
     showClues,

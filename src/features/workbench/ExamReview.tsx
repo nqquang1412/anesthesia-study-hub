@@ -6,6 +6,7 @@ import { ExamFilters } from './ExamResults';
 import { submittedStatus } from './QuestionNav';
 import type { ReviewFilter, ReviewGroups } from './examStatistics';
 import { SavedRatingAnnouncement, WorkbenchFsrsBar } from './WorkbenchFsrsBar';
+import { makeSrsOverrideKey } from './workbenchHelpers';
 
 interface ReviewProps {
   state: StudySessionStateDto;
@@ -54,14 +55,24 @@ export function ExamReviewBar({
 }
 
 export function ExamReviewActions({
-  state, groups, filter, busy, onResults, onJump, onRate, saving, compactFsrs = false,
+  state, groups, filter, busy, onResults, onJump, onRate, saving, overridingSrsKey, compactFsrs = false,
 }: ReviewProps & {
   onJump: (ordinal: number) => void;
   onRate: (code: SrsRatingCode) => void;
   saving: boolean;
+  overridingSrsKey?: string | null;
   compactFsrs?: boolean;
 }) {
   const { activeItem } = state;
+  const activeSrsKey = makeSrsOverrideKey(
+    state.session.id,
+    activeItem.sessionItemId,
+    activeItem.srs?.lastLogId,
+  );
+  const isSavingCurrent =
+    overridingSrsKey !== undefined
+      ? Boolean(activeSrsKey && overridingSrsKey === activeSrsKey)
+      : saving;
   const items = groups[filter];
   const index = items.findIndex(item => item.itemOrdinal === activeItem.itemOrdinal);
   const previous = items[index - 1];
@@ -69,11 +80,11 @@ export function ExamReviewActions({
   return (
     <footer className="workbench-action-bar study-dock">
       <SavedRatingAnnouncement itemKey={`${state.session.id}:${activeItem.sessionItemId}`} srs={activeItem.srs}
-        isSaving={saving} compact={compactFsrs} />
+        isSaving={isSavingCurrent} compact={compactFsrs} />
       <div className="study-dock-inner">
         <div className="study-dock-lead">
           <WorkbenchFsrsBar isStrictExam={false} srs={activeItem.srs}
-            isOverridingSrs={saving} compact={compactFsrs} onOverrideSrsRating={onRate} />
+            isOverridingSrs={isSavingCurrent} compact={compactFsrs} onOverrideSrsRating={onRate} />
         </div>
         <div className="study-steps">
           <button type="button" aria-label="Câu trước" className="ash-btn study-step-prev min-h-touch" data-variant="ghost" disabled={busy || !previous}

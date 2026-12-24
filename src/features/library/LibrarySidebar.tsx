@@ -157,6 +157,7 @@ export function LibrarySidebar({
   const [metaAliases, setMetaAliases] = useState<string>('');
   const [metaOffset, setMetaOffset] = useState<string>('0');
   const [isSavingMeta, setIsSavingMeta] = useState<boolean>(false);
+  const metaSaveRef = useRef<{ bookId: string; edited: boolean } | null>(null);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
@@ -179,11 +180,19 @@ export function LibrarySidebar({
     }
     return 'handled';
   });
+  const clearMetaSave = () => {
+    metaSaveRef.current = null;
+    setIsSavingMeta(false);
+  };
+  const closeMetaForm = () => {
+    clearMetaSave();
+    setEditingMeta(false);
+  };
   const metaDirty = editingMeta && !!selectedBook && (
     metaTitle !== selectedBook.title || metaAuthors !== selectedBook.authors ||
     metaAliases !== selectedBook.citationAliases.join(', ') || metaOffset !== String(selectedBook.pageLabelOffset)
   );
-  const dismissMeta = useDraftBack(editingMeta && !!selectedBook, metaDirty, () => setEditingMeta(false), isSavingMeta);
+  const dismissMeta = useDraftBack(editingMeta && !!selectedBook, metaDirty, closeMetaForm, isSavingMeta);
   const editingBookmark = activeTab === 'bookmarks' && selectedBook
     ? bookmarks.find(item => item.id === bookmarkDraft?.id) : undefined;
   const bookmarkDirty = !!editingBookmark && bookmarkDraft?.label !== editingBookmark.label;
@@ -220,7 +229,7 @@ export function LibrarySidebar({
   useEffect(() => {
     if (previousBookId.current === selectedBook?.id) return;
     previousBookId.current = selectedBook?.id;
-    setEditingMeta(false);
+    closeMetaForm();
     setConfirmDeleteId(null);
     setBookMenuOpen(false);
     setBookmarkDraft(null);
@@ -239,6 +248,7 @@ export function LibrarySidebar({
     setBookMenuOpen(false);
     setConfirmDeleteId(null);
     if (editingMeta) return;
+    clearMetaSave();
     setMetaTitle(selectedBook.title);
     setMetaAuthors(selectedBook.authors);
     setMetaAliases(selectedBook.citationAliases.join(', '));
@@ -248,7 +258,7 @@ export function LibrarySidebar({
 
   const handleSaveMetadata = async (event: FormEvent) => {
     event.preventDefault();
-    if (!selectedBook || composingRef.current || isComposing || isSavingMeta) {
+    if (!selectedBook || composingRef.current || isComposing || metaSaveRef.current) {
       return;
     }
     const parsedAliases = metaAliases
@@ -256,6 +266,8 @@ export function LibrarySidebar({
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
     const parsedOffset = Number.parseInt(metaOffset, 10);
+    const save = { bookId: selectedBook.id, edited: false };
+    metaSaveRef.current = save;
     setIsSavingMeta(true);
     try {
       const ok = await onUpdateBookMetadata(selectedBook.id, {
@@ -264,13 +276,15 @@ export function LibrarySidebar({
         citationAliases: parsedAliases,
         pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
       });
-      if (ok !== false) {
+      if (ok !== false && metaSaveRef.current === save && !save.edited) {
         setEditingMeta(false);
       }
     } catch {
       // Parent handler populates errorMessage when available
     } finally {
-      setIsSavingMeta(false);
+      if (metaSaveRef.current === save) {
+        clearMetaSave();
+      }
     }
   };
 
@@ -746,6 +760,9 @@ export function LibrarySidebar({
       {editingMeta && selectedBook && (
         <form
           onSubmit={(e) => void handleSaveMetadata(e)}
+          onChange={() => {
+            if (metaSaveRef.current) metaSaveRef.current.edited = true;
+          }}
           className="lib-surface-recessed-strong flex flex-col gap-2 rounded-xl border p-2.5"
         >
           <div className="flex items-center justify-between text-label font-medium">

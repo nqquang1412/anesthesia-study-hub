@@ -1773,3 +1773,151 @@ describe('LibraryView · Windows multi-PDF import', () => {
     }
   });
 });
+
+describe('Lưu thông tin sách chậm (#129)', () => {
+  const setField = (label: string, value: string) => act(async () => {
+    const input = container!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    expect(input, label).not.toBeNull();
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const clickBtn = (matcher: (btn: HTMLButtonElement) => boolean, desc: string) => act(async () => {
+    const scope = document.querySelector('.ash-confirm[open]') ?? container!;
+    const btn = Array.from(scope.querySelectorAll<HTMLButtonElement>('button')).find(matcher);
+    expect(btn, desc).toBeTruthy();
+    btn!.click();
+  });
+
+  it('LibraryBookshelf: gõ thêm khi đang lưu thông tin sách giữ chữ và lưu tiếp được; lưu thường vẫn đóng; lưu lỗi giữ chữ', async () => {
+    const bookA = makeBook('book-shelf-a', 'Sách A');
+    const bookB = makeBook('book-shelf-b', 'Sách B');
+    mockedApi.libraryListBooks.mockResolvedValue([bookA, bookB]);
+
+    await act(async () => root!.render(<LibraryView />));
+
+    // Mở biểu mẫu sửa sách A trên tủ sách
+    await clickBtn((b) => b.dataset.testid === `bookshelf-more-${bookA.id}`, 'menu sách A');
+    await clickBtn((b) => b.getAttribute('aria-label') === `Sửa thông tin ${bookA.title}`, 'sửa sách A');
+    await setField('Tên sách', 'Tên đã gửi');
+
+    let resolveFirst!: (book: LibraryBook) => void;
+    mockedApi.libraryUpdateBookMetadata.mockReturnValueOnce(
+      new Promise<LibraryBook>((resolve) => { resolveFirst = resolve; }),
+    );
+    await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu lần 1');
+    expect(mockedApi.libraryUpdateBookMetadata).toHaveBeenCalledTimes(1);
+
+    // Gõ thêm trong lúc đang chờ lưu
+    await setField('Tên sách', 'Tên gõ thêm');
+    await act(async () => resolveFirst({ ...bookA, title: 'Tên đã gửi' }));
+
+    // Biểu mẫu phải giữ mở với chữ mới gõ thêm
+    const titleInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tên sách"]');
+    expect(titleInput).not.toBeNull();
+    expect(titleInput?.value).toBe('Tên gõ thêm');
+
+    // Lưu lần 2 bình thường (không gõ thêm) -> cập nhật đúng tên mới và đóng biểu mẫu
+    mockedApi.libraryUpdateBookMetadata.mockResolvedValueOnce({ ...bookA, title: 'Tên gõ thêm' });
+    await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu lần 2');
+    expect(mockedApi.libraryUpdateBookMetadata).toHaveBeenLastCalledWith(
+      bookA.id,
+      expect.objectContaining({ title: 'Tên gõ thêm' }),
+    );
+    expect(container!.querySelector('input[aria-label="Tên sách"]')).toBeNull();
+
+    // Lưu lỗi -> giữ chữ và báo lỗi ở đúng màn tủ sách
+    await clickBtn((b) => b.dataset.testid === `bookshelf-more-${bookA.id}`, 'menu sách A lần 2');
+    await clickBtn((b) => b.getAttribute('aria-label') === 'Sửa thông tin Tên gõ thêm', 'sửa sách A lần 2');
+    await setField('Tên sách', 'Tên bị lỗi');
+    mockedApi.libraryUpdateBookMetadata.mockRejectedValueOnce(new Error('Kho bận tạm thời'));
+    await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu lỗi');
+    expect(container!.querySelector<HTMLInputElement>('input[aria-label="Tên sách"]')?.value).toBe('Tên bị lỗi');
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không thể hoàn tất thao tác');
+  });
+
+  it('LibraryBookshelf: sửa tác giả hoặc đang ghép chữ IME khi đang lưu không đóng mất chữ', async () => {
+    const bookA = makeBook('book-shelf-a2', 'Sách A');
+    mockedApi.libraryListBooks.mockResolvedValue([bookA]);
+
+    await act(async () => root!.render(<LibraryView />));
+    await clickBtn((b) => b.dataset.testid === `bookshelf-more-${bookA.id}`, 'menu sách A');
+    await clickBtn((b) => b.getAttribute('aria-label') === `Sửa thông tin ${bookA.title}`, 'sửa sách A');
+    await setField('Tác giả', 'Tác giả 1');
+
+    // Khi đang ghép chữ IME (compositionstart), submit form không được gửi sớm
+    const authorInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tác giả"]')!;
+    await act(async () => {
+      authorInput.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    });
+    await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu khi đang ghép chữ');
+    expect(mockedApi.libraryUpdateBookMetadata).not.toHaveBeenCalled();
+
+    await act(async () => {
+      authorInput.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    });
+
+    let resolveA!: (book: LibraryBook) => void;
+    mockedApi.libraryUpdateBookMetadata.mockReturnValueOnce(
+      new Promise<LibraryBook>((resolve) => { resolveA = resolve; }),
+    );
+    await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu A');
+
+    // Đang ghép chữ thêm ở ô Tác giả khi A đang lưu -> lưu xong không được cắt ngang
+    await act(async () => {
+      authorInput.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    });
+    await setField('Tác giả', 'Tác giả 1 đang ghép');
+    await act(async () => resolveA({ ...bookA, authors: 'Tác giả 1' }));
+    expect(container!.querySelector<HTMLInputElement>('input[aria-label="Tác giả"]')?.value).toBe('Tác giả 1 đang ghép');
+  });
+
+  it('LibrarySidebar: gõ thêm khi đang lưu thông tin sách giữ chữ và lưu tiếp được; lưu thường đóng; lưu lỗi giữ chữ', async () => {
+    const prevW = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
+    try {
+      const bookA = makeBook('book-side-a', 'Sách Sidebar A');
+      mockedApi.libraryListBooks.mockResolvedValue([bookA]);
+
+      await act(async () => root!.render(<LibraryView initialBookId={bookA.id} initialViewMode="reader" />));
+      await clickBtn((b) => b.getAttribute('aria-label') === 'Tùy chọn sách', 'mở tùy chọn sách');
+      await clickBtn((b) => b.textContent?.trim() === 'Sửa thông tin', 'mở sửa thông tin');
+      await setField('Tên sách', 'Tên sidebar gửi');
+
+      let resolveFirst!: (book: LibraryBook) => void;
+      mockedApi.libraryUpdateBookMetadata.mockReturnValueOnce(
+        new Promise<LibraryBook>((resolve) => { resolveFirst = resolve; }),
+      );
+      await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu sidebar 1');
+      expect(mockedApi.libraryUpdateBookMetadata).toHaveBeenCalledTimes(1);
+
+      // Đang chờ lưu mà gõ thêm
+      await setField('Tên sách', 'Tên sidebar gõ thêm');
+      await act(async () => resolveFirst({ ...bookA, title: 'Tên sidebar gửi' }));
+
+      const input = container!.querySelector<HTMLInputElement>('input[aria-label="Tên sách"]');
+      expect(input).not.toBeNull();
+      expect(input?.value).toBe('Tên sidebar gõ thêm');
+
+      // Lưu lần 2 không gõ thêm -> đóng biểu mẫu
+      mockedApi.libraryUpdateBookMetadata.mockResolvedValueOnce({ ...bookA, title: 'Tên sidebar gõ thêm' });
+      await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu sidebar 2');
+      expect(mockedApi.libraryUpdateBookMetadata).toHaveBeenLastCalledWith(
+        bookA.id,
+        expect.objectContaining({ title: 'Tên sidebar gõ thêm' }),
+      );
+      expect(container!.querySelector('input[aria-label="Tên sách"]')).toBeNull();
+
+      // Lưu lỗi -> giữ chữ và báo lỗi
+      await clickBtn((b) => b.getAttribute('aria-label') === 'Tùy chọn sách', 'mở tùy chọn sách 2');
+      await clickBtn((b) => b.textContent?.trim() === 'Sửa thông tin', 'mở sửa thông tin 2');
+      await setField('Tên sách', 'Tên sidebar lỗi');
+      mockedApi.libraryUpdateBookMetadata.mockRejectedValueOnce(new Error('Lỗi ghi sidebar'));
+      await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu sidebar lỗi');
+      expect(container!.querySelector<HTMLInputElement>('input[aria-label="Tên sách"]')?.value).toBe('Tên sidebar lỗi');
+      expect(container!.querySelector('[data-error="true"]')?.textContent).toContain('Không thể hoàn tất thao tác');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
+    }
+  });
+});

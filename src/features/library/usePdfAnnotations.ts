@@ -71,6 +71,8 @@ export function usePdfAnnotations({
 }: UsePdfAnnotationsOptions) {
   const suggestSeqRef = useRef<number>(0);
   const capturingTouchBtnRef = useRef<boolean>(false);
+  const bookIdRef = useRef<string>(bookId);
+  bookIdRef.current = bookId;
 
   const [preferredColor, setPreferredColor] = useState<HighlightColorKey>('amber');
   const [kept] = useState(() => (draftStore?.current?.bookId === bookId ? draftStore.current : null));
@@ -145,7 +147,28 @@ export function usePdfAnnotations({
   const [bookmarkPopoverOpen, setBookmarkPopoverOpen] = useState<boolean>(false);
   const [bookmarkLabelInput, setBookmarkLabelInput] = useState<string>('');
   const [isSavingBookmark, setIsSavingBookmark] = useState<boolean>(false);
+  const bookmarkSaveRef = useRef<{ bookId: string; pageIndex: number; edited: boolean } | null>(null);
   isSavingBookmarkRef.current = isSavingBookmark;
+
+  const clearBookmarkSave = useCallback(() => {
+    bookmarkSaveRef.current = null;
+    setIsSavingBookmark(false);
+  }, []);
+
+  const setBookmarkPopoverOpenSafe = useCallback((next: boolean) => {
+    if (!next) {
+      bookmarkSaveRef.current = null;
+      setIsSavingBookmark(false);
+    }
+    setBookmarkPopoverOpen(next);
+  }, []);
+
+  const updateBookmarkLabelInput = useCallback((next: string) => {
+    if (bookmarkSaveRef.current) {
+      bookmarkSaveRef.current.edited = true;
+    }
+    setBookmarkLabelInput(next);
+  }, []);
 
   const clearNativeSelection = useCallback(() => {
     capturingTouchBtnRef.current = false;
@@ -201,8 +224,8 @@ export function usePdfAnnotations({
     if (draftStore?.current?.bookId !== bookId) setHighlightDraft(null);
     setHandedOver((list) => list.every((item) => item.bookId === bookId)
       ? list : list.filter((item) => item.bookId === bookId));
-    setBookmarkPopoverOpen(false);
-  }, [draftStore, bookId]);
+    setBookmarkPopoverOpenSafe(false);
+  }, [draftStore, bookId, setBookmarkPopoverOpenSafe]);
 
   const currentPageBookmark = useMemo(
     () => bookmarks.find((bm) => bm.pageIndex === visiblePage) ?? null,
@@ -212,11 +235,12 @@ export function usePdfAnnotations({
   const openBookmarkPopover = useCallback(() => {
     if (bookmarkPopoverOpen) return;
     clearNativeSelection();
+    clearBookmarkSave();
     setBookmarkLabelInput(
       currentPageBookmark?.label ?? `Trang ${visiblePage + 1}`,
     );
     setBookmarkPopoverOpen(true);
-  }, [bookmarkPopoverOpen, clearNativeSelection, currentPageBookmark, visiblePage]);
+  }, [bookmarkPopoverOpen, clearBookmarkSave, clearNativeSelection, currentPageBookmark, visiblePage]);
 
   const handleTextSelection = useCallback(
     (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => {
@@ -618,17 +642,19 @@ export function usePdfAnnotations({
   const handleSaveBookmark = useCallback(
     async (event: FormEvent) => {
       event.preventDefault();
-      if (composingRef.current || isComposing || isSavingBookmark) {
+      if (composingRef.current || isComposing || bookmarkSaveRef.current) {
         return;
       }
       const cleanLabel = bookmarkLabelInput.trim() || `Trang ${visiblePage + 1}`;
       const existingBookmark = currentPageBookmark;
+      const save = { bookId, pageIndex: visiblePage, edited: false };
+      bookmarkSaveRef.current = save;
       setIsSavingBookmark(true);
       setPaneError(null);
       try {
         if (existingBookmark) {
           const updated = await ashApi.libraryUpdateBookmark(existingBookmark.id, cleanLabel);
-          if (unmountedRef.current) {
+          if (unmountedRef.current || bookIdRef.current !== save.bookId) {
             return;
           }
           applyBookmarksList(
@@ -637,7 +663,7 @@ export function usePdfAnnotations({
           recordHistory({ kind: 'bookmark-update', before: existingBookmark, after: updated });
         } else {
           const created = await ashApi.libraryCreateBookmark(bookId, visiblePage, cleanLabel);
-          if (unmountedRef.current) {
+          if (unmountedRef.current || bookIdRef.current !== save.bookId) {
             return;
           }
           applyBookmarksList(
@@ -645,12 +671,16 @@ export function usePdfAnnotations({
           );
           recordHistory({ kind: 'bookmark-create', bookmark: created });
         }
-        setBookmarkPopoverOpen(false);
+        if (bookmarkSaveRef.current === save && !save.edited) {
+          setBookmarkPopoverOpen(false);
+        }
       } catch (err) {
-        reportError(String(err));
+        if (!unmountedRef.current && bookmarkSaveRef.current === save) {
+          reportError(String(err));
+        }
       } finally {
-        if (!unmountedRef.current) {
-          setIsSavingBookmark(false);
+        if (!unmountedRef.current && bookmarkSaveRef.current === save) {
+          clearBookmarkSave();
         }
       }
     },
@@ -659,10 +689,10 @@ export function usePdfAnnotations({
       bookId,
       bookmarkLabelInput,
       bookmarksRef,
+      clearBookmarkSave,
       composingRef,
       currentPageBookmark,
       isComposing,
-      isSavingBookmark,
       recordHistory,
       reportError,
       setPaneError,
@@ -672,36 +702,44 @@ export function usePdfAnnotations({
   );
 
   const handleRemoveBookmark = useCallback(async () => {
-    if (!currentPageBookmark || isSavingBookmark) {
+    if (!currentPageBookmark || bookmarkSaveRef.current) {
       return;
     }
     const removed = currentPageBookmark;
+    const save = { bookId, pageIndex: visiblePage, edited: false };
+    bookmarkSaveRef.current = save;
     setIsSavingBookmark(true);
     setPaneError(null);
     try {
       await ashApi.libraryDeleteBookmark(removed.id);
-      if (unmountedRef.current) {
+      if (unmountedRef.current || bookIdRef.current !== save.bookId) {
         return;
       }
       applyBookmarksList(bookmarksRef.current.filter((b) => b.id !== removed.id));
       recordHistory({ kind: 'bookmark-delete', bookmark: removed });
-      setBookmarkPopoverOpen(false);
+      if (bookmarkSaveRef.current === save && !save.edited) {
+        setBookmarkPopoverOpen(false);
+      }
     } catch (err) {
-      reportError(String(err));
+      if (!unmountedRef.current && bookmarkSaveRef.current === save) {
+        reportError(String(err));
+      }
     } finally {
-      if (!unmountedRef.current) {
-        setIsSavingBookmark(false);
+      if (!unmountedRef.current && bookmarkSaveRef.current === save) {
+        clearBookmarkSave();
       }
     }
   }, [
     applyBookmarksList,
+    bookId,
     bookmarksRef,
+    clearBookmarkSave,
     currentPageBookmark,
-    isSavingBookmark,
     recordHistory,
     reportError,
     setPaneError,
     unmountedRef,
+    visiblePage,
   ]);
 
   const highlightsByPage = useMemo(() => {
@@ -728,9 +766,9 @@ export function usePdfAnnotations({
     pendingTouchSelection,
     capturingTouchBtnRef,
     bookmarkPopoverOpen,
-    setBookmarkPopoverOpen,
+    setBookmarkPopoverOpen: setBookmarkPopoverOpenSafe,
     bookmarkLabelInput,
-    setBookmarkLabelInput,
+    setBookmarkLabelInput: updateBookmarkLabelInput,
     isSavingBookmark,
     currentPageBookmark,
     highlightsByPage,

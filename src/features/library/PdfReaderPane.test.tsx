@@ -5270,4 +5270,115 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
         editHost.remove();
       }
     });
+
+    it('usePdfAnnotations (#129): gõ thêm khi đang tạo hoặc sửa nhãn dấu trang giữ chữ, lưu lần hai cập nhật đúng dấu trang vừa tạo', async () => {
+      mockedApi.libraryListBookmarks.mockResolvedValue([]);
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+      });
+
+      const bmInput = () => container!.querySelector<HTMLInputElement>('input[aria-label="Nhãn dấu trang"]');
+      const submitBtn = () => container!.querySelector<HTMLButtonElement>('.pdf-bookmark-form button[type="submit"]')!;
+      const typeLabel = (val: string) => act(async () => {
+        const input = bmInput()!;
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, val);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      // 1) Mở khung tạo dấu trang mới -> gõ "Mốc 1" -> bấm Lưu -> gõ thêm "Mốc 1 sửa tiếp" khi IPC đang bay
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-bookmark-toggle"]')!.click();
+      });
+      await typeLabel('Mốc 1');
+
+      let resolveCreate!: (bm: { id: string; bookId: string; pageIndex: number; label: string; createdMs: number; updatedMs: number }) => void;
+      mockedApi.libraryCreateBookmark.mockReturnValueOnce(
+        new Promise((resolve) => { resolveCreate = resolve; }),
+      );
+      await act(async () => submitBtn().click());
+      expect(mockedApi.libraryCreateBookmark).toHaveBeenCalledExactlyOnceWith(TEST_BOOK.id, 0, 'Mốc 1');
+
+      await typeLabel('Mốc 1 sửa tiếp');
+      await act(async () => resolveCreate({
+        id: 'bm-created-1',
+        bookId: TEST_BOOK.id,
+        pageIndex: 0,
+        label: 'Mốc 1',
+        createdMs: 1000,
+        updatedMs: 1000,
+      }));
+
+      // Không được đóng khung, phải giữ chữ vừa gõ thêm
+      expect(bmInput()).not.toBeNull();
+      expect(bmInput()?.value).toBe('Mốc 1 sửa tiếp');
+      expect(submitBtn().disabled).toBe(false);
+
+      // Lưu lần 2 phải gọi libraryUpdateBookmark trên đúng bm-created-1, không tạo thêm dấu trang
+      let resolveUpdate!: (bm: { id: string; bookId: string; pageIndex: number; label: string; createdMs: number; updatedMs: number }) => void;
+      mockedApi.libraryUpdateBookmark.mockReturnValueOnce(
+        new Promise((resolve) => { resolveUpdate = resolve; }),
+      );
+      await act(async () => submitBtn().click());
+      expect(mockedApi.libraryCreateBookmark).toHaveBeenCalledTimes(1);
+      expect(mockedApi.libraryUpdateBookmark).toHaveBeenCalledExactlyOnceWith('bm-created-1', 'Mốc 1 sửa tiếp');
+
+      // Gõ tiếp trong lúc đang cập nhật -> giữ mở và giữ chữ
+      await typeLabel('Mốc 1 chốt cuối');
+      await act(async () => resolveUpdate({
+        id: 'bm-created-1',
+        bookId: TEST_BOOK.id,
+        pageIndex: 0,
+        label: 'Mốc 1 sửa tiếp',
+        createdMs: 1000,
+        updatedMs: 2000,
+      }));
+      expect(bmInput()?.value).toBe('Mốc 1 chốt cuối');
+
+      // Lưu bình thường (không gõ thêm) -> đóng khung
+      mockedApi.libraryUpdateBookmark.mockResolvedValueOnce({
+        id: 'bm-created-1',
+        bookId: TEST_BOOK.id,
+        pageIndex: 0,
+        label: 'Mốc 1 chốt cuối',
+        createdMs: 1000,
+        updatedMs: 3000,
+      });
+      await act(async () => submitBtn().click());
+      expect(mockedApi.libraryUpdateBookmark).toHaveBeenLastCalledWith('bm-created-1', 'Mốc 1 chốt cuối');
+      expect(bmInput()).toBeNull();
+
+      // Lưu lỗi -> giữ chữ và báo lỗi
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-bookmark-toggle"]')!.click();
+      });
+      await typeLabel('Mốc bị lỗi');
+      mockedApi.libraryUpdateBookmark.mockRejectedValueOnce(new Error('Lỗi lưu dấu trang'));
+      await act(async () => submitBtn().click());
+      expect(bmInput()?.value).toBe('Mốc bị lỗi');
+      expect(container!.querySelector('[data-error="true"]')?.textContent).toContain('Không thể hoàn tất thao tác');
+
+      // Đang ghép chữ Telex/VNI (compositionstart) không gửi sớm
+      await act(async () => {
+        bmInput()!.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+      });
+      const prevCalls = mockedApi.libraryUpdateBookmark.mock.calls.length;
+      await act(async () => submitBtn().click());
+      expect(mockedApi.libraryUpdateBookmark).toHaveBeenCalledTimes(prevCalls);
+      await act(async () => {
+        bmInput()!.dispatchEvent(new Event('compositionend', { bubbles: true }));
+      });
+
+      // Đang gỡ dấu trang mà gõ thêm vào ô nhãn -> không đóng mất chữ vừa gõ
+      let resolveRemove!: () => void;
+      mockedApi.libraryDeleteBookmark.mockReturnValueOnce(
+        new Promise<void>((resolve) => { resolveRemove = resolve; }),
+      );
+      const removeBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.pdf-bookmark-form button'))
+        .find((b) => b.textContent?.includes('Gỡ dấu trang'))!;
+      await act(async () => removeBtn.click());
+      await typeLabel('Nhãn mới sau khi gỡ');
+      await act(async () => resolveRemove());
+      expect(bmInput()?.value).toBe('Nhãn mới sau khi gỡ');
+    });
 });
