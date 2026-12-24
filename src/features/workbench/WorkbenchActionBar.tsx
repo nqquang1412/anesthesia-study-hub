@@ -6,7 +6,7 @@ import type {
   SrsRatingCode,
   StudySessionStateDto,
 } from '../../lib/tauriApi';
-import { WorkbenchFsrsBar } from './WorkbenchFsrsBar';
+import { SavedRatingAnnouncement, WorkbenchFsrsBar } from './WorkbenchFsrsBar';
 import { formatOptionLetter, type WorkbenchViewMode } from './workbenchHelpers';
 
 // Đo từ đầu câu, không từ vị trí đang cuộn: sau khi chọn vẫn có thể
@@ -139,6 +139,14 @@ export function WorkbenchActionBar({
 
   return (
     <footer className={`workbench-action-bar study-dock${isStrictExam ? ' is-strict-exam' : ''}`}>
+      {viewMode === 'session' && currentSession && activeItem && (
+        <SavedRatingAnnouncement
+          itemKey={`${currentSession.id}:${activeItem.sessionItemId}`}
+          srs={revealSessionAnswers && !isStrictExam ? activeItem.srs : null}
+          isSaving={isOverridingSrs}
+          compact={compactFsrs}
+        />
+      )}
       <div className="study-dock-inner">
         {viewMode === 'session' && currentSession && activeItem ? (
           revealSessionAnswers ? (

@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, useLayoutEffect } from 'react';
+import { useEffect, useId, useRef, useState, useLayoutEffect } from 'react';
 import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/tauriApi';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
@@ -100,6 +100,9 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   const busy = saveAction.pending;
   const [confirm, setConfirm] = useState<'save' | 'discard'>();
   const back = useRef<HTMLButtonElement>(null);
+  const primary = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  const questionId = useId();
 
   useLayoutEffect(() => {
     live.current = true;
@@ -107,6 +110,8 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   }, []);
   useLayoutEffect(() => {
     if (confirm) back.current?.focus();
+    else if (asked.current) primary.current?.focus();
+    asked.current = !!confirm;
   }, [confirm]);
   useEffect(() => {
     let current = true;
@@ -246,7 +251,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
         {error && <p role="alert">{error}</p>}
         {confirm ? (
           <section>
-            <p className="num">{confirm === 'discard' ? 'Bỏ các thay đổi chưa lưu?' : 'Lưu ' + questions.length + ' thẻ vào bộ đã chọn?'}</p>
+            <p id={questionId} className="num">{confirm === 'discard' ? 'Bỏ các thay đổi chưa lưu?' : 'Lưu ' + questions.length + ' thẻ vào bộ đã chọn?'}</p>
             {confirm === 'save' && deleted > 0 && (
               <p role="alert" className="num">Bạn đã bỏ {deleted} vùng. Khi lưu, {deleted} thẻ liên kết sẽ bị xóa khỏi bộ và ngừng ôn.</p>
             )}
@@ -368,8 +373,9 @@ function EditorSession({ book, id, page = 0, close }: Props) {
           </div>
         )}
         {confirm ? (
-          <footer>
-            <button type="button" ref={back} className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => setConfirm(undefined)}>
+          // Khóa riêng: không có thì React dùng lại nút Lưu làm nút Quay lại, tiêu điểm không đổi nên không được đọc.
+          <footer key="confirm">
+            <button type="button" ref={back} aria-describedby={questionId} className="ash-btn" data-variant="secondary" disabled={busy} onClick={() => setConfirm(undefined)}>
               Quay lại
             </button>
             <button
@@ -385,14 +391,14 @@ function EditorSession({ book, id, page = 0, close }: Props) {
         ) : url && (
           <footer>
             {crop ? (
-              <button type="button" className="ash-btn" data-variant="primary" disabled={!ready || !projected} onClick={() => {
+              <button type="button" ref={primary} className="ash-btn" data-variant="primary" disabled={!ready || !projected} onClick={() => {
                 if (!projected) return;
                 change(projected);
                 setCrop(undefined);
                 setTool(regions.length ? 'select' : 'draw');
               }}>Dùng vùng cắt</button>
             ) : (
-              <button type="button" className="ash-btn num" data-variant={preview === 'question' ? 'secondary' : 'primary'} disabled={!canSave}
+              <button type="button" ref={primary} className="ash-btn num" data-variant={preview === 'question' ? 'secondary' : 'primary'} disabled={!canSave}
                 onClick={() => setConfirm('save')}>Lưu {questions.length} thẻ</button>
             )}
           </footer>

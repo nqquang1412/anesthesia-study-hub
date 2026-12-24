@@ -528,10 +528,14 @@ export function WorkbenchQuestionPane({
         deskPaneRef.current.scrollTop = 0;
       }
       stemHeadingRef.current?.focus({ preventScroll: true });
+    } else if (prev === null && activeViewKey.startsWith('session:') && currentSession?.status === 'inProgress') {
+      // Nút mở phiên đã bị gỡ cùng màn trước. Bài đã nộp do WorkbenchView đưa tiêu điểm lên tiêu đề.
+      const stem = stemHeadingRef.current;
+      if (document.activeElement?.contains(stem)) stem?.focus({ preventScroll: true });
     } else if (isQuestionKey && prev !== null && prev.key === activeViewKey && !prev.revealed && activeRevealed) {
       verdictRef.current?.focus({ preventScroll: true });
     }
-  }, [activeViewKey, activeRevealed, viewMode, isLoadingPreview]);
+  }, [activeViewKey, activeRevealed, viewMode, isLoadingPreview, currentSession?.status]);
 
   const sessionTermPool = useMemo<MatchedTermSpan[]>(() => {
     if (isStrictExam || !activeItem) return [];

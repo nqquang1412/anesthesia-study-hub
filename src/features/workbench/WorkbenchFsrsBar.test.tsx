@@ -80,7 +80,7 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     return onOverride;
   }
 
-  const status = () => container.querySelector('[role="status"]') as HTMLElement;
+  const status = () => container.querySelector('[data-testid="fsrs-saved-status"]') as HTMLElement;
   const buttons = () => Array.from(container.querySelectorAll('button.rate-btn')) as HTMLButtonElement[];
 
   it('chỉ gợi ý 1–4 khi có lượt ôn cho phép chỉnh mức nhớ và khoảng ngày không dùng font-mono', () => {
@@ -103,17 +103,16 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     expect(container.querySelector('.fsrs-key-prefix, [aria-keyshortcuts]')).toBeNull();
   });
 
-  it('announces the persisted auto rating with exact interval and stored due date', () => {
+  it('shows the persisted auto rating with exact interval and stored due date', () => {
     render(makeSrs());
     expect(status().textContent).toBe(
       `Đã lưu (tự chấm): Tốt, ôn lại sau 49 ngày — ${formatDueDateVi(REVIEW_MS + 49 * DAY)}`,
     );
-    expect(status().getAttribute('aria-live')).toBe('polite');
     expect(status().textContent).toContain(ddmmyyyy(REVIEW_MS + 49 * DAY));
     expect(formatDueDateVi(REVIEW_MS + 49 * DAY)).toMatch(/^(Thứ .+|Chủ nhật), \d{2}\/\d{2}\/\d{4}$/);
   });
 
-  it('announces an override as saved only after the backend confirms it', () => {
+  it('shows an override as saved only after the backend confirms it', () => {
     const srs = makeSrs();
     const onOverride = render(srs, true);
     expect(status().textContent).toBe('Đang lưu mức mới…');
