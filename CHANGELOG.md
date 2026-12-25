@@ -6,6 +6,12 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
+### Đọc PDF
+- Trích dẫn sách mở đúng trang in trên trang PDF; khi chưa xác định chắc số trang in thì báo **Trang gần đúng**. [#320](https://github.com/nqquang1412/anesthesia-study-hub/issues/320) [#322](https://github.com/nqquang1412/anesthesia-study-hub/pull/322)
+
+### Android
+- Giải phóng màn hình và khung WebView cũ mỗi lần hệ thống tạo lại màn hình khi ứng dụng vẫn chạy, đồng thời giữ đủ các nút điều khiển cho trình đọc màn hình mà không làm gián đoạn tiêu điểm hay bộ gõ tiếng Việt. [#124](https://github.com/nqquang1412/anesthesia-study-hub/issues/124)
+
 ---
 
 ## [0.5.0] — 2026-12-25 ([Release v0.5.0](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0))
