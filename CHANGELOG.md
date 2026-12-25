@@ -13,7 +13,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 Bản Windows x64 Portable và Android (`versionCode 5000`) đang chuẩn bị phát hành [#318](https://github.com/nqquang1412/anesthesia-study-hub/issues/318). Mã SHA-256 sẽ được đính kèm trong `SHA256SUMS.txt` trên trang Release.
 
 ### Học và thi
-- Màn **Thiết lập phiên học** gọn hơn với ba mục **Mẫu đề**, **Bộ lọc** và **Gần đây**, thanh **Bắt đầu** ghim ở cuối và phần **Tùy chọn nâng cao** thu gọn mặc định; bài thi thử quá hạn mở khóa tạo phiên mới. [#313](https://github.com/nqquang1412/anesthesia-study-hub/pull/313)
+- Màn **Thiết lập phiên học** gọn hơn với ba mục **Mẫu đề**, **Bộ lọc** và **Gần đây**, phần **Tùy chọn nâng cao** thu gọn mặc định; nút **Bắt đầu** ghim ở cuối trên màn hình hẹp và nằm ở cột phải trên màn hình rộng; bài thi thử quá hạn mở khóa tạo phiên mới. [#313](https://github.com/nqquang1412/anesthesia-study-hub/pull/313)
 - Trên màn hình ngang thấp (khi cỡ chữ chưa phóng lớn), kết quả **Thi thử** xếp hai cột để thấy chuyên đề yếu nhất cạnh điểm thi ngay khung đầu. [#310](https://github.com/nqquang1412/anesthesia-study-hub/pull/310)
 - Khi chấm lịch ôn liên tiếp cho từng câu, trạng thái lưu được tách riêng từng câu và không bị lần lưu trước ghi đè. [#307](https://github.com/nqquang1412/anesthesia-study-hub/pull/307)
 
@@ -23,7 +23,7 @@ Bản Windows x64 Portable và Android (`versionCode 5000`) đang chuẩn bị p
 - Đáp án Cloze chỉ gồm một âm tiết tiếng Việt không còn tự đưa vào danh sách thuật ngữ tra cứu, tránh gạch nhầm từ thông thường; vẫn giữ viết tắt có chữ hoa như `MAC`, `ACh`. [#306](https://github.com/nqquang1412/anesthesia-study-hub/pull/306)
 
 ### Đọc PDF
-- Tab **Ghi chú** thêm bộ lọc **Chưa có thẻ** để tìm nhanh các đoạn đã tô chưa tạo thẻ, giữ tiêu điểm sau khi tạo Cloze và có nút **Thử lại** khi chưa tải được số thẻ. [#315](https://github.com/nqquang1412/anesthesia-study-hub/pull/315)
+- Tab **Ghi chú** thêm bộ lọc **Chưa có thẻ** để tìm nhanh các đoạn đã tô chưa tạo thẻ, giữ tiêu điểm sau khi tạo Cloze, có nút **Thử lại** khi chưa tải được số thẻ; đổi sách thì thanh bên về tab **Mục lục**. [#315](https://github.com/nqquang1412/anesthesia-study-hub/pull/315)
 - Khi chuyển giữa các kết quả tìm trong sách, trang tự cuộn để đoạn khớp nằm trong tầm nhìn và làm nổi bật đúng vị trí đang chọn, kể cả khi đổi cỡ khung đọc. [#308](https://github.com/nqquang1412/anesthesia-study-hub/pull/308)
 - Giữ chữ bạn gõ thêm khi lưu chậm lúc sửa thông tin sách (ở Tủ sách và thanh bên) hoặc đặt nhãn dấu trang và ghi chú lề. [#307](https://github.com/nqquang1412/anesthesia-study-hub/pull/307)
 
