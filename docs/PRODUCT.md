@@ -1,6 +1,6 @@
 # Đặc tả Sản phẩm Sống (`PRODUCT.md`) — Anesthesia Study Hub RS
 
-> Tài liệu mô tả bản [`v0.5.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0). Nguồn đối chiếu gồm đặc tả kiến trúc gốc ([2026-12-09](./specs/2026-12-09-anesthesia-study-hub-rs-design.md)), lộ trình hậu-v1 ([2026-12-11](./specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md)), các đặc tả sau Wave 3 / Wave 4 ([2026-12-13](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md)) và hệ thống thiết kế [UI v2](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md).
+> Tài liệu mô tả bản `v0.5.1` đang chuẩn bị. Nguồn đối chiếu gồm đặc tả kiến trúc gốc ([2026-12-09](./specs/2026-12-09-anesthesia-study-hub-rs-design.md)), lộ trình hậu-v1 ([2026-12-11](./specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md)), các đặc tả sau Wave 3 / Wave 4 ([2026-12-13](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md)) và hệ thống thiết kế [UI v2](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md).
 
 ---
 
@@ -14,7 +14,7 @@
 
 ---
 
-## 2. Bốn Trụ cột Sản phẩm & Các Phân hệ Hiện có (`v0.5.0`)
+## 2. Bốn Trụ cột Sản phẩm & Các Phân hệ Hiện có (`v0.5.1`)
 
 | Trụ cột / Phân hệ | Năng lực cốt lõi đã xác minh trong mã nguồn |
 | :--- | :--- |
