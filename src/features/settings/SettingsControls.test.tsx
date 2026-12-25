@@ -507,7 +507,8 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     expect(errEl).not.toBeNull();
     expect(errEl?.textContent).not.toContain('C:\\Users');
     expect(errEl?.textContent).not.toContain('bacsi');
-    expect(errEl?.textContent).toMatch(/Không thể đặt lại/i);
+    expect(errEl?.textContent).not.toContain('Tệp hiện tại được giữ nguyên');
+    expect(errEl?.textContent).toBe('Chưa đặt lại được tùy chọn giao diện. Tệp cũ vẫn còn trong thư mục data. Hãy thử lại.');
     expect(document.activeElement).toBe(container.querySelector('[data-testid="ui-prefs-reset-btn"]'));
 
     // 3c) Đồng ý và thành công: gọi reset, ẩn cảnh báo, thông báo trình đọc màn hình, chuyển tiêu điểm an toàn.

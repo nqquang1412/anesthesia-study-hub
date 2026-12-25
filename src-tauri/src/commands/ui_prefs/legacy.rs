@@ -365,4 +365,49 @@ mod tests {
         fs::write(&backup, b"{old").unwrap();
         assert_eq!(decide(&root, || Some(legacy_dir)), Action::Skip);
     }
+
+    #[test]
+    fn reset_and_write_recover_missing_file_with_corrupt_backup_without_reimporting_legacy() {
+        // 1) Trường hợp đã đổi tên sang .corrupt nhưng persist lỗi/tắt app, sau đó người dùng bấm Đặt lại lần nữa.
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("data");
+            let legacy_dir = tmp.path().join("legacy").join("EBWebView");
+            fs::create_dir_all(&root).unwrap();
+            fs::create_dir_all(&legacy_dir).unwrap();
+            let backup = root.join(format!("ui-prefs.json.{}.corrupt", uuid::Uuid::new_v4()));
+            fs::write(&backup, b"{corrupt").unwrap();
+
+            let mut order = WriteOrder::default();
+            let (dto, changed) = super::super::reset(&root, Some(7), &mut order).unwrap();
+            assert!(changed);
+            assert_eq!(order.latest(), 7);
+            assert!(dto.exists && !dto.corrupt);
+            assert_eq!(dto.file.prefs.webview2_legacy_migration, Some(Migration::Empty));
+
+            let patch = serde_json::from_value(json!({"colorScheme": "light"})).unwrap();
+            write(&root, patch, None, 8, &mut order).unwrap();
+            assert_eq!(decide(&root, || Some(legacy_dir)), Action::Skip);
+        }
+
+        // 2) Trường hợp tắt app giữa hai bước rồi người dùng KHÔNG bấm Đặt lại mà lưu tùy chọn ngay.
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("data");
+            let legacy_dir = tmp.path().join("legacy").join("EBWebView");
+            fs::create_dir_all(&root).unwrap();
+            fs::create_dir_all(&legacy_dir).unwrap();
+            let backup = root.join(format!("ui-prefs.json.{}.corrupt", uuid::Uuid::new_v4()));
+            fs::write(&backup, b"{corrupt").unwrap();
+
+            let mut order = WriteOrder::default();
+            // Giao diện vẫn không được phép tự gửi cờ di trú.
+            assert!(write(&root, status(Migration::Empty), None, 1, &mut order).is_err());
+
+            let patch = serde_json::from_value(json!({"colorScheme": "light"})).unwrap();
+            let saved = write(&root, patch, None, 1, &mut order).unwrap();
+            assert_eq!(saved.file.prefs.webview2_legacy_migration, Some(Migration::Empty));
+            assert_eq!(decide(&root, || Some(legacy_dir)), Action::Skip);
+        }
+    }
 }

@@ -490,7 +490,7 @@ export function SettingsView({
       const ok = await prefs.resetCorruptPrefs();
       if (unmountedRef.current) return;
       if (!ok) {
-        setResetPrefsError('Không thể đặt lại tùy chọn giao diện. Tệp hiện tại được giữ nguyên; hãy thử lại.');
+        setResetPrefsError('Chưa đặt lại được tùy chọn giao diện. Tệp cũ vẫn còn trong thư mục data. Hãy thử lại.');
         setPendingResetFocus('retry');
         return;
       }
@@ -498,7 +498,7 @@ export function SettingsView({
       setPendingResetFocus('success');
     } catch {
       if (unmountedRef.current) return;
-      setResetPrefsError('Không thể đặt lại tùy chọn giao diện. Tệp hiện tại được giữ nguyên; hãy thử lại.');
+      setResetPrefsError('Chưa đặt lại được tùy chọn giao diện. Tệp cũ vẫn còn trong thư mục data. Hãy thử lại.');
       setPendingResetFocus('retry');
     } finally {
       resettingPrefsRef.current = false;

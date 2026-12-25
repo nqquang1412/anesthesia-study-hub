@@ -343,6 +343,12 @@ fn write(
     if let Some(seed) = initial.filter(|_| !dto.exists) {
         dto.file.prefs = seed;
     }
+    #[cfg(windows)]
+    if !dto.exists
+        && crate::platform::corrupt_backup::has_corrupt_backup(root, FILE_NAME)
+    {
+        dto.file.prefs.webview2_legacy_migration = Some(legacy::Migration::Empty);
+    }
     let prefs = &mut dto.file.prefs;
     let mut next = *order;
     if patch.color_scheme.is_some() && sequence > order.color_scheme {
@@ -404,18 +410,25 @@ fn reset(
         return Err("invalid UI preferences sequence".into());
     }
     let dto = read(root)?;
-    if !dto.corrupt {
+    #[cfg(windows)]
+    let recover_missing = !dto.exists
+        && crate::platform::corrupt_backup::has_corrupt_backup(root, FILE_NAME);
+    #[cfg(not(windows))]
+    let recover_missing = false;
+    if !dto.corrupt && !recover_missing {
         return Ok((dto, false));
     }
-    crate::platform::corrupt_backup::rotate_corrupt_file(
-        root,
-        FILE_NAME,
-        "tùy chọn giao diện",
-    )
-    .map_err(|err| {
-        eprintln!("Không thể đổi tên tệp tùy chọn giao diện hỏng: {}", err.kind());
-        "Không thể đặt lại tệp tùy chọn giao diện. Tệp hiện tại được giữ nguyên.".to_string()
-    })?;
+    if dto.corrupt {
+        crate::platform::corrupt_backup::rotate_corrupt_file(
+            root,
+            FILE_NAME,
+            "tùy chọn giao diện",
+        )
+        .map_err(|err| {
+            eprintln!("Không thể đổi tên tệp tùy chọn giao diện hỏng: {}", err.kind());
+            "Không thể đặt lại tệp tùy chọn giao diện. Tệp hiện tại được giữ nguyên.".to_string()
+        })?;
+    }
 
     #[cfg(windows)]
     let clean = {
