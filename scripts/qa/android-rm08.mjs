@@ -360,6 +360,9 @@ export async function configure(a, report) {
     return fields.find(n => named(n, titleName)) ??
       (index >= 0 ? fields.find(n => ns.indexOf(n) > index) : null);
   };
+  const adv = await reveal(a, 'Tùy chọn nâng cao', ns =>
+    titleField(ns) ?? ns.find(n => n.visible && n.clickable && /^Tùy chọn nâng cao\b/u.test(n.label)));
+  if (!titleField(adv.nodes)) await press(a, adv.n);
   const field = await reveal(a, 'Tên phiên học', titleField);
   await press(a, field.n);
   const focused = await a.dump();

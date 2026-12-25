@@ -93,7 +93,7 @@ async function submit(page, plan, stage) {
   const minutes = page.locator('.setup-launch input[aria-label="Số phút thi thử"]');
   await minutes.fill('1');
   await page.locator('.setup-launch-summary strong').filter({ hasText: /Lưu kết quả · 1 phút$/ }).waitFor();
-  await page.locator('.setup-launch > button.ash-btn[data-variant="primary"]:enabled').filter({ hasText: 'Bắt đầu thi thử' }).click();
+  await page.locator('.setup-launch button.ash-btn[data-variant="primary"]:enabled').filter({ hasText: 'Bắt đầu thi thử' }).click();
   await page.locator('.workbench-action-bar.is-strict-exam').waitFor();
   const seen = new Set();
   const answers = [];

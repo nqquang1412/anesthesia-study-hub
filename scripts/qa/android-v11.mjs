@@ -23,8 +23,8 @@ const remove = /^Xóa thẻ(?:: .+| [\w-]+)$/;
 const cardOf = label => label.replace(/^Xóa thẻ:? /, '');
 const stay = /^Ở lại$/;
 const discard = /^Bỏ thay đổi$/;
-// RM-11 (#148) bỏ chế độ khỏi nhãn ("Xem tóm tắt · 10 câu"); vẫn nhận nhãn cũ có "Gia sư/Thi thử".
-const summary = /^Xem tóm tắt · (?:(?:Gia sư|Thi thử) · )?(?:[\d.]+ câu|Tất cả câu (?:đến hạn|phù hợp)|Chưa chọn số câu)$/;
+// RM-11 (#148) bỏ chế độ khỏi nhãn ("Xem tóm tắt · 10 câu"); #85 chuyển sang thanh ghim "Tóm tắt · 10 câu" hoặc dòng tóm tắt hợp nhất.
+const summary = /^(?:(?:Xem )?[Tt]óm tắt · (?:(?:Gia sư|Thi thử) · )?|(?:Tất cả câu hỏi|Chưa làm|Đến hạn FSRS-5|Làm sai gần nhất|Đã gắn cờ|Đã thành thạo) · .+ · )(?:[\d.]+ câu|Tất cả câu (?:đến hạn|phù hợp)|Chưa chọn số câu)$/;
 export function title(nodes) {
   const direct = nodes.find(n => n.visible && n.parent === 'Thanh tiêu đề di động' && n.cls === 'TextView')?.label;
   if (direct) return direct;
@@ -159,8 +159,9 @@ async function prepare(a, row, shot, pause) {
     // phoneL ẩn topbar trong câu hỏi. Đổi số câu tại Thiết lập để nhận ra phiên bị đặt lại.
     await a.tap(/^(?:Học|Bàn học)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Bàn học)?$)/);
     const setup = await a.dump();
-    need(destination(setup) === 'workbench' && find(setup,summary), 'Thiếu Thiết lập phiên học');
-    const limit = find(setup,summary).label.endsWith('· 5 câu') ? 10 : 5;
+    const summaryNode = find(setup,summary);
+    need(destination(setup) === 'workbench' && summaryNode, 'Thiếu Thiết lập phiên học');
+    const limit = summaryNode.label.endsWith('· 5 câu') ? 10 : 5;
     shot('setup');
     await a.tap(/^Bộ lọc$/,setup);
     await setupButton(a,limit === 5 ? /^5$/ : /^10$/,pause,'Số lượng câu');

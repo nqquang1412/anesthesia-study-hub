@@ -58,6 +58,8 @@
 @media (width < 768px) {
   .study-setup button, .study-setup .field-input { min-width: var(--control-touch); min-height: var(--control-min); }
   .setup-filters, .setup-launch { padding: var(--space-14); }
-  .preset-grid { grid-template-columns: minmax(0, 1fr); }
   .preset-choice { gap: var(--space-4); }
+}
+@media (width < 480px) {
+  .preset-grid { grid-template-columns: minmax(0, 1fr); }
 }
