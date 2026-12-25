@@ -8,9 +8,9 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ---
 
-## [0.5.1] — 2026-12-25
+## [0.5.1] — 2026-12-25 ([Release v0.5.1](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.1))
 
-Bản vá Windows x64 Portable và Android (`versionCode 5001`) đang chuẩn bị phát hành ([#325](https://github.com/nqquang1412/anesthesia-study-hub/issues/325)). Mã `SHA-256` sẽ đính kèm trong `SHA256SUMS.txt` trên trang Release.
+- **Phạm vi phát hành:** Windows x64 Portable (`ASH-0.5.1-windows-x64.zip`) và Android (`ASH-0.5.1-android-arm64-v8a.apk`, `ASH-0.5.1-android-x86_64.apk`; app `0.5.1`, crates `0.1.0`, Android `versionCode 5001`, tag `v0.5.1` tại `1490b664`). Mã băm `SHA-256` xác minh và hướng dẫn nâng cấp đính kèm tại `SHA256SUMS.txt` và `HUONG-DAN.md` của trang Release ([#325](https://github.com/nqquang1412/anesthesia-study-hub/issues/325)).
 
 ### Đọc PDF và Android
 - Bấm trích dẫn sách trong câu hỏi và nút **Tìm trong Thư viện** ở OSCE, Thuốc, Công thức nay mở đúng trang in; khi không chắc thì báo **Trang gần đúng**, còn OSCE/Thuốc/Công thức có thể báo **Chưa khớp sách và trang trong kho**. Không phải nhập lại sách hay câu hỏi. [#320](https://github.com/nqquang1412/anesthesia-study-hub/issues/320) [#322](https://github.com/nqquang1412/anesthesia-study-hub/pull/322)
@@ -18,7 +18,8 @@ Bản vá Windows x64 Portable và Android (`versionCode 5001`) đang chuẩn b�
 
 ### Hạn chế đã biết
 - Nếu Android tạo lại màn hình đúng lúc bạn đang chọn tệp khôi phục, app về màn **Hôm nay** mà không báo và chưa khôi phục gì. Hãy chọn lại tệp. Dữ liệu hiện có không đổi. [#324](https://github.com/nqquang1412/anesthesia-study-hub/issues/324)
-- Trên Android, mở trích dẫn sách Miller có thể mất vài giây; bản `0.5.1` chưa kiểm trên điện thoại thật (kể cả nâng cấp đè và khôi phục ZIP qua hộp chọn tệp hệ thống).
+- Mục Devine trong Sổ tay mở đầu chương 28 của Miller thay vì trang in 814. [#327](https://github.com/nqquang1412/anesthesia-study-hub/issues/327)
+- Trên Android, mở trích dẫn sách Miller lần đầu khoảng 3 đến 4 giây trên máy ảo; bản `0.5.1` chưa kiểm trên điện thoại thật (kể cả nâng cấp đè và khôi phục ZIP qua hộp chọn tệp hệ thống).
 - Trên máy ảo Android, sau khi vuốt chấm đôi khi phải chạm **Hiện đáp án** hai lần; chưa thử bằng tay trên máy thật. [#295](https://github.com/nqquang1412/anesthesia-study-hub/issues/295)
 - Chưa kiểm trên điện thoại thật hoặc Drive thật: đồng bộ Google Drive trên Android, xuất sao lưu qua hộp chọn tệp hệ thống trên Android, nối lại nguồn thẻ với Google Drive thật ([#303](https://github.com/nqquang1412/anesthesia-study-hub/issues/303)), giữ chữ khi lưu chậm ([#129](https://github.com/nqquang1412/anesthesia-study-hub/issues/129)) và tay kéo che ảnh ([#228](https://github.com/nqquang1412/anesthesia-study-hub/issues/228)).
 - Trợ năng và bộ gõ: lời báo khi tự chấm có thể bị câu kế tiếp ngắt ([#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)); chưa kiểm lại TalkBack trên điện thoại thật ([#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)); chưa kiểm lời đọc và cây trợ năng UIA của Narrator sau [#288](https://github.com/nqquang1412/anesthesia-study-hub/issues/288), giọng đọc thật của NVDA và gõ EVKey từng ô ([#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)).
