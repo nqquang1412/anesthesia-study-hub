@@ -18,9 +18,8 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ### Hạn chế đã biết
 - Nếu Android tạo lại màn hình đúng lúc bạn đang chọn tệp khôi phục, app về màn **Hôm nay** mà không báo và chưa khôi phục gì. Hãy chọn lại tệp. Dữ liệu hiện có không đổi. [#324](https://github.com/nqquang1412/anesthesia-study-hub/issues/324)
-- Mục Devine trong Sổ tay mở đầu chương 28 của Miller thay vì trang in 814. [#327](https://github.com/nqquang1412/anesthesia-study-hub/issues/327)
-- Trên Android, mở trích dẫn sách Miller lần đầu khoảng 3 đến 4 giây trên máy ảo; bản `0.5.1` chưa kiểm trên điện thoại thật (kể cả nâng cấp đè và khôi phục ZIP qua hộp chọn tệp hệ thống).
-- Trên máy ảo Android, sau khi vuốt chấm đôi khi phải chạm **Hiện đáp án** hai lần; chưa thử bằng tay trên máy thật. [#295](https://github.com/nqquang1412/anesthesia-study-hub/issues/295)
+- Nút **Tìm trong Thư viện** của nguồn Miller ở mục **Cân nặng lý tưởng theo Devine** (Sổ tay) mở đầu chương 28 thay vì trang in 814. [#327](https://github.com/nqquang1412/anesthesia-study-hub/issues/327)
+- Trên Android, mở trích dẫn sách Miller lần đầu khoảng 3 đến 4 giây trên máy ảo (mỗi ca đo một lần); bản `0.5.1` chưa kiểm trên điện thoại thật (kể cả nâng cấp đè và khôi phục ZIP qua hộp chọn tệp hệ thống).
 - Chưa kiểm trên điện thoại thật hoặc Drive thật: đồng bộ Google Drive trên Android, xuất sao lưu qua hộp chọn tệp hệ thống trên Android, nối lại nguồn thẻ với Google Drive thật ([#303](https://github.com/nqquang1412/anesthesia-study-hub/issues/303)), giữ chữ khi lưu chậm ([#129](https://github.com/nqquang1412/anesthesia-study-hub/issues/129)) và tay kéo che ảnh ([#228](https://github.com/nqquang1412/anesthesia-study-hub/issues/228)).
 - Trợ năng và bộ gõ: lời báo khi tự chấm có thể bị câu kế tiếp ngắt ([#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)); chưa kiểm lại TalkBack trên điện thoại thật ([#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)); chưa kiểm lời đọc và cây trợ năng UIA của Narrator sau [#288](https://github.com/nqquang1412/anesthesia-study-hub/issues/288), giọng đọc thật của NVDA và gõ EVKey từng ô ([#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)).
 
@@ -55,7 +54,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 ### Hạn chế đã biết
 - Trích dẫn Miller có thể mở sai trang (hạn chế có từ trước). [#320](https://github.com/nqquang1412/anesthesia-study-hub/issues/320)
 - Android có thể dùng thêm bộ nhớ mỗi lần hệ thống tạo lại màn hình khi ứng dụng vẫn chạy (chưa sửa trong bản này). [#124](https://github.com/nqquang1412/anesthesia-study-hub/issues/124)
-- Trên máy ảo Android, sau khi vuốt chấm đôi khi phải chạm **Hiện đáp án** hai lần; chưa thử bằng tay trên máy thật. [#295](https://github.com/nqquang1412/anesthesia-study-hub/issues/295)
+- Trên máy ảo Android, sau khi vuốt chấm đôi khi phải chạm **Hiện đáp án** hai lần; không tái hiện được khi đo lại (0/36) và khi thử tay. [#295](https://github.com/nqquang1412/anesthesia-study-hub/issues/295)
 - Nối lại liên kết nguồn thẻ khi đồng bộ [#303](https://github.com/nqquang1412/anesthesia-study-hub/issues/303) chưa kiểm với Google Drive thật; giữ chữ khi lưu chậm [#129](https://github.com/nqquang1412/anesthesia-study-hub/issues/129) và tay kéo vùng che ảnh [#228](https://github.com/nqquang1412/anesthesia-study-hub/issues/228) chưa kiểm trên điện thoại thật.
 - Chưa kiểm ở `0.5.0`: đồng bộ Google Drive trên Android và xuất sao lưu qua hộp chọn tệp hệ thống; nâng cấp đè và khôi phục ZIP qua hộp chọn tệp hệ thống đã đạt trên máy ảo Android nhưng chưa kiểm trên điện thoại thật.
 - Chưa kiểm lời đọc và cây trợ năng UIA của Narrator sau [#288](https://github.com/nqquang1412/anesthesia-study-hub/issues/288). Chưa đo giọng đọc thật của NVDA và kết quả gõ EVKey từng ô. Lời báo tự chấm có thể bị câu kế tiếp ngắt. [#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)
