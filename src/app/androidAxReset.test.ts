@@ -1,0 +1,152 @@
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  resetAndroidAxResetStateForTests,
+  useAndroidAxReset,
+} from './androidAxReset';
+
+function Harness({ ready }: { ready: boolean }) {
+  useAndroidAxReset(ready);
+  return createElement(
+    'div',
+    { className: 'app-shell' },
+    createElement(
+      'nav',
+      { 'aria-label': 'Điều hướng chính' },
+      createElement('button', { type: 'button' }, 'Tổng quan'),
+      createElement('button', { type: 'button' }, 'Thư viện'),
+    ),
+    createElement(
+      'main',
+      null,
+      createElement(
+        'section',
+        { className: 'today-card' },
+        createElement('button', { type: 'button' }, 'Mở danh mục'),
+        createElement('input', {
+          type: 'search',
+          'aria-label': 'Tìm bài',
+          defaultValue: 'thuoc me',
+        }),
+      ),
+      createElement(
+        'div',
+        { role: 'status', 'aria-live': 'polite', 'data-testid': 'live-status' },
+        createElement('button', { type: 'button' }, 'Đóng thông báo'),
+      ),
+      createElement(
+        'div',
+        { 'aria-hidden': 'true', 'data-testid': 'hidden-box' },
+        createElement('button', { type: 'button' }, 'Ẩn'),
+      ),
+    ),
+  );
+}
+
+describe('useAndroidAxReset', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  let rafQueue: FrameRequestCallback[];
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    resetAndroidAxResetStateForTests();
+    rafQueue = [];
+    vi.useFakeTimers();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    host = document.createElement('div');
+    host.id = 'root';
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    resetAndroidAxResetStateForTests();
+  });
+
+  const flushRaf = () => {
+    const batch = rafQueue.splice(0, rafQueue.length);
+    for (const cb of batch) cb(performance.now());
+  };
+
+  it('trả về wait-ready khi trang chưa dựng xong hoặc còn khung xương dash-loading', () => {
+    act(() => root.render(createElement(Harness, { ready: false })));
+    expect(window.__ashRefreshAndroidAx?.(1)).toBe('wait-ready');
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBe(0);
+
+    act(() => root.render(createElement(Harness, { ready: true })));
+    const skeleton = document.createElement('div');
+    skeleton.className = 'dash-loading';
+    host.appendChild(skeleton);
+    expect(window.__ashRefreshAndroidAx?.(1)).toBe('wait-ready');
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBe(0);
+
+    skeleton.remove();
+    expect(window.__ashRefreshAndroidAx?.(1)).toBe('scheduled');
+  });
+
+  it('hoãn làm mới khi đang gõ dở Telex/VNI (compositionstart) và không cướp tiêu điểm hay vùng chọn', () => {
+    act(() => root.render(createElement(Harness, { ready: true })));
+
+    const input = host.querySelector('input')!;
+    input.focus();
+    input.setSelectionRange(3, 6);
+    const onBlur = vi.fn();
+    input.addEventListener('blur', onBlur);
+
+    input.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    expect(window.__ashRefreshAndroidAx?.(1)).toBe('wait-composing');
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBe(0);
+
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    expect(window.__ashRefreshAndroidAx?.(1)).toBe('scheduled');
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(3);
+    expect(input.selectionEnd).toBe(6);
+    expect(input.value).toBe('thuoc me');
+    expect(onBlur).not.toHaveBeenCalled();
+
+    const probes = [...document.querySelectorAll<HTMLElement>('[data-ash-ax-probe]')];
+    expect(probes.length).toBeGreaterThan(0);
+    for (const probe of probes) {
+      expect(probe.getAttribute('role')).toBe('group');
+      expect(probe.getAttribute('aria-label')).toBeNull();
+      expect(probe.getAttribute('aria-live')).toBeNull();
+      expect(probe.getAttribute('tabindex')).toBeNull();
+      expect(probe.textContent).toBe('');
+      expect(probe.style.position).toBe('fixed');
+      expect(probe.style.opacity).toBe('0');
+      expect(probe.style.pointerEvents).toBe('none');
+      expect(probe.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+      expect(probe.closest('[aria-hidden="true"]')).toBeNull();
+      expect(probe.closest('button, input, textarea, select, a')).toBeNull();
+    }
+
+    act(() => {
+      flushRaf();
+    });
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBeGreaterThan(0);
+    act(() => {
+      flushRaf();
+    });
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBe(0);
+    expect(document.activeElement).toBe(input);
+    expect(onBlur).not.toHaveBeenCalled();
+
+    expect(window.__ashRefreshAndroidAx?.(1)).toBe('already-done');
+    expect(window.__ashRefreshAndroidAx?.(2)).toBe('scheduled');
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBe(0);
+  });
+});

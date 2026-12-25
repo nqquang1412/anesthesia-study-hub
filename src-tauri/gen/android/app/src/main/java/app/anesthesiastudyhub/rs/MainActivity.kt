@@ -2,8 +2,14 @@ package app.anesthesiastudyhub.rs
 
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.view.ActionMode
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -11,12 +17,15 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import app.anesthesiastudyhub.bridge.ActivityRequests
 import app.anesthesiastudyhub.bridge.AshGoogleAuthPlugin
 import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
 import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
 import app.anesthesiastudyhub.bridge.SystemBarHost
+import app.anesthesiastudyhub.bridge.WebViewAxResetCoordinator
 import app.anesthesiastudyhub.bridge.applySystemBarTone
 import app.anesthesiastudyhub.bridge.normalizeDisplayTheme
 import app.anesthesiastudyhub.bridge.syncApplicationNightMode
@@ -28,11 +37,21 @@ class MainActivity : TauriActivity(), SystemBarHost {
   private var surfaceTone: String? = null
   private var refreshInsets: (() -> Unit)? = null
   private var currentWebView: WebView? = null
+  private var closing = false
   private var touchBridge: PdfTouchBridge? = null
+  private var layoutListener: View.OnLayoutChangeListener? = null
+  private var axResetSession: WebViewAxResetCoordinator.Session? = null
+  private var axStateListener: AccessibilityManager.AccessibilityStateChangeListener? = null
   private var barRequest = 0
 
   private companion object {
     var createdBefore = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val axResetCoordinator = WebViewAxResetCoordinator(
+      post = { mainHandler.post(it) },
+      postDelayed = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
+      cancel = { mainHandler.removeCallbacks(it) },
+    )
   }
 
   private fun cachedDisplayTheme(): String =
@@ -40,8 +59,23 @@ class MainActivity : TauriActivity(), SystemBarHost {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    if (closing) {
+      // Wry còn cấu hình view và gắn IPC sau khi hook này trả về.
+      Log.e("AshLifecycle", "onWebViewCreate sau khi Activity đã đóng")
+      return
+    }
+    axStateListener?.let {
+      getSystemService(AccessibilityManager::class.java)?.removeAccessibilityStateChangeListener(it)
+    }
+    axStateListener = null
+    axResetSession?.detach()
+    axResetSession = null
+    layoutListener?.let { currentWebView?.removeOnLayoutChangeListener(it) }
+    layoutListener = null
+
     currentWebView = webView
-    touchBridge = PdfTouchBridge(webView).also { webView.addJavascriptInterface(it, "__ashTouch") }
+    touchBridge = PdfTouchBridge(webView) { !closing && currentWebView === webView }
+      .also { webView.addJavascriptInterface(it, "__ashTouch") }
     val initialTone = surfaceTone ?: cachedDisplayTheme()
     webView.setBackgroundColor(systemBarBackgroundColor(initialTone))
     // Insets và đáy WebView phải cùng hệ tọa độ cửa sổ. IME đã bao gồm thanh
@@ -49,6 +83,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
     val location = IntArray(2)
     var previous: String? = null
     fun publishIme() {
+      if (closing || currentWebView !== webView) return
       val insets = ViewCompat.getRootWindowInsets(webView) ?: return
       val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -77,16 +112,19 @@ class MainActivity : TauriActivity(), SystemBarHost {
       view.post { publishIme() }
       ViewCompat.onApplyWindowInsets(view, insets)
     }
-    webView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishIme() }
+    val onLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishIme() }
+    layoutListener = onLayout
+    webView.addOnLayoutChangeListener(onLayout)
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
+        if (closing || currentWebView !== webView) return
         // Back đầu tiên chỉ ẩn IME, kể cả khi WebView chưa nhận insets mới.
         if (ViewCompat.getRootWindowInsets(webView)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
           WindowCompat.getInsetsController(window, webView).hide(WindowInsetsCompat.Type.ime())
           return
         }
         webView.evaluateJavascript("window.__ashHandleBack?.()") { handled ->
-          if (handled == "false" && !isFinishing && !isDestroyed) {
+          if (!closing && currentWebView === webView && handled == "false" && !isFinishing && !isDestroyed) {
             isEnabled = false
             try {
               onBackPressedDispatcher.onBackPressed()
@@ -97,6 +135,42 @@ class MainActivity : TauriActivity(), SystemBarHost {
         }
       }
     })
+
+    val accessibilityManager = getSystemService(AccessibilityManager::class.java)
+    val session = axResetCoordinator.attachWebView(
+      isAccessibilityEnabled = {
+        !closing && !isFinishing && !isDestroyed && currentWebView === webView &&
+          accessibilityManager?.isEnabled == true
+      },
+      hasNodeProvider = {
+        !closing && !isFinishing && !isDestroyed && currentWebView === webView &&
+          webView.accessibilityNodeProvider != null
+      },
+      evaluateRefresh = { generation, callback ->
+        if (closing || isFinishing || isDestroyed || currentWebView !== webView) {
+          return@attachWebView
+        }
+        webView.evaluateJavascript("window.__ashRefreshAndroidAx?.($generation)") { value ->
+          if (!closing && !isFinishing && !isDestroyed && currentWebView === webView) {
+            callback(value)
+          }
+        }
+      },
+    )
+    axResetSession = session
+    val listener = AccessibilityManager.AccessibilityStateChangeListener { enabled ->
+      if (!closing && currentWebView === webView) {
+        session.onAccessibilityStateChanged(enabled)
+      }
+    }
+    axStateListener = listener
+    accessibilityManager?.addAccessibilityStateChangeListener(listener)
+    session.onAccessibilityStateChanged(accessibilityManager?.isEnabled == true)
+  }
+
+  override fun onWebViewHistoryChanged(webView: WebView) {
+    if (closing || currentWebView !== webView) return
+    super.onWebViewHistoryChanged(webView)
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -109,11 +183,12 @@ class MainActivity : TauriActivity(), SystemBarHost {
     touchBridge?.quietActionMode(callback, type) ?: super.onWindowStartingActionMode(callback, type)
 
   override fun updateSystemBars(theme: String, surfaceTone: String?) {
+    if (closing) return
     syncApplicationNightMode(theme)
     if (this.surfaceTone == null) refreshInsets?.invoke()
     val request = ++barRequest
     fun apply(tone: String) {
-      if (request != barRequest || isDestroyed || isFinishing) return
+      if (closing || request != barRequest || isDestroyed || isFinishing) return
       this.surfaceTone = tone
       applySystemBarTone(tone)
       currentWebView?.setBackgroundColor(systemBarBackgroundColor(tone))
@@ -126,6 +201,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
     // IPC Rust cũ chỉ chuyển theme. Đọc đúng bề mặt của tài liệu hiện hành
     // kể cả khi lệnh đổi theme toàn ứng dụng đến sau lệnh mở lớp phủ.
     view.evaluateJavascript("document.documentElement.dataset.surfaceTone") { value ->
+      if (closing || currentWebView !== view) return@evaluateJavascript
       apply(when (value) {
         "\"light\"" -> "light"
         "\"dark\"" -> "dark"
@@ -170,10 +246,43 @@ class MainActivity : TauriActivity(), SystemBarHost {
   }
 
   override fun onDestroy() {
+    closing = true
+    axStateListener?.let {
+      getSystemService(AccessibilityManager::class.java)?.removeAccessibilityStateChangeListener(it)
+    }
+    axStateListener = null
+    axResetSession?.detach()
+    axResetSession = null
+    val onLayout = layoutListener
+    layoutListener = null
+    val webView = currentWebView
     currentWebView = null
     touchBridge = null
     refreshInsets = null
-    requests.detach(this, isChangingConfigurations)
-    super.onDestroy()
+    try {
+      requests.detach(this, isChangingConfigurations)
+      if (webView == null) return
+      // Wry tạo WebView mới cả khi giữ lại cửa sổ Rust qua đổi cấu hình.
+      ViewCompat.setOnApplyWindowInsetsListener(webView, null)
+      if (onLayout != null) {
+        webView.removeOnLayoutChangeListener(onLayout)
+      }
+      webView.removeJavascriptInterface("__ashTouch")
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        WebViewCompat.removeWebMessageListener(webView, "ipc")
+      } else {
+        webView.removeJavascriptInterface("ipc")
+      }
+      webView.stopLoading()
+      (webView.parent as? ViewGroup)?.removeView(webView)
+      if (webView.parent != null || webView.isAttachedToWindow) {
+        Log.e("AshLifecycle", "destroyWebView không thể tách khỏi cửa sổ")
+        return
+      }
+      webView.destroy()
+      axResetCoordinator.onWebViewDestroyed()
+    } finally {
+      super.onDestroy()
+    }
   }
 }

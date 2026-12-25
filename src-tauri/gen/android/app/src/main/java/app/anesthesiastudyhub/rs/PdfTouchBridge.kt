@@ -1,6 +1,8 @@
 package app.anesthesiastudyhub.rs
 
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.ActionMode
 import android.view.HapticFeedbackConstants
 import android.view.Menu
@@ -12,7 +14,8 @@ import android.webkit.WebView
 import android.widget.PopupMenu
 
 /** `window.__ashTouch`: trang web chỉ bật/tắt vùng chọn chữ PDF và báo thẻ vừa qua ngưỡng chấm. */
-class PdfTouchBridge(private val webView: WebView) {
+class PdfTouchBridge(private val webView: WebView, private val isCurrent: () -> Boolean) {
+  private val mainHandler = Handler(Looper.getMainLooper())
   @Volatile private var pdfSelection = false
   private var quietMode: QuietActionMode? = null
 
@@ -25,7 +28,8 @@ class PdfTouchBridge(private val webView: WebView) {
   /** Theo cài đặt rung của hệ thống, không cần quyền VIBRATE. */
   @JavascriptInterface
   fun swipeThreshold() {
-    webView.post {
+    mainHandler.post {
+      if (!isCurrent()) return@post
       webView.performHapticFeedback(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
           HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
@@ -46,7 +50,7 @@ class PdfTouchBridge(private val webView: WebView) {
 
   /** Null khi menu hệ thống vẫn cần hiện: ô nhập, chữ ngoài trang PDF hoặc đang dùng TalkBack. */
   fun quietActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
-    if (!pdfSelection || type != ActionMode.TYPE_FLOATING) return null
+    if (!isCurrent() || !pdfSelection || type != ActionMode.TYPE_FLOATING) return null
     val accessibility = webView.context.getSystemService(AccessibilityManager::class.java)
     if (accessibility?.isTouchExplorationEnabled == true) return null
     return QuietActionMode(webView, callback).also { quietMode = it }
