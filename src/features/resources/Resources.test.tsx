@@ -1531,3 +1531,43 @@ describe('#293 · nhịp đổi màn OSCE trên Android', () => {
     expect(mock).toHaveBeenCalledTimes(1);
   });
 });
+
+it('#320 · Tìm trong Thư viện báo Trang gần đúng khi pageApproximate=true và không báo khi chính xác', async () => {
+  const body = create('osce').payload;
+  body.sources = [
+    { ...body.sources[0], sourceId: 's-approx', title: "Miller's Anesthesia", location: 'tr. 2212' },
+    { ...body.sources[0], sourceId: 's-exact', title: "Miller's Anesthesia", location: 'tr. 1397.e2' },
+  ];
+  const openBook = vi.fn();
+  mock.mockImplementation(async (op, args) => {
+    if (op === 'resource_get') {
+      return { itemId: 'qa-320', heads: [{ revisionId: 'r1', payload: body }], notes: [], history: [] };
+    }
+    if (op === 'resource_sources') {
+      const req = (args as { request?: { source?: string } })?.request;
+      if (req?.source === 's-approx') {
+        return [{ bookId: 'b-1', bookTitle: "Miller's Anesthesia", pageIndex: 2763, printedPage: '2212', pageApproximate: true }];
+      }
+      return [{ bookId: 'b-1', bookTitle: "Miller's Anesthesia", pageIndex: 1796, printedPage: '1397.e2', pageApproximate: false }];
+    }
+    return undefined;
+  });
+  await act(async () => root.render(<Resources initial="qa-320" openBook={openBook} exit={vi.fn()} />));
+  await act(async () => button('Xem nguồn').click());
+  const dialog = container.querySelector<HTMLDialogElement>('dialog.rs-sources[open]')!;
+  const findBtns = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).filter((b) =>
+    b.textContent?.includes('Tìm trong Thư viện'),
+  );
+  expect(findBtns).toHaveLength(2);
+
+  await act(async () => findBtns[0].click());
+  expect(dialog.textContent).toContain("Miller's Anesthesia · Trang PDF 2764");
+  expect(dialog.textContent).toContain('Trang gần đúng');
+
+  await act(async () => findBtns[1].click());
+  expect(dialog.textContent).toContain("Miller's Anesthesia · Trang PDF 1797");
+  const approxStatuses = Array.from(dialog.querySelectorAll('[role="status"]')).filter((el) =>
+    el.textContent?.includes('Trang gần đúng'),
+  );
+  expect(approxStatuses).toHaveLength(1);
+});

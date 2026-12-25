@@ -610,6 +610,7 @@ export interface ResolvedCitation {
   pageIndex: number;
   printedPage: string | null;
   confidence: string;
+  pageApproximate?: boolean;
 }
 
 export interface QBankPreviewListItem {
