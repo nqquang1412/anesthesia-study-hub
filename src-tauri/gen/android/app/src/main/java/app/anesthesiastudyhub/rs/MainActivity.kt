@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityManager
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,6 +27,10 @@ import app.anesthesiastudyhub.bridge.AshGoogleAuthPlugin
 import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
 import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
+import app.anesthesiastudyhub.bridge.PendingSafNoticeStore
+import app.anesthesiastudyhub.bridge.SafPickerHost
+import app.anesthesiastudyhub.bridge.SafPickerKind
+import app.anesthesiastudyhub.bridge.SafPickerTracker
 import app.anesthesiastudyhub.bridge.SystemBarHost
 import app.anesthesiastudyhub.bridge.WebViewAxResetCoordinator
 import app.anesthesiastudyhub.bridge.applySystemBarTone
@@ -34,7 +39,7 @@ import app.anesthesiastudyhub.bridge.syncApplicationNightMode
 import app.anesthesiastudyhub.bridge.systemBarBackgroundColor
 import app.tauri.plugin.PluginManager
 
-class MainActivity : TauriActivity(), SystemBarHost {
+class MainActivity : TauriActivity(), SystemBarHost, SafPickerHost {
   private class ManagedWebView(
     val webView: WebView,
     var onLayout: View.OnLayoutChangeListener? = null,
@@ -44,6 +49,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
   )
 
   private lateinit var requests: ActivityRequests
+  private val safPickerTracker = SafPickerTracker()
   private var surfaceTone: String? = null
   private var refreshInsets: (() -> Unit)? = null
   private var currentWebView: WebView? = null
@@ -56,6 +62,8 @@ class MainActivity : TauriActivity(), SystemBarHost {
   private var barRequest = 0
 
   private companion object {
+    private const val KEY_SAF_PENDING_REQUEST = "ash.saf.pendingRequestKey"
+    private const val KEY_SAF_PENDING_KIND = "ash.saf.pendingKind"
     var createdBefore = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val axResetCoordinator = WebViewAxResetCoordinator(
@@ -312,6 +320,22 @@ class MainActivity : TauriActivity(), SystemBarHost {
     applySystemBarTone(surfaceTone ?: cachedDisplayTheme())
   }
 
+  override fun onSafPickerStarted(requestKey: String, kind: SafPickerKind) {
+    safPickerTracker.onStarted(requestKey, kind) { PendingSafNoticeStore.clear() }
+  }
+
+  override fun onSafPickerSettled(requestKey: String) {
+    safPickerTracker.onSettled(requestKey)
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    safPickerTracker.stateToSave()?.let { (key, kind) ->
+      outState.putString(KEY_SAF_PENDING_REQUEST, key)
+      outState.putString(KEY_SAF_PENDING_KIND, kind)
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -320,6 +344,19 @@ class MainActivity : TauriActivity(), SystemBarHost {
     applySystemBarTone(initialTheme)
     requests = ViewModelProvider(this)[ActivityRequests::class.java]
     requests.attach(this)
+    safPickerTracker.restore(
+      requestKey = savedInstanceState?.getString(KEY_SAF_PENDING_REQUEST),
+      kindWireId = savedInstanceState?.getString(KEY_SAF_PENDING_KIND),
+      register = { key, onResultCode ->
+        val launcher = activityResultRegistry.register(
+          key,
+          ActivityResultContracts.StartActivityForResult(),
+        ) { result -> onResultCode(result.resultCode) }
+        val unregister: () -> Unit = { launcher.unregister() }
+        unregister
+      },
+      onRecoveredOk = { kind -> PendingSafNoticeStore.record(kind) },
+    )
     // Rust đăng ký lần đầu. PluginManager sống theo tiến trình, còn cả lớp
     // Plugin của Tauri 2.13 giữ Activity truyền vào constructor của từng plugin.
     if (createdBefore) {
@@ -361,6 +398,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
     refreshInsets = null
     try {
       requests.detach(this, isChangingConfigurations)
+      safPickerTracker.onDestroy()
       // Wry tạo WebView mới cả khi giữ lại cửa sổ Rust qua đổi cấu hình.
       val snapshot = ArrayList(managedWebViews)
       for (entry in snapshot) {

@@ -38,7 +38,12 @@ import {
   type LibraryBook,
   type QuestionPoolFilter,
 } from './lib/tauriApi';
-import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
+import {
+  formatAndroidSafInterruptedNotice,
+  formatRestoreErrorVi,
+  isStoreLockedError,
+  subscribeAndroidSafPickerStart,
+} from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 import { clearAllDrafts } from './features/workbench/sessionDrafts';
 import {
@@ -188,6 +193,7 @@ export function App() {
   const storeLockErrorRef = useRef<string | null>(storeLockError);
   storeLockErrorRef.current = storeLockError;
   const [restoreRejectedNotice, setRestoreRejectedNotice] = useState<string | null>(null);
+  const [safInterruptedNotice, setSafInterruptedNotice] = useState<string | null>(null);
   const [activeSection, setSection] = useState<AppSection>('dashboard');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const hasBlockingProgress = () =>
@@ -512,6 +518,64 @@ export function App() {
     });
     return () => { active = false; };
   }, [examCheck]);
+
+  const safNoticePullingRef = useRef(false);
+  const safNoticeClearSeqRef = useRef(0);
+  const clearSafInterruptedNotice = useCallback(() => {
+    safNoticeClearSeqRef.current += 1;
+    setSafInterruptedNotice(null);
+  }, []);
+  const handleRestoreRejected = useCallback(
+    (msg: string | null) => {
+      setRestoreRejectedNotice(msg);
+      if (msg === null) {
+        clearSafInterruptedNotice();
+      }
+    },
+    [clearSafInterruptedNotice],
+  );
+  useEffect(
+    () => subscribeAndroidSafPickerStart(clearSafInterruptedNotice),
+    [clearSafInterruptedNotice],
+  );
+  useEffect(() => {
+    if (examCheck === 'checking' || !prefsReady) return;
+    if (typeof ashApi.androidTakePendingSafNotice !== 'function') return;
+    let active = true;
+    const pull = () => {
+      if (!active || appUnmountedRef.current || document.hidden || safNoticePullingRef.current) return;
+      safNoticePullingRef.current = true;
+      const clearSeqAtStart = safNoticeClearSeqRef.current;
+      void Promise.resolve(ashApi.androidTakePendingSafNotice())
+        .then((kind) => {
+          // Lệnh lấy thông báo là đọc một lần rồi xóa: đã lấy thì vẫn phải hiển thị
+          // kể cả khi effect chạy lại lúc lệnh đang chờ; chỉ bỏ qua khi App đã gỡ hẳn
+          // hoặc người dùng đã bắt đầu một lượt chọn/lưu SAF mới.
+          if (appUnmountedRef.current || safNoticeClearSeqRef.current !== clearSeqAtStart) return;
+          const message = formatAndroidSafInterruptedNotice(kind);
+          if (message) {
+            setSafInterruptedNotice(message);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          safNoticePullingRef.current = false;
+        });
+    };
+    const onVisibility = () => {
+      if (!document.hidden) pull();
+    };
+    pull();
+    window.addEventListener('focus', pull);
+    window.addEventListener('pageshow', pull);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', pull);
+      window.removeEventListener('pageshow', pull);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [examCheck, prefsReady]);
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -1261,6 +1325,7 @@ export function App() {
       const wasLocked = storeLockErrorRef.current !== null;
       setStoreLockError(null);
       setRestoreRejectedNotice(null);
+      clearSafInterruptedNotice();
       setSessionActive(false);
       setActiveSessionTitle(null);
       setReviewFocus(false);
@@ -1296,7 +1361,7 @@ export function App() {
         }
       }
     },
-    [notifyDataChanged],
+    [clearSafInterruptedNotice, notifyDataChanged],
   );
 
   const handleRecoveryRequired = useCallback((errMsg: string) => {
@@ -1313,21 +1378,42 @@ export function App() {
   });
   useAndroidAxReset(examCheck !== 'checking' && prefsReady);
 
-  const restoreRejectedBanner = restoreRejectedNotice && (
-    <div
-      role="alert"
-      data-testid="restore-rejected-notice"
-      className="fixed top-14 inset-x-3 z-(--z-front) mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2 text-body text-[var(--text-primary)] shadow-md"
-    >
-      <span>{restoreRejectedNotice}</span>
-      <button
-        type="button"
-        className="ash-btn min-h-touch shrink-0"
-        data-variant="ghost"
-        onClick={() => setRestoreRejectedNotice(null)}
-      >
-        Đóng
-      </button>
+  const restoreRejectedBanner = (restoreRejectedNotice || safInterruptedNotice) && (
+    <div className="fixed top-14 inset-x-3 z-(--z-front) mx-auto flex w-fit max-w-full flex-col items-center gap-2">
+      {restoreRejectedNotice && (
+        <div
+          role="alert"
+          data-testid="restore-rejected-notice"
+          className="flex w-fit max-w-full items-center gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2 text-body text-[var(--text-primary)] shadow-md"
+        >
+          <span>{restoreRejectedNotice}</span>
+          <button
+            type="button"
+            className="ash-btn min-h-touch shrink-0"
+            data-variant="ghost"
+            onClick={() => setRestoreRejectedNotice(null)}
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+      {safInterruptedNotice && (
+        <div
+          role="alert"
+          data-testid="saf-interrupted-notice"
+          className="flex w-fit max-w-full items-center gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2 text-body text-[var(--text-primary)] shadow-md"
+        >
+          <span>{safInterruptedNotice}</span>
+          <button
+            type="button"
+            className="ash-btn min-h-touch shrink-0"
+            data-variant="ghost"
+            onClick={() => setSafInterruptedNotice(null)}
+          >
+            Đóng
+          </button>
+        </div>
+      )}
     </div>
   );
   const activeNotice = appNotice ?? notice;
@@ -1347,6 +1433,7 @@ export function App() {
   );
   if (examCheck === 'failed') return (
     <main className="p-6">
+      {restoreRejectedBanner}
       {preferenceNotice}
       <p role="alert">Chưa kiểm tra được phiên thi đang làm.</p>
       <button
@@ -1370,7 +1457,7 @@ export function App() {
           rescueNotice={storeLockError}
           onDataChanged={handleSettingsDataChanged}
           onRecoveryRequired={handleRecoveryRequired}
-          onRestoreRejected={setRestoreRejectedNotice}
+          onRestoreRejected={handleRestoreRejected}
         />
       </main>
     );
@@ -1414,7 +1501,7 @@ export function App() {
       rescueNotice={storeLockError}
       onDataChanged={handleSettingsDataChanged}
       onRecoveryRequired={handleRecoveryRequired}
-      onRestoreRejected={setRestoreRejectedNotice}
+      onRestoreRejected={handleRestoreRejected}
     />
   );
   const shell = (

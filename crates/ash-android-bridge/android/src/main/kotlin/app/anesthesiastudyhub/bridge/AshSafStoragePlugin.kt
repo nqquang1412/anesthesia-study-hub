@@ -3,6 +3,7 @@ package app.anesthesiastudyhub.bridge
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -38,7 +39,11 @@ private const val PICKER_CLOSED = "Cửa sổ chọn tệp đã đóng. Vui lòn
 
 // Tauri 2.13 điều phối lệnh có WebView trên luồng UI. Không dùng Activity
 // của plugin hiện hành khi nguồn đã mất hoặc IPC thiếu ngữ cảnh.
-internal fun Invoke.withRequest(closed: String, start: (ComponentActivity, AndroidRequest) -> Unit) {
+internal fun Invoke.withRequest(
+    closed: String,
+    closeOnConfigChange: Boolean = false,
+    start: (ComponentActivity, AndroidRequest) -> Unit,
+) {
     val origin = activity as? ComponentActivity
     val request = beginRequest(
         origin, this, closed,
@@ -50,6 +55,7 @@ internal fun Invoke.withRequest(closed: String, start: (ComponentActivity, Andro
             else call.reject(message)
         },
         requests = { ViewModelProvider(it)[ActivityRequests::class.java].pending },
+        closeOnConfigChange = closeOnConfigChange,
     ) ?: return
     try {
         start(requireNotNull(origin), request)
@@ -61,19 +67,37 @@ internal fun Invoke.withRequest(closed: String, start: (ComponentActivity, Andro
 internal fun <I> AndroidRequest.launch(
     contract: ActivityResultContract<I, ActivityResult>,
     input: I,
+    key: String = "ash_request_${UUID.randomUUID()}",
+    onBeforeLaunch: ((ComponentActivity) -> Unit)? = null,
+    onLaunchFailed: ((ComponentActivity) -> Unit)? = null,
     result: (ComponentActivity, Invoke, ActivityResult) -> Unit,
 ) {
-    val key = "ash_request_${UUID.randomUUID()}"
-    launch({ host, callback ->
-        val launcher = host.activityResultRegistry.register(key, contract) { callback(it) }
-        RequestLauncher({ launcher.launch(input) }, { launcher.unregister() })
-    }, result)
+    launch(
+        register = { host, callback ->
+            val launcher = host.activityResultRegistry.register(key, contract) { callback(it) }
+            RequestLauncher(
+                launch = {
+                    onBeforeLaunch?.invoke(host)
+                    launcher.launch(input)
+                },
+                unregister = { launcher.unregister() },
+            )
+        },
+        onLaunchFailed = onLaunchFailed,
+        result = result,
+    )
+}
+
+@InvokeArg
+internal class PickZipArgs {
+    var purpose: String? = null
 }
 
 @InvokeArg
 internal class ExportZipArgs {
     var sourcePath: String? = null
     var suggestedFilename: String? = null
+    var purpose: String? = null
 }
 
 @InvokeArg
@@ -159,20 +183,48 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
     private fun launchPicker(
         invoke: Invoke,
         intent: Intent,
+        kind: SafPickerKind,
         handleResult: SafResultHandler.(Invoke, ActivityResult) -> Unit,
     ) {
-        invoke.withRequest(PICKER_CLOSED) { _, pending -> pending.openDocument(intent, handleResult) }
+        invoke.withRequest(PICKER_CLOSED, closeOnConfigChange = true) { _, pending ->
+            pending.openDocument(intent, kind, handleResult)
+        }
     }
 
     private fun AndroidRequest.openDocument(
         intent: Intent,
+        kind: SafPickerKind,
         handleResult: SafResultHandler.(Invoke, ActivityResult) -> Unit,
     ) {
-        launch(ActivityResultContracts.StartActivityForResult(), intent) { host, call, result ->
-            // Sau khi nhận URI, tác vụ sao chép tự hoàn tất và giữ lease đến khi ghi xong.
+        val key = "ash_saf_${UUID.randomUUID()}"
+        launch(
+            contract = ActivityResultContracts.StartActivityForResult(),
+            input = intent,
+            key = key,
+            onBeforeLaunch = { host ->
+                (host as? SafPickerHost)?.onSafPickerStarted(key, kind)
+            },
+            onLaunchFailed = { host ->
+                (host as? SafPickerHost)?.onSafPickerSettled(key)
+            },
+        ) { host, call, result ->
+            // Ranh giới kết quả vừa tới: xóa trạng thái chờ picker trước khi bắt đầu chép/xuất
+            // để việc tạo lại Activity trong lúc đang xử lý không cắt ngang thao tác đã nhận URI.
+            (host as? SafPickerHost)?.onSafPickerSettled(key)
             if (host.isFinishing || host.isDestroyed) call.reject(PICKER_CLOSED)
-            else SafResultHandler(host).handleResult(call, result)
+            else SafResultHandler(host.applicationContext).handleResult(call, result)
         }
+    }
+
+    @Command
+    fun takePendingPickerNotice(invoke: Invoke) {
+        val kind = PendingSafNoticeStore.take()
+        val ret = JSObject().apply {
+            if (kind != null) {
+                put("kind", kind.wireId)
+            }
+        }
+        invoke.resolve(ret)
     }
 
     @Command
@@ -181,7 +233,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/pdf"
         }
-        launchPicker(invoke, intent, SafResultHandler::handlePdfPicked)
+        launchPicker(invoke, intent, SafPickerKind.PDF_IMPORT, SafResultHandler::handlePdfPicked)
     }
 
     @Command
@@ -191,7 +243,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             type = "application/pdf"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
-        launchPicker(invoke, intent, SafResultHandler::handlePdfsPicked)
+        launchPicker(invoke, intent, SafPickerKind.PDF_IMPORT, SafResultHandler::handlePdfsPicked)
     }
 
     @Command
@@ -217,12 +269,17 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun pickAndImportZip(invoke: Invoke) {
+        val args = invoke.parseArgs(PickZipArgs::class.java)
+        val kind = when (args.purpose) {
+            SafPickerKind.SYNC_IMPORT.wireId -> SafPickerKind.SYNC_IMPORT
+            else -> SafPickerKind.QBANK_IMPORT
+        }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
         }
-        launchPicker(invoke, intent, SafResultHandler::handleZipPicked)
+        launchPicker(invoke, intent, kind, SafResultHandler::handleZipPicked)
     }
 
     @Command
@@ -232,12 +289,12 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
         }
-        launchPicker(invoke, intent, SafResultHandler::handleBackupZipPicked)
+        launchPicker(invoke, intent, SafPickerKind.BACKUP_RESTORE, SafResultHandler::handleBackupZipPicked)
     }
 
     @Command
     fun exportZipToSaf(invoke: Invoke) {
-        invoke.withRequest(PICKER_CLOSED) { origin, pending ->
+        invoke.withRequest(PICKER_CLOSED, closeOnConfigChange = true) { origin, pending ->
             pending.createZip(origin, invoke.parseArgs(ExportZipArgs::class.java))
         }
     }
@@ -267,16 +324,21 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
 
+        val kind = when (args.purpose) {
+            SafPickerKind.SYNC_EXPORT.wireId -> SafPickerKind.SYNC_EXPORT
+            else -> SafPickerKind.BACKUP_EXPORT
+        }
+
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/zip"
             putExtra(Intent.EXTRA_TITLE, suggestedName)
         }
-        openDocument(intent) { call, result -> handleZipExported(call, result, sourceFile) }
+        openDocument(intent, kind) { call, result -> handleZipExported(call, result, sourceFile) }
     }
 }
 
-private class SafResultHandler(private val activity: Activity) {
+private class SafResultHandler(private val appContext: Context) {
     private companion object {
         val copyExecutor = Executors.newSingleThreadExecutor()
     }
@@ -314,7 +376,7 @@ private class SafResultHandler(private val activity: Activity) {
         fileKindLabel: String,
         sizeLimitCheck: ((Long) -> Boolean)? = null,
     ): Pair<File, Long> {
-        val targetDir = File(activity.filesDir, relativeDir)
+        val targetDir = File(appContext.filesDir, relativeDir)
         if (!targetDir.exists() && !targetDir.mkdirs()) {
             throw IOException("Không thể tạo thư mục lưu $fileKindLabel nội bộ")
         }
@@ -323,7 +385,7 @@ private class SafResultHandler(private val activity: Activity) {
         var tmpFile: File? = File(targetDir, "$fileName.tmp")
         try {
             var totalBytes = 0L
-            val inputStream = activity.contentResolver.openInputStream(uri)
+            val inputStream = appContext.contentResolver.openInputStream(uri)
                 ?: throw IOException("Không thể đọc luồng dữ liệu $fileKindLabel đã chọn")
 
             inputStream.use { input ->
@@ -362,7 +424,7 @@ private class SafResultHandler(private val activity: Activity) {
 
     private fun queryFileSize(uri: Uri): Long? {
         return try {
-            activity.contentResolver.query(
+            appContext.contentResolver.query(
                 uri,
                 arrayOf(OpenableColumns.SIZE),
                 null,
@@ -383,7 +445,7 @@ private class SafResultHandler(private val activity: Activity) {
 
     private fun queryDisplayName(uri: Uri): String? {
         return try {
-            activity.contentResolver.query(
+            appContext.contentResolver.query(
                 uri,
                 arrayOf(OpenableColumns.DISPLAY_NAME),
                 null,
@@ -544,13 +606,13 @@ private class SafResultHandler(private val activity: Activity) {
                 val zipId = UUID.randomUUID().toString()
                 val displayName = queryDisplayName(uri)
                 val declaredSize = queryFileSize(uri)
-                val tmpDir = File(activity.filesDir, "ash_data/tmp")
+                val tmpDir = File(appContext.filesDir, "ash_data/tmp")
                 if (!tmpDir.exists() && !tmpDir.mkdirs()) {
                     throw IOException("Không thể tạo thư mục tạm để tiếp nhận tệp sao lưu")
                 }
                 val (destFile, totalBytes) = SafValidators.copyBackupStreamToTempAndPublish(
                     openInput = {
-                        activity.contentResolver.openInputStream(uri)
+                        appContext.contentResolver.openInputStream(uri)
                             ?: throw IOException("Không thể đọc luồng dữ liệu ZIP sao lưu đã chọn")
                     },
                     declaredSize = declaredSize,
@@ -583,7 +645,7 @@ private class SafResultHandler(private val activity: Activity) {
         copyExecutor.execute {
             try {
                 var totalBytes = 0L
-                val outputStream = activity.contentResolver.openOutputStream(uri, "w")
+                val outputStream = appContext.contentResolver.openOutputStream(uri, "w")
                     ?: throw IOException("Không thể mở đích lưu ZIP qua SAF")
                 outputStream.use { output ->
                     FileInputStream(sourceFile).use { input ->
@@ -598,7 +660,7 @@ private class SafResultHandler(private val activity: Activity) {
                     }
                 }
                 val displayName = try {
-                    activity.contentResolver.query(
+                    appContext.contentResolver.query(
                         uri,
                         arrayOf(OpenableColumns.DISPLAY_NAME),
                         null,

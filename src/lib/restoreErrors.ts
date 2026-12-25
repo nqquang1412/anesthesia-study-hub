@@ -51,6 +51,43 @@ export function sanitizeBookLabel(raw: string): string {
 export const RESTORE_CLEANUP_WARNING_VI =
   'Khôi phục đã hoàn tất nhưng chưa dọn được một số tệp tạm trên thiết bị. Dữ liệu đã được lưu an toàn; bạn có thể khởi động lại ứng dụng sau.';
 
+const ANDROID_SAF_INTERRUPTED_MESSAGES: Record<string, string> = {
+  backup_restore:
+    'Chưa khôi phục gì. Android đã tải lại ứng dụng khi bạn đang chọn tệp. Hãy chọn lại tệp.',
+  pdf_import:
+    'Chưa nhập sách PDF nào. Android đã tải lại ứng dụng khi bạn đang chọn tệp. Hãy chọn lại tệp.',
+  qbank_import:
+    'Chưa nhập bộ câu hỏi nào. Android đã tải lại ứng dụng khi bạn đang chọn tệp. Hãy chọn lại tệp.',
+  sync_import:
+    'Chưa nhập gói đồng bộ nào. Android đã tải lại ứng dụng khi bạn đang chọn tệp. Hãy chọn lại tệp.',
+  backup_export:
+    'Chưa xuất bản sao lưu. Android đã tải lại ứng dụng khi bạn đang chọn nơi lưu. Tệp vừa tạo có thể trống và chưa phải bản sao lưu. Hãy xuất lại.',
+  sync_export:
+    'Chưa xuất gói đồng bộ. Android đã tải lại ứng dụng khi bạn đang chọn nơi lưu. Tệp vừa tạo có thể trống và chưa phải gói đồng bộ. Hãy xuất lại.',
+};
+
+export function formatAndroidSafInterruptedNotice(kind: string | null | undefined): string | null {
+  if (!kind) return null;
+  return Object.hasOwn(ANDROID_SAF_INTERRUPTED_MESSAGES, kind)
+    ? ANDROID_SAF_INTERRUPTED_MESSAGES[kind]
+    : null;
+}
+
+const androidSafPickerStartListeners = new Set<() => void>();
+
+export function notifyAndroidSafPickerStart(): void {
+  for (const listener of [...androidSafPickerStartListeners]) {
+    listener();
+  }
+}
+
+export function subscribeAndroidSafPickerStart(listener: () => void): () => void {
+  androidSafPickerStartListeners.add(listener);
+  return () => {
+    androidSafPickerStartListeners.delete(listener);
+  };
+}
+
 const restoreMessages = {
   exam_active: 'Đang có bài thi chưa kết thúc. Hãy nộp bài hoặc chờ hết giờ rồi thử lại.',
   storage_busy: 'Kho dữ liệu đang bận hoặc có tệp đang bị khóa. Hãy đóng tệp đang mở rồi thử lại.',

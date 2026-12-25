@@ -300,7 +300,7 @@ pub async fn qbank_pick_and_import_gmhs_zip_android(
     webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<ImportSummary, String> {
-    let picked = ash_android_bridge::pick_and_import_zip(&webview)
+    let picked = ash_android_bridge::pick_and_import_zip(&webview, "qbank_import")
         .await
         .map_err(|e| e.to_string())?;
     let cleanup_guard =
@@ -723,6 +723,7 @@ pub async fn backup_export_zip_dialog(
             &webview,
             &staged_zip.display().to_string(),
             &default_name,
+            "backup_export",
         )
         .await
         {
