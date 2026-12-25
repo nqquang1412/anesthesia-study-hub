@@ -284,10 +284,8 @@ pub fn resolve_resource_source_matches(
     data_root: Option<&std::path::Path>,
 ) -> Vec<crate::knowledge::ResolvedCitation> {
     let parsed = crate::knowledge::parse_reference_source(&lookup.raw_reference);
-    if parsed.pdf_page.is_none()
-        && parsed.printed_page.is_none()
-        && parsed.chapter_hint.is_none()
-    {
+    let has_explicit_page = parsed.pdf_page.is_some() || parsed.printed_page.is_some();
+    if !has_explicit_page && parsed.chapter_hint.is_none() {
         return Vec::new();
     }
     lookup
@@ -300,7 +298,7 @@ pub fn resolve_resource_source_matches(
                 engine,
                 data_root,
             )
-            .filter(|m| m.page_index < book.page_count)
+            .filter(|m| m.page_index < book.page_count && (has_explicit_page || !m.page_approximate))
         })
         .collect()
 }

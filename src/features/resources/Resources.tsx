@@ -146,7 +146,7 @@ function Sources({
                 </button>
                 {m.pageApproximate && (
                   <p role="status">
-                    Trang gần đúng — không xác nhận được chính xác trang in, sẽ mở trang gần nhất.
+                    Trang gần đúng — sách không có số trang này hoặc thiếu số in, sẽ mở trang gần nhất.
                   </p>
                 )}
               </div>

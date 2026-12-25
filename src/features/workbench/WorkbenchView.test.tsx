@@ -9710,6 +9710,34 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
     expect(container!.querySelector('.split-pane .evidence-approx-notice')).toBeNull();
   });
 
+  it('#320 · nguồn chỉ có chương không có mục lục PDF không báo giả "Trang gần đúng" ở trang 1', async () => {
+    setViewportDesktop(true);
+    const state = makeTutorState(true, 1);
+    state.activeItem.referenceSource = "Miller's Anesthesia 10th Ed, Chương 7";
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+    mockedApi.knowledgeResolveCitation.mockResolvedValueOnce({
+      bookId: BOOK_MILLER.id,
+      bookTitle: BOOK_MILLER.title,
+      pageIndex: 0,
+      printedPage: null,
+      confidence: 'exact',
+      pageApproximate: true,
+    });
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId={state.session.id} />);
+    });
+
+    const btn = container!.querySelector<HTMLButtonElement>('.citation-card-btn')!;
+    await act(async () => {
+      btn.focus();
+      btn.click();
+    });
+    const notice = container!.querySelector('.split-pane .evidence-approx-notice[role="status"]');
+    expect(notice?.textContent).toContain('đầu sách');
+    expect(notice?.textContent).not.toContain('Trang gần đúng');
+  });
+
   it('#320 · hai lượt bấm trích dẫn nhanh liên tiếp không treo giao diện và không đóng sách đang mở ở Thư viện', async () => {
     setViewportDesktop(true);
     const state = makeTutorState(true, 1);

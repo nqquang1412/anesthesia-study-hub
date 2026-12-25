@@ -443,8 +443,10 @@ export function useWorkbenchEvidence({
         }
         const pageNotice = resolved.pageApproximate
           ? resolved.printedPage
-            ? `Trang gần đúng — chưa xác nhận được trang in ${resolved.printedPage} trong PDF.`
-            : 'Trang gần đúng — chưa tìm thấy trang khớp chính xác trong PDF.'
+            ? `Trang gần đúng — sách không có trang in ${resolved.printedPage} hoặc thiếu số trang, đã mở trang gần nhất.`
+            : resolved.pageIndex === 0
+              ? 'Chưa tìm thấy chương trong mục lục PDF — đang mở đầu sách.'
+              : 'Trang gần đúng — sách không có số trang này, đã mở trang gần nhất.'
           : null;
         const open = () => {
           openEvidence(resolved.bookId, resolved.pageIndex, null, resolved.bookTitle, pageNotice);

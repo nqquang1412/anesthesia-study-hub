@@ -823,7 +823,9 @@ fn resource_sources_resolves_en_label_and_closed_book_drift() {
         "sources": [
             {"sourceId": "s-en", "title": "Miller's Anesthesia", "version": "10", "location": "tr. 10.e2", "edition": "10", "author": "Miller", "checked": "2026-12-25", "rights": "QA"},
             {"sourceId": "s-drift", "title": "Miller's Anesthesia", "version": "10", "location": "tr. 14", "edition": "10", "author": "Miller", "checked": "2026-12-25", "rights": "QA"},
-            {"sourceId": "s-oob", "title": "Miller's Anesthesia", "version": "10", "location": "tr. 9999", "edition": "10", "author": "Miller", "checked": "2026-12-25", "rights": "QA"}
+            {"sourceId": "s-oob", "title": "Miller's Anesthesia", "version": "10", "location": "tr. 9999", "edition": "10", "author": "Miller", "checked": "2026-12-25", "rights": "QA"},
+            {"sourceId": "s-ch-notoc", "title": "Miller's Anesthesia", "version": "10", "location": "Chương 7", "edition": "10", "author": "Miller", "checked": "2026-12-25", "rights": "QA"},
+            {"sourceId": "s-sec-notoc", "title": "Miller's Anesthesia", "version": "10", "location": "Mục 1, 3, 5", "edition": "10", "author": "Miller", "checked": "2026-12-25", "rights": "QA"}
         ],
         "nodes": [
             {"id": "A", "kind": "end", "prompt": "P", "answer": "A", "source": "s-en", "edges": []}
@@ -856,6 +858,16 @@ fn resource_sources_resolves_en_label_and_closed_book_drift() {
         &json!({"itemId": item_id, "revisionId": rev_id, "source": "s-oob"}),
     )
     .unwrap();
+    let lookup_ch_notoc = ash_core::resources::prepare_resource_source_lookup(
+        &tx,
+        &json!({"itemId": item_id, "revisionId": rev_id, "source": "s-ch-notoc"}),
+    )
+    .unwrap();
+    let lookup_sec_notoc = ash_core::resources::prepare_resource_source_lookup(
+        &tx,
+        &json!({"itemId": item_id, "revisionId": rev_id, "source": "s-sec-notoc"}),
+    )
+    .unwrap();
     tx.commit().unwrap();
 
     // Book is strictly CLOSED in PdfEngine -> must match exact shifted pages with data_root!
@@ -886,6 +898,26 @@ fn resource_sources_resolves_en_label_and_closed_book_drift() {
     assert_eq!(oob_matches[0].page_index, 19);
     assert!(oob_matches[0].page_approximate);
 
+    // Chapter/section-only sources when PDF has NO TOC must return empty ("Chưa khớp") instead of fake PDF page 1
+    assert!(
+        ash_core::resources::resolve_resource_source_matches(
+            &lookup_ch_notoc,
+            Some(engine),
+            Some(tmp.path()),
+        )
+        .is_empty(),
+        "Chương 7 on PDF without TOC must not fabricate PDF page 1"
+    );
+    assert!(
+        ash_core::resources::resolve_resource_source_matches(
+            &lookup_sec_notoc,
+            Some(engine),
+            Some(tmp.path()),
+        )
+        .is_empty(),
+        "Mục 1, 3, 5 on PDF without TOC must not fabricate PDF page 1"
+    );
+
     // 2) Also verify execute("resource_sources") with open book resolves tr. 10.e2 cleanly
     engine.open_book(book_id, pdf_path).unwrap();
     let tx2 = conn.transaction().unwrap();
@@ -902,4 +934,119 @@ fn resource_sources_resolves_en_label_and_closed_book_drift() {
     assert_eq!(arr.len(), 1);
     assert_eq!(arr[0]["pageIndex"], 15);
     assert_eq!(arr[0]["pageApproximate"], false);
+}
+
+#[test]
+fn corrupt_sample_page_is_skipped_without_failing_book() {
+    let guard = acquire_engine();
+    let engine = &guard.engine;
+    let tmp = tempfile::tempdir().unwrap();
+
+    // 1) 10-page PDF where middle sample page idx=5 (also page_count/2 in /PageLabels probe)
+    // points to a corrupt/non-existent object (9999 0 R), while all other pages carry "100".."109".
+    let build_pdf_with_corrupt_mid_page = |with_labels: bool| -> Vec<u8> {
+        let total_pages = 10usize;
+        let corrupt_idx = 5usize;
+        let valid_count = total_pages - 1;
+        let total_objs = 3 + valid_count * 2;
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = vec![0usize; total_objs + 1];
+        let mut kids = Vec::with_capacity(total_pages);
+        let mut obj_slot = 0usize;
+        for idx in 0..total_pages {
+            if idx == corrupt_idx {
+                kids.push("9999 0 R".to_string());
+            } else {
+                kids.push(format!("{} 0 R", 4 + obj_slot * 2));
+                obj_slot += 1;
+            }
+        }
+
+        offsets[1] = out.len();
+        if with_labels {
+            out.extend_from_slice(
+                b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /St 100 >>] >> >>\nendobj\n",
+            );
+        } else {
+            out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        }
+        offsets[2] = out.len();
+        out.extend_from_slice(
+            format!(
+                "2 0 obj\n<< /Type /Pages /Kids [{}] /Count {total_pages} >>\nendobj\n",
+                kids.join(" ")
+            )
+            .as_bytes(),
+        );
+        offsets[3] = out.len();
+        out.extend_from_slice(
+            b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+        );
+        let mut slot = 0usize;
+        for idx in 0..total_pages {
+            if idx == corrupt_idx {
+                continue;
+            }
+            let page_obj = 4 + slot * 2;
+            let content_obj = page_obj + 1;
+            slot += 1;
+            offsets[page_obj] = out.len();
+            out.extend_from_slice(
+                format!(
+                    "{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n"
+                )
+                .as_bytes(),
+            );
+            let label = (100 + idx).to_string();
+            let x = if idx % 2 == 0 { 42.0 } else { 540.0 };
+            let stream = format!("BT /F1 11 Tf 1 0 0 1 {x} 764 Tm ({label}) Tj ET\n");
+            offsets[content_obj] = out.len();
+            out.extend_from_slice(
+                format!(
+                    "{content_obj} 0 obj\n<< /Length {} >>\nstream\n{stream}endstream\nendobj\n",
+                    stream.len()
+                )
+                .as_bytes(),
+            );
+        }
+        finalize_pdf(out, &offsets, "")
+    };
+
+    let margin_path = tmp.path().join("corrupt-sample-margin.pdf");
+    std::fs::write(&margin_path, build_pdf_with_corrupt_mid_page(false)).unwrap();
+    let margin_id = Uuid::new_v4();
+    engine.open_book(margin_id, margin_path).unwrap();
+    let res_margin = engine
+        .resolve_citation_page(CitationPageLookupRequest {
+            book_id: margin_id,
+            file_path: None,
+            file_sha256: Some("sha-corrupt-sample-margin"),
+            printed_label: Some("107"),
+            chapter_hint: None,
+            page_label_offset: 0,
+        })
+        .unwrap()
+        .expect("skipping corrupt sample page 5 must still resolve valid page 107");
+    assert_eq!(res_margin.page_index, 7);
+    assert!(!res_margin.approximate);
+    assert_eq!(res_margin.source, PageResolutionSource::Margin);
+
+    let labels_path = tmp.path().join("corrupt-sample-labels.pdf");
+    std::fs::write(&labels_path, build_pdf_with_corrupt_mid_page(true)).unwrap();
+    let labels_id = Uuid::new_v4();
+    engine.open_book(labels_id, labels_path).unwrap();
+    let res_labels = engine
+        .resolve_citation_page(CitationPageLookupRequest {
+            book_id: labels_id,
+            file_path: None,
+            file_sha256: Some("sha-corrupt-sample-labels"),
+            printed_label: Some("107"),
+            chapter_hint: None,
+            page_label_offset: 0,
+        })
+        .unwrap()
+        .expect("skipping corrupt page 5 in /PageLabels must still resolve valid page 107");
+    assert_eq!(res_labels.page_index, 7);
+    assert!(!res_labels.approximate);
+    assert_eq!(res_labels.source, PageResolutionSource::Labels);
 }
