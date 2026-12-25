@@ -38,7 +38,11 @@ import {
   type LibraryBook,
   type QuestionPoolFilter,
 } from './lib/tauriApi';
-import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
+import {
+  formatAndroidSafInterruptedNotice,
+  formatRestoreErrorVi,
+  isStoreLockedError,
+} from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 import { clearAllDrafts } from './features/workbench/sessionDrafts';
 import {
@@ -512,6 +516,42 @@ export function App() {
     });
     return () => { active = false; };
   }, [examCheck]);
+
+  const safNoticePullingRef = useRef(false);
+  useEffect(() => {
+    if (examCheck === 'checking' || !prefsReady) return;
+    if (typeof ashApi.androidTakePendingSafNotice !== 'function') return;
+    let active = true;
+    const pull = () => {
+      if (!active || document.hidden || safNoticePullingRef.current) return;
+      safNoticePullingRef.current = true;
+      void Promise.resolve(ashApi.androidTakePendingSafNotice())
+        .then((kind) => {
+          if (!active) return;
+          const message = formatAndroidSafInterruptedNotice(kind);
+          if (message) {
+            setRestoreRejectedNotice(message);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          safNoticePullingRef.current = false;
+        });
+    };
+    const onVisibility = () => {
+      if (!document.hidden) pull();
+    };
+    pull();
+    window.addEventListener('focus', pull);
+    window.addEventListener('pageshow', pull);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', pull);
+      window.removeEventListener('pageshow', pull);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [examCheck, prefsReady]);
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -1347,6 +1387,7 @@ export function App() {
   );
   if (examCheck === 'failed') return (
     <main className="p-6">
+      {restoreRejectedBanner}
       {preferenceNotice}
       <p role="alert">Chưa kiểm tra được phiên thi đang làm.</p>
       <button

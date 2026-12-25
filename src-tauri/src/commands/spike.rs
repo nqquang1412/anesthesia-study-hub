@@ -639,6 +639,13 @@ pub(crate) async fn pick_pdf_with_lease<T>(
 }
 
 #[tauri::command]
+pub async fn android_take_pending_saf_notice(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    ash_android_bridge::take_pending_saf_picker_notice(&app)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn spike_pick_and_import_pdf(
     webview: tauri::Webview,
     state: State<'_, AppState>,

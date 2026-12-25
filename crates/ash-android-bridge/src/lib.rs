@@ -132,9 +132,25 @@ pub struct GoogleApiHttpResponse {
 #[cfg(target_os = "android")]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct PickZipArgs<'a> {
+    purpose: &'a str,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ExportZipArgs<'a> {
     source_path: &'a str,
     suggested_filename: &'a str,
+    purpose: &'a str,
+}
+
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingSafNoticeResponse {
+    #[serde(default)]
+    kind: Option<String>,
 }
 
 #[cfg(target_os = "android")]
@@ -370,14 +386,24 @@ pub async fn open_external_url<R: Runtime>(
 
 pub async fn pick_and_import_zip<R: Runtime>(
     webview: &tauri::Webview<R>,
+    purpose: &str,
 ) -> Result<PickZipResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        run_saf_plugin_async(webview, "pickAndImportZip").await
+        let handle = webview.state::<SafBridgeHandle<R>>();
+        handle
+            .0
+            .run_mobile_plugin_with_webview_async::<PickZipResult>(
+                webview,
+                "pickAndImportZip",
+                PickZipArgs { purpose },
+            )
+            .await
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = webview;
+        let _ = (webview, purpose);
         Err(BridgeError::UnsupportedPlatform)
     }
 }
@@ -396,10 +422,34 @@ pub async fn pick_and_import_backup_zip<R: Runtime>(
     }
 }
 
+pub async fn take_pending_saf_picker_notice<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Option<String>, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<SafBridgeHandle<R>>();
+        let res = handle
+            .0
+            .run_mobile_plugin_async::<PendingSafNoticeResponse>(
+                "takePendingPickerNotice",
+                serde_json::json!({}),
+            )
+            .await
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))?;
+        Ok(res.kind)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
 pub async fn export_zip_to_saf<R: Runtime>(
     webview: &tauri::Webview<R>,
     source_path: &str,
     suggested_filename: &str,
+    purpose: &str,
 ) -> Result<ExportZipResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
@@ -412,6 +462,7 @@ pub async fn export_zip_to_saf<R: Runtime>(
                 ExportZipArgs {
                     source_path,
                     suggested_filename,
+                    purpose,
                 },
             )
             .await
@@ -419,7 +470,7 @@ pub async fn export_zip_to_saf<R: Runtime>(
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (webview, source_path, suggested_filename);
+        let _ = (webview, source_path, suggested_filename, purpose);
         Err(BridgeError::UnsupportedPlatform)
     }
 }
@@ -717,7 +768,25 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{ExportZipResult, parse_drive_download_progress_payload};
+    use super::{ExportZipResult, PendingSafNoticeResponse, parse_drive_download_progress_payload};
+
+    #[test]
+    fn pending_saf_notice_response_deserializes_with_and_without_kind() {
+        let with_kind: PendingSafNoticeResponse =
+            serde_json::from_str(r#"{"kind":"backup_restore"}"#).unwrap();
+        assert_eq!(
+            with_kind,
+            PendingSafNoticeResponse {
+                kind: Some("backup_restore".to_string()),
+            }
+        );
+
+        let empty: PendingSafNoticeResponse = serde_json::from_str(r#"{}"#).unwrap();
+        assert_eq!(empty, PendingSafNoticeResponse { kind: None });
+
+        let null_kind: PendingSafNoticeResponse = serde_json::from_str(r#"{"kind":null}"#).unwrap();
+        assert_eq!(null_kind, PendingSafNoticeResponse { kind: None });
+    }
 
     #[test]
     fn export_zip_result_deserializes_with_and_without_display_name() {

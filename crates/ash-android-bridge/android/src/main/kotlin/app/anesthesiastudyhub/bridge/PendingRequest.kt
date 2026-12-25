@@ -33,13 +33,16 @@ internal fun <Host : Any, Call : Any> beginRequest(
     available: (Host) -> Boolean,
     reject: (Call, String) -> Unit,
     requests: (Host) -> MutableSet<PendingRequest<Host, Call>>,
+    closeOnConfigChange: Boolean = false,
 ): PendingRequest<Host, Call>? {
     if (origin == null || !available(origin)) {
         reject(call, closed)
         return null
     }
     val pending = requests(origin)
-    return PendingRequest(origin, call, closed, reject) { pending.remove(it) }.also { pending.add(it) }
+    return PendingRequest(origin, call, closed, reject, closeOnConfigChange) {
+        pending.remove(it)
+    }.also { pending.add(it) }
 }
 
 internal class RequestLauncher(val launch: () -> Unit, val unregister: () -> Unit)
@@ -49,6 +52,7 @@ internal class PendingRequest<Host : Any, Call : Any>(
     private var call: Call?,
     private val closed: String,
     private val rejectCall: (Call, String) -> Unit,
+    private val closeOnConfigChange: Boolean = false,
     private val remove: (PendingRequest<Host, Call>) -> Unit,
 ) {
     private var launcher: RequestLauncher? = null
@@ -63,7 +67,7 @@ internal class PendingRequest<Host : Any, Call : Any>(
 
     fun detach(activity: Host, changingConfigurations: Boolean) {
         if (owner !== activity) return
-        if (!changingConfigurations) {
+        if (!changingConfigurations || closeOnConfigChange) {
             close()
             return
         }
@@ -91,6 +95,7 @@ internal class PendingRequest<Host : Any, Call : Any>(
 
     fun <Result> launch(
         register: (Host, (Result) -> Unit) -> RequestLauncher,
+        onLaunchFailed: ((Host) -> Unit)? = null,
         result: (Host, Call, Result) -> Unit,
     ) {
         if (!isPending) return
@@ -109,6 +114,7 @@ internal class PendingRequest<Host : Any, Call : Any>(
                     }
                 }
             } catch (_: Exception) {
+                onLaunchFailed?.invoke(activity)
                 reject("Không thể mở cửa sổ hệ thống. Vui lòng thử lại.")
             }
         }

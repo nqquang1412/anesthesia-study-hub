@@ -171,4 +171,53 @@ class PendingRequestTest {
         assertEquals(1, a.unregisters)
         assertEquals(1, replacement.unregisters)
     }
+
+    @Test
+    fun safPickerClosesOnConfigChangeOnlyWhileWaitingAndNotAfterResultArrived() {
+        // Đang chờ cửa sổ chọn tệp: đổi cấu hình đóng yêu cầu cũ đúng một lần.
+        val waitingHost = Host()
+        val waitingReplies = mutableListOf<String>()
+        val waitingReq = beginRequest(
+            waitingHost, waitingReplies, "closed",
+            available = { !it.destroyed },
+            reject = { call, message -> call.add(message) },
+            requests = { it.pending },
+            closeOnConfigChange = true,
+        )!!
+        pick(waitingReq)
+        waitingReq.detach(waitingHost, changingConfigurations = true)
+        assertEquals(listOf("closed"), waitingReplies)
+        assertEquals(1, waitingHost.unregisters)
+        assertTrue(waitingHost.pending.isEmpty())
+        waitingHost.callback("late")
+        assertEquals(listOf("closed"), waitingReplies)
+
+        // Kết quả vừa tới trước khi Activity đổi cấu hình/hủy: thao tác đang chạy không bị cắt ngang.
+        val runningHost = Host()
+        val runningReplies = mutableListOf<String>()
+        var deferredDeliver: (() -> Unit)? = null
+        val runningReq = beginRequest(
+            runningHost, runningReplies, "closed",
+            available = { !it.destroyed },
+            reject = { call, message -> call.add(message) },
+            requests = { it.pending },
+            closeOnConfigChange = true,
+        )!!
+        runningReq.launch<String>({ host, callback ->
+            host.callback = callback
+            RequestLauncher({ host.launches++ }, { host.unregisters++ })
+        }) { _, call, result ->
+            // Giả lập công việc nền trên copyExecutor vẫn chạy tiếp sau khi callback đã trả.
+            deferredDeliver = { call.add("completed:$result") }
+        }
+        runningHost.callback("uri_ok")
+        assertTrue(runningHost.pending.isEmpty())
+        // Đổi cấu hình hoặc hủy Activity ngay lúc kết quả vừa tới không reject call.
+        runningReq.detach(runningHost, changingConfigurations = true)
+        runningReq.detach(runningHost, changingConfigurations = false)
+        assertTrue(runningReplies.isEmpty())
+        deferredDeliver!!.invoke()
+        assertEquals(listOf("completed:uri_ok"), runningReplies)
+        assertEquals(1, runningHost.unregisters)
+    }
 }

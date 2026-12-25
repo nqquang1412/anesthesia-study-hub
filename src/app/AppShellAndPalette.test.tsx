@@ -58,6 +58,7 @@ vi.mock('../lib/tauriApi', () => ({
     backupPreflightInternal: vi.fn(),
     backupConfirmRestore: vi.fn(),
     backupCancelRestorePreflight: vi.fn(),
+    androidTakePendingSafNotice: vi.fn(),
   },
 }));
 
@@ -287,6 +288,7 @@ beforeEach(() => {
     tile_cache_bytes: 2 * 1024 * 1024,
     tile_cache_entries: 4,
   });
+  mockedApi.androidTakePendingSafNotice.mockResolvedValue(null);
   mockedApi.qbankGetStats.mockResolvedValue({
     sourceCount: 1,
     releaseCount: 1,
@@ -5544,6 +5546,82 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     ] as const) {
       await setSearch(legacyQuery);
       expect(navOptions().some((r) => r.title === expectedTitle), `Tìm "${legacyQuery}" phải ra "${expectedTitle}"`).toBe(true);
+    }
+  });
+
+  it('Android SAF recreate (#324) · lấy thông báo một lần sau khi sẵn sàng ở màn thường và màn Cứu hộ, không tự ẩn', async () => {
+    vi.useFakeTimers();
+    try {
+      // 1) Màn thường: đọc đúng 1 lần khi sẵn sàng, hiện banner role=alert, không tự tắt sau 15 giây, đóng được bằng nút Đóng.
+      mockedApi.androidTakePendingSafNotice.mockResolvedValueOnce('backup_restore');
+      await act(async () => {
+        root!.render(<App />);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(mockedApi.androidTakePendingSafNotice).toHaveBeenCalledTimes(1);
+      const alert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]');
+      expect(alert).not.toBeNull();
+      expect(alert!.getAttribute('role')).toBe('alert');
+      expect(alert!.textContent).toContain(
+        'Chưa khôi phục gì. Android đã tải lại ứng dụng khi bạn đang chọn tệp. Hãy chọn lại tệp.',
+      );
+
+      await act(async () => {
+        vi.advanceTimersByTime(15_000);
+      });
+      expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).not.toBeNull();
+
+      await clickButton('[data-testid="restore-rejected-notice"] button');
+      expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).toBeNull();
+
+      // 2) Khi ứng dụng quay lại tiền cảnh (focus) sau lúc trình chọn tệp đóng: kéo thông báo mới (vd: backup_export).
+      mockedApi.androidTakePendingSafNotice.mockResolvedValueOnce('backup_export');
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const exportAlert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]');
+      expect(exportAlert?.textContent).toContain('Tệp vừa tạo có thể trống và chưa phải bản sao lưu');
+
+      // 3) Màn Cứu hộ (store locked): không kéo trước khi sẵn sàng; khi vào Cứu hộ sẽ tự kéo và hiện banner role=alert.
+      await act(async () => {
+        root!.unmount();
+      });
+      root = createRoot(container!);
+      vi.mocked(isTauri).mockReturnValue(true);
+      try {
+        mockedApi.androidTakePendingSafNotice.mockClear();
+        let rejectSessions!: (reason: unknown) => void;
+        const sessionsPromise = new Promise<Awaited<ReturnType<typeof ashApi.studyListSessions>>>((_, reject) => {
+          rejectSessions = reject;
+        });
+        mockedApi.studyListSessions.mockReturnValueOnce(sessionsPromise);
+        mockedApi.androidTakePendingSafNotice.mockResolvedValueOnce('backup_restore');
+        await act(async () => {
+          root!.render(<App />);
+        });
+        expect(mockedApi.androidTakePendingSafNotice).not.toHaveBeenCalled();
+
+        await act(async () => {
+          rejectSessions('recovery_required:corrupt_live_database:none');
+          await Promise.resolve();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(container!.querySelector('[data-testid="app-rescue-mode"]')).not.toBeNull();
+        const rescueAlert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]');
+        expect(rescueAlert?.getAttribute('role')).toBe('alert');
+        expect(rescueAlert?.textContent).toContain('Chưa khôi phục gì.');
+      } finally {
+        vi.mocked(isTauri).mockReturnValue(false);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

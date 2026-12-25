@@ -595,6 +595,7 @@ pub async fn sync_export_local_zip(
             &webview,
             &staged_zip.display().to_string(),
             "ash_sync_v1.zip",
+            "sync_export",
         )
         .await
         {
@@ -672,7 +673,7 @@ pub async fn sync_import_local_zip(
     #[cfg(target_os = "android")]
     let (_cleanup_guard, target_zip) = {
         let _ = zip_path;
-        let picked = match ash_android_bridge::pick_and_import_zip(&webview).await {
+        let picked = match ash_android_bridge::pick_and_import_zip(&webview, "sync_import").await {
             Ok(p) => p,
             Err(err) => {
                 let msg = err.to_string();
