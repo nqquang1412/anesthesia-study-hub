@@ -1448,15 +1448,15 @@ fn compares_review_cases_against_hardcoded_main_160b3d4_baseline() {
     std::fs::create_dir_all(&books_dir).unwrap();
 
     // Synthetic 3,393-page Miller & 1,879-page Morgan reproducing exact real page indices:
-    // Miller: "12" -> 154, "123" -> 281, "814" -> 1097; TOC Ch.28 -> 1091, Ch.68 -> 2685.
-    // Morgan: "1".."1879" -> 0..1878; TOC Ch.17 -> 360.
+    // Miller: "5" -> 147, "12" -> 155, "123" -> 281, "814" -> 1097; TOC Ch.9 -> 318, Ch.28 -> 1091, Ch.68 -> 2685.
+    // Morgan: "1".."1879" -> 0..1878; TOC Ch.9 -> 230, Ch.17 -> 360.
     let miller_id = Uuid::new_v4();
     std::fs::write(
         books_dir.join(format!("{miller_id}.pdf")),
         build_pdf_with_page_labels_and_bookmarks(
             3393,
-            "0 << /S /r >> 143 << /S /D /St 1 >> 170 << /S /D /St 12 >> 407 << /S /D /St 124 >>",
-            &[("Chapter 28", 1091), ("Chapter 68", 2685)],
+            "0 << /S /r >> 143 << /S /D /St 1 >> 152 << /S /D /St 9 >> 170 << /S /D /St 12 >> 407 << /S /D /St 124 >>",
+            &[("Chapter 9", 318), ("Chapter 28", 1091), ("Chapter 68", 2685)],
         ),
     )
     .unwrap();
@@ -1466,7 +1466,7 @@ fn compares_review_cases_against_hardcoded_main_160b3d4_baseline() {
         build_pdf_with_page_labels_and_bookmarks(
             1879,
             "0 << /S /D /St 1 >>",
-            &[("Chapter 17", 360)],
+            &[("Chapter 9", 230), ("Chapter 17", 360)],
         ),
     )
     .unwrap();
@@ -1536,7 +1536,7 @@ fn compares_review_cases_against_hardcoded_main_160b3d4_baseline() {
         (
             "Miller's Anesthesia 10th Ed, p. 12/13",
             &m_id, 0, true,
-            &m_id, 154, Some("12"), false, Some(154),
+            &m_id, 155, Some("12"), false, Some(155),
         ),
         (
             "Miller's Anesthesia 10th Ed, Ch. 68, tr. 68.6",
@@ -1578,6 +1578,82 @@ fn compares_review_cases_against_hardcoded_main_160b3d4_baseline() {
             &m_id, 1049, false,
             &m_id, 1097, Some("814"), true, None,
         ),
+        // Round 3 cases (Review 8bf7471)
+        (
+            "Miller's Anesthesia 10th Ed. Xem thêm ở Chương 28, tr. 814",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed. Xem thêm tại trang 814",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed (xem thêm ở trang 814)",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, xem thêm sơ đồ tr. 814",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed. See also the section on IBW, p. 814",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, Chương 28, CF patients, tr. 814",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, Chương 9 (xem thêm Chương 28)",
+            &m_id, 318, false,
+            &m_id, 318, None, false, Some(318),
+        ),
+        (
+            "Morgan & Mikhail, Chương 9, PDF 240. Xem thêm tr. 814",
+            &k_id, 239, false,
+            &k_id, 239, Some("PDF 240"), false, Some(239),
+        ),
+        (
+            "Morgan & Mikhail, Chương 9, PDF 240 (xem thêm tr. 814)",
+            &k_id, 239, false,
+            &k_id, 239, Some("PDF 240"), false, Some(239),
+        ),
+        (
+            "Morgan & Mikhail, tr. PDF 370. Đối chiếu thêm Part A, tr. 814",
+            &k_id, 813, false,
+            &k_id, 369, Some("PDF 370"), false, Some(369),
+        ),
+        (
+            "Morgan & Mikhail, tr. PDF 370. Đối chiếu thêm Box Hill, tr. 814",
+            &k_id, 813, false,
+            &k_id, 369, Some("PDF 370"), false, Some(369),
+        ),
+        (
+            "Morgan & Mikhail, tr. PDF 370. Đối chiếu thêm Hình ảnh học, tr. 814",
+            &k_id, 813, false,
+            &k_id, 369, Some("PDF 370"), false, Some(369),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, p. 12/2024",
+            &m_id, 0, true,
+            &m_id, 0, Some("12/2024"), true, None,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, Ch. 28, p. 12/2024",
+            &m_id, 1091, true,
+            &m_id, 1091, Some("12/2024"), true, None,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, p. 5/7",
+            &m_id, 0, true,
+            &m_id, 147, Some("5"), false, Some(147),
+        ),
     ];
 
     for &(raw, main_book, main_page, main_approx, exp_book, exp_page, exp_printed, exp_approx, target_exact) in table {
@@ -1599,4 +1675,41 @@ fn compares_review_cases_against_hardcoded_main_160b3d4_baseline() {
             assert!(!got.page_approximate, "regressed from main exact flag on {raw:?}");
         }
     }
+
+    // PageLabels missing label "35" AND TOC missing Chapter 9 -> must estimate via page_label_offset
+    // like main ((35 - 1) + 10 = 44, i.e., PDF 45, page_approximate = true), NOT clamp to page 1 (idx 0)!
+    let partial_labels_id = Uuid::new_v4();
+    std::fs::write(
+        books_dir.join(format!("{partial_labels_id}.pdf")),
+        build_pdf_with_page_labels_and_bookmarks(
+            60,
+            "0 << /S /r >> 10 << /S /D /St 1 >> 30 << /S /A >>",
+            &[("Chapter 1", 10)],
+        ),
+    )
+    .unwrap();
+    let partial_labels_book =
+        make_book_record(partial_labels_id, "Partial Labels Book", 60, 10);
+    let partial_res = resolve_citation_against_books_in_dir(
+        "Partial Labels Book, Ch. 9, tr. 35",
+        std::slice::from_ref(&partial_labels_book),
+        Some(engine),
+        Some(tmp.path()),
+    )
+    .unwrap();
+    assert_eq!(partial_res.page_index, 44);
+    assert_eq!(partial_res.printed_page.as_deref(), Some("35"));
+    assert!(partial_res.page_approximate);
+
+    // Conversely, when TOC truly contains the chapter ("Chapter 1" -> idx 10), retry uses TOC with approx=true.
+    let toc_hit_res = resolve_citation_against_books_in_dir(
+        "Partial Labels Book, Ch. 1, tr. 35",
+        std::slice::from_ref(&partial_labels_book),
+        Some(engine),
+        Some(tmp.path()),
+    )
+    .unwrap();
+    assert_eq!(toc_hit_res.page_index, 10);
+    assert_eq!(toc_hit_res.printed_page.as_deref(), Some("35"));
+    assert!(toc_hit_res.page_approximate);
 }
