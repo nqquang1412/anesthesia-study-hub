@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TB
     UI["Frontend React 19 + TypeScript + Tailwind v4<br/>8 miền feature trong src/features/"]
-    IPC["Tauri v2 IPC (149 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
+    IPC["Tauri v2 IPC (150 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
     APP["src-tauri (crate ash-app 0.4.0)<br/>commands/, protocols/, platform/"]
     CORE["crates/ash-core (0.1.0)<br/>db, qbank, analytics, srs, flashcards, library, knowledge, svg, backup, resources, studio, cram, insights"]
     STOR["crates/ash-storage (0.1.0)<br/>StorageLayout, Windows DPAPI, path/symlink guards"]
@@ -40,7 +40,7 @@ flowchart TB
 | [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
 | [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
 | [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
-| [`src-tauri`](../src-tauri/Cargo.toml) | `0.4.0` | Host `ash-app` khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày và lập chỉ mục nền `cross_book`. [`lib.rs`](../src-tauri/src/lib.rs) đăng ký `149` lệnh IPC trong `tauri::generate_handler!` và hai giao thức bất đồng bộ `ashpdf://`, `ashmedia://`. Lệnh `set_window_title` đặt tiêu đề cửa sổ. Hai lệnh `ui_prefs_get` và `ui_prefs_set` đọc, ghi tùy chọn giao diện Windows và Android trong `ui-prefs.json` ở gốc dữ liệu. |
+| [`src-tauri`](../src-tauri/Cargo.toml) | `0.4.0` | Host `ash-app` khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày và lập chỉ mục nền `cross_book`. [`lib.rs`](../src-tauri/src/lib.rs) đăng ký `150` lệnh IPC trong `tauri::generate_handler!` và hai giao thức bất đồng bộ `ashpdf://`, `ashmedia://`. Lệnh `set_window_title` đặt tiêu đề cửa sổ. Ba lệnh `ui_prefs_get`, `ui_prefs_set` và `ui_prefs_reset` đọc, ghi và khôi phục tùy chọn giao diện Windows và Android trong `ui-prefs.json` ở gốc dữ liệu. |
 | [`src/`](../package.json) | `0.4.0` | Shell lai tại `src/app/` (`AppShell`, `CommandPalette`, `CrossBookSearch`, `ConfirmDialog`) và `8` miền trong `src/features/` gồm `dashboard`, `workbench`, `library`, `flashcards`, `knowledge`, `studio`, `resources`, `settings`. |
 
 ---
@@ -80,7 +80,7 @@ Khởi tạo với `STRICT`, `WAL`, `FOREIGN KEY` và `FTS5` ([`schema_v1.rs`](.
 
 Trên Windows, [`setup`](../src-tauri/src/lib.rs) tạo `data/webview/` dưới gốc đã xác thực, rồi đặt `data_directory`, theme thanh tiêu đề và tắt phím tắt trình duyệt bản release trên cửa sổ `main` dựng từ cấu hình Tauri. Nếu đường dẫn là tệp, symlink, junction hoặc không tạo được thư mục, ứng dụng dừng khởi động để tránh dùng hồ sơ mặc định của Windows.
 
-[`ui-prefs.json` v1](../src-tauri/src/commands/ui_prefs.rs) được ghi nguyên tử. Windows và Android dùng chung các trường màu, nền, phông đọc và mục tiêu ôn. Windows lưu thêm tông PDF, kiểu xem OSCE và mẫu phiên tự tạo (gộp hai khóa preset v1/v2). Hồ sơ WebView2 và tệp tùy chọn nằm ngoài SQLite, gói sao lưu và đồng bộ.
+[`ui-prefs.json` v1](../src-tauri/src/commands/ui_prefs.rs) được ghi nguyên tử. Windows và Android dùng chung các trường màu, nền, phông đọc và mục tiêu ôn. Windows lưu thêm tông PDF, kiểu xem OSCE và mẫu phiên tự tạo (gộp hai khóa preset v1/v2). Khi `ui-prefs.json` bị hỏng trên Windows, ứng dụng giữ nguyên tệp và chặn ghi đè cho đến khi người dùng xác nhận đặt lại qua `ui_prefs_reset`: tệp hỏng được đổi tên thành `ui-prefs.json.<uuid>.corrupt` trong `data/` (giữ tối đa 3 bản mới nhất qua hàm dùng chung với `window_state.rs`) và thay bằng bản v1 mặc định có cờ `webview2LegacyMigration: "empty"` để không kéo lại tùy chọn cũ. Hồ sơ WebView2 và tệp tùy chọn nằm ngoài SQLite, gói sao lưu và đồng bộ.
 
 Sau bước di trú, [Windows](../src-tauri/src/platform/window_state.rs) đặt khung `main` trước khi hiện cửa sổ. `data/window-state.json` lưu khung ngoài ở chế độ thường (`x`, `y`, `width`, `height` theo pixel vật lý), vùng làm việc `workArea` và cờ `maximized`. Khi vùng làm việc không đổi, ứng dụng giữ cả phần viền vô hình của Windows Snap. Nếu không màn hình nào còn giao với khung ít nhất 64×32 px logic, ứng dụng căn giữa và giới hạn khung trong vùng làm việc chính.
 

@@ -222,7 +222,7 @@ Lần đầu nâng cấp mỗi gốc portable, ứng dụng kiểm tra hồ sơ 
 | `empty` | Không có hồ sơ cũ hoặc không có khóa hợp lệ. Cài mới không hiện thông báo. |
 | `failed` | Lỗi di trú hoặc hết hạn. Ứng dụng báo một lần và dùng mặc định cho các trường còn thiếu. Có thể chọn lại trong ứng dụng. |
 
-Khi đã có một trong ba cờ, ứng dụng không tự thử lại. Nếu tệp hỏng hoặc không đọc được, giữ nguyên bản gốc để phục hồi. Kiểm tra quyền truy cập và dung lượng nếu có lỗi ghi. Khi không ghi được cả cờ, ứng dụng vẫn báo lỗi và có thể thử lại lần mở sau.
+Khi đã có một trong ba cờ, ứng dụng không tự thử lại. Nếu `ui-prefs.json` hỏng hoặc không tương thích trên Windows, ứng dụng giữ nguyên tệp gốc, tạm dùng mặc định và hiện nút **Đặt lại tùy chọn giao diện** trong **Cài đặt** (không cần xóa tay tệp). Sau khi người dùng xác nhận, lệnh `ui_prefs_reset` đổi tên tệp hỏng thành `ui-prefs.json.<uuid>.corrupt` trong `data/` (giữ tối đa 3 bản mới nhất, không đụng `window-state.json*`), ghi lại tệp v1 sạch kèm cờ `webview2LegacyMigration: "empty"` để lần mở sau không di trú lại hồ sơ cũ, và cho phép lưu tùy chọn mới ngay không cần khởi động lại. Nếu tệp không đọc được do lỗi I/O (quyền truy cập, ổ đĩa đầy hoặc trùng tên thư mục), hãy kiểm tra quyền truy cập và dung lượng. Khi không ghi được cả cờ, ứng dụng vẫn báo lỗi và có thể thử lại lần mở sau.
 
 **Kiểm tra trên Windows** bằng hai bản QA có gốc riêng A và B. Mở từng bản lần lượt vì ứng dụng dùng chung mutex. Khi cửa sổ đang mở, chạy PowerShell sau để chỉ hiện tham số thư mục của tiến trình WebView2 con.
 

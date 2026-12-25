@@ -141,7 +141,9 @@ function mirror(patch: Patch) {
 
 export const UiPrefsContext = createContext<UiPrefs & {
   windows: boolean;
+  corruptBlocked?: boolean;
   save: (patch: Patch) => Promise<void>;
+  resetCorruptPrefs?: () => Promise<boolean>;
 } | null>(null);
 
 export function useWindowsPrefs() {
@@ -238,6 +240,17 @@ function readStartupFontScale(windows: boolean): number {
   return readSessionFontScale() ?? injected;
 }
 
+function defaultUiPrefs(): UiPrefs {
+  return {
+    colorScheme: 'dark',
+    surfaceMode: viewportWidth() < 768 ? 'uniform' : 'hybrid',
+    readingSerif: false,
+    singleKeyShortcuts: true,
+    uiFontScale: UI_FONT_SCALE_DEFAULT,
+    dailyReviewGoal: null,
+  };
+}
+
 export function useUiPrefs() {
   const [platform] = useState(() => {
     if (/Android/i.test(navigator.userAgent) && isTauri()) return 'android';
@@ -250,6 +263,9 @@ export function useUiPrefs() {
   const [local] = useState<Patch>(() => windows ? {} : readLocal());
   const initial = useRef(local);
   const blocked = useRef(false);
+  const corruptBlockedRef = useRef(false);
+  const [corruptBlocked, setCorruptBlocked] = useState(false);
+  const resetEpoch = useRef(0);
   const [prefs, setPrefs] = useState<UiPrefs>(() => {
     const injected = readStartupTheme();
     const meta = document.querySelector('meta[name="color-scheme"]')?.getAttribute('content');
@@ -290,7 +306,7 @@ export function useUiPrefs() {
     };
   }, [windows, prefs.uiFontScale]);
 
-  const applyFile = useCallback((dto: UiPrefsDto, request: number) => {
+  const applyFile = useCallback((dto: UiPrefsDto, request: number, fromReset = false) => {
     // Rust đánh số theo thứ tự chụp dưới mutex. Bridge cũ chỉ có thứ tự gửi IPC.
     const revision = dto.revision ?? request;
     if (!mounted.current || revision <= applied.current) return;
@@ -299,10 +315,21 @@ export function useUiPrefs() {
     needsInitial.current = false;
     if (dto.corrupt) {
       blocked.current = windows;
+      corruptBlockedRef.current = windows;
+      setCorruptBlocked(windows);
       setNotice(windows
-        ? 'Tệp tùy chọn giao diện bị hỏng hoặc không tương thích. Ứng dụng giữ nguyên tệp và tạm dùng mặc định.'
+        ? 'Tệp tùy chọn giao diện bị hỏng hoặc không tương thích. Ứng dụng giữ nguyên tệp và tạm dùng mặc định. Mở Cài đặt để đặt lại.'
         : 'Tệp tùy chọn giao diện bị hỏng. Đang dùng tùy chọn trên thiết bị.');
       return;
+    }
+    const recovered = fromReset || corruptBlockedRef.current;
+    if (recovered) {
+      blocked.current = false;
+      corruptBlockedRef.current = false;
+      setCorruptBlocked(false);
+      edits.current = {};
+      retry.current = {};
+      resetEpoch.current += 1;
     }
     // Đồng bộ cả SET và thay đổi từ WebView khác, giữ các trường vừa chỉnh ở phiên này.
     const loaded: Patch = { dailyReviewGoal: dto.dailyReviewGoal ?? null };
@@ -318,6 +345,16 @@ export function useUiPrefs() {
       if (dto.osceViewMode !== undefined) loaded.osceViewMode = dto.osceViewMode;
       if (dto.customStudyPresets !== undefined) loaded.customStudyPresets = dto.customStudyPresets;
     }
+    if (recovered) {
+      const next: UiPrefs = { ...defaultUiPrefs(), ...loaded };
+      if (readInjectedStartupTheme()) writeSessionTheme(next.colorScheme);
+      if (windows && readInjectedStartupFontScale() !== null) {
+        writeSessionFontScale(next.uiFontScale ?? UI_FONT_SCALE_DEFAULT);
+      }
+      if (!windows) mirror(next);
+      setPrefs(next);
+      return;
+    }
     for (const key of Object.keys(edits.current) as (keyof UiPrefs)[]) delete loaded[key];
     if (!windows) mirror(loaded);
     setPrefs(prev => ({ ...prev, ...loaded }));
@@ -328,6 +365,7 @@ export function useUiPrefs() {
     const changes = patch ? { ...retry.current, ...patch } : {};
     if (patch) retry.current = {};
     const initializing = needsInitial.current;
+    const epoch = resetEpoch.current;
     const request = ++issued.current;
     try {
       const saved = await invoke<UiPrefsDto>('ui_prefs_set', {
@@ -335,7 +373,7 @@ export function useUiPrefs() {
         ...(sequenced.current && { sequence: nextSequence() }),
         ...(initializing && { initial: initial.current }),
       });
-      if (!mounted.current) return;
+      if (!mounted.current || epoch !== resetEpoch.current) return;
       applyFile(saved, request);
       if (!windows && changes.dailyReviewGoal === null && edits.current.dailyReviewGoal === null
           && saved.dailyReviewGoal == null) {
@@ -343,7 +381,7 @@ export function useUiPrefs() {
       }
       return saved;
     } catch {
-      if (!mounted.current) return;
+      if (!mounted.current || epoch !== resetEpoch.current) return;
       if (initializing) {
         for (const key of Object.keys(changes) as (keyof UiPrefs)[]) {
           if (edits.current[key] === changes[key]) Object.assign(retry.current, { [key]: changes[key] });
@@ -352,6 +390,17 @@ export function useUiPrefs() {
       setNotice(saveError);
     }
   }, [applyFile, windows]);
+
+  const resetCorruptPrefs = useCallback(async () => {
+    if (!native) return false;
+    const request = ++issued.current;
+    const saved = await invoke<UiPrefsDto>('ui_prefs_reset', {
+      ...(sequenced.current && { sequence: nextSequence() }),
+    });
+    if (!mounted.current) return !saved.corrupt;
+    applyFile(saved, request, true);
+    return !saved.corrupt;
+  }, [applyFile, native]);
 
   useEffect(() => {
     if (!notice) return;
@@ -388,6 +437,8 @@ export function useUiPrefs() {
       } catch {
         if (!disposed && needsInitial.current) {
           blocked.current = windows;
+          corruptBlockedRef.current = false;
+          setCorruptBlocked(false);
           setNotice(windows
             ? 'Không đọc được ui-prefs.json. Ứng dụng tạm dùng mặc định và sẽ không ghi đè tệp trong phiên này.'
             : 'Không đọc được tùy chọn giao diện. Đang dùng tùy chọn trong WebView.');
@@ -445,7 +496,9 @@ export function useUiPrefs() {
       return;
     }
     if (blocked.current) {
-      setNotice('Chưa đọc được tệp tùy chọn. Thay đổi chỉ có hiệu lực trong phiên này.');
+      setNotice(corruptBlockedRef.current
+        ? 'Tệp tùy chọn giao diện bị hỏng. Thay đổi chỉ có hiệu lực trong phiên này; mở Cài đặt để đặt lại.'
+        : 'Chưa đọc được tệp tùy chọn. Thay đổi chỉ có hiệu lực trong phiên này.');
       return;
     }
     Object.assign(edits.current, nextPatch);
@@ -457,6 +510,9 @@ export function useUiPrefs() {
     await write(nextPatch);
   }, [native, windows, write]);
 
-  const context = useMemo(() => ({ ...prefs, save, windows }), [prefs, save, windows]);
-  return { ...prefs, save, notice, ready, context };
+  const context = useMemo(
+    () => ({ ...prefs, save, windows, corruptBlocked, resetCorruptPrefs }),
+    [prefs, save, windows, corruptBlocked, resetCorruptPrefs],
+  );
+  return { ...prefs, save, notice, ready, context, corruptBlocked, resetCorruptPrefs };
 }

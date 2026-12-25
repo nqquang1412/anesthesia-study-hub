@@ -18,7 +18,7 @@ const outsideGate = new Set(`
   qbankListPreviewQuestions qbankPickGmhsZipWindows qbankSearchFts
   resourceSearch resource_calculate resource_draft_get resource_get resource_list resource_sources osce_resume
   set_system_bar_theme set_window_title spikeGetPdfMetrics spikeGetRuntimeInfo spike_get_page_text_layout
-  studio_card_action studio_cram studio_edit_image studio_image studio_report ui_prefs_get ui_prefs_set
+  studio_card_action studio_cram studio_edit_image studio_image studio_report ui_prefs_get ui_prefs_reset ui_prefs_set
   Studio.tsx:practiceCramQuestions
   WorkbenchView.tsx:practiceApply useWorkbenchSession.ts:practiceApply
   model.ts:op

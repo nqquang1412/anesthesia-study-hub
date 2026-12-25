@@ -1,3 +1,4 @@
+pub(crate) mod corrupt_backup;
 #[cfg(windows)]
 pub mod win_dialog;
 #[cfg(windows)]

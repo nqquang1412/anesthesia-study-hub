@@ -425,4 +425,104 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     ));
     expect(container.querySelector('[role="radiogroup"][aria-labelledby="ui-font-scale-label"]')).toBeNull();
   });
+
+  it('#164 · Cài đặt hiện nút Đặt lại tùy chọn giao diện khi ui-prefs.json hỏng (hủy, đồng ý, lỗi) và ẩn trên Android', async () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
+    const close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+
+    const save = vi.fn(async () => {});
+    const resetCorruptPrefs = vi.fn(async () => true);
+    const makePrefs = (overrides: Record<string, unknown> = {}) => ({
+      colorScheme: 'dark' as const,
+      surfaceMode: 'hybrid' as const,
+      readingSerif: false,
+      singleKeyShortcuts: true,
+      uiFontScale: 100,
+      dailyReviewGoal: null,
+      windows: true,
+      corruptBlocked: true,
+      save,
+      resetCorruptPrefs,
+      ...overrides,
+    });
+
+    // 1) Android không hiện nút đặt lại.
+    platform = 'android';
+    await act(async () => root.render(
+      <UiPrefsContext.Provider value={makePrefs({ windows: false, corruptBlocked: false })}>
+        <SettingsView initialTab="general" />
+      </UiPrefsContext.Provider>,
+    ));
+    expect(container.querySelector('[data-testid="ui-prefs-reset-btn"]')).toBeNull();
+
+    // 2) Windows bình thường không hiện nút đặt lại.
+    platform = 'windows';
+    await act(async () => root.render(
+      <UiPrefsContext.Provider value={makePrefs({ corruptBlocked: false })}>
+        <SettingsView initialTab="general" />
+      </UiPrefsContext.Provider>,
+    ));
+    expect(container.querySelector('[data-testid="ui-prefs-reset-btn"]')).toBeNull();
+
+    // 3) Windows tệp hỏng: hiện giải thích ngắn + nút, đạt chuẩn sạch DOM.
+    await act(async () => root.render(
+      <UiPrefsContext.Provider value={makePrefs()}>
+        <SettingsView initialTab="general" />
+      </UiPrefsContext.Provider>,
+    ));
+    assertCleanSettingsDom(container);
+    const resetBtn = container.querySelector<HTMLButtonElement>('[data-testid="ui-prefs-reset-btn"]');
+    expect(resetBtn).not.toBeNull();
+    expect(resetBtn?.textContent).toContain('Đặt lại tùy chọn giao diện');
+
+    // 3a) Hủy hộp xác nhận: đủ nội dung bắt buộc, không gọi reset, trả tiêu điểm về nút.
+    await act(async () => {
+      resetBtn!.focus();
+      resetBtn!.click();
+    });
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]');
+    expect(dialog).not.toBeNull();
+    const dialogText = dialog!.textContent ?? '';
+    expect(dialogText).toMatch(/giao diện/i);
+    expect(dialogText).toMatch(/cỡ chữ/i);
+    expect(dialogText).toMatch(/mục tiêu ôn/i);
+    expect(dialogText).toMatch(/mẫu đề tự lưu/i);
+    expect(dialogText).toMatch(/thư mục data/i);
+    expect(dialogText).toMatch(/dữ liệu học không bị ảnh hưởng/i);
+    const cancelBtn = dialog!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!;
+    await act(async () => cancelBtn.click());
+    expect(document.querySelector('dialog.ash-confirm[open]')).toBeNull();
+    expect(resetCorruptPrefs).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(resetBtn);
+
+    // 3b) Đồng ý nhưng lỗi: báo tiếng Việt, không lộ đường dẫn, giữ nút và trả tiêu điểm về nút.
+    resetCorruptPrefs.mockRejectedValueOnce(new Error('C:\\Users\\bacsi\\data\\ui-prefs.json: Access is denied'));
+    await act(async () => resetBtn!.click());
+    const acceptErr = document.querySelector<HTMLButtonElement>('dialog.ash-confirm[open] [data-confirm="accept"]')!;
+    await act(async () => acceptErr.click());
+    expect(resetCorruptPrefs).toHaveBeenCalledTimes(1);
+    const errEl = container.querySelector('[data-testid="ui-prefs-reset-error"]');
+    expect(errEl).not.toBeNull();
+    expect(errEl?.textContent).not.toContain('C:\\Users');
+    expect(errEl?.textContent).not.toContain('bacsi');
+    expect(errEl?.textContent).toMatch(/Không thể đặt lại/i);
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="ui-prefs-reset-btn"]'));
+
+    // 3c) Đồng ý và thành công: gọi reset, ẩn cảnh báo, thông báo trình đọc màn hình, chuyển tiêu điểm an toàn.
+    resetCorruptPrefs.mockResolvedValueOnce(true);
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="ui-prefs-reset-btn"]')!.click());
+    const acceptOk = document.querySelector<HTMLButtonElement>('dialog.ash-confirm[open] [data-confirm="accept"]')!;
+    await act(async () => acceptOk.click());
+    await act(async () => root.render(
+      <UiPrefsContext.Provider value={makePrefs({ corruptBlocked: false })}>
+        <SettingsView initialTab="general" />
+      </UiPrefsContext.Provider>,
+    ));
+    expect(container.querySelector('[data-testid="ui-prefs-reset-btn"]')).toBeNull();
+    const liveStatus = container.querySelector('[role="status"][data-testid="ui-prefs-reset-live"]');
+    expect(liveStatus?.textContent).toMatch(/Đã đặt lại tùy chọn giao diện/i);
+    expect(document.activeElement).not.toBe(document.body);
+  });
 });

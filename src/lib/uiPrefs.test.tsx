@@ -740,3 +740,97 @@ it('script khởi động index.html áp cỡ chữ Windows trước lần vẽ 
   expect(run({ ua: 'Windows NT 10.0', injected: 125.5 })).toBe('');
   expect(run({ ua: 'Android 15', session: '200', injected: 200 })).toBe('');
 });
+
+it('#164 · Windows đặt lại ui-prefs.json hỏng về mặc định, mở khóa lưu ngay và Android không bị chặn', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  ipc
+    .mockResolvedValueOnce({ ...file, corrupt: true, revision: 1 })
+    .mockResolvedValueOnce({ ...file, exists: true, corrupt: false, webview2LegacyMigration: 'empty', revision: 2, sequence: 100 })
+    .mockResolvedValueOnce({ ...file, exists: true, corrupt: false, colorScheme: 'light', revision: 3, sequence: 101 });
+
+  await mount();
+  const winPrefs = prefs as ReturnType<typeof useUiPrefs> & {
+    corruptBlocked?: boolean;
+    resetCorruptPrefs?: () => Promise<boolean>;
+  };
+  expect(winPrefs.corruptBlocked).toBe(true);
+  expect(winPrefs.context.corruptBlocked).toBe(true);
+  expect(typeof winPrefs.resetCorruptPrefs).toBe('function');
+
+  // Chỉnh tạm trong phiên khi tệp đang hỏng không gọi ui_prefs_set.
+  await act(async () => prefs.save({ colorScheme: 'light', uiFontScale: 150, dailyReviewGoal: 25 }));
+  expect(prefs.colorScheme).toBe('light');
+  expect(prefs.uiFontScale).toBe(150);
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get']]);
+
+  // Đặt lại: gọi ui_prefs_reset, đưa toàn bộ tùy chọn về mặc định và cho phép lưu ngay.
+  let ok = false;
+  await act(async () => {
+    ok = await (prefs as typeof winPrefs).resetCorruptPrefs!();
+  });
+  expect(ok).toBe(true);
+  expect(ipc.mock.calls[1]).toEqual(['ui_prefs_reset', { sequence }]);
+  expect((prefs as typeof winPrefs).corruptBlocked).toBe(false);
+  expect(prefs.colorScheme).toBe('dark');
+  expect(prefs.uiFontScale).toBe(100);
+  expect(prefs.dailyReviewGoal).toBeNull();
+  expect(document.documentElement.style.fontSize).toBe('');
+
+  await act(async () => prefs.save({ colorScheme: 'light' }));
+  expect(ipc.mock.calls[2]).toEqual(['ui_prefs_set', { patch: { colorScheme: 'light' }, sequence }]);
+
+  // Lỗi I/O khi đọc trên Windows không bật corruptBlocked.
+  ipc.mockRejectedValueOnce(Error('permission denied'));
+  await mount(1);
+  expect((prefs as typeof winPrefs).corruptBlocked).toBe(false);
+
+  // Android: tệp hỏng không chặn lưu và không bật corruptBlocked.
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+  ipc
+    .mockResolvedValueOnce({ ...file, corrupt: true, revision: 1 })
+    .mockResolvedValueOnce({ ...file, corrupt: false, colorScheme: 'light', revision: 2 });
+  await mount(2);
+  expect((prefs as typeof winPrefs).corruptBlocked).toBe(false);
+  await act(async () => prefs.save({ colorScheme: 'light' }));
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { colorScheme: 'light' }, sequence });
+});
+
+it('#164 · ui_prefs_set đang bay lúc đặt lại không ghi đè sai mặc định hoặc hiện lỗi lưu cũ', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  let rejectInFlightSet!: (err: Error) => void;
+  ipc
+    .mockResolvedValueOnce({ ...file, colorScheme: 'dark', revision: 1, sequence: 1 })
+    .mockImplementationOnce(() => new Promise((_, fail) => { rejectInFlightSet = fail; }))
+    .mockResolvedValueOnce({ ...file, exists: true, corrupt: false, webview2LegacyMigration: 'empty', revision: 3, sequence: 999 });
+
+  await mount();
+  const winPrefs = prefs as ReturnType<typeof useUiPrefs> & {
+    resetCorruptPrefs?: () => Promise<boolean>;
+  };
+  let setPromise!: Promise<void>;
+  await act(async () => {
+    setPromise = prefs.save({ colorScheme: 'light', dailyReviewGoal: 20 });
+  });
+  expect(ipc.mock.calls[1]?.[0]).toBe('ui_prefs_set');
+
+  // Sự kiện tệp hỏng đến trong lúc SET đang bay, rồi người dùng đặt lại.
+  await act(async () => {
+    for (const listener of listeners) {
+      listener({ payload: { ...file, corrupt: true, revision: 2, sequence: 1 } });
+    }
+  });
+  await act(async () => {
+    await winPrefs.resetCorruptPrefs!();
+  });
+  expect(prefs.colorScheme).toBe('dark');
+  expect(prefs.dailyReviewGoal).toBeNull();
+
+  // SET cũ thất bại sau khi đặt lại không được báo lỗi lưu hay khôi phục giá trị cũ.
+  await act(async () => {
+    rejectInFlightSet(Error('corrupt'));
+    await setPromise;
+  });
+  expect(prefs.colorScheme).toBe('dark');
+  expect(prefs.dailyReviewGoal).toBeNull();
+  expect(prefs.notice).not.toContain('Không lưu được');
+});

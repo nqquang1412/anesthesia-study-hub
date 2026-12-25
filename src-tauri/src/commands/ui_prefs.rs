@@ -122,6 +122,18 @@ impl WriteOrder {
             .max(self.osce_view_mode)
             .max(self.custom_study_presets)
     }
+
+    fn advance_all(&mut self, sequence: u64) {
+        self.color_scheme = self.color_scheme.max(sequence);
+        self.surface_mode = self.surface_mode.max(sequence);
+        self.reading_serif = self.reading_serif.max(sequence);
+        self.single_key_shortcuts = self.single_key_shortcuts.max(sequence);
+        self.ui_font_scale = self.ui_font_scale.max(sequence);
+        self.daily_review_goal = self.daily_review_goal.max(sequence);
+        self.pdf_reading_tone = self.pdf_reading_tone.max(sequence);
+        self.osce_view_mode = self.osce_view_mode.max(sequence);
+        self.custom_study_presets = self.custom_study_presets.max(sequence);
+    }
 }
 
 static WRITE_LOCK: LazyLock<Mutex<WriteOrder>> = LazyLock::new(Mutex::default);
@@ -379,6 +391,86 @@ fn write(
     dto.exists = true;
     dto.corrupt = false;
     Ok(dto)
+}
+
+fn reset(
+    root: &Path,
+    sequence: Option<u64>,
+    order: &mut WriteOrder,
+) -> Result<(UiPrefsDto, bool), String> {
+    if let Some(seq) = sequence
+        && !(1..=9_007_199_254_740_991).contains(&seq)
+    {
+        return Err("invalid UI preferences sequence".into());
+    }
+    let dto = read(root)?;
+    if !dto.corrupt {
+        return Ok((dto, false));
+    }
+    crate::platform::corrupt_backup::rotate_corrupt_file(
+        root,
+        FILE_NAME,
+        "tùy chọn giao diện",
+    )
+    .map_err(|err| {
+        eprintln!("Không thể đổi tên tệp tùy chọn giao diện hỏng: {}", err.kind());
+        "Không thể đặt lại tệp tùy chọn giao diện. Tệp hiện tại được giữ nguyên.".to_string()
+    })?;
+
+    #[cfg(windows)]
+    let clean = {
+        let dto = UiPrefsDto {
+            exists: true,
+            corrupt: false,
+            file: PrefsFile {
+                version: VERSION,
+                prefs: UiPrefsPatch {
+                    webview2_legacy_migration: Some(legacy::Migration::Empty),
+                    ..Default::default()
+                },
+            },
+        };
+        persist(root, &dto).map_err(|_| {
+            "Không thể lưu tệp tùy chọn giao diện mặc định. Bản hỏng đã được giữ lại.".to_string()
+        })?;
+        dto
+    };
+
+    #[cfg(not(windows))]
+    let clean = UiPrefsDto {
+        exists: false,
+        corrupt: false,
+        file: PrefsFile {
+            version: VERSION,
+            prefs: UiPrefsPatch::default(),
+        },
+    };
+
+    let floor = sequence.unwrap_or_else(|| order.latest().saturating_add(1));
+    order.advance_all(floor);
+    Ok((clean, true))
+}
+
+fn reset_locked(root: &Path, sequence: Option<u64>) -> Result<(UiPrefsSnapshot, bool), String> {
+    let mut order = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
+    let (prefs, changed) = reset(root, sequence, &mut order)?;
+    Ok((order.snapshot(prefs), changed))
+}
+
+#[tauri::command]
+pub async fn ui_prefs_reset(
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    sequence: Option<u64>,
+) -> Result<UiPrefsSnapshot, String> {
+    let root = state.storage_layout.root.clone();
+    let (snapshot, changed) = tokio::task::spawn_blocking(move || reset_locked(&root, sequence))
+        .await
+        .map_err(|e| e.to_string())??;
+    if changed {
+        let _ = webview.app_handle().emit("ui-prefs-changed", &snapshot);
+    }
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -806,5 +898,243 @@ mod tests {
         assert!(set(dir.path(), json!({"readingSerif":false})).is_err());
         assert_eq!(fs::read(path).unwrap(), before);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    fn collect_ui_prefs_corrupt_contents(root: &Path) -> Vec<Vec<u8>> {
+        let mut contents = Vec::new();
+        for entry in fs::read_dir(root).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            let md = fs::symlink_metadata(&path).unwrap();
+            if crate::is_symlink_or_reparse(&md) || !md.is_file() {
+                continue;
+            }
+            let file_name = entry.file_name();
+            let Some(name) = file_name.to_str() else {
+                continue;
+            };
+            if crate::platform::corrupt_backup::is_corrupt_backup_name(FILE_NAME, name) {
+                contents.push(fs::read(&path).unwrap());
+            }
+        }
+        contents.sort();
+        contents
+    }
+
+    fn set_mtime(path: &Path, time: std::time::SystemTime) {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+    }
+
+    #[test]
+    fn reset_handles_truncated_wrong_version_and_invalid_values_and_unlocks_writes() {
+        for bad in [
+            "{",
+            "{}",
+            r#"{"version":2}"#,
+            r#"{"version":1,"colorScheme":"system"}"#,
+            r#"{"version":1,"surfaceMode":"bad"}"#,
+            r#"{"version":1,"dailyReviewGoal":0}"#,
+            r#"{"version":1,"dailyReviewGoal":null}"#,
+            r#"{"version":1,"pdfReadingTone":"black"}"#,
+            r#"{"version":1,"osceViewMode":"bad"}"#,
+            r#"{"version":1,"customStudyPresets":[{}]}"#,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let path = root.join(FILE_NAME);
+            fs::write(&path, bad).unwrap();
+            let mut order = WriteOrder::default();
+            let (dto, changed) = reset(root, Some(10), &mut order).unwrap();
+            assert!(changed, "payload={bad}");
+            assert!(!dto.corrupt, "payload={bad}");
+            assert_eq!(order.latest(), 10);
+            assert_eq!(collect_ui_prefs_corrupt_contents(root), vec![bad.as_bytes().to_vec()]);
+            #[cfg(windows)]
+            {
+                assert!(dto.exists);
+                assert_eq!(dto.file.prefs.webview2_legacy_migration, Some(legacy::Migration::Empty));
+            }
+            // Đặt lại xong phải ghi được ngay.
+            let patch = serde_json::from_value(json!({"colorScheme":"light","uiFontScale":150})).unwrap();
+            let saved = write(root, patch, None, 11, &mut order).unwrap();
+            assert!(!saved.corrupt);
+            assert_eq!(saved.file.prefs.color_scheme.as_deref(), Some("light"));
+            assert_eq!(saved.file.prefs.ui_font_scale, Some(150));
+            #[cfg(windows)]
+            assert_eq!(
+                read(root).unwrap().file.prefs.webview2_legacy_migration,
+                Some(legacy::Migration::Empty)
+            );
+        }
+    }
+
+    #[test]
+    fn reset_is_noop_when_file_is_healthy_or_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut order = WriteOrder::default();
+
+        // Tệp vắng mặt: không đổi gì, không tạo tệp.
+        let (missing, changed) = reset(root, Some(5), &mut order).unwrap();
+        assert!(!changed);
+        assert!(!missing.exists && !missing.corrupt);
+        assert_eq!(order.latest(), 0);
+        assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+
+        // Tệp hợp lệ: giữ nguyên nguyên vẹn, không sinh .corrupt, không đẩy WriteOrder.
+        set(root, json!({"colorScheme":"light","dailyReviewGoal":19})).unwrap();
+        let before = fs::read(root.join(FILE_NAME)).unwrap();
+        let (healthy, changed) = reset(root, Some(5), &mut order).unwrap();
+        assert!(!changed);
+        assert!(healthy.exists && !healthy.corrupt);
+        assert_eq!(healthy.file.prefs.color_scheme.as_deref(), Some("light"));
+        assert_eq!(healthy.file.prefs.daily_review_goal, Some(Some(19)));
+        assert_eq!(order.latest(), 0);
+        assert_eq!(fs::read(root.join(FILE_NAME)).unwrap(), before);
+        assert!(collect_ui_prefs_corrupt_contents(root).is_empty());
+    }
+
+    #[test]
+    fn reset_concurrent_calls_rotate_corrupt_file_only_once() {
+        use std::sync::{Arc, Barrier};
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        fs::write(root.join(FILE_NAME), b"{corrupt-race").unwrap();
+        let barrier = Arc::new(Barrier::new(2));
+
+        let results: Vec<(UiPrefsSnapshot, bool)> = std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for seq in [101_u64, 102_u64] {
+                let root = root.clone();
+                let barrier = Arc::clone(&barrier);
+                handles.push(scope.spawn(move || {
+                    barrier.wait();
+                    reset_locked(&root, Some(seq)).unwrap()
+                }));
+            }
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+
+        let changed_count = results.iter().filter(|(_, changed)| *changed).count();
+        assert_eq!(changed_count, 1);
+        assert!(results.iter().all(|(snap, _)| !snap.prefs.corrupt));
+        assert_ne!(results[0].0.revision, results[1].0.revision);
+        assert_eq!(
+            collect_ui_prefs_corrupt_contents(&root),
+            vec![b"{corrupt-race".to_vec()]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reset_failed_rename_returns_error_without_path_and_preserves_corrupt_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join(FILE_NAME);
+        fs::write(&path, b"{locked-corrupt").unwrap();
+        // FILE_SHARE_READ cho phép đọc nhưng chặn đổi tên khi handle còn mở.
+        let _handle = fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
+        let mut order = WriteOrder::default();
+        let err = reset(root, Some(10), &mut order).unwrap_err();
+        assert!(err.contains("Không thể đặt lại"));
+        assert!(!err.contains(&root.display().to_string()));
+        assert_eq!(order.latest(), 0);
+        assert_eq!(fs::read(&path).unwrap(), b"{locked-corrupt");
+        assert!(collect_ui_prefs_corrupt_contents(root).is_empty());
+    }
+
+    #[test]
+    fn reset_keeps_at_most_three_newest_backups_and_ignores_window_state() {
+        use std::time::{Duration, SystemTime};
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join(FILE_NAME);
+        let ws_main = root.join("window-state.json");
+        let ws_legacy = root.join("window-state.json.corrupt");
+        let ws_uuid = root.join(format!("window-state.json.{}.corrupt", uuid::Uuid::new_v4()));
+        let manual = root.join("ui-prefs.json.manual.corrupt");
+        fs::write(&ws_main, b"ws-main").unwrap();
+        fs::write(&ws_legacy, b"ws-legacy").unwrap();
+        fs::write(&ws_uuid, b"ws-uuid").unwrap();
+        fs::write(&manual, b"manual").unwrap();
+
+        let base = SystemTime::now() - Duration::from_secs(200);
+        let mut order = WriteOrder::default();
+        for (idx, payload) in [b"{u1", b"{u2", b"{u3", b"{u4", b"{u5"].into_iter().enumerate() {
+            fs::write(&path, payload).unwrap();
+            set_mtime(&path, base + Duration::from_secs(idx as u64 * 10));
+            let (_, changed) = reset(root, Some(idx as u64 + 1), &mut order).unwrap();
+            assert!(changed);
+        }
+        assert_eq!(
+            collect_ui_prefs_corrupt_contents(root),
+            vec![b"{u3".to_vec(), b"{u4".to_vec(), b"{u5".to_vec()]
+        );
+
+        // Bản vừa tạo có mtime cũ hơn hẳn 3 bản đang có vẫn luôn được giữ lại.
+        fs::write(&path, b"{u6-old-mtime").unwrap();
+        set_mtime(&path, base - Duration::from_secs(3600));
+        let (_, changed) = reset(root, Some(10), &mut order).unwrap();
+        assert!(changed);
+        assert_eq!(
+            collect_ui_prefs_corrupt_contents(root),
+            vec![b"{u4".to_vec(), b"{u5".to_vec(), b"{u6-old-mtime".to_vec()]
+        );
+
+        // Không được đụng tới window-state hoặc tệp thủ công.
+        assert_eq!(fs::read(&ws_main).unwrap(), b"ws-main");
+        assert_eq!(fs::read(&ws_legacy).unwrap(), b"ws-legacy");
+        assert_eq!(fs::read(&ws_uuid).unwrap(), b"ws-uuid");
+        assert_eq!(fs::read(&manual).unwrap(), b"manual");
+    }
+
+    #[test]
+    fn inflight_set_cannot_overwrite_after_reset_but_newer_set_succeeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join(FILE_NAME), b"{").unwrap();
+
+        let mut order = WriteOrder::default();
+        let (_, changed) = reset(root, Some(50), &mut order).unwrap();
+        assert!(changed);
+
+        // ui_prefs_set gửi trước khi đặt lại (sequence <= 50) tới muộn không được ghi đè.
+        let stale_patch: UiPrefsPatch = serde_json::from_value(json!({
+            "colorScheme": "light",
+            "surfaceMode": "uniform",
+            "readingSerif": true,
+            "singleKeyShortcuts": false,
+            "uiFontScale": 175,
+            "dailyReviewGoal": 25,
+            "pdfReadingTone": "sepia",
+            "osceViewMode": "rubric",
+            "customStudyPresets": []
+        }))
+        .unwrap();
+        let stale_seed: UiPrefsPatch = serde_json::from_value(json!({"dailyReviewGoal": 19})).unwrap();
+        let after_stale = write(root, stale_patch, Some(stale_seed), 50, &mut order).unwrap();
+        assert_eq!(after_stale.file.prefs.color_scheme, None);
+        assert_eq!(after_stale.file.prefs.surface_mode, None);
+        assert_eq!(after_stale.file.prefs.reading_serif, None);
+        assert_eq!(after_stale.file.prefs.single_key_shortcuts, None);
+        assert_eq!(after_stale.file.prefs.ui_font_scale, None);
+        assert_eq!(after_stale.file.prefs.daily_review_goal, None);
+        assert_eq!(after_stale.file.prefs.pdf_reading_tone, None);
+        assert_eq!(after_stale.file.prefs.osce_view_mode, None);
+        assert_eq!(after_stale.file.prefs.custom_study_presets, None);
+
+        // Thao tác mới (sequence > 50) lưu được ngay.
+        let fresh_patch: UiPrefsPatch = serde_json::from_value(json!({"colorScheme": "light"})).unwrap();
+        let after_fresh = write(root, fresh_patch, None, 51, &mut order).unwrap();
+        assert_eq!(after_fresh.file.prefs.color_scheme.as_deref(), Some("light"));
     }
 }

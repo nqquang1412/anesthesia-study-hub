@@ -84,7 +84,7 @@ Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát tri�
 | **Tổng quan dự án** | Điểm vào kho mã nguồn, stack và bản đồ tài liệu | [README.md](./README.md) |
 | **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.4.0` và cách đối chiếu SHA-256 | [CHANGELOG.md](./CHANGELOG.md) |
 | **Sản phẩm sống** | Yêu cầu chức năng, ràng buộc `non-CDS`/offline/UX và luồng Backlog | [docs/PRODUCT.md](./docs/PRODUCT.md) |
-| **Kiến trúc sống** | 5 crates, `149` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
+| **Kiến trúc sống** | 5 crates, `150` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Quyết định PO & Kỹ thuật** | Sổ quyết định sản phẩm, kiến trúc và tái tổ chức đã chốt | [docs/DECISIONS.md](./docs/DECISIONS.md) |
 | **Sổ tay Vận hành** | Build, test, đóng gói, phát hành, **chính sách QA mới** & bẫy kỹ thuật | [docs/RUNBOOK.md](./docs/RUNBOOK.md) |
 | **Bàn giao phiên làm việc** | Tóm tắt ngắn `< 80` dòng cho đầu mỗi phiên *(không trùng lặp TODO)* | [docs/HANDOFF.md](./docs/HANDOFF.md) |
