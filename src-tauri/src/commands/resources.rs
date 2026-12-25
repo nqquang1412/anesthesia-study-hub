@@ -53,7 +53,6 @@ macro_rules! command {
 command!(resource_get);
 command!(resource_list);
 command!(resource_validate);
-command!(resource_sources);
 command!(resource_save);
 command!(resource_note);
 command!(resource_schedule);
@@ -70,6 +69,53 @@ command!(osce_pause);
 command!(osce_finish);
 command!(osce_history);
 command!(osce_rate);
+
+#[tauri::command]
+pub async fn resource_sources(
+    state: State<'_, AppState>,
+    request: Value,
+) -> Result<Value, String> {
+    let db = state.db_manager.clone();
+    let epoch = db.image_epoch.load(Ordering::Acquire);
+    let engine = state.pdf_engine.clone();
+    let data_root = state.storage_layout.root.clone();
+    tokio::task::spawn_blocking(move || {
+        let fresh = || {
+            if epoch == db.image_epoch.load(Ordering::Acquire) {
+                Ok(())
+            } else {
+                Err("stale".to_string())
+            }
+        };
+        let _pdf_lease = db.activity_gate.try_acquire_pdf_open()?;
+        let lookup = db.with_practice(|c, p| {
+            fresh()?;
+            let now = current_epoch_ms()?;
+            if p.exam_active(c, now).map_err(|e| e.to_string())?
+                || ash_core::qbank::has_active_in_progress_exam(c, now)
+                    .map_err(|e| e.to_string())?
+            {
+                return Err("exam_active".into());
+            }
+            let tx = c
+                .transaction_with_behavior(ash_core::db::TransactionBehavior::Deferred)
+                .map_err(|e| e.to_string())?;
+            let lookup = ash_core::resources::prepare_resource_source_lookup(&tx, &request)?;
+            fresh()?;
+            Ok(lookup)
+        })?;
+        // Định vị PDF ngoài khóa DB để không giữ transaction trong lúc PDFium đọc trang.
+        let matches = ash_core::resources::resolve_resource_source_matches(
+            &lookup,
+            Some(&engine),
+            Some(&data_root),
+        );
+        fresh()?;
+        Ok(serde_json::json!(matches))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 
 #[tauri::command]
 pub async fn resource_search(

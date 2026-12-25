@@ -9662,4 +9662,170 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
     expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
     expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
   });
+
+  it('#320 · hiện thông báo trang gần đúng ở khung PDF bên phải khi trích dẫn không chắc trang', async () => {
+    setViewportDesktop(true);
+    const state = makeTutorState(true, 1);
+    state.activeItem.referenceSource =
+      "Miller's Anesthesia 10th Ed, Ch. 53 (tr. 1740); Miller's Anesthesia 10th Ed, Ch. 1 (tr. 3)";
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+    mockedApi.knowledgeResolveCitation
+      .mockResolvedValueOnce({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 14,
+        printedPage: '1740',
+        confidence: 'exact',
+        pageApproximate: true,
+      })
+      .mockResolvedValueOnce({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 2,
+        printedPage: '3',
+        confidence: 'exact',
+        pageApproximate: false,
+      });
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId={state.session.id} />);
+    });
+
+    const buttons = container!.querySelectorAll<HTMLButtonElement>('.citation-card-btn');
+    expect(buttons.length).toBe(2);
+
+    await act(async () => {
+      buttons[0].focus();
+      buttons[0].click();
+    });
+    const approxNotice = container!.querySelector('.split-pane .evidence-approx-notice[role="status"]');
+    expect(approxNotice).not.toBeNull();
+    expect(approxNotice?.textContent).toContain('Trang gần đúng');
+    expect(approxNotice?.textContent).toContain('1740');
+
+    await act(async () => {
+      buttons[1].focus();
+      buttons[1].click();
+    });
+    expect(container!.querySelector('.split-pane .evidence-approx-notice')).toBeNull();
+  });
+
+  it('#320 · nguồn chỉ có chương không có mục lục PDF không báo giả "Trang gần đúng" ở trang 1', async () => {
+    setViewportDesktop(true);
+    const state = makeTutorState(true, 1);
+    state.activeItem.referenceSource = "Miller's Anesthesia 10th Ed, Chương 7";
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+    mockedApi.knowledgeResolveCitation.mockResolvedValueOnce({
+      bookId: BOOK_MILLER.id,
+      bookTitle: BOOK_MILLER.title,
+      pageIndex: 0,
+      printedPage: null,
+      confidence: 'exact',
+      pageApproximate: true,
+    });
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId={state.session.id} />);
+    });
+
+    const btn = container!.querySelector<HTMLButtonElement>('.citation-card-btn')!;
+    await act(async () => {
+      btn.focus();
+      btn.click();
+    });
+    const notice = container!.querySelector('.split-pane .evidence-approx-notice[role="status"]');
+    expect(notice?.textContent).toContain('đầu sách');
+    expect(notice?.textContent).not.toContain('Trang gần đúng');
+  });
+
+  it('#320 · hai lượt bấm trích dẫn nhanh liên tiếp không treo giao diện và không đóng sách đang mở ở Thư viện', async () => {
+    setViewportDesktop(true);
+    const state = makeTutorState(true, 1);
+    state.activeItem.referenceSource =
+      "Miller's Anesthesia 10th Ed, Ch. 53 (tr. 1740); Miller's Anesthesia 10th Ed, Ch. 14 (tr. 293)";
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(state);
+
+    let finishFirst!: (val: {
+      bookId: string;
+      bookTitle: string;
+      pageIndex: number;
+      printedPage: string;
+      confidence: string;
+      pageApproximate: boolean;
+    }) => void;
+    mockedApi.knowledgeResolveCitation
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 485,
+        printedPage: '293',
+        confidence: 'exact',
+        pageApproximate: false,
+      });
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialSessionId={state.session.id}
+          activeLibraryBookId={BOOK_MILLER.id}
+        />,
+      );
+    });
+
+    const buttons = container!.querySelectorAll<HTMLButtonElement>('.citation-card-btn');
+    expect(buttons.length).toBe(2);
+
+    // Lượt bấm 1 đang xử lý: bấm trùng ngay cùng nhịp không gọi thêm IPC, nút 2 bị vô hiệu
+    await act(async () => {
+      buttons[0].focus();
+      buttons[0].click();
+      buttons[0].click();
+    });
+    expect(mockedApi.knowledgeResolveCitation).toHaveBeenCalledTimes(1);
+    expect(buttons[0].getAttribute('aria-busy')).toBe('true');
+    expect(buttons[1].disabled).toBe(true);
+    await act(async () => {
+      buttons[1].click();
+    });
+    expect(mockedApi.knowledgeResolveCitation).toHaveBeenCalledTimes(1);
+
+    // Hoàn tất lượt 1 (gần đúng) -> giao diện mở trang 15 + hiện báo gần đúng, mở khóa nút 2
+    await act(async () => {
+      finishFirst({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 14,
+        printedPage: '1740',
+        confidence: 'exact',
+        pageApproximate: true,
+      });
+    });
+    expect(buttons[0].getAttribute('aria-busy')).toBeNull();
+    expect(buttons[1].disabled).toBe(false);
+    expect(container!.querySelector('.split-pane .evidence-approx-notice')?.textContent).toContain('1740');
+
+    // Lượt bấm 2 ngay sau đó -> nhảy đúng trang mới và gỡ thông báo gần đúng
+    await act(async () => {
+      buttons[1].focus();
+      buttons[1].click();
+    });
+    expect(mockedApi.knowledgeResolveCitation).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('.split-pane .evidence-approx-notice')).toBeNull();
+
+    // Đóng khung đôi không được đóng sách đang mở song song ở Thư viện
+    mockedApi.libraryCloseBook.mockClear();
+    const closeBtn = container!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Đóng khung bên cạnh"]',
+    )!;
+    await act(async () => {
+      closeBtn.click();
+    });
+    expect(mockedApi.libraryCloseBook).not.toHaveBeenCalledWith(BOOK_MILLER.id);
+  });
 });

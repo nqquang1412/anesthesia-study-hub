@@ -24,6 +24,7 @@ export interface EvidenceTarget {
   bookTitle?: string | null;
   pageIndex: number;
   highlightId?: string | null;
+  pageNotice?: string | null;
   seq: number;
 }
 
@@ -489,6 +490,14 @@ export function MobileEvidenceSheet({
             </div>
           ) : (
             <>
+              {target.pageNotice && (currentPage ?? target.pageIndex) === target.pageIndex && (
+                <div
+                  role="status"
+                  className="evidence-approx-notice mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-label"
+                >
+                  <span>{target.pageNotice}</span>
+                </div>
+              )}
               {statusNotice && (
                 <div
                   role="status"

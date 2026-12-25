@@ -109,6 +109,12 @@ dialog.evidence-sheet :is(.ash-btn, .ash-seg, .ash-chip) {
   color: var(--text-primary);
 }
 
+.evidence-approx-notice {
+  border-color: var(--warn);
+  background-color: var(--warn-soft);
+  color: var(--text-primary);
+}
+
 .evidence-sheet-drawer-wrap {
   border-color: var(--border);
 }
