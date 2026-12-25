@@ -192,7 +192,15 @@ export function refreshAndroidAxTree(generation: number): AndroidAxRefreshResult
     probe.setAttribute(PROBE_ATTR, '');
     probe.setAttribute('role', 'group');
     probe.style.cssText = PROBE_STYLE;
-    container.appendChild(probe);
+    const tag = container.tagName.toUpperCase();
+    if (
+      container.children.length >= 2 ||
+      ((tag === 'UL' || tag === 'OL') && container.lastElementChild !== null)
+    ) {
+      container.insertBefore(probe, container.lastElementChild);
+    } else {
+      container.appendChild(probe);
+    }
     probes.push(probe);
   }
 

@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -37,6 +38,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
   private class ManagedWebView(
     val webView: WebView,
     var onLayout: View.OnLayoutChangeListener? = null,
+    var backCallback: OnBackPressedCallback? = null,
     var hasTouchBridge: Boolean = false,
     var destroyed: Boolean = false,
   )
@@ -48,6 +50,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
   private val managedWebViews = ArrayList<ManagedWebView>()
   private var closing = false
   private var touchBridge: PdfTouchBridge? = null
+  private var activeBackCallback: OnBackPressedCallback? = null
   private var axResetSession: WebViewAxResetCoordinator.Session? = null
   private var axStateListener: AccessibilityManager.AccessibilityStateChangeListener? = null
   private var barRequest = 0
@@ -73,6 +76,8 @@ class MainActivity : TauriActivity(), SystemBarHost {
   private fun teardownAndDestroyManaged(entry: ManagedWebView) {
     if (entry.destroyed) return
     val webView = entry.webView
+    entry.backCallback?.remove()
+    entry.backCallback = null
     ViewCompat.setOnApplyWindowInsetsListener(webView, null)
     entry.onLayout?.let { webView.removeOnLayoutChangeListener(it) }
     entry.onLayout = null
@@ -117,6 +122,8 @@ class MainActivity : TauriActivity(), SystemBarHost {
     }
 
     val displacedView = currentWebView?.takeIf { it !== webView }
+    activeBackCallback?.remove()
+    activeBackCallback = null
     axStateListener?.let {
       getSystemService(AccessibilityManager::class.java)?.removeAccessibilityStateChangeListener(it)
     }
@@ -129,6 +136,8 @@ class MainActivity : TauriActivity(), SystemBarHost {
     if (displacedView != null) {
       val displacedEntry = managedWebViews.firstOrNull { it.webView === displacedView }
       if (displacedEntry != null) {
+        displacedEntry.backCallback?.remove()
+        displacedEntry.backCallback = null
         displacedEntry.onLayout?.let { displacedView.removeOnLayoutChangeListener(it) }
         displacedEntry.onLayout = null
         ViewCompat.setOnApplyWindowInsetsListener(displacedView, null)
@@ -182,7 +191,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
     val onLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishIme() }
     entry.onLayout = onLayout
     webView.addOnLayoutChangeListener(onLayout)
-    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+    val backCb = object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         if (closing || currentWebView !== webView) return
         // Back đầu tiên chỉ ẩn IME, kể cả khi WebView chưa nhận insets mới.
@@ -201,7 +210,10 @@ class MainActivity : TauriActivity(), SystemBarHost {
           }
         }
       }
-    })
+    }
+    entry.backCallback = backCb
+    activeBackCallback = backCb
+    onBackPressedDispatcher.addCallback(this, backCb)
 
     val accessibilityManager = getSystemService(AccessibilityManager::class.java)
     val session = axResetCoordinator.attachWebView(
@@ -223,11 +235,15 @@ class MainActivity : TauriActivity(), SystemBarHost {
           }
         }
       },
+      initiallyStarted = !closing && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
       onRefreshed = { stats ->
         Log.i(
           "AshLifecycle",
           "axReset gen=${stats.generation} providerMs=${stats.providerReadyMs} refreshMs=${stats.refreshScheduledMs} providerPolls=${stats.providerPolls} evals=${stats.evalAttempts}",
         )
+      },
+      onSlowWait = { gen, phase, elapsedMs ->
+        Log.w("AshLifecycle", "axReset slowWait gen=$gen phase=$phase elapsedMs=$elapsedMs")
       },
     )
     axResetSession = session
@@ -318,8 +334,22 @@ class MainActivity : TauriActivity(), SystemBarHost {
     createdBefore = true
   }
 
+  override fun onStart() {
+    super.onStart()
+    if (!closing) {
+      axResetSession?.onHostStarted()
+    }
+  }
+
+  override fun onStop() {
+    axResetSession?.onHostStopped()
+    super.onStop()
+  }
+
   override fun onDestroy() {
     closing = true
+    activeBackCallback?.remove()
+    activeBackCallback = null
     axStateListener?.let {
       getSystemService(AccessibilityManager::class.java)?.removeAccessibilityStateChangeListener(it)
     }

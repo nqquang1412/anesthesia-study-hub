@@ -364,4 +364,54 @@ class WebViewAxResetCoordinatorTest {
         assertEquals(1, secondSessionRefreshed)
         secondSession.detach()
     }
+
+    @Test
+    fun pausesPollingOnHostStoppedWithZeroTimersResumesOnHostStartedAndLogsOncePast10s() {
+        val looper = FakeLooper()
+        val coordinator = WebViewAxResetCoordinator(
+            post = looper::post,
+            postDelayed = looper::postDelayed,
+            cancel = looper::cancel,
+            nowMs = { looper.nowMs },
+        )
+        coordinator.onWebViewDestroyed()
+        looper.drainReady()
+
+        var evalCalls = 0
+        var domReady = false
+        val slowLogs = mutableListOf<Triple<Int, String, Long>>()
+
+        val session = coordinator.attachWebView(
+            isAccessibilityEnabled = { true },
+            hasNodeProvider = { true },
+            evaluateRefresh = { _, cb ->
+                evalCalls++
+                cb(if (domReady) "\"scheduled\"" else "\"wait-ready\"")
+            },
+            onSlowWait = { gen, phase, elapsedMs ->
+                slowLogs.add(Triple(gen, phase, elapsedMs))
+            },
+        )
+
+        // Chờ 12 giây ở foreground khi trang chưa sẵn sàng -> ghi đúng 1 cảnh báo > 10 giây cho thế hệ 1.
+        looper.advanceBy(12_000, stepMs = 32)
+        assertEquals("Expected exactly 1 slow-wait log past 10s", 1, slowLogs.size)
+        assertEquals(1, slowLogs.single().first)
+        assertTrue(slowLogs.single().third >= 10_000L)
+
+        // Đưa app xuống nền (onStop): phải hủy sạch mọi hẹn giờ và ngừng hỏi hoàn toàn trong 60 giây ở nền.
+        val callsAtStop = evalCalls
+        session.onHostStopped()
+        assertEquals("Expected 0 pending timers while stopped in background", 0, looper.pendingCount())
+        looper.advanceBy(60_000, stepMs = 50)
+        assertEquals("Expected 0 polling while stopped in background", callsAtStop, evalCalls)
+        assertEquals(1, slowLogs.size)
+
+        // Đưa app trở lại foreground (onStart): tự chạy tiếp và hoàn tất ngay khi trang sẵn sàng.
+        domReady = true
+        session.onHostStarted()
+        looper.advanceBy(100, stepMs = 16)
+        assertEquals(callsAtStop + 1, evalCalls)
+        assertEquals(0, looper.pendingCount())
+    }
 }

@@ -40,6 +40,12 @@ function Harness({ ready }: { ready: boolean }) {
         { 'aria-hidden': 'true', 'data-testid': 'hidden-box' },
         createElement('button', { type: 'button' }, 'Ẩn'),
       ),
+      createElement(
+        'ul',
+        { className: 'today-next-list', 'data-testid': 'next-list' },
+        createElement('li', { 'data-testid': 'item-first' }, createElement('button', { type: 'button' }, 'Mục 1')),
+        createElement('li', { 'data-testid': 'item-last' }, createElement('button', { type: 'button' }, 'Mục 2')),
+      ),
     ),
   );
 }
@@ -117,6 +123,11 @@ describe('useAndroidAxReset', () => {
 
     const probes = [...document.querySelectorAll<HTMLElement>('[data-ash-ax-probe]')];
     expect(probes.length).toBeGreaterThan(0);
+    const nextList = host.querySelector<HTMLElement>('[data-testid="next-list"]')!;
+    expect(nextList.querySelector(':scope > [data-ash-ax-probe]')).not.toBeNull();
+    expect(nextList.firstElementChild?.getAttribute('data-testid')).toBe('item-first');
+    expect(nextList.lastElementChild?.getAttribute('data-testid')).toBe('item-last');
+    expect(nextList.querySelector('li:last-child')?.getAttribute('data-testid')).toBe('item-last');
     for (const probe of probes) {
       expect(probe.getAttribute('role')).toBe('group');
       expect(probe.getAttribute('aria-label')).toBeNull();

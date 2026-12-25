@@ -23,6 +23,8 @@ class WebViewAxResetCoordinator(
 
     interface Session {
         fun onAccessibilityStateChanged(enabled: Boolean)
+        fun onHostStarted()
+        fun onHostStopped()
         fun detach()
     }
 
@@ -61,10 +63,19 @@ class WebViewAxResetCoordinator(
         isAccessibilityEnabled: () -> Boolean,
         hasNodeProvider: () -> Boolean,
         evaluateRefresh: (Int, (String?) -> Unit) -> Unit,
+        initiallyStarted: Boolean = true,
         onRefreshed: ((RefreshStats) -> Unit)? = null,
+        onSlowWait: ((Int, String, Long) -> Unit)? = null,
     ): Session {
         activeSession?.cancelAllPending()
-        val session = SessionImpl(isAccessibilityEnabled, hasNodeProvider, evaluateRefresh, onRefreshed)
+        val session = SessionImpl(
+            isAccessibilityEnabled = isAccessibilityEnabled,
+            hasNodeProvider = hasNodeProvider,
+            evaluateRefresh = evaluateRefresh,
+            initiallyStarted = initiallyStarted,
+            onRefreshed = onRefreshed,
+            onSlowWait = onSlowWait,
+        )
         activeSession = session
         session.kick()
         return session
@@ -74,9 +85,12 @@ class WebViewAxResetCoordinator(
         private val isAccessibilityEnabled: () -> Boolean,
         private val hasNodeProvider: () -> Boolean,
         private val evaluateRefresh: (Int, (String?) -> Unit) -> Unit,
+        initiallyStarted: Boolean,
         private val onRefreshed: ((RefreshStats) -> Unit)?,
+        private val onSlowWait: ((Int, String, Long) -> Unit)?,
     ) : Session {
         private var detached = false
+        private var hostStarted = initiallyStarted
         private var nextEvalToken = 0L
         private var inFlightToken: Long? = null
         private var evalTimeoutTask: Runnable? = null
@@ -85,8 +99,10 @@ class WebViewAxResetCoordinator(
         private var currentBackoffMs = 0L
 
         private var trackedGeneration = 0
-        private var cycleStartedAtMs = 0L
-        private var providerReadyAtMs: Long? = null
+        private var accumulatedActiveMs = 0L
+        private var activeSegmentStartMs: Long? = null
+        private var providerReadyActiveMs: Long? = null
+        private var slowWaitLoggedGeneration = 0
         private var providerPolls = 0
         private var evalAttempts = 0
 
@@ -96,12 +112,28 @@ class WebViewAxResetCoordinator(
                 resetBackoff()
                 kick()
             } else {
+                pauseActiveSegment()
                 cancelAllPending()
             }
         }
 
+        override fun onHostStarted() {
+            if (detached || hostStarted) return
+            hostStarted = true
+            resetBackoff()
+            kick()
+        }
+
+        override fun onHostStopped() {
+            if (detached || !hostStarted) return
+            pauseActiveSegment()
+            hostStarted = false
+            cancelAllPending()
+        }
+
         override fun detach() {
             detached = true
+            pauseActiveSegment()
             cancelAllPending()
             if (activeSession === this) {
                 activeSession = null
@@ -143,8 +175,19 @@ class WebViewAxResetCoordinator(
             cancelEvalTimeout()
         }
 
+        private fun pauseActiveSegment() {
+            val segStart = activeSegmentStartMs ?: return
+            accumulatedActiveMs += (nowMs() - segStart).coerceAtLeast(0L)
+            activeSegmentStartMs = null
+        }
+
+        private fun currentActiveElapsedMs(): Long {
+            val live = activeSegmentStartMs?.let { (nowMs() - it).coerceAtLeast(0L) } ?: 0L
+            return accumulatedActiveMs + live
+        }
+
         fun kick() {
-            if (detached || inFlightToken != null || scheduledPoll != null) return
+            if (detached || !hostStarted || inFlightToken != null || scheduledPoll != null) return
             if (!needsCleanPass()) return
             if (!isAccessibilityEnabled()) return
             step()
@@ -157,15 +200,28 @@ class WebViewAxResetCoordinator(
         private fun ensureCycleTracking(targetGeneration: Int) {
             if (trackedGeneration != targetGeneration) {
                 trackedGeneration = targetGeneration
-                cycleStartedAtMs = nowMs()
-                providerReadyAtMs = null
+                accumulatedActiveMs = 0L
+                activeSegmentStartMs = nowMs()
+                providerReadyActiveMs = null
                 providerPolls = 0
                 evalAttempts = 0
+            } else if (activeSegmentStartMs == null) {
+                activeSegmentStartMs = nowMs()
             }
         }
 
-        private fun scheduleNext(phase: WaitPhase) {
-            if (detached || scheduledPoll != null || inFlightToken != null) return
+        private fun maybeReportSlowWait(targetGeneration: Int, phase: WaitPhase) {
+            if (slowWaitLoggedGeneration >= targetGeneration) return
+            val elapsed = currentActiveElapsedMs()
+            if (elapsed >= SLOW_WAIT_LOG_MS) {
+                slowWaitLoggedGeneration = targetGeneration
+                onSlowWait?.invoke(targetGeneration, phase.name, elapsed)
+            }
+        }
+
+        private fun scheduleNext(targetGeneration: Int, phase: WaitPhase) {
+            if (detached || !hostStarted || scheduledPoll != null || inFlightToken != null) return
+            maybeReportSlowWait(targetGeneration, phase)
             val delayMs = if (waitPhase == phase && currentBackoffMs > 0L) {
                 (currentBackoffMs * 2L).coerceAtMost(MAX_BACKOFF_MS)
             } else {
@@ -182,12 +238,14 @@ class WebViewAxResetCoordinator(
         }
 
         private fun step() {
-            if (detached || inFlightToken != null) return
+            if (detached || !hostStarted || inFlightToken != null) return
             if (!needsCleanPass()) {
+                pauseActiveSegment()
                 resetBackoff()
                 return
             }
             if (!isAccessibilityEnabled()) {
+                pauseActiveSegment()
                 cancelAllPending()
                 return
             }
@@ -197,12 +255,12 @@ class WebViewAxResetCoordinator(
 
             providerPolls++
             if (!hasNodeProvider()) {
-                providerReadyAtMs = null
-                scheduleNext(WaitPhase.PROVIDER)
+                providerReadyActiveMs = null
+                scheduleNext(targetGeneration, WaitPhase.PROVIDER)
                 return
             }
-            if (providerReadyAtMs == null) {
-                providerReadyAtMs = nowMs()
+            if (providerReadyActiveMs == null) {
+                providerReadyActiveMs = currentActiveElapsedMs()
             }
 
             val token = ++nextEvalToken
@@ -210,12 +268,13 @@ class WebViewAxResetCoordinator(
             evalAttempts++
 
             val timeoutTask = Runnable {
-                if (detached || inFlightToken != token) return@Runnable
+                if (detached || !hostStarted || inFlightToken != token) return@Runnable
                 evalTimeoutTask = null
                 inFlightToken = null
                 if (needsCleanPass() && isAccessibilityEnabled()) {
-                    scheduleNext(WaitPhase.EVAL_TIMEOUT)
+                    scheduleNext(targetGeneration, WaitPhase.EVAL_TIMEOUT)
                 } else {
+                    pauseActiveSegment()
                     resetBackoff()
                 }
             }
@@ -223,17 +282,17 @@ class WebViewAxResetCoordinator(
             postDelayed(evalTimeoutMs, timeoutTask)
 
             evaluateRefresh(targetGeneration) { rawResult ->
-                if (detached || inFlightToken != token) return@evaluateRefresh
+                if (detached || !hostStarted || inFlightToken != token) return@evaluateRefresh
                 cancelEvalTimeout()
                 inFlightToken = null
                 when (rawResult?.trim()?.removeSurrounding("\"")) {
                     "scheduled", "already-done" -> {
+                        val rMs = currentActiveElapsedMs()
+                        val pMs = providerReadyActiveMs ?: rMs
+                        pauseActiveSegment()
                         resetBackoff()
                         if (targetGeneration > cleanedGeneration) {
                             cleanedGeneration = targetGeneration
-                            val finishedAt = nowMs()
-                            val pMs = ((providerReadyAtMs ?: finishedAt) - cycleStartedAtMs).coerceAtLeast(0L)
-                            val rMs = (finishedAt - cycleStartedAtMs).coerceAtLeast(0L)
                             onRefreshed?.invoke(
                                 RefreshStats(
                                     generation = targetGeneration,
@@ -244,18 +303,18 @@ class WebViewAxResetCoordinator(
                                 ),
                             )
                         }
-                        if (needsCleanPass() && isAccessibilityEnabled()) {
+                        if (needsCleanPass() && hostStarted && isAccessibilityEnabled()) {
                             kick()
                         }
                     }
                     "wait-composing" -> {
-                        if (needsCleanPass() && isAccessibilityEnabled()) {
-                            scheduleNext(WaitPhase.COMPOSING)
+                        if (needsCleanPass() && hostStarted && isAccessibilityEnabled()) {
+                            scheduleNext(targetGeneration, WaitPhase.COMPOSING)
                         }
                     }
                     else -> {
-                        if (needsCleanPass() && isAccessibilityEnabled()) {
-                            scheduleNext(WaitPhase.DOM)
+                        if (needsCleanPass() && hostStarted && isAccessibilityEnabled()) {
+                            scheduleNext(targetGeneration, WaitPhase.DOM)
                         }
                     }
                 }
@@ -270,5 +329,6 @@ class WebViewAxResetCoordinator(
         const val INITIAL_EVAL_RETRY_MS = 64L
         const val MAX_BACKOFF_MS = 500L
         const val DEFAULT_EVAL_TIMEOUT_MS = 1_500L
+        const val SLOW_WAIT_LOG_MS = 10_000L
     }
 }
