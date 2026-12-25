@@ -64,6 +64,10 @@ const ANDROID_SAF_INTERRUPTED_MESSAGES: Record<string, string> = {
     'Chưa xuất bản sao lưu. Android đã tải lại ứng dụng khi bạn đang chọn nơi lưu. Tệp vừa tạo có thể trống và chưa phải bản sao lưu. Hãy xuất lại.',
   sync_export:
     'Chưa xuất gói đồng bộ. Android đã tải lại ứng dụng khi bạn đang chọn nơi lưu. Tệp vừa tạo có thể trống và chưa phải gói đồng bộ. Hãy xuất lại.',
+  flashcard_image_pick:
+    'Chưa thêm ảnh vào thẻ. Android đã tải lại ứng dụng khi bạn đang chọn ảnh nên thẻ đang soạn chưa lưu đã bị đóng. Hãy mở lại mục Thẻ ghi nhớ và chọn lại ảnh.',
+  flashcard_image_capture:
+    'Chưa thêm ảnh vào thẻ. Android đã tải lại ứng dụng khi bạn đang chụp ảnh nên thẻ đang soạn chưa lưu đã bị đóng. Hãy mở lại mục Thẻ ghi nhớ và chụp lại ảnh.',
 };
 
 export function formatAndroidSafInterruptedNotice(kind: string | null | undefined): string | null {

@@ -204,6 +204,109 @@ class SafPickerRecoveryTest {
         assertEquals(0, registerCalls)
         assertNull(tracker.stateToSave())
         assertNull(PendingSafNoticeStore.take())
-        assertTrue(SafPickerKind.entries.size == 6)
+        assertTrue(SafPickerKind.entries.size == 8)
+    }
+
+    @Test
+    fun flashcardPickAndCaptureRecoverOnceOnOkAndRunSettledCallbackOnCancel() {
+        for (kind in listOf(SafPickerKind.FLASHCARD_IMAGE_PICK, SafPickerKind.FLASHCARD_IMAGE_CAPTURE)) {
+            PendingSafNoticeStore.clear()
+            val tracker = SafPickerTracker()
+            var callback: ((Int) -> Unit)? = null
+            var settledCalls = 0
+            tracker.restore(
+                requestKey = "ash_media_${kind.wireId}_ok",
+                kindWireId = kind.wireId,
+                register = { _, onResultCode ->
+                    callback = onResultCode
+                    {}
+                },
+                onRecoveredOk = { PendingSafNoticeStore.record(it) },
+                onRecoveredSettled = { settledKind, _ ->
+                    assertEquals(kind, settledKind)
+                    settledCalls++
+                },
+                okResultCode = Activity.RESULT_OK,
+            )
+            callback!!.invoke(Activity.RESULT_OK)
+            assertEquals(1, settledCalls)
+            assertEquals(kind, PendingSafNoticeStore.take())
+            assertNull(PendingSafNoticeStore.take())
+
+            // Hủy chọn/chụp: im lặng nhưng vẫn gọi onRecoveredSettled để dọn tệp tạm camera.
+            var cancelCb: ((Int) -> Unit)? = null
+            var cancelSettled = 0
+            tracker.restore(
+                requestKey = "ash_media_${kind.wireId}_cancel",
+                kindWireId = kind.wireId,
+                register = { _, onResultCode ->
+                    cancelCb = onResultCode
+                    {}
+                },
+                onRecoveredOk = { PendingSafNoticeStore.record(it) },
+                onRecoveredSettled = { settledKind, code ->
+                    assertEquals(kind, settledKind)
+                    assertEquals(Activity.RESULT_CANCELED, code)
+                    cancelSettled++
+                },
+                okResultCode = Activity.RESULT_OK,
+            )
+            cancelCb!!.invoke(Activity.RESULT_CANCELED)
+            assertEquals(1, cancelSettled)
+            assertNull(PendingSafNoticeStore.take())
+        }
+    }
+
+    @Test
+    fun cameraTempFilesCleansOnlyStaleAppTempFilesAndProtectsInFlight() {
+        val tempDir = java.nio.file.Files.createTempDirectory("ash_cam_test").toFile()
+        try {
+            val stale1 = java.io.File(tempDir, "ash_cam_stale1.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val stale2 = java.io.File(tempDir, "ash_cam_stale2.jpg").apply { writeBytes(byteArrayOf(4, 5)) }
+            val inFlight = java.io.File(tempDir, "ash_cam_inflight.jpg").apply { writeBytes(byteArrayOf(6, 7)) }
+            val currentNew = java.io.File(tempDir, "ash_cam_current.jpg").apply { writeBytes(byteArrayOf(8, 9)) }
+            val unrelated = java.io.File(tempDir, "user_photo.jpg").apply { writeBytes(byteArrayOf(10, 11)) }
+
+            CameraTempFiles.markInFlight(inFlight.name)
+            try {
+                CameraTempFiles.cleanupStale(tempDir, excludeFileName = currentNew.name)
+                assertTrue(!stale1.exists())
+                assertTrue(!stale2.exists())
+                assertTrue(inFlight.exists())
+                assertTrue(currentNew.exists())
+                assertTrue(unrelated.exists())
+            } finally {
+                CameraTempFiles.unmarkInFlight(inFlight.name)
+            }
+
+            CameraTempFiles.cleanupStale(tempDir)
+            assertTrue(!inFlight.exists())
+            assertTrue(!currentNew.exists())
+            assertTrue(unrelated.exists())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun launchFirstAvailableIntentFallsBackOnActivityNotFound() {
+        val attempts = mutableListOf<String>()
+        launchFirstAvailableIntent(listOf("photo_picker", "open_document")) { candidate ->
+            attempts.add(candidate)
+            if (candidate == "photo_picker") {
+                throw android.content.ActivityNotFoundException("no photo picker")
+            }
+        }
+        assertEquals(listOf("photo_picker", "open_document"), attempts)
+    }
+
+    @Test
+    fun pendingSafNoticeStoreTracksHasPendingAcrossRecordTakeAndClear() {
+        PendingSafNoticeStore.clear()
+        assertTrue(!PendingSafNoticeStore.hasPending())
+        PendingSafNoticeStore.record(SafPickerKind.FLASHCARD_IMAGE_PICK)
+        assertTrue(PendingSafNoticeStore.hasPending())
+        assertEquals(SafPickerKind.FLASHCARD_IMAGE_PICK, PendingSafNoticeStore.take())
+        assertTrue(!PendingSafNoticeStore.hasPending())
     }
 }

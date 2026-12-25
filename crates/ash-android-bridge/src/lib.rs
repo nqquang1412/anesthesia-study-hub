@@ -298,13 +298,13 @@ async fn run_saf_plugin_async<R: Runtime, T: serde::de::DeserializeOwned>(
 
 #[cfg(target_os = "android")]
 async fn run_media_capture_async<R: Runtime, T: serde::de::DeserializeOwned>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
     method: &str,
 ) -> Result<T, BridgeError> {
-    let handle = app.state::<MediaCaptureHandle<R>>();
+    let handle = webview.state::<MediaCaptureHandle<R>>();
     handle
         .0
-        .run_mobile_plugin_async::<T>(method, serde_json::json!({}))
+        .run_mobile_plugin_with_webview_async::<T>(webview, method, serde_json::json!({}))
         .await
         .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
 }
@@ -476,29 +476,29 @@ pub async fn export_zip_to_saf<R: Runtime>(
 }
 
 pub async fn pick_flashcard_image<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
 ) -> Result<PickedImageResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        run_media_capture_async(app, "pickImage").await
+        run_media_capture_async(webview, "pickImage").await
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         Err(BridgeError::UnsupportedPlatform)
     }
 }
 
 pub async fn capture_flashcard_image<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
 ) -> Result<PickedImageResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        run_media_capture_async(app, "captureImage").await
+        run_media_capture_async(webview, "captureImage").await
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         Err(BridgeError::UnsupportedPlatform)
     }
 }

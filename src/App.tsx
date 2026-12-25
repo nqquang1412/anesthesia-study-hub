@@ -568,11 +568,13 @@ export function App() {
     pull();
     window.addEventListener('focus', pull);
     window.addEventListener('pageshow', pull);
+    window.addEventListener('ash-saf-notice-ready', pull);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       active = false;
       window.removeEventListener('focus', pull);
       window.removeEventListener('pageshow', pull);
+      window.removeEventListener('ash-saf-notice-ready', pull);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [examCheck, prefsReady]);

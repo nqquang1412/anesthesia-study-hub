@@ -1,6 +1,9 @@
 package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 enum class SafPickerKind(val wireId: String) {
@@ -9,12 +12,65 @@ enum class SafPickerKind(val wireId: String) {
     QBANK_IMPORT("qbank_import"),
     SYNC_IMPORT("sync_import"),
     BACKUP_EXPORT("backup_export"),
-    SYNC_EXPORT("sync_export");
+    SYNC_EXPORT("sync_export"),
+    FLASHCARD_IMAGE_PICK("flashcard_image_pick"),
+    FLASHCARD_IMAGE_CAPTURE("flashcard_image_capture");
 
     companion object {
         fun fromWireId(raw: String?): SafPickerKind? =
             entries.firstOrNull { it.wireId == raw }
     }
+}
+
+/**
+ * Dọn tệp tạm camera (`ash_cam_*.jpg`) do chính ứng dụng tạo trong `cacheDir`,
+ * bảo vệ các tệp đang được xử lý nền sau khi camera đã trả kết quả và tuyệt đối
+ * không chạm tệp khác hay ảnh của người dùng.
+ */
+object CameraTempFiles {
+    const val PREFIX = "ash_cam_"
+    const val SUFFIX = ".jpg"
+
+    private val inFlightNames = ConcurrentHashMap.newKeySet<String>()
+
+    fun markInFlight(fileName: String) {
+        inFlightNames.add(fileName)
+    }
+
+    fun unmarkInFlight(fileName: String) {
+        inFlightNames.remove(fileName)
+    }
+
+    fun cleanupStale(cacheDir: File, excludeFileName: String? = null) {
+        val children = cacheDir.listFiles() ?: return
+        for (file in children) {
+            if (!file.isFile) continue
+            val name = file.name
+            if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX)) continue
+            if (name == excludeFileName || inFlightNames.contains(name)) continue
+            try {
+                file.delete()
+            } catch (_: Exception) {
+                // Bỏ qua nếu hệ thống chưa nhả tệp tạm; lần dọn kế tiếp sẽ xử lý.
+            }
+        }
+    }
+}
+
+internal fun <T> launchFirstAvailableIntent(
+    candidates: List<T>,
+    launch: (T) -> Unit,
+) {
+    var lastError: ActivityNotFoundException? = null
+    for (candidate in candidates) {
+        try {
+            launch(candidate)
+            return
+        } catch (err: ActivityNotFoundException) {
+            lastError = err
+        }
+    }
+    throw lastError ?: ActivityNotFoundException("Không tìm thấy trình chọn ảnh phù hợp")
 }
 
 interface SafPickerHost {
@@ -30,6 +86,8 @@ object PendingSafNoticeStore {
     }
 
     fun take(): SafPickerKind? = pending.getAndSet(null)
+
+    fun hasPending(): Boolean = pending.get() != null
 
     fun clear() {
         pending.set(null)
@@ -80,6 +138,7 @@ class SafPickerTracker {
         kindWireId: String?,
         register: (key: String, onResultCode: (Int) -> Unit) -> (() -> Unit),
         onRecoveredOk: (SafPickerKind) -> Unit,
+        onRecoveredSettled: (SafPickerKind, Int) -> Unit = { _, _ -> },
         okResultCode: Int = Activity.RESULT_OK,
     ) {
         clearRestored()
@@ -99,6 +158,7 @@ class SafPickerTracker {
             } catch (_: Exception) {
                 // Launcher có thể đã được gỡ trước đó.
             }
+            onRecoveredSettled(kind, resultCode)
             if (resultCode == okResultCode) {
                 onRecoveredOk(kind)
             }
