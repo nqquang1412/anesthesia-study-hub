@@ -19,6 +19,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 import { App } from '../App';
 import { makeAppSmokeSnapshot } from './appSmokeFixture';
 import { __resetStoreGenerationForTest } from '../lib/storeGeneration';
+import { ashApi } from '../lib/tauriApi';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -437,5 +438,224 @@ describe('Android SAF notice lifecycle (#324) · xóa câu báo SAF khi bắt đ
     exportGate.resolve(null);
     await flush(4);
     expect(container!.querySelector('[data-testid="restore-rejected-notice"]')?.textContent).toContain(nonSafText);
+
+    // 4) Nút Đóng chỉ xóa đúng câu báo của nó: khi cả hai cùng hiện, Đóng câu không phải SAF vẫn giữ câu SAF.
+    pendingSafKind = 'backup_export';
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await flush(4);
+    expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).not.toBeNull();
+
+    const closeNonSaf = container!.querySelector<HTMLButtonElement>('[data-testid="restore-rejected-notice"] button')!;
+    await act(async () => {
+      closeNonSaf.click();
+    });
+    await flush(2);
+    expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).not.toBeNull();
+  });
+
+  const makeInternalBackupEntry = () => ({
+    fileName: 'ash_auto_20261225.zip',
+    kind: 'dailyAuto',
+    createdAtUtc: '2026-12-25T10:00:00Z',
+    archiveBytes: 42_000,
+    includesPdfs: false,
+    sha256: 'c'.repeat(64),
+  });
+
+  const makeInternalPreflight = () => ({
+    token: 't1',
+    sourceKind: 'internalVerified',
+    sourceFileName: 'ash_auto_20261225.zip',
+    displayName: 'ash_auto_20261225.zip',
+    archiveSha256: 'c'.repeat(64),
+    archiveBytes: 42_000,
+    schemaVersion: 1,
+    createdAtUtc: '2026-12-25T10:00:00Z',
+    includesPdfs: false,
+    fileCount: 3,
+    pdfFileCount: 0,
+    mediaFileCount: 0,
+    totalExpandedBytes: 80_000,
+    backupCounts: {
+      questionCount: 1,
+      flashcardCount: 0,
+      srsReviewCount: 0,
+      bookCount: 0,
+      hasInProgressExam: false,
+    },
+    liveStoreUnavailable: false,
+    liveCounts: {
+      questionCount: 0,
+      flashcardCount: 0,
+      srsReviewCount: 0,
+      bookCount: 0,
+      hasInProgressExam: false,
+    },
+    isLiveStoreEmpty: true,
+    requiresOverwriteAck: false,
+    preRestoreWillIncludePdfs: false,
+    rescueCopyRequired: false,
+    livePendingSyncOutboxCount: 0,
+    livePendingResourceOutboxCount: 0,
+    liveOpenTutorOrPracticeCount: 0,
+    liveResourceDraftCount: 0,
+    pdfsRemovedOnRestoreCount: 0,
+    pdfsOverwrittenOnRestoreCount: 0,
+    backupBooksMissingPdfOnDeviceCount: 0,
+  });
+
+  it('khôi phục bản sao lưu nội bộ: xóa câu báo SAF cũ ngay khi bắt đầu và sau khi khôi phục xong', async () => {
+    pendingSafKind = 'backup_restore';
+    customHandlers.backup_list_verified = () => Promise.resolve([makeInternalBackupEntry()]);
+    customHandlers.backup_preflight_internal = () => Promise.resolve(makeInternalPreflight());
+    customHandlers.backup_confirm_restore = () =>
+      Promise.resolve({
+        restoredSchemaVersion: 1,
+        restoredFileCount: 3,
+        preRestoreBackupFileName: null,
+        cleanupWarning: false,
+        activeExamSessionId: null,
+      });
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+    await flush(6);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')?.textContent).toContain(
+      'Chưa khôi phục gì',
+    );
+
+    await clickButtonText('Cài đặt');
+    await clickButtonText('Đồng bộ & Sao lưu');
+    await clickButtonText('Sao lưu', true);
+    const internalBtn = container!.querySelector<HTMLButtonElement>(
+      '[data-testid="backup-restore-internal-ash_auto_20261225.zip"]',
+    )!;
+    expect(internalBtn).not.toBeNull();
+    await act(async () => {
+      internalBtn.click();
+    });
+    await flush(4);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+
+    await clickButtonText('Xác nhận khôi phục');
+    await flush(5);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+  });
+
+  it('khôi phục bản sao lưu nội bộ trong màn Cứu hộ: xóa câu báo SAF cũ ngay khi bắt đầu và sau khi khôi phục xong', async () => {
+    pendingSafKind = 'backup_restore';
+    customHandlers.study_list_sessions = () => Promise.reject('recovery_required:corrupt_live_database:none');
+    customHandlers.backup_list_verified = () => Promise.resolve([makeInternalBackupEntry()]);
+    customHandlers.backup_preflight_internal = () =>
+      Promise.resolve({ ...makeInternalPreflight(), liveStoreUnavailable: true, liveCounts: null });
+    customHandlers.backup_confirm_restore = () =>
+      Promise.resolve({
+        restoredSchemaVersion: 1,
+        restoredFileCount: 3,
+        preRestoreBackupFileName: null,
+        cleanupWarning: false,
+        activeExamSessionId: null,
+      });
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+    await flush(6);
+    expect(container!.querySelector('[data-testid="app-rescue-mode"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')?.textContent).toContain(
+      'Chưa khôi phục gì',
+    );
+
+    const internalBtn = container!.querySelector<HTMLButtonElement>(
+      '[data-testid="backup-restore-internal-ash_auto_20261225.zip"]',
+    )!;
+    expect(internalBtn).not.toBeNull();
+    await act(async () => {
+      internalBtn.click();
+    });
+    await flush(4);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+
+    await clickButtonText('Xác nhận khôi phục');
+    await flush(5);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+  });
+
+  it('đặt lại từ Google Drive (driveReset): xóa câu báo SAF cũ sau khi tải lại từ Drive', async () => {
+    pendingSafKind = 'backup_restore';
+    let paused = true;
+    customHandlers.sync_get_status = () =>
+      Promise.resolve({
+        ...defaultSyncStatus(),
+        syncStatus: paused ? 'pausedAfterRestore' : 'connected',
+        oauthConfigured: true,
+        hasSealedToken: true,
+        driveFolderId: 'folder-324',
+        accountLabel: 'bacsi@example.com',
+        pendingOutboxCount: 0,
+      });
+    customHandlers.sync_reset_from_drive = () => {
+      paused = false;
+      return Promise.resolve({
+        eventsApplied: 5,
+        eventsSkipped: 0,
+        conflictsResolved: 0,
+        envelopesApplied: 1,
+      });
+    };
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+    await flush(6);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')?.textContent).toContain(
+      'Chưa khôi phục gì',
+    );
+
+    await clickButtonText('Cài đặt');
+    await clickButtonText('Đồng bộ & Sao lưu');
+    const resetBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sync-reset-from-drive-btn"]')!;
+    expect(resetBtn).not.toBeNull();
+    await act(async () => {
+      resetBtn.click();
+    });
+    await flush(4);
+    // Hộp xác nhận ConfirmDialog mở trên document.body với nút chấp nhận "Tải lại từ Drive"
+    const confirmButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('dialog button, [role="alertdialog"] button, [role="dialog"] button'));
+    const acceptBtn = confirmButtons.find((b) => (b.textContent ?? '').trim() === 'Tải lại từ Drive')!;
+    expect(acceptBtn).toBeDefined();
+    await act(async () => {
+      acceptBtn.click();
+    });
+    await flush(6);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+  });
+
+  it('spikePickAndImportPdf đi qua invokeSafPicker và xóa câu báo SAF cũ ngay khi bắt đầu', async () => {
+    pendingSafKind = 'pdf_import';
+    const spikeGate = deferred<{ bookId: string; destPath: string; byteLength: number }>();
+    customHandlers.spike_pick_and_import_pdf = () => spikeGate.promise;
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+    await flush(6);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')?.textContent).toContain(
+      'Chưa nhập sách PDF nào',
+    );
+
+    await act(async () => {
+      void ashApi.spikePickAndImportPdf();
+    });
+    await flush(2);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+
+    spikeGate.resolve({ bookId: 'b1', destPath: '/tmp/b1.pdf', byteLength: 1024 });
+    await flush(2);
   });
 });

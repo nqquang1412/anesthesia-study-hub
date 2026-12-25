@@ -1063,7 +1063,7 @@ export const ashApi = {
   spikeGetPdfMetrics: () => invoke<PdfMemoryStats>('spike_get_pdf_metrics'),
   spikeCloseBook: (bookId: string) => invoke<void>('spike_close_book', { bookId }),
   androidTakePendingSafNotice: () => invoke<string | null>('android_take_pending_saf_notice'),
-  spikePickAndImportPdf: () => invoke<PickAndImportResult>('spike_pick_and_import_pdf'),
+  spikePickAndImportPdf: () => invokeSafPicker<PickAndImportResult>('spike_pick_and_import_pdf'),
   spikeSealUnsealSelfCheck: () => invoke<string>('spike_seal_unseal_self_check'),
 
   gmhsBuiltinQBankInfo: () => invoke<BuiltinQBankInfo>('gmhs_builtin_qbank_info'),

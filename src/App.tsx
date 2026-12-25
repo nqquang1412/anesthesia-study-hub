@@ -521,13 +521,22 @@ export function App() {
 
   const safNoticePullingRef = useRef(false);
   const safNoticeClearSeqRef = useRef(0);
+  const clearSafInterruptedNotice = useCallback(() => {
+    safNoticeClearSeqRef.current += 1;
+    setSafInterruptedNotice(null);
+  }, []);
+  const handleRestoreRejected = useCallback(
+    (msg: string | null) => {
+      setRestoreRejectedNotice(msg);
+      if (msg === null) {
+        clearSafInterruptedNotice();
+      }
+    },
+    [clearSafInterruptedNotice],
+  );
   useEffect(
-    () =>
-      subscribeAndroidSafPickerStart(() => {
-        safNoticeClearSeqRef.current += 1;
-        setSafInterruptedNotice(null);
-      }),
-    [],
+    () => subscribeAndroidSafPickerStart(clearSafInterruptedNotice),
+    [clearSafInterruptedNotice],
   );
   useEffect(() => {
     if (examCheck === 'checking' || !prefsReady) return;
@@ -1316,6 +1325,7 @@ export function App() {
       const wasLocked = storeLockErrorRef.current !== null;
       setStoreLockError(null);
       setRestoreRejectedNotice(null);
+      clearSafInterruptedNotice();
       setSessionActive(false);
       setActiveSessionTitle(null);
       setReviewFocus(false);
@@ -1351,7 +1361,7 @@ export function App() {
         }
       }
     },
-    [notifyDataChanged],
+    [clearSafInterruptedNotice, notifyDataChanged],
   );
 
   const handleRecoveryRequired = useCallback((errMsg: string) => {
@@ -1447,7 +1457,7 @@ export function App() {
           rescueNotice={storeLockError}
           onDataChanged={handleSettingsDataChanged}
           onRecoveryRequired={handleRecoveryRequired}
-          onRestoreRejected={setRestoreRejectedNotice}
+          onRestoreRejected={handleRestoreRejected}
         />
       </main>
     );
@@ -1491,7 +1501,7 @@ export function App() {
       rescueNotice={storeLockError}
       onDataChanged={handleSettingsDataChanged}
       onRecoveryRequired={handleRecoveryRequired}
-      onRestoreRejected={setRestoreRejectedNotice}
+      onRestoreRejected={handleRestoreRejected}
     />
   );
   const shell = (
