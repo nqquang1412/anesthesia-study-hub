@@ -174,22 +174,21 @@ public final class V9Back implements Runnable {
     }
 
     // Tìm theo nhãn trước, vẫn đối chiếu chính xác từng node. Một số WebView
-    // không hỗ trợ tìm theo text nên cần duyệt cây khi truy vấn không có kết quả.
+    // không hỗ trợ tìm theo text nên cần duyệt cây khi truy vấn chưa đủ node đích.
     private int count(AccessibilityNodeInfo tree, String target, String cls) {
-        if (strict) {
-            int hits = 0;
-            for (AccessibilityNodeInfo n : tree.findAccessibilityNodeInfosByText(target)) {
-                if (matches(n, target, cls)) hits++;
-            }
-            if (hits > 0) return hits;
+        int hits = 0;
+        for (AccessibilityNodeInfo n : tree.findAccessibilityNodeInfosByText(target)) {
+            if (matches(n, target, cls)) hits++;
         }
+        if (hits >= expected) return hits;
         return countTree(tree, target, cls);
     }
 
     public void run() {
         boolean done = op.equals("fsrs") && label.equals("Đã ôn xong các thẻ đến hạn");
+        boolean legacyRemaining = op.equals("fsrs") && label.startsWith("Còn ");
         String cls = op.equals("highlight") ? "android.widget.Button"
-                : op.equals("fsrs") && !done ? "android.view.View" : "android.widget.TextView";
+                : legacyRemaining ? "android.view.View" : "android.widget.TextView";
         for (int attempt = 1; now() < deadline; attempt++) {
             long probe = now();
             try {
@@ -199,7 +198,9 @@ public final class V9Back implements Runnable {
                 if (now() >= deadline) return;
                 AccessibilityNodeInfo tree = root(false);
                 int hits = count(tree, label, cls);
-                if (done && hits == expected && count(tree, "Ôn tập (0)", "android.widget.ToggleButton") != 1) hits = 0;
+                if (done && hits == expected
+                        && count(tree, "Ôn tập (0)", "android.widget.ToggleButton") != 1
+                        && count(tree, "Ôn tập (0)", "android.widget.RadioButton") != 1) hits = 0;
                 long observed = now();
                 if (observed > deadline) return;
                 last = new long[]{probe, observed, hits, attempt};

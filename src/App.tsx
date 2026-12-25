@@ -1,3 +1,4 @@
+import { useAndroidAxReset } from './app/androidAxReset';
 import { useBackNavigation } from './app/backStack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SectionDrafts, useSectionDrafts } from './app/ConfirmDialog';
@@ -1310,6 +1311,7 @@ export function App() {
     handleSelectSection('dashboard');
     return true;
   });
+  useAndroidAxReset(examCheck !== 'checking' && prefsReady);
 
   const restoreRejectedBanner = restoreRejectedNotice && (
     <div

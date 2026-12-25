@@ -30,7 +30,7 @@ import { device, pkg, qaPkg, avdOptions, adbFailure, app, diagnostic, startActiv
 import { dumpUi } from './android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, parseStrictResult, readPoll, runV9, v9ImagesComplete, v9Operations, v9Target, v9Timing } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
-import { measure, parse, classifyTheme, overlap, logEntry, logSummary, settingsTheme, v9Summary } from './measure.mjs';
+import { measure, parse, classifyTheme, flashcardNavRx, overlap, logEntry, logSummary, settingsTheme, v9Summary } from './measure.mjs';
 import { acceptDesktop, captureMatrix, enter, marker, matches, matchesStatus, negativeEnterStatus, ownsWebviewProfile, positiveEnterStatus, sendImeEnter } from './windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
 import { PNG } from 'pngjs';
@@ -2332,6 +2332,19 @@ test('V9 · chờ nền Ivory, không suy diễn từ thời gian hoặc ảnh m
   assert.deepEqual(capture.samples.map(x => x.theme), ['dark','ivory']);
   assert.equal(captureTheme({ png: () => dark }, 0, () => 740).samples.length, 1);
   assert.equal(captureTheme({ png: () => white }, 0, () => 600).appliedTheme, null);
+});
+
+test('V9 · hỗ trợ token nền UI v2, nhãn badge Thẻ đến hạn và tiến độ Thẻ x/N', () => {
+  assert.deepEqual(settingsTheme(themeFrame(0x10151cff)), { theme: 'dark', votes: { ivory: 0, dark: 8 } });
+  assert.deepEqual(settingsTheme(themeFrame(0xfbfcfdff)), { theme: 'ivory', votes: { ivory: 8, dark: 0 } });
+  assert.deepEqual(settingsTheme(themeFrame(0xffffffff)), { theme: null, votes: { ivory: 0, dark: 0 } });
+  for (const label of ['Thẻ', 'Thẻ ghi nhớ', 'Thẻ 6 đến hạn, Thẻ ghi nhớ', 'Thẻ 100+ đến hạn, Thẻ ghi nhớ']) {
+    assert.ok(flashcardNavRx.test(label), label);
+  }
+  assert.equal(fsrsDue([node('TextView', 'Thẻ 1/6')]), 6);
+  assert.equal(fsrsDue([node('TextView', 'Thẻ 2/6')]), 5);
+  assert.equal(fsrsDue([node('RadioButton', 'Ôn tập (0)'), node('TextView', 'Không có thẻ đến hạn')]), 0);
+  assert.throws(() => fsrsDue([node('TextView', 'Thẻ 1/100+')]), Missing);
 });
 
 test('V9 · lề trái Cài đặt của audit t2', offline, () => {

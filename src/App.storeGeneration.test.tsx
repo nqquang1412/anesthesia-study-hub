@@ -230,4 +230,18 @@ describe('App.invalidateStoreGeneration · chặn ghi muộn khi onDataChanged k
     await w2;
     expect(fn2).toHaveBeenCalledTimes(1);
   });
+
+  it('gắn window.__ashRefreshAndroidAx khi mount App và gỡ sạch khi unmount App', async () => {
+    expect(window.__ashRefreshAndroidAx).toBeUndefined();
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(typeof window.__ashRefreshAndroidAx).toBe('function');
+
+    await act(async () => {
+      root!.unmount();
+    });
+    root = null;
+    expect(window.__ashRefreshAndroidAx).toBeUndefined();
+  });
 });

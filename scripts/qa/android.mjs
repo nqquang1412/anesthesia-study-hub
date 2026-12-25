@@ -4,7 +4,7 @@ import { DeviceGuardError, diagnostic, parseDisplayMetrics, qaPkg, startActivity
 import { verifyQaAvd } from './android-adbd.mjs';
 import { ForegroundError, guarded, safPickerPackages } from './android-foreground.mjs';
 import { goHome } from './android-home.mjs';
-import { find, bounds, parse, classifyTheme } from './measure.mjs';
+import { find, bounds, parse, classifyTheme, flashcardNavRx } from './measure.mjs';
 import { diagExit } from './android-exit.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { runV9 } from './android-v9.mjs';
@@ -62,7 +62,7 @@ export async function dumpUi(adb, name, pause = delay) {
 }
 
 export async function manageCards({ tap, dump }) {
-  await tap(/^(Thẻ|Thẻ ghi nhớ)$/);
+  await tap(flashcardNavRx);
   const nodes = await dump();
   if (find(nodes, /^Danh sách thẻ ghi nhớ$/)) return nodes;
   // "Quản lý thẻ này" đặt focusedCardId và cuộn tới một hàng, che bộ đếm.

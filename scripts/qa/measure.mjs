@@ -49,6 +49,8 @@ export function parse(xml, pkg) {
   return nodes;
 }
 
+export const flashcardNavRx = /^(?:Thẻ|Thẻ ghi nhớ)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Thẻ ghi nhớ)?$)/;
+
 export function find(nodes, regex, cls) {
   return nodes.find(n => n.visible && (!cls || n.cls === cls) && regex.test(n.label));
 }
@@ -113,16 +115,16 @@ export function classifyTheme(buf) {
   return v > 185 ? 'ivory' : 'dark';
 }
 
-// Lề trái Cài đặt trên phoneL, x=18. Màu đối chiếu từ V9-t2 và ảnh baseline.
+// Lề trái Cài đặt trên phoneL, x=18. Màu đối chiếu từ V9-t2, ảnh baseline và UI v2.
 export function settingsTheme(buf) {
   const { width, height, data } = PNG.sync.read(buf);
   const x = Math.round(width / 60);
   const votes = { ivory: 0, dark: 0 };
   for (let i = 1; i <= 8; i++) {
     const k = (Math.round(height * i / 10) * width + x) * 4;
-    const matches = rgb => rgb.every((v, j) => Math.abs(data[k + j] - v) <= 4);
-    if (matches([251,249,245])) votes.ivory++;
-    if (matches([22,26,32])) votes.dark++;
+    const matches = (rgb, tol = 4) => rgb.every((v, j) => Math.abs(data[k + j] - v) <= tol);
+    if (matches([251,249,245]) || matches([251,252,253], 2)) votes.ivory++;
+    if (matches([22,26,32]) || matches([16,21,28], 2)) votes.dark++;
   }
   return { theme: votes.ivory >= 6 ? 'ivory' : votes.dark >= 6 ? 'dark' : null, votes };
 }
