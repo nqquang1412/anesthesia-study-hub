@@ -87,6 +87,8 @@ object PendingSafNoticeStore {
 
     fun take(): SafPickerKind? = pending.getAndSet(null)
 
+    fun hasPending(): Boolean = pending.get() != null
+
     fun clear() {
         pending.set(null)
     }

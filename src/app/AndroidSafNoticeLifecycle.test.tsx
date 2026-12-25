@@ -703,4 +703,24 @@ describe('Android SAF notice lifecycle (#324) · xóa câu báo SAF khi bắt đ
     await flush(2);
     expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
   });
+
+  it('trình chọn ảnh bán trong suốt (PhotoPicker) đóng không bắn focus/visibilitychange: sự kiện ash-saf-notice-ready vẫn kéo thông báo một lần', async () => {
+    // 1) App tái tạo sẵn phía sau PhotoPicker bán trong suốt -> lượt pull() đầu trả null
+    pendingSafKind = null;
+    await act(async () => {
+      root!.render(<App />);
+    });
+    await flush(6);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+
+    // 2) Người dùng chọn xong ảnh trong PhotoPicker -> native ghi pending notice và bắn ash-saf-notice-ready
+    pendingSafKind = 'flashcard_image_pick';
+    await act(async () => {
+      window.dispatchEvent(new Event('ash-saf-notice-ready'));
+    });
+    await flush(4);
+    const notice = container!.querySelector('[data-testid="saf-interrupted-notice"]')?.textContent ?? '';
+    expect(notice).toContain('thẻ đang soạn chưa lưu đã bị đóng');
+    expect(notice).toContain('chọn lại ảnh');
+  });
 });

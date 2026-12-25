@@ -308,11 +308,25 @@ class MainActivity : TauriActivity(), SystemBarHost, SafPickerHost {
     }
   }
 
+  private fun notifyWebViewSafNoticeIfPending() {
+    if (closing || !PendingSafNoticeStore.hasPending()) return
+    val view = currentWebView ?: return
+    view.post {
+      if (!closing && currentWebView === view && PendingSafNoticeStore.hasPending()) {
+        view.evaluateJavascript(
+          "window.dispatchEvent(new Event('ash-saf-notice-ready'))",
+          null,
+        )
+      }
+    }
+  }
+
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) {
       refreshInsets?.invoke()
       applySystemBarTone(surfaceTone ?: cachedDisplayTheme())
+      notifyWebViewSafNoticeIfPending()
     }
   }
 
@@ -359,7 +373,10 @@ class MainActivity : TauriActivity(), SystemBarHost, SafPickerHost {
         val unregister: () -> Unit = { launcher.unregister() }
         unregister
       },
-      onRecoveredOk = { kind -> PendingSafNoticeStore.record(kind) },
+      onRecoveredOk = { kind ->
+        PendingSafNoticeStore.record(kind)
+        notifyWebViewSafNoticeIfPending()
+      },
       onRecoveredSettled = { kind, _ ->
         if (kind == SafPickerKind.FLASHCARD_IMAGE_CAPTURE) {
           CameraTempFiles.cleanupStale(cacheDir)

@@ -299,4 +299,14 @@ class SafPickerRecoveryTest {
         }
         assertEquals(listOf("photo_picker", "open_document"), attempts)
     }
+
+    @Test
+    fun pendingSafNoticeStoreTracksHasPendingAcrossRecordTakeAndClear() {
+        PendingSafNoticeStore.clear()
+        assertTrue(!PendingSafNoticeStore.hasPending())
+        PendingSafNoticeStore.record(SafPickerKind.FLASHCARD_IMAGE_PICK)
+        assertTrue(PendingSafNoticeStore.hasPending())
+        assertEquals(SafPickerKind.FLASHCARD_IMAGE_PICK, PendingSafNoticeStore.take())
+        assertTrue(!PendingSafNoticeStore.hasPending())
+    }
 }
