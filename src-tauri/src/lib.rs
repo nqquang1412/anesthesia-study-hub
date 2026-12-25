@@ -434,6 +434,7 @@ pub fn run() {
             commands::spike::set_window_title,
             commands::ui_prefs::ui_prefs_get,
             commands::ui_prefs::ui_prefs_set,
+            commands::ui_prefs::ui_prefs_reset,
             commands::spike::spike_get_runtime_info,
             commands::spike::spike_open_pdf_path,
             commands::spike::spike_get_page_text_layout,
@@ -1020,7 +1021,7 @@ mod desktop_root_tests {
             registered.push(cmd_name);
         }
 
-        assert_eq!(registered.len(), 149, "expected 146 Phase 1 commands, 2 UI prefs commands, and set_window_title");
+        assert_eq!(registered.len(), 150, "expected 146 Phase 1 commands, 3 UI prefs commands, and set_window_title");
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
         assert_eq!(backup_count, 8, "expected 8 backup_* commands");
@@ -1030,6 +1031,7 @@ mod desktop_root_tests {
             "set_window_title",
             "ui_prefs_get",
             "ui_prefs_set",
+            "ui_prefs_reset",
             "backup_preflight_zip_dialog",
             "backup_preflight_internal",
             "backup_confirm_restore",

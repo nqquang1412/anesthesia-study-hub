@@ -46,6 +46,11 @@ fn decide(root: &Path, profile: impl FnOnce() -> Option<PathBuf>) -> Action {
     if dto.corrupt || dto.file.prefs.webview2_legacy_migration.is_some() {
         return Action::Skip;
     }
+    if !dto.exists
+        && crate::platform::corrupt_backup::has_corrupt_backup(root, super::FILE_NAME)
+    {
+        return Action::Skip;
+    }
     let Some(path) = profile() else { return Action::Failed };
     match fs::symlink_metadata(path) {
         Ok(md) if md.is_dir() && !crate::is_symlink_or_reparse(&md) => Action::Export,
@@ -305,7 +310,7 @@ mod tests {
         let default: Value = serde_json::from_str(include_str!("../../../capabilities/default.json")).unwrap();
         assert_eq!(default["windows"], json!(["main"]));
         assert!(allows(LABEL, "ui_prefs_set"));
-        for command in ["ui_prefs_get", "set_window_title", "sync_google_run_now", "other"] {
+        for command in ["ui_prefs_get", "ui_prefs_reset", "set_window_title", "sync_google_run_now", "other"] {
             assert!(!allows(LABEL, command));
             assert!(allows("main", command));
         }
@@ -321,5 +326,88 @@ mod tests {
         let mut order = WriteOrder::default();
         assert!(write(tmp.path(), status(Migration::Done), None, 1, &mut order).is_err());
         assert!(!read(tmp.path()).unwrap().exists);
+    }
+
+    #[test]
+    fn reset_prevents_legacy_migration_from_reimporting_old_prefs_on_next_launch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("data");
+        let legacy_dir = tmp.path().join("legacy").join("EBWebView");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&legacy_dir).unwrap();
+
+        fs::write(root.join(FILE_NAME), b"{corrupt").unwrap();
+        let mut order = WriteOrder::default();
+        let (dto, changed) = super::super::reset(&root, Some(1), &mut order).unwrap();
+        assert!(changed);
+        assert!(!dto.corrupt);
+        assert_eq!(dto.file.prefs.webview2_legacy_migration, Some(Migration::Empty));
+        assert_eq!(decide(&root, || Some(legacy_dir.clone())), Action::Skip);
+
+        // Chỉnh tùy chọn sau khi đặt lại vẫn giữ cờ ngăn di trú lại ở lần mở sau.
+        let patch = serde_json::from_value(json!({"colorScheme": "light"})).unwrap();
+        write(&root, patch, None, 2, &mut order).unwrap();
+        assert_eq!(decide(&root, || Some(legacy_dir.clone())), Action::Skip);
+
+        // Kể cả khi người dùng xóa tay bản .corrupt, cờ trong ui-prefs.json vẫn chặn di trú lại.
+        for entry in fs::read_dir(&root).unwrap().flatten() {
+            if let Some(name) = entry.file_name().to_str()
+                && crate::platform::corrupt_backup::is_corrupt_backup_name(FILE_NAME, name)
+            {
+                fs::remove_file(entry.path()).unwrap();
+            }
+        }
+        assert_eq!(decide(&root, || Some(legacy_dir.clone())), Action::Skip);
+
+        // Phòng vệ tầng hai: nếu ui-prefs.json vắng mặt nhưng còn bản .corrupt trong data/, vẫn không kéo tùy chọn cũ.
+        fs::remove_file(root.join(FILE_NAME)).unwrap();
+        let backup = root.join(format!("ui-prefs.json.{}.corrupt", uuid::Uuid::new_v4()));
+        fs::write(&backup, b"{old").unwrap();
+        assert_eq!(decide(&root, || Some(legacy_dir)), Action::Skip);
+    }
+
+    #[test]
+    fn reset_and_write_recover_missing_file_with_corrupt_backup_without_reimporting_legacy() {
+        // 1) Trường hợp đã đổi tên sang .corrupt nhưng persist lỗi/tắt app, sau đó người dùng bấm Đặt lại lần nữa.
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("data");
+            let legacy_dir = tmp.path().join("legacy").join("EBWebView");
+            fs::create_dir_all(&root).unwrap();
+            fs::create_dir_all(&legacy_dir).unwrap();
+            let backup = root.join(format!("ui-prefs.json.{}.corrupt", uuid::Uuid::new_v4()));
+            fs::write(&backup, b"{corrupt").unwrap();
+
+            let mut order = WriteOrder::default();
+            let (dto, changed) = super::super::reset(&root, Some(7), &mut order).unwrap();
+            assert!(changed);
+            assert_eq!(order.latest(), 7);
+            assert!(dto.exists && !dto.corrupt);
+            assert_eq!(dto.file.prefs.webview2_legacy_migration, Some(Migration::Empty));
+
+            let patch = serde_json::from_value(json!({"colorScheme": "light"})).unwrap();
+            write(&root, patch, None, 8, &mut order).unwrap();
+            assert_eq!(decide(&root, || Some(legacy_dir)), Action::Skip);
+        }
+
+        // 2) Trường hợp tắt app giữa hai bước rồi người dùng KHÔNG bấm Đặt lại mà lưu tùy chọn ngay.
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("data");
+            let legacy_dir = tmp.path().join("legacy").join("EBWebView");
+            fs::create_dir_all(&root).unwrap();
+            fs::create_dir_all(&legacy_dir).unwrap();
+            let backup = root.join(format!("ui-prefs.json.{}.corrupt", uuid::Uuid::new_v4()));
+            fs::write(&backup, b"{corrupt").unwrap();
+
+            let mut order = WriteOrder::default();
+            // Giao diện vẫn không được phép tự gửi cờ di trú.
+            assert!(write(&root, status(Migration::Empty), None, 1, &mut order).is_err());
+
+            let patch = serde_json::from_value(json!({"colorScheme": "light"})).unwrap();
+            let saved = write(&root, patch, None, 1, &mut order).unwrap();
+            assert_eq!(saved.file.prefs.webview2_legacy_migration, Some(Migration::Empty));
+            assert_eq!(decide(&root, || Some(legacy_dir)), Action::Skip);
+        }
     }
 }

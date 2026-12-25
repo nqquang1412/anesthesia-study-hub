@@ -32,7 +32,7 @@
 | `flashcardPickImageFile`, `libraryPickPdfFiles`, `qbankPickGmhsZipWindows` | FlashcardEditorModal, LibraryView, SettingsView | Chỉ chọn đường dẫn. Chốt thế hệ trước khi chọn và kiểm tra tại lệnh nhập, kể cả khi phải bấm Nhập gói riêng. |
 | `studio_exam` chỉ có `session`, `osce_resume`, `osce_history` | ExamInsights, Resources | Chỉ đọc. Hàm `request(op)` trong resources/model chuyển tiếp lệnh, kiểm tra ở nơi gọi. |
 | `studio_cram`, `studio_card_action`, `practiceCramQuestions`, `practiceApply` với `openItem`, `studio_image` | Studio, WorkbenchView, ImageReview, OcclusionThumbnail | Trạng thái luyện tập hoặc hiển thị ảnh trong bộ nhớ, không ghi dữ liệu học vào kho. |
-| `ui_prefs_set`, `set_system_bar_theme`, `set_window_title` | uiPrefs, App, AppShell | Tùy chọn giao diện và cửa sổ tách khỏi kho học. |
+| `ui_prefs_set`, `ui_prefs_reset`, `set_system_bar_theme`, `set_window_title` | uiPrefs, App, AppShell | Tùy chọn giao diện và cửa sổ tách khỏi kho học. |
 | `library_retry_pdf_index`, `library_pdf_index_visibility`, `libraryBeginBookSearch`, `libraryCancelBookSearch`, `libraryCloseBook` | CrossBookSearch, App, usePdfBookSearch, usePdfViewportScroll, workbenchHelpers, MobileEvidenceSheet | Điều khiển chỉ mục, phiên tìm kiếm hoặc giải phóng PDFium. |
 | `dashboardGetSnapshot` | App, DashboardView | Rust có thể xử lý bài thi hết hạn theo kho đang mở. Không mang nội dung chỉnh sửa từ kho cũ. Nơi gọi này ngoài phạm vi #211/#314. |
 

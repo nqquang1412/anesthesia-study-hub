@@ -6,6 +6,9 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
+### Windows
+- Khi `ui-prefs.json` bị hỏng hoặc không tương thích, màn **Cài đặt** hiển thị cảnh báo kèm nút **Đặt lại tùy chọn giao diện** có hộp xác nhận: đổi tên tệp hỏng sang `ui-prefs.json.<uuid>.corrupt` trong `data/` (giữ tối đa 3 bản mới nhất), giữ nguyên dữ liệu học, không di trú lại hồ sơ WebView2 cũ và cho phép lưu tùy chọn mới ngay mà không cần mở lại ứng dụng. [#164](https://github.com/nqquang1412/anesthesia-study-hub/issues/164)
+
 ---
 
 ## [0.4.0] — 2026-12-24 ([Release v0.4.0](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.4.0))

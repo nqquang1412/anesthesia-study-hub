@@ -22,6 +22,7 @@ import {
 } from '../../lib/storeGeneration';
 import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { ProgressBar } from '../../components/ProgressBar';
+import { useConfirm } from '../../app/ConfirmDialog';
 import type { SurfaceMode } from '../../app/AppShell';
 import { READING_FONT } from '../../app/readingFont';
 import {
@@ -114,9 +115,37 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => (rescueMode ? 'sync' : initialTab));
   const [restoreRejectedMessage, setRestoreRejectedMessage] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const [resettingPrefs, setResettingPrefs] = useState(false);
+  const resettingPrefsRef = useRef(false);
+  const [resetPrefsError, setResetPrefsError] = useState<string | null>(null);
+  const [resetPrefsSuccess, setResetPrefsSuccess] = useState<string | null>(null);
+  const [pendingResetFocus, setPendingResetFocus] = useState<'success' | 'retry' | null>(null);
+  const resetPrefsBtnRef = useRef<HTMLButtonElement>(null);
+  const displayHeadingRef = useRef<HTMLHeadingElement>(null);
   const prefs = useContext(UiPrefsContext);
   const shortcuts = prefs?.singleKeyShortcuts ?? true;
   const fontScale = normalizeUiFontScale(uiFontScale ?? prefs?.uiFontScale ?? UI_FONT_SCALE_DEFAULT);
+
+  useEffect(() => {
+    if (!prefs?.corruptBlocked) {
+      setResetPrefsError(null);
+    }
+  }, [prefs?.corruptBlocked]);
+
+  useLayoutEffect(() => {
+    if (pendingResetFocus === 'success') {
+      setPendingResetFocus(null);
+      const target =
+        displayHeadingRef.current ??
+        tabListRef.current?.querySelector<HTMLElement>('[aria-selected="true"]') ??
+        null;
+      target?.focus({ preventScroll: true });
+    } else if (pendingResetFocus === 'retry') {
+      setPendingResetFocus(null);
+      resetPrefsBtnRef.current?.focus({ preventScroll: true });
+    }
+  }, [pendingResetFocus]);
 
   useEffect(() => setActiveTab(rescueMode ? 'sync' : initialTab), [initialTab, settingsTabSeq, rescueMode]);
 
@@ -440,9 +469,54 @@ export function SettingsView({
     }
   };
 
+  const handleResetCorruptPrefs = async () => {
+    if (resettingPrefsRef.current || !prefs?.resetCorruptPrefs) return;
+    const confirmed = await confirm({
+      title: 'Đặt lại tùy chọn giao diện?',
+      message:
+        'Giao diện, cỡ chữ, mục tiêu ôn và mẫu đề tự lưu sẽ trở về mặc định.\n\n' +
+        'Tệp cũ bị hỏng được giữ lại trong thư mục data. Dữ liệu học không bị ảnh hưởng.',
+      accept: 'Đặt lại',
+      cancel: 'Hủy',
+      variant: 'primary',
+      trigger: resetPrefsBtnRef.current,
+    });
+    if (!confirmed || unmountedRef.current) return;
+    resettingPrefsRef.current = true;
+    setResettingPrefs(true);
+    setResetPrefsError(null);
+    setResetPrefsSuccess(null);
+    try {
+      const ok = await prefs.resetCorruptPrefs();
+      if (unmountedRef.current) return;
+      if (!ok) {
+        setResetPrefsError('Chưa đặt lại được tùy chọn giao diện. Tệp cũ vẫn còn trong thư mục data. Hãy thử lại.');
+        setPendingResetFocus('retry');
+        return;
+      }
+      setResetPrefsSuccess('Đã đặt lại tùy chọn giao diện về mặc định. Các thay đổi mới sẽ được lưu ngay.');
+      setPendingResetFocus('success');
+    } catch {
+      if (unmountedRef.current) return;
+      setResetPrefsError('Chưa đặt lại được tùy chọn giao diện. Tệp cũ vẫn còn trong thư mục data. Hãy thử lại.');
+      setPendingResetFocus('retry');
+    } finally {
+      resettingPrefsRef.current = false;
+      if (!unmountedRef.current) setResettingPrefs(false);
+    }
+  };
+
   return (
     <div className="settings-wrap" data-testid="settings-view">
       {!inDialog && <h1 className="settings-title sr-only">Cài đặt</h1>}
+      <div
+        role="status"
+        aria-live="polite"
+        className="sr-only"
+        data-testid="ui-prefs-reset-live"
+      >
+        {resetPrefsSuccess ?? ''}
+      </div>
 
       <div
         ref={tabListRef}
@@ -511,6 +585,60 @@ export function SettingsView({
         </div>
       )}
 
+      {prefs?.corruptBlocked && !rescueMode && (
+        <div
+          role="alert"
+          data-tone="warn"
+          data-testid="ui-prefs-corrupt-alert"
+          className="settings-alert flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="min-w-0 basis-64 flex-1">
+            Tệp tùy chọn giao diện bị hỏng hoặc không tương thích nên chưa thể lưu thay đổi mới.
+            Ứng dụng giữ nguyên tệp cũ trong thư mục data và tạm dùng mặc định.
+          </span>
+          <button
+            ref={resetPrefsBtnRef}
+            type="button"
+            className="ash-btn min-h-touch shrink-0"
+            data-variant="secondary"
+            data-testid="ui-prefs-reset-btn"
+            disabled={resettingPrefs}
+            onClick={() => void handleResetCorruptPrefs()}
+          >
+            {resettingPrefs ? 'Đang đặt lại…' : 'Đặt lại tùy chọn giao diện'}
+          </button>
+        </div>
+      )}
+
+      {prefs?.corruptBlocked && !rescueMode && resetPrefsError && (
+        <div
+          role="alert"
+          data-tone="danger"
+          data-testid="ui-prefs-reset-error"
+          className="settings-alert"
+        >
+          {resetPrefsError}
+        </div>
+      )}
+
+      {resetPrefsSuccess && !prefs?.corruptBlocked && !rescueMode && (
+        <div
+          data-tone="ok"
+          data-testid="ui-prefs-reset-success"
+          className="settings-alert flex flex-wrap items-center justify-between gap-3"
+        >
+          <span>{resetPrefsSuccess}</span>
+          <button
+            type="button"
+            className="ash-btn min-h-touch shrink-0"
+            data-variant="ghost"
+            onClick={() => setResetPrefsSuccess(null)}
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
       {activeTab === 'content' && importError && (
         <div
           role="alert"
@@ -530,7 +658,7 @@ export function SettingsView({
           className="flex flex-col gap-6"
         >
           <section className="settings-section" aria-label="Hiển thị">
-            <h2 className="settings-section-title">Hiển thị</h2>
+            <h2 ref={displayHeadingRef} tabIndex={-1} className="settings-section-title">Hiển thị</h2>
 
             <div className="settings-group settings-display">
               <div className="settings-row">
