@@ -1050,3 +1050,297 @@ fn corrupt_sample_page_is_skipped_without_failing_book() {
     assert!(!res_labels.approximate);
     assert_eq!(res_labels.source, PageResolutionSource::Labels);
 }
+
+#[test]
+fn resolves_all_r1_builtin_locations_and_disagreeing_printed_vs_pdf_pages() {
+    let guard = acquire_engine();
+    let engine = &guard.engine;
+    let tmp = tempfile::tempdir().unwrap();
+    let books_dir = tmp.path().join("library").join("books");
+    std::fs::create_dir_all(&books_dir).unwrap();
+
+    // 1) Synthetic Miller: 1,200 pages with /PageLabels so printed "814" is at idx 1097 (PDF 1098),
+    // while TOC bookmarks exist for BOTH Chapter 17 (idx 576, trapping Apfel S2 if Miller leaked!)
+    // and Chapter 28 (idx 1091, PDF 1092).
+    let miller_id = Uuid::new_v4();
+    let miller_pdf = {
+        let page_count = 1200usize;
+        let outline_root = 4 + page_count * 2;
+        let bm17_obj = outline_root + 1;
+        let bm28_obj = outline_root + 2;
+        let total_objs = bm28_obj;
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = vec![0usize; total_objs + 1];
+        let kids = (0..page_count)
+            .map(|i| format!("{} 0 R", 4 + i * 2))
+            .collect::<Vec<_>>()
+            .join(" ");
+        offsets[1] = out.len();
+        out.extend_from_slice(
+            format!(
+                "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /r >> 284 << /S /D >>] >> /Outlines {outline_root} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+        offsets[2] = out.len();
+        out.extend_from_slice(
+            format!("2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {page_count} >>\nendobj\n")
+                .as_bytes(),
+        );
+        offsets[3] = out.len();
+        out.extend_from_slice(
+            b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+        );
+        for i in 0..page_count {
+            let page_obj = 4 + i * 2;
+            let content_obj = page_obj + 1;
+            offsets[page_obj] = out.len();
+            out.extend_from_slice(
+                format!(
+                    "{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n"
+                )
+                .as_bytes(),
+            );
+            offsets[content_obj] = out.len();
+            out.extend_from_slice(
+                format!("{content_obj} 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n")
+                    .as_bytes(),
+            );
+        }
+        offsets[outline_root] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{outline_root} 0 obj\n<< /Type /Outlines /First {bm17_obj} 0 R /Last {bm28_obj} 0 R /Count 2 >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+        let ch17_page_obj = 4 + 576 * 2;
+        offsets[bm17_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{bm17_obj} 0 obj\n<< /Title (Chapter 17) /Parent {outline_root} 0 R /Next {bm28_obj} 0 R /Dest [{ch17_page_obj} 0 R /Fit] >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+        let ch28_page_obj = 4 + 1091 * 2;
+        offsets[bm28_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{bm28_obj} 0 obj\n<< /Title (Chapter 28) /Parent {outline_root} 0 R /Prev {bm17_obj} 0 R /Dest [{ch28_page_obj} 0 R /Fit] >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+        finalize_pdf(out, &offsets, "")
+    };
+    std::fs::write(books_dir.join(format!("{miller_id}.pdf")), miller_pdf).unwrap();
+
+    // 2) Synthetic Morgan: 400 pages with TOC Chapter 9 -> idx 230, Chapter 17 -> idx 360
+    let morgan_id = Uuid::new_v4();
+    let morgan_pages: Vec<Vec<PageItem<'_>>> = (1..=400)
+        .map(|n| vec![item(42.0, 764.0, Box::leak(n.to_string().into_boxed_str()))])
+        .collect();
+    std::fs::write(
+        books_dir.join(format!("{morgan_id}.pdf")),
+        build_pdf(&morgan_pages, &[("Chapter 9", 230), ("Chapter 17", 360)]),
+    )
+    .unwrap();
+
+    let mut conn = open_in_memory_database().unwrap();
+    ash_core::resources::ensure(&mut conn).unwrap();
+    for (id, title, aliases_json, offset, count) in [
+        (
+            miller_id,
+            "Miller's Anesthesia (10th Ed · VI)",
+            "[\"Miller's Anesthesia 10th Ed\",\"Miller's Anesthesia\",\"Miller\"]",
+            144i32,
+            1200u32,
+        ),
+        (
+            morgan_id,
+            "Morgan & Mikhail's Clinical Anesthesiology (7th Ed · VI)",
+            "[\"Morgan & Mikhail's Clinical Anesthesiology 7th Ed\",\"Morgan & Mikhail's Clinical Anesthesiology\",\"Morgan\"]",
+            0i32,
+            400u32,
+        ),
+    ] {
+        conn.execute(
+            "INSERT INTO library_books(
+                id, title, authors, citation_aliases_json, page_label_offset,
+                file_rel_path, file_sha256, page_count, created_ms, updated_ms
+            ) VALUES(?1, ?2, 'Author', ?3, ?4, ?5, ?6, ?7, 1, 1)",
+            rusqlite::params![
+                id.to_string(),
+                title,
+                aliases_json,
+                offset,
+                format!("library/books/{id}.pdf"),
+                "d".repeat(64),
+                count
+            ],
+        )
+        .unwrap();
+    }
+
+    // Verify EVERY SINGLE source across ALL 7 built-in r1/*.json files through resource_sources!
+    let r1_jsons = [
+        ("apfel.json", include_str!("../src/resources/r1/apfel.json")),
+        ("das.json", include_str!("../src/resources/r1/das.json")),
+        ("ibw.json", include_str!("../src/resources/r1/ibw.json")),
+        ("last.json", include_str!("../src/resources/r1/last.json")),
+        ("mh.json", include_str!("../src/resources/r1/mh.json")),
+        ("pro.json", include_str!("../src/resources/r1/pro.json")),
+        ("rcuk.json", include_str!("../src/resources/r1/rcuk.json")),
+    ];
+    let mut checked = 0usize;
+    for (fname, raw) in r1_jsons {
+        let v: serde_json::Value = serde_json::from_str(raw).unwrap();
+        let item_id = v["itemId"].as_str().unwrap();
+        let rev_id = v["revisionId"].as_str().unwrap();
+        for s in v["payload"]["sources"].as_array().unwrap() {
+            let sid = s["sourceId"].as_str().unwrap();
+            let tx = conn.transaction().unwrap();
+            let lookup = ash_core::resources::prepare_resource_source_lookup(
+                &tx,
+                &json!({"itemId": item_id, "revisionId": rev_id, "source": sid}),
+            )
+            .unwrap();
+            drop(tx);
+            let matches = ash_core::resources::resolve_resource_source_matches(
+                &lookup,
+                Some(engine),
+                Some(tmp.path()),
+            );
+            checked += 1;
+            match (fname, sid) {
+                ("apfel.json", "S2") => {
+                    assert_eq!(matches.len(), 1, "Apfel S2 must match only Morgan, not Miller");
+                    assert_eq!(matches[0].book_id, morgan_id.to_string());
+                    assert_eq!(matches[0].page_index, 369);
+                    assert_eq!(matches[0].printed_page.as_deref(), Some("PDF 370"));
+                    assert!(!matches[0].page_approximate);
+                }
+                ("ibw.json", "S2") => {
+                    assert_eq!(matches.len(), 1);
+                    assert_eq!(matches[0].book_id, miller_id.to_string());
+                    assert_eq!(matches[0].page_index, 1097);
+                    assert_eq!(matches[0].printed_page.as_deref(), Some("814"));
+                    assert!(!matches[0].page_approximate);
+                }
+                ("pro.json", "S2") => {
+                    assert_eq!(matches.len(), 1);
+                    assert_eq!(matches[0].book_id, morgan_id.to_string());
+                    assert_eq!(matches[0].page_index, 239);
+                    assert_eq!(matches[0].printed_page.as_deref(), Some("PDF 240"));
+                    assert!(!matches[0].page_approximate);
+                }
+                _ => {
+                    assert!(matches.is_empty(), "{fname} {sid} must be unmatched in 2-book store");
+                }
+            }
+        }
+    }
+    assert_eq!(checked, 12);
+
+    // 3) Disagreeing printed page vs PDF page:
+    //    - Exact printed page ("10" at idx 13) vs conflicting PDF 6 (idx 5) -> prefers verified printed page 13, approximate=false.
+    //    - Missing/out-of-range printed page ("99") vs PDF 6 -> prefers nearest printed page 18, approximate=true.
+    //    - Interior unnumbered gap ("5" in 5-blank gap 3..7 -> idx 6) agreeing with PDF 7 (idx 6) -> idx 6, approximate=false.
+    //    - Scanned/textless PDF (no folios/labels) -> falls back to explicit PDF page.
+    let shift_labels = [
+        "", "", "", "", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
+        "15",
+    ];
+    let shift_pages: Vec<Vec<PageItem<'_>>> = shift_labels
+        .iter()
+        .enumerate()
+        .map(|(i, lbl)| {
+            if lbl.is_empty() {
+                vec![]
+            } else {
+                vec![item(if i % 2 == 0 { 42.0 } else { 540.0 }, 764.0, lbl)]
+            }
+        })
+        .collect();
+    let shift_id = Uuid::new_v4();
+    std::fs::write(
+        books_dir.join(format!("{shift_id}.pdf")),
+        build_pdf(&shift_pages, &[]),
+    )
+    .unwrap();
+    let shift_book = make_book_record(shift_id, "Shifted Textbook", shift_labels.len() as u32, 4);
+
+    let exact_printed_wins = resolve_citation_against_books_in_dir(
+        "Shifted Textbook, tr. in 10, PDF 6",
+        std::slice::from_ref(&shift_book),
+        Some(engine),
+        Some(tmp.path()),
+    )
+    .unwrap();
+    assert_eq!(exact_printed_wins.page_index, 13);
+    assert_eq!(exact_printed_wins.printed_page.as_deref(), Some("10"));
+    assert!(!exact_printed_wins.page_approximate);
+
+    let missing_printed_flags_approx = resolve_citation_against_books_in_dir(
+        "Shifted Textbook, tr. in 99, PDF 6",
+        std::slice::from_ref(&shift_book),
+        Some(engine),
+        Some(tmp.path()),
+    )
+    .unwrap();
+    assert_eq!(missing_printed_flags_approx.page_index, 18);
+    assert!(missing_printed_flags_approx.page_approximate);
+
+    let gap_labels = ["", "", "1", "2", "", "", "", "", "", "8", "9", "10", "11"];
+    let gap_pages: Vec<Vec<PageItem<'_>>> = gap_labels
+        .iter()
+        .enumerate()
+        .map(|(i, lbl)| {
+            if lbl.is_empty() {
+                vec![item(200.0, 400.0, "Table body")]
+            } else {
+                vec![item(if i % 2 == 0 { 42.0 } else { 540.0 }, 764.0, lbl)]
+            }
+        })
+        .collect();
+    let gap_id = Uuid::new_v4();
+    std::fs::write(books_dir.join(format!("{gap_id}.pdf")), build_pdf(&gap_pages, &[])).unwrap();
+    let gap_book = make_book_record(gap_id, "Gap Textbook", gap_labels.len() as u32, 2);
+
+    let gap_agrees_with_pdf = resolve_citation_against_books_in_dir(
+        "Gap Textbook (pp. 5, PDF 7)",
+        std::slice::from_ref(&gap_book),
+        Some(engine),
+        Some(tmp.path()),
+    )
+    .unwrap();
+    assert_eq!(gap_agrees_with_pdf.page_index, 6);
+    assert!(!gap_agrees_with_pdf.page_approximate);
+
+    let gap_disagrees_with_pdf = resolve_citation_against_books_in_dir(
+        "Gap Textbook (pp. 5, PDF 11)",
+        std::slice::from_ref(&gap_book),
+        Some(engine),
+        Some(tmp.path()),
+    )
+    .unwrap();
+    assert_eq!(gap_disagrees_with_pdf.page_index, 6);
+    assert!(gap_disagrees_with_pdf.page_approximate);
+
+    let scanned_id = Uuid::new_v4();
+    std::fs::write(
+        books_dir.join(format!("{scanned_id}.pdf")),
+        build_pdf(&vec![vec![]; 20], &[]),
+    )
+    .unwrap();
+    let scanned_book = make_book_record(scanned_id, "Scanned Textbook", 20, 4);
+
+    let scanned_uses_pdf = resolve_citation_against_books_in_dir(
+        "Scanned Textbook, tr. in 10, PDF 14",
+        std::slice::from_ref(&scanned_book),
+        Some(engine),
+        Some(tmp.path()),
+    )
+    .unwrap();
+    assert_eq!(scanned_uses_pdf.page_index, 13);
+    assert!(!scanned_uses_pdf.page_approximate);
+}
