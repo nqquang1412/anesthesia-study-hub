@@ -4,7 +4,7 @@
 >
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
-- **Bản đang chuẩn bị:** [`v0.5.1`](https://github.com/nqquang1412/anesthesia-study-hub/issues/325) dùng Android `versionCode 5001`. Bản đã phát hành gần nhất là [`v0.5.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0) (tag `b28da078`, Android `versionCode 5000`). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
+- **Bản đã phát hành gần nhất:** [`v0.5.1`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.1) (tag `1490b664`, Android `versionCode 5001`; bản trước là [`v0.5.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0)). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
 - **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquang1412/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquang1412/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
@@ -82,7 +82,7 @@ Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát tri�
 | Tài liệu | Vai trò | Liên kết |
 | :--- | :--- | :--- |
 | **Tổng quan dự án** | Điểm vào kho mã nguồn, stack và bản đồ tài liệu | [README.md](./README.md) |
-| **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.5.1` (đang chuẩn bị) và cách đối chiếu SHA-256 | [CHANGELOG.md](./CHANGELOG.md) |
+| **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.5.1` và cách đối chiếu SHA-256 | [CHANGELOG.md](./CHANGELOG.md) |
 | **Sản phẩm sống** | Yêu cầu chức năng, ràng buộc `non-CDS`/offline/UX và luồng Backlog | [docs/PRODUCT.md](./docs/PRODUCT.md) |
 | **Kiến trúc sống** | 5 crates, `151` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Quyết định PO & Kỹ thuật** | Sổ quyết định sản phẩm, kiến trúc và tái tổ chức đã chốt | [docs/DECISIONS.md](./docs/DECISIONS.md) |
