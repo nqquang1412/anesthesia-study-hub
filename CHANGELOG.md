@@ -6,8 +6,41 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
+---
+
+## [0.5.0] — 2026-12-25
+
+Bản Windows x64 Portable và Android (`versionCode 5000`) đang chuẩn bị phát hành [#318](https://github.com/nqquang1412/anesthesia-study-hub/issues/318). Mã SHA-256 sẽ được đính kèm trong `SHA256SUMS.txt` trên trang Release.
+
+### Học và thi
+- Màn **Thiết lập phiên học** gọn hơn với ba mục **Mẫu đề**, **Bộ lọc** và **Gần đây**, thanh **Bắt đầu** ghim ở cuối và phần **Tùy chọn nâng cao** thu gọn mặc định; bài thi thử quá hạn mở khóa tạo phiên mới. [#313](https://github.com/nqquang1412/anesthesia-study-hub/pull/313)
+- Trên màn hình ngang thấp (khi cỡ chữ chưa phóng lớn), kết quả **Thi thử** xếp hai cột để thấy chuyên đề yếu nhất cạnh điểm thi ngay khung đầu. [#310](https://github.com/nqquang1412/anesthesia-study-hub/pull/310)
+- Khi chấm lịch ôn liên tiếp cho từng câu, trạng thái lưu được tách riêng từng câu và không bị lần lưu trước ghi đè. [#307](https://github.com/nqquang1412/anesthesia-study-hub/pull/307)
+
+### Thẻ ghi nhớ
+- Giữ chữ bạn gõ thêm (kể cả khi đang ghép dấu) lúc hộp thoại tạo thẻ đang lưu chậm; thao tác tạo Cloze từ ghi chú giữ nguyên qua xoay máy. [#307](https://github.com/nqquang1412/anesthesia-study-hub/pull/307)
+- Trong trình chỉnh sửa thẻ che ảnh, ảnh cắt không tràn khung, tay kéo góc dễ chạm hơn và không bị lệch khi kéo quá mép ảnh. [#309](https://github.com/nqquang1412/anesthesia-study-hub/pull/309)
+- Đáp án Cloze chỉ gồm một âm tiết tiếng Việt không còn tự đưa vào danh sách thuật ngữ tra cứu, tránh gạch nhầm từ thông thường; vẫn giữ viết tắt có chữ hoa như `MAC`, `ACh`. [#306](https://github.com/nqquang1412/anesthesia-study-hub/pull/306)
+
+### Đọc PDF
+- Tab **Ghi chú** thêm bộ lọc **Chưa có thẻ** để tìm nhanh các đoạn đã tô chưa tạo thẻ, giữ tiêu điểm sau khi tạo Cloze và có nút **Thử lại** khi chưa tải được số thẻ. [#315](https://github.com/nqquang1412/anesthesia-study-hub/pull/315)
+- Khi chuyển giữa các kết quả tìm trong sách, trang tự cuộn để đoạn khớp nằm trong tầm nhìn và làm nổi bật đúng vị trí đang chọn, kể cả khi đổi cỡ khung đọc. [#308](https://github.com/nqquang1412/anesthesia-study-hub/pull/308)
+- Giữ chữ bạn gõ thêm khi lưu chậm lúc sửa thông tin sách (ở Tủ sách và thanh bên) hoặc đặt nhãn dấu trang và ghi chú lề. [#307](https://github.com/nqquang1412/anesthesia-study-hub/pull/307)
+
 ### Windows
-- Khi `ui-prefs.json` bị hỏng hoặc không tương thích, màn **Cài đặt** hiển thị cảnh báo kèm nút **Đặt lại tùy chọn giao diện** có hộp xác nhận: đổi tên tệp hỏng sang `ui-prefs.json.<uuid>.corrupt` trong `data/` (giữ tối đa 3 bản mới nhất), giữ nguyên dữ liệu học, không di trú lại hồ sơ WebView2 cũ và cho phép lưu tùy chọn mới ngay mà không cần mở lại ứng dụng. [#164](https://github.com/nqquang1412/anesthesia-study-hub/issues/164)
+- Khi tệp tùy chọn giao diện bị hỏng, màn **Cài đặt** hiện cảnh báo kèm nút **Đặt lại tùy chọn giao diện** có hộp xác nhận để khôi phục mặc định và lưu lại ngay mà không cần mở lại ứng dụng; dữ liệu học được giữ nguyên. Bản lưu hỏng của tùy chọn giao diện và vị trí cửa sổ chỉ giữ tối đa 3 tệp gần nhất trong `data/`. [#311](https://github.com/nqquang1412/anesthesia-study-hub/pull/311) [#317](https://github.com/nqquang1412/anesthesia-study-hub/pull/317)
+
+### An toàn dữ liệu và Drive
+- Trên máy mới, nếu đồng bộ thẻ trước khi nhập bộ câu hỏi hoặc sách PDF, ứng dụng tự nối lại liên kết mở về câu hỏi hoặc đoạn tô gốc khi học liệu đó tới sau (kể cả khi nhận lại gói cũ hoặc tải lại từ Drive). [#305](https://github.com/nqquang1412/anesthesia-study-hub/pull/305)
+- Sau khi khôi phục kho hoặc tải lại từ Drive, các thao tác lưu chậm và lệnh ghi ngầm còn sót từ kho cũ bị chặn để không ghi lẫn vào kho mới. [#312](https://github.com/nqquang1412/anesthesia-study-hub/pull/312) [#316](https://github.com/nqquang1412/anesthesia-study-hub/pull/316)
+
+### Hạn chế đã biết
+- Android có thể dùng thêm bộ nhớ mỗi lần hệ thống tạo lại màn hình khi ứng dụng vẫn chạy (chưa sửa trong bản này). [#124](https://github.com/nqquang1412/anesthesia-study-hub/issues/124)
+- Trên máy ảo Android, sau khi vuốt chấm đôi khi phải chạm **Hiện đáp án** hai lần; chưa thử bằng tay trên máy thật. [#295](https://github.com/nqquang1412/anesthesia-study-hub/issues/295)
+- Nối lại liên kết nguồn thẻ khi đồng bộ [#303](https://github.com/nqquang1412/anesthesia-study-hub/issues/303) chưa kiểm với Google Drive thật; giữ chữ khi lưu chậm [#129](https://github.com/nqquang1412/anesthesia-study-hub/issues/129) và tay kéo vùng che ảnh [#228](https://github.com/nqquang1412/anesthesia-study-hub/issues/228) chưa kiểm trên điện thoại thật.
+- Chưa kiểm ở `0.5.0`: đồng bộ Google Drive trên Android, nâng cấp đè trên máy Android thật và hộp chọn tệp của hệ thống khi sao lưu/khôi phục.
+- Chưa kiểm lời đọc và cây trợ năng UIA của Narrator sau [#288](https://github.com/nqquang1412/anesthesia-study-hub/issues/288). Chưa đo giọng đọc thật của NVDA và kết quả gõ EVKey từng ô. Lời báo tự chấm có thể bị câu kế tiếp ngắt. [#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)
+- Chưa kiểm lại TalkBack trên NP05J ở phần trắc nghiệm, thẻ ghi nhớ, ba tab Cài đặt, mục lục PDF, phiên Thi thử đang làm và tổng kết OSCE. [#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)
 
 ---
 
