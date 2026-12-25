@@ -4,9 +4,7 @@ use uuid::Uuid;
 
 use crate::db::fts::{fold_vietnamese_search_text, normalize_vietnamese_nfc};
 use crate::knowledge::term_index::is_valid_roman_numeral;
-use crate::library::{
-    CitationPageLookupRequest, LibraryBookRecord, PageResolutionSource, PdfEngine,
-};
+use crate::library::{CitationPageLookupRequest, LibraryBookRecord, PdfEngine};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -289,13 +287,29 @@ fn normalize_thousands_page_digits(token: &str) -> Option<String> {
     saw_group.then_some(out)
 }
 
+fn strip_following_pages_suffix(token: &str) -> &str {
+    for suffix in ["ff", "FF", "Ff", "f", "F"] {
+        if let Some(base) = token.strip_suffix(suffix)
+            && !base.is_empty()
+            && base.as_bytes()[0].is_ascii_digit()
+            && base.as_bytes()[0] != b'0'
+            && (base.bytes().all(|b| b.is_ascii_digit())
+                || normalize_thousands_page_digits(base).is_some())
+        {
+            return base;
+        }
+    }
+    token
+}
+
 fn normalize_numeric_page_token(token: &str) -> String {
-    let base = strip_electronic_page_suffix(token);
-    let e_suffix = &token[base.len()..];
+    let without_ff = strip_following_pages_suffix(token);
+    let base = strip_electronic_page_suffix(without_ff);
+    let e_suffix = &without_ff[base.len()..];
     if let Some(digits) = normalize_thousands_page_digits(base) {
         format!("{digits}{e_suffix}")
     } else {
-        token.to_string()
+        without_ff.to_string()
     }
 }
 
@@ -316,10 +330,11 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
         return None;
     }
 
-    // Handle page ranges like "1142-1145", "1374-1397.e3", "1.098–1.102", or "xiv–xvi" by taking
-    // the start page, while keeping single electronic pages ("1397.e2") and alphanumeric
-    // section-page labels like "A-12", "C-12", "I-12", "D-5" intact.
-    let candidate = if let Some((left, right)) = first_chunk.split_once(['-', '–', '—']) {
+    // Handle page ranges like "1142-1145", "1374-1397.e3", "1.098–1.102", "814/815", or "xiv–xvi"
+    // by taking the start page, while keeping single electronic pages ("1397.e2"), alphanumeric
+    // section-page labels ("A-12", "C-12", "I-12", "D-5") and fallback numeric tokens ("68.6",
+    // "123a") intact so they never silently drop to chapter-only exact matches or leak into book_hint.
+    let candidate = if let Some((left, right)) = first_chunk.split_once(['-', '–', '—', '/']) {
         let left_norm = normalize_numeric_page_token(left);
         let right_norm = normalize_numeric_page_token(right);
         let left_clean = strip_electronic_page_suffix(&left_norm);
@@ -343,16 +358,14 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
         normalize_numeric_page_token(first_chunk)
     };
 
-    let candidate_base = strip_electronic_page_suffix(&candidate);
     let candidate_lower = candidate.to_ascii_lowercase();
-    let is_numeric_page =
-        !candidate_base.is_empty() && candidate_base.bytes().all(|b| b.is_ascii_digit());
+    let is_numeric_start = candidate.bytes().next().is_some_and(|b| b.is_ascii_digit());
     let is_roman = is_valid_roman_numeral(&candidate_lower);
     let is_section_page = candidate.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
         && candidate.bytes().any(|b| b.is_ascii_digit())
         && candidate.len() <= 8;
 
-    if is_numeric_page || is_roman || is_section_page {
+    if is_numeric_start || is_roman || is_section_page {
         Some(candidate)
     } else {
         None
@@ -549,24 +562,11 @@ fn find_last_ascii_ci_marker(haystack: &str, markers: &[&str]) -> Option<usize> 
     best
 }
 
-fn strip_trailing_page_word(s: &str) -> &str {
-    let trimmed = s.trim_end();
-    for suffix in [" pp.", " p.", " pages", " page", " trang", " tr.", " tr"] {
-        if trimmed.len() > suffix.len()
-            && let Some(start) = trimmed.len().checked_sub(suffix.len())
-            && trimmed.is_char_boundary(start)
-            && trimmed[start..].eq_ignore_ascii_case(suffix)
-        {
-            return trimmed[..start].trim_end();
-        }
-    }
-    trimmed
-}
-
 fn strip_inline_trailing_markers(
     segment: &str,
 ) -> (String, Option<String>, Option<String>, Option<u32>) {
     // Handle comma-less references such as "Bài giảng Gây mê Hồi sức Chương 4 tr. xiv".
+    // Never match bare " pdf " here so years/editions like "Book PDF 2025, Ch. 28" stay in book_hint.
     let mut working = segment.trim().to_string();
     let mut found_page = None;
     let mut found_pdf_page = None;
@@ -574,12 +574,12 @@ fn strip_inline_trailing_markers(
 
     if let Some(pos) = find_last_ascii_ci_marker(
         &working,
-        &[" pp.", " p.", " pages ", " page ", " trang ", " tr.", " pdf "],
+        &[" pp.", " p.", " pages ", " page ", " trang ", " tr."],
     ) {
         let tail = &working[pos + 1..];
         if let Some(pdf_num) = extract_pdf_page_from_segment(tail) {
             found_pdf_page = Some(pdf_num);
-            working = strip_trailing_page_word(&working[..pos]).to_string();
+            working = working[..pos].trim_end().to_string();
         } else if let Some(page) = extract_page_from_segment(tail) {
             found_page = Some(page);
             working = working[..pos].trim_end().to_string();
@@ -612,39 +612,91 @@ fn strip_inline_trailing_markers(
     (working, found_chapter, found_page, found_pdf_page)
 }
 
-fn starts_with_cross_reference_phrase(folded: &str) -> bool {
-    const CROSS_REF_PREFIXES: &[&str] = &[
-        "doi chieu them ",
-        "xem them ",
-        "tham khao them ",
-        "see also ",
-        "cf. ",
+fn cross_reference_prefix_len(folded: &str) -> Option<usize> {
+    const PREFIXES: &[&str] = &[
+        "doi chieu them",
+        "xem them",
+        "tham khao them",
+        "see also",
+        "cf.",
+        "cf",
     ];
-    CROSS_REF_PREFIXES.iter().any(|p| folded.starts_with(p))
+    for &p in PREFIXES {
+        if let Some(after) = folded.strip_prefix(p)
+            && after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_whitespace() || c == ':')
+        {
+            return Some(p.len());
+        }
+    }
+    None
 }
 
-fn strip_secondary_cross_reference(nfc: &str) -> &str {
+fn is_in_book_locator_head(tail_after_cross_ref: &str) -> bool {
+    let cleaned = tail_after_cross_ref.trim_start_matches(|c: char| c.is_whitespace() || c == ':');
+    let first_seg = cleaned.split([',', ';', ':']).next().unwrap_or("").trim();
+    if first_seg.is_empty() {
+        return true;
+    }
+    let first_folded = fold_vietnamese_search_text(first_seg);
+    extract_pdf_page_from_segment(first_seg).is_some()
+        || extract_page_from_segment(first_seg).is_some()
+        || extract_chapter_from_segment(first_seg).is_some()
+        || starts_with_chapter_prefix(&first_folded).is_some()
+        || starts_with_page_prefix(&first_folded).is_some()
+        || first_folded.starts_with('§')
+        || starts_with_word_prefix(
+            &first_folded,
+            &[
+                "phan", "doan", "bang", "hinh", "hop", "phu luc", "muc luc", "section", "sec.",
+                "sec", "part", "table", "tables", "fig.", "fig", "figure", "figures", "box",
+                "appendix",
+            ],
+        )
+        .is_some()
+}
+
+/// Strips a trailing cross-reference clause ONLY when it introduces another book/source
+/// (e.g. `. Đối chiếu thêm Miller...` or `, đối chiếu thêm Miller...`), while converting
+/// same-book cross-references (e.g. `. Xem thêm Chương 28, tr. 814`) into normal comma segments.
+fn normalize_cross_references(nfc: &str) -> String {
     let mut paren_depth = 0usize;
     for (idx, ch) in nfc.char_indices() {
         match ch {
             '(' => paren_depth += 1,
             ')' => paren_depth = paren_depth.saturating_sub(1),
-            '.' if paren_depth == 0 => {
-                let rest = nfc[idx + 1..].trim_start();
-                if !rest.is_empty() {
-                    let rest_folded = fold_vietnamese_search_text(rest);
-                    if starts_with_cross_reference_phrase(&rest_folded) {
-                        return nfc[..idx].trim_end();
+            '.' | ',' | '·' | '•' | '|' if paren_depth == 0 => {
+                let rest = nfc[idx + ch.len_utf8()..].trim_start();
+                if rest.is_empty() {
+                    continue;
+                }
+                let rest_folded = fold_vietnamese_search_text(rest);
+                if let Some(pref_len) = cross_reference_prefix_len(&rest_folded) {
+                    let after_pref = slice_after_folded_prefix(rest, pref_len)
+                        .trim_start_matches(|c: char| c.is_whitespace() || c == ':');
+                    if !is_in_book_locator_head(after_pref)
+                        && after_pref.chars().any(char::is_alphabetic)
+                    {
+                        return nfc[..idx].trim_end().to_string();
+                    }
+                    if is_in_book_locator_head(after_pref) && !after_pref.is_empty() {
+                        let head = nfc[..idx].trim_end();
+                        let tail_norm = normalize_cross_references(after_pref);
+                        return format!("{head}, {tail_norm}");
                     }
                 }
             }
             _ => {}
         }
     }
-    nfc
+    nfc.to_string()
 }
 
-fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Option<u32>) {
+fn extract_and_strip_paren_locators(
+    input: &str,
+) -> (String, Option<String>, Option<u32>, Option<String>) {
     let mut top_spans = Vec::new();
     let mut depth = 0usize;
     let mut open_idx = 0usize;
@@ -663,26 +715,39 @@ fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Opt
     }
 
     if top_spans.is_empty() {
-        return (input.to_string(), None, None);
+        return (input.to_string(), None, None, None);
     }
 
     let mut printed_page: Option<String> = None;
     let mut pdf_page: Option<u32> = None;
+    let mut chapter_hint: Option<String> = None;
     let mut remove_spans = Vec::new();
 
     for (start, end) in top_spans {
         let inner = input[start + 1..end - 1].trim();
         let inner_folded = fold_vietnamese_search_text(inner);
-        if starts_with_cross_reference_phrase(&inner_folded) {
-            remove_spans.push((start, end));
-            continue;
-        }
-        let is_doi_or_url = inner_folded.starts_with("doi/url:")
-            || inner_folded.starts_with("doi:")
-            || inner_folded.starts_with("url:");
-        let mut matched_locator = false;
+        let mut had_same_book_cross_ref = false;
+        let effective_inner = if let Some(pref_len) = cross_reference_prefix_len(&inner_folded) {
+            let after_pref = slice_after_folded_prefix(inner, pref_len)
+                .trim_start_matches(|c: char| c.is_whitespace() || c == ':');
+            if !is_in_book_locator_head(after_pref) && after_pref.chars().any(char::is_alphabetic) {
+                remove_spans.push((start, end));
+                continue;
+            }
+            had_same_book_cross_ref = true;
+            after_pref
+        } else {
+            inner
+        };
 
-        for sub in inner.split([',', ';']) {
+        let effective_folded = fold_vietnamese_search_text(effective_inner);
+        let is_doi_or_url = effective_folded.starts_with("doi/url:")
+            || effective_folded.starts_with("doi:")
+            || effective_folded.starts_with("url:");
+        let mut matched_locator = false;
+        let mut local_chapter: Option<String> = None;
+
+        for sub in effective_inner.split([',', ';']) {
             let trimmed = sub.trim();
             if trimmed.is_empty() {
                 continue;
@@ -697,16 +762,25 @@ fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Opt
                     printed_page = Some(page);
                 }
                 matched_locator = true;
+            } else if had_same_book_cross_ref
+                && local_chapter.is_none()
+                && let Some(ch) = extract_chapter_from_segment(trimmed)
+            {
+                local_chapter = Some(ch);
+                matched_locator = true;
             }
         }
 
+        if chapter_hint.is_none() && local_chapter.is_some() {
+            chapter_hint = local_chapter;
+        }
         if matched_locator || is_doi_or_url {
             remove_spans.push((start, end));
         }
     }
 
     if remove_spans.is_empty() {
-        return (input.to_string(), printed_page, pdf_page);
+        return (input.to_string(), printed_page, pdf_page, chapter_hint);
     }
 
     let mut stripped = String::with_capacity(input.len());
@@ -721,7 +795,12 @@ fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Opt
         stripped.push_str(&input[cursor..]);
     }
 
-    (collapse_spaces(&stripped), printed_page, pdf_page)
+    (
+        collapse_spaces(&stripped),
+        printed_page,
+        pdf_page,
+        chapter_hint,
+    )
 }
 
 fn strip_trailing_emdash_metadata(input: &str) -> (String, Option<String>, Option<u32>) {
@@ -778,7 +857,7 @@ fn trim_unmatched_trailing_rparen(mut s: &str) -> &str {
 
 fn parse_single_reference_source(raw: &str) -> ParsedCitation {
     let nfc_full = normalize_vietnamese_nfc(raw.trim());
-    let nfc = strip_secondary_cross_reference(&nfc_full);
+    let nfc = normalize_cross_references(&nfc_full);
     if nfc.is_empty() {
         return ParsedCitation {
             raw: raw.to_string(),
@@ -789,13 +868,13 @@ fn parse_single_reference_source(raw: &str) -> ParsedCitation {
         };
     }
 
-    let (without_parens, paren_printed_page, paren_pdf_page) =
-        extract_and_strip_paren_locators(nfc);
+    let (without_parens, paren_printed_page, paren_pdf_page, paren_chapter) =
+        extract_and_strip_paren_locators(&nfc);
     let (working, em_printed_page, em_pdf_page) = strip_trailing_emdash_metadata(&without_parens);
 
     let mut printed_page = paren_printed_page.or(em_printed_page);
     let mut pdf_page = paren_pdf_page.or(em_pdf_page);
-    let mut chapter_hint: Option<String> = None;
+    let mut chapter_hint: Option<String> = paren_chapter;
     let mut book_parts = Vec::new();
     let mut saw_metadata = false;
 
@@ -1202,25 +1281,18 @@ fn resolve_page_index_for_book(
                 chapter_hint: raw_chapter,
                 page_label_offset: book.page_label_offset,
             }) {
-                Ok(Some(resolved))
-                    if matches!(
-                        resolved.source,
-                        PageResolutionSource::Labels | PageResolutionSource::Margin
-                    ) =>
-                {
+                Ok(Some(resolved)) if !resolved.approximate => {
                     let printed_idx = resolved.page_index.min(max_page_idx);
-                    if !resolved.approximate {
-                        return (printed_idx, false);
-                    }
-                    if !pdf_out_of_bounds && printed_idx == pdf_idx && pdf_idx < max_page_idx {
-                        return (pdf_idx, false);
-                    }
-                    return (printed_idx, true);
+                    let mismatch = pdf_out_of_bounds || printed_idx != pdf_idx;
+                    return (printed_idx, mismatch);
                 }
-                Ok(None) if book.page_count > 0 => {
+                Ok(Some(_)) | Ok(None) => {
                     return (pdf_idx, true);
                 }
-                _ => {}
+                Err(_) if file_path.is_some() => {
+                    return (pdf_idx, true);
+                }
+                Err(_) => {}
             }
         }
         return (pdf_idx, pdf_out_of_bounds);
@@ -1235,7 +1307,7 @@ fn resolve_page_index_for_book(
     {
         let file_path = safe_book_pdf_path(data_root, book);
         let file_sha = (!book.file_sha256.trim().is_empty()).then_some(book.file_sha256.as_str());
-        if let Ok(Some(resolved)) = engine.resolve_citation_page(CitationPageLookupRequest {
+        match engine.resolve_citation_page(CitationPageLookupRequest {
             book_id: book_uuid,
             file_path: file_path.as_deref(),
             file_sha256: file_sha,
@@ -1243,7 +1315,24 @@ fn resolve_page_index_for_book(
             chapter_hint: raw_chapter,
             page_label_offset: book.page_label_offset,
         }) {
-            return (resolved.page_index.min(max_page_idx), resolved.approximate);
+            Ok(Some(resolved)) => {
+                return (resolved.page_index.min(max_page_idx), resolved.approximate);
+            }
+            Ok(None) if raw_label.is_some() && raw_chapter.is_some() => {
+                if let Ok(Some(ch_resolved)) =
+                    engine.resolve_citation_page(CitationPageLookupRequest {
+                        book_id: book_uuid,
+                        file_path: file_path.as_deref(),
+                        file_sha256: file_sha,
+                        printed_label: None,
+                        chapter_hint: raw_chapter,
+                        page_label_offset: book.page_label_offset,
+                    })
+                {
+                    return (ch_resolved.page_index.min(max_page_idx), true);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1301,8 +1390,8 @@ pub fn resolve_citation_against_books_in_dir(
         let hint_stripped = strip_trailing_edition(&parsed.book_hint);
         let (hint_base_compact, hint_base_words) = normalize_citation_keys(&hint_stripped);
         let raw_nfc = normalize_vietnamese_nfc(parsed.raw.trim());
-        let primary_raw = strip_secondary_cross_reference(&raw_nfc);
-        let (raw_compact, raw_words) = normalize_citation_keys(primary_raw);
+        let primary_raw = normalize_cross_references(&raw_nfc);
+        let (raw_compact, raw_words) = normalize_citation_keys(&primary_raw);
         if hint_compact.is_empty() && raw_compact.is_empty() {
             continue;
         }
@@ -1564,9 +1653,9 @@ mod tests {
             ("Miller's Anesthesia, tr. in 1.397.e2", Some("1397.e2"), None),
             ("Morgan & Mikhail, tr. PDF 370–371", None, Some(370)),
             ("Morgan & Mikhail, trang PDF 1.098", None, Some(1098)),
-            ("Test Book, tr. 68.6", None, None),
-            ("Test Book, tr. 10.1016", None, None),
-            ("Test Book, tr. in 68.6", None, None),
+            ("Test Book, tr. 68.6", Some("68.6"), None),
+            ("Test Book, tr. 10.1016", Some("10.1016"), None),
+            ("Test Book, tr. in 68.6", Some("68.6"), None),
             ("Test Book, PDF 0.125", None, None),
             ("Test Book, PDF 1234.567", None, None),
         ] {
@@ -1640,5 +1729,134 @@ mod tests {
             updated_ms: 1,
         };
         assert!(resolve_citation_against_books(apfel_s2, &[miller], None).is_none());
+    }
+
+    #[test]
+    fn regression_review_1917463_parsing_and_cross_ref_cases() {
+        type ParseExpect<'a> = (
+            &'a str,
+            &'a str,
+            Option<&'a str>,
+            Option<&'a str>,
+            Option<u32>,
+        );
+        let cases: &[ParseExpect<'_>] = &[
+            // 1. Page suffixes (f, ff), slash ranges, lettered pages, non-thousands decimals
+            (
+                "Miller's Anesthesia 10th Ed, Ch. 28, p. 814ff",
+                "Miller's Anesthesia 10th Ed",
+                Some("28"),
+                Some("814"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed, Ch. 28, p. 814f",
+                "Miller's Anesthesia 10th Ed",
+                Some("28"),
+                Some("814"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed, Ch. 28, p. 814/815",
+                "Miller's Anesthesia 10th Ed",
+                Some("28"),
+                Some("814"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed, p. 123ff",
+                "Miller's Anesthesia 10th Ed",
+                None,
+                Some("123"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed, p. 123a",
+                "Miller's Anesthesia 10th Ed",
+                None,
+                Some("123a"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed, p. 12/13",
+                "Miller's Anesthesia 10th Ed",
+                None,
+                Some("12"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed, Ch. 68, tr. 68.6",
+                "Miller's Anesthesia 10th Ed",
+                Some("68"),
+                Some("68.6"),
+                None,
+            ),
+            // 2. Same-book cross-reference ("Xem thêm" / "see also" without another book title)
+            (
+                "Miller's Anesthesia 10th Ed. Xem thêm Chương 28, tr. 814",
+                "Miller's Anesthesia 10th Ed",
+                Some("28"),
+                Some("814"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed (xem thêm Chương 28, tr. 814)",
+                "Miller's Anesthesia 10th Ed",
+                Some("28"),
+                Some("814"),
+                None,
+            ),
+            (
+                "Miller's Anesthesia 10th Ed (see also p. 814)",
+                "Miller's Anesthesia 10th Ed",
+                None,
+                Some("814"),
+                None,
+            ),
+            // 4. "PDF <year>" inside book title must not become pdf_page
+            (
+                "Miller's Anesthesia 10th Ed PDF 2025, Ch. 28",
+                "Miller's Anesthesia 10th Ed PDF 2025",
+                Some("28"),
+                None,
+                None,
+            ),
+            // 5. Secondary cross-reference naming another book after comma
+            (
+                "Morgan & Mikhail, tr. PDF 370, đối chiếu thêm Miller’s Anesthesia 10, tr. in 814",
+                "Morgan & Mikhail",
+                None,
+                None,
+                Some(370),
+            ),
+        ];
+        for &(raw, exp_book, exp_ch, exp_printed, exp_pdf) in cases {
+            let p = parse_reference_source(raw);
+            assert_eq!(p.book_hint, exp_book, "book_hint for {raw:?}");
+            assert_eq!(p.chapter_hint.as_deref(), exp_ch, "chapter_hint for {raw:?}");
+            assert_eq!(p.printed_page.as_deref(), exp_printed, "printed_page for {raw:?}");
+            assert_eq!(p.pdf_page, exp_pdf, "pdf_page for {raw:?}");
+        }
+
+        // Comma-introduced cross-reference to Miller must not match Miller when queried per-book
+        let comma_cross =
+            "Morgan & Mikhail, tr. PDF 370, đối chiếu thêm Miller’s Anesthesia 10, tr. in 814";
+        let miller = LibraryBookRecord {
+            id: Uuid::new_v4().to_string(),
+            title: "Miller's Anesthesia (10th Ed · VI)".into(),
+            authors: String::new(),
+            citation_aliases: vec!["Miller's Anesthesia".into(), "Miller".into()],
+            page_label_offset: 144,
+            file_rel_path: "library/books/miller.pdf".into(),
+            file_sha256: "a".repeat(64),
+            page_count: 3393,
+            file_size_bytes: 0,
+            highlight_count: 0,
+            last_read_page_index: None,
+            last_opened_ms: None,
+            created_ms: 1,
+            updated_ms: 1,
+        };
+        assert!(resolve_citation_against_books(comma_cross, &[miller], None).is_none());
     }
 }

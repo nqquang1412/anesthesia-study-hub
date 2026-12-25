@@ -1242,10 +1242,10 @@ fn resolves_all_r1_builtin_locations_and_disagreeing_printed_vs_pdf_pages() {
     assert_eq!(checked, 12);
 
     // 3) Disagreeing printed page vs PDF page:
-    //    - Exact printed page ("10" at idx 13) vs conflicting PDF 6 (idx 5) -> prefers verified printed page 13, approximate=false.
-    //    - Missing/out-of-range printed page ("99") vs PDF 6 -> prefers nearest printed page 18, approximate=true.
-    //    - Interior unnumbered gap ("5" in 5-blank gap 3..7 -> idx 6) agreeing with PDF 7 (idx 6) -> idx 6, approximate=false.
-    //    - Scanned/textless PDF (no folios/labels) -> falls back to explicit PDF page.
+    //    - Exact printed page ("10" at idx 13) vs conflicting PDF 6 (idx 5) -> opens verified printed page 13 AND flags approximate=true.
+    //    - Approximate/out-of-range printed page ("99") vs explicit PDF 6 (idx 5) -> does NOT override explicit PDF 6; returns idx 5 with approximate=true.
+    //    - Unnumbered interior gap ("5" in 5-blank gap 3..7, approximate) vs PDF 7 or PDF 11 -> returns explicit PDF page with approximate=true.
+    //    - Scanned/textless PDF (no folios/labels, printed "10" approximate) vs PDF 14 -> returns explicit PDF 14 (idx 13) with approximate=true.
     let shift_labels = [
         "", "", "", "", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
         "15",
@@ -1278,17 +1278,17 @@ fn resolves_all_r1_builtin_locations_and_disagreeing_printed_vs_pdf_pages() {
     .unwrap();
     assert_eq!(exact_printed_wins.page_index, 13);
     assert_eq!(exact_printed_wins.printed_page.as_deref(), Some("10"));
-    assert!(!exact_printed_wins.page_approximate);
+    assert!(exact_printed_wins.page_approximate);
 
-    let missing_printed_flags_approx = resolve_citation_against_books_in_dir(
+    let missing_printed_falls_back_to_pdf = resolve_citation_against_books_in_dir(
         "Shifted Textbook, tr. in 99, PDF 6",
         std::slice::from_ref(&shift_book),
         Some(engine),
         Some(tmp.path()),
     )
     .unwrap();
-    assert_eq!(missing_printed_flags_approx.page_index, 18);
-    assert!(missing_printed_flags_approx.page_approximate);
+    assert_eq!(missing_printed_falls_back_to_pdf.page_index, 5);
+    assert!(missing_printed_falls_back_to_pdf.page_approximate);
 
     let gap_labels = ["", "", "1", "2", "", "", "", "", "", "8", "9", "10", "11"];
     let gap_pages: Vec<Vec<PageItem<'_>>> = gap_labels
@@ -1314,7 +1314,7 @@ fn resolves_all_r1_builtin_locations_and_disagreeing_printed_vs_pdf_pages() {
     )
     .unwrap();
     assert_eq!(gap_agrees_with_pdf.page_index, 6);
-    assert!(!gap_agrees_with_pdf.page_approximate);
+    assert!(gap_agrees_with_pdf.page_approximate);
 
     let gap_disagrees_with_pdf = resolve_citation_against_books_in_dir(
         "Gap Textbook (pp. 5, PDF 11)",
@@ -1323,7 +1323,7 @@ fn resolves_all_r1_builtin_locations_and_disagreeing_printed_vs_pdf_pages() {
         Some(tmp.path()),
     )
     .unwrap();
-    assert_eq!(gap_disagrees_with_pdf.page_index, 6);
+    assert_eq!(gap_disagrees_with_pdf.page_index, 10);
     assert!(gap_disagrees_with_pdf.page_approximate);
 
     let scanned_id = Uuid::new_v4();
@@ -1342,5 +1342,261 @@ fn resolves_all_r1_builtin_locations_and_disagreeing_printed_vs_pdf_pages() {
     )
     .unwrap();
     assert_eq!(scanned_uses_pdf.page_index, 13);
-    assert!(!scanned_uses_pdf.page_approximate);
+    assert!(scanned_uses_pdf.page_approximate);
+}
+
+fn build_pdf_with_page_labels_and_bookmarks(
+    page_count: usize,
+    page_labels_nums: &str,
+    bookmarks: &[(&str, usize)],
+) -> Vec<u8> {
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let has_outlines = !bookmarks.is_empty();
+    let outline_root = 4 + page_count * 2;
+    let total_objs = if has_outlines {
+        outline_root + bookmarks.len()
+    } else {
+        3 + page_count * 2
+    };
+    let mut offsets = vec![0usize; total_objs + 1];
+    let kids = (0..page_count)
+        .map(|i| format!("{} 0 R", 4 + i * 2))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    offsets[1] = out.len();
+    if has_outlines {
+        out.extend_from_slice(
+            format!(
+                "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [{page_labels_nums}] >> /Outlines {outline_root} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+    } else {
+        out.extend_from_slice(
+            format!(
+                "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [{page_labels_nums}] >> >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+    }
+    offsets[2] = out.len();
+    out.extend_from_slice(
+        format!("2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {page_count} >>\nendobj\n")
+            .as_bytes(),
+    );
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+    for i in 0..page_count {
+        let page_obj = 4 + i * 2;
+        let content_obj = page_obj + 1;
+        offsets[page_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+        offsets[content_obj] = out.len();
+        out.extend_from_slice(
+            format!("{content_obj} 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n")
+                .as_bytes(),
+        );
+    }
+    if has_outlines {
+        let first_bm = outline_root + 1;
+        let last_bm = outline_root + bookmarks.len();
+        offsets[outline_root] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{outline_root} 0 obj\n<< /Type /Outlines /First {first_bm} 0 R /Last {last_bm} 0 R /Count {} >>\nendobj\n",
+                bookmarks.len()
+            )
+            .as_bytes(),
+        );
+        for (idx, (title, target_page)) in bookmarks.iter().enumerate() {
+            let bm_obj = first_bm + idx;
+            let page_obj = 4 + target_page * 2;
+            let mut nav = String::new();
+            if idx > 0 {
+                nav.push_str(&format!(" /Prev {} 0 R", bm_obj - 1));
+            }
+            if idx + 1 < bookmarks.len() {
+                nav.push_str(&format!(" /Next {} 0 R", bm_obj + 1));
+            }
+            offsets[bm_obj] = out.len();
+            out.extend_from_slice(
+                format!(
+                    "{bm_obj} 0 obj\n<< /Title ({}) /Parent {outline_root} 0 R{nav} /Dest [{page_obj} 0 R /Fit] >>\nendobj\n",
+                    escape_pdf(title)
+                )
+                .as_bytes(),
+            );
+        }
+    }
+    finalize_pdf(out, &offsets, "")
+}
+
+#[test]
+fn compares_review_cases_against_hardcoded_main_160b3d4_baseline() {
+    let guard = acquire_engine();
+    let engine = &guard.engine;
+    let tmp = tempfile::tempdir().unwrap();
+    let books_dir = tmp.path().join("library").join("books");
+    std::fs::create_dir_all(&books_dir).unwrap();
+
+    // Synthetic 3,393-page Miller & 1,879-page Morgan reproducing exact real page indices:
+    // Miller: "12" -> 154, "123" -> 281, "814" -> 1097; TOC Ch.28 -> 1091, Ch.68 -> 2685.
+    // Morgan: "1".."1879" -> 0..1878; TOC Ch.17 -> 360.
+    let miller_id = Uuid::new_v4();
+    std::fs::write(
+        books_dir.join(format!("{miller_id}.pdf")),
+        build_pdf_with_page_labels_and_bookmarks(
+            3393,
+            "0 << /S /r >> 143 << /S /D /St 1 >> 170 << /S /D /St 12 >> 407 << /S /D /St 124 >>",
+            &[("Chapter 28", 1091), ("Chapter 68", 2685)],
+        ),
+    )
+    .unwrap();
+    let morgan_id = Uuid::new_v4();
+    std::fs::write(
+        books_dir.join(format!("{morgan_id}.pdf")),
+        build_pdf_with_page_labels_and_bookmarks(
+            1879,
+            "0 << /S /D /St 1 >>",
+            &[("Chapter 17", 360)],
+        ),
+    )
+    .unwrap();
+
+    let mut miller = make_book_record(miller_id, "Miller's Anesthesia (10th Ed · VI)", 3393, 144);
+    miller.citation_aliases = vec![
+        "Miller's Anesthesia 10th Ed".into(),
+        "Miller's Anesthesia".into(),
+        "Millers Anesthesia".into(),
+        "Miller".into(),
+    ];
+    let mut morgan = make_book_record(
+        morgan_id,
+        "Morgan & Mikhail's Clinical Anesthesiology (7th Ed · VI)",
+        1879,
+        0,
+    );
+    morgan.citation_aliases = vec![
+        "Morgan & Mikhail's Clinical Anesthesiology 7th Ed".into(),
+        "Morgan & Mikhail's Clinical Anesthesiology".into(),
+        "Morgan & Mikhail".into(),
+        "Morgan".into(),
+    ];
+    let books = vec![morgan.clone(), miller.clone()];
+    let m_id = miller_id.to_string();
+    let k_id = morgan_id.to_string();
+
+    // Table columns:
+    // (raw, main_160b3d4_book, main_160b3d4_page, main_160b3d4_approx, exp_book, exp_page, exp_printed, exp_approx, target_exact_page)
+    type BaselineRow<'a> = (
+        &'a str,
+        &'a str,
+        u32,
+        bool,
+        &'a str,
+        u32,
+        Option<&'a str>,
+        bool,
+        Option<u32>,
+    );
+    let table: &[BaselineRow<'_>] = &[
+        (
+            "Miller's Anesthesia 10th Ed, Ch. 28, p. 814ff",
+            &m_id, 1091, true,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, Ch. 28, p. 814f",
+            &m_id, 1091, true,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, Ch. 28, p. 814/815",
+            &m_id, 1091, true,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, p. 123ff",
+            &m_id, 0, true,
+            &m_id, 281, Some("123"), false, Some(281),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, p. 123a",
+            &m_id, 0, true,
+            &m_id, 0, Some("123a"), true, None,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, p. 12/13",
+            &m_id, 0, true,
+            &m_id, 154, Some("12"), false, Some(154),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, Ch. 68, tr. 68.6",
+            &m_id, 2685, true,
+            &m_id, 2685, Some("68.6"), true, None,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed. Xem thêm Chương 28, tr. 814",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed (xem thêm Chương 28, tr. 814)",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed (see also p. 814)",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("814"), false, Some(1097),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, tr. 9999, PDF 1098",
+            &m_id, 1097, false,
+            &m_id, 1097, Some("9999"), true, None,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed PDF 2025, Ch. 28",
+            &m_id, 1091, false,
+            &m_id, 1091, None, false, Some(1091),
+        ),
+        (
+            "Morgan & Mikhail, tr. PDF 370, đối chiếu thêm Miller’s Anesthesia 10, tr. in 814",
+            &m_id, 0, false,
+            &k_id, 369, Some("PDF 370"), false, Some(369),
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, tr. in 814, PDF 1050",
+            &m_id, 1049, false,
+            &m_id, 1097, Some("814"), true, None,
+        ),
+    ];
+
+    for &(raw, main_book, main_page, main_approx, exp_book, exp_page, exp_printed, exp_approx, target_exact) in table {
+        let got = resolve_citation_against_books_in_dir(raw, &books, Some(engine), Some(tmp.path()))
+            .unwrap_or_else(|| panic!("expected match for {raw:?}"));
+        assert_eq!(got.book_id, exp_book, "book_id for {raw:?}");
+        assert_eq!(got.page_index, exp_page, "page_index for {raw:?}");
+        assert_eq!(got.printed_page.as_deref(), exp_printed, "printed_page for {raw:?}");
+        assert_eq!(got.page_approximate, exp_approx, "page_approximate for {raw:?}");
+
+        // Guard against any regression vs hardcoded main 160b3d4 baseline:
+        // 1) Never silently open a non-exact / conflicting page without flagging page_approximate=true.
+        if target_exact != Some(got.page_index) {
+            assert!(got.page_approximate, "non-exact target for {raw:?} must flag page_approximate");
+        }
+        // 2) If main already hit the exact target page on the right book without conflict, we must keep exact target.
+        if main_book == exp_book && target_exact == Some(main_page) && !main_approx {
+            assert_eq!(got.page_index, main_page, "regressed from main exact page on {raw:?}");
+            assert!(!got.page_approximate, "regressed from main exact flag on {raw:?}");
+        }
+    }
 }
