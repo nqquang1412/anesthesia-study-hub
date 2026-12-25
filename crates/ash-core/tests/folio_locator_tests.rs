@@ -1488,17 +1488,17 @@ fn resolves_r1_sources_blocking_cases_and_hardcoded_main_160b3d4_table() {
         (
             "Morgan & Mikhail, tr. PDF 370. Đối chiếu thêm Part A, tr. 814",
             &k_id, 813, Some("814"), false,
-            &k_id, 369, Some("814"), false,
+            &k_id, 369, Some("PDF 370"), false,
         ),
         (
             "Morgan & Mikhail, tr. PDF 370. Đối chiếu thêm Box Hill, tr. 814",
             &k_id, 813, Some("814"), false,
-            &k_id, 369, Some("814"), false,
+            &k_id, 369, Some("PDF 370"), false,
         ),
         (
             "Morgan & Mikhail, tr. PDF 370. Đối chiếu thêm Hình ảnh học, tr. 814",
             &k_id, 813, Some("814"), false,
-            &k_id, 369, Some("814"), false,
+            &k_id, 369, Some("PDF 370"), false,
         ),
         (
             "Miller's Anesthesia 10th Ed, p. 12/2024",
@@ -1535,6 +1535,65 @@ fn resolves_r1_sources_blocking_cases_and_hardcoded_main_160b3d4_table() {
             );
         }
     }
+
+    // 4) Round-4 regression cases: secondary book PDF page must never silently overwrite primary book's page
+    for (raw, exp_book, exp_pdf_1based) in [
+        (
+            "Morgan & Mikhail, tr. 200. Đối chiếu thêm Miller, tr. PDF 1098",
+            &k_id,
+            200u32,
+        ),
+        (
+            "Morgan & Mikhail, tr. 200. Đối chiếu thêm Miller, PDF 1.098",
+            &k_id,
+            200u32,
+        ),
+        (
+            "Morgan & Mikhail, tr. 200. Đối chiếu thêm Miller, PDF 1098",
+            &k_id,
+            200u32,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, tr. 814. So sánh với Morgan & Mikhail, tr. PDF 370",
+            &m_id,
+            1098u32,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed, tr. 814 (so sánh với Morgan & Mikhail, tr. PDF 370)",
+            &m_id,
+            1098u32,
+        ),
+        (
+            "Miller's Anesthesia 10th Ed (tr. 814) (so sánh với Morgan & Mikhail, tr. PDF 370)",
+            &m_id,
+            1098u32,
+        ),
+        (
+            "Morgan & Mikhail (book pp. 200-210). cf. Miller's Anesthesia 10th Ed, PDF 1098",
+            &k_id,
+            200u32,
+        ),
+    ] {
+        let got = resolve_citation_against_books_in_dir(raw, &books, Some(engine), Some(tmp.path()))
+            .unwrap_or_else(|| panic!("expected match for round-4 case {raw:?}"));
+        assert_eq!(&got.book_id, exp_book, "book_id for {raw:?}");
+        assert_eq!(got.page_index + 1, exp_pdf_1based, "1-based PDF page for {raw:?}");
+        assert!(!got.page_approximate, "page_approximate for {raw:?}");
+    }
+
+    // Intentional behavior: when the primary cited work already specifies a page ("tr. 5")
+    // and is NOT in the local library ("WHO guideline 2020"), stripping the secondary
+    // "Xem thêm Miller..." clause intentionally returns None rather than opening a different work.
+    assert!(
+        resolve_citation_against_books_in_dir(
+            "WHO guideline 2020, tr. 5. Xem thêm Miller's Anesthesia 10th Ed, PDF 1098",
+            &books,
+            Some(engine),
+            Some(tmp.path()),
+        )
+        .is_none(),
+        "non-library primary source with explicit page must intentionally return None instead of opening secondary book"
+    );
 
     // Partial /PageLabels missing "35" and TOC missing Chapter 9 must stay identical to main 160b3d4:
     // offset estimate (35 - 1) + 10 = 44 (PDF 45) with page_approximate = true.

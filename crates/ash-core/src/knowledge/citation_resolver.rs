@@ -321,9 +321,9 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
     }
 }
 
-fn parse_pdf_page_uint(token: &str) -> Option<u32> {
+fn parse_pdf_page_uint(token: &str) -> Option<(u32, bool)> {
     if !token.is_empty() && token.bytes().all(|b| b.is_ascii_digit()) {
-        return token.parse::<u32>().ok().filter(|&n| n >= 1);
+        return token.parse::<u32>().ok().filter(|&n| n >= 1).map(|n| (n, false));
     }
     let (first, rest) = token.split_once('.')?;
     let valid_first = (1..=3).contains(&first.len())
@@ -335,29 +335,31 @@ fn parse_pdf_page_uint(token: &str) -> Option<u32> {
     (valid_first && valid_rest)
         .then(|| token.replace('.', "").parse::<u32>().ok().filter(|&n| n >= 1))
         .flatten()
+        .map(|n| (n, true))
 }
 
-fn extract_pdf_page_from_segment(seg: &str) -> Option<u32> {
+fn extract_pdf_page_info(seg: &str) -> Option<(u32, bool)> {
     let nfc = normalize_vietnamese_nfc(seg.trim());
     let folded = fold_vietnamese_search_text(&nfc);
-    let tok_tail = if let Some(prefix_len) = starts_with_word_prefix(&folded, &["pdf"]) {
+    let (tok_tail, page_before_pdf) = if let Some(prefix_len) = starts_with_word_prefix(&folded, &["pdf"]) {
         let after_pdf = slice_after_folded_prefix(&nfc, prefix_len)
             .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '='));
         if after_pdf.is_empty() {
             return None;
         }
         let after_folded = fold_vietnamese_search_text(after_pdf);
-        match starts_with_page_prefix(&after_folded) {
+        let tail = match starts_with_page_prefix(&after_folded) {
             Some(len) => slice_after_folded_prefix(after_pdf, len),
             None => after_pdf,
-        }
+        };
+        (tail, false)
     } else {
         let page_len = starts_with_page_prefix(&folded)
             .filter(|&len| !matches!(&folded[..len], "slide" | "slides"))?;
         let after_page = slice_after_folded_prefix(&nfc, page_len)
             .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '='));
         let pdf_len = starts_with_word_prefix(&fold_vietnamese_search_text(after_page), &["pdf"])?;
-        slice_after_folded_prefix(after_page, pdf_len)
+        (slice_after_folded_prefix(after_page, pdf_len), true)
     };
     let first_chunk = tok_tail
         .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '=' | '.'))
@@ -366,14 +368,19 @@ fn extract_pdf_page_from_segment(seg: &str) -> Option<u32> {
         .unwrap_or("")
         .trim_end_matches(['.', ',', ';', ':', ')']);
     if let Some((left, right)) = first_chunk.split_once(['-', '–', '—'])
-        && let (Some(start), Some(_)) = (
+        && let (Some((start, l_dot)), Some((_, r_dot))) = (
             parse_pdf_page_uint(left),
             parse_pdf_page_uint(strip_electronic_page_suffix(right)),
         )
     {
-        return Some(start);
+        return Some((start, page_before_pdf || l_dot || r_dot));
     }
-    parse_pdf_page_uint(first_chunk)
+    let (num, dotted) = parse_pdf_page_uint(first_chunk)?;
+    Some((num, page_before_pdf || dotted))
+}
+
+fn extract_pdf_page_from_segment(seg: &str) -> Option<u32> {
+    extract_pdf_page_info(seg).map(|(n, _)| n)
 }
 
 fn extract_page_from_segment(seg: &str) -> Option<String> {
@@ -561,7 +568,21 @@ fn strip_inline_trailing_markers(segment: &str) -> (String, Option<String>, Opti
     (working, found_chapter, found_page)
 }
 
-fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Option<u32>) {
+fn has_page_before(nfc: &str, pos: usize) -> bool {
+    let mut head = nfc[..pos].trim_end().to_string();
+    if head.is_empty() {
+        return false;
+    }
+    let open = head.bytes().filter(|&b| b == b'(').count();
+    let close = head.bytes().filter(|&b| b == b')').count();
+    for _ in 0..open.saturating_sub(close) {
+        head.push(')');
+    }
+    let parsed = parse_single_reference_source(&head);
+    parsed.printed_page.is_some() || parsed.pdf_page.is_some()
+}
+
+fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Option<(u32, usize)>) {
     let mut top_spans = Vec::new();
     let mut depth = 0usize;
     let mut open_idx = 0usize;
@@ -584,7 +605,7 @@ fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Opt
     }
 
     let mut printed_page: Option<String> = None;
-    let mut pdf_page: Option<u32> = None;
+    let mut pdf_page: Option<(u32, usize)> = None;
     let mut remove_spans = Vec::new();
 
     for (start, end) in top_spans {
@@ -594,15 +615,21 @@ fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Opt
             || inner_folded.starts_with("doi:")
             || inner_folded.starts_with("url:");
         let mut matched_locator = false;
+        let mut sub_start = start + 1;
 
-        for sub in inner.split([',', ';']) {
+        for sub in input[start + 1..end - 1].split([',', ';']) {
+            let sub_pos = sub_start;
+            sub_start += sub.len() + 1;
             let trimmed = sub.trim();
             if trimmed.is_empty() {
                 continue;
             }
-            if let Some(pdf_num) = extract_pdf_page_from_segment(trimmed) {
-                if pdf_page.is_none() {
-                    pdf_page = Some(pdf_num);
+            if let Some((pdf_num, is_new_form)) = extract_pdf_page_info(trimmed) {
+                if pdf_page.is_none()
+                    && !(is_new_form
+                        && (printed_page.is_some() || has_page_before(input, sub_pos)))
+                {
+                    pdf_page = Some((pdf_num, sub_pos));
                 }
                 matched_locator = true;
             } else if let Some(page) = extract_page_from_segment(trimmed) {
@@ -637,7 +664,10 @@ fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Opt
     (collapse_spaces(&stripped), printed_page, pdf_page)
 }
 
-fn strip_trailing_emdash_metadata(input: &str) -> (String, Option<String>, Option<u32>) {
+fn strip_trailing_emdash_metadata(
+    input: &str,
+    had_prior_page: bool,
+) -> (String, Option<String>, Option<u32>) {
     let Some(em_idx) = input.rfind('—') else {
         return (input.to_string(), None, None);
     };
@@ -664,8 +694,11 @@ fn strip_trailing_emdash_metadata(input: &str) -> (String, Option<String>, Optio
         return (input.to_string(), None, None);
     }
 
-    let pdf_page = extract_pdf_page_from_segment(first_part);
-    let printed_page = if pdf_page.is_none() {
+    let pdf_info = extract_pdf_page_info(first_part);
+    let pdf_page = pdf_info.and_then(|(num, is_new_form)| {
+        (!(is_new_form && (had_prior_page || has_page_before(input, em_idx)))).then_some(num)
+    });
+    let printed_page = if pdf_info.is_none() {
         extract_page_from_segment(first_part)
     } else {
         None
@@ -703,19 +736,39 @@ fn parse_single_reference_source(raw: &str) -> ParsedCitation {
 
     let (without_parens, paren_printed_page, paren_pdf_page) =
         extract_and_strip_paren_locators(&nfc);
-    let (working, em_printed_page, em_pdf_page) = strip_trailing_emdash_metadata(&without_parens);
+    let (working, em_printed_page, em_pdf_page) = strip_trailing_emdash_metadata(
+        &without_parens,
+        paren_printed_page.is_some() || paren_pdf_page.is_some(),
+    );
 
     let mut printed_page = paren_printed_page.or(em_printed_page);
-    let mut pdf_page = paren_pdf_page.or(em_pdf_page);
+    let (mut pdf_page, mut pdf_pos) = match (paren_pdf_page, em_pdf_page) {
+        (Some((num, pos)), _) => (Some(num), pos),
+        (None, Some(num)) => (Some(num), usize::MAX),
+        (None, None) => (None, usize::MAX),
+    };
     let mut chapter_hint: Option<String> = None;
     let mut book_parts = Vec::new();
     let mut saw_metadata = false;
+    let mut nfc_cursor = 0usize;
 
     let segments = split_citation_segments(&working);
     for seg in segments {
-        if let Some(pdf_num) = extract_pdf_page_from_segment(&seg) {
-            if pdf_page.is_none() {
+        let seg_pos = nfc[nfc_cursor..].find(seg.as_str()).map(|rel| {
+            let abs = nfc_cursor + rel;
+            nfc_cursor = abs + seg.len();
+            abs
+        });
+        if let Some((pdf_num, is_new_form)) = extract_pdf_page_info(&seg) {
+            let prior_page = match seg_pos {
+                Some(pos) => has_page_before(&nfc, pos),
+                None => printed_page.is_some() || pdf_page.is_some(),
+            };
+            let precedes_non_seg_pdf =
+                is_new_form && !prior_page && seg_pos.is_some_and(|pos| pos < pdf_pos);
+            if (pdf_page.is_none() && !(is_new_form && prior_page)) || precedes_non_seg_pdf {
                 pdf_page = Some(pdf_num);
+                pdf_pos = seg_pos.unwrap_or(0);
             }
             saw_metadata = true;
             continue;
@@ -1150,6 +1203,11 @@ fn starts_with_cross_ref(folded: &str) -> bool {
         })
 }
 
+/// Truncates a single reference entry before a cross-reference clause (`Đối chiếu thêm`,
+/// `xem thêm`, `tham khảo thêm`, `see also`, `cf.`) when the preceding primary clause
+/// already specifies a PDF or printed page. By design, if that primary work is absent
+/// from the local library (e.g. `"WHO guideline 2020, tr. 5. Xem thêm Miller, PDF 1098"`),
+/// resolution intentionally returns `None` rather than opening the secondary book.
 fn strip_cross_ref_for_book_match(raw: &str) -> Option<ParsedCitation> {
     let nfc = normalize_vietnamese_nfc(raw.trim());
     let mut paren_depth = 0usize;
@@ -1201,7 +1259,10 @@ pub fn resolve_citation_against_books_in_dir(
         return None;
     }
 
-    let parsed_entries = parse_reference_sources(raw_reference);
+    let parsed_entries: Vec<ParsedCitation> = parse_reference_sources(raw_reference)
+        .into_iter()
+        .map(|p| strip_cross_ref_for_book_match(&p.raw).unwrap_or(p))
+        .collect();
     type CitationMatchCandidate<'a> = (
         u32,
         usize,
@@ -1213,12 +1274,10 @@ pub fn resolve_citation_against_books_in_dir(
     let mut best: Option<CitationMatchCandidate<'_>> = None;
 
     for (source_idx, parsed) in parsed_entries.iter().enumerate() {
-        let match_view = strip_cross_ref_for_book_match(&parsed.raw);
-        let for_book = match_view.as_ref().unwrap_or(parsed);
-        let (hint_compact, hint_words) = normalize_citation_keys(&for_book.book_hint);
-        let hint_stripped = strip_trailing_edition(&for_book.book_hint);
+        let (hint_compact, hint_words) = normalize_citation_keys(&parsed.book_hint);
+        let hint_stripped = strip_trailing_edition(&parsed.book_hint);
         let (hint_base_compact, hint_base_words) = normalize_citation_keys(&hint_stripped);
-        let (raw_compact, raw_words) = normalize_citation_keys(&for_book.raw);
+        let (raw_compact, raw_words) = normalize_citation_keys(&parsed.raw);
         if hint_compact.is_empty() && raw_compact.is_empty() {
             continue;
         }
