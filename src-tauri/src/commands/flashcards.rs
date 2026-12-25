@@ -629,10 +629,10 @@ pub async fn flashcard_import_image_bytes(
 
 #[tauri::command]
 pub async fn flashcard_pick_image_android(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<FlashcardMediaBlobRecord, String> {
-    let picked = ash_android_bridge::pick_flashcard_image(&app)
+    let picked = ash_android_bridge::pick_flashcard_image(&webview)
         .await
         .map_err(|e| e.to_string())?;
     let now_ms = super::current_epoch_ms()?;
@@ -647,10 +647,10 @@ pub async fn flashcard_pick_image_android(
 
 #[tauri::command]
 pub async fn flashcard_capture_image_android(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<FlashcardMediaBlobRecord, String> {
-    let captured = ash_android_bridge::capture_flashcard_image(&app)
+    let captured = ash_android_bridge::capture_flashcard_image(&webview)
         .await
         .map_err(|e| e.to_string())?;
     let now_ms = super::current_epoch_ms()?;

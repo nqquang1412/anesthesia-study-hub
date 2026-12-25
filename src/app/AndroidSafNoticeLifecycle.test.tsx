@@ -658,4 +658,49 @@ describe('Android SAF notice lifecycle (#324) · xóa câu báo SAF khi bắt đ
     spikeGate.resolve({ bookId: 'b1', destPath: '/tmp/b1.pdf', byteLength: 1024 });
     await flush(2);
   });
+
+  it('chọn ảnh & chụp ảnh thẻ ghi nhớ (#330): hiện câu báo nói thẻ đang soạn chưa lưu đã bị đóng và xóa qua invokeSafPicker khi làm lại hoặc hủy lượt 2', async () => {
+    pendingSafKind = 'flashcard_image_pick';
+    const pickGate = deferred<unknown>();
+    const captureGate = deferred<unknown>();
+    customHandlers.flashcard_pick_image_android = () => pickGate.promise;
+    customHandlers.flashcard_capture_image_android = () => captureGate.promise;
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+    await flush(6);
+    const pickNotice = container!.querySelector('[data-testid="saf-interrupted-notice"]')?.textContent ?? '';
+    expect(pickNotice).toContain('thẻ đang soạn chưa lưu đã bị đóng');
+    expect(pickNotice).toContain('chọn lại ảnh');
+
+    // Làm lại chọn ảnh -> xóa câu báo cũ ngay khi bắt đầu qua invokeSafPicker (kể cả khi người dùng hủy ở lượt 2)
+    await act(async () => {
+      void ashApi.flashcardPickImageAndroid().catch(() => {});
+    });
+    await flush(2);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+    pickGate.reject('Người dùng đã hủy chọn ảnh');
+    await flush(2);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+
+    // Tương tự cho chụp ảnh camera
+    pendingSafKind = 'flashcard_image_capture';
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await flush(4);
+    const captureNotice = container!.querySelector('[data-testid="saf-interrupted-notice"]')?.textContent ?? '';
+    expect(captureNotice).toContain('thẻ đang soạn chưa lưu đã bị đóng');
+    expect(captureNotice).toContain('chụp lại ảnh');
+
+    await act(async () => {
+      void ashApi.flashcardCaptureImageAndroid().catch(() => {});
+    });
+    await flush(2);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+    captureGate.reject('Người dùng đã hủy chụp ảnh');
+    await flush(2);
+    expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
+  });
 });

@@ -713,7 +713,7 @@ it('sanitizeBookLabel kiểm chặt ký tự tên sách và RESTORE_CLEANUP_WARN
   expect(RESTORE_CLEANUP_WARNING_VI).not.toMatch(/[:/\\{}]|os error|java\./i);
 });
 
-it('formatAndroidSafInterruptedNotice trả câu tiếng Việt rõ ràng cho đủ 6 loại SAF và null với giá trị lạ', () => {
+it('formatAndroidSafInterruptedNotice trả câu tiếng Việt rõ ràng cho đủ 8 loại SAF/ảnh thẻ và null với giá trị lạ', () => {
   expect(formatAndroidSafInterruptedNotice('backup_restore')).toBe(
     'Chưa khôi phục gì. Android đã tải lại ứng dụng khi bạn đang chọn tệp. Hãy chọn lại tệp.',
   );
@@ -722,9 +722,22 @@ it('formatAndroidSafInterruptedNotice trả câu tiếng Việt rõ ràng cho đ
   expect(formatAndroidSafInterruptedNotice('sync_import')).toContain('Chưa nhập gói đồng bộ nào');
   expect(formatAndroidSafInterruptedNotice('backup_export')).toContain('Tệp vừa tạo có thể trống và chưa phải bản sao lưu');
   expect(formatAndroidSafInterruptedNotice('sync_export')).toContain('Tệp vừa tạo có thể trống và chưa phải gói đồng bộ');
-  for (const kind of ['backup_restore', 'pdf_import', 'qbank_import', 'sync_import', 'backup_export', 'sync_export']) {
+  expect(formatAndroidSafInterruptedNotice('flashcard_image_pick')).toContain('thẻ đang soạn chưa lưu đã bị đóng');
+  expect(formatAndroidSafInterruptedNotice('flashcard_image_pick')).toContain('chọn lại ảnh');
+  expect(formatAndroidSafInterruptedNotice('flashcard_image_capture')).toContain('thẻ đang soạn chưa lưu đã bị đóng');
+  expect(formatAndroidSafInterruptedNotice('flashcard_image_capture')).toContain('chụp lại ảnh');
+  for (const kind of [
+    'backup_restore',
+    'pdf_import',
+    'qbank_import',
+    'sync_import',
+    'backup_export',
+    'sync_export',
+    'flashcard_image_pick',
+    'flashcard_image_capture',
+  ]) {
     const msg = formatAndroidSafInterruptedNotice(kind)!;
-    expect(msg).not.toMatch(/[:/\\{}]|content:\/\/|\.zip|\.pdf/i);
+    expect(msg).not.toMatch(/[:/\\{}]|content:\/\/|\.zip|\.pdf|\.jpg|\.png/i);
   }
   expect(formatAndroidSafInterruptedNotice(null)).toBeNull();
   expect(formatAndroidSafInterruptedNotice(undefined)).toBeNull();

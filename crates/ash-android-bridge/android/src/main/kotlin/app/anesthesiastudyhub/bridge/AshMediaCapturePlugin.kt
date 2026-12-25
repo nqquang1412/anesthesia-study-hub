@@ -1,8 +1,8 @@
 package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,8 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
-import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
@@ -28,91 +28,132 @@ import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.Executors
 
+private const val MEDIA_PICKER_CLOSED = "Cửa sổ chọn hoặc chụp ảnh đã đóng. Vui lòng thử lại."
+
 @TauriPlugin
-class AshMediaCapturePlugin(private val activity: Activity) : Plugin(activity) {
-    private val ioExecutor = Executors.newSingleThreadExecutor()
-    private val captureLock = Any()
-
-    @Volatile
-    private var pendingCaptureFile: File? = null
-
+class AshMediaCapturePlugin(activity: Activity) : Plugin(activity) {
     @Command
     fun pickImage(invoke: Invoke) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val photoPickerIntent = Intent(MediaStore.ACTION_PICK_IMAGES).apply {
-                type = "image/*"
+        val intents = buildPickImageIntents()
+        invoke.withRequest(MEDIA_PICKER_CLOSED, closeOnConfigChange = true) { _, pending ->
+            val key = "ash_media_${UUID.randomUUID()}"
+            pending.launch(
+                register = { host, callback ->
+                    val launcher = host.activityResultRegistry.register(
+                        key,
+                        ActivityResultContracts.StartActivityForResult(),
+                    ) { callback(it) }
+                    RequestLauncher(
+                        launch = {
+                            (host as? SafPickerHost)?.onSafPickerStarted(
+                                key,
+                                SafPickerKind.FLASHCARD_IMAGE_PICK,
+                            )
+                            launchFirstAvailableIntent(intents) { intent ->
+                                launcher.launch(intent)
+                            }
+                        },
+                        unregister = { launcher.unregister() },
+                    )
+                },
+                onLaunchFailed = { host ->
+                    (host as? SafPickerHost)?.onSafPickerSettled(key)
+                },
+            ) { host, call, result ->
+                // Ranh giới kết quả vừa tới: xóa trạng thái chờ trước khi sao chép nền
+                // để tạo lại Activity trong lúc đang ghi không cắt ngang ảnh đã nhận.
+                (host as? SafPickerHost)?.onSafPickerSettled(key)
+                if (host.isFinishing || host.isDestroyed) {
+                    call.reject(MEDIA_PICKER_CLOSED)
+                } else {
+                    MediaCaptureResultHandler(host.applicationContext).handleImagePicked(call, result)
+                }
             }
-            try {
-                startActivityForResult(invoke, photoPickerIntent, "handleImagePicked")
-                return
-            } catch (_: ActivityNotFoundException) {
-                // Fallback to SAF document picker on ROMs without Photo Picker activity
-            }
-        }
-
-        val docIntent = buildOpenDocumentImageIntent()
-        try {
-            startActivityForResult(invoke, docIntent, "handleImagePicked")
-        } catch (err: ActivityNotFoundException) {
-            invoke.reject("Không tìm thấy trình chọn ảnh trên thiết bị: ${err.message ?: err.javaClass.simpleName}")
         }
     }
 
     @Command
     fun captureImage(invoke: Invoke) {
-        val cacheDir = activity.cacheDir
-        if (!cacheDir.exists() && !cacheDir.mkdirs()) {
-            invoke.reject("Không thể tạo thư mục bộ nhớ đệm tạm cho camera")
-            return
-        }
+        invoke.withRequest(MEDIA_PICKER_CLOSED, closeOnConfigChange = true) { origin, pending ->
+            val cacheDir = origin.cacheDir
+            if (!cacheDir.exists() && !cacheDir.mkdirs()) {
+                pending.reject("Không thể tạo thư mục bộ nhớ đệm tạm cho camera")
+                return@withRequest
+            }
 
-        val captureFile = File(cacheDir, "ash_cam_${UUID.randomUUID()}.jpg")
-        val photoUri = try {
-            FileProvider.getUriForFile(
-                activity,
-                "${activity.packageName}.fileprovider",
-                captureFile,
-            )
-        } catch (err: Exception) {
-            captureFile.delete()
-            invoke.reject("Không thể tạo FileProvider URI cho camera: ${err.message ?: err.javaClass.simpleName}")
-            return
-        }
+            val captureFile = File(cacheDir, "${CameraTempFiles.PREFIX}${UUID.randomUUID()}${CameraTempFiles.SUFFIX}")
+            CameraTempFiles.cleanupStale(cacheDir, excludeFileName = captureFile.name)
 
-        synchronized(captureLock) {
-            pendingCaptureFile?.delete()
-            pendingCaptureFile = captureFile
-        }
+            val photoUri = try {
+                FileProvider.getUriForFile(
+                    origin,
+                    "${origin.packageName}.fileprovider",
+                    captureFile,
+                )
+            } catch (err: Exception) {
+                captureFile.delete()
+                pending.reject("Không thể tạo FileProvider URI cho camera: ${err.message ?: err.javaClass.simpleName}")
+                return@withRequest
+            }
 
-        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-            putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
-            clipData = ClipData.newRawUri("", photoUri)
-            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                clipData = ClipData.newRawUri("", photoUri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
 
-        try {
-            startActivityForResult(invoke, intent, "handleImageCaptured")
-        } catch (err: ActivityNotFoundException) {
-            synchronized(captureLock) {
-                if (pendingCaptureFile == captureFile) {
-                    pendingCaptureFile = null
+            val key = "ash_media_${UUID.randomUUID()}"
+            pending.launch(
+                contract = ActivityResultContracts.StartActivityForResult(),
+                input = intent,
+                key = key,
+                onBeforeLaunch = { host ->
+                    (host as? SafPickerHost)?.onSafPickerStarted(
+                        key,
+                        SafPickerKind.FLASHCARD_IMAGE_CAPTURE,
+                    )
+                },
+                onLaunchFailed = { host ->
+                    (host as? SafPickerHost)?.onSafPickerSettled(key)
+                    captureFile.delete()
+                },
+            ) { host, call, result ->
+                (host as? SafPickerHost)?.onSafPickerSettled(key)
+                if (host.isFinishing || host.isDestroyed) {
+                    captureFile.delete()
+                    call.reject(MEDIA_PICKER_CLOSED)
+                } else {
+                    MediaCaptureResultHandler(host.applicationContext)
+                        .handleImageCaptured(call, result, captureFile)
                 }
             }
-            captureFile.delete()
-            invoke.reject("Thiết bị không có ứng dụng camera khả dụng: ${err.message ?: err.javaClass.simpleName}")
         }
     }
 
-    private fun buildOpenDocumentImageIntent(): Intent {
-        return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+    private fun buildPickImageIntents(): List<Intent> {
+        val docIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/png", "image/jpeg", "image/webp"))
         }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val photoPickerIntent = Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                type = "image/*"
+            }
+            listOf(photoPickerIntent, docIntent)
+        } else {
+            listOf(docIntent)
+        }
+    }
+}
+
+private class MediaCaptureResultHandler(private val appContext: Context) {
+    private companion object {
+        val ioExecutor = Executors.newSingleThreadExecutor()
     }
 
     private fun ensureTmpDir(): File {
-        val targetDir = File(activity.filesDir, "ash_data/tmp")
+        val targetDir = File(appContext.filesDir, "ash_data/tmp")
         if (!targetDir.exists() && !targetDir.mkdirs()) {
             throw IOException("Không thể tạo thư mục tạm ash_data/tmp")
         }
@@ -264,7 +305,6 @@ class AshMediaCapturePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(ret)
     }
 
-    @ActivityCallback
     fun handleImagePicked(invoke: Invoke, result: ActivityResult) {
         if (result.resultCode != Activity.RESULT_OK) {
             invoke.reject("Người dùng đã hủy chọn ảnh")
@@ -285,7 +325,7 @@ class AshMediaCapturePlugin(private val activity: Activity) : Plugin(activity) {
 
         ioExecutor.execute {
             try {
-                val input = activity.contentResolver.openInputStream(uri)
+                val input = appContext.contentResolver.openInputStream(uri)
                     ?: throw IOException("Không thể mở luồng đọc ảnh đã chọn")
                 val (destFile, mimeType, totalBytes) = input.use { stream ->
                     stageStreamToTmpImage(stream)
@@ -297,16 +337,8 @@ class AshMediaCapturePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    @ActivityCallback
-    fun handleImageCaptured(invoke: Invoke, result: ActivityResult) {
-        val captureFile = synchronized(captureLock) {
-            pendingCaptureFile.also { pendingCaptureFile = null }
-        }
-        if (captureFile == null) {
-            invoke.reject("Không tìm thấy tệp ảnh tạm từ camera")
-            return
-        }
-
+    fun handleImageCaptured(invoke: Invoke, result: ActivityResult, captureFile: File) {
+        CameraTempFiles.markInFlight(captureFile.name)
         ioExecutor.execute {
             try {
                 if (result.resultCode != Activity.RESULT_OK) {
@@ -360,6 +392,7 @@ class AshMediaCapturePlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.reject("Lỗi xử lý ảnh camera: ${err.message ?: err.javaClass.simpleName}")
             } finally {
                 captureFile.delete()
+                CameraTempFiles.unmarkInFlight(captureFile.name)
             }
         }
     }

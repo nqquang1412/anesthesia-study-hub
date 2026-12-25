@@ -1334,9 +1334,9 @@ export const ashApi = {
       bytes: Array.isArray(bytes) ? bytes : Array.from(bytes),
     }),
   flashcardPickImageAndroid: () =>
-    invoke<FlashcardMediaBlobRecord>('flashcard_pick_image_android'),
+    invokeSafPicker<FlashcardMediaBlobRecord>('flashcard_pick_image_android'),
   flashcardCaptureImageAndroid: () =>
-    invoke<FlashcardMediaBlobRecord>('flashcard_capture_image_android'),
+    invokeSafPicker<FlashcardMediaBlobRecord>('flashcard_capture_image_android'),
 
   dashboardGetSnapshot: (tzOffsetMinutes: number) =>
     invoke<DashboardSnapshot>('dashboard_get_snapshot', { tzOffsetMinutes }),

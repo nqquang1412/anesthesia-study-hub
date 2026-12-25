@@ -27,6 +27,7 @@ import app.anesthesiastudyhub.bridge.AshGoogleAuthPlugin
 import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
 import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
+import app.anesthesiastudyhub.bridge.CameraTempFiles
 import app.anesthesiastudyhub.bridge.PendingSafNoticeStore
 import app.anesthesiastudyhub.bridge.SafPickerHost
 import app.anesthesiastudyhub.bridge.SafPickerKind
@@ -344,6 +345,9 @@ class MainActivity : TauriActivity(), SystemBarHost, SafPickerHost {
     applySystemBarTone(initialTheme)
     requests = ViewModelProvider(this)[ActivityRequests::class.java]
     requests.attach(this)
+    if (savedInstanceState == null) {
+      CameraTempFiles.cleanupStale(cacheDir)
+    }
     safPickerTracker.restore(
       requestKey = savedInstanceState?.getString(KEY_SAF_PENDING_REQUEST),
       kindWireId = savedInstanceState?.getString(KEY_SAF_PENDING_KIND),
@@ -356,6 +360,11 @@ class MainActivity : TauriActivity(), SystemBarHost, SafPickerHost {
         unregister
       },
       onRecoveredOk = { kind -> PendingSafNoticeStore.record(kind) },
+      onRecoveredSettled = { kind, _ ->
+        if (kind == SafPickerKind.FLASHCARD_IMAGE_CAPTURE) {
+          CameraTempFiles.cleanupStale(cacheDir)
+        }
+      },
     )
     // Rust đăng ký lần đầu. PluginManager sống theo tiến trình, còn cả lớp
     // Plugin của Tauri 2.13 giữ Activity truyền vào constructor của từng plugin.
