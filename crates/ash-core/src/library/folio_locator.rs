@@ -84,7 +84,7 @@ impl BookFolioCache {
                         .roman_pages
                         .as_ref()
                         .and_then(|m| m.get(&val))
-                        .map(|&p| exact(p, PageResolutionSource::Margin)),
+                        .map(|&p| approx(p, PageResolutionSource::Margin)),
                     ParsedTarget::Other => None,
                 };
             }
@@ -379,6 +379,28 @@ fn is_valid_step(a_idx: u32, a_key: PrintedPageKey, b_idx: u32, b_key: PrintedPa
         && !(d_base == 0 && d_idx > 25 && b_key.sub == a_key.sub)
 }
 
+fn is_cadence_match(a_idx: u32, a_key: PrintedPageKey, b_idx: u32, b_key: PrintedPageKey) -> bool {
+    let d = b_idx.saturating_sub(a_idx);
+    (1..=64).contains(&d) && if b_key.base == a_key.base {
+        b_key.sub > a_key.sub && b_key.sub - a_key.sub == d
+    } else {
+        b_key.sub == 0 && (a_key.sub == 0 || d <= 2) && b_key.base.checked_sub(a_key.base) == Some(d)
+    }
+}
+
+fn is_corroborated(doc: &PdfDocument<'_>, cache: &BookFolioCache, slot: MarginZone, idx: u32, k: PrintedPageKey) -> bool {
+    let n = doc.pages().len() as u32;
+    cache.anchors.range(..idx).next_back().is_some_and(|(&i, &lk)| is_cadence_match(i, lk, idx, k))
+        || cache.anchors.range((idx + 1)..).next().is_some_and(|(&i, &hk)| is_cadence_match(idx, k, i, hk))
+        || [idx.checked_add(1), idx.checked_sub(1), idx.checked_add(2), idx.checked_sub(2)]
+            .into_iter()
+            .flatten()
+            .filter(|&nb| nb < n && !cache.unnumbered_pages.contains(&nb))
+            .any(|nb| extract_margin_candidates(doc, nb).is_ok_and(|nc| {
+                slot_keys(&nc, slot).into_iter().any(|nk| if nb < idx { is_cadence_match(nb, nk, idx, k) } else { is_cadence_match(idx, k, nb, nk) })
+            }))
+}
+
 fn longest_monotonic_chain(samples: &[(u32, Vec<PrintedPageKey>)]) -> Vec<(u32, PrintedPageKey)> {
     let nodes: Vec<_> = samples
         .iter()
@@ -461,9 +483,14 @@ fn ensure_profile_initialized(
         }
     }
 
-    if let Some((slot, chain)) = best {
-        cache.slot = Some(slot);
-        cache.anchors.extend(chain);
+    if let Some((slot, mut chain)) = best {
+        while chain.first().is_some_and(|&(i, k)| !chain.get(1).is_some_and(|&(ni, nk)| is_cadence_match(i, k, ni, nk)) && !is_corroborated(doc, cache, slot, i, k)) {
+            chain.remove(0);
+        }
+        if chain.len() >= 2 {
+            cache.slot = Some(slot);
+            cache.anchors.extend(chain);
+        }
     }
     Ok(())
 }
@@ -515,7 +542,7 @@ fn probe_anchor(
         };
         valid.sort_by_key(|k| (k.base.abs_diff(exp), std::cmp::Reverse(k.base)));
     }
-    let chosen = valid[0];
+    let Some(chosen) = valid.into_iter().find(|&k| is_corroborated(doc, cache, slot, idx, k)) else { return Ok(None) };
     cache.anchors.insert(idx, chosen);
     Ok(Some(chosen))
 }
@@ -741,7 +768,7 @@ fn locate_roman_page(
         .roman_pages
         .as_ref()
         .and_then(|m| m.get(&target_val))
-        .map(|&p| exact(p, PageResolutionSource::Margin)))
+        .map(|&p| approx(p, PageResolutionSource::Margin)))
 }
 
 fn normalize_chapter_key(raw: &str) -> String {
