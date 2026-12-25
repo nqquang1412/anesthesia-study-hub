@@ -1,4 +1,10 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { notifyAndroidSafPickerStart } from './restoreErrors';
+
+function invokeSafPicker<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  notifyAndroidSafPickerStart();
+  return args === undefined ? invoke<T>(cmd) : invoke<T>(cmd, args);
+}
 
 export interface SpikeRuntimeInfo {
   platform: string;
@@ -1065,7 +1071,7 @@ export const ashApi = {
   qbankImportGmhsZip: (path: string) => invoke<ImportSummary>('qbank_import_gmhs_zip', { path }),
   qbankPickGmhsZipWindows: () => invoke<string | null>('qbank_pick_gmhs_zip_windows'),
   qbankPickAndImportGmhsZipAndroid: () =>
-    invoke<ImportSummary>('qbank_pick_and_import_gmhs_zip_android'),
+    invokeSafPicker<ImportSummary>('qbank_pick_and_import_gmhs_zip_android'),
   qbankGetStats: () => invoke<QBankStats>('qbank_get_stats'),
   qbankSearchFts: (query: string, entityKind?: string | null, limit?: number | null) =>
     invoke<FtsSearchHit[]>('qbank_search_fts', {
@@ -1084,9 +1090,9 @@ export const ashApi = {
   libraryImportPdfPaths: (paths: string[]) =>
     invoke<LibraryBatchImportResult>('library_import_pdf_paths', { paths }),
   libraryPickAndImportPdfAndroid: () =>
-    invoke<BookImportResult>('library_pick_and_import_pdf_android'),
+    invokeSafPicker<BookImportResult>('library_pick_and_import_pdf_android'),
   libraryPickAndImportPdfsAndroid: () =>
-    invoke<LibraryBatchImportResult>('library_pick_and_import_pdfs_android'),
+    invokeSafPicker<LibraryBatchImportResult>('library_pick_and_import_pdfs_android'),
   libraryListBooks: () => invoke<LibraryBook[]>('library_list_books'),
   libraryGetBook: (bookId: string) => invoke<LibraryBook | null>('library_get_book', { bookId }),
   libraryUpdateBookMetadata: (bookId: string, input: UpdateBookMetadataInput) =>
@@ -1338,9 +1344,9 @@ export const ashApi = {
   backupRunDailyAutoCheck: () =>
     invoke<AutoBackupOutcome>('backup_run_daily_auto_check'),
   backupExportZipDialog: (includePdfs: boolean) =>
-    invoke<BackupResult | null>('backup_export_zip_dialog', { includePdfs }),
+    invokeSafPicker<BackupResult | null>('backup_export_zip_dialog', { includePdfs }),
   backupPreflightZipDialog: () =>
-    invoke<RestorePreflightDto | null>('backup_preflight_zip_dialog'),
+    invokeSafPicker<RestorePreflightDto | null>('backup_preflight_zip_dialog'),
   backupPreflightInternal: (fileName: string) =>
     invoke<RestorePreflightDto>('backup_preflight_internal', { fileName }),
   backupConfirmRestore: (token: string, overwriteAck: boolean) =>
@@ -1350,11 +1356,11 @@ export const ashApi = {
 
   syncGetStatus: () => invoke<SyncDeviceStatusDto>('sync_get_status'),
   syncExportLocalZip: (destPath?: string | null) =>
-    invoke<LocalSyncExportResult | null>('sync_export_local_zip', {
+    invokeSafPicker<LocalSyncExportResult | null>('sync_export_local_zip', {
       destPath: destPath ?? null,
     }),
   syncImportLocalZip: (zipPath?: string | null) =>
-    invoke<SyncApplyReport | null>('sync_import_local_zip', {
+    invokeSafPicker<SyncApplyReport | null>('sync_import_local_zip', {
       zipPath: zipPath ?? null,
     }),
   syncGoogleSignIn: (attempt?: string) => invoke<SyncDeviceStatusDto>('sync_google_sign_in', { attempt }),

@@ -73,6 +73,21 @@ export function formatAndroidSafInterruptedNotice(kind: string | null | undefine
     : null;
 }
 
+const androidSafPickerStartListeners = new Set<() => void>();
+
+export function notifyAndroidSafPickerStart(): void {
+  for (const listener of [...androidSafPickerStartListeners]) {
+    listener();
+  }
+}
+
+export function subscribeAndroidSafPickerStart(listener: () => void): () => void {
+  androidSafPickerStartListeners.add(listener);
+  return () => {
+    androidSafPickerStartListeners.delete(listener);
+  };
+}
+
 const restoreMessages = {
   exam_active: 'Đang có bài thi chưa kết thúc. Hãy nộp bài hoặc chờ hết giờ rồi thử lại.',
   storage_busy: 'Kho dữ liệu đang bận hoặc có tệp đang bị khóa. Hãy đóng tệp đang mở rồi thử lại.',

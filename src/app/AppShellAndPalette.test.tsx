@@ -5563,7 +5563,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       });
 
       expect(mockedApi.androidTakePendingSafNotice).toHaveBeenCalledTimes(1);
-      const alert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]');
+      const alert = container!.querySelector<HTMLElement>('[data-testid="saf-interrupted-notice"]');
       expect(alert).not.toBeNull();
       expect(alert!.getAttribute('role')).toBe('alert');
       expect(alert!.textContent).toContain(
@@ -5573,10 +5573,10 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       await act(async () => {
         vi.advanceTimersByTime(15_000);
       });
-      expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).not.toBeNull();
+      expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).not.toBeNull();
 
-      await clickButton('[data-testid="restore-rejected-notice"] button');
-      expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).toBeNull();
+      await clickButton('[data-testid="saf-interrupted-notice"] button');
+      expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
 
       // 2) Khi ứng dụng quay lại tiền cảnh (focus) sau lúc trình chọn tệp đóng: kéo thông báo mới (vd: backup_export).
       mockedApi.androidTakePendingSafNotice.mockResolvedValueOnce('backup_export');
@@ -5585,7 +5585,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
         await Promise.resolve();
         await Promise.resolve();
       });
-      const exportAlert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]');
+      const exportAlert = container!.querySelector<HTMLElement>('[data-testid="saf-interrupted-notice"]');
       expect(exportAlert?.textContent).toContain('Tệp vừa tạo có thể trống và chưa phải bản sao lưu');
 
       // 3) Màn Cứu hộ (store locked): không kéo trước khi sẵn sàng; khi vào Cứu hộ sẽ tự kéo và hiện banner role=alert.
@@ -5614,7 +5614,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
           await Promise.resolve();
         });
         expect(container!.querySelector('[data-testid="app-rescue-mode"]')).not.toBeNull();
-        const rescueAlert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]');
+        const rescueAlert = container!.querySelector<HTMLElement>('[data-testid="saf-interrupted-notice"]');
         expect(rescueAlert?.getAttribute('role')).toBe('alert');
         expect(rescueAlert?.textContent).toContain('Chưa khôi phục gì.');
 
@@ -5654,14 +5654,14 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
           await Promise.resolve();
         });
         expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
-        expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).toBeNull();
+        expect(container!.querySelector('[data-testid="saf-interrupted-notice"]')).toBeNull();
 
         await act(async () => {
           resolveNotice('backup_restore');
           await Promise.resolve();
           await Promise.resolve();
         });
-        const lateAlerts = container!.querySelectorAll<HTMLElement>('[data-testid="restore-rejected-notice"]');
+        const lateAlerts = container!.querySelectorAll<HTMLElement>('[data-testid="saf-interrupted-notice"]');
         expect(lateAlerts.length).toBe(1);
         expect(lateAlerts[0].getAttribute('role')).toBe('alert');
         expect(lateAlerts[0].textContent).toContain(
