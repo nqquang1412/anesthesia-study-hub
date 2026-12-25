@@ -42,7 +42,13 @@ type Props = {
   returnContextLabel?: string | null;
   onReturnToContext?: () => void;
 };
-type Match = { bookId: string; bookTitle: string; pageIndex: number; printedPage?: string };
+type Match = {
+  bookId: string;
+  bookTitle: string;
+  pageIndex: number;
+  printedPage?: string | null;
+  pageApproximate?: boolean;
+};
 function itemCode(id: string, items: Catalog['items']) {
   const suffix = id.slice(-8);
   return items.some((v) => v.itemId !== id && v.itemId.endsWith(suffix)) ? id : suffix;
@@ -122,22 +128,28 @@ function Sources({
               {...findAction.buttonProps(s.sourceId)}
               onClick={() => void find(s.sourceId)}
             >
-              Tìm trong Thư viện
+              {findAction.isBusyKey(s.sourceId) ? 'Đang tìm trong Thư viện…' : 'Tìm trong Thư viện'}
             </button>
             {matches[s.sourceId]?.length === 0 && (
               <p role="status">Chưa khớp sách và trang trong kho.</p>
             )}
             {matches[s.sourceId]?.map((m) => (
-              <button
-                type="button"
-                className="ash-btn"
-                data-variant="secondary"
-                data-size="sm"
-                key={m.bookId}
-                onClick={() => openBook(m.bookId, m.pageIndex)}
-              >
-                {m.bookTitle} · Trang PDF {m.pageIndex + 1}
-              </button>
+              <div key={m.bookId}>
+                <button
+                  type="button"
+                  className="ash-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  onClick={() => openBook(m.bookId, m.pageIndex)}
+                >
+                  {m.bookTitle} · Trang PDF {m.pageIndex + 1}
+                </button>
+                {m.pageApproximate && (
+                  <p role="status">
+                    Trang gần đúng — không xác nhận được chính xác trang in, sẽ mở trang gần nhất.
+                  </p>
+                )}
+              </div>
             ))}
           </div>
         ))}

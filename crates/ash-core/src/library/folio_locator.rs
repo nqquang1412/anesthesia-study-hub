@@ -439,7 +439,9 @@ fn ensure_profile_initialized(
 
     let mut raw_samples = Vec::with_capacity(sample_indices.len());
     for idx in sample_indices {
-        raw_samples.push((idx, extract_margin_candidates(doc, idx)?));
+        if let Ok(cands) = extract_margin_candidates(doc, idx) {
+            raw_samples.push((idx, cands));
+        }
     }
 
     let min_chain = if page_count <= 12 { 2 } else { 3 };
@@ -479,7 +481,11 @@ fn probe_anchor(
         return Ok(None);
     }
 
-    let keys = slot_keys(&extract_margin_candidates(doc, idx)?, slot);
+    let Ok(cands) = extract_margin_candidates(doc, idx) else {
+        cache.unnumbered_pages.insert(idx);
+        return Ok(None);
+    };
+    let keys = slot_keys(&cands, slot);
     let lo = cache.anchors.range(..idx).next_back().map(|(&i, &k)| (i, k));
     let hi = cache.anchors.range((idx + 1)..).next().map(|(&i, &k)| (i, k));
     let mut valid: Vec<_> = keys
@@ -720,7 +726,10 @@ fn locate_roman_page(
             .min(120);
         let mut map = HashMap::new();
         for idx in 0..front_end {
-            for c in extract_margin_candidates(doc, idx)? {
+            let Ok(cands) = extract_margin_candidates(doc, idx) else {
+                continue;
+            };
+            for c in cands {
                 if let ParsedTarget::Roman(val) = c.token {
                     map.entry(val).or_insert(idx);
                 }
@@ -850,7 +859,10 @@ fn ensure_pdf_page_labels(
     // Fast 3-page probe avoids loading thousands of pages when /PageLabels is absent.
     let mut has_label = false;
     for p in [0u32, page_count / 2, page_count - 1] {
-        if load_page(doc, p)?.label().is_some_and(|s| !s.trim().is_empty()) {
+        if load_page(doc, p)
+            .ok()
+            .is_some_and(|pg| pg.label().is_some_and(|s| !s.trim().is_empty()))
+        {
             has_label = true;
             break;
         }
@@ -862,12 +874,11 @@ fn ensure_pdf_page_labels(
 
     let mut labels = Vec::with_capacity(page_count as usize);
     for p in 0..page_count {
-        labels.push(
-            load_page(doc, p)?
-                .label()
+        labels.push(load_page(doc, p).ok().and_then(|pg| {
+            pg.label()
                 .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty()),
-        );
+                .filter(|s| !s.is_empty())
+        }));
     }
     cache.has_any_pdf_labels = labels.iter().any(Option::is_some);
     cache.page_labels = labels;
@@ -897,10 +908,16 @@ pub fn resolve_page_for_doc(
     if let Some(needle) = clean_label {
         ensure_pdf_page_labels(doc, cache)?;
         if cache.has_any_pdf_labels {
-            return Ok(
-                find_label_index(&cache.page_labels, needle)
-                    .map(|p| exact(p, PageResolutionSource::Labels)),
-            );
+            if let Some(p) = find_label_index(&cache.page_labels, needle) {
+                return Ok(Some(exact(p, PageResolutionSource::Labels)));
+            }
+            if let ParsedTarget::Numeric(target_key) = parse_target(needle)
+                && target_key.sub > 0
+                && let Some(p) = find_label_index(&cache.page_labels, &target_key.base.to_string())
+            {
+                return Ok(Some(approx(p, PageResolutionSource::Labels)));
+            }
+            return Ok(None);
         }
 
         return match parse_target(needle) {

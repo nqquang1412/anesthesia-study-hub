@@ -1021,6 +1021,7 @@ pub async fn knowledge_resolve_citation(
     let data_root = state.storage_layout.root.clone();
 
     tokio::task::spawn_blocking(move || {
+        let _pdf_lease = db_manager.activity_gate.try_acquire_pdf_open()?;
         let books =
             db_manager.with_conn(|conn| list_library_books(conn).map_err(|e| e.to_string()))?;
         Ok(resolve_citation_against_books_in_dir(

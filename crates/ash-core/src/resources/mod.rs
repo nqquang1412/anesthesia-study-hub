@@ -248,6 +248,63 @@ fn locked(tx: &Connection, id: &str) -> Result<bool> {
     )?)
 }
 
+pub struct ResourceSourceLookup {
+    pub raw_reference: String,
+    pub books: Vec<crate::library::LibraryBookRecord>,
+}
+
+pub fn prepare_resource_source_lookup(
+    tx: &Transaction<'_>,
+    q: &Value,
+) -> std::result::Result<ResourceSourceLookup, String> {
+    if q.to_string().len() > 512 * 1024 {
+        return Err("too_large".into());
+    }
+    let id = uuid(q, "itemId").map_err(|e| e.to_string())?;
+    if locked(tx, &id).map_err(|e| e.to_string())? {
+        return Err("pause_first".into());
+    }
+    let rev = uuid(q, "revisionId").map_err(|e| e.to_string())?;
+    let b = revisions::current(tx, &id, &rev).map_err(|e| e.to_string())?;
+    let s = b
+        .sources
+        .iter()
+        .find(|s| q["source"] == s.source_id)
+        .ok_or_else(|| "missing_source".to_string())?;
+    let books = crate::library::list_library_books(tx).map_err(|e| e.to_string())?;
+    Ok(ResourceSourceLookup {
+        raw_reference: format!("{}, {}", s.title, s.location),
+        books,
+    })
+}
+
+pub fn resolve_resource_source_matches(
+    lookup: &ResourceSourceLookup,
+    engine: Option<&crate::library::PdfEngine>,
+    data_root: Option<&std::path::Path>,
+) -> Vec<crate::knowledge::ResolvedCitation> {
+    let parsed = crate::knowledge::parse_reference_source(&lookup.raw_reference);
+    if parsed.pdf_page.is_none()
+        && parsed.printed_page.is_none()
+        && parsed.chapter_hint.is_none()
+    {
+        return Vec::new();
+    }
+    lookup
+        .books
+        .iter()
+        .filter_map(|book| {
+            crate::knowledge::resolve_citation_against_books_in_dir(
+                &lookup.raw_reference,
+                std::slice::from_ref(book),
+                engine,
+                data_root,
+            )
+            .filter(|m| m.page_index < book.page_count)
+        })
+        .collect()
+}
+
 pub fn execute(
     tx: &Transaction<'_>,
     op: &str,
@@ -292,40 +349,8 @@ fn dispatch(
             let rev = uuid(q, "revisionId")?;
             let b = revisions::current(tx, &id, &rev)?;
             if op == "resource_sources" {
-                let books = crate::library::list_library_books(tx)?;
-                let s = b
-                    .sources
-                    .iter()
-                    .find(|s| q["source"] == s.source_id)
-                    .ok_or("missing_source")?;
-                let raw = format!("{}, {}", s.title, s.location);
-                let parsed = crate::knowledge::parse_reference_source(&raw);
-                let matches: Vec<_> = books
-                    .iter()
-                    .filter_map(|book| {
-                        crate::knowledge::resolve_citation_against_books(
-                            &raw,
-                            std::slice::from_ref(book),
-                            engine,
-                        )
-                        .filter(|m| {
-                            let expected = if let Some(p) = parsed.pdf_page {
-                                i64::from(p) - 1
-                            } else if let Some(p) = parsed
-                                .printed_page
-                                .as_deref()
-                                .and_then(|s| s.parse::<u32>().ok())
-                            {
-                                i64::from(p) - 1 + i64::from(book.page_label_offset)
-                            } else {
-                                return false;
-                            };
-                            m.page_index < book.page_count
-                                && expected >= 0
-                                && expected < i64::from(book.page_count)
-                        })
-                    })
-                    .collect();
+                let lookup = prepare_resource_source_lookup(tx, q)?;
+                let matches = resolve_resource_source_matches(&lookup, engine, None);
                 return Ok(json!(matches));
             }
             let f = b.formula.ok_or("missing_formula")?;
