@@ -290,7 +290,6 @@ fn resolves_margin_folios_with_epages_missing_roman_figure_noise_and_toc() {
         ("5", 12),
         ("6", 13),
         ("10", 19),
-        ("ii", 2),
     ] {
         let res = engine
             .resolve_citation_page(CitationPageLookupRequest {
@@ -306,6 +305,23 @@ fn resolves_margin_folios_with_epages_missing_roman_figure_noise_and_toc() {
         assert_eq!(res.page_index, expected, "label={label}");
         assert!(!res.approximate, "label={label}");
         assert_eq!(res.source, PageResolutionSource::Margin, "label={label}");
+    }
+
+    for sha in [Some("sha-synth-roman"), Some("sha-synth-roman")] {
+        let roman_res = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id,
+                file_path: None,
+                file_sha256: sha,
+                printed_label: Some("ii"),
+                chapter_hint: None,
+                page_label_offset: 5,
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(roman_res.page_index, 2);
+        assert!(roman_res.approximate);
+        assert_eq!(roman_res.source, PageResolutionSource::Margin);
     }
 
     // Out-of-range page "20" (only appears inside figure on idx 5): clamps to end + approximate.
@@ -610,6 +626,24 @@ fn page_labels_pdf_missing_en_label_falls_back_to_base_approximate() {
     .unwrap();
     let book_id = Uuid::new_v4();
     engine.open_book(book_id, pdf_path).unwrap();
+
+    // Exact Roman label "ii" in /PageLabels -> idx 1, approximate=false (both scan and cached)
+    for _ in 0..2 {
+        let roman_hit = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id,
+                file_path: None,
+                file_sha256: Some("sha-labels"),
+                printed_label: Some("ii"),
+                chapter_hint: None,
+                page_label_offset: 0,
+            })
+            .unwrap()
+            .expect("exact Roman /PageLabels hit");
+        assert_eq!(roman_hit.page_index, 1);
+        assert!(!roman_hit.approximate);
+        assert_eq!(roman_hit.source, PageResolutionSource::Labels);
+    }
 
     // Exact label "10" -> idx 13, approximate=false
     let exact_hit = engine
@@ -1049,4 +1083,107 @@ fn corrupt_sample_page_is_skipped_without_failing_book() {
     assert_eq!(res_labels.page_index, 7);
     assert!(!res_labels.approximate);
     assert_eq!(res_labels.source, PageResolutionSource::Labels);
+}
+
+#[test]
+fn margin_heading_numbers_and_roman_folios_never_silently_misresolve() {
+    let guard = acquire_engine();
+    let engine = &guard.engine;
+    let tmp = tempfile::tempdir().unwrap();
+
+    // 29-page PDF without printed "1":
+    // - idx 0..8: front matter with Roman section headings ("I.", "II.", "VI") and stray
+    //   margin section numbers "1" at idx 2 (initial sample) and idx 5 (bisection probe).
+    // - idx 9: unnumbered Chapter 1 opener (logical page 1).
+    // - idx 10..28: printed Arabic pages "2".."20".
+    let mut pages: Vec<Vec<PageItem<'_>>> = vec![vec![item(200.0, 420.0, "Cover")]; 29];
+    pages[1] = vec![item(550.0, 764.0, "I."), item(100.0, 500.0, "Section I")];
+    pages[2] = vec![item(42.0, 764.0, "1"), item(100.0, 500.0, "Outline 1")];
+    pages[3] = vec![item(550.0, 764.0, "II."), item(100.0, 500.0, "Section II")];
+    pages[5] = vec![item(550.0, 764.0, "1"), item(100.0, 500.0, "Table 1")];
+    pages[6] = vec![item(42.0, 764.0, "VI"), item(100.0, 500.0, "Part VI")];
+    pages[9] = vec![item(100.0, 700.0, "Chapter 1 Opener")];
+    let body_labels: Vec<String> = (2..=20).map(|n| n.to_string()).collect();
+    for (offset, lbl) in body_labels.iter().enumerate() {
+        let idx = 10 + offset;
+        let x = if idx % 2 == 0 { 42.0 } else { 550.0 };
+        pages[idx] = vec![item(x, 764.0, lbl), item(120.0, 500.0, "Body")];
+    }
+
+    let pdf_path = tmp.path().join("order-and-roman.pdf");
+    std::fs::write(&pdf_path, build_pdf(&pages, &[])).unwrap();
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    // 1) Immediate lookup of missing printed "1" on cold cache -> must warn approximate=true.
+    let cold_one = engine
+        .resolve_citation_page(CitationPageLookupRequest {
+            book_id,
+            file_path: None,
+            file_sha256: Some("sha-cold-1"),
+            printed_label: Some("1"),
+            chapter_hint: None,
+            page_label_offset: 9,
+        })
+        .unwrap()
+        .unwrap();
+    assert!(cold_one.approximate, "cold missing '1' must be approximate: {cold_one:?}");
+    assert_eq!(cold_one.page_index, 9);
+
+    // 2) Lookup "5" first (exact idx 13), then "1" (twice, testing scan + cached lookup):
+    //    must NOT accept stray "1" at idx 2 or idx 5 as exact, and must NOT poison anchors.
+    let hit_five = engine
+        .resolve_citation_page(CitationPageLookupRequest {
+            book_id,
+            file_path: None,
+            file_sha256: Some("sha-after-5"),
+            printed_label: Some("5"),
+            chapter_hint: None,
+            page_label_offset: 9,
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(hit_five.page_index, 13);
+    assert!(!hit_five.approximate);
+
+    for pass in 0..2 {
+        let after_five_one = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id,
+                file_path: None,
+                file_sha256: Some("sha-after-5"),
+                printed_label: Some("1"),
+                chapter_hint: None,
+                page_label_offset: 9,
+            })
+            .unwrap()
+            .unwrap();
+        assert!(
+            after_five_one.approximate,
+            "pass {pass}: '1' after '5' must never silently open wrong page: {after_five_one:?}"
+        );
+        assert_eq!(after_five_one.page_index, cold_one.page_index);
+    }
+
+    // 3) Margin Roman numerals ("i", "ii", "vi") must always flag approximate=true
+    //    both on first scan and on warm lookup_cached_exact.
+    for pass in 0..2 {
+        for rom in ["i", "ii", "vi"] {
+            let r = engine
+                .resolve_citation_page(CitationPageLookupRequest {
+                    book_id,
+                    file_path: None,
+                    file_sha256: Some("sha-roman-margin"),
+                    printed_label: Some(rom),
+                    chapter_hint: None,
+                    page_label_offset: 9,
+                })
+                .unwrap()
+                .unwrap();
+            assert!(
+                r.approximate,
+                "pass {pass} roman={rom}: margin Roman must be approximate: {r:?}"
+            );
+        }
+    }
 }
