@@ -253,6 +253,31 @@ pub struct ResourceSourceLookup {
     pub books: Vec<crate::library::LibraryBookRecord>,
 }
 
+const BUILTIN_SOURCE_LOCATION_OVERRIDES: &[((&str, &str), &str)] = &[
+    (
+        (
+            "Miller’s Anesthesia",
+            "Chương 28, tr. in 814, PDF 1.098, đoạn về Devine và tài liệu 58. Đối chiếu bối cảnh, hệ số lấy ở S1.",
+        ),
+        "Chương 28, tr. 814",
+    ),
+    (
+        (
+            "Morgan & Mikhail's Clinical Anesthesiology",
+            "Chương 17, mục PONV, tr. PDF 370–371, Hình 17–2. Đối chiếu thêm Miller’s Anesthesia 10, Chương 68, Bảng 68.6, tr. in 2173.",
+        ),
+        "Chương 17, PDF 370",
+    ),
+];
+
+fn format_resource_source_reference(title: &str, location: &str) -> String {
+    let resolved_location = BUILTIN_SOURCE_LOCATION_OVERRIDES
+        .iter()
+        .find_map(|&((t, loc), canonical)| (t == title && loc == location).then_some(canonical))
+        .unwrap_or(location);
+    format!("{title}, {resolved_location}")
+}
+
 pub fn prepare_resource_source_lookup(
     tx: &Transaction<'_>,
     q: &Value,
@@ -273,7 +298,7 @@ pub fn prepare_resource_source_lookup(
         .ok_or_else(|| "missing_source".to_string())?;
     let books = crate::library::list_library_books(tx).map_err(|e| e.to_string())?;
     Ok(ResourceSourceLookup {
-        raw_reference: format!("{}, {}", s.title, s.location),
+        raw_reference: format_resource_source_reference(&s.title, &s.location),
         books,
     })
 }
@@ -396,4 +421,295 @@ fn dispatch(
         params![key, hash, response.to_string()],
     )?;
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    const R1_FILES: &[(&str, &str)] = &[
+        ("apfel.json", include_str!("r1/apfel.json")),
+        ("das.json", include_str!("r1/das.json")),
+        ("ibw.json", include_str!("r1/ibw.json")),
+        ("last.json", include_str!("r1/last.json")),
+        ("mh.json", include_str!("r1/mh.json")),
+        ("pro.json", include_str!("r1/pro.json")),
+        ("rcuk.json", include_str!("r1/rcuk.json")),
+    ];
+
+    #[test]
+    fn builtin_source_override_table_matches_r1_json_and_preserves_other_sources() {
+        // 1) Read r1/ibw.json and r1/apfel.json directly: if JSON title/location ever changes,
+        //    this test must fail immediately.
+        let ibw_json: Value = serde_json::from_str(include_str!("r1/ibw.json")).unwrap();
+        let ibw_s2 = ibw_json["payload"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["sourceId"] == "S2")
+            .unwrap();
+        let ibw_title = ibw_s2["title"].as_str().unwrap();
+        let ibw_loc = ibw_s2["location"].as_str().unwrap();
+        assert!(
+            BUILTIN_SOURCE_LOCATION_OVERRIDES
+                .iter()
+                .any(|&((t, loc), _)| t == ibw_title && loc == ibw_loc),
+            "override table must match r1/ibw.json S2 title & location verbatim"
+        );
+
+        let apfel_json: Value = serde_json::from_str(include_str!("r1/apfel.json")).unwrap();
+        let apfel_s2 = apfel_json["payload"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["sourceId"] == "S2")
+            .unwrap();
+        let apfel_title = apfel_s2["title"].as_str().unwrap();
+        let apfel_loc = apfel_s2["location"].as_str().unwrap();
+        assert!(
+            BUILTIN_SOURCE_LOCATION_OVERRIDES
+                .iter()
+                .any(|&((t, loc), _)| t == apfel_title && loc == apfel_loc),
+            "override table must match r1/apfel.json S2 title & location verbatim"
+        );
+
+        // 2) Verify prepare_resource_source_lookup across all 12 built-in r1 sources
+        //    and confirm resource_get keeps original display location untouched.
+        let mut conn = db::open_in_memory_database().unwrap();
+        ensure(&mut conn).unwrap();
+        let tx = conn.transaction().unwrap();
+        let mut checked = 0usize;
+        for &(fname, raw_json) in R1_FILES {
+            let doc: Value = serde_json::from_str(raw_json).unwrap();
+            let item_id = doc["itemId"].as_str().unwrap();
+            let rev_id = doc["revisionId"].as_str().unwrap();
+            let loaded = execute(&tx, "resource_get", &json!({"itemId": item_id}), 1_000, None).unwrap();
+            let loaded_sources = loaded["heads"][0]["payload"]["sources"].as_array().unwrap();
+
+            for (idx, src) in doc["payload"]["sources"].as_array().unwrap().iter().enumerate() {
+                let sid = src["sourceId"].as_str().unwrap();
+                let title = src["title"].as_str().unwrap();
+                let loc = src["location"].as_str().unwrap();
+                assert_eq!(
+                    loaded_sources[idx]["location"].as_str().unwrap(),
+                    loc,
+                    "UI display location must remain verbatim for {fname} {sid}"
+                );
+                let lookup = prepare_resource_source_lookup(
+                    &tx,
+                    &json!({"itemId": item_id, "revisionId": rev_id, "source": sid}),
+                )
+                .unwrap();
+                checked += 1;
+                match (fname, sid) {
+                    ("ibw.json", "S2") => {
+                        assert_eq!(lookup.raw_reference, "Miller’s Anesthesia, Chương 28, tr. 814");
+                    }
+                    ("apfel.json", "S2") => {
+                        assert_eq!(
+                            lookup.raw_reference,
+                            "Morgan & Mikhail's Clinical Anesthesiology, Chương 17, PDF 370"
+                        );
+                    }
+                    _ => {
+                        assert_eq!(
+                            lookup.raw_reference,
+                            format!("{title}, {loc}"),
+                            "{fname} {sid} must keep main raw_reference"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 12);
+
+        // 3) User-created resource with near-identical title/location must NOT match the table
+        //    and must retain main's verbatim "{title}, {location}".
+        let near_ibw_loc = ibw_loc.trim_end_matches('.');
+        let near_apfel_loc = apfel_loc.replace("2173", "2174");
+        let user_item_id = Uuid::new_v4().to_string();
+        let saved = execute(
+            &tx,
+            "resource_save",
+            &json!({
+                "requestId": Uuid::new_v4().to_string(),
+                "itemId": user_item_id,
+                "confirmed": true,
+                "payload": {
+                    "kind": "osce",
+                    "title": "Mục tự tạo kiểm gần giống",
+                    "scope": "QA",
+                    "tags": "QA",
+                    "sources": [
+                        {
+                            "sourceId": "U1",
+                            "author": "User",
+                            "title": ibw_title,
+                            "version": "10",
+                            "edition": "10",
+                            "location": near_ibw_loc,
+                            "checked": "2026-12-26",
+                            "rights": "Personal"
+                        },
+                        {
+                            "sourceId": "U2",
+                            "author": "User",
+                            "title": "Miller's Anesthesia",
+                            "version": "10",
+                            "edition": "10",
+                            "location": ibw_loc,
+                            "checked": "2026-12-26",
+                            "rights": "Personal"
+                        },
+                        {
+                            "sourceId": "U3",
+                            "author": "User",
+                            "title": apfel_title,
+                            "version": "7",
+                            "edition": "7",
+                            "location": near_apfel_loc,
+                            "checked": "2026-12-26",
+                            "rights": "Personal"
+                        }
+                    ],
+                    "nodes": [
+                        {"id": "1", "kind": "end", "prompt": "P", "answer": "A", "source": "U1", "edges": []}
+                    ]
+                }
+            }),
+            2_000,
+            None,
+        )
+        .unwrap();
+        let user_rev_id = saved["revisionId"].as_str().unwrap();
+        for (sid, exp_title, exp_loc) in [
+            ("U1", ibw_title, near_ibw_loc),
+            ("U2", "Miller's Anesthesia", ibw_loc),
+            ("U3", apfel_title, near_apfel_loc.as_str()),
+        ] {
+            let lookup = prepare_resource_source_lookup(
+                &tx,
+                &json!({"itemId": user_item_id, "revisionId": user_rev_id, "source": sid}),
+            )
+            .unwrap();
+            assert_eq!(lookup.raw_reference, format!("{exp_title}, {exp_loc}"));
+        }
+    }
+
+    #[test]
+    #[ignore = "requires ASH_QA_SIX_BOOKS_DIR pointing to read-only QA 6-book copy"]
+    fn resolves_devine_and_apfel_on_readonly_qa_six_books_copy() {
+        let qa_root = PathBuf::from(
+            std::env::var_os("ASH_QA_SIX_BOOKS_DIR")
+                .expect("ASH_QA_SIX_BOOKS_DIR must point to read-only QA 6-book copy"),
+        );
+        let qa_db = qa_root.join("db").join("anesthesia.sqlite");
+        let ro_conn = Connection::open_with_flags(
+            &qa_db,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .expect("open QA sqlite in strict read-only mode");
+        let books = crate::library::list_library_books(&ro_conn).expect("list 6 QA books");
+        assert_eq!(books.len(), 6, "expected 6 textbooks in QA copy");
+
+        let mut mem_conn = db::open_in_memory_database().unwrap();
+        ensure(&mut mem_conn).unwrap();
+        for b in &books {
+            mem_conn
+                .execute(
+                    "INSERT INTO library_books(
+                        id, title, authors, citation_aliases_json, page_label_offset,
+                        file_rel_path, file_sha256, page_count, created_ms, updated_ms
+                    ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        b.id,
+                        b.title,
+                        b.authors,
+                        serde_json::to_string(&b.citation_aliases).unwrap(),
+                        b.page_label_offset,
+                        b.file_rel_path,
+                        b.file_sha256,
+                        b.page_count,
+                        b.created_ms,
+                        b.updated_ms,
+                    ],
+                )
+                .unwrap();
+        }
+
+        let dll = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("src-tauri")
+            .join("vendor")
+            .join("pdfium")
+            .join("win-x64")
+            .join("pdfium.dll");
+        let engine = crate::library::PdfEngine::new(Some(dll), 16 * 1024 * 1024).unwrap();
+
+        let tx = mem_conn.transaction().unwrap();
+        let mut report_rows = Vec::new();
+        for &(fname, raw_json) in R1_FILES {
+            let doc: Value = serde_json::from_str(raw_json).unwrap();
+            let item_id = doc["itemId"].as_str().unwrap();
+            let rev_id = doc["revisionId"].as_str().unwrap();
+            for src in doc["payload"]["sources"].as_array().unwrap() {
+                let sid = src["sourceId"].as_str().unwrap();
+                let lookup = prepare_resource_source_lookup(
+                    &tx,
+                    &json!({"itemId": item_id, "revisionId": rev_id, "source": sid}),
+                )
+                .unwrap();
+                let matches =
+                    resolve_resource_source_matches(&lookup, Some(&engine), Some(&qa_root));
+                match (fname, sid) {
+                    ("ibw.json", "S2") => {
+                        assert_eq!(matches.len(), 1, "Devine S2 must match only Miller");
+                        assert!(matches[0].book_title.contains("Miller"));
+                        assert_eq!(matches[0].page_index, 1097, "Devine must resolve to PDF 1098");
+                        assert_eq!(matches[0].printed_page.as_deref(), Some("814"));
+                        assert!(!matches[0].page_approximate, "Devine must not flag approximate");
+                    }
+                    ("apfel.json", "S2") => {
+                        assert_eq!(matches.len(), 1, "Apfel S2 must match only Morgan, no Miller");
+                        assert!(matches[0].book_title.contains("Morgan"));
+                        assert_eq!(matches[0].page_index, 369, "Apfel must resolve to PDF 370");
+                        assert_eq!(matches[0].printed_page.as_deref(), Some("PDF 370"));
+                        assert!(!matches[0].page_approximate, "Apfel must not flag approximate");
+                    }
+                    ("pro.json", "S2") => {
+                        assert_eq!(matches.len(), 1);
+                        assert!(matches[0].book_title.contains("Morgan"));
+                        assert_eq!(matches[0].page_index, 239);
+                        assert!(!matches[0].page_approximate);
+                    }
+                    _ => {
+                        assert!(
+                            matches.is_empty(),
+                            "{fname} {sid} must remain unmatched on 6-book QA store"
+                        );
+                    }
+                }
+                report_rows.push(json!({
+                    "file": fname,
+                    "sourceId": sid,
+                    "rawReference": lookup.raw_reference,
+                    "matches": matches,
+                }));
+            }
+        }
+        let _ = engine.close_all_books();
+        if let Some(out_path) = std::env::var_os("ASH_QA_EVIDENCE_OUT") {
+            let doc = json!({
+                "issue": 327,
+                "branch": "fix/327-built-in-source-locators",
+                "commitSha": std::env::var("ASH_QA_COMMIT_SHA").unwrap_or_default(),
+                "qaBooksCount": books.len(),
+                "sqliteReadOnly": true,
+                "r1Sources": report_rows,
+            });
+            std::fs::write(out_path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+        }
+    }
 }
