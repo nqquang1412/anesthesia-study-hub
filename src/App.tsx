@@ -523,11 +523,13 @@ export function App() {
     if (typeof ashApi.androidTakePendingSafNotice !== 'function') return;
     let active = true;
     const pull = () => {
-      if (!active || document.hidden || safNoticePullingRef.current) return;
+      if (!active || appUnmountedRef.current || document.hidden || safNoticePullingRef.current) return;
       safNoticePullingRef.current = true;
       void Promise.resolve(ashApi.androidTakePendingSafNotice())
         .then((kind) => {
-          if (!active) return;
+          // Lệnh lấy thông báo là đọc một lần rồi xóa: đã lấy thì vẫn phải hiển thị
+          // kể cả khi effect chạy lại lúc lệnh đang chờ, chỉ bỏ qua khi App đã gỡ hẳn.
+          if (appUnmountedRef.current) return;
           const message = formatAndroidSafInterruptedNotice(kind);
           if (message) {
             setRestoreRejectedNotice(message);

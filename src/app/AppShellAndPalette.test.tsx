@@ -5617,6 +5617,56 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
         const rescueAlert = container!.querySelector<HTMLElement>('[data-testid="restore-rejected-notice"]');
         expect(rescueAlert?.getAttribute('role')).toBe('alert');
         expect(rescueAlert?.textContent).toContain('Chưa khôi phục gì.');
+
+        // 4) examCheck đổi giữa chừng khi lệnh lấy thông báo 1 lần chưa về: không được bỏ câu báo đã lấy.
+        await act(async () => {
+          root!.unmount();
+        });
+        root = createRoot(container!);
+        mockedApi.androidTakePendingSafNotice.mockClear();
+        mockedApi.studyListSessions.mockRejectedValueOnce(new Error('transient_check_fail'));
+        let resolveNotice!: (value: string | null) => void;
+        const pendingNotice = new Promise<string | null>((resolve) => {
+          resolveNotice = resolve;
+        });
+        mockedApi.androidTakePendingSafNotice
+          .mockReturnValueOnce(pendingNotice)
+          .mockResolvedValue(null);
+        await act(async () => {
+          root!.render(<App />);
+        });
+        await act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        // Đã gọi lấy thông báo ở trạng thái failed và đang chờ trả về.
+        expect(mockedApi.androidTakePendingSafNotice).toHaveBeenCalledTimes(1);
+        const retryBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+          (b) => b.textContent?.trim() === 'Thử lại',
+        )!;
+        expect(retryBtn).toBeDefined();
+        // Bấm Thử lại -> examCheck đổi failed -> checking -> ready làm effect chạy lại trong lúc pendingNotice chưa về.
+        mockedApi.studyListSessions.mockResolvedValueOnce([]);
+        await act(async () => {
+          retryBtn.click();
+          await Promise.resolve();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+        expect(container!.querySelector('[data-testid="restore-rejected-notice"]')).toBeNull();
+
+        await act(async () => {
+          resolveNotice('backup_restore');
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        const lateAlerts = container!.querySelectorAll<HTMLElement>('[data-testid="restore-rejected-notice"]');
+        expect(lateAlerts.length).toBe(1);
+        expect(lateAlerts[0].getAttribute('role')).toBe('alert');
+        expect(lateAlerts[0].textContent).toContain(
+          'Chưa khôi phục gì. Android đã tải lại ứng dụng khi bạn đang chọn tệp. Hãy chọn lại tệp.',
+        );
       } finally {
         vi.mocked(isTauri).mockReturnValue(false);
       }
