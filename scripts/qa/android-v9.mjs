@@ -5,7 +5,7 @@ import { goHome } from './android-home.mjs';
 import { qaPkg } from './android-host.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { alert, retentionForm, verifyRetention } from './retention.mjs';
-import { bounds, classifyTheme, find, logEntry, settingsTheme, v9Summary } from './measure.mjs';
+import { bounds, classifyTheme, find, flashcardNavRx, logEntry, settingsTheme, v9Summary } from './measure.mjs';
 
 // SettingsView chỉ hiện dòng này khi isLightTheme. WebView không luôn xuất aria-pressed.
 export const ivoryHint = 'Lựa chọn này có hiệu lực khi chuyển sang giao diện tối.';
@@ -265,15 +265,23 @@ export function captureTheme(a, start, now = () => performance.now()) {
   return { frame, samples, appliedTheme: signal.theme };
 }
 
+const fsrsProgressRx = /^Thẻ (\d+)\/(\d+)$/;
+
 export function fsrsDue(nodes) {
   const remaining = find(nodes, /^Còn \d+ thẻ$/);
   if (remaining) return Number(remaining.label.match(/\d+/)[0]);
-  if (find(nodes, /^Ôn tập \(0\)$/) && find(nodes, /^Đã ôn xong các thẻ đến hạn$/)) return 0;
+  const progress = find(nodes, fsrsProgressRx, 'TextView');
+  if (progress) {
+    const [, current, total] = progress.label.match(fsrsProgressRx).map(Number);
+    if (current >= 1 && total >= current) return total - current + 1;
+  }
+  if (find(nodes, /^Ôn tập \(0\)$/) &&
+      find(nodes, /^(?:Đã ôn xong các thẻ đến hạn|Không có thẻ đến hạn)$/)) return 0;
   throw new Missing('Thiếu số thẻ FSRS đến hạn');
 }
 
 async function review(a) {
-  await a.tap(/^(Thẻ|Thẻ ghi nhớ)$/);
+  await a.tap(flashcardNavRx);
   let nodes = await a.dump();
   if (find(nodes, /^Ôn tập \([1-9]\d*\)$/)) {
     await a.tap(/^Ôn tập \(/, nodes);
@@ -335,7 +343,9 @@ async function prepare(a, trial, pause) {
   const good = find(ratings, /^(?:3\s*·\s*)?Tốt\s+\d+/, 'Button');
   need(good?.clickable, 'Thiếu nút Tốt của thẻ FSRS');
   trial.rating = good.label;
-  const label = count === 1 ? 'Đã ôn xong các thẻ đến hạn' : 'Còn ' + (count-1) + ' thẻ';
+  const progress = find(ratings, fsrsProgressRx, 'TextView');
+  const nextProgress = progress && progress.label.replace(fsrsProgressRx, (_, c, t) => `Thẻ ${Number(c) + 1}/${t}`);
+  const label = count === 1 ? 'Đã ôn xong các thẻ đến hạn' : (nextProgress ?? 'Còn ' + (count-1) + ' thẻ');
   need(!ratings.some(n => n.visible && n.label === label), 'Đã có tín hiệu FSRS trước khi chấm');
   return { save: good.b, label, before: a.png() };
 }
