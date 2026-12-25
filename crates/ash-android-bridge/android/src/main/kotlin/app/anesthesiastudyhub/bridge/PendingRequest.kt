@@ -96,6 +96,7 @@ internal class PendingRequest<Host : Any, Call : Any>(
     fun <Result> launch(
         register: (Host, (Result) -> Unit) -> RequestLauncher,
         onLaunchFailed: ((Host) -> Unit)? = null,
+        launchFailureMessage: ((Exception) -> String?)? = null,
         result: (Host, Call, Result) -> Unit,
     ) {
         if (!isPending) return
@@ -113,9 +114,12 @@ internal class PendingRequest<Host : Any, Call : Any>(
                         next.launch()
                     }
                 }
-            } catch (_: Exception) {
+            } catch (err: Exception) {
                 onLaunchFailed?.invoke(activity)
-                reject("Không thể mở cửa sổ hệ thống. Vui lòng thử lại.")
+                reject(
+                    launchFailureMessage?.invoke(err)
+                        ?: "Không thể mở cửa sổ hệ thống. Vui lòng thử lại.",
+                )
             }
         }
         resume = bind

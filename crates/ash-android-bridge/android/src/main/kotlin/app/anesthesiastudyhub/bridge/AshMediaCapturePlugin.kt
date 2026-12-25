@@ -1,6 +1,7 @@
 package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -29,6 +30,10 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 private const val MEDIA_PICKER_CLOSED = "Cửa sổ chọn hoặc chụp ảnh đã đóng. Vui lòng thử lại."
+internal const val CAMERA_APP_UNAVAILABLE = "Thiết bị không có ứng dụng camera khả dụng."
+
+internal fun cameraLaunchFailureMessage(err: Exception): String? =
+    if (err is ActivityNotFoundException) CAMERA_APP_UNAVAILABLE else null
 
 @TauriPlugin
 class AshMediaCapturePlugin(activity: Activity) : Plugin(activity) {
@@ -117,6 +122,7 @@ class AshMediaCapturePlugin(activity: Activity) : Plugin(activity) {
                     (host as? SafPickerHost)?.onSafPickerSettled(key)
                     captureFile.delete()
                 },
+                launchFailureMessage = ::cameraLaunchFailureMessage,
             ) { host, call, result ->
                 (host as? SafPickerHost)?.onSafPickerSettled(key)
                 if (host.isFinishing || host.isDestroyed) {

@@ -70,6 +70,7 @@ internal fun <I> AndroidRequest.launch(
     key: String = "ash_request_${UUID.randomUUID()}",
     onBeforeLaunch: ((ComponentActivity) -> Unit)? = null,
     onLaunchFailed: ((ComponentActivity) -> Unit)? = null,
+    launchFailureMessage: ((Exception) -> String?)? = null,
     result: (ComponentActivity, Invoke, ActivityResult) -> Unit,
 ) {
     launch(
@@ -84,6 +85,7 @@ internal fun <I> AndroidRequest.launch(
             )
         },
         onLaunchFailed = onLaunchFailed,
+        launchFailureMessage = launchFailureMessage,
         result = result,
     )
 }

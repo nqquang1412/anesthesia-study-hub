@@ -220,4 +220,62 @@ class PendingRequestTest {
         assertEquals(listOf("completed:uri_ok"), runningReplies)
         assertEquals(1, runningHost.unregisters)
     }
+
+    @Test
+    fun launchFailureUsesCameraUnavailableMessageOnActivityNotFoundAndCleansUpOnce() {
+        val a = Host()
+        val replies = mutableListOf<String>()
+        var onFailedCount = 0
+        val request = dispatch(a, replies)!!
+        request.launch<String>(
+            register = { host, callback ->
+                host.callback = callback
+                RequestLauncher(
+                    launch = { throw android.content.ActivityNotFoundException("no camera") },
+                    unregister = { host.unregisters++ },
+                )
+            },
+            onLaunchFailed = { onFailedCount++ },
+            launchFailureMessage = ::cameraLaunchFailureMessage,
+        ) { _, call, result -> call.add(result) }
+        a.destroy()
+        a.callback("late")
+        assertEquals(listOf(CAMERA_APP_UNAVAILABLE), replies)
+        assertEquals("Thiết bị không có ứng dụng camera khả dụng.", replies.single())
+        assertEquals(1, onFailedCount)
+        assertEquals(1, a.unregisters)
+        assertTrue(a.pending.isEmpty())
+    }
+
+    @Test
+    fun launchFailureKeepsGenericMessageForOtherErrorsAndSafDefaults() {
+        // Lỗi khác (không phải ActivityNotFoundException) trên đường camera vẫn giữ câu chung.
+        val camHost = Host()
+        val camReplies = mutableListOf<String>()
+        dispatch(camHost, camReplies)!!.launch<String>(
+            register = { host, callback ->
+                host.callback = callback
+                RequestLauncher(
+                    launch = { throw SecurityException("camera denied") },
+                    unregister = { host.unregisters++ },
+                )
+            },
+            launchFailureMessage = ::cameraLaunchFailureMessage,
+        ) { _, call, result -> call.add(result) }
+        assertEquals(listOf("Không thể mở cửa sổ hệ thống. Vui lòng thử lại."), camReplies)
+
+        // Các đường SAF mặc định (không truyền launchFailureMessage) vẫn giữ câu chung ngay cả khi ActivityNotFoundException.
+        val safHost = Host()
+        val safReplies = mutableListOf<String>()
+        dispatch(safHost, safReplies)!!.launch<String>(
+            register = { host, callback ->
+                host.callback = callback
+                RequestLauncher(
+                    launch = { throw android.content.ActivityNotFoundException("no picker") },
+                    unregister = { host.unregisters++ },
+                )
+            },
+        ) { _, call, result -> call.add(result) }
+        assertEquals(listOf("Không thể mở cửa sổ hệ thống. Vui lòng thử lại."), safReplies)
+    }
 }
