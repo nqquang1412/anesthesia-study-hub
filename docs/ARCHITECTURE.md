@@ -1,6 +1,6 @@
 # Kiến trúc Hệ thống Sống (`ARCHITECTURE.md`) — Anesthesia Study Hub RS
 
-> Tài liệu này mô tả kiến trúc của bản `v0.4.0` (Android `versionCode 4000`).
+> Tài liệu này mô tả kiến trúc của bản `v0.5.0` đang chuẩn bị (Android `versionCode 5000`).
 
 ---
 
@@ -12,7 +12,7 @@
 flowchart TB
     UI["Frontend React 19 + TypeScript + Tailwind v4<br/>8 miền feature trong src/features/"]
     IPC["Tauri v2 IPC (150 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
-    APP["src-tauri (crate ash-app 0.4.0)<br/>commands/, protocols/, platform/"]
+    APP["src-tauri (crate ash-app 0.5.0)<br/>commands/, protocols/, platform/"]
     CORE["crates/ash-core (0.1.0)<br/>db, qbank, analytics, srs, flashcards, library, knowledge, svg, backup, resources, studio, cram, insights"]
     STOR["crates/ash-storage (0.1.0)<br/>StorageLayout, Windows DPAPI, path/symlink guards"]
     SYNC["crates/ash-sync (0.1.0)<br/>Layer 1 Local ZIP & Layer 2 Google Drive"]
@@ -40,8 +40,8 @@ flowchart TB
 | [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
 | [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
 | [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
-| [`src-tauri`](../src-tauri/Cargo.toml) | `0.4.0` | Host `ash-app` khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày và lập chỉ mục nền `cross_book`. [`lib.rs`](../src-tauri/src/lib.rs) đăng ký `150` lệnh IPC trong `tauri::generate_handler!` và hai giao thức bất đồng bộ `ashpdf://`, `ashmedia://`. Lệnh `set_window_title` đặt tiêu đề cửa sổ. Ba lệnh `ui_prefs_get`, `ui_prefs_set` và `ui_prefs_reset` đọc, ghi và khôi phục tùy chọn giao diện Windows và Android trong `ui-prefs.json` ở gốc dữ liệu. |
-| [`src/`](../package.json) | `0.4.0` | Shell lai tại `src/app/` (`AppShell`, `CommandPalette`, `CrossBookSearch`, `ConfirmDialog`) và `8` miền trong `src/features/` gồm `dashboard`, `workbench`, `library`, `flashcards`, `knowledge`, `studio`, `resources`, `settings`. |
+| [`src-tauri`](../src-tauri/Cargo.toml) | `0.5.0` | Host `ash-app` khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày và lập chỉ mục nền `cross_book`. [`lib.rs`](../src-tauri/src/lib.rs) đăng ký `150` lệnh IPC trong `tauri::generate_handler!` và hai giao thức bất đồng bộ `ashpdf://`, `ashmedia://`. Lệnh `set_window_title` đặt tiêu đề cửa sổ. Ba lệnh `ui_prefs_get`, `ui_prefs_set` và `ui_prefs_reset` đọc, ghi và khôi phục tùy chọn giao diện Windows và Android trong `ui-prefs.json` ở gốc dữ liệu. |
+| [`src/`](../package.json) | `0.5.0` | Shell lai tại `src/app/` (`AppShell`, `CommandPalette`, `CrossBookSearch`, `ConfirmDialog`) và `8` miền trong `src/features/` gồm `dashboard`, `workbench`, `library`, `flashcards`, `knowledge`, `studio`, `resources`, `settings`. |
 
 ---
 
