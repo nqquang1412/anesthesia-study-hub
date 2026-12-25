@@ -135,4 +135,41 @@ describe('MobileEvidenceSheet', () => {
     });
     expect(mockedApi.libraryGetBook).toHaveBeenCalledTimes(2);
   });
+
+  it('hiện thông báo ngắn khi mở trang gần đúng và ẩn khi trang chính xác', async () => {
+    const onClose = vi.fn();
+
+    await act(async () => {
+      root!.render(
+        <MobileEvidenceSheet
+          isOpen
+          target={{
+            bookId: MOCK_BOOK.id,
+            bookTitle: MOCK_BOOK.title,
+            pageIndex: 14,
+            seq: 1,
+            pageNotice: 'Trang gần đúng — chưa xác nhận được trang in 1740 trong PDF.',
+          }}
+          books={[MOCK_BOOK]}
+          onClose={onClose}
+        />,
+      );
+    });
+
+    const notice = container!.querySelector('[role="status"]');
+    expect(notice?.textContent).toContain('Trang gần đúng');
+    expect(notice?.textContent).toContain('1740');
+
+    await act(async () => {
+      root!.render(
+        <MobileEvidenceSheet
+          isOpen
+          target={{ bookId: MOCK_BOOK.id, bookTitle: MOCK_BOOK.title, pageIndex: 14, seq: 2 }}
+          books={[MOCK_BOOK]}
+          onClose={onClose}
+        />,
+      );
+    });
+    expect(container!.querySelector('[role="status"]')).toBeNull();
+  });
 });

@@ -95,6 +95,7 @@ fn backup_excludes_secrets_wal_and_default_pdfs_while_optional_flag_includes_pdf
     for suffix in ["", "-wal", "-shm", "-journal"] {
         fs::write(layout.db_dir.join(format!("pdf_search_cache.sqlite{suffix}")), b"rebuildable").unwrap();
     }
+    fs::write(layout.db_dir.join("pdf_folio_cache.json"), b"{\"version\":1,\"books\":[]}").unwrap();
     // Ensure WAL sidecars exist while connection is open
     assert!(
         layout.db_dir.join("anesthesia.sqlite-wal").exists()
@@ -163,7 +164,7 @@ fn backup_excludes_secrets_wal_and_default_pdfs_while_optional_flag_includes_pdf
     let pdf_manifest = inspect_backup_zip(&pdf_zip).unwrap();
     assert!(pdf_manifest.includes_pdfs);
     for archive in [&pdf_manifest, &manifest] {
-        assert!(archive.files.iter().all(|file| !file.path.contains("pdf_search_cache")));
+        assert!(archive.files.iter().all(|file| !file.path.contains("pdf_search_cache") && !file.path.contains("pdf_folio_cache")));
     }
     let expected_pdf_rel = format!("library/books/{book_name}");
     let expected_pdf_bytes = fs::read(layout.library_books_dir.join(&book_name)).unwrap();

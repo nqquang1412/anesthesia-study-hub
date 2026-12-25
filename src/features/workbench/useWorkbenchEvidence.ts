@@ -383,7 +383,13 @@ export function useWorkbenchEvidence({
   );
 
   const openEvidence = useCallback(
-    (bookId: string, pageIndex: number, highlightId?: string | null, bookTitle?: string | null) => {
+    (
+      bookId: string,
+      pageIndex: number,
+      highlightId?: string | null,
+      bookTitle?: string | null,
+      pageNotice?: string | null,
+    ) => {
       if (isStrictExam) {
         return;
       }
@@ -396,6 +402,7 @@ export function useWorkbenchEvidence({
         bookTitle: bookTitle ?? books.find((b) => b.id === bookId)?.title ?? null,
         pageIndex,
         highlightId: highlightId ?? null,
+        pageNotice: pageNotice ?? null,
         seq: nextSeq,
       });
       if (isDesktop) {
@@ -432,8 +439,13 @@ export function useWorkbenchEvidence({
           );
           return;
         }
+        const pageNotice = resolved.pageApproximate
+          ? resolved.printedPage
+            ? `Trang gần đúng — chưa xác nhận được trang in ${resolved.printedPage} trong PDF.`
+            : 'Trang gần đúng — chưa tìm thấy trang khớp chính xác trong PDF.'
+          : null;
         const open = () => {
-          openEvidence(resolved.bookId, resolved.pageIndex, null, resolved.bookTitle);
+          openEvidence(resolved.bookId, resolved.pageIndex, null, resolved.bookTitle, pageNotice);
           if (isDesktop && index >= 0) citationReturn.current = { seq, index };
         };
         // Cùng sách thì khung đọc chỉ nhảy trang, nháp vẫn còn.

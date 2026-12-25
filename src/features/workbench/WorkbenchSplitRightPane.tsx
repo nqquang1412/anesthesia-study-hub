@@ -302,21 +302,32 @@ export function WorkbenchSplitRightPane({
                 Đang mở sách giáo khoa PDF...
               </div>
             ) : (
-              <div className="h-full min-h-0">
-                <PdfReaderPane
-                  book={resolvedDesktopBook}
-                  compact={true}
-                  draftStore={draftStore}
-                  onCurrentPageChange={(index) => {
-                    setPage({ seq: evidenceTarget.seq, index });
-                    onEvidencePageChange?.(evidenceTarget.seq, index);
-                  }}
-                  jumpToPage={resumeSeq === evidenceTarget.seq ? null : evidenceTarget.pageIndex}
-                  jumpSeq={evidenceTarget.seq}
-                  activeHighlightId={evidenceTarget.highlightId ?? null}
-                  onCreateClozeFromHighlight={onCreateClozeFromPdfHighlight}
-                  onError={onPdfError}
-                />
+              <div className="flex h-full min-h-0 flex-col">
+                {evidenceTarget.pageNotice &&
+                  (currentPage ?? evidenceTarget.pageIndex) === evidenceTarget.pageIndex && (
+                    <div
+                      role="status"
+                      className="evidence-approx-notice shrink-0 border-b px-3 py-1.5 text-label"
+                    >
+                      <span>{evidenceTarget.pageNotice}</span>
+                    </div>
+                  )}
+                <div className="min-h-0 flex-1">
+                  <PdfReaderPane
+                    book={resolvedDesktopBook}
+                    compact={true}
+                    draftStore={draftStore}
+                    onCurrentPageChange={(index) => {
+                      setPage({ seq: evidenceTarget.seq, index });
+                      onEvidencePageChange?.(evidenceTarget.seq, index);
+                    }}
+                    jumpToPage={resumeSeq === evidenceTarget.seq ? null : evidenceTarget.pageIndex}
+                    jumpSeq={evidenceTarget.seq}
+                    activeHighlightId={evidenceTarget.highlightId ?? null}
+                    onCreateClozeFromHighlight={onCreateClozeFromPdfHighlight}
+                    onError={onPdfError}
+                  />
+                </div>
               </div>
             )
           ) : (

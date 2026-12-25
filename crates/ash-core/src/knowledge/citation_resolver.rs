@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::db::fts::{fold_vietnamese_search_text, normalize_vietnamese_nfc};
 use crate::knowledge::term_index::is_valid_roman_numeral;
-use crate::library::{LibraryBookRecord, PdfEngine};
+use crate::library::folio_locator::FOLIO_CACHE_FILE;
+use crate::library::{CitationPageLookupRequest, LibraryBookRecord, PdfEngine};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +26,8 @@ pub struct ResolvedCitation {
     pub page_index: u32,
     pub printed_page: Option<String>,
     pub confidence: &'static str,
+    #[serde(default)]
+    pub page_approximate: bool,
 }
 
 fn collapse_spaces(input: &str) -> String {
@@ -280,7 +284,8 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
     }
 
     // Handle page ranges like "1142-1145", "1374-1397.e3", or "xiv–xvi" by taking the start page,
-    // while keeping alphanumeric section-page labels like "A-12", "C-12", "I-12", "D-5" intact.
+    // while keeping single electronic pages ("1397.e2") and alphanumeric section-page labels
+    // like "A-12", "C-12", "I-12", "D-5" intact.
     let candidate = if let Some((left, right)) = first_chunk.split_once(['-', '–', '—']) {
         let left_clean = strip_electronic_page_suffix(left);
         let right_clean = strip_electronic_page_suffix(right);
@@ -292,13 +297,15 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
             && right_clean.bytes().all(|b| b.is_ascii_digit());
         let both_roman =
             is_valid_roman_numeral(&left_lower) && is_valid_roman_numeral(&right_lower);
-        if both_digits || both_roman {
+        if both_digits {
+            left
+        } else if both_roman {
             left_clean
         } else {
-            strip_electronic_page_suffix(first_chunk)
+            first_chunk
         }
     } else {
-        strip_electronic_page_suffix(first_chunk)
+        first_chunk
     };
 
     let candidate_lower = candidate.to_ascii_lowercase();
@@ -1027,52 +1034,91 @@ fn score_book_match(
     None
 }
 
+fn safe_book_pdf_path(data_root: Option<&Path>, book: &LibraryBookRecord) -> Option<PathBuf> {
+    let root = data_root?;
+    let safe_rel = ash_storage::validate_safe_rel_path(&book.file_rel_path).ok()?;
+    let candidate = root.join(safe_rel);
+    let expected_dir = root.join("library").join("books");
+    if candidate.parent() != Some(expected_dir.as_path()) {
+        return None;
+    }
+    Some(candidate)
+}
+
 fn resolve_page_index_for_book(
     book: &LibraryBookRecord,
     pdf_page: Option<u32>,
     printed_label: Option<&str>,
+    chapter_hint: Option<&str>,
     pdf_engine: Option<&PdfEngine>,
-) -> u32 {
+    data_root: Option<&Path>,
+) -> (u32, bool) {
     let max_page_idx = book.page_count.saturating_sub(1);
     if let Some(pdf_num) = pdf_page
         && pdf_num >= 1
     {
-        return pdf_num.saturating_sub(1).min(max_page_idx);
+        let out_of_bounds = book.page_count > 0 && pdf_num > book.page_count;
+        return (pdf_num.saturating_sub(1).min(max_page_idx), out_of_bounds);
     }
 
-    let Some(raw_label) = printed_label.map(str::trim).filter(|s| !s.is_empty()) else {
-        return 0;
-    };
+    let raw_label = printed_label.map(str::trim).filter(|s| !s.is_empty());
+    let raw_chapter = chapter_hint.map(str::trim).filter(|s| !s.is_empty());
+    if raw_label.is_none() && raw_chapter.is_none() {
+        return (0, false);
+    }
 
     if let Some(engine) = pdf_engine
         && let Ok(book_uuid) = Uuid::parse_str(&book.id)
-        && let Ok(Some(idx)) =
-            engine.resolve_printed_page_label(book_uuid, raw_label, book.page_label_offset)
     {
-        return idx.min(max_page_idx);
+        let file_path = safe_book_pdf_path(data_root, book);
+        let file_sha = (!book.file_sha256.trim().is_empty()).then_some(book.file_sha256.as_str());
+        let cache_path = data_root.map(|r| r.join("db").join(FOLIO_CACHE_FILE));
+        if let Ok(Some(resolved)) = engine.resolve_citation_page(CitationPageLookupRequest {
+            book_id: book_uuid,
+            file_path: file_path.as_deref(),
+            file_sha256: file_sha,
+            cache_path: cache_path.as_deref(),
+            printed_label: raw_label,
+            chapter_hint: raw_chapter,
+            page_label_offset: book.page_label_offset,
+        }) {
+            return (resolved.page_index.min(max_page_idx), resolved.approximate);
+        }
     }
 
-    if let Ok(printed_num) = raw_label.parse::<i64>()
-        && printed_num >= 1
-    {
-        let raw_idx = (printed_num - 1).saturating_add(i64::from(book.page_label_offset));
-        return raw_idx.clamp(0, i64::from(max_page_idx)) as u32;
+    if let Some(label) = raw_label {
+        let numeric_base = strip_electronic_page_suffix(label);
+        if let Ok(printed_num) = numeric_base.parse::<i64>()
+            && printed_num >= 1
+        {
+            let raw_idx = (printed_num - 1).saturating_add(i64::from(book.page_label_offset));
+            return (raw_idx.clamp(0, i64::from(max_page_idx)) as u32, true);
+        }
+
+        if let Some(roman_num) = parse_roman_value(label)
+            && roman_num >= 1
+        {
+            let raw_idx = i64::from(roman_num) - 1;
+            return (raw_idx.clamp(0, i64::from(max_page_idx)) as u32, true);
+        }
     }
 
-    if let Some(roman_num) = parse_roman_value(raw_label)
-        && roman_num >= 1
-    {
-        let raw_idx = i64::from(roman_num) - 1;
-        return raw_idx.clamp(0, i64::from(max_page_idx)) as u32;
-    }
-
-    0
+    (0, true)
 }
 
 pub fn resolve_citation_against_books(
     raw_reference: &str,
     books: &[LibraryBookRecord],
     pdf_engine: Option<&PdfEngine>,
+) -> Option<ResolvedCitation> {
+    resolve_citation_against_books_in_dir(raw_reference, books, pdf_engine, None)
+}
+
+pub fn resolve_citation_against_books_in_dir(
+    raw_reference: &str,
+    books: &[LibraryBookRecord],
+    pdf_engine: Option<&PdfEngine>,
+    data_root: Option<&Path>,
 ) -> Option<ResolvedCitation> {
     if books.is_empty() || raw_reference.trim().is_empty() {
         return None;
@@ -1131,11 +1177,13 @@ pub fn resolve_citation_against_books(
     }
 
     let (_, _, _, confidence, matched_book, winning_parsed) = best?;
-    let page_index = resolve_page_index_for_book(
+    let (page_index, page_approximate) = resolve_page_index_for_book(
         matched_book,
         winning_parsed.pdf_page,
         winning_parsed.printed_page.as_deref(),
+        winning_parsed.chapter_hint.as_deref(),
         pdf_engine,
+        data_root,
     );
     let printed_page = winning_parsed
         .printed_page
@@ -1148,6 +1196,7 @@ pub fn resolve_citation_against_books(
         page_index,
         printed_page,
         confidence,
+        page_approximate,
     })
 }
 

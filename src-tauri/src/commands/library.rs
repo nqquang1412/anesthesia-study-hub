@@ -2,7 +2,7 @@ use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::spike::{AppState, DbManager, pick_pdf_with_lease};
 use ash_core::knowledge::{
     KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, ResolvedCitation, TermEvidenceItem,
-    resolve_citation_against_books,
+    resolve_citation_against_books_in_dir,
 };
 use ash_core::library::{
     BookImportResult, CreateHighlightInput, LibraryBookRecord, LibraryBookmarkRecord,
@@ -1018,14 +1018,16 @@ pub async fn knowledge_resolve_citation(
 ) -> Result<Option<ResolvedCitation>, String> {
     let db_manager = Arc::clone(&state.db_manager);
     let pdf_engine = Arc::clone(&state.pdf_engine);
+    let data_root = state.storage_layout.root.clone();
 
     tokio::task::spawn_blocking(move || {
         let books =
             db_manager.with_conn(|conn| list_library_books(conn).map_err(|e| e.to_string()))?;
-        Ok(resolve_citation_against_books(
+        Ok(resolve_citation_against_books_in_dir(
             &reference_source,
             &books,
             Some(&pdf_engine),
+            Some(&data_root),
         ))
     })
     .await
