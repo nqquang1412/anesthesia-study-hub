@@ -8,9 +8,9 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ---
 
-## [0.5.0] — 2026-12-25
+## [0.5.0] — 2026-12-25 ([Release v0.5.0](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0))
 
-Bản Windows x64 Portable và Android (`versionCode 5000`) đang chuẩn bị phát hành [#318](https://github.com/nqquang1412/anesthesia-study-hub/issues/318). Mã SHA-256 sẽ được đính kèm trong `SHA256SUMS.txt` trên trang Release.
+- **Phạm vi phát hành:** Windows x64 Portable (`ASH-0.5.0-windows-x64.zip`) và Android (`ASH-0.5.0-android-arm64-v8a.apk`, `ASH-0.5.0-android-x86_64.apk`; app `0.5.0`, crates `0.1.0`, Android `versionCode 5000`, tag `v0.5.0` tại `b28da078`). Mã băm `SHA-256` xác minh và hướng dẫn nâng cấp đính kèm tại `SHA256SUMS.txt` và `HUONG-DAN.md` của trang Release ([#318](https://github.com/nqquang1412/anesthesia-study-hub/issues/318)).
 
 ### Học và thi
 - Màn **Thiết lập phiên học** gọn hơn với ba mục **Mẫu đề**, **Bộ lọc** và **Gần đây**, phần **Tùy chọn nâng cao** thu gọn mặc định; nút **Bắt đầu** ghim ở cuối trên màn hình hẹp và nằm ở cột phải trên màn hình rộng; bài thi thử quá hạn mở khóa tạo phiên mới. [#313](https://github.com/nqquang1412/anesthesia-study-hub/pull/313)
@@ -35,10 +35,11 @@ Bản Windows x64 Portable và Android (`versionCode 5000`) đang chuẩn bị p
 - Sau khi khôi phục kho hoặc tải lại từ Drive, các thao tác lưu chậm và lệnh ghi ngầm còn sót từ kho cũ bị chặn để không ghi lẫn vào kho mới. [#312](https://github.com/nqquang1412/anesthesia-study-hub/pull/312) [#316](https://github.com/nqquang1412/anesthesia-study-hub/pull/316)
 
 ### Hạn chế đã biết
+- Trích dẫn Miller có thể mở sai trang (hạn chế có từ trước). [#320](https://github.com/nqquang1412/anesthesia-study-hub/issues/320)
 - Android có thể dùng thêm bộ nhớ mỗi lần hệ thống tạo lại màn hình khi ứng dụng vẫn chạy (chưa sửa trong bản này). [#124](https://github.com/nqquang1412/anesthesia-study-hub/issues/124)
 - Trên máy ảo Android, sau khi vuốt chấm đôi khi phải chạm **Hiện đáp án** hai lần; chưa thử bằng tay trên máy thật. [#295](https://github.com/nqquang1412/anesthesia-study-hub/issues/295)
 - Nối lại liên kết nguồn thẻ khi đồng bộ [#303](https://github.com/nqquang1412/anesthesia-study-hub/issues/303) chưa kiểm với Google Drive thật; giữ chữ khi lưu chậm [#129](https://github.com/nqquang1412/anesthesia-study-hub/issues/129) và tay kéo vùng che ảnh [#228](https://github.com/nqquang1412/anesthesia-study-hub/issues/228) chưa kiểm trên điện thoại thật.
-- Chưa kiểm ở `0.5.0`: đồng bộ Google Drive trên Android, nâng cấp đè trên máy Android thật và hộp chọn tệp của hệ thống khi sao lưu/khôi phục.
+- Chưa kiểm ở `0.5.0`: đồng bộ Google Drive trên Android và xuất sao lưu qua hộp chọn tệp hệ thống; nâng cấp đè và khôi phục ZIP qua hộp chọn tệp hệ thống đã đạt trên máy ảo Android nhưng chưa kiểm trên điện thoại thật.
 - Chưa kiểm lời đọc và cây trợ năng UIA của Narrator sau [#288](https://github.com/nqquang1412/anesthesia-study-hub/issues/288). Chưa đo giọng đọc thật của NVDA và kết quả gõ EVKey từng ô. Lời báo tự chấm có thể bị câu kế tiếp ngắt. [#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)
 - Chưa kiểm lại TalkBack trên NP05J ở phần trắc nghiệm, thẻ ghi nhớ, ba tab Cài đặt, mục lục PDF, phiên Thi thử đang làm và tổng kết OSCE. [#273](https://github.com/nqquang1412/anesthesia-study-hub/issues/273)
 
