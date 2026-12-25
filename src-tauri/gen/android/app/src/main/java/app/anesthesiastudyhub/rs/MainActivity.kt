@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.ActionMode
 import android.view.MotionEvent
@@ -33,13 +34,20 @@ import app.anesthesiastudyhub.bridge.systemBarBackgroundColor
 import app.tauri.plugin.PluginManager
 
 class MainActivity : TauriActivity(), SystemBarHost {
+  private class ManagedWebView(
+    val webView: WebView,
+    var onLayout: View.OnLayoutChangeListener? = null,
+    var hasTouchBridge: Boolean = false,
+    var destroyed: Boolean = false,
+  )
+
   private lateinit var requests: ActivityRequests
   private var surfaceTone: String? = null
   private var refreshInsets: (() -> Unit)? = null
   private var currentWebView: WebView? = null
+  private val managedWebViews = ArrayList<ManagedWebView>()
   private var closing = false
   private var touchBridge: PdfTouchBridge? = null
-  private var layoutListener: View.OnLayoutChangeListener? = null
   private var axResetSession: WebViewAxResetCoordinator.Session? = null
   private var axStateListener: AccessibilityManager.AccessibilityStateChangeListener? = null
   private var barRequest = 0
@@ -51,31 +59,90 @@ class MainActivity : TauriActivity(), SystemBarHost {
       post = { mainHandler.post(it) },
       postDelayed = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
       cancel = { mainHandler.removeCallbacks(it) },
+      nowMs = { SystemClock.uptimeMillis() },
     )
   }
 
   private fun cachedDisplayTheme(): String =
     normalizeDisplayTheme(getSharedPreferences("ash-display", MODE_PRIVATE).getString("theme", "dark"))
 
-  override fun onWebViewCreate(webView: WebView) {
-    super.onWebViewCreate(webView)
-    if (closing) {
-      // Wry còn cấu hình view và gắn IPC sau khi hook này trả về.
-      Log.e("AshLifecycle", "onWebViewCreate sau khi Activity đã đóng")
+  private fun trackWebView(webView: WebView): ManagedWebView =
+    managedWebViews.firstOrNull { it.webView === webView }
+      ?: ManagedWebView(webView).also { managedWebViews.add(it) }
+
+  private fun teardownAndDestroyManaged(entry: ManagedWebView) {
+    if (entry.destroyed) return
+    val webView = entry.webView
+    ViewCompat.setOnApplyWindowInsetsListener(webView, null)
+    entry.onLayout?.let { webView.removeOnLayoutChangeListener(it) }
+    entry.onLayout = null
+    if (entry.hasTouchBridge) {
+      webView.removeJavascriptInterface("__ashTouch")
+      entry.hasTouchBridge = false
+    }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+      WebViewCompat.removeWebMessageListener(webView, "ipc")
+    } else {
+      webView.removeJavascriptInterface("ipc")
+    }
+    webView.stopLoading()
+    (webView.parent as? ViewGroup)?.removeView(webView)
+    if (webView.parent != null || webView.isAttachedToWindow) {
+      Log.e("AshLifecycle", "destroyWebView không thể tách khỏi cửa sổ")
       return
     }
+    entry.destroyed = true
+    webView.destroy()
+    axResetCoordinator.onWebViewDestroyed()
+  }
+
+  private fun scheduleDeferredTeardown(entry: ManagedWebView) {
+    // Wry còn gắn client, Ipc, setContentView và xếp loadUrlMainThread (webView.post) ngay sau onWebViewCreate.
+    // Hai nhịp trên mainHandler đảm bảo chạy sau cả khối đồng bộ của wry lẫn hàng đợi attach của View.
+    mainHandler.post {
+      mainHandler.post {
+        teardownAndDestroyManaged(entry)
+        managedWebViews.remove(entry)
+      }
+    }
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    val entry = trackWebView(webView)
+    if (closing || isDestroyed) {
+      Log.w("AshLifecycle", "onWebViewCreate sau khi Activity đã đóng; xếp lịch hủy an toàn")
+      scheduleDeferredTeardown(entry)
+      return
+    }
+
+    val displacedView = currentWebView?.takeIf { it !== webView }
     axStateListener?.let {
       getSystemService(AccessibilityManager::class.java)?.removeAccessibilityStateChangeListener(it)
     }
     axStateListener = null
     axResetSession?.detach()
     axResetSession = null
-    layoutListener?.let { currentWebView?.removeOnLayoutChangeListener(it) }
-    layoutListener = null
+    touchBridge = null
+    refreshInsets = null
+
+    if (displacedView != null) {
+      val displacedEntry = managedWebViews.firstOrNull { it.webView === displacedView }
+      if (displacedEntry != null) {
+        displacedEntry.onLayout?.let { displacedView.removeOnLayoutChangeListener(it) }
+        displacedEntry.onLayout = null
+        ViewCompat.setOnApplyWindowInsetsListener(displacedView, null)
+        Log.w("AshLifecycle", "onWebViewCreate lần tiếp theo trên cùng Activity; xếp lịch hủy WebView cũ")
+        scheduleDeferredTeardown(displacedEntry)
+      }
+    }
 
     currentWebView = webView
     touchBridge = PdfTouchBridge(webView) { !closing && currentWebView === webView }
-      .also { webView.addJavascriptInterface(it, "__ashTouch") }
+      .also {
+        webView.addJavascriptInterface(it, "__ashTouch")
+        entry.hasTouchBridge = true
+      }
     val initialTone = surfaceTone ?: cachedDisplayTheme()
     webView.setBackgroundColor(systemBarBackgroundColor(initialTone))
     // Insets và đáy WebView phải cùng hệ tọa độ cửa sổ. IME đã bao gồm thanh
@@ -113,7 +180,7 @@ class MainActivity : TauriActivity(), SystemBarHost {
       ViewCompat.onApplyWindowInsets(view, insets)
     }
     val onLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishIme() }
-    layoutListener = onLayout
+    entry.onLayout = onLayout
     webView.addOnLayoutChangeListener(onLayout)
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
@@ -155,6 +222,12 @@ class MainActivity : TauriActivity(), SystemBarHost {
             callback(value)
           }
         }
+      },
+      onRefreshed = { stats ->
+        Log.i(
+          "AshLifecycle",
+          "axReset gen=${stats.generation} providerMs=${stats.providerReadyMs} refreshMs=${stats.refreshScheduledMs} providerPolls=${stats.providerPolls} evals=${stats.evalAttempts}",
+        )
       },
     )
     axResetSession = session
@@ -253,34 +326,17 @@ class MainActivity : TauriActivity(), SystemBarHost {
     axStateListener = null
     axResetSession?.detach()
     axResetSession = null
-    val onLayout = layoutListener
-    layoutListener = null
-    val webView = currentWebView
     currentWebView = null
     touchBridge = null
     refreshInsets = null
     try {
       requests.detach(this, isChangingConfigurations)
-      if (webView == null) return
       // Wry tạo WebView mới cả khi giữ lại cửa sổ Rust qua đổi cấu hình.
-      ViewCompat.setOnApplyWindowInsetsListener(webView, null)
-      if (onLayout != null) {
-        webView.removeOnLayoutChangeListener(onLayout)
+      val snapshot = ArrayList(managedWebViews)
+      for (entry in snapshot) {
+        teardownAndDestroyManaged(entry)
       }
-      webView.removeJavascriptInterface("__ashTouch")
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-        WebViewCompat.removeWebMessageListener(webView, "ipc")
-      } else {
-        webView.removeJavascriptInterface("ipc")
-      }
-      webView.stopLoading()
-      (webView.parent as? ViewGroup)?.removeView(webView)
-      if (webView.parent != null || webView.isAttachedToWindow) {
-        Log.e("AshLifecycle", "destroyWebView không thể tách khỏi cửa sổ")
-        return
-      }
-      webView.destroy()
-      axResetCoordinator.onWebViewDestroyed()
+      managedWebViews.removeAll { it.destroyed }
     } finally {
       super.onDestroy()
     }

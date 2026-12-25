@@ -55,11 +55,18 @@ const PROBE_ATTR = 'data-ash-ax-probe';
 const PROBE_STYLE =
   'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;contain:strict';
 
+// Khớp thực nghiệm phân định H1 (2 rAF + 60 ms) để máy chậm không gộp thêm/gỡ thành no-op;
+// kèm hạn dự phòng dài khi bộ lập lịch rAF bị đình trệ.
+const POST_RAF_HOLD_MS = 60;
+const FALLBACK_NO_RAF_MS = 900;
+
 let appReadyState = false;
 let lastScheduledGeneration = 0;
 let compositionTarget: EventTarget | null = null;
 let listenersAttached = false;
-let pendingCleanupTimer: number | null = null;
+let pendingRafId: number | null = null;
+let pendingHoldTimer: number | null = null;
+let pendingFallbackTimer: number | null = null;
 
 function isComposingNow(): boolean {
   if (compositionTarget instanceof Element && !compositionTarget.isConnected) {
@@ -93,11 +100,24 @@ function detachCompositionListeners(): void {
   compositionTarget = null;
 }
 
-function removeAllProbes(): void {
-  if (pendingCleanupTimer !== null && typeof window !== 'undefined') {
-    window.clearTimeout(pendingCleanupTimer);
-    pendingCleanupTimer = null;
+function cancelPendingCleanupHandles(): void {
+  if (typeof window === 'undefined') return;
+  if (pendingRafId !== null) {
+    window.cancelAnimationFrame(pendingRafId);
+    pendingRafId = null;
   }
+  if (pendingHoldTimer !== null) {
+    window.clearTimeout(pendingHoldTimer);
+    pendingHoldTimer = null;
+  }
+  if (pendingFallbackTimer !== null) {
+    window.clearTimeout(pendingFallbackTimer);
+    pendingFallbackTimer = null;
+  }
+}
+
+function removeAllProbes(): void {
+  cancelPendingCleanupHandles();
   if (typeof document === 'undefined') return;
   for (const node of document.querySelectorAll(`[${PROBE_ATTR}]`)) {
     node.remove();
@@ -180,18 +200,18 @@ export function refreshAndroidAxTree(generation: number): AndroidAxRefreshResult
   const finish = () => {
     if (cleaned) return;
     cleaned = true;
-    if (pendingCleanupTimer !== null) {
-      window.clearTimeout(pendingCleanupTimer);
-      pendingCleanupTimer = null;
-    }
+    cancelPendingCleanupHandles();
     for (const probe of probes) {
       probe.remove();
     }
   };
 
-  pendingCleanupTimer = window.setTimeout(finish, 90);
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(finish);
+  pendingFallbackTimer = window.setTimeout(finish, FALLBACK_NO_RAF_MS);
+  pendingRafId = window.requestAnimationFrame(() => {
+    pendingRafId = window.requestAnimationFrame(() => {
+      pendingRafId = null;
+      pendingHoldTimer = window.setTimeout(finish, POST_RAF_HOLD_MS);
+    });
   });
 
   return 'scheduled';

@@ -94,7 +94,7 @@ describe('useAndroidAxReset', () => {
     expect(window.__ashRefreshAndroidAx?.(1)).toBe('scheduled');
   });
 
-  it('hoãn làm mới khi đang gõ dở Telex/VNI (compositionstart) và không cướp tiêu điểm hay vùng chọn', () => {
+  it('hoãn làm mới khi đang gõ dở Telex/VNI (compositionstart), giữ probe đủ 2 rAF + 60 ms trên máy chậm và có dự phòng khi rAF treo', () => {
     act(() => root.render(createElement(Harness, { ready: true })));
 
     const input = host.querySelector('input')!;
@@ -131,21 +131,35 @@ describe('useAndroidAxReset', () => {
       expect(probe.closest('button, input, textarea, select, a')).toBeNull();
     }
 
+    // Máy chậm: khung hình 1 đến ở 80 ms, quá 100 ms vẫn chưa có khung hình 2 -> KHÔNG được gỡ sớm ở 90 ms!
     act(() => {
+      vi.advanceTimersByTime(80);
       flushRaf();
+      vi.advanceTimersByTime(40);
     });
     expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBeGreaterThan(0);
+
+    // Khung hình 2 hoàn tất: vẫn phải giữ thêm đúng 60 ms như thực nghiệm H1 chứng minh.
     act(() => {
       flushRaf();
+      vi.advanceTimersByTime(59);
+    });
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBeGreaterThan(0);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
     });
     expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBe(0);
     expect(document.activeElement).toBe(input);
     expect(onBlur).not.toHaveBeenCalled();
 
     expect(window.__ashRefreshAndroidAx?.(1)).toBe('already-done');
+
+    // Dự phòng khi rAF hoàn toàn không chạy (ví dụ bộ lập lịch khung hình bị đình trệ): vẫn tự dọn sau hạn dự phòng.
     expect(window.__ashRefreshAndroidAx?.(2)).toBe('scheduled');
+    expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBeGreaterThan(0);
     act(() => {
-      vi.advanceTimersByTime(100);
+      vi.advanceTimersByTime(1_000);
     });
     expect(document.querySelectorAll('[data-ash-ax-probe]').length).toBe(0);
   });
