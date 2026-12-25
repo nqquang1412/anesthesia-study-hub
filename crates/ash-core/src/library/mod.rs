@@ -5,7 +5,7 @@ pub mod search;
 pub mod store;
 pub mod tile_cache;
 
-pub use folio_locator::ResolvedPdfPage;
+pub use folio_locator::{PageResolutionSource, ResolvedPdfPage};
 pub use pdf_engine::{
     CitationPageLookupRequest, DEFAULT_TEXT_LAYOUT_CACHE_PAGES, DEFAULT_TILE_CACHE_MAX_BYTES,
     MAX_LINKS_PER_PAGE, MAX_OPEN_DOCUMENTS, MAX_TOC_DEPTH, MAX_TOC_ITEMS, PdfBookMetadata,

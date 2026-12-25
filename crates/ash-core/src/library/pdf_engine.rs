@@ -41,7 +41,6 @@ pub struct CitationPageLookupRequest<'a> {
     pub book_id: Uuid,
     pub file_path: Option<&'a Path>,
     pub file_sha256: Option<&'a str>,
-    pub cache_path: Option<&'a Path>,
     pub printed_label: Option<&'a str>,
     pub chapter_hint: Option<&'a str>,
     pub page_label_offset: i32,
@@ -202,7 +201,6 @@ enum HighPriorityCommand {
         book_id: Uuid,
         file_path: Option<PathBuf>,
         file_sha256: Option<String>,
-        cache_path: Option<PathBuf>,
         printed_label: Option<String>,
         chapter_hint: Option<String>,
         page_label_offset: i32,
@@ -1584,14 +1582,11 @@ fn handle_high_priority_command<'a>(
             book_id,
             file_path,
             file_sha256,
-            cache_path,
             printed_label,
             chapter_hint,
             page_label_offset,
             reply,
         } => {
-            let book_id_str = book_id.to_string();
-            // Fast path: check in-memory folio cache for an exact hit without opening the file.
             if let Some(ref sha) = file_sha256 {
                 let cached_hit = folio_caches.iter().find_map(|(k, c)| {
                     if k.0 == book_id
@@ -1611,24 +1606,6 @@ fn handle_high_priority_command<'a>(
                     let _ = reply.send(Ok(Some(hit)));
                     return;
                 }
-                // Try loading rebuildable on-disk folio cache if not yet in memory (handles restarts!).
-                if let Some(ref cp) = cache_path
-                    && !folio_caches.iter().any(|(k, _)| {
-                        k.0 == book_id
-                            && k.1
-                                .as_deref()
-                                .is_some_and(|s| s.eq_ignore_ascii_case(sha))
-                    })
-                    && let Some(loaded) =
-                        BookFolioCache::load_persisted(cp, &book_id_str, sha, None)
-                    && let Some(hit) = loaded.lookup_cached_exact(
-                        printed_label.as_deref(),
-                        chapter_hint.as_deref(),
-                    )
-                {
-                    let _ = reply.send(Ok(Some(hit)));
-                    return;
-                }
             }
 
             let res = if let Some(book) = open_docs.peek(&book_id)
@@ -1638,60 +1615,32 @@ fn handle_high_priority_command<'a>(
                 }
             {
                 let page_count = book.doc.pages().len() as u32;
-                let key_sha = file_sha256.clone().or_else(|| book.file_sha256.clone());
-                let key = (book_id, key_sha.clone(), page_count);
-                if !folio_caches.contains(&key)
-                    && let (Some(cp), Some(sha)) = (cache_path.as_deref(), key_sha.as_deref())
-                    && let Some(loaded) =
-                        BookFolioCache::load_persisted(cp, &book_id_str, sha, Some(page_count))
-                {
-                    folio_caches.put(key.clone(), loaded);
-                }
-                let cache = get_or_create_folio_cache(folio_caches, key);
-                let out = resolve_page_for_doc(
+                let key_sha = file_sha256.or_else(|| book.file_sha256.clone());
+                let cache = get_or_create_folio_cache(folio_caches, (book_id, key_sha, page_count));
+                resolve_page_for_doc(
                     &book.doc,
                     cache,
                     printed_label.as_deref(),
                     chapter_hint.as_deref(),
                     page_label_offset,
-                );
-                if let (Some(cp), Some(sha)) = (cache_path.as_deref(), key_sha.as_deref()) {
-                    cache.save_persisted(cp, &book_id_str, sha, page_count);
-                }
-                out
+                )
             } else if let Some(path) = file_path {
                 match fs::symlink_metadata(&path) {
                     Ok(md) if md.is_file() && !is_symlink_or_reparse_pdf(&md) => {
                         match pdfium.load_pdf_from_file(&path, None) {
                             Ok(doc) => {
                                 let page_count = doc.pages().len() as u32;
-                                let key = (book_id, file_sha256.clone(), page_count);
-                                if !folio_caches.contains(&key)
-                                    && let (Some(cp), Some(sha)) =
-                                        (cache_path.as_deref(), file_sha256.as_deref())
-                                    && let Some(loaded) = BookFolioCache::load_persisted(
-                                        cp,
-                                        &book_id_str,
-                                        sha,
-                                        Some(page_count),
-                                    )
-                                {
-                                    folio_caches.put(key.clone(), loaded);
-                                }
-                                let cache = get_or_create_folio_cache(folio_caches, key);
-                                let out = resolve_page_for_doc(
+                                let cache = get_or_create_folio_cache(
+                                    folio_caches,
+                                    (book_id, file_sha256, page_count),
+                                );
+                                resolve_page_for_doc(
                                     &doc,
                                     cache,
                                     printed_label.as_deref(),
                                     chapter_hint.as_deref(),
                                     page_label_offset,
-                                );
-                                if let (Some(cp), Some(sha)) =
-                                    (cache_path.as_deref(), file_sha256.as_deref())
-                                {
-                                    cache.save_persisted(cp, &book_id_str, sha, page_count);
-                                }
-                                out
+                                )
                             }
                             Err(e) => Err(PdfError::RenderFailed(format!(
                                 "load citation PDF {}: {e}",
@@ -2404,7 +2353,6 @@ impl PdfEngine {
                 book_id: req.book_id,
                 file_path: req.file_path.map(Path::to_path_buf),
                 file_sha256: req.file_sha256.map(str::to_string),
-                cache_path: req.cache_path.map(Path::to_path_buf),
                 printed_label: req.printed_label.map(str::to_string),
                 chapter_hint: req.chapter_hint.map(str::to_string),
                 page_label_offset: req.page_label_offset,

@@ -4,7 +4,6 @@ use uuid::Uuid;
 
 use crate::db::fts::{fold_vietnamese_search_text, normalize_vietnamese_nfc};
 use crate::knowledge::term_index::is_valid_roman_numeral;
-use crate::library::folio_locator::FOLIO_CACHE_FILE;
 use crate::library::{CitationPageLookupRequest, LibraryBookRecord, PdfEngine};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +49,7 @@ fn collapse_spaces(input: &str) -> String {
     out
 }
 
-fn parse_roman_value(s: &str) -> Option<u32> {
+pub(crate) fn parse_roman_value(s: &str) -> Option<u32> {
     let lower = s.trim().to_ascii_lowercase();
     if !is_valid_roman_numeral(&lower) {
         return None;
@@ -1072,12 +1071,10 @@ fn resolve_page_index_for_book(
     {
         let file_path = safe_book_pdf_path(data_root, book);
         let file_sha = (!book.file_sha256.trim().is_empty()).then_some(book.file_sha256.as_str());
-        let cache_path = data_root.map(|r| r.join("db").join(FOLIO_CACHE_FILE));
         if let Ok(Some(resolved)) = engine.resolve_citation_page(CitationPageLookupRequest {
             book_id: book_uuid,
             file_path: file_path.as_deref(),
             file_sha256: file_sha,
-            cache_path: cache_path.as_deref(),
             printed_label: raw_label,
             chapter_hint: raw_chapter,
             page_label_offset: book.page_label_offset,

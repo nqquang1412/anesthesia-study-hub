@@ -1,233 +1,68 @@
 use crate::db::fts::fold_vietnamese_search_text;
+use crate::knowledge::citation_resolver::parse_roman_value;
 use crate::knowledge::term_index::is_valid_roman_numeral;
-use crate::library::pdf_engine::{PdfError, PdfTocItem};
+use crate::library::pdf_engine::{PdfError, PdfTocItem, extract_toc_from_doc_pub};
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
-use std::path::Path;
 
-pub const FOLIO_CACHE_FILE: &str = "pdf_folio_cache.json";
-const FOLIO_CACHE_VERSION: u32 = 1;
-const MAX_PERSISTED_BOOKS: usize = 32;
-const MAX_PERSISTED_ANCHORS: usize = 512;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PrintedPageKey {
     pub base: u32,
     pub sub: u32,
 }
 
-impl PrintedPageKey {
-    pub const fn arabic(base: u32) -> Self {
-        Self { base, sub: 0 }
-    }
-
-    pub const fn electronic(base: u32, sub: u32) -> Self {
-        Self { base, sub }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ParsedPrintedTarget {
-    Numeric(PrintedPageKey),
-    Roman(u32),
-    Other(String),
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageResolutionSource {
+    Labels,
+    Margin,
+    Toc,
+    Offset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolvedPdfPage {
     pub page_index: u32,
     pub approximate: bool,
+    pub source: PageResolutionSource,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ParsedTarget {
+    Numeric(PrintedPageKey),
+    Roman(u32),
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MarginZone {
-    TopOuter,
-    TopCenter,
-    BottomOuter,
+    Outer,
     BottomCenter,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-enum FolioSlot {
-    OuterCorners,
-    BottomCenter,
-    TopCenter,
-}
-
-#[derive(Debug, Clone)]
 struct MarginCandidate {
-    token: ParsedPrintedTarget,
+    token: ParsedTarget,
     zone: MarginZone,
+    is_top: bool,
     y_norm: f32,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct BookFolioCache {
-    pub page_labels_loaded: bool,
-    pub page_labels: Vec<Option<String>>,
-    pub has_any_pdf_labels: bool,
-    profile_initialized: bool,
-    slot: Option<FolioSlot>,
-    anchors: BTreeMap<u32, PrintedPageKey>,
-    unnumbered_pages: HashSet<u32>,
-    roman_cache: HashMap<u32, Option<u32>>,
-    roman_scanned_up_to: Option<u32>,
-    toc_loaded: bool,
-    toc_chapters: HashMap<String, u32>,
-    dirty: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct PersistedBookEntry {
-    book_id: String,
-    file_sha256: String,
-    page_count: u32,
+    page_labels_loaded: bool,
+    page_labels: Vec<Option<String>>,
     has_any_pdf_labels: bool,
     profile_initialized: bool,
-    slot: Option<FolioSlot>,
-    anchors: Vec<(u32, PrintedPageKey)>,
-    roman_cache: Vec<(u32, u32)>,
+    slot: Option<MarginZone>,
+    anchors: BTreeMap<u32, PrintedPageKey>,
+    unnumbered_pages: HashSet<u32>,
+    roman_pages: Option<HashMap<u32, u32>>,
     toc_loaded: bool,
-    toc_chapters: Vec<(String, u32)>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct PersistedFolioCacheFile {
-    version: u32,
-    books: Vec<PersistedBookEntry>,
+    toc_chapters: HashMap<String, u32>,
 }
 
 impl BookFolioCache {
-    pub fn load_persisted(
-        cache_path: &Path,
-        book_id: &str,
-        file_sha256: &str,
-        page_count: Option<u32>,
-    ) -> Option<Self> {
-        let md = fs::symlink_metadata(cache_path).ok()?;
-        if !md.is_file() || md.file_type().is_symlink() || md.len() > 2 * 1024 * 1024 {
-            return None;
-        }
-        let raw = fs::read(cache_path).ok()?;
-        let parsed: PersistedFolioCacheFile = serde_json::from_slice(&raw).ok()?;
-        if parsed.version != FOLIO_CACHE_VERSION {
-            return None;
-        }
-        let entry = parsed.books.into_iter().find(|e| {
-            e.book_id == book_id
-                && e.file_sha256.eq_ignore_ascii_case(file_sha256)
-                && page_count.is_none_or(|pc| e.page_count == pc)
-        })?;
-        // Only reuse persisted entry when it has no PDF /PageLabels (if PDF has /PageLabels we
-        // still load them from PDFium cleanly) and has valid profile or TOC.
-        if entry.has_any_pdf_labels {
-            return None;
-        }
-        let mut anchors = BTreeMap::new();
-        for (idx, k) in entry.anchors {
-            anchors.insert(idx, k);
-        }
-        let mut roman_cache = HashMap::new();
-        for (val, idx) in entry.roman_cache {
-            roman_cache.insert(val, Some(idx));
-        }
-        let mut toc_chapters = HashMap::new();
-        for (k, idx) in entry.toc_chapters {
-            toc_chapters.insert(k, idx);
-        }
-        Some(Self {
-            page_labels_loaded: true,
-            page_labels: Vec::new(),
-            has_any_pdf_labels: false,
-            profile_initialized: entry.profile_initialized,
-            slot: entry.slot,
-            anchors,
-            unnumbered_pages: HashSet::new(),
-            roman_cache,
-            roman_scanned_up_to: None,
-            toc_loaded: entry.toc_loaded,
-            toc_chapters,
-            dirty: false,
-        })
-    }
-
-    pub fn save_persisted(
-        &mut self,
-        cache_path: &Path,
-        book_id: &str,
-        file_sha256: &str,
-        page_count: u32,
-    ) {
-        if !self.dirty || self.has_any_pdf_labels || file_sha256.trim().is_empty() {
-            return;
-        }
-        let mut existing_books = fs::symlink_metadata(cache_path)
-            .ok()
-            .filter(|md| md.is_file() && !md.file_type().is_symlink() && md.len() <= 2 * 1024 * 1024)
-            .and_then(|_| fs::read(cache_path).ok())
-            .and_then(|bytes| serde_json::from_slice::<PersistedFolioCacheFile>(&bytes).ok())
-            .filter(|f| f.version == FOLIO_CACHE_VERSION)
-            .map(|f| f.books)
-            .unwrap_or_default();
-
-        existing_books.retain(|e| e.book_id != book_id);
-
-        // Downsample anchors evenly if over MAX_PERSISTED_ANCHORS
-        let anchors: Vec<(u32, PrintedPageKey)> = if self.anchors.len() <= MAX_PERSISTED_ANCHORS {
-            self.anchors.iter().map(|(&i, &k)| (i, k)).collect()
-        } else {
-            let all: Vec<(u32, PrintedPageKey)> =
-                self.anchors.iter().map(|(&i, &k)| (i, k)).collect();
-            let step = (all.len() / MAX_PERSISTED_ANCHORS).max(1);
-            let mut kept: Vec<(u32, PrintedPageKey)> = all.iter().step_by(step).copied().collect();
-            if let Some(&last) = all.last()
-                && kept.last().copied() != Some(last)
-            {
-                kept.push(last);
-            }
-            kept
-        };
-
-        let roman_cache: Vec<(u32, u32)> = self
-            .roman_cache
-            .iter()
-            .filter_map(|(&v, &opt)| opt.map(|idx| (v, idx)))
-            .collect();
-        let toc_chapters: Vec<(String, u32)> = self
-            .toc_chapters
-            .iter()
-            .map(|(k, &v)| (k.clone(), v))
-            .collect();
-
-        existing_books.push(PersistedBookEntry {
-            book_id: book_id.to_string(),
-            file_sha256: file_sha256.to_string(),
-            page_count,
-            has_any_pdf_labels: false,
-            profile_initialized: self.profile_initialized,
-            slot: self.slot,
-            anchors,
-            roman_cache,
-            toc_loaded: self.toc_loaded,
-            toc_chapters,
-        });
-        if existing_books.len() > MAX_PERSISTED_BOOKS {
-            let drop_count = existing_books.len() - MAX_PERSISTED_BOOKS;
-            existing_books.drain(0..drop_count);
-        }
-
-        let payload = PersistedFolioCacheFile {
-            version: FOLIO_CACHE_VERSION,
-            books: existing_books,
-        };
-        if let Ok(bytes) = serde_json::to_vec(&payload)
-            && ash_storage::atomic::atomic_write_bytes(cache_path, &bytes).is_ok()
-        {
-            self.dirty = false;
-        }
-    }
     pub fn lookup_cached_exact(
         &self,
         printed_label: Option<&str>,
@@ -235,108 +70,72 @@ impl BookFolioCache {
     ) -> Option<ResolvedPdfPage> {
         if let Some(raw) = printed_label.map(str::trim).filter(|s| !s.is_empty()) {
             if self.page_labels_loaded && self.has_any_pdf_labels {
-                if let Some(idx) = self
-                    .page_labels
-                    .iter()
-                    .position(|l| l.as_deref() == Some(raw))
-                {
-                    return Some(ResolvedPdfPage {
-                        page_index: idx as u32,
-                        approximate: false,
-                    });
-                }
-                if let Some(idx) = self.page_labels.iter().position(|l| {
-                    l.as_deref()
-                        .is_some_and(|s| s.eq_ignore_ascii_case(raw))
-                }) {
-                    return Some(ResolvedPdfPage {
-                        page_index: idx as u32,
-                        approximate: false,
-                    });
-                }
+                return find_label_index(&self.page_labels, raw)
+                    .map(|p| exact(p, PageResolutionSource::Labels));
             }
             if self.profile_initialized && self.slot.is_some() {
-                match parse_printed_target(raw) {
-                    ParsedPrintedTarget::Numeric(target) => {
-                        if let Some((&idx, _)) = self.anchors.iter().find(|(_, k)| **k == target) {
-                            return Some(ResolvedPdfPage {
-                                page_index: idx,
-                                approximate: false,
-                            });
-                        }
-                    }
-                    ParsedPrintedTarget::Roman(val) => {
-                        if let Some(&Some(idx)) = self.roman_cache.get(&val) {
-                            return Some(ResolvedPdfPage {
-                                page_index: idx,
-                                approximate: false,
-                            });
-                        }
-                    }
-                    ParsedPrintedTarget::Other(_) => {}
-                }
+                return match parse_target(raw) {
+                    ParsedTarget::Numeric(target) => self
+                        .anchors
+                        .iter()
+                        .find(|(_, k)| **k == target)
+                        .map(|(&p, _)| exact(p, PageResolutionSource::Margin)),
+                    ParsedTarget::Roman(val) => self
+                        .roman_pages
+                        .as_ref()
+                        .and_then(|m| m.get(&val))
+                        .map(|&p| exact(p, PageResolutionSource::Margin)),
+                    ParsedTarget::Other => None,
+                };
             }
             return None;
         }
-
-        if let Some(ch) = chapter_hint.map(str::trim).filter(|s| !s.is_empty())
-            && self.toc_loaded
-            && let Some(idx) = lookup_chapter_in_map(&self.toc_chapters, ch)
-        {
-            return Some(ResolvedPdfPage {
-                page_index: idx,
-                approximate: false,
-            });
-        }
-        None
+        let ch = chapter_hint.map(str::trim).filter(|s| !s.is_empty())?;
+        self.toc_loaded
+            .then(|| lookup_chapter(&self.toc_chapters, ch))
+            .flatten()
+            .map(|p| exact(p, PageResolutionSource::Toc))
     }
 }
 
-pub fn parse_roman_value(s: &str) -> Option<u32> {
-    let lower = s.trim().to_ascii_lowercase();
-    if lower.is_empty() || !is_valid_roman_numeral(&lower) {
-        return None;
+const fn exact(page_index: u32, source: PageResolutionSource) -> ResolvedPdfPage {
+    ResolvedPdfPage {
+        page_index,
+        approximate: false,
+        source,
     }
-    let val_of = |b: u8| -> u32 {
-        match b {
-            b'i' => 1,
-            b'v' => 5,
-            b'x' => 10,
-            b'l' => 50,
-            b'c' => 100,
-            b'd' => 500,
-            b'm' => 1000,
-            _ => 0,
-        }
-    };
-    let bytes = lower.as_bytes();
-    let mut total = 0u32;
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let cur = val_of(bytes[i]);
-        let next = bytes.get(i + 1).copied().map(val_of).unwrap_or(0);
-        if cur < next {
-            total += next - cur;
-            i += 2;
-        } else {
-            total += cur;
-            i += 1;
-        }
+}
+
+const fn approx(page_index: u32, source: PageResolutionSource) -> ResolvedPdfPage {
+    ResolvedPdfPage {
+        page_index,
+        approximate: true,
+        source,
     }
-    (total >= 1).then_some(total)
+}
+
+fn find_label_index(labels: &[Option<String>], needle: &str) -> Option<u32> {
+    labels
+        .iter()
+        .position(|l| l.as_deref() == Some(needle))
+        .or_else(|| {
+            labels
+                .iter()
+                .position(|l| l.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(needle)))
+        })
+        .map(|i| i as u32)
 }
 
 pub fn parse_printed_key(raw: &str) -> Option<PrintedPageKey> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 12 {
+    let s = raw.trim();
+    if s.is_empty() || s.len() > 12 {
         return None;
     }
-    if let Some((left, right)) = trimmed.split_once('.') {
+    if let Some((left, right)) = s.split_once('.') {
         if left.is_empty()
             || left.len() > 5
             || !left.bytes().all(|b| b.is_ascii_digit())
-            || right.len() < 2
-            || right.len() > 5
+            || !(2..=5).contains(&right.len())
             || !right.as_bytes()[0].eq_ignore_ascii_case(&b'e')
             || !right[1..].bytes().all(|b| b.is_ascii_digit())
         {
@@ -344,454 +143,273 @@ pub fn parse_printed_key(raw: &str) -> Option<PrintedPageKey> {
         }
         let base = left.parse::<u32>().ok().filter(|&n| n >= 1)?;
         let sub = right[1..].parse::<u32>().ok().filter(|&n| n >= 1)?;
-        return Some(PrintedPageKey::electronic(base, sub));
+        return Some(PrintedPageKey { base, sub });
     }
-    if trimmed.len() <= 5 && trimmed.bytes().all(|b| b.is_ascii_digit()) {
-        let base = trimmed.parse::<u32>().ok().filter(|&n| n >= 1)?;
-        return Some(PrintedPageKey::arabic(base));
+    if s.len() <= 5 && s.bytes().all(|b| b.is_ascii_digit()) {
+        return s
+            .parse::<u32>()
+            .ok()
+            .filter(|&n| n >= 1)
+            .map(|base| PrintedPageKey { base, sub: 0 });
     }
     None
 }
 
-pub fn parse_printed_target(raw: &str) -> ParsedPrintedTarget {
-    let trimmed = raw.trim();
-    if let Some(key) = parse_printed_key(trimmed) {
-        return ParsedPrintedTarget::Numeric(key);
+fn parse_target(raw: &str) -> ParsedTarget {
+    let s = raw.trim();
+    if let Some(key) = parse_printed_key(s) {
+        ParsedTarget::Numeric(key)
+    } else if let Some(roman) = parse_roman_value(s).filter(|&v| v >= 1) {
+        ParsedTarget::Roman(roman)
+    } else {
+        ParsedTarget::Other
     }
-    if let Some(roman) = parse_roman_value(trimmed) {
-        return ParsedPrintedTarget::Roman(roman);
-    }
-    ParsedPrintedTarget::Other(trimmed.to_string())
 }
 
-fn trim_token_punctuation(raw: &str) -> &str {
-    raw.trim_matches(|c: char| {
+fn parse_margin_token(raw: &str) -> Option<ParsedTarget> {
+    let cleaned = raw.trim_matches(|c: char| {
         matches!(
             c,
             '.' | ',' | ';' | ':' | '(' | ')' | '[' | ']' | '|' | '-' | '–' | '—' | '/'
         )
-    })
-}
-
-fn is_candidate_token(raw: &str) -> Option<ParsedPrintedTarget> {
-    let cleaned = trim_token_punctuation(raw);
+    });
     if cleaned.is_empty() || cleaned.len() > 10 {
         return None;
     }
     if let Some(key) = parse_printed_key(cleaned) {
-        return Some(ParsedPrintedTarget::Numeric(key));
+        return Some(ParsedTarget::Numeric(key));
     }
     if cleaned.len() <= 8
         && cleaned.bytes().all(|b| b.is_ascii_alphabetic())
-        && let Some(roman) = parse_roman_value(cleaned)
+        && let Some(roman) = parse_roman_value(cleaned).filter(|&v| v >= 1)
     {
-        // Reject unlikely large Roman numerals like "MD", "MI", "DI", "CI", "CD", "CL", "ML", "LI", "VD"
-        // (common medical abbreviations: MD, MI, CD, mL, IV, etc.) unless lowercase or small front-matter <= 100.
+        // Reject uppercase medical abbreviations (MD, MI, CD, mL, VD, CL, LI).
         let is_lower = cleaned.bytes().all(|b| b.is_ascii_lowercase());
         if roman <= 100 && (is_lower || roman <= 30) {
-            return Some(ParsedPrintedTarget::Roman(roman));
+            return Some(ParsedTarget::Roman(roman));
         }
     }
     None
 }
 
-#[derive(Clone, Copy)]
-struct PageCropBox {
-    left: f32,
-    bottom: f32,
-    width: f32,
-    height: f32,
-    use_device_transform: bool,
-}
-
 fn char_norm_rect(
     page: &PdfPage<'_>,
     ch: &PdfPageTextChar<'_>,
-    crop: PageCropBox,
-    norm_config: &PdfRenderConfig,
+    crop: (f32, f32, f32, f32),
+    use_device: bool,
+    cfg: &PdfRenderConfig,
 ) -> Option<(f32, f32, f32, f32)> {
-    let bounds = ch
+    let b = ch
         .loose_bounds()
         .or_else(|_| ch.tight_bounds())
         .ok()
-        .filter(|b| b.right().value > b.left().value && b.top().value > b.bottom().value)?;
-
-    if !crop.use_device_transform {
-        let xl = ((bounds.left().value - crop.left) / crop.width).clamp(0.0, 1.0);
-        let xr = ((bounds.right().value - crop.left) / crop.width).clamp(xl, 1.0);
-        let yt = (1.0 - (bounds.top().value - crop.bottom) / crop.height).clamp(0.0, 1.0);
-        let yb = (1.0 - (bounds.bottom().value - crop.bottom) / crop.height).clamp(yt, 1.0);
+        .filter(|r| r.right().value > r.left().value && r.top().value > r.bottom().value)?;
+    if !use_device {
+        let (cl, cb, cw, ch_h) = crop;
+        let xl = ((b.left().value - cl) / cw).clamp(0.0, 1.0);
+        let xr = ((b.right().value - cl) / cw).clamp(xl, 1.0);
+        let yt = (1.0 - (b.top().value - cb) / ch_h).clamp(0.0, 1.0);
+        let yb = (1.0 - (b.bottom().value - cb) / ch_h).clamp(yt, 1.0);
         return Some((xl, yt, xr, yb));
     }
-
-    const SCALE: f32 = 10_000.0;
-    let corners = [
-        (bounds.left(), bounds.bottom()),
-        (bounds.left(), bounds.top()),
-        (bounds.right(), bounds.bottom()),
-        (bounds.right(), bounds.top()),
-    ];
-    let mut min_x = f32::INFINITY;
-    let mut min_y = f32::INFINITY;
-    let mut max_x = f32::NEG_INFINITY;
-    let mut max_y = f32::NEG_INFINITY;
-    for (cx, cy) in corners {
-        let (px, py) = page.points_to_pixels(cx, cy, norm_config).ok()?;
-        let nx = (px as f32 / SCALE).clamp(0.0, 1.0);
-        let ny = (py as f32 / SCALE).clamp(0.0, 1.0);
+    let (mut min_x, mut min_y, mut max_x, mut max_y) =
+        (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for (cx, cy) in [
+        (b.left(), b.bottom()),
+        (b.left(), b.top()),
+        (b.right(), b.bottom()),
+        (b.right(), b.top()),
+    ] {
+        let (px, py) = page.points_to_pixels(cx, cy, cfg).ok()?;
+        let (nx, ny) = (
+            (px as f32 / 10_000.0).clamp(0.0, 1.0),
+            (py as f32 / 10_000.0).clamp(0.0, 1.0),
+        );
         min_x = min_x.min(nx);
         min_y = min_y.min(ny);
         max_x = max_x.max(nx);
         max_y = max_y.max(ny);
     }
-    if !min_x.is_finite() || !min_y.is_finite() {
-        return None;
-    }
-    Some((min_x, min_y, max_x.max(min_x), max_y.max(min_y)))
+    (min_x.is_finite() && min_y.is_finite())
+        .then_some((min_x, min_y, max_x.max(min_x), max_y.max(min_y)))
 }
 
-fn classify_margin_zone(cx: f32, yt: f32, yb: f32) -> Option<(MarginZone, f32)> {
-    const TOP_MIN: f32 = 0.002;
-    const TOP_MAX: f32 = 0.088;
-    const BOT_MIN: f32 = 0.912;
-    const BOT_MAX: f32 = 0.998;
-
-    let is_top = (TOP_MIN..=TOP_MAX).contains(&yt);
-    let is_bot = (BOT_MIN..=BOT_MAX).contains(&yb);
-    if !is_top && !is_bot {
-        return None;
-    }
-
-    let is_outer = cx <= 0.165 || cx >= 0.835;
-    let is_center = (0.36..=0.64).contains(&cx);
-    if !is_outer && !is_center {
-        return None;
-    }
-
-    if is_top {
-        let zone = if is_outer {
-            MarginZone::TopOuter
-        } else {
-            MarginZone::TopCenter
-        };
-        Some((zone, yt))
-    } else {
-        let zone = if is_outer {
-            MarginZone::BottomOuter
-        } else {
-            MarginZone::BottomCenter
-        };
-        Some((zone, yb))
-    }
+fn load_page<'a, 'b>(doc: &'a PdfDocument<'b>, page_index: u32) -> Result<PdfPage<'a>, PdfError> {
+    let page_count = doc.pages().len() as u32;
+    let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
+        page_index,
+        page_count,
+    })?;
+    doc.pages()
+        .get(idx)
+        .map_err(|e| PdfError::RenderFailed(format!("load page {page_index}: {e}")))
 }
 
 fn extract_margin_candidates(
     doc: &PdfDocument<'_>,
     page_index: u32,
 ) -> Result<Vec<MarginCandidate>, PdfError> {
-    let page_count = doc.pages().len() as u32;
-    let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
-        page_index,
-        page_count,
-    })?;
-    let page = doc
-        .pages()
-        .get(idx)
-        .map_err(|e| PdfError::RenderFailed(format!("load page {page_index}: {e}")))?;
-
-    let width_pt = page.width().value.max(1.0);
-    let height_pt = page.height().value.max(1.0);
-    let crop = page
+    let page = load_page(doc, page_index)?;
+    let crop = match page
         .boundaries()
         .crop()
         .or_else(|_| page.boundaries().media())
-        .map(|b| b.bounds);
-    let (crop_left, crop_bottom, crop_w, crop_h) = match crop {
+        .map(|b| b.bounds)
+    {
         Ok(r) if r.right().value > r.left().value && r.top().value > r.bottom().value => (
             r.left().value,
             r.bottom().value,
             (r.right().value - r.left().value).max(1.0),
             (r.top().value - r.bottom().value).max(1.0),
         ),
-        _ => (0.0, 0.0, width_pt, height_pt),
+        _ => (0.0, 0.0, page.width().value.max(1.0), page.height().value.max(1.0)),
     };
-    let rotated = !matches!(page.rotation(), Ok(PdfPageRenderRotation::None));
-    let shifted = crop_left.abs() > 0.5 || crop_bottom.abs() > 0.5;
-    let crop_box = PageCropBox {
-        left: crop_left,
-        bottom: crop_bottom,
-        width: crop_w,
-        height: crop_h,
-        use_device_transform: rotated || shifted,
-    };
-    let norm_config = PdfRenderConfig::new().set_fixed_size(10_000, 10_000);
+    let use_device = !matches!(page.rotation(), Ok(PdfPageRenderRotation::None))
+        || crop.0.abs() > 0.5
+        || crop.1.abs() > 0.5;
+    let cfg = PdfRenderConfig::new().set_fixed_size(10_000, 10_000);
 
     let text_page = page
         .text()
         .map_err(|e| PdfError::RenderFailed(format!("text page {page_index}: {e}")))?;
     let chars = text_page.chars();
-    let total_chars = chars.len();
-    if total_chars == 0 {
+    if chars.is_empty() {
         return Ok(Vec::new());
     }
 
-    // Fast pass over unicode characters: group non-whitespace runs without calling FFI bounds
-    // on ordinary body words, and only inspect bounding boxes for candidate numeric/Roman runs
-    // (or runs that start/end with digits glued without spaces).
     let mut raw_cands: Vec<MarginCandidate> = Vec::new();
     let mut run_text = String::new();
-    let mut run_indices: Vec<usize> = Vec::new();
+    let mut run_span: Option<(usize, usize)> = None;
 
-    let flush_run = |run_text: &mut String,
-                     run_indices: &mut Vec<usize>,
-                     raw_cands: &mut Vec<MarginCandidate>| {
-        if run_text.is_empty() {
-            return;
-        }
-        // Fast path: whole whitespace-delimited run is a page-number candidate.
-        if let Some(parsed) = is_candidate_token(run_text) {
-            let first_i = run_indices[0];
-            let last_i = *run_indices.last().unwrap();
-            let first_box = chars.get(first_i).ok().and_then(|c| {
-                char_norm_rect(&page, &c, crop_box, &norm_config)
-            });
-            let last_box = if last_i == first_i {
-                first_box
+    let mut flush = |text: &mut String, span: &mut Option<(usize, usize)>| {
+        if let Some((first_i, last_i)) = span.take()
+            && let Some(token) = parse_margin_token(text)
+            && let Some((xl0, yt0, xr0, yb0)) = chars
+                .get(first_i)
+                .ok()
+                .and_then(|c| char_norm_rect(&page, &c, crop, use_device, &cfg))
+        {
+            let b1 = if last_i == first_i {
+                Some((xl0, yt0, xr0, yb0))
             } else {
                 chars
                     .get(last_i)
                     .ok()
-                    .and_then(|c| char_norm_rect(&page, &c, crop_box, &norm_config))
+                    .and_then(|c| char_norm_rect(&page, &c, crop, use_device, &cfg))
             };
-            if let (Some((xl0, yt0, xr0, yb0)), Some((xl1, yt1, xr1, yb1))) = (first_box, last_box)
+            if let Some((xl1, yt1, xr1, yb1)) = b1
+                && (yt0 - yt1).abs() <= 0.02
+                && xr1.max(xr0) - xl0.min(xl1) <= 0.16
             {
-                let same_line = (yt0 - yt1).abs() <= 0.02;
-                let span_w = xr1.max(xr0) - xl0.min(xl1);
-                if same_line && span_w <= 0.16 {
-                    let cx = (xl0.min(xl1) + xr0.max(xr1)) * 0.5;
-                    let yt = yt0.min(yt1);
-                    let yb = yb0.max(yb1);
-                    if let Some((zone, y_norm)) = classify_margin_zone(cx, yt, yb) {
-                        raw_cands.push(MarginCandidate {
-                            token: parsed,
-                            zone,
-                            y_norm,
-                        });
-                    }
-                }
-            }
-        } else if run_text.len() <= 48
-            && (run_text.as_bytes()[0].is_ascii_digit()
-                || run_text.as_bytes()[run_text.len() - 1].is_ascii_digit())
-        {
-            // Rare fallback: PDF stream omitted a space between folio and adjacent running header.
-            // Split this short run by visual gap > 0.022 or line change.
-            let mut sub_text = String::new();
-            let mut sub_box: Option<(f32, f32, f32, f32)> = None;
-            let mut sub_runs: Vec<(String, (f32, f32, f32, f32))> = Vec::new();
-            for (&ci, ch) in run_indices.iter().zip(run_text.chars()) {
-                let Some(cb) = chars
-                    .get(ci)
-                    .ok()
-                    .and_then(|c| char_norm_rect(&page, &c, crop_box, &norm_config))
-                else {
-                    continue;
-                };
-                if let Some((xl, yt, xr, yb)) = sub_box {
-                    let same_line = (cb.1 - yt).abs() <= 0.015;
-                    let close_x = cb.0 >= xl - 0.02 && (cb.0 - xr) <= 0.022;
-                    if same_line && close_x {
-                        sub_text.push(ch);
-                        sub_box = Some((xl.min(cb.0), yt.min(cb.1), xr.max(cb.2), yb.max(cb.3)));
-                    } else {
-                        sub_runs.push((std::mem::take(&mut sub_text), (xl, yt, xr, yb)));
-                        sub_text.push(ch);
-                        sub_box = Some(cb);
-                    }
-                } else {
-                    sub_text.push(ch);
-                    sub_box = Some(cb);
-                }
-            }
-            if let Some(bx) = sub_box
-                && !sub_text.is_empty()
-            {
-                sub_runs.push((sub_text, bx));
-            }
-            if sub_runs.len() >= 2 {
-                for (st, (xl, yt, xr, yb)) in sub_runs {
-                    if let Some(parsed) = is_candidate_token(&st) {
-                        let cx = (xl + xr) * 0.5;
-                        if let Some((zone, y_norm)) = classify_margin_zone(cx, yt, yb) {
-                            raw_cands.push(MarginCandidate {
-                                token: parsed,
-                                zone,
-                                y_norm,
-                            });
-                        }
-                    }
+                let cx = (xl0.min(xl1) + xr0.max(xr1)) * 0.5;
+                let (yt, yb) = (yt0.min(yt1), yb0.max(yb1));
+                let is_top = (0.002..=0.088).contains(&yt);
+                let is_bot = (0.912..=0.998).contains(&yb);
+                if (is_top || is_bot) && (cx <= 0.165 || cx >= 0.835) {
+                    raw_cands.push(MarginCandidate {
+                        token,
+                        zone: MarginZone::Outer,
+                        is_top,
+                        y_norm: if is_top { yt } else { yb },
+                    });
+                } else if is_bot && (0.36..=0.64).contains(&cx) {
+                    raw_cands.push(MarginCandidate {
+                        token,
+                        zone: MarginZone::BottomCenter,
+                        is_top: false,
+                        y_norm: yb,
+                    });
                 }
             }
         }
-        run_text.clear();
-        run_indices.clear();
+        text.clear();
     };
 
     for (i, ch) in chars.iter().enumerate() {
-        let Some(c) = ch.unicode_char() else {
-            flush_run(&mut run_text, &mut run_indices, &mut raw_cands);
-            continue;
-        };
-        if c == '\0' || c.is_whitespace() || c.is_control() {
-            flush_run(&mut run_text, &mut run_indices, &mut raw_cands);
-            continue;
+        match ch.unicode_char() {
+            Some(c) if c != '\0' && !c.is_whitespace() && !c.is_control() => {
+                run_span = Some(run_span.map_or((i, i), |(f, _)| (f, i)));
+                run_text.push(c);
+            }
+            _ => flush(&mut run_text, &mut run_span),
         }
-        run_text.push(c);
-        run_indices.push(i);
     }
-    flush_run(&mut run_text, &mut run_indices, &mut raw_cands);
+    flush(&mut run_text, &mut run_span);
 
-    // Keep only candidates on the outermost visual line in each band (topmost in top band,
-    // bottommost in bottom band) to avoid body/table/chapter-banner numbers creeping into margins.
-    let top_min_y = raw_cands
+    let top_min = raw_cands
         .iter()
-        .filter(|c| matches!(c.zone, MarginZone::TopOuter | MarginZone::TopCenter))
+        .filter(|c| c.is_top)
         .map(|c| c.y_norm)
         .fold(f32::INFINITY, f32::min);
-    let bot_max_y = raw_cands
+    let bot_max = raw_cands
         .iter()
-        .filter(|c| matches!(c.zone, MarginZone::BottomOuter | MarginZone::BottomCenter))
+        .filter(|c| !c.is_top)
         .map(|c| c.y_norm)
         .fold(f32::NEG_INFINITY, f32::max);
-
-    raw_cands.retain(|c| match c.zone {
-        MarginZone::TopOuter | MarginZone::TopCenter => c.y_norm <= top_min_y + 0.018,
-        MarginZone::BottomOuter | MarginZone::BottomCenter => c.y_norm >= bot_max_y - 0.018,
+    raw_cands.retain(|c| {
+        if c.is_top {
+            c.y_norm <= top_min + 0.018
+        } else {
+            c.y_norm >= bot_max - 0.018
+        }
     });
-
     Ok(raw_cands)
 }
 
-fn candidates_for_slot(cands: &[MarginCandidate], slot: FolioSlot) -> Vec<PrintedPageKey> {
+fn slot_keys(cands: &[MarginCandidate], slot: MarginZone) -> Vec<PrintedPageKey> {
     let mut out = Vec::new();
-    let mut push_zone = |zone: MarginZone| {
-        for c in cands {
-            if c.zone == zone
-                && let ParsedPrintedTarget::Numeric(k) = c.token
-                && !out.contains(&k)
-            {
-                out.push(k);
-            }
+    for c in cands {
+        if c.zone == slot
+            && let ParsedTarget::Numeric(k) = c.token
+            && !out.contains(&k)
+        {
+            out.push(k);
         }
-    };
-    match slot {
-        FolioSlot::OuterCorners => {
-            push_zone(MarginZone::TopOuter);
-            push_zone(MarginZone::BottomOuter);
-        }
-        FolioSlot::BottomCenter => push_zone(MarginZone::BottomCenter),
-        FolioSlot::TopCenter => push_zone(MarginZone::TopCenter),
     }
     out
 }
 
-fn is_valid_anchor_step(
-    prev_idx: u32,
-    prev_key: PrintedPageKey,
-    next_idx: u32,
-    next_key: PrintedPageKey,
-) -> bool {
-    if next_idx <= prev_idx || next_key <= prev_key {
+fn is_valid_step(a_idx: u32, a_key: PrintedPageKey, b_idx: u32, b_key: PrintedPageKey) -> bool {
+    if b_idx <= a_idx || b_key <= a_key {
         return false;
     }
-    let d_idx = next_idx - prev_idx;
-    let d_base = next_key.base.saturating_sub(prev_key.base);
-    // Reject steep jumps (TOC page-number columns, years like 2024) while allowing occasional
-    // skipped blank pages in real textbooks.
-    let max_d_base = d_idx.saturating_add((d_idx / 4).max(3));
-    if d_base > max_d_base {
-        return false;
-    }
-    // Reject constant/stalled numbers over long spans unless advancing through electronic subpages.
-    if d_base == 0 && d_idx > 25 && next_key.sub == prev_key.sub {
-        return false;
-    }
-    true
+    let d_idx = b_idx - a_idx;
+    let d_base = b_key.base.saturating_sub(a_key.base);
+    d_base <= d_idx.saturating_add((d_idx / 4).max(3))
+        && !(d_base == 0 && d_idx > 25 && b_key.sub == a_key.sub)
 }
 
-fn longest_monotonic_chain(
-    samples: &[(u32, Vec<PrintedPageKey>)],
-) -> Vec<(u32, PrintedPageKey)> {
-    let mut nodes: Vec<(u32, PrintedPageKey)> = Vec::new();
-    for (idx, keys) in samples {
-        for &k in keys {
-            nodes.push((*idx, k));
-        }
-    }
+fn longest_monotonic_chain(samples: &[(u32, Vec<PrintedPageKey>)]) -> Vec<(u32, PrintedPageKey)> {
+    let nodes: Vec<_> = samples
+        .iter()
+        .flat_map(|(idx, keys)| keys.iter().map(move |&k| (*idx, k)))
+        .collect();
     if nodes.is_empty() {
         return Vec::new();
     }
-
-    let n = nodes.len();
-    // (chain_len, distinct_bases, negative_drift_penalty)
-    let mut dp: Vec<(usize, u32, i64)> = vec![(1, 1, 0); n];
-    let mut prev: Vec<Option<usize>> = vec![None; n];
-
-    for i in 0..n {
-        let (idx_i, key_i) = nodes[i];
+    let mut dp = vec![(1usize, 1u32, 0i64); nodes.len()];
+    let mut prev = vec![None::<usize>; nodes.len()];
+    for i in 0..nodes.len() {
         for j in 0..i {
-            let (idx_j, key_j) = nodes[j];
-            if !is_valid_anchor_step(idx_j, key_j, idx_i, key_i) {
+            if !is_valid_step(nodes[j].0, nodes[j].1, nodes[i].0, nodes[i].1) {
                 continue;
             }
-            let d_idx = i64::from(idx_i - idx_j);
-            let d_base = i64::from(key_i.base - key_j.base);
-            // Prefer slope close to 1.0 (or <= 1.0 when .e pages exist).
-            let penalty = (d_idx - d_base).abs();
-            let cand_len = dp[j].0 + 1;
-            let cand_bases = dp[j].1 + u32::from(key_i.base != key_j.base);
-            let cand_score = (cand_len, cand_bases, dp[j].2 - penalty);
-            if cand_score > dp[i] {
-                dp[i] = cand_score;
+            let pen = (i64::from(nodes[i].0 - nodes[j].0) - i64::from(nodes[i].1.base - nodes[j].1.base)).abs();
+            let score = (dp[j].0 + 1, dp[j].1 + u32::from(nodes[i].1.base != nodes[j].1.base), dp[j].2 - pen);
+            if score > dp[i] {
+                dp[i] = score;
                 prev[i] = Some(j);
             }
         }
     }
-
-    let best_end = (0..n).max_by_key(|&i| dp[i]).unwrap();
+    let mut cur = (0..nodes.len()).max_by_key(|&i| dp[i]);
     let mut chain = Vec::new();
-    let mut cur = Some(best_end);
     while let Some(i) = cur {
         chain.push(nodes[i]);
         cur = prev[i];
     }
     chain.reverse();
     chain
-}
-
-fn build_sample_indices(page_count: u32) -> Vec<u32> {
-    if page_count == 0 {
-        return Vec::new();
-    }
-    if page_count <= 24 {
-        return (0..page_count).collect();
-    }
-    let target_samples = 12u32;
-    let mut indices = Vec::with_capacity(target_samples as usize + 2);
-    for s in 0..target_samples {
-        let idx = ((u64::from(s) * u64::from(page_count - 1)) / u64::from(target_samples - 1))
-            as u32;
-        if indices.last().copied() != Some(idx) {
-            indices.push(idx);
-        }
-    }
-    let second_last = page_count.saturating_sub(2);
-    if !indices.contains(&second_last) {
-        indices.push(second_last);
-    }
-    indices.sort_unstable();
-    indices.dedup();
-    indices
 }
 
 fn ensure_profile_initialized(
@@ -802,98 +420,56 @@ fn ensure_profile_initialized(
         return Ok(());
     }
     cache.profile_initialized = true;
-
     let page_count = doc.pages().len() as u32;
     if page_count == 0 {
         return Ok(());
     }
 
-    let sample_indices = build_sample_indices(page_count);
-    let mut raw_samples: Vec<(u32, Vec<MarginCandidate>)> =
-        Vec::with_capacity(sample_indices.len());
-    for &idx in &sample_indices {
-        let cands = extract_margin_candidates(doc, idx)?;
-        raw_samples.push((idx, cands));
+    let sample_indices: Vec<u32> = if page_count <= 24 {
+        (0..page_count).collect()
+    } else {
+        let mut idxs: Vec<u32> = (0..12u32)
+            .map(|s| ((u64::from(s) * u64::from(page_count - 1)) / 11) as u32)
+            .collect();
+        idxs.push(page_count.saturating_sub(2));
+        idxs.sort_unstable();
+        idxs.dedup();
+        idxs
+    };
+
+    let mut raw_samples = Vec::with_capacity(sample_indices.len());
+    for idx in sample_indices {
+        raw_samples.push((idx, extract_margin_candidates(doc, idx)?));
     }
 
-    let slots = [
-        FolioSlot::OuterCorners,
-        FolioSlot::BottomCenter,
-        FolioSlot::TopCenter,
-    ];
-
-    let min_chain_len = if page_count <= 12 { 2 } else { 3 };
-    let mut best_slot: Option<(FolioSlot, Vec<(u32, PrintedPageKey)>)> = None;
-
-    for slot in slots {
-        let slot_samples: Vec<(u32, Vec<PrintedPageKey>)> = raw_samples
+    let min_chain = if page_count <= 12 { 2 } else { 3 };
+    let mut best: Option<(MarginZone, Vec<(u32, PrintedPageKey)>)> = None;
+    for slot in [MarginZone::Outer, MarginZone::BottomCenter] {
+        let slot_samples: Vec<_> = raw_samples
             .iter()
-            .map(|(idx, cands)| (*idx, candidates_for_slot(cands, slot)))
+            .map(|(idx, cands)| (*idx, slot_keys(cands, slot)))
             .collect();
         let chain = longest_monotonic_chain(&slot_samples);
-        let distinct_bases: HashSet<u32> = chain.iter().map(|(_, k)| k.base).collect();
-        if chain.len() < min_chain_len || distinct_bases.len() < 2 {
-            continue;
-        }
-        let replace = match &best_slot {
-            None => true,
-            Some((_, prev_chain)) => chain.len() > prev_chain.len(),
-        };
-        if replace {
-            best_slot = Some((slot, chain));
+        let distinct: HashSet<u32> = chain.iter().map(|(_, k)| k.base).collect();
+        if chain.len() >= min_chain
+            && distinct.len() >= 2
+            && best.as_ref().is_none_or(|(_, prev)| chain.len() > prev.len())
+        {
+            best = Some((slot, chain));
         }
     }
 
-    if let Some((slot, chain)) = best_slot {
+    if let Some((slot, chain)) = best {
         cache.slot = Some(slot);
-        for (idx, key) in chain {
-            cache.anchors.insert(idx, key);
-        }
-        cache.dirty = true;
+        cache.anchors.extend(chain);
     }
-
     Ok(())
 }
 
-fn pick_consistent_candidate(
-    cands: &[PrintedPageKey],
-    lo: Option<(u32, PrintedPageKey)>,
-    hi: Option<(u32, PrintedPageKey)>,
-    idx: u32,
-) -> Option<PrintedPageKey> {
-    let mut valid: Vec<PrintedPageKey> = cands
-        .iter()
-        .copied()
-        .filter(|&k| {
-            let lo_ok = lo.is_none_or(|(li, lk)| is_valid_anchor_step(li, lk, idx, k));
-            let hi_ok = hi.is_none_or(|(hi_i, hi_k)| is_valid_anchor_step(idx, k, hi_i, hi_k));
-            lo_ok && hi_ok
-        })
-        .collect();
-    if valid.is_empty() {
-        return None;
-    }
-    if valid.len() == 1 {
-        return Some(valid[0]);
-    }
-    // Disambiguate dual numbers (e.g., book page vs chapter-local page) by closest expected slope.
-    let expected_base = match (lo, hi) {
-        (Some((li, lk)), Some((hi_i, hi_k))) if hi_i > li => {
-            let num = u64::from(idx - li) * u64::from(hi_k.base.saturating_sub(lk.base));
-            lk.base + (num / u64::from(hi_i - li)) as u32
-        }
-        (Some((li, lk)), None) => lk.base.saturating_add(idx - li),
-        (None, Some((hi_i, hi_k))) => hi_k.base.saturating_sub(hi_i - idx),
-        _ => 0,
-    };
-    valid.sort_by_key(|k| (k.base.abs_diff(expected_base), std::cmp::Reverse(k.base)));
-    Some(valid[0])
-}
-
-fn probe_page_anchor(
+fn probe_anchor(
     doc: &PdfDocument<'_>,
     cache: &mut BookFolioCache,
-    slot: FolioSlot,
+    slot: MarginZone,
     idx: u32,
 ) -> Result<Option<PrintedPageKey>, PdfError> {
     if let Some(&cached) = cache.anchors.get(&idx) {
@@ -903,71 +479,123 @@ fn probe_page_anchor(
         return Ok(None);
     }
 
-    let cands = extract_margin_candidates(doc, idx)?;
-    let slot_keys = candidates_for_slot(&cands, slot);
-    let lo = cache
-        .anchors
-        .range(..idx)
-        .next_back()
-        .map(|(&i, &k)| (i, k));
-    let hi = cache
-        .anchors
-        .range((idx + 1)..)
-        .next()
-        .map(|(&i, &k)| (i, k));
-
-    if let Some(chosen) = pick_consistent_candidate(&slot_keys, lo, hi, idx) {
-        cache.anchors.insert(idx, chosen);
-        cache.dirty = true;
-        Ok(Some(chosen))
-    } else {
-        if slot_keys.is_empty() {
+    let keys = slot_keys(&extract_margin_candidates(doc, idx)?, slot);
+    let lo = cache.anchors.range(..idx).next_back().map(|(&i, &k)| (i, k));
+    let hi = cache.anchors.range((idx + 1)..).next().map(|(&i, &k)| (i, k));
+    let mut valid: Vec<_> = keys
+        .iter()
+        .copied()
+        .filter(|&k| {
+            lo.is_none_or(|(li, lk)| is_valid_step(li, lk, idx, k))
+                && hi.is_none_or(|(hi_i, hi_k)| is_valid_step(idx, k, hi_i, hi_k))
+        })
+        .collect();
+    if valid.is_empty() {
+        if keys.is_empty() {
             cache.unnumbered_pages.insert(idx);
         }
-        Ok(None)
+        return Ok(None);
     }
+    if valid.len() > 1 {
+        let exp = match (lo, hi) {
+            (Some((li, lk)), Some((hi_i, hi_k))) if hi_i > li => {
+                lk.base
+                    + ((u64::from(idx - li) * u64::from(hi_k.base.saturating_sub(lk.base)))
+                        / u64::from(hi_i - li)) as u32
+            }
+            (Some((li, lk)), None) => lk.base.saturating_add(idx - li),
+            (None, Some((hi_i, hi_k))) => hi_k.base.saturating_sub(hi_i - idx),
+            _ => 0,
+        };
+        valid.sort_by_key(|k| (k.base.abs_diff(exp), std::cmp::Reverse(k.base)));
+    }
+    let chosen = valid[0];
+    cache.anchors.insert(idx, chosen);
+    Ok(Some(chosen))
 }
 
-fn check_deterministic_unnumbered_gap(
+fn check_unnumbered_gap(
     doc: &PdfDocument<'_>,
     cache: &mut BookFolioCache,
-    slot: FolioSlot,
+    slot: MarginZone,
     lo: (u32, PrintedPageKey),
     hi: (u32, PrintedPageKey),
     target: PrintedPageKey,
 ) -> Result<Option<ResolvedPdfPage>, PdfError> {
-    let (lo_idx, lo_key) = lo;
-    let (hi_idx, hi_key) = hi;
-    if target.sub != 0 || target.base <= lo_key.base || target.base >= hi_key.base {
+    let ((lo_idx, lo_key), (hi_idx, hi_key)) = (lo, hi);
+    let gap = hi_idx.saturating_sub(lo_idx).saturating_sub(1);
+    if target.sub != 0
+        || target.base <= lo_key.base
+        || target.base >= hi_key.base
+        || !(1..=4).contains(&gap)
+    {
         return Ok(None);
     }
-    let gap_pages = hi_idx.saturating_sub(lo_idx).saturating_sub(1);
-    if gap_pages == 0 || gap_pages > 4 {
-        return Ok(None);
-    }
-
-    // Verify every intermediate page in (lo_idx, hi_idx) is genuinely unnumbered (not a hidden numbered page).
     for idx in (lo_idx + 1)..hi_idx {
-        if let Some(found) = probe_page_anchor(doc, cache, slot, idx)? {
-            if found == target {
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: idx,
-                    approximate: false,
-                }));
-            }
-            return Ok(None);
+        if let Some(found) = probe_anchor(doc, cache, slot, idx)? {
+            return Ok((found == target).then_some(exact(idx, PageResolutionSource::Margin)));
         }
     }
+    let missing = hi_key.base.saturating_sub(lo_key.base).saturating_sub(1);
+    Ok((gap == missing).then_some(exact(
+        lo_idx + (target.base - lo_key.base),
+        PageResolutionSource::Margin,
+    )))
+}
 
-    let missing_nums = hi_key.base.saturating_sub(lo_key.base).saturating_sub(1);
-    if gap_pages == missing_nums {
-        let exact_idx = lo_idx + (target.base - lo_key.base);
-        return Ok(Some(ResolvedPdfPage {
-            page_index: exact_idx,
-            approximate: false,
-        }));
+fn estimate_page(
+    lo: Option<(u32, PrintedPageKey)>,
+    hi: Option<(u32, PrintedPageKey)>,
+    target: PrintedPageKey,
+    max_idx: u32,
+) -> u32 {
+    match (lo, hi) {
+        (Some((li, lk)), Some((hi_i, hi_k))) if hi_k.base > lk.base => {
+            let num = u64::from(target.base.saturating_sub(lk.base)) * u64::from(hi_i - li);
+            (li + (num / u64::from(hi_k.base - lk.base)) as u32).clamp(li, hi_i)
+        }
+        (Some((li, lk)), Some((hi_i, hi_k))) => {
+            if target.base.abs_diff(lk.base) <= hi_k.base.abs_diff(target.base) {
+                li
+            } else {
+                hi_i
+            }
+        }
+        (None, Some((hi_i, hi_k))) => hi_i.saturating_sub(hi_k.base.saturating_sub(target.base)),
+        (Some((li, lk)), None) => li
+            .saturating_add(target.base.saturating_sub(lk.base))
+            .min(max_idx),
+        (None, None) => 0,
     }
+}
 
+fn probe_around(
+    doc: &PdfDocument<'_>,
+    cache: &mut BookFolioCache,
+    slot: MarginZone,
+    guess: u32,
+    lo_idx: u32,
+    hi_idx: u32,
+) -> Result<Option<(u32, PrintedPageKey)>, PdfError> {
+    let radius = (hi_idx - lo_idx).min(4);
+    for d in 0..=radius {
+        let cands = if d == 0 {
+            [Some(guess), None]
+        } else {
+            [
+                guess.checked_sub(d).filter(|&p| p > lo_idx),
+                guess.checked_add(d).filter(|&p| p < hi_idx),
+            ]
+        };
+        for p in cands.into_iter().flatten() {
+            if !cache.anchors.contains_key(&p)
+                && !cache.unnumbered_pages.contains(&p)
+                && let Some(k) = probe_anchor(doc, cache, slot, p)?
+            {
+                return Ok(Some((p, k)));
+            }
+        }
+    }
     Ok(None)
 }
 
@@ -985,385 +613,93 @@ fn locate_numeric_page(
     if page_count == 0 {
         return Ok(None);
     }
-
-    // Instant check in existing anchors
-    if let Some((&idx, _)) = cache.anchors.iter().find(|(_, k)| **k == target) {
-        return Ok(Some(ResolvedPdfPage {
-            page_index: idx,
-            approximate: false,
-        }));
-    }
-
-    // Optional TOC chapter hint shortcut: for chapter-opener citations (e.g. Ch. 53 pp. 1740-1783.e9),
-    // probing the TOC chapter page often hits target on Probe #1!
-    if let Some(ch) = chapter_hint {
-        ensure_toc_loaded(doc, cache);
-        if let Some(ch_idx) = lookup_chapter_in_map(&cache.toc_chapters, ch) {
-            if let Some(key) = probe_page_anchor(doc, cache, slot, ch_idx)?
-                && key == target
-            {
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: ch_idx,
-                    approximate: false,
-                }));
-            }
-            if ch_idx + 1 < page_count
-                && let Some(key) = probe_page_anchor(doc, cache, slot, ch_idx + 1)?
-                && key == target
-            {
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: ch_idx + 1,
-                    approximate: false,
-                }));
-            }
-        }
-    }
-
-    // Extend bracket backward if target < first anchor, or forward if target > last anchor.
-    for _ in 0..10 {
-        let Some((&first_idx, &first_key)) = cache.anchors.iter().next() else {
-            break;
-        };
-        if target >= first_key || first_idx == 0 {
-            break;
-        }
-        let diff = first_key.base.saturating_sub(target.base).max(1);
-        let est = first_idx.saturating_sub(diff);
-        if est < first_idx {
-            if let Some(k) = probe_page_anchor(doc, cache, slot, est)? {
-                if k == target {
-                    return Ok(Some(ResolvedPdfPage {
-                        page_index: est,
-                        approximate: false,
-                    }));
-                }
-                continue;
-            }
-            // Also check +/-1 around est in case est is an unnumbered chapter opener
-            let mut nudged = false;
-            for adj in [est.saturating_sub(1), (est + 1).min(first_idx - 1)] {
-                if adj < first_idx
-                    && adj != est
-                    && let Some(k) = probe_page_anchor(doc, cache, slot, adj)?
-                {
-                    if k == target {
-                        return Ok(Some(ResolvedPdfPage {
-                            page_index: adj,
-                            approximate: false,
-                        }));
-                    }
-                    nudged = true;
-                    break;
-                }
-            }
-            if nudged {
-                continue;
-            }
-        }
-        // est landed in unnumbered/front-matter: binary search [est, first_idx] for body start
-        let mut l = est;
-        let mut r = first_idx;
-        let mut expanded = false;
-        for _ in 0..10 {
-            if r <= l + 1 {
-                break;
-            }
-            let m = l + (r - l) / 2;
-            if let Some(k) = probe_page_anchor(doc, cache, slot, m)? {
-                if k == target {
-                    return Ok(Some(ResolvedPdfPage {
-                        page_index: m,
-                        approximate: false,
-                    }));
-                }
-                expanded = true;
-                if k > target {
-                    r = m;
-                } else {
-                    break;
-                }
-            } else {
-                l = m;
-            }
-        }
-        if !expanded {
-            break;
-        }
-    }
-
-    for _ in 0..10 {
-        let Some((&last_idx, &last_key)) = cache.anchors.iter().next_back() else {
-            break;
-        };
-        if target <= last_key || last_idx + 1 >= page_count {
-            break;
-        }
-        let diff = target.base.saturating_sub(last_key.base).max(1);
-        let est = last_idx.saturating_add(diff).min(page_count - 1);
-        if est > last_idx {
-            if let Some(k) = probe_page_anchor(doc, cache, slot, est)? {
-                if k == target {
-                    return Ok(Some(ResolvedPdfPage {
-                        page_index: est,
-                        approximate: false,
-                    }));
-                }
-                continue;
-            }
-            let mut nudged = false;
-            for adj in [(est + 1).min(page_count - 1), est.saturating_sub(1)] {
-                if adj > last_idx
-                    && adj != est
-                    && let Some(k) = probe_page_anchor(doc, cache, slot, adj)?
-                {
-                    if k == target {
-                        return Ok(Some(ResolvedPdfPage {
-                            page_index: adj,
-                            approximate: false,
-                        }));
-                    }
-                    nudged = true;
-                    break;
-                }
-            }
-            if nudged {
-                continue;
-            }
-        }
-        let mut l = last_idx;
-        let mut r = est;
-        let mut expanded = false;
-        for _ in 0..10 {
-            if r <= l + 1 {
-                break;
-            }
-            let m = l + (r - l) / 2;
-            if let Some(k) = probe_page_anchor(doc, cache, slot, m)? {
-                if k == target {
-                    return Ok(Some(ResolvedPdfPage {
-                        page_index: m,
-                        approximate: false,
-                    }));
-                }
-                expanded = true;
-                if k < target {
-                    l = m;
-                } else {
-                    break;
-                }
-            } else {
-                r = m;
-            }
-        }
-        if !expanded {
-            break;
-        }
-    }
+    let max_idx = page_count - 1;
 
     if let Some((&idx, _)) = cache.anchors.iter().find(|(_, k)| **k == target) {
-        return Ok(Some(ResolvedPdfPage {
-            page_index: idx,
-            approximate: false,
-        }));
+        return Ok(Some(exact(idx, PageResolutionSource::Margin)));
+    }
+    if let Some(ch) = chapter_hint
+        && let Some(ch_idx) = toc_chapter_page(doc, cache, ch)
+    {
+        for p in [ch_idx.min(max_idx), (ch_idx + 1).min(max_idx)] {
+            if probe_anchor(doc, cache, slot, p)? == Some(target) {
+                return Ok(Some(exact(p, PageResolutionSource::Margin)));
+            }
+        }
     }
 
-    // Guarded interpolation + binary search inside the tightest bracket [lo, hi]
+    let (mut bound_l, mut bound_r) = (0u32, max_idx);
     for step in 0..32u32 {
-        let lo = cache
-            .anchors
-            .iter()
-            .rfind(|(_, k)| **k <= target)
-            .map(|(&i, &k)| (i, k));
-        let hi = cache
-            .anchors
-            .iter()
-            .find(|(_, k)| **k >= target)
-            .map(|(&i, &k)| (i, k));
-
-        if let Some((li, lk)) = lo
-            && lk == target
-        {
-            return Ok(Some(ResolvedPdfPage {
-                page_index: li,
-                approximate: false,
-            }));
-        }
-        if let Some((hi_i, hi_k)) = hi
-            && hi_k == target
-        {
-            return Ok(Some(ResolvedPdfPage {
-                page_index: hi_i,
-                approximate: false,
-            }));
+        let lo = cache.anchors.iter().rfind(|(_, k)| **k <= target).map(|(&i, &k)| (i, k));
+        let hi = cache.anchors.iter().find(|(_, k)| **k >= target).map(|(&i, &k)| (i, k));
+        if let Some((i, _)) = lo.filter(|(_, k)| *k == target).or_else(|| hi.filter(|(_, k)| *k == target)) {
+            return Ok(Some(exact(i, PageResolutionSource::Margin)));
         }
 
-        let (Some((lo_idx, lo_key)), Some((hi_idx, hi_key))) = (lo, hi) else {
-            break;
+        let (lo_idx, hi_idx) = match (lo, hi) {
+            (Some((li, lk)), Some((hi_i, hi_k))) => {
+                if hi_i <= li + 1 {
+                    let near = if target.base.abs_diff(lk.base) <= hi_k.base.abs_diff(target.base) { li } else { hi_i };
+                    return Ok(Some(approx(near, PageResolutionSource::Margin)));
+                }
+                if let Some(hit) = check_unnumbered_gap(doc, cache, slot, (li, lk), (hi_i, hi_k), target)? {
+                    return Ok(Some(hit));
+                }
+                (li, hi_i)
+            }
+            (None, Some((hi_i, _))) => {
+                bound_r = bound_r.min(hi_i);
+                if bound_r <= bound_l {
+                    return Ok(Some(approx(estimate_page(lo, hi, target, max_idx), PageResolutionSource::Margin)));
+                }
+                (bound_l, bound_r)
+            }
+            (Some((li, _)), None) => {
+                bound_l = bound_l.max(li);
+                if bound_l >= bound_r {
+                    return Ok(Some(approx(estimate_page(lo, hi, target, max_idx), PageResolutionSource::Margin)));
+                }
+                (bound_l, bound_r)
+            }
+            (None, None) => break,
         };
 
-        if hi_idx <= lo_idx + 1 {
-            // Adjacent numbered pages without exact match (e.g., missing .e page or skipped folio).
-            let nearest = if target.base == lo_key.base
-                || target.base.abs_diff(lo_key.base) <= hi_key.base.abs_diff(target.base)
-            {
-                lo_idx
-            } else {
-                hi_idx
-            };
-            return Ok(Some(ResolvedPdfPage {
-                page_index: nearest,
-                approximate: true,
-            }));
-        }
-
-        if let Some(exact_gap) = check_deterministic_unnumbered_gap(
-            doc,
-            cache,
-            slot,
-            (lo_idx, lo_key),
-            (hi_idx, hi_key),
-            target,
-        )? {
-            return Ok(Some(exact_gap));
-        }
-
-        // Compute probe point (alternate interpolation and bisection for guaranteed O(log N)).
-        let span = hi_idx - lo_idx;
-        let mid_bisect = lo_idx + span / 2;
-        let cand_mid = if step % 2 == 0 && hi_key.base > lo_key.base {
-            let num = u64::from(target.base.saturating_sub(lo_key.base)) * u64::from(span);
-            let denom = u64::from(hi_key.base - lo_key.base);
-            let interp = lo_idx + (num / denom) as u32;
-            interp.clamp(lo_idx + 1, hi_idx - 1)
+        let est = estimate_page(lo, hi, target, max_idx);
+        let clamped_est = match (lo, hi) {
+            (Some(_), Some(_)) => est.clamp(lo_idx + 1, hi_idx - 1),
+            (None, Some(_)) => est.clamp(lo_idx, hi_idx.saturating_sub(1)),
+            (Some(_), None) => est.clamp((lo_idx + 1).min(hi_idx), hi_idx),
+            (None, None) => lo_idx,
+        };
+        let bisect = if hi.is_none() {
+            lo_idx + (hi_idx - lo_idx).div_ceil(2)
         } else {
-            mid_bisect.clamp(lo_idx + 1, hi_idx - 1)
+            lo_idx + (hi_idx - lo_idx) / 2
         };
+        let prefer_est = (lo.is_none() || hi.is_none() || step.is_multiple_of(2))
+            && !cache.unnumbered_pages.contains(&clamped_est)
+            && !cache.anchors.contains_key(&clamped_est);
+        let guess = if prefer_est { clamped_est } else { bisect };
 
-        // Probe cand_mid and nearby pages within (lo_idx, hi_idx) if unnumbered.
-        let mut probed_new_anchor = false;
-        let max_radius = span.min(6);
-        let mut probe_order = Vec::with_capacity((max_radius * 2 + 1) as usize);
-        probe_order.push(cand_mid);
-        for d in 1..=max_radius {
-            if cand_mid > lo_idx + d {
-                probe_order.push(cand_mid - d);
+        if let Some((p, k)) = probe_around(doc, cache, slot, guess, lo_idx, hi_idx)? {
+            if k == target {
+                return Ok(Some(exact(p, PageResolutionSource::Margin)));
             }
-            if cand_mid + d < hi_idx {
-                probe_order.push(cand_mid + d);
-            }
-        }
-        for p in probe_order {
-            if cache.unnumbered_pages.contains(&p) || cache.anchors.contains_key(&p) {
-                continue;
-            }
-            if let Some(k) = probe_page_anchor(doc, cache, slot, p)? {
-                if k == target {
-                    return Ok(Some(ResolvedPdfPage {
-                        page_index: p,
-                        approximate: false,
-                    }));
-                }
-                probed_new_anchor = true;
-                break;
-            }
+            continue;
         }
 
-        if !probed_new_anchor {
-            // Check if any unprobed pages remain in (lo_idx, hi_idx); scan up to 16 if small gap.
-            if span <= 16 {
-                let mut found_any = false;
-                for p in (lo_idx + 1)..hi_idx {
-                    if cache.unnumbered_pages.contains(&p) || cache.anchors.contains_key(&p) {
-                        continue;
-                    }
-                    if let Some(k) = probe_page_anchor(doc, cache, slot, p)? {
-                        if k == target {
-                            return Ok(Some(ResolvedPdfPage {
-                                page_index: p,
-                                approximate: false,
-                            }));
-                        }
-                        found_any = true;
-                        break;
-                    }
-                }
-                if found_any {
-                    continue;
-                }
-                if let Some(exact_gap) = check_deterministic_unnumbered_gap(
-                    doc,
-                    cache,
-                    slot,
-                    (lo_idx, lo_key),
-                    (hi_idx, hi_key),
-                    target,
-                )? {
-                    return Ok(Some(exact_gap));
-                }
-            }
-            let est = if hi_key.base > lo_key.base {
-                let num = u64::from(target.base.saturating_sub(lo_key.base)) * u64::from(span);
-                (lo_idx + (num / u64::from(hi_key.base - lo_key.base)) as u32)
-                    .clamp(lo_idx, hi_idx)
-            } else {
-                lo_idx
-            };
-            return Ok(Some(ResolvedPdfPage {
-                page_index: est,
-                approximate: true,
-            }));
+        match (lo, hi) {
+            (None, Some((hi_i, _))) if guess < hi_i && guess > bound_l => bound_l = guess,
+            (Some((li, _)), None) if guess > li && guess < bound_r => bound_r = guess,
+            _ => return Ok(Some(approx(estimate_page(lo, hi, target, max_idx), PageResolutionSource::Margin))),
         }
     }
 
-    // Target fell outside [first_anchor, last_anchor] even after boundary probing:
-    // check exact 1-step boundary match (e.g., unnumbered page 1 immediately before page 2) or return nearest approximate page.
-    if let Some((&first_idx, &first_key)) = cache.anchors.iter().next()
-        && target < first_key
-    {
-        let diff = first_key.base.saturating_sub(target.base);
-        // Probe linearly a small step back (<= 4 pages) in case first body page wasn't sampled
-        for back in 1..=diff.min(4) {
-            if let Some(p) = first_idx.checked_sub(back)
-                && let Some(k) = probe_page_anchor(doc, cache, slot, p)?
-                && k == target
-            {
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: p,
-                    approximate: false,
-                }));
-            }
-        }
-        let est = first_idx.saturating_sub(diff);
-        return Ok(Some(ResolvedPdfPage {
-            page_index: est,
-            approximate: true,
-        }));
-    }
-
-    if let Some((&last_idx, &last_key)) = cache.anchors.iter().next_back()
-        && target > last_key
-    {
-        let diff = target.base.saturating_sub(last_key.base);
-        for fwd in 1..=diff.min(4) {
-            let p = last_idx.saturating_add(fwd);
-            if p < page_count
-                && let Some(k) = probe_page_anchor(doc, cache, slot, p)?
-                && k == target
-            {
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: p,
-                    approximate: false,
-                }));
-            }
-        }
-        let est = last_idx.saturating_add(diff).min(page_count - 1);
-        return Ok(Some(ResolvedPdfPage {
-            page_index: est,
-            approximate: true,
-        }));
-    }
-
-    Ok(None)
+    Ok(cache
+        .anchors
+        .iter()
+        .min_by_key(|(_, k)| k.base.abs_diff(target.base))
+        .map(|(&p, _)| approx(p, PageResolutionSource::Margin)))
 }
 
 fn locate_roman_page(
@@ -1371,75 +707,32 @@ fn locate_roman_page(
     cache: &mut BookFolioCache,
     target_val: u32,
 ) -> Result<Option<ResolvedPdfPage>, PdfError> {
-    if let Some(&Some(idx)) = cache.roman_cache.get(&target_val) {
-        return Ok(Some(ResolvedPdfPage {
-            page_index: idx,
-            approximate: false,
-        }));
-    }
-
-    ensure_profile_initialized(doc, cache)?;
-    let page_count = doc.pages().len() as u32;
-    if page_count == 0 {
-        return Ok(None);
-    }
-
-    let front_end = cache
-        .anchors
-        .keys()
-        .next()
-        .copied()
-        .unwrap_or(page_count)
-        .min(page_count)
-        .min(120);
-
-    // Quick probe near target_val - 1, target_val, target_val + 1 first (hits Oxford in 1-2 probes)
-    let quick_offsets = [0i32, 1, -1, 2, -2];
-    for delta in quick_offsets {
-        let cand = i64::from(target_val) - 1 + i64::from(delta);
-        if cand < 0 || cand >= i64::from(front_end) {
-            continue;
-        }
-        let idx = cand as u32;
-        let cands = extract_margin_candidates(doc, idx)?;
-        for c in cands {
-            if let ParsedPrintedTarget::Roman(val) = c.token {
-                if let std::collections::hash_map::Entry::Vacant(e) = cache.roman_cache.entry(val) {
-                    e.insert(Some(idx));
-                    cache.dirty = true;
-                }
-                if val == target_val {
-                    return Ok(Some(ResolvedPdfPage {
-                        page_index: idx,
-                        approximate: false,
-                    }));
+    if cache.roman_pages.is_none() {
+        ensure_profile_initialized(doc, cache)?;
+        let page_count = doc.pages().len() as u32;
+        let front_end = cache
+            .anchors
+            .keys()
+            .next()
+            .copied()
+            .unwrap_or(page_count)
+            .min(page_count)
+            .min(120);
+        let mut map = HashMap::new();
+        for idx in 0..front_end {
+            for c in extract_margin_candidates(doc, idx)? {
+                if let ParsedTarget::Roman(val) = c.token {
+                    map.entry(val).or_insert(idx);
                 }
             }
         }
+        cache.roman_pages = Some(map);
     }
-
-    // Bounded front-matter scan (cached so subsequent Roman lookups never rescan)
-    let scanned_limit = cache.roman_scanned_up_to.unwrap_or(0);
-    if scanned_limit < front_end {
-        for idx in scanned_limit..front_end {
-            let cands = extract_margin_candidates(doc, idx)?;
-            for c in cands {
-                if let ParsedPrintedTarget::Roman(val) = c.token {
-                    cache.roman_cache.entry(val).or_insert(Some(idx));
-                }
-            }
-        }
-        cache.roman_scanned_up_to = Some(front_end);
-    }
-
-    if let Some(&Some(idx)) = cache.roman_cache.get(&target_val) {
-        return Ok(Some(ResolvedPdfPage {
-            page_index: idx,
-            approximate: false,
-        }));
-    }
-
-    Ok(None)
+    Ok(cache
+        .roman_pages
+        .as_ref()
+        .and_then(|m| m.get(&target_val))
+        .map(|&p| exact(p, PageResolutionSource::Margin)))
 }
 
 fn normalize_chapter_key(raw: &str) -> String {
@@ -1449,25 +742,19 @@ fn normalize_chapter_key(raw: &str) -> String {
         .to_ascii_lowercase()
 }
 
-fn extract_chapter_number_from_toc_title(title: &str) -> Option<(String, bool)> {
-    let trimmed = title.trim();
-    if trimmed.is_empty() {
+fn extract_toc_chapter_key(title: &str) -> Option<(String, bool)> {
+    let folded = fold_vietnamese_search_text(title.trim());
+    if folded.is_empty()
+        || ["phan ", "part ", "section ", "muc luc", "phu luc"]
+            .iter()
+            .any(|p| folded.starts_with(p))
+    {
         return None;
     }
-    let folded = fold_vietnamese_search_text(trimmed);
-
-    // Explicitly skip Part / Section / Appendix containers
-    for skip in ["phan ", "part ", "section ", "muc luc", "phu luc"] {
-        if folded.starts_with(skip) {
-            return None;
-        }
-    }
-
-    // Pass 1: explicit chapter keyword
     for prefix in ["chuong ", "chapter ", "chap. ", "chap ", "ch. ", "ch ", "bai ", "muc "] {
         if let Some(rest) = folded.strip_prefix(prefix) {
-            let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '-'));
             let tok = rest
+                .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '-'))
                 .split(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '-' | '–' | '—'))
                 .next()
                 .unwrap_or("");
@@ -1481,98 +768,70 @@ fn extract_chapter_number_from_toc_title(title: &str) -> Option<(String, bool)> 
             }
         }
     }
-
-    // Pass 2: bare numbered chapter like "53. Anesthesia..." or "12: Airway" (exclude "1.1 Sub")
-    let bytes = folded.as_bytes();
-    let mut end = 0usize;
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-    }
-    if end > 0 && end <= 4 {
+    let end = folded.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if (1..=4).contains(&end) {
         let after = &folded[end..];
-        let is_subsection = after
+        let is_sub = after
             .strip_prefix('.')
             .is_some_and(|r| r.as_bytes().first().is_some_and(|b| b.is_ascii_digit()));
-        let valid_sep = after.is_empty()
-            || after.starts_with(". ")
-            || after.starts_with(": ")
-            || after.starts_with(" - ")
-            || after.starts_with(' ');
-        if !is_subsection && valid_sep {
+        if !is_sub
+            && (after.is_empty()
+                || after.starts_with(". ")
+                || after.starts_with(": ")
+                || after.starts_with(" - ")
+                || after.starts_with(' '))
+        {
             let key = normalize_chapter_key(&folded[..end]);
             if !key.is_empty() {
                 return Some((key, false));
             }
         }
     }
-
     None
 }
 
-fn collect_toc_chapters(
-    items: &[PdfTocItem],
-    explicit_map: &mut HashMap<String, (u8, u32)>,
-    bare_map: &mut HashMap<String, (u8, u32)>,
-) {
+fn collect_toc_chapters(items: &[PdfTocItem], out: &mut HashMap<String, (bool, u8, u32)>) {
     for item in items {
         if item.depth <= 2
             && let Some(pg) = item.page_index
-            && let Some((key, is_explicit)) = extract_chapter_number_from_toc_title(&item.title)
+            && let Some((key, explicit)) = extract_toc_chapter_key(&item.title)
         {
-            let target = if is_explicit {
-                &mut *explicit_map
-            } else {
-                &mut *bare_map
-            };
-            target
-                .entry(key)
-                .and_modify(|existing| {
-                    if item.depth < existing.0 {
-                        *existing = (item.depth, pg);
+            out.entry(key)
+                .and_modify(|cur| {
+                    if (explicit, std::cmp::Reverse(item.depth))
+                        > (cur.0, std::cmp::Reverse(cur.1))
+                    {
+                        *cur = (explicit, item.depth, pg);
                     }
                 })
-                .or_insert((item.depth, pg));
+                .or_insert((explicit, item.depth, pg));
         }
-        if !item.children.is_empty() {
-            collect_toc_chapters(&item.children, explicit_map, bare_map);
-        }
+        collect_toc_chapters(&item.children, out);
     }
 }
 
-fn ensure_toc_loaded(doc: &PdfDocument<'_>, cache: &mut BookFolioCache) {
-    if cache.toc_loaded {
-        return;
-    }
-    cache.toc_loaded = true;
-    let toc = crate::library::pdf_engine::extract_toc_from_doc_pub(doc);
-    let mut explicit_map: HashMap<String, (u8, u32)> = HashMap::new();
-    let mut bare_map: HashMap<String, (u8, u32)> = HashMap::new();
-    collect_toc_chapters(&toc, &mut explicit_map, &mut bare_map);
-
-    for (k, (_, pg)) in bare_map {
-        cache.toc_chapters.insert(k, pg);
-    }
-    for (k, (_, pg)) in explicit_map {
-        cache.toc_chapters.insert(k, pg);
-    }
-    cache.dirty = true;
-}
-
-fn lookup_chapter_in_map(map: &HashMap<String, u32>, chapter_hint: &str) -> Option<u32> {
+fn lookup_chapter(map: &HashMap<String, u32>, chapter_hint: &str) -> Option<u32> {
     let key = normalize_chapter_key(chapter_hint);
     if key.is_empty() {
         return None;
     }
-    if let Some(&pg) = map.get(&key) {
-        return Some(pg);
+    map.get(&key)
+        .copied()
+        .or_else(|| parse_roman_value(&key).and_then(|v| map.get(&v.to_string()).copied()))
+}
+
+fn toc_chapter_page(
+    doc: &PdfDocument<'_>,
+    cache: &mut BookFolioCache,
+    chapter_hint: &str,
+) -> Option<u32> {
+    if !cache.toc_loaded {
+        cache.toc_loaded = true;
+        let mut ranked = HashMap::new();
+        collect_toc_chapters(&extract_toc_from_doc_pub(doc), &mut ranked);
+        cache.toc_chapters = ranked.into_iter().map(|(k, (_, _, pg))| (k, pg)).collect();
     }
-    // Cross-match Roman <-> Arabic chapter hints (e.g. "Chương IV" vs "Chapter 4")
-    if let Some(val) = parse_roman_value(&key)
-        && let Some(&pg) = map.get(&val.to_string())
-    {
-        return Some(pg);
-    }
-    None
+    lookup_chapter(&cache.toc_chapters, chapter_hint)
 }
 
 fn ensure_pdf_page_labels(
@@ -1583,66 +842,42 @@ fn ensure_pdf_page_labels(
         return Ok(());
     }
     let page_count = doc.pages().len() as u32;
+    cache.page_labels_loaded = true;
     if page_count == 0 {
-        cache.page_labels_loaded = true;
         return Ok(());
     }
 
-    // Fast probe: in PDF /PageLabels (ISO 32000-1 §12.4.2), a label tree covers from index 0
-    // through the last page. Avoid loading thousands of pages when /PageLabels is absent.
-    let probe_indices = [0u32, page_count / 2, page_count - 1];
-    let mut probe_has_label = false;
-    for &p in &probe_indices {
-        let idx = PdfPageIndex::try_from(p).map_err(|_| PdfError::PageOutOfBounds {
-            page_index: p,
-            page_count,
-        })?;
-        let page = doc
-            .pages()
-            .get(idx)
-            .map_err(|e| PdfError::RenderFailed(format!("load page {p}: {e}")))?;
-        if page.label().is_some_and(|s| !s.trim().is_empty()) {
-            probe_has_label = true;
+    // Fast 3-page probe avoids loading thousands of pages when /PageLabels is absent.
+    let mut has_label = false;
+    for p in [0u32, page_count / 2, page_count - 1] {
+        if load_page(doc, p)?.label().is_some_and(|s| !s.trim().is_empty()) {
+            has_label = true;
             break;
         }
     }
-
-    if !probe_has_label {
+    if !has_label {
         cache.has_any_pdf_labels = false;
-        cache.page_labels_loaded = true;
         return Ok(());
     }
 
     let mut labels = Vec::with_capacity(page_count as usize);
-    let mut has_any = false;
-    for page_index in 0..page_count {
-        let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
-            page_index,
-            page_count,
-        })?;
-        let page = doc
-            .pages()
-            .get(idx)
-            .map_err(|e| PdfError::RenderFailed(format!("load page {page_index}: {e}")))?;
-        let lbl = page
-            .label()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        if lbl.is_some() {
-            has_any = true;
-        }
-        labels.push(lbl);
+    for p in 0..page_count {
+        labels.push(
+            load_page(doc, p)?
+                .label()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+        );
     }
+    cache.has_any_pdf_labels = labels.iter().any(Option::is_some);
     cache.page_labels = labels;
-    cache.has_any_pdf_labels = has_any;
-    cache.page_labels_loaded = true;
     Ok(())
 }
 
-/// Resolves a printed page label and/or chapter hint against a loaded `PdfDocument` using:
+/// Resolves a printed page label and/or chapter hint against a loaded `PdfDocument`:
 /// 1. Embedded PDF `/PageLabels` (exact),
-/// 2. Printed header/footer folio detection with sparse-anchor binary search (exact or nearest approximate),
-/// 3. PDF TOC/Outlines chapter matching (exact for chapter-only, approximate fallback when folios absent),
+/// 2. Printed margin folio detection with sparse-anchor search (exact or nearest approximate),
+/// 3. PDF TOC chapter matching (exact for chapter-only, approximate fallback for textless PDFs),
 /// 4. Fixed `page_label_offset` fallback (approximate when PDF has no readable folios).
 pub fn resolve_page_for_doc(
     doc: &PdfDocument<'_>,
@@ -1656,100 +891,53 @@ pub fn resolve_page_for_doc(
         return Ok(None);
     }
     let max_idx = page_count - 1;
-
     let clean_label = printed_label.map(str::trim).filter(|s| !s.is_empty());
     let clean_chapter = chapter_hint.map(str::trim).filter(|s| !s.is_empty());
 
-    // 1. Check PDF /PageLabels first (fastest and authoritative when present)
     if let Some(needle) = clean_label {
         ensure_pdf_page_labels(doc, cache)?;
         if cache.has_any_pdf_labels {
-            if let Some(exact_idx) = cache
-                .page_labels
-                .iter()
-                .position(|l| l.as_deref() == Some(needle))
-            {
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: exact_idx as u32,
-                    approximate: false,
-                }));
-            }
-            if let Some(ci_idx) = cache.page_labels.iter().position(|l| {
-                l.as_deref()
-                    .is_some_and(|s| s.eq_ignore_ascii_case(needle))
-            }) {
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: ci_idx as u32,
-                    approximate: false,
-                }));
-            }
-            // Authoritative /PageLabels exist in this PDF, and the label is absent.
-            return Ok(None);
+            return Ok(
+                find_label_index(&cache.page_labels, needle)
+                    .map(|p| exact(p, PageResolutionSource::Labels)),
+            );
         }
 
-        // 2. Printed header/footer folio detection directly from PDF
-        match parse_printed_target(needle) {
-            ParsedPrintedTarget::Numeric(target_key) => {
-                if let Some(resolved) =
-                    locate_numeric_page(doc, cache, target_key, clean_chapter)?
-                {
-                    return Ok(Some(resolved));
+        return match parse_target(needle) {
+            ParsedTarget::Numeric(target_key) => {
+                if let Some(res) = locate_numeric_page(doc, cache, target_key, clean_chapter)? {
+                    return Ok(Some(res));
                 }
-                // PDF had no readable text-layer folios (e.g. scanned PDF).
-                // Try TOC chapter fallback first if chapter_hint is present, else fixed offset fallback.
-                if let Some(ch) = clean_chapter {
-                    ensure_toc_loaded(doc, cache);
-                    if let Some(ch_idx) = lookup_chapter_in_map(&cache.toc_chapters, ch) {
-                        return Ok(Some(ResolvedPdfPage {
-                            page_index: ch_idx.min(max_idx),
-                            approximate: true,
-                        }));
-                    }
+                if let Some(ch) = clean_chapter
+                    && let Some(ch_idx) = toc_chapter_page(doc, cache, ch)
+                {
+                    return Ok(Some(approx(ch_idx.min(max_idx), PageResolutionSource::Toc)));
                 }
                 let raw_idx =
                     (i64::from(target_key.base) - 1).saturating_add(i64::from(page_label_offset));
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: raw_idx.clamp(0, i64::from(max_idx)) as u32,
-                    approximate: true,
-                }));
+                Ok(Some(approx(
+                    raw_idx.clamp(0, i64::from(max_idx)) as u32,
+                    PageResolutionSource::Offset,
+                )))
             }
-            ParsedPrintedTarget::Roman(val) => {
-                if let Some(resolved) = locate_roman_page(doc, cache, val)? {
-                    return Ok(Some(resolved));
-                }
-                let raw_idx = (i64::from(val) - 1).clamp(0, i64::from(max_idx)) as u32;
-                return Ok(Some(ResolvedPdfPage {
-                    page_index: raw_idx,
-                    approximate: true,
-                }));
-            }
-            ParsedPrintedTarget::Other(_) => {
-                if let Some(ch) = clean_chapter {
-                    ensure_toc_loaded(doc, cache);
-                    if let Some(ch_idx) = lookup_chapter_in_map(&cache.toc_chapters, ch) {
-                        return Ok(Some(ResolvedPdfPage {
-                            page_index: ch_idx.min(max_idx),
-                            approximate: true,
-                        }));
-                    }
-                }
-                return Ok(None);
-            }
-        }
+            ParsedTarget::Roman(val) => Ok(Some(
+                locate_roman_page(doc, cache, val)?.unwrap_or_else(|| {
+                    approx(
+                        (i64::from(val) - 1).clamp(0, i64::from(max_idx)) as u32,
+                        PageResolutionSource::Offset,
+                    )
+                }),
+            )),
+            ParsedTarget::Other => Ok(clean_chapter
+                .and_then(|ch| toc_chapter_page(doc, cache, ch))
+                .map(|ch_idx| approx(ch_idx.min(max_idx), PageResolutionSource::Toc))),
+        };
     }
 
-    // 3. Chapter-only citation (no printed_label): resolve directly via PDF TOC
     if let Some(ch) = clean_chapter {
-        ensure_toc_loaded(doc, cache);
-        if let Some(ch_idx) = lookup_chapter_in_map(&cache.toc_chapters, ch) {
-            return Ok(Some(ResolvedPdfPage {
-                page_index: ch_idx.min(max_idx),
-                approximate: false,
-            }));
-        }
-        return Ok(Some(ResolvedPdfPage {
-            page_index: 0,
-            approximate: true,
+        return Ok(Some(match toc_chapter_page(doc, cache, ch) {
+            Some(ch_idx) => exact(ch_idx.min(max_idx), PageResolutionSource::Toc),
+            None => approx(0, PageResolutionSource::Offset),
         }));
     }
 

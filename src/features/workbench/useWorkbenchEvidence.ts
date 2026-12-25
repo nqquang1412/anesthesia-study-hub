@@ -94,6 +94,7 @@ export function useWorkbenchEvidence({
 
   const [citationStatus, setCitationStatus] = useState<string | null>(null);
   const [resolvingCitationSource, setResolvingCitationSource] = useState<string | null>(null);
+  const resolvingCitationRef = useRef<boolean>(false);
   const isResolvingCitation = resolvingCitationSource !== null;
 
   const [evidenceTarget, setEvidenceTarget] = useState<EvidenceTarget | null>(null);
@@ -418,9 +419,10 @@ export function useWorkbenchEvidence({
 
   const handleResolveCitation = useCallback(
     async (referenceSource: string) => {
-      if (isStrictExam || !referenceSource.trim() || isResolvingCitation) {
+      if (isStrictExam || !referenceSource.trim() || resolvingCitationRef.current) {
         return;
       }
+      resolvingCitationRef.current = true;
       const seq = ++citationSeqRef.current;
       const trigger = document.activeElement;
       const index = Array.from(splitHostRef.current?.querySelectorAll('.citation-card-btn') ?? [])
@@ -457,16 +459,18 @@ export function useWorkbenchEvidence({
         }
       } finally {
         if (!unmountedRef.current && citationSeqRef.current === seq) {
+          resolvingCitationRef.current = false;
           setResolvingCitationSource(null);
         }
       }
     },
-    [isStrictExam, isResolvingCitation, openEvidence, evidenceTarget?.bookId, leaveReader, unmountedRef, isDesktop, splitHostRef],
+    [isStrictExam, openEvidence, evidenceTarget?.bookId, leaveReader, unmountedRef, isDesktop, splitHostRef],
   );
 
   const handleCloseSplitPane = useCallback(() => {
-    if (isResolvingCitation) {
+    if (resolvingCitationRef.current) {
       citationSeqRef.current++;
+      resolvingCitationRef.current = false;
       setResolvingCitationSource(null);
     }
     const prevBookId = desktopOpenedBookIdRef.current;
@@ -476,7 +480,7 @@ export function useWorkbenchEvidence({
     }
     setSplitOpen(false);
     setRightTab('pdf');
-  }, [activeLibraryBookIdRef, isResolvingCitation]);
+  }, [activeLibraryBookIdRef]);
 
   const handleToggleSplitPane = useCallback(() => {
     if (isStrictExam || !isDesktop) {
@@ -683,6 +687,7 @@ export function useWorkbenchEvidence({
   const resetForPreviewDetail = useCallback(() => {
     citationSeqRef.current++;
     termLookupSeqRef.current++;
+    resolvingCitationRef.current = false;
     setResolvingCitationSource(null);
     setInlineClozeSeed(null);
     setCitationStatus(null);
@@ -693,6 +698,7 @@ export function useWorkbenchEvidence({
   const resetForStrictExam = useCallback(() => {
     citationSeqRef.current++;
     termLookupSeqRef.current++;
+    resolvingCitationRef.current = false;
     setResolvingCitationSource(null);
     setSplitOpen(false);
     setMobileSheetOpen(false);
@@ -712,6 +718,7 @@ export function useWorkbenchEvidence({
   const syncAfterSessionStateApplied = useCallback((_next: StudySessionStateDto) => {
     citationSeqRef.current++;
     termLookupSeqRef.current++;
+    resolvingCitationRef.current = false;
     setResolvingCitationSource(null);
     setCitationStatus(null);
     setSelectedTerm(null);
