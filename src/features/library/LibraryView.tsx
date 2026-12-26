@@ -715,8 +715,13 @@ function LibraryContent({
     const crossed = draftCanPin.current !== canPin;
     draftCanPin.current = canPin;
     if (sidebarShown || !sidebarDraft.current) return;
-    if (!crossed || viewMode !== 'reader') sidebarDraft.current = null;
-    else if (canPin) setSidebarChoice(true);
+    if (!crossed || viewMode !== 'reader') {
+      sidebarDraft.current = null;
+      return;
+    }
+    // Ngăn kéo mở sau sẽ đè lên câu hỏi bỏ nháp đang chờ, nên coi như chọn ở lại.
+    document.querySelector('dialog.ash-confirm[open]')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    if (canPin) setSidebarChoice(true);
     else setMobileDrawerOpen(true);
   }, [canPin, sidebarShown, viewMode]);
   // Thông báo đã đọc không được đọc lại khi thanh bên dựng lại.
