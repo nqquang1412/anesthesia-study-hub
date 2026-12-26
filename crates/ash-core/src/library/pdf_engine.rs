@@ -155,6 +155,11 @@ enum HighPriorityCommand {
         file_path: PathBuf,
         reply: Sender<Result<PdfBookMetadata, PdfError>>,
     },
+    InspectPages {
+        file: File,
+        indices: Vec<u32>,
+        reply: Sender<Result<u32, PdfError>>,
+    },
     OpenBookVerified {
         book_id: Uuid,
         file: File,
@@ -284,6 +289,16 @@ pub fn open_and_verify_pdf_file(
     file_path: &Path,
     expected_sha256: &str,
 ) -> Result<(File, u64), PdfError> {
+    let mut file = open_pdf_for_read(file_path)?;
+    let (actual, len) = hash_pdf_file(&mut file)?;
+    if !actual.eq_ignore_ascii_case(expected_sha256) {
+        return Err(PdfError::DigestMismatch);
+    }
+    Ok((file, len))
+}
+
+/// Dùng chung điều kiện mở tệp của Thư viện, kể cả khi kiểm tra lại cache Tra nhanh.
+pub fn open_pdf_for_read(file_path: &Path) -> Result<File, PdfError> {
     let pre_md = match fs::symlink_metadata(file_path) {
         Ok(md) => md,
         Err(err) if err.kind() == ErrorKind::NotFound => {
@@ -310,7 +325,7 @@ pub fn open_and_verify_pdf_file(
         // FILE_SHARE_READ (0x1): prevent concurrent mutation or unlink while verified bytes load.
         opts.share_mode(0x1);
     }
-    let mut file = match opts.open(file_path) {
+    let file = match opts.open(file_path) {
         Ok(f) => f,
         Err(err) if err.kind() == ErrorKind::NotFound => {
             return Err(PdfError::FileNotFound(file_path.to_path_buf()));
@@ -331,6 +346,12 @@ pub fn open_and_verify_pdf_file(
         ));
     }
 
+    Ok(file)
+}
+
+/// Băm toàn tệp trên chính handle sẽ đưa vào PDFium, trả con trỏ về đầu tệp.
+pub fn hash_pdf_file(file: &mut File) -> Result<(String, u64), PdfError> {
+    file.rewind().map_err(|e| PdfError::RenderFailed(e.to_string()))?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     let mut total_bytes = 0u64;
@@ -352,13 +373,10 @@ pub fn open_and_verify_pdf_file(
         use std::fmt::Write as _;
         let _ = write!(&mut actual_hex, "{b:02x}");
     }
-    if !actual_hex.eq_ignore_ascii_case(expected_sha256) {
-        return Err(PdfError::DigestMismatch);
-    }
 
     file.seek(SeekFrom::Start(0))
         .map_err(|e| PdfError::RenderFailed(format!("rewind verified PDF handle failed: {e}")))?;
-    Ok((file, total_bytes))
+    Ok((actual_hex, total_bytes))
 }
 
 struct TextLayoutLruCache {
@@ -1467,6 +1485,25 @@ fn handle_high_priority_command<'a>(
             };
             let _ = reply.send(res);
         }
+        HighPriorityCommand::InspectPages { file, indices, reply } => {
+            // Tài liệu ngắn hạn. Không đăng ký vào LRU hoặc thay handle của trình đọc.
+            let result = (|| {
+                let doc = pdfium.load_pdf_from_reader(file, None)
+                    .map_err(|e| PdfError::RenderFailed(e.to_string()))?;
+                let pages = doc.pages();
+                let page_count = pages.len() as u32;
+                for page_index in indices {
+                    if page_index >= page_count {
+                        return Err(PdfError::PageOutOfBounds { page_index, page_count });
+                    }
+                    let index = PdfPageIndex::try_from(page_index)
+                        .map_err(|_| PdfError::PageOutOfBounds { page_index, page_count })?;
+                    pages.get(index).map_err(|e| PdfError::RenderFailed(e.to_string()))?;
+                }
+                Ok(page_count)
+            })();
+            let _ = reply.send(result);
+        }
         HighPriorityCommand::OpenBookVerified {
             book_id,
             file,
@@ -2034,6 +2071,15 @@ impl PdfEngine {
             && queue.send(LowPriorityCommand::ReleaseTemporary(tx)).is_ok() {
             let _ = rx.recv();
         }
+    }
+
+    /// Đọc số trang thật và thử nạp các trang đích mà không mở phiên đọc.
+    pub fn inspect_pages(&self, file: File, indices: Vec<u32>) -> Result<u32, PdfError> {
+        let (reply, rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::InspectPages { file, indices, reply })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        rx.recv().map_err(|_| PdfError::WorkerClosed)?
     }
 
     pub fn open_book(&self, book_id: Uuid, file_path: PathBuf) -> Result<PdfBookMetadata, PdfError> {

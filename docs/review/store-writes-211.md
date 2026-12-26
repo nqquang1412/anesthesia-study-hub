@@ -30,6 +30,7 @@
 | `backupConfirmRestore`, `syncResetFromDrive` | SyncAndBackupPanel | Sở hữu cổng `beginStoreRestore`. Tự xếp hàng sẽ chờ chính mình. |
 | `backupPreflightInternal`, `backupPreflightZipDialog`, `backupCancelRestorePreflight`, `syncGoogleCancelSignIn` | SyncAndBackupPanel | Quản lý vé kiểm tra hoặc hủy lượt đăng nhập. Phải cho phép hủy và dọn tài nguyên. |
 | `flashcardPickImageFile`, `libraryPickPdfFiles`, `qbankPickGmhsZipWindows` | FlashcardEditorModal, LibraryView, SettingsView | Chỉ chọn đường dẫn. Chốt thế hệ trước khi chọn và kiểm tra tại lệnh nhập, kể cả khi phải bấm Nhập gói riêng. |
+| `quick_list`, `quick_get`, `quick_source` | resources/quick/model | Chỉ đọc gói và kho đang mở. Không quét nộp bài thi hết hạn, ghi thời điểm đọc hoặc lưu trang. |
 | `studio_exam` chỉ có `session`, `osce_resume`, `osce_history` | ExamInsights, Resources | Chỉ đọc. Hàm `request(op)` trong resources/model chuyển tiếp lệnh, kiểm tra ở nơi gọi. |
 | `studio_cram`, `studio_card_action`, `practiceCramQuestions`, `practiceApply` với `openItem`, `studio_image` | Studio, WorkbenchView, ImageReview, OcclusionThumbnail | Trạng thái luyện tập hoặc hiển thị ảnh trong bộ nhớ, không ghi dữ liệu học vào kho. |
 | `ui_prefs_set`, `ui_prefs_reset`, `set_system_bar_theme`, `set_window_title`, `androidTakePendingSafNotice` | uiPrefs, App, AppShell | Tùy chọn giao diện, cửa sổ hoặc đọc 1 lần thông báo SAF bị gián đoạn tách khỏi kho học. |

@@ -145,6 +145,7 @@ pub struct DbManager {
     pub(crate) image_request: AtomicU64,
     pub(crate) revealed_card: Mutex<Option<(String, i64)>>,
     pub cross_book: super::cross_book::Service,
+    pub(super) quick_files: super::quick::VerifiedFiles,
     pub storage_op_lock: Arc<Mutex<()>>,
     pub activity_gate: Arc<StorageActivityGate>,
     health: Mutex<StoreHealthState>,
@@ -163,6 +164,7 @@ impl DbManager {
         Self {
             store_generation: AtomicU64::new(1),
             cross_book: Default::default(),
+            quick_files: Default::default(),
             storage_op_lock: Arc::new(Mutex::new(())),
             activity_gate: Arc::new(StorageActivityGate::new()),
             health: Mutex::new(health),
@@ -441,6 +443,19 @@ impl DbManager {
                 .map_err(|_| "practice mutex poisoned")?;
             f(conn, &mut practice)
         })
+    }
+
+    /// Giữ thứ tự khóa của with_practice. Không tự mở lại kết nối vì ensure_open
+    /// có thể tạm dừng và ghi lượt OSCE khi mở kho.
+    pub(super) fn with_practice_readonly<T>(
+        &self,
+        f: impl FnOnce(&Connection, &PracticeStore) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let guard = self.lock_conn_raw()?;
+        self.check_ready()?;
+        let conn = guard.as_ref().ok_or("storage_busy")?;
+        let practice = self.lock_practice_raw()?;
+        f(conn, &practice)
     }
 
     pub fn with_study<T>(
