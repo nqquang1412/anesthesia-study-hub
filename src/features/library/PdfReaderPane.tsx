@@ -61,6 +61,7 @@ export interface PdfHighlightClozeTarget {
 export interface PdfEvidenceHandle {
   dismissSearch: () => boolean;
   dismissActiveLayer?: () => boolean;
+  sourcePosition?: () => { pageIndex: number; matchRects?: NormalizedRect[] };
 }
 
 export interface PdfReaderPaneProps {
@@ -523,6 +524,11 @@ export function PdfReaderPane({
         ?.focus();
     };
     return {
+      sourcePosition: () => ({
+        pageIndex: viewport.visiblePage,
+        matchRects: !search.searchOpen && viewport.visiblePage === jumpToPage && temporary?.length
+          ? temporary : undefined,
+      }),
       dismissSearch: () => {
         if (!search.searchOpen) return false;
         search.closeSearchBar();
@@ -552,6 +558,9 @@ export function PdfReaderPane({
       },
     };
   }, [
+    viewport.visiblePage,
+    jumpToPage,
+    temporary,
     annotations.highlightDraft,
     annotations.pendingTouchSelection,
     annotations.bookmarkPopoverOpen,

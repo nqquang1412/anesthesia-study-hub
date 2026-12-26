@@ -728,7 +728,6 @@ export function usePdfViewportScroll({
       // Dùng kích thước trang đã bố trí, không cần đợi ảnh hay lớp chữ.
       const slot = pageLayoutSlots.slots[hit.pageIndex];
       if (!slot) return;
-      readingAnchor.current = null;
       const page = container.firstElementChild?.children[hit.pageIndex];
       const bounds = page?.getBoundingClientRect();
       const viewport = container.getBoundingClientRect();
@@ -768,7 +767,16 @@ export function usePdfViewportScroll({
         hit.rects.map(r => [top + r.y * height, top + (r.y + Math.max(r.h, 0.006)) * height]),
       );
       const offset = (container.scrollTop - top) / height;
-      setScrollOffsetPermille(Math.max(0, Math.round(offset * 1000)));
+      const offsetPermille = Math.max(0, Math.round(offset * 1000));
+      // Khi Tìm bỏ khung tô, Tra nhanh vẫn cần neo theo trang để đổi độ rộng.
+      // Thư viện giữ nguyên vị trí pixel khi đóng tìm kiếm và nhận khổ trang muộn.
+      readingAnchor.current = preview ? {
+        bookId,
+        pageIndex: hit.pageIndex,
+        offsetPermille,
+        insetPx: Math.max(0, top - container.scrollTop),
+      } : null;
+      setScrollOffsetPermille(offsetPermille);
       programmaticScroll.current = { top: container.scrollTop, left: container.scrollLeft };
       if (pendingScroll) setPendingScroll(null);
       return;
@@ -806,7 +814,7 @@ export function usePdfViewportScroll({
     // Chỉ bỏ qua sự kiện do chính lần đặt vị trí này, không nuốt cuộn tay cùng khung hình.
     programmaticScroll.current = { top: container.scrollTop, left: container.scrollLeft };
     if (pendingScroll) setPendingScroll(null);
-  }, [pendingScroll, bookId, pageLayoutSlots, scrollContainerRef, viewportBox.clientHeight]);
+  }, [pendingScroll, bookId, pageLayoutSlots, preview, scrollContainerRef, viewportBox.clientHeight]);
 
   const ensureMetricsWindow = useCallback(
     (targetBookId: string, centerPage: number, totalPages: number, openGen: number) => {

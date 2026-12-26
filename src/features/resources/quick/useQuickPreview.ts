@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { subscribeStoreGeneration } from '../../../lib/storeGeneration';
 import { ashApi, type NormalizedRect } from '../../../lib/tauriApi';
-import { previewSource, type QuickMatch, type QuickPage, type QuickPreview } from './model';
+import { previewSource, type PageLabel, type QuickMatch, type QuickPage, type QuickPreview } from './model';
 
 export type SourceSelection = {
   itemId: string;
@@ -12,6 +12,8 @@ export type SourceSelection = {
   label: string;
   triggerId: string;
   fallbackId?: string;
+  labels?: PageLabel[];
+  page?: PageLabel;
 };
 
 type Verified = Extract<QuickMatch, { status: 'verified' }>;
@@ -43,12 +45,14 @@ function validRect({ x, y, w, h }: NormalizedRect) {
 
 function resolve(
   results: QuickMatch[], generation: number, document: QuickPreview | undefined,
-  choice: Option | undefined, jumpSeq: number,
+  choice: Option | undefined, jumpSeq: number, label?: PageLabel,
 ): State {
   const options = results.flatMap(match => match.status === 'verified'
-    ? match.pages.map(page => ({ match, page })) : []);
+    ? match.pages.filter(page => !label || (match.editionId === label.editionId &&
+        match.language === label.language && page.pdfPage === label.number))
+      .map(page => ({ match, page })) : []);
   if (!options.length) {
-    return { kind: 'error', message: results.some(r => r.status === 'verified') ? noPage : unavailable(results) };
+    return { kind: 'error', message: results.some(r => r.status === 'verified') ? invalid : unavailable(results) };
   }
   if (!choice && options.length > 1) return { kind: 'choose', options };
   const option = choice ? options.find(({ match, page }) =>
@@ -71,7 +75,8 @@ function release(document?: QuickPreview) {
 export function useQuickPreview(selection: SourceSelection) {
   const { itemId, revisionId, anchorId, rowId, jumpSeq } = selection;
   const key = JSON.stringify([itemId, revisionId, rowId, anchorId, jumpSeq]);
-  const [request, setRequest] = useState<{ key: string; choice?: Option }>();
+  const [request, setRequest] = useState<{ key: string; choice?: Option; label?: PageLabel }>();
+  const label = request?.key === key ? request.label : selection.page;
   const choice = request?.key === key ? request.choice : undefined;
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [slow, setSlow] = useState(false);
@@ -100,22 +105,31 @@ export function useQuickPreview(selection: SourceSelection) {
       live = false;
       finish({ kind: 'error', message: 'Kho dữ liệu đã thay đổi.' });
     });
-    void previewSource({ itemId, revisionId }, anchorId, choice?.match, current.current)
-      .then(({ results, preview, storeGeneration }) => {
+    void Promise.resolve().then(async () => {
+      if (!live) return;
+      try {
+        const { results, preview, storeGeneration } = await previewSource(
+          { itemId, revisionId }, anchorId, choice?.match ?? label, current.current,
+        );
         // Chỉ đóng handle mới của lượt trả muộn, kể cả khi đã quay lại cùng UUID sách.
         if (!live) return release(preview);
-        const next = resolve(results, storeGeneration, preview ?? current.current, choice, jumpSeq);
+        const next = resolve(results, storeGeneration, preview ?? current.current, choice, jumpSeq, label);
         if (next.kind !== 'ready') release(preview);
         finish(next);
-      }, () => {
+      } catch {
         if (live) finish({ kind: 'error', message: invalid });
-      });
+      }
+    });
     return () => {
       live = false;
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [key, itemId, revisionId, anchorId, jumpSeq, choice, request]);
+  }, [key, itemId, revisionId, anchorId, jumpSeq, choice, request, label]);
 
-  return { state, slow, select: (option?: Option) => setRequest({ key, choice: option }) };
+  return {
+    state, slow, label,
+    select: (choice?: Option) => setRequest({ key, label, choice }),
+    switchPage: (page: PageLabel) => setRequest({ key, label: page }),
+  };
 }

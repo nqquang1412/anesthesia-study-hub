@@ -1,8 +1,8 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { FlowLinks } from '../Editor';
 import type { Step } from '../model';
-import { Drug } from './Drug';
-import { Endnotes, Notes, ReferenceProvider, References } from './References';
+import { Drug, type Expansion } from './Drug';
+import { Notes, ReferenceProvider, References, type ReferenceProps } from './References';
 import type { Content, Expression, Lookup, QuickDetail } from './model';
 
 function LookupTable({ title, rows }: { title: string; rows: Lookup[] }) {
@@ -14,7 +14,7 @@ function LookupTable({ title, rows }: { title: string; rows: Lookup[] }) {
         {rows.map((row, index) => (
           <div className="quick-pair" key={index}>
             <dt>{row.label}</dt>
-            <dd><strong>{row.value}</strong> <References ids={row.anchorIds} /></dd>
+            <dd><strong>{row.value}</strong> <References ids={row.anchorIds} rowId={title + index} context={row.label} /></dd>
           </div>
         ))}
       </dl>
@@ -24,7 +24,7 @@ function LookupTable({ title, rows }: { title: string; rows: Lookup[] }) {
 
 const operators = { add: '+', subtract: '−', multiply: '×', divide: '÷' };
 
-function expression(node: Expression, citations: Lookup[], precedence = 0): ReactNode {
+function expression(node: Expression, citations: Lookup[], precedence = 0, path = 'case'): ReactNode {
   switch (node.kind) {
     case 'symbol': return <i>{node.id}</i>;
     case 'coefficient':
@@ -33,14 +33,14 @@ function expression(node: Expression, citations: Lookup[], precedence = 0): Reac
         citations.push({ label: node.value, value: node.unit ?? '', anchorIds: node.anchorIds });
       }
       return node.value;
-    case 'sqrt': return <>√({expression(node.operand, citations)})</>;
+    case 'sqrt': return <>√({expression(node.operand, citations, 0, path)})</>;
     case 'cases':
       return (
         <span className="quick-cases">
           {node.branches.map((branch, index) => (
             <span key={index}>
-              <span>{branch.condition} <References ids={branch.anchorIds} /></span>
-              <span className="quick-branch-expression">{expression(branch.expression, citations)}</span>
+              <span>{branch.condition} <References ids={branch.anchorIds} rowId={path + ':' + index} context={branch.condition} /></span>
+              <span className="quick-branch-expression">{expression(branch.expression, citations, 0, path + ':' + index)}</span>
             </span>
           ))}
         </span>
@@ -49,8 +49,8 @@ function expression(node: Expression, citations: Lookup[], precedence = 0): Reac
       const fraction = node.op === 'divide';
       const rank = node.op === 'multiply' ? 2 : 1;
       const nested = rank < precedence;
-      const left = expression(node.left, citations, fraction ? 0 : rank);
-      const right = expression(node.right, citations, fraction ? 0 : rank + Number(node.op === 'subtract'));
+      const left = expression(node.left, citations, fraction ? 0 : rank, path + 'L');
+      const right = expression(node.right, citations, fraction ? 0 : rank + Number(node.op === 'subtract'), path + 'R');
       return fraction ? (
         <span className="quick-fraction">
           <span>{left}</span><span className="sr-only">chia cho</span><span>{right}</span>
@@ -81,7 +81,7 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
             <tr key={symbol.id}>
               <th scope="row"><i>{symbol.id}</i></th>
               <td>{symbol.label}</td>
-              <td>{symbol.domain} {symbol.unit} <References ids={symbol.anchorIds} /></td>
+              <td>{symbol.domain} {symbol.unit} <References ids={symbol.anchorIds} rowId={"symbol:" + symbol.id} context={symbol.label} /></td>
             </tr>
           ))}
         </tbody>
@@ -91,14 +91,14 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
           {Array.from(bySource, ([key, rows]) => (
             <span key={key}>
               {rows.map(row => [row.label, row.value].filter(Boolean).join(' ')).join(' · ')}{' '}
-              <References ids={rows[0].anchorIds} />
+              <References ids={rows[0].anchorIds} rowId={"coeff:" + key} context="Hệ số" />
             </span>
           ))}
         </p>
       )}
       <LookupTable title="Giá trị tính sẵn" rows={content.reference} />
       {!!content.limits.length && <h3>Giới hạn áp dụng</h3>}
-      <Notes notes={content.limits} />
+      <Notes notes={content.limits} rowId="limits" />
     </>
   );
 }
@@ -170,7 +170,7 @@ function Flow({ nodes }: { nodes: Step[] }) {
             <li key={node.id} className={side ? 'quick-side' : fork ? 'quick-fork' : undefined}>
               <div className="quick-node">
                 <h3 id={'quick-step-' + node.id} tabIndex={-1}>{node.prompt}</h3>
-                <p>{node.answer} <References ids={[node.source]} /></p>
+                <p>{node.answer} <References ids={[node.source]} rowId={node.id} context={node.prompt} /></p>
               </div>
               {fork && <div className="quick-across">
                 <FlowLinks edges={node.edges.slice(0, 1)} label={label} reading />
@@ -193,15 +193,14 @@ function Flow({ nodes }: { nodes: Step[] }) {
   );
 }
 
-export function QuickArticle({ item, onOpenR1 }: {
-  item: QuickDetail;
+export function QuickArticle({ item, onOpenR1, active, onSelect, ...expansion }: ReferenceProps & Expansion & {
   onOpenR1: (item: QuickDetail) => void;
 }) {
   const { content, r1 } = item;
   return (
-    <ReferenceProvider item={item}>
+    <ReferenceProvider item={item} active={active} onSelect={onSelect}>
       <p className="quick-scope">{item.scope}</p>
-      {content.kind === 'drug' && <Drug content={content} />}
+      {content.kind === 'drug' && <Drug content={content} {...expansion} />}
       {content.kind === 'formula' && <Formula content={content} />}
       {content.kind === 'score' && (
         <>
@@ -218,8 +217,7 @@ export function QuickArticle({ item, onOpenR1 }: {
         </button>
       )}
       <h3>Nguồn</h3>
-      <Endnotes />
-      {content.kind === 'drug' && <Notes notes={[content.class]} />}
+      {content.kind === 'drug' && <Notes notes={[content.class]} rowId="class" />}
       {item.sources.map(source => (
         <p className="quick-note" key={source.sourceId}>
           {[source.author, source.title, source.edition, source.version, source.location, source.url]

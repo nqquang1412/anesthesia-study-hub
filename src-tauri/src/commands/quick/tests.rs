@@ -124,6 +124,15 @@ fn empty_pack_and_read_only_catalog_do_not_expose_unchecked_pages() {
     assert_eq!(detail["anchors"][0]["anchorId"], "a1");
     assert_eq!(detail["sources"][0]["sourceId"], "a");
     assert!(detail["anchors"][0].get("pages").is_none());
+    let labels = detail["anchors"][0]["labels"].as_array().unwrap();
+    assert_eq!(labels.len(), 3);
+    assert_eq!(labels[0]["number"], 1);
+    assert_eq!(labels[1]["language"], "en");
+    for label in labels {
+        for key in ["bookId", "fileSha256", "pageIndex", "rects"] {
+            assert!(label.get(key).is_none());
+        }
+    }
     assert!(detail["r1"].is_null());
     for bad in [
         Request::Get(ID.into(), "wrong".into()),
@@ -135,6 +144,8 @@ fn empty_pack_and_read_only_catalog_do_not_expose_unchecked_pages() {
     assert_no_target(&store.call(&pack, source()).unwrap()["results"][0], "notInLibrary");
     let mut no_map = fixture();
     no_map.editions = None;
+    let detail = store.call(&no_map, Request::Get(ID.into(), REV.into())).unwrap();
+    assert_eq!(detail["anchors"][0]["labels"], json!([]));
     assert_eq!(store.call(&no_map, source()).unwrap()["status"], "citationOnly");
     assert_eq!(store.reads(), 0);
 }
@@ -409,6 +420,7 @@ fn preview_reads_once_keeps_library_open_and_does_not_write_even_on_reselection(
         assert_eq!(engine.get_page_metrics_window(id, 0, 4).unwrap().len(), 4);
         let again = store.call(&pack, preview(Preview {
             current_book_id: Some(book.clone()),
+            current_handle_id: Some(id),
             current_generation: opened["storeGeneration"].as_u64(),
             ..Default::default()
         })).unwrap();
@@ -421,6 +433,41 @@ fn preview_reads_once_keeps_library_open_and_does_not_write_even_on_reselection(
     assert_eq!(changes(), before);
     assert_eq!(store.reads(), 1);
     engine.close_book(library).unwrap();
+    assert_eq!(engine.memory_stats().open_doc_count, 0);
+}
+
+#[test]
+fn reopens_evicted_preview_after_three_books_and_checks_each_handle() {
+    let store = TestStore::new();
+    let pack = fixture();
+    let (book, _) = store.import(&pdf("vi", 0));
+    let engine = &store.guard.engine;
+    let first = store.call(&pack, preview(Preview::default())).unwrap();
+    let old = uuid::Uuid::parse_str(first["preview"]["handleId"].as_str().unwrap()).unwrap();
+    let generation = first["storeGeneration"].as_u64().unwrap();
+    let sha = first["preview"]["fileSha256"].as_str().unwrap();
+    assert!(!engine.has_verified_book(old, generation + 1, sha).unwrap());
+    assert!(!engine.has_verified_book(old, generation, "other").unwrap());
+    let mut handles = vec![];
+    for title in ["b", "c"] {
+        let (_, path) = store.import(&pdf(title, 0));
+        let id = uuid::Uuid::new_v4();
+        engine.open_book(id, path).unwrap();
+        handles.push(id);
+    }
+    assert!(!engine.has_verified_book(old, generation, sha).unwrap());
+    let again = store.call(&pack, preview(Preview {
+        current_book_id: Some(book),
+        current_handle_id: Some(old),
+        current_generation: Some(generation),
+        ..Default::default()
+    })).unwrap();
+    let new = uuid::Uuid::parse_str(again["preview"]["handleId"].as_str().unwrap()).unwrap();
+    assert_ne!(new, old);
+    assert!(engine.has_verified_book(new, generation, sha).unwrap());
+    for id in handles.into_iter().chain([new]) {
+        engine.close_book(id).unwrap();
+    }
     assert_eq!(engine.memory_stats().open_doc_count, 0);
 }
 

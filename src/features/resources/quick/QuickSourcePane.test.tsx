@@ -154,7 +154,7 @@ it.each([1, 1.25, 1.5])('căn cả hai trục ở DPI ×%s, đổi khổ muộn,
   expect(surface().querySelectorAll('[data-source-rect]')).toHaveLength(2);
   expect(query('.pdf-reader').dataset.scalePermille).toBe(zoom);
   expect(ipc).toHaveBeenCalledWith('quick_source', expect.objectContaining({
-    preview: expect.objectContaining({ currentBookId: 'a', currentGeneration: 3 }),
+    preview: expect.objectContaining({ currentBookId: 'a', currentHandleId: 'handle-a', currentGeneration: 3 }),
   }));
   await act(async () => {
     view.scrollLeft = 0;
@@ -166,6 +166,44 @@ it.each([1, 1.25, 1.5])('căn cả hai trục ở DPI ×%s, đổi khổ muộn,
   await hide();
   expect(ipc.mock.calls.map(([cmd]) => cmd)).toEqual(['quick_source', 'quick_source', 'library_close_book']);
   Object.defineProperty(window, 'devicePixelRatio', { value: original, configurable: true });
+});
+
+it('sau Tìm → Escape, đổi độ rộng vẫn neo đúng trang nguồn và vị trí đang đọc', async () => {
+  ipc.mockResolvedValueOnce(source());
+  await show();
+  const view = query('.ash-paper-surface');
+  let width = 800;
+  Object.defineProperties(view, {
+    clientWidth: { get: () => width },
+    clientHeight: { value: 240 },
+  });
+  const resize = () => act(async () => { window.dispatchEvent(new Event('resize')); });
+  await resize();
+  expect(marks()).toHaveLength(2);
+  const page = () => query('[data-page-canvas="2"]');
+  const height = () => parseFloat(page().style.height);
+  const initialHeight = height();
+  const initialTop = view.scrollTop;
+  view.focus();
+  await act(async () => { key(view, { key: 'f', ctrlKey: true }); });
+  const input = query('[data-testid=pdf-search-input]');
+  expect(input).toBeTruthy();
+  await act(async () => { key(input, { key: 'Escape' }); });
+  expect(query('[data-testid=pdf-search-input]')).toBeNull();
+  expect(marks()).toHaveLength(0);
+
+  width = 400;
+  await resize();
+  expect(height()).toBeLessThan(initialHeight);
+  expect(view.scrollTop).toBeLessThan(initialTop);
+  await act(async () => {
+    view.scrollTop += 1;
+    view.dispatchEvent(new Event('scroll'));
+  });
+  expect(query<HTMLInputElement>('[aria-label="Số trang PDF"]').value).toBe('3');
+  width = 800;
+  await resize();
+  expect(Math.abs(view.scrollTop - initialTop)).toBeLessThan(5);
 });
 
 it('tìm rồi đổi trang nguồn khi số đo và kết quả cũ chưa về', async () => {
@@ -278,4 +316,41 @@ it('nhiều trang phải chọn, khung không hợp lệ chỉ mở trang và b�
   expect(query<HTMLInputElement>('[aria-label="Số trang PDF"]').value).toBe('5');
   expect(marks()).toHaveLength(0);
   expect(host.textContent).toContain('Chưa có vùng tô');
+});
+
+it('nguồn chỉ có trang không truyền khung rỗng làm Thư viện báo lỗi tìm cụm từ', async () => {
+  const value = source();
+  value.results[0].pages[0].rects = [];
+  ipc.mockResolvedValueOnce(value);
+  const open = vi.fn();
+  await act(async () => root.render(<QuickSourcePane selection={{
+    itemId: 'a', revisionId: 'r', rowId: '1', anchorId: 'a', jumpSeq: 1, label: 'Dòng 1', triggerId: trigger.id,
+  }} fullScreen={false} onClose={close} onLibrary={open} />));
+  expect(host.textContent).toContain('Chưa có vùng tô');
+  await act(async () => query('.quick-actions button').click());
+  expect(open).toHaveBeenCalledWith({ bookId: 'a', pageIndex: 2, highlightId: null, matchRects: undefined });
+});
+
+it('Quay lại lùi một lớp, không mang khung cũ sang Thư viện sau khi tìm hoặc chuyển trang', async () => {
+  const open = vi.fn();
+  ipc.mockResolvedValueOnce(source());
+  await act(async () => root.render(<QuickSourcePane selection={{
+    itemId: 'a', revisionId: 'r', rowId: '1', anchorId: 'a', jumpSeq: 1, label: 'Dòng 1', triggerId: trigger.id,
+  }} fullScreen={false} onClose={close} onLibrary={open} />));
+  const library = () => act(async () => query('.quick-actions button').click());
+  await click('Đọc toàn màn hình');
+  const view = query('.ash-paper-surface');
+  view.focus();
+  await act(async () => { key(view, { key: 'f', ctrlKey: true }); });
+  await act(async () => query('[data-initial-focus]').click());
+  expect(query('.is-full')).toBeTruthy();
+  expect(query('[data-testid=pdf-search-input]')).toBeNull();
+  await act(async () => query('[data-initial-focus]').click());
+  expect(query('.is-docked')).toBeTruthy();
+  expect(close).not.toHaveBeenCalled();
+  await library();
+  expect(open).toHaveBeenLastCalledWith({ bookId: 'a', pageIndex: 2, highlightId: null, matchRects: undefined });
+  await click('Trang sau');
+  await library();
+  expect(open).toHaveBeenLastCalledWith({ bookId: 'a', pageIndex: 3, highlightId: null, matchRects: undefined });
 });

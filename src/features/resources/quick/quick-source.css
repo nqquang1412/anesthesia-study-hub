@@ -92,3 +92,20 @@ dialog.quick-source[open] {
     scroll-behavior: auto;
   }
 }
+
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--space-8);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+  max-height: 22%;
+  overflow: auto;
+}
+.quick-actions .ash-btn {
+  padding-inline: var(--space-8);
+  color: var(--accent);
+  white-space: normal;
+}

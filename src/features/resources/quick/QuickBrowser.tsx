@@ -7,6 +7,10 @@ import { getStoreGeneration, isStoreGenerationCurrent } from '../../../lib/store
 import { keys, message } from '../model';
 import { categories, category, searchQuick, type Category } from './catalog';
 import { quickGet, type QuickCatalog, type QuickDetail, type QuickSummary, type QuickTarget } from './model';
+import type { LibraryJumpTarget } from '../../library/LibraryView';
+import type { SourceSelection } from './useQuickPreview';
+import { useSourceLayout } from './useSourceLayout';
+import { QuickSourcePane } from './QuickSourcePane';
 import { QuickArticle } from './QuickArticle';
 import './quick.css';
 
@@ -16,18 +20,41 @@ export type QuickPosition = {
   query?: string;
   menuTop?: number;
   articleTop?: number;
+  expanded?: Set<string>;
+  focus?: { id: string; offset: number };
 };
+
+export type QuickReturn = QuickPosition & { target: QuickTarget };
+export type OpenQuickLibrary = (position: QuickReturn, target?: LibraryJumpTarget) => void;
+
+function offset(panel: HTMLElement, button: HTMLElement) {
+  return button.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+}
+
+function restoreRow(panel: HTMLElement, point: NonNullable<QuickPosition['focus']>, focus: boolean) {
+  const row = document.getElementById(point.id);
+  if (row && panel.contains(row) && !row.closest('details:not([open]), [hidden], [inert]') &&
+      (!panel.getClientRects().length || row.getClientRects().length > 0)) {
+    const top = panel.querySelector('.quick-columns')?.clientHeight ?? 0;
+    const y = Math.max(top, Math.min(point.offset, panel.clientHeight - row.offsetHeight));
+    panel.scrollTop += offset(panel, row) - y;
+    if (focus) row.focus({ preventScroll: true });
+  } else if (focus) {
+    panel.querySelector('h2')?.focus();
+  }
+}
 
 type Props = {
   catalog: QuickCatalog;
   position: RefObject<QuickPosition>;
   onChange: () => void;
   onOpenR1: (item: QuickDetail) => void;
+  onLibrary?: OpenQuickLibrary;
 };
 
 const searchLabel = 'Tìm thuốc, công thức, lưu đồ';
 
-export function QuickBrowser({ catalog: { items, skipped }, position, onChange, onOpenR1 }: Props) {
+export function QuickBrowser({ catalog: { items, skipped }, position, onChange, onOpenR1, onLibrary }: Props) {
   const { target } = position.current;
   const first = items.find(item => item.kind === 'drug') ?? items[0];
   const initial = items.find(item => item.itemId === target?.itemId && item.revisionId === target.revisionId);
@@ -48,8 +75,40 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   const focusHeading = useRef(!!initial && !position.current.category);
   const width = usePaneWidth(root, true);
   const large = useLargeTextZoom();
-  const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const split = width >= 53 * scale && !large;
+  const [source, setSource] = useState<SourceSelection>();
+  const sequence = useRef(0);
+  const [expanded, setExpanded] = useState(() => new Set(position.current.expanded));
+  function toggleGroup(name: string, open: boolean) {
+    setExpanded(previous => {
+      if (previous.has(name) === open) return previous;
+      const next = new Set(previous);
+      if (open) next.add(name);
+      else next.delete(name);
+      return next;
+    });
+  }
+  const point = useRef(position.current.focus);
+  const layout = useSourceLayout(root, width, large);
+  const scale = layout.rem;
+  const docked = source && layout.mode !== 'full';
+  const split = width >= 53 * scale && !large && !source;
+  const active = source?.triggerId;
+  function selectSource(next: Omit<SourceSelection, 'jumpSeq'>) {
+    const panel = article.current;
+    const button = document.getElementById(next.triggerId);
+    if (!panel || !button || !panel.contains(button)) return;
+    point.current = { id: button.id, offset: offset(panel, button) };
+    setSource({ ...next, jumpSeq: ++sequence.current });
+  }
+  useLayoutEffect(() => {
+    const panel = article.current;
+    if (!panel || !detail || !point.current) return;
+    restoreRow(panel, point.current, !active);
+    if (!active) {
+      point.current = undefined;
+      position.current.focus = undefined;
+    }
+  }, [detail, active, layout.mode, layout.percent, layout.height, width, scale, position]);
   const searching = !!query.trim();
   const results = searching ? searchQuick(items, query) : items.filter(item => category(item) === kind);
   const groups = new Map<string, QuickSummary[]>();
@@ -73,10 +132,11 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   useLayoutEffect(() => {
     if (width || query || selected) position.current.category = kind;
     position.current.query = query;
+    position.current.expanded = expanded;
     position.current.target = selected && {
       kind: 'quick', itemId: selected.itemId, revisionId: selected.revisionId,
     };
-  }, [width, selected, kind, query, position]);
+  }, [width, selected, kind, query, expanded, position]);
 
   useEffect(() => {
     if (!selected) return;
@@ -103,12 +163,16 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
       panel.querySelector('h2')?.focus({ preventScroll: true });
       focusHeading.current = false;
     }
-    if (detail) panel.scrollTop = position.current.articleTop ?? 0;
+    if (detail && !position.current.focus && !point.current && !panel.contains(document.activeElement)) panel.scrollTop = position.current.articleTop ?? 0;
   }, [detail, selected, retry, position]);
 
   function choose(item?: QuickSummary, focus = true) {
     onChange();
     report('');
+    setSource(undefined);
+    setExpanded(new Set());
+    point.current = undefined;
+    position.current.focus = undefined;
     position.current.articleTop = 0;
     if (article.current) article.current.scrollTop = 0;
     focusHeading.current = focus && !!item;
@@ -121,12 +185,16 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     restoreFocus.current = true;
     choose();
   }
-  useBackLayer(!!selected && !split, () => {
+  useBackLayer(!!selected, () => {
+    if (source) return 'pass';
     const disclosure = article.current?.querySelector('details[open]');
     if (disclosure) {
       disclosure.removeAttribute('open');
       disclosure.querySelector('summary')?.focus();
-    } else back();
+      return 'handled';
+    }
+    if (split) return 'pass';
+    back();
     return 'handled';
   });
 
@@ -143,7 +211,8 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
           }}>{categories[value]}</Radio>
         ))}
       </RadioGroup>
-      <div ref={root} className="quick-layout" data-split={split && !!selected} data-wide={split}>
+      <div ref={root} className="quick-layout" data-split={split && !!selected} data-wide={split}
+        data-reader={docked ? layout.mode : undefined}>
         {(split || !selected) && (
           <nav className="rs-menu quick-menu" aria-label="Danh mục Tra nhanh">
             <input ref={input} type="search" className="rs-compact-ctl" aria-label={searchLabel}
@@ -194,21 +263,39 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
         {selected && (
           <article key={selected.itemId} ref={article} className="ash-paper-surface quick-page"
             aria-label={selected.title} tabIndex={0}
-            onScroll={event => { position.current.articleTop = event.currentTarget.scrollTop; }}>
+            onScroll={event => {
+              const panel = event.currentTarget;
+              position.current.articleTop = panel.scrollTop;
+              const row = active && document.getElementById(active);
+              if (row) point.current = { id: row.id, offset: offset(panel, row) };
+            }}>
             <div className="quick-body" data-kind={selected.kind}>
               <header>
-                <h2 tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
+                <h2 id="quick-title" tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
                 {detail && <span>{detail.content.kind === 'drug' ? detail.content.class.value
                   : detail.kind === 'score' ? 'Thang điểm' : detail.aliases[0]}</span>}
                 {!split && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}
               </header>
-              {detail ? <QuickArticle item={detail} onOpenR1={onOpenR1} /> : (
+              {detail ? <QuickArticle item={detail} onOpenR1={onOpenR1} active={active}
+                onSelect={selectSource} expanded={expanded} toggleGroup={toggleGroup} /> : (
                 <InlineStatus busy={!error} busyLabel="Đang mở…" error={error || null} errorFormatted
                   action={error && <button type="button" className="ash-btn" data-variant="secondary"
                     onClick={() => choose(selected)}>Thử lại</button>} />
               )}
             </div>
           </article>
+        )}
+        {docked && layout.divider}
+        {source && (
+          <QuickSourcePane selection={source} fullScreen={!docked} onClose={() => setSource(undefined)}
+            onLibrary={onLibrary && (jump => {
+              const target = position.current.target;
+              if (!target) return;
+              onLibrary({
+                ...position.current, target,
+                articleTop: article.current?.scrollTop, focus: point.current,
+              }, jump);
+            })} />
         )}
       </div>
     </>

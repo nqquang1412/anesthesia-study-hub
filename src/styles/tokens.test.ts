@@ -639,6 +639,20 @@ it('RM-17d · giữ --today-heading-lg 48px, đồng bộ heatmap/forecast fs200
   expect(Number.parseFloat(clozeSessionLh ?? '0')).toBeGreaterThanOrEqual(1.55);
 });
 
+it('khung PDF Tra nhanh không chuyển cảnh display khi chuyển giữa ghim và toàn màn hình', () => {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'quick-source is-full';
+  const css = parse(readSourceCss('src/styles/components/dialogs.css'));
+  css.walkDecls('transition', declaration => {
+    if (!declaration.value.includes('allow-discrete') || declaration.parent?.type !== 'rule') return;
+    const selector = declaration.parent.selector.replaceAll('::backdrop', '');
+    for (const open of [false, true]) {
+      dialog.open = open;
+      expect(dialog.matches(selector), selector).toBe(false);
+    }
+  });
+});
+
 it('RM-19 · gom <= 5 thời lượng, <= 3 easing, phản hồi :active khác :hover, 0 layout transition và phủ reduced motion', () => {
   // 1) Token thời lượng (5) & đường cong (2 <= 3), bỏ sạch các biến cũ.
   const durations = new Map<string, number>();
@@ -731,7 +745,7 @@ it('RM-19 · gom <= 5 thời lượng, <= 3 easing, phản hồi :active khác :
     '.pdf-quick-swatch/transition',
     '.pdf-hl-pin-bar/transition',
     '.cmd-row/transition',
-    'dialog:not(.is-docked, .bottom-sheet, .toc-sheet)/transition',
+    'dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)/transition',
   ]) {
     expect(disabled.has(sel), `Thiếu reduced-motion cho ${sel}`).toBe(true);
   }

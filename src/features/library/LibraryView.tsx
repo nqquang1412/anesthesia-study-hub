@@ -127,6 +127,7 @@ export interface LibraryViewProps {
   jumpTarget?: LibraryJumpTarget | null;
   returnToQuestion?: WorkbenchReturnContext | null;
   onReturnToQuestion?: () => void;
+  onReturnToQuick?: () => void;
   onDismissReturnToQuestion?: () => void;
   onActiveBookChange?: (book: LibraryBook | null) => void;
   onDataChanged?: () => void;
@@ -152,6 +153,7 @@ function LibraryContent({
   jumpTarget = null,
   returnToQuestion = null,
   onReturnToQuestion,
+  onReturnToQuick,
   onDismissReturnToQuestion,
   onActiveBookChange,
   onDataChanged,
@@ -282,6 +284,11 @@ function LibraryContent({
     // Chỉ chọn sách mặc định lúc khởi tạo Reader, không chọn lại khi cập nhật danh sách.
     void loadBooks().then(list => {
       if (viewMode === 'reader' && list && !unmountedRef.current) {
+        if (onReturnToQuick && !list.some(book => book.id === selectedBookIdRef.current)) {
+          setErrorMessage('Không tìm thấy sách. Hãy chọn lại trong Thư viện.');
+          setViewMode('shelf');
+          return;
+        }
         setSelectedBookId(current => list.some(book => book.id === current) ? current : list[0]?.id ?? null);
       }
     });
@@ -600,7 +607,11 @@ function LibraryContent({
     setMobileDrawerOpen(false);
   };
 
+  // Có thể đổi nhãn khác khi lần lưu trước chưa xong. Chặn rời màn cho tới lần cuối.
+  const savingLabels = useRef(0);
+  useSectionDraft(() => savingLabels.current ? 'busy' : 'clean');
   const handleRenameBookmark = async (bookmarkId: string, label: string): Promise<boolean> => {
+    savingLabels.current++;
     setErrorMessage(null);
     try {
       const updated = await writeStore(() => ashApi.libraryUpdateBookmark(bookmarkId, label));
@@ -613,6 +624,8 @@ function LibraryContent({
         setErrorMessage(formatRestoreErrorVi(err));
       }
       return false;
+    } finally {
+      savingLabels.current--;
     }
   };
 
@@ -694,8 +707,9 @@ function LibraryContent({
     onSetMobileChromeHidden?.(false);
   });
 
-  useBackLayer(viewMode === 'reader', () => {
-    handleReturnToShelf();
+  useBackLayer(viewMode === 'reader' || !!onReturnToQuick, () => {
+    if (onReturnToQuick) leaveSection(onReturnToQuick);
+    else handleReturnToShelf();
     return 'handled';
   });
 
@@ -892,7 +906,14 @@ function LibraryContent({
     if (!focusedInReader.current?.isConnected) focusedInReader.current = null;
   });
 
-  const returnBar = returnToQuestion && onReturnToQuestion ? (
+  const returnBar = onReturnToQuick ? (
+    <div className="lib-status-bar shrink-0">
+      <button type="button" className="ash-btn min-h-touch" data-variant="ghost"
+        onClick={() => leaveSection(onReturnToQuick)}>
+        <ArrowLeft size={16} aria-hidden="true" />Về Tra nhanh
+      </button>
+    </div>
+  ) : returnToQuestion && onReturnToQuestion ? (
     <div data-testid="library-return-to-question-bar" role="region" aria-label="Quay lại câu hỏi QBank"
       className="lib-status-bar mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-label">
       <button type="button" data-testid="library-return-to-question-btn"

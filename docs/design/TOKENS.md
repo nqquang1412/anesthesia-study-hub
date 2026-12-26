@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 300 token theo giao diện
+## 301 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -169,6 +169,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--pdf-hit-edge` | Đọc và đánh dấu | `#AE5908` | `#AE5908` | `#AE5908` | — | `src/styles/tokens/primitives.css` |
 | `--pdf-link-focus-halo` | Đọc và đánh dấu | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
 | `--pdf-link-focus-ink` | Đọc và đánh dấu | `#0F172A` | `#0F172A` | `#0F172A` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
+| `--quick-columns` | Biến giao diện | `1fr 12px 1fr` | `1fr 12px 1fr` | `1fr 12px 1fr` | — | `src/features/resources/quick/quick.css` |
 | `--radius-12` | Bo góc | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
 | `--radius-16` | Bo góc | `16px` | `16px` | `16px` | — | `src/styles/tokens/scales.css` |
 | `--radius-2` | Bo góc | `2px` | `2px` | `2px` | — | `src/styles/tokens/scales.css` |

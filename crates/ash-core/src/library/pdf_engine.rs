@@ -155,6 +155,12 @@ enum HighPriorityCommand {
         file_path: PathBuf,
         reply: Sender<Result<PdfBookMetadata, PdfError>>,
     },
+    HasVerifiedBook {
+        book_id: Uuid,
+        generation: u64,
+        sha256: String,
+        reply: Sender<bool>,
+    },
     InspectPages {
         file: File,
         indices: Vec<u32>,
@@ -1496,6 +1502,13 @@ fn handle_high_priority_command<'a>(
             };
             let _ = reply.send(res);
         }
+        HighPriorityCommand::HasVerifiedBook { book_id, generation, sha256, reply } => {
+            let matches = open_docs.get(&book_id).is_some_and(|doc| {
+                doc.store_generation == Some(generation)
+                    && doc.file_sha256.as_deref() == Some(sha256.as_str())
+            });
+            let _ = reply.send(matches);
+        }
         HighPriorityCommand::InspectPages { file, indices, reply } => {
             // Tài liệu ngắn hạn. Không đăng ký vào LRU hoặc thay handle của trình đọc.
             let result = (|| {
@@ -2091,6 +2104,19 @@ impl PdfEngine {
             .send(HighPriorityCommand::InspectPages { file, indices, reply })
             .map_err(|_| PdfError::WorkerClosed)?;
         rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    /// Kiểm tra ngay trong luồng giữ LRU. Phiên cũ có thể đã bị đẩy ra khi đổi sách.
+    pub fn has_verified_book(
+        &self, book_id: Uuid, generation: u64, sha256: &str,
+    ) -> Result<bool, PdfError> {
+        let (reply, rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::HasVerifiedBook {
+                book_id, generation, sha256: sha256.to_owned(), reply,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        rx.recv().map_err(|_| PdfError::WorkerClosed)
     }
 
     pub fn open_book(&self, book_id: Uuid, file_path: PathBuf) -> Result<PdfBookMetadata, PdfError> {

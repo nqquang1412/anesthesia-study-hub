@@ -33,6 +33,7 @@ pub struct Preview {
     edition_id: Option<String>,
     book_id: Option<String>,
     current_book_id: Option<String>,
+    current_handle_id: Option<uuid::Uuid>,
     current_generation: Option<u64>,
 }
 
@@ -181,7 +182,23 @@ fn execute(
             Ok(catalog)
         }),
         Request::Get(id, rev) => snapshot.read(db, |c| {
-            item(pack, &id, &rev)?.detail(c).map_err(unavailable)
+            let item = item(pack, &id, &rev)?;
+            let mut detail = item.detail(c).map_err(unavailable)?;
+            // Nhãn in từ gói đã duyệt vẫn đọc được khi không có sách. Chỉ quick_source
+            // được cấp bookId, chỉ số trang và khung sau khi kiểm tệp của kho hiện tại.
+            let editions = pack.editions.as_deref().unwrap_or_default();
+            for (i, anchor) in item.payload.anchors.iter().enumerate() {
+                let labels = anchor.pages.iter().filter_map(|page| {
+                    let edition = editions.iter().find(|e| e.edition_id == page.edition_id
+                        && e.source_id == anchor.source_id && (1..=e.page_count).contains(&page.pdf_page))?;
+                    Some(json!({
+                        "editionId": edition.edition_id, "edition": edition.edition,
+                        "language": edition.language, "number": page.pdf_page,
+                    }))
+                }).collect();
+                detail["anchors"][i]["labels"] = Value::Array(labels);
+            }
+            Ok(detail)
         }),
         Request::Source(id, rev, key, preview) => {
             let (anchor, mut books) = snapshot.read(db, |c| {
@@ -402,12 +419,16 @@ impl Preview {
             row.target.as_mut().ok().map(|target| (idx, target))
         });
         let Some((idx, target)) = options.next() else { return Ok(None) };
-        if options.next().is_some() || (target.pages.len() != 1 && self.book_id.is_none()) {
+        if options.next().is_some()
+            || (target.pages.len() != 1 && self.book_id.is_none() && self.edition_id.is_none())
+        {
             return Ok(None);
         }
         let book = target.book;
         if self.current_book_id.as_ref() == Some(&book.id)
             && self.current_generation == Some(snapshot.generation)
+            && let Some(handle) = self.current_handle_id
+            && engine.has_verified_book(handle, snapshot.generation, &book.sha).map_err(unavailable)?
         {
             return Ok(None);
         }
