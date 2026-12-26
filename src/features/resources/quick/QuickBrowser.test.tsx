@@ -1,0 +1,571 @@
+import { act, StrictMode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
+import { __resetStoreGenerationForTest, invalidateStoreGeneration } from '../../../lib/storeGeneration';
+import { readSourceCss } from '../../../styles/testCss';
+import { banner, create, type Detail } from '../model';
+import { Resources, type ResourceInitialTarget } from '../Resources';
+import { type QuickCatalog, type QuickDetail, type QuickSummary } from './model';
+import drug from '../../../../crates/ash-core/src/resources/quick/tests/drug.json';
+import formula from '../../../../crates/ash-core/src/resources/quick/tests/formula.json';
+import score from '../../../../crates/ash-core/src/resources/quick/tests/score.json';
+import flow from '../../../../crates/ash-core/src/resources/quick/tests/flow.json';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+const payloads = { drug, formula, score, flowchart: flow };
+const link = { itemId: 'station', revisionId: 'rev', sha256: 'a'.repeat(64) };
+function group(kind: QuickSummary['kind'], count: number, name: string): QuickSummary[] {
+  return Array.from({ length: count }, (_, index) => ({
+    itemId: kind + index, revisionId: 'v1', kind, title: name + ' ' + index,
+    group: 'Nhóm ' + kind, aliases: [], r1: null,
+  }));
+}
+function pack(): QuickCatalog {
+  const drugs = group('drug', 25, 'Thuốc');
+  const formulas = group('formula', 11, 'Công thức');
+  const flows = group('flowchart', 9, 'Lưu đồ');
+  drugs[0].aliases = ['Đối chiếu', 'Comparison', 'DTC'];
+  drugs[1].aliases = ['Đổi đơn vị µ', 'BC'];
+  formulas[0].aliases = ['DTC'];
+  flows[0].aliases = ['DTC'];
+  flows[0].r1 = link;
+  return { items: [...drugs, ...formulas, ...group('score', 1, 'Điểm'), ...flows], skipped: 0 };
+}
+function read(summary: QuickSummary) {
+  const { language, reviewedOn, payload } = payloads[summary.kind];
+  return structuredClone({ ...payload, ...summary, language, reviewedOn }) as unknown as QuickDetail;
+}
+
+let host: HTMLDivElement, root: Root, catalog: QuickCatalog, station: Detail;
+let resolveDetail: (summary: QuickSummary) => QuickDetail | Promise<QuickDetail>;
+const mock = vi.mocked(invoke);
+const exit = vi.fn();
+const calls = (op: string) => mock.mock.calls.filter(([key]) => key === op);
+const menu = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.quick-entry'));
+const page = () => host.querySelector<HTMLElement>('.quick-page');
+const search = () => host.querySelector<HTMLInputElement>('input[type=search]')!;
+const button = (label: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === label)!;
+const click = (element: HTMLElement) => act(async () => { element.focus(); element.click(); });
+const back = () => act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+const mount = (initial?: ResourceInitialTarget) => act(async () => {
+  root.render(<StrictMode><Resources openBook={vi.fn()} exit={exit} initial={initial} /></StrictMode>);
+});
+function type(value: string) {
+  act(() => {
+    const input = search();
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const enter = (options: KeyboardEventInit = {}) => act(async () => {
+  search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...options }));
+});
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.useFakeTimers();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  exit.mockReset();
+  catalog = pack();
+  resolveDetail = read;
+  const payload = create('osce').payload;
+  payload.title = 'Trạm tích hợp';
+  station = {
+    itemId: link.itemId, heads: [{ revisionId: link.revisionId, updated: 1, deleted: false, payload }],
+    pack: { packVersion: 'R1', reviewedOn: '2026-12-25', ...link }, notes: [], due: null, history: [],
+  };
+  mock.mockReset().mockImplementation(async (op, args) => {
+    if (op === 'quick_list') return catalog;
+    if (op === 'quick_get') return resolveDetail(catalog.items.find(i => i.itemId === (args as QuickSummary).itemId)!);
+    if (op === 'resource_get') return station;
+    if (op === 'resource_list') return { items: [], drafts: [], total: 0, pending: 0, packErrors: [] };
+    throw new Error(op);
+  });
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+  __resetStoreGenerationForTest();
+  vi.useRealTimers();
+});
+
+it('ẩn Tra nhanh khi gói trống hoặc trạm chưa tạm dừng, vẫn cho vào OSCE', async () => {
+  catalog.items = [];
+  await mount();
+  expect(button('Tra nhanh')).toBeUndefined();
+  expect(button('Lưu đồ OSCE').getAttribute('aria-checked')).toBe('true');
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(calls('resource_list')).toHaveLength(1);
+  act(() => root.unmount());
+  root = createRoot(host);
+  mock.mockRejectedValueOnce('osce_active');
+  await mount();
+  expect(button('Tra nhanh')).toBeUndefined();
+  expect(calls('quick_get')).toHaveLength(0);
+});
+
+it('mặc định Tra nhanh, lọc 25/12/9 theo nhóm, không tự mở lượt luyện', async () => {
+  catalog.skipped = 2;
+  catalog.pausedRun = 'paused';
+  await mount();
+  expect(host.querySelector('.rs-banner')?.textContent).toBe(banner);
+  expect(host.querySelector('.rs-tabs button')).toBe(button('Tra nhanh'));
+  expect(button('Tra nhanh').getAttribute('aria-checked')).toBe('true');
+  expect(button('Mở lại lượt OSCE')).toBeDefined();
+  expect(host.textContent).toContain('Không mở được 2 mục');
+  expect(menu()).toHaveLength(25);
+  await click(button('Công thức'));
+  expect(menu()).toHaveLength(12);
+  expect(menu().at(-1)?.textContent).toContain('Điểm');
+  await click(button('Lưu đồ'));
+  expect(menu()).toHaveLength(9);
+  await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+  expect(mock.mock.calls).toEqual([['quick_list']]);
+});
+
+it('NFC/NFD, đ, µ, tên khác, tên tắt trùng cả ba nhóm và Enter với Telex/VNI', async () => {
+  await mount();
+  type('Dtc');
+  expect(menu()).toHaveLength(3);
+  await enter();
+  expect(calls('quick_get')).toHaveLength(0);
+  type('không thấy');
+  await enter();
+  expect(host.querySelector('[role=status]')?.textContent).toContain('Không tìm thấy');
+  type('nhom flowchart');
+  expect(menu()).toHaveLength(9);
+  for (const value of ['doi don vi μ', 'ĐỔI ĐƠN VỊ', 'Đổi đơn vị'.normalize('NFD')]) {
+    type(value);
+    expect(menu().map(b => b.dataset.item)).toEqual(['drug1']);
+  }
+  type('comparison');
+  await enter({ isComposing: true });
+  await enter({ keyCode: 229 });
+  await enter({ repeat: true });
+  act(() => { search().dispatchEvent(new Event('compositionstart', { bubbles: true })); });
+  await enter();
+  expect(calls('quick_get')).toHaveLength(0);
+  act(() => { search().dispatchEvent(new Event('compositionend', { bubbles: true })); });
+  await enter();
+  expect(calls('quick_get')).toEqual([['quick_get', { itemId: 'drug0', revisionId: 'v1' }]]);
+  expect(document.activeElement).toBe(page()?.querySelector('h2'));
+  await back();
+  expect(search().value).toBe('comparison');
+  expect(document.activeElement).toBe(search());
+  expect(exit).not.toHaveBeenCalled();
+});
+
+it('giữ nguyên bối cảnh từng ô, nhiều mốc và nguồn phụ, không suy ra tuổi hoặc điền ô khuyết', async () => {
+  resolveDetail = item => {
+    const next = read(item);
+    if (next.content.kind === 'drug') {
+      const other = { ...next.content.doses[0], rowId: 'next', displayGroup: 'Khác', unit: 'µg·m⁻²' };
+      next.content.doses.push(other);
+    }
+    return next;
+  };
+  await mount();
+  await click(menu()[0]);
+  const rows = page()!.querySelectorAll('.quick-row');
+  expect(rows).toHaveLength(2);
+  expect(page()!.textContent).not.toContain('Người lớn');
+  expect(page()!.querySelector('.quick-doses h3')?.textContent).toBe('Liều chung');
+  expect(page()!.textContent).not.toContain('không nêu');
+  expect(rows[0].querySelector('[data-row=dose-1]')?.textContent).toContain('Đường B');
+  expect(page()!.querySelectorAll('.quick-extra')).toHaveLength(2);
+  expect(rows[0].querySelector('[data-row=dose-0] .quick-ref')?.textContent).toContain('Mục giả 5');
+  expect(rows[0].querySelector('[data-row=dose-0] .quick-note')?.textContent).toContain('Tài liệu giả b');
+  expect(rows[0].querySelectorAll('[data-row=dose-0] .quick-note .quick-ref')).toHaveLength(1);
+  expect(rows[0].textContent).toContain('Câu C.');
+  expect(rows[1].querySelector('.quick-empty')?.textContent).toBe('–');
+  expect(rows[1].textContent).toContain('µg·m⁻²');
+  expect(page()!.textContent).not.toContain('Thiếu dữ liệu thử');
+  await click(button('Danh mục'));
+  expect(document.activeElement).toBe(menu()[0]);
+});
+
+it('biểu thức nhiều trường hợp và thang điểm chỉ đọc, không nhận dữ liệu để tính', async () => {
+  await mount();
+  await click(button('Công thức'));
+  await click(menu()[0]);
+  expect(page()!.textContent).toContain('√(x × K)');
+  expect(page()!.textContent).toContain('Miền giả');
+  expect(page()!.textContent).toContain('Giới hạn mẫu');
+  expect(page()!.querySelector('input, select, textarea')).toBeNull();
+  expect(button('Mở trong Sổ tay')).toBeUndefined();
+  await back();
+  await click(menu()[11]);
+  expect(page()!.textContent).toContain('Thang điểm');
+  expect(page()!.textContent).toContain('Tiêu chí giả');
+  expect(page()!.textContent).toContain('Tổng mẫu');
+  expect(page()!.textContent).toContain('Kết quả giả');
+  expect(page()!.querySelector('input, select, textarea')).toBeNull();
+  expect(mock.mock.calls.map(([op]) => op)).toEqual(['quick_list', 'quick_get', 'quick_get']);
+});
+
+it('đích Tra nhanh từ Ctrl+K, nhánh đi theo ID và chỉ liên kết sang R1 đúng bản', async () => {
+  await mount({ kind: 'quick', itemId: 'flowchart0', revisionId: 'v1', seq: 1 });
+  expect(page()!.querySelectorAll('ol > li')).toHaveLength(3);
+  await click(page()!.querySelectorAll<HTMLButtonElement>('.quick-links button')[1]);
+  expect(document.activeElement?.textContent).toBe('Câu mẫu end');
+  expect(calls('resource_get')).toHaveLength(0);
+  await click(button('Mở trạm OSCE'));
+  expect(calls('resource_get')[0][1]).toMatchObject({ request: { itemId: 'station' } });
+  expect(button('Lưu đồ OSCE').getAttribute('aria-checked')).toBe('true');
+  expect(host.textContent).toContain('Trạm tích hợp');
+  expect(calls('osce_start')).toHaveLength(0);
+  await click(button('Tra nhanh'));
+  expect(page()!.querySelector('h2')?.textContent).toBe('Lưu đồ 0');
+  await mount({ id: 'station', seq: 2 });
+  expect(button('Lưu đồ OSCE').getAttribute('aria-checked')).toBe('true');
+  expect(host.textContent).toContain('Trạm tích hợp');
+});
+
+it.each(['revision', 'digest', 'personal', 'conflict'])('chặn liên kết R1 khi đổi %s', async reason => {
+  if (reason === 'revision') station.heads[0].revisionId = 'v2';
+  if (reason === 'digest') station.pack!.sha256 = 'b'.repeat(64);
+  if (reason === 'personal') station.pack = undefined;
+  if (reason === 'conflict') station.heads.push(station.heads[0]);
+  await mount();
+  await click(button('Lưu đồ'));
+  await click(menu()[0]);
+  await click(button('Mở trạm OSCE'));
+  expect(page()).not.toBeNull();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('Phiên bản');
+  expect(calls('osce_start')).toHaveLength(0);
+});
+
+it('mở công thức R1 từ Tra nhanh và giữ bài tập, ghi chú, từ khóa khi chuyển qua lại', async () => {
+  const item = catalog.items.find(row => row.itemId === 'formula8')!;
+  item.r1 = link;
+  const formula = create('formula').payload;
+  formula.title = 'Công thức tích hợp';
+  station.heads[0].payload = formula;
+  await mount();
+  type('Công thức 8');
+  await enter();
+  await click(button('Mở trong Sổ tay'));
+  expect(button('Sổ tay').getAttribute('aria-checked')).toBe('true');
+  const field = () => host.querySelector<HTMLInputElement>('.rs-calculator input')!;
+  const note = () => host.querySelector<HTMLTextAreaElement>('[aria-label="Ghi chú cá nhân"]')!;
+  for (const [el, value] of [[field(), '21'], [note(), 'Nháp thử']] as const) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  await click(button('Tra nhanh'));
+  expect(page()!.textContent).toContain('Công thức 8');
+  await back();
+  expect(search().value).toBe('Công thức 8');
+  await click(button('Sổ tay'));
+  expect(field().value).toBe('21');
+  expect(note().value).toBe('Nháp thử');
+  expect(calls('resource_note')).toHaveLength(0);
+  expect(calls('resource_calculate')).toHaveLength(0);
+});
+
+it('mở đúng đích Ctrl+K kế tiếp và bỏ đích sai phiên bản, không chuyển mã tra cứu vào resource_get', async () => {
+  await mount({ kind: 'quick', itemId: 'drug0', revisionId: 'v1', seq: 1 });
+  await mount({ kind: 'quick', itemId: 'formula0', revisionId: 'v1', seq: 2 });
+  expect(page()!.querySelector('h2')?.textContent).toBe('Công thức 0');
+  await mount({ kind: 'quick', itemId: 'formula0', revisionId: 'v2', seq: 3 });
+  expect(page()).toBeNull();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('đã thay đổi');
+  expect(calls('resource_get')).toHaveLength(0);
+});
+
+it('màn rộng tự mở thuốc đầu tiên, không tải trạm, giữ danh mục riêng khi đổi tab', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1100);
+  catalog.items.reverse();
+  await mount();
+  expect(page()!.querySelector('h2')?.textContent).toBe('Thuốc 24');
+  await click(button('Công thức'));
+  await click(menu()[3]);
+  const selected = page()!.querySelector('h2')?.textContent;
+  await click(button('Lưu đồ OSCE'));
+  type('Trạm đang tìm');
+  await click(button('Tra nhanh'));
+  expect(page()!.querySelector('h2')?.textContent).toBe(selected);
+  expect(calls('resource_get')).toHaveLength(0);
+  await click(button('Lưu đồ OSCE'));
+  expect(search().value).toBe('Trạm đang tìm');
+});
+
+it('bỏ qua phản hồi cũ khi đổi mục, tải lại nguồn khi mở lại và bỏ chi tiết khi đổi kho', async () => {
+  let finish!: (result: QuickDetail) => void;
+  resolveDetail = summary => summary.itemId === 'drug0'
+    ? new Promise(resolve => { finish = resolve; }) : read(summary);
+  await mount();
+  await click(menu()[0]);
+  await back();
+  await click(menu()[1]);
+  await act(async () => { finish(read(catalog.items[0])); });
+  expect(page()!.querySelector('h2')?.textContent).toBe('Thuốc 1');
+  await back();
+  resolveDetail = summary => {
+    const changed = read(summary);
+    changed.sources[0].title = 'Tên nguồn mới';
+    return changed;
+  };
+  await click(menu()[1]);
+  expect(page()!.textContent).toContain('Tên nguồn mới');
+  expect(page()!.textContent).not.toContain('Tài liệu giả a');
+  act(() => { invalidateStoreGeneration(); });
+  expect(page()).toBeNull();
+  expect(button('Tra nhanh')).toBeUndefined();
+});
+
+it('đặt đúng sách ở từng cột, giữ cả hai ô trống và dòng chỉ có nguồn bổ sung', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const [a, b, c] = item.content.doses;
+      item.content.doses = [b, a, { ...c, displayGroup: 'Riêng', level: 'additional', purpose: 'Mục phụ' }];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const table = page()!.querySelector('[role=table][aria-label="Liều theo nguồn"]')!;
+  const headers = Array.from(table.querySelectorAll('[role=columnheader]'), cell => cell.textContent);
+  expect(headers.slice(1)).toEqual(['Tài liệu giả a QA', 'Tài liệu giả b QA']);
+  const rows = table.querySelectorAll('.quick-row[role=row]');
+  expect(rows).toHaveLength(2);
+  const cells = rows[0].querySelectorAll('[role=cell]');
+  expect(cells[0].querySelector('[data-row]')?.getAttribute('data-row')).toBe('dose-0');
+  expect(cells[0].textContent).toContain('Giá trị giả');
+  expect(cells[1].querySelector('[data-row]')?.getAttribute('data-row')).toBe('dose-1');
+  expect(cells[1].textContent).toContain('Tương đối theo mẫu');
+  expect(rows[1].querySelector('[role=rowheader]')?.textContent).toContain('Mục phụ');
+  expect(Array.from(rows[1].querySelectorAll('[role=cell] .quick-empty'), el => el.textContent)).toEqual(['–', '–']);
+  expect(rows[1].querySelector('[data-row]')).toBeNull();
+  expect(rows[1].nextElementSibling?.querySelector('[aria-colspan="2"]')?.textContent)
+    .toContain('Tài liệu giả c QA');
+  expect(rows[1].nextElementSibling?.querySelector('[data-row=dose-2]')?.textContent).toContain('Mẫu C');
+  expect(button('Thêm 1 liều')).toBeUndefined();
+});
+
+it('xếp nhóm theo đối tượng, giữ điều kiện và ghi chú cạnh từng liều thêm', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const base = item.content.doses[0];
+      const contexts = ['sản phụ', 'trẻ sơ sinh', 'người lớn 70 kg', 'trên 60 tuổi', 'trẻ em',
+        'chưa tiền mê', 'không nêu', 'không nêu'];
+      item.content.doses = contexts.map((population, i) => ({
+        ...base, population, displayGroup: String(i), rowId: String(i), unit: i ? 'mcg/kg/phút' : null,
+        amount: { ...base.amount, value: i ? '25–75' : '40–80 mcg mỗi 3–5 phút, nếu có điều kiện thử' },
+        level: i >= 6 ? 'additional' : 'primary',
+      }));
+      const time = item.content.onset[0];
+      const primary = { ...time, level: 'primary' as const };
+      item.content.onset = [primary, primary, time];
+      item.content.duration = [primary, time];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const root = page()!;
+  const groups = root.querySelectorAll('[role=rowgroup]');
+  expect(Array.from(groups, g => g.getAttribute('aria-label'))).toEqual(['Liều chung', 'Người lớn', 'Trẻ em', 'Sản khoa']);
+  expect(groups[0].querySelector('.quick-purpose small')?.textContent).toBe('chưa tiền mê');
+  expect(groups[1].textContent).toContain('trên 60 tuổi');
+  expect(groups[1].textContent).toContain('người lớn 70 kg');
+  expect(groups[2].textContent).toContain('trẻ sơ sinh');
+  expect(groups[3].querySelector('.quick-quantity strong')).toBeNull();
+  expect(groups[3].textContent).toContain('40–80 mcg mỗi 3–5 phút, nếu có điều kiện thử');
+  expect(root.querySelector('[data-row="6"]')).toBeNull();
+  await click(button('Thêm 2 liều'));
+  for (const id of [6, 7]) {
+    const cell = groups[0].querySelector('[data-row="' + id + '"]')!;
+    expect(cell.querySelector('strong')?.textContent).toBe('25–75');
+    expect(cell.querySelector('.quick-quantity small')?.textContent).toBe('mcg/kg/phút');
+    expect(cell.querySelector('.quick-note')?.textContent).toContain('Câu A.');
+  }
+  expect(root.querySelector('.quick-facts')?.textContent?.match(/Khởi phát/g)).toHaveLength(1);
+  expect(root.querySelector('details summary')?.textContent).toContain('Thêm 2 mốc thời gian');
+  expect(root.querySelector('details .quick-facts')?.children).toHaveLength(2);
+});
+
+it('giữ bảng khi lọc trên màn rộng, Escape và Back về nơi gọi', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1100);
+  await mount();
+  const first = page()!;
+  first.scrollTop = 180;
+  for (const value of ['DTC', 'không thấy', '']) {
+    type(value);
+    expect(page()).toBe(first);
+    expect(first.scrollTop).toBe(180);
+  }
+  expect(calls('quick_get')).toHaveLength(1);
+  type('BC');
+  await enter();
+  expect(page()!.querySelector('h2')?.textContent).toBe('Thuốc 1');
+  act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(exit).toHaveBeenCalledTimes(1);
+  await back();
+  expect(exit).toHaveBeenCalledTimes(2);
+});
+
+it('không khóa hai tab cũ khi quick_list treo, không đổi tab lúc lệnh trả muộn', async () => {
+  let finish!: (result: QuickCatalog) => void;
+  mock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await mount();
+  expect(button('Tra nhanh')).toBeUndefined();
+  expect(button('Sổ tay')).toBeDefined();
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(80); });
+  expect(calls('resource_list')).toHaveLength(1);
+  await click(button('Sổ tay'));
+  await act(async () => { finish(catalog); });
+  expect(button('Sổ tay').getAttribute('aria-checked')).toBe('true');
+  expect(button('Tra nhanh').getAttribute('aria-checked')).toBe('false');
+});
+
+it('giữ trục chính và nhánh quay lại, gom nguồn lưu đồ ở cuối', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'flowchart') {
+      item.content.nodes[0].edges = item.content.nodes[0].edges.slice(0, 1);
+      item.content.nodes[1].edges.unshift({ target: 'start', label: 'Trở lại', reason: '' });
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: 'flowchart0', revisionId: 'v1', seq: 1 });
+  expect(page()!.querySelectorAll('.quick-down')).toHaveLength(2);
+  expect(page()!.querySelector('.quick-node .quick-ref')).toBeNull();
+  const jump = page()!.querySelector<HTMLButtonElement>('[data-jump=start] button')!;
+  await click(jump);
+  expect(document.activeElement?.textContent).toBe('Câu mẫu start');
+});
+
+it('giữ ngoặc cần thiết, không lặp hệ số trong bảng ký hiệu', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'formula') {
+      const x = { kind: 'symbol' as const, id: 'x' };
+      const k = { kind: 'coefficient' as const, value: '3', unit: null, anchorIds: ['ref'] };
+      item.content.expression = {
+        kind: 'binary', op: 'add', left: k,
+        right: { kind: 'binary', op: 'multiply', left: k,
+          right: { kind: 'binary', op: 'subtract', left: x, right: k } },
+      };
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: 'formula0', revisionId: 'v1', seq: 1 });
+  expect(page()!.querySelector('.quick-equation')?.textContent).toContain('3 + 3 × (x − 3)');
+  expect(page()!.querySelector('tbody')?.textContent).not.toContain('Hệ số');
+  expect(page()!.querySelectorAll('.quick-coefficients > span')).toHaveLength(1);
+});
+
+it('giữ đích Tra nhanh từ Ctrl+K khi quick_list mất 900 ms', async () => {
+  mock.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(catalog), 900)));
+  await mount({ kind: 'quick', itemId: 'drug7', revisionId: 'v1', seq: 1 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(399); });
+  expect(calls('resource_list')).toHaveLength(0);
+  expect(button('Sổ tay')).toBeDefined();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(button('Tra nhanh').getAttribute('aria-checked')).toBe('true');
+  expect(page()?.querySelector('h2')?.textContent).toBe('Thuốc 7');
+  expect(calls('quick_get')).toEqual([['quick_get', { itemId: 'drug7', revisionId: 'v1' }]]);
+});
+
+it('tách hàng khác đối tượng dù cùng displayGroup và cùng nhóm tuổi', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const [a, b] = item.content.doses;
+      item.content.doses = [{ ...a, population: 'người lớn 70 kg' }, { ...b, population: 'trên 60 tuổi' }];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const rows = page()!.querySelectorAll('[aria-label="Người lớn"] .quick-row');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].querySelector('[role=rowheader]')?.textContent).toContain('người lớn 70 kg');
+  expect(rows[1].querySelector('[role=rowheader]')?.textContent).toContain('trên 60 tuổi');
+  expect(rows[0].querySelector('[data-row=dose-1]')).toBeNull();
+  expect(rows[1].querySelector('[data-row=dose-0]')).toBeNull();
+});
+
+it('giữ nguyên khoảng số, đơn vị, ghi chú và mốc thời gian khi dàn dòng', async () => {
+  const value = '40–80 mcg mỗi 3–5 phút, thử 2 đơn vị/kg';
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const [a, b] = item.content.doses;
+      item.content.doses = [
+        { ...a, amount: { ...a.amount, value: '0,15–0,25' }, unit: 'mcg/kg/phút',
+          notes: [{ ...a.amount, value: 'Mẫu N2O 0,005–0,03 mcg/kg/giờ.' }] },
+        { ...b, amount: { ...b.amount, value }, unit: null },
+      ];
+      const onset = item.content.onset[0];
+      item.content.onset = [{ ...onset, time: { ...onset.time, value: '1–2 phút' } }];
+      item.content.duration = [{ ...onset, condition: 'Thử với 1,5–2,5 mg/kg' }];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const style = document.createElement('style');
+  style.textContent = readSourceCss('src/features/resources/quick/quick.css');
+  host.append(style);
+  const first = page()!.querySelector('[data-row=dose-0]')!;
+  expect(getComputedStyle(first.querySelector('.quick-quantity')!).flexWrap).toBe('wrap');
+  for (const atom of first.querySelectorAll('.quick-quantity > strong, .quick-quantity > small:not(.quick-ref), .quick-unbroken')) {
+    expect(getComputedStyle(atom).whiteSpace).toBe('nowrap');
+  }
+  expect(first.querySelector('.quick-quantity > strong')?.textContent).toBe('0,15–0,25');
+  expect(first.querySelector('.quick-quantity > small')?.textContent).toBe('mcg/kg/phút');
+  expect(first.querySelector('.quick-note')?.textContent).toContain('Mẫu N2O 0,005–0,03 mcg/kg/giờ.');
+  expect(first.querySelector('sub')?.textContent).toBe('2');
+  const plain = page()!.querySelector('[data-row=dose-1] .quick-quantity > span')!;
+  expect(plain.textContent).toBe(value);
+  const parts = (root: Element) => Array.from(root.querySelectorAll('.quick-unbroken'), e => e.textContent);
+  expect(parts(plain)).toEqual(['40–80', '3–5', 'đơn vị/kg']);
+  expect(parts(first)).toEqual(['N2O', '0,005–0,03', 'mcg/kg/giờ']);
+  expect(parts(page()!.querySelector('.quick-facts')!)).toEqual(['1–2', '1,5–2,5', 'mg/kg']);
+});
+
+it('bọc trọn biểu thức của mỗi trường hợp, gom hệ số có cùng nguồn', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'formula') {
+      const id = { kind: 'symbol' as const, id: 'x' };
+      const coefficient = (value: string) => ({ kind: 'coefficient' as const, value, unit: null, anchorIds: ['ref'] });
+      item.content.expression = {
+        kind: 'cases',
+        branches: ['A', 'B'].map((condition, index) => ({
+          condition, anchorIds: ['ref'], expression: {
+            kind: 'binary', op: 'add', left: coefficient(String(index + 1)),
+            right: { kind: 'binary', op: 'subtract',
+              left: { kind: 'binary', op: 'divide', left: id, right: coefficient('2,54') },
+              right: coefficient('60') },
+          },
+        })),
+      };
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: 'formula0', revisionId: 'v1', seq: 1 });
+  const cases = page()!.querySelectorAll('.quick-cases > span');
+  expect(cases).toHaveLength(2);
+  for (const [i, branch] of Array.from(cases).entries()) {
+    expect(branch.childNodes).toHaveLength(2);
+    const expression = branch.lastElementChild!;
+    expect(expression.querySelector('.quick-fraction')).not.toBeNull();
+    expect(expression.textContent).toBe((i + 1) + ' + xchia cho2,54 − 60');
+  }
+  expect(page()!.querySelectorAll('.quick-coefficients .quick-ref')).toHaveLength(1);
+});

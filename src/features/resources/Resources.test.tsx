@@ -274,7 +274,9 @@ it('phân biệt các bản trùng tên và trùng đuôi mã, kể cả khi c�
     due: null,
     last: 123456789,
   }));
-  mock.mockResolvedValue({ items, total: 2, pending: 0, drafts: [], packErrors: [] });
+  mock.mockImplementation(async op => op === 'quick_list'
+    ? { items: [], skipped: 0 }
+    : { items, total: 2, pending: 0, drafts: [], packErrors: [] });
   vi.useFakeTimers();
   try {
     await act(async () => root.render(<Resources openBook={vi.fn()} exit={vi.fn()} />));

@@ -19,6 +19,8 @@ import {
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ashApi, type FtsSearchHit, type LibraryBook, type ResourceSearchHitDto } from '../lib/tauriApi';
 import { CrossBookPanel, CrossBookToolbar, useCrossBook, type OpenPage } from './CrossBookSearch';
+import { searchQuick, useQuickCatalog } from '../features/resources/quick/catalog';
+import type { QuickTarget } from '../features/resources/quick/model';
 import { clipWords } from './excerpt';
 import { formatActionErrorVi } from '../lib/restoreErrors';
 import { bookEditions } from '../lib/bookEditions';
@@ -36,6 +38,7 @@ export interface CommandPaletteProps {
   onOpenQuestion: (questionId: number) => void;
   onOpenFlashcard?: (flashcardId: string) => void;
   onOpenResource?: (itemId: string) => void;
+  onOpenQuick?: (target: QuickTarget) => void;
   onToggleTheme: () => void;
   onToggleSerif: () => void;
   theme: 'dark' | 'light';
@@ -58,7 +61,7 @@ interface PaletteItem {
   run: () => void;
 }
 
-type ResourceKind = 'OSCE' | 'Công thức' | 'Thang điểm' | 'Thuốc' | 'Sổ tay';
+type ResourceKind = 'Tra nhanh' | 'OSCE' | 'Công thức' | 'Thang điểm' | 'Thuốc' | 'Sổ tay';
 const RESOURCE_KIND_META: Record<string, { label: ResourceKind; icon: LucideIcon }> = {
   osce: { label: 'OSCE', icon: GitBranch },
   formula: { label: 'Công thức', icon: Calculator },
@@ -85,6 +88,7 @@ export function CommandPalette({
   onOpenQuestion,
   onOpenFlashcard,
   onOpenResource,
+  onOpenQuick,
   onToggleTheme,
   onToggleSerif,
   theme,
@@ -139,6 +143,8 @@ export function CommandPalette({
   const booksKey = isOpen ? String(retry) : '';
   const trimmedSearch = strictExam || isComposing || inBooks ? '' : query.trim();
   const searchKey = isOpen && trimmedSearch ? `${retry}\0${trimmedSearch}` : '';
+  const canSearchQuick = !!onOpenQuick && isOpen && !strictExam && !!query.trim();
+  const quick = useQuickCatalog(canSearchQuick);
   const hasResourceSearch = typeof ashApi.resourceSearch === 'function';
 
   const setComposingState = (next: boolean) => {
@@ -363,7 +369,22 @@ export function CommandPalette({
     }
 
     if (!strictExam) {
+      const linked = new Set<string>();
+      if (quick && onOpenQuick && trimmedSearch) {
+        for (const hit of searchQuick(quick.items, trimmedSearch)) {
+          if (hit.r1) linked.add(hit.r1.itemId);
+          result.push({
+            id: 'quick:' + hit.itemId,
+            group: 'Tra nhanh',
+            icon: hit.kind === 'flowchart' ? GitBranch : RESOURCE_KIND_META[hit.kind].icon,
+            title: hit.title,
+            subtitle: hit.group,
+            run: () => onOpenQuick({ kind: 'quick', itemId: hit.itemId, revisionId: hit.revisionId }),
+          });
+        }
+      }
       for (const hit of resourceHits) {
+        if (hit.origin === 'r1' && linked.has(hit.id)) continue;
         const kindMeta = RESOURCE_KIND_META[hit.kind] ?? { label: 'Sổ tay', icon: Workflow };
         const originBadge = hit.origin === 'r1' ? 'R1' : 'Cá nhân';
         result.push({
@@ -439,6 +460,9 @@ export function CommandPalette({
     books,
     ftsHits,
     resourceHits,
+    quick,
+    onOpenQuick,
+    trimmedSearch,
     strictExam,
     query,
     theme,
@@ -457,7 +481,7 @@ export function CommandPalette({
   const booksPending = isLoadingBooks || (Boolean(booksKey) && booksDoneKey !== booksKey);
   const ftsPending = isSearchingFts || (Boolean(searchKey) && ftsDoneKey !== searchKey);
   const resourcesPending =
-    isSearchingResources || (Boolean(searchKey) && hasResourceSearch && resourceDoneKey !== searchKey);
+    (canSearchQuick && quick === undefined) || isSearchingResources || (Boolean(searchKey) && hasResourceSearch && resourceDoneKey !== searchKey);
   const sourcesReady = !booksPending && !ftsPending && !resourcesPending && !isComposing;
   const firstId = items[0]?.id;
   const activeIndex = activeId === null
@@ -474,6 +498,8 @@ export function CommandPalette({
   const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
   const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
+  const waitingForQuick = !inBooks && !movedRef.current && items[activeIndex]?.group === 'Tra nhanh' &&
+    (!sourcesReady || items.filter(item => item.group === 'Tra nhanh').length !== 1);
   const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError ?? resourceSearchError;
   // Cuộn tới mục đang chọn. Trả về true khi mục đó vốn đã nằm trong khung nhìn, hoặc không
   // cuộn thêm được nữa (mục cao hơn khung), nên Enter không bao giờ cần quá hai lần.
@@ -550,6 +576,7 @@ export function CommandPalette({
     } else if (event.key === 'Enter') {
       if (items.length === 0) return;
       event.preventDefault();
+      if (waitingForQuick) return;
       // Danh sách có thể đã bị cuộn đi. Lần Enter đầu chỉ đưa mục đang chọn về chỗ thấy được.
       if (revealActive()) executeItem(items[activeIndex]);
     } else if (event.key === 'Escape') {
@@ -682,7 +709,7 @@ export function CommandPalette({
             : count.toLocaleString('vi-VN') + ' kết quả'}
         </span>
         <span className={unsearched ? 'num' : 'hidden num md:inline'}>
-          {isComposing ? 'Đang gõ IME' : hasTarget ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
+          {isComposing ? 'Đang gõ IME' : hasTarget && !waitingForQuick ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
         </span>
       </div>
       {pdf.active && <CrossBookToolbar model={pdf} books={books} />}

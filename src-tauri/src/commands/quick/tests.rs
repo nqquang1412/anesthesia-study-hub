@@ -303,6 +303,8 @@ fn unfinished_station_blocks_every_command_until_paused_even_mid_lookup() {
         assert_eq!(store.call(&pack, op).unwrap_err(), "osce_active");
     }
     store.sql("UPDATE osce_runs SET paused=1");
+    assert_eq!(store.call(&pack, Request::List).unwrap()["pausedRun"], "qa");
+    assert!(store.call(quick::embedded(), Request::List).unwrap().get("pausedRun").is_none());
     assert_eq!(store.call(&pack, source()).unwrap()["results"][0]["status"], "verified");
 }
 

@@ -64,7 +64,7 @@ export type Draft = { itemId: string; baseRevisionId: string | null; payload: Bo
 export type Head<T> = { revisionId: string; payload: T; deleted: boolean; updated: number };
 export type InputChoices = Record<string, { value: string; label: string }[]>;
 export type Detail = {
-  pack?: { packVersion: string; reviewer?: string; reviewedOn: string; inputChoices?: InputChoices };
+  pack?: { packVersion: string; itemId?: string; revisionId?: string; sha256?: string; reviewer?: string; reviewedOn: string; inputChoices?: InputChoices };
   itemId: string;
   heads: Head<Body>[];
   notes: Head<{ text: string; saved: boolean }>[];

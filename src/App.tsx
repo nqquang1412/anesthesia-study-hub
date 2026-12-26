@@ -11,6 +11,7 @@ import {
   useUiPrefs,
 } from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
+import type { QuickTarget } from './features/resources/quick/model';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
 import {
   DashboardView,
@@ -911,7 +912,7 @@ export function App() {
     setIsExamFocused(false);
   }), [leaveSection]);
 
-  const handleOpenResourceFromPalette = useCallback((itemId: string) => leaveSection(() => {
+  const handleOpenResourceFromPalette = useCallback((itemId: string | QuickTarget) => leaveSection(() => {
     if (navigationLockedRef.current) {
       return;
     }
@@ -972,7 +973,8 @@ export function App() {
         label: 'Quay lại Hôm nay',
       });
     }
-    setStation({ id: itemId, seq: ++resourceSeqRef.current });
+    const target = typeof itemId === 'string' ? { id: itemId } : itemId;
+    setStation({ ...target, seq: ++resourceSeqRef.current });
     setSelectedQuestionId(null);
     setPreviewInitialChecked(false);
     setSelectedFlashcardId(null);
@@ -1662,6 +1664,7 @@ export function App() {
         onOpenQuestion={handleOpenQuestionFromPalette}
         onOpenFlashcard={handleOpenFlashcardFromPalette}
         onOpenResource={handleOpenResourceFromPalette}
+        onOpenQuick={handleOpenResourceFromPalette}
         onToggleTheme={toggleTheme}
         onToggleSerif={toggleSerifReading}
         theme={theme}

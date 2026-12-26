@@ -1935,6 +1935,55 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('Ctrl+K tìm Tra nhanh, gộp đúng đích R1, giữ bản riêng cùng tên và chặn khi thi', async () => {
+    vi.useFakeTimers();
+    const onOpenQuick = vi.fn();
+    const ipc = vi.mocked(invoke);
+    const render = (strictExam: boolean) => act(async () => {
+      root!.render(
+        <CommandPalette isOpen onClose={vi.fn()} onSelectSection={vi.fn()} onOpenBook={vi.fn()}
+          onOpenQuestion={vi.fn()} onOpenQuick={onOpenQuick} onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()} theme="dark" serifReading={false} strictExam={strictExam} />,
+      );
+    });
+    const hit = { title: 'Mục thử', kind: 'score', tags: [], scope: 'QA' };
+    mockedApi.qbankSearchFts.mockResolvedValue([]);
+    mockedApi.resourceSearch.mockResolvedValue([
+      { ...hit, id: 'builtin', origin: 'r1' },
+      { ...hit, id: 'mine', origin: 'custom' },
+    ]);
+    ipc.mockImplementation(async name => name === 'quick_list' ? { items: [
+      { ...hit, itemId: 'quick-score', revisionId: 'v1', aliases: ['ĐT'], group: 'QA',
+        r1: { itemId: 'builtin', revisionId: 'body', sha256: 'a'.repeat(64) } },
+      { ...hit, itemId: 'quick-other', revisionId: 'v2', aliases: ['ĐT'], group: 'QA', r1: null },
+    ], skipped: 0 } : undefined);
+    try {
+      await render(false);
+      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+      await typeQuery(input, 'dt');
+      expect(container!.querySelector('.cmd-meta')?.textContent).not.toContain('Enter để mở');
+      await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+      expect(container!.querySelector('.cmd-meta')?.textContent).not.toContain('Enter để mở');
+      const rows = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
+        .filter(row => row.textContent?.includes('Mục thử'));
+      expect(rows).toHaveLength(3);
+      expect(rows[2].textContent).toContain('Cá nhân');
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      expect(onOpenQuick).not.toHaveBeenCalled();
+      await act(async () => rows[1].click());
+      expect(onOpenQuick).toHaveBeenCalledWith({ kind: 'quick', itemId: 'quick-other', revisionId: 'v2' });
+      await render(true);
+      await typeQuery(input, 'Mục thử');
+      await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+      expect(container!.querySelector('.cmd-results-list')!.textContent).not.toContain('Mục thử');
+      expect(ipc.mock.calls.filter(([op]) => op === 'quick_list')).toHaveLength(1);
+    } finally {
+      ipc.mockResolvedValue(undefined);
+    }
+  });
+
   it('tìm OSCE & Sổ tay với debounce, sequence guard, huy hiệu loại/nguồn và tôn trọng Strict Exam', async () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
