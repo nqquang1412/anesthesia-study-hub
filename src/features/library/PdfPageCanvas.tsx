@@ -58,6 +58,7 @@ export interface PdfPageCanvasProps {
   peekOriginal?: boolean;
   highlights: readonly LibraryHighlight[];
   activeHighlightId?: string | null;
+  sourceRects?: boolean;
   searchRects?: readonly NormalizedRect[];
   activeSearchRects?: readonly NormalizedRect[];
   /** `fromPage`: chạm hoặc bấm trên trang, không qua nút vạch lề. */
@@ -186,6 +187,7 @@ export function PdfPageCanvas({
   peekOriginal = false,
   highlights,
   activeHighlightId = null,
+  sourceRects = false,
   searchRects = [],
   activeSearchRects,
   onSelectHighlight,
@@ -280,6 +282,7 @@ export function PdfPageCanvas({
   useEffect(() => {
     let cancelled = false;
     setTextLayout(null);
+    if (disableSelection && !hasActivateLinkHandler) return;
 
     ashApi
       .libraryGetPageTextLayout(bookId, pageIndex)
@@ -297,7 +300,7 @@ export function PdfPageCanvas({
     return () => {
       cancelled = true;
     };
-  }, [bookId, pageIndex]);
+  }, [bookId, pageIndex, disableSelection, hasActivateLinkHandler]);
 
   useEffect(() => {
     if (disableSelection || !hasTextSelectionHandler) {
@@ -656,12 +659,13 @@ export function PdfPageCanvas({
             <div
               key={`search-${pageIndex}-${idx}`}
               data-search-rect="true"
+              data-source-rect={sourceRects || undefined}
               className={`pdf-search-rect absolute ${activeSearchRects?.includes(rect) ? 'is-current-hit' : ''}`}
               style={{
                 left: `${rect.x * 100}%`,
                 top: `${rect.y * 100}%`,
-                width: `${Math.max(rect.w * 100, 0.4)}%`,
-                height: `${Math.max(rect.h * 100, 0.6)}%`,
+                width: `${sourceRects ? rect.w * 100 : Math.max(rect.w * 100, 0.4)}%`,
+                height: `${sourceRects ? rect.h * 100 : Math.max(rect.h * 100, 0.6)}%`,
               }}
             />
           ))}

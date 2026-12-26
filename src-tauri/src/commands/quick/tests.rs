@@ -8,7 +8,7 @@ const ID: &str = "quick-flow";
 const REV: &str = "00000000-0000-4000-8000-000000000004";
 
 fn source() -> Request {
-    Request::Source(ID.into(), REV.into(), "a1".into())
+    Request::Source(ID.into(), REV.into(), "a1".into(), None)
 }
 
 // PDF tổng hợp bốn trang trắng, phần đệm tùy chọn nằm trước bảng xref.
@@ -68,7 +68,7 @@ impl TestStore {
     }
 
     fn call(&self, pack: &Pack, request: Request) -> Reply<Value> {
-        execute(&self.db, Snapshot::new(&self.db), &self.layout, &self.guard.engine, pack, request)
+        execute(&self.db, Snapshot::for_request(&self.db, &request), &self.layout, &self.guard.engine, pack, request)
     }
 
     fn import(&self, bytes: &[u8]) -> (String, PathBuf) {
@@ -127,8 +127,8 @@ fn empty_pack_and_read_only_catalog_do_not_expose_unchecked_pages() {
     assert!(detail["r1"].is_null());
     for bad in [
         Request::Get(ID.into(), "wrong".into()),
-        Request::Source(ID.into(), "wrong".into(), "a1".into()),
-        Request::Source(ID.into(), REV.into(), "not-here".into()),
+        Request::Source(ID.into(), "wrong".into(), "a1".into(), None),
+        Request::Source(ID.into(), REV.into(), "not-here".into(), None),
     ] {
         assert_eq!(store.call(&pack, bad).unwrap_err(), "not_found");
     }
@@ -377,4 +377,115 @@ fn large_synthetic_pdf() {
     assert_eq!(store.reads(), 1);
     assert_eq!(store.guard.engine.memory_stats().open_doc_count, 0);
     println!("{} bytes, cold={cold:?}, warm p50={:?} p95={:?}", bytes.len(), warm[14], warm[28]);
+}
+
+fn preview(options: Preview) -> Request {
+    Request::Source(ID.into(), REV.into(), "a1".into(), Some(options))
+}
+
+#[test]
+fn preview_reads_once_keeps_library_open_and_does_not_write_even_on_reselection() {
+    let store = TestStore::new();
+    let pack = fixture();
+    let (book, path) = store.import(&pdf("vi", 0));
+    let engine = &store.guard.engine;
+    let library = uuid::Uuid::parse_str(&book).unwrap();
+    engine.open_book(library, path).unwrap();
+    store.sql("UPDATE library_books SET last_opened_ms=123;
+        PRAGMA query_only=ON;");
+    let changes = || store.db.with_conn(|c| Ok(c.total_changes())).unwrap();
+    let before = changes();
+    for _ in 0..30 {
+        let result = store.call(&pack, preview(Preview::default())).unwrap();
+        let opened = &result["preview"];
+        let id = uuid::Uuid::parse_str(opened["handleId"].as_str().unwrap()).unwrap();
+        assert_ne!(id, library);
+        assert_eq!(opened["bookId"], book);
+        assert_eq!(opened["storeGeneration"], result["storeGeneration"]);
+        assert_eq!(opened["fileSha256"], result["results"][0]["fileSha256"]);
+        assert_eq!(opened["pageCount"], 4);
+        assert_eq!(engine.get_page_metrics_window(id, 0, 4).unwrap().len(), 4);
+        let again = store.call(&pack, preview(Preview {
+            current_book_id: Some(book.clone()),
+            current_generation: opened["storeGeneration"].as_u64(),
+            ..Default::default()
+        })).unwrap();
+        assert_eq!(again["results"], result["results"]);
+        assert!(again.get("preview").is_none());
+        engine.close_book(id).unwrap();
+        assert_eq!(engine.memory_stats().open_doc_count, 1);
+        assert!(engine.get_page_metrics_window(library, 0, 1).is_ok());
+    }
+    assert_eq!(changes(), before);
+    assert_eq!(store.reads(), 1);
+    engine.close_book(library).unwrap();
+    assert_eq!(engine.memory_stats().open_doc_count, 0);
+}
+
+#[test]
+fn preview_requires_a_choice_and_rejects_a_superseded_open() {
+    let store = TestStore::new();
+    let pack = fixture();
+    let (en, _) = store.import(&pdf("en", 0));
+    let choose = || preview(Preview {
+        book_id: Some(en.clone()),
+        edition_id: Some(pack.editions.as_ref().unwrap()[1].edition_id.clone()),
+        ..Default::default()
+    });
+    let request = preview(Preview::default());
+    let old = Snapshot::for_request(&store.db, &request);
+    let first = store.call(&pack, preview(Preview::default())).unwrap();
+    assert!(first.get("preview").is_none()); // Hai trang tiếng Anh.
+    store.import(&pdf("vi", 0));
+    assert!(store.call(&pack, preview(Preview::default())).unwrap().get("preview").is_none());
+    let engine = &store.guard.engine;
+    let current = store.call(&pack, choose()).unwrap();
+    assert_eq!(current["results"].as_array().unwrap().len(), 1);
+    assert_eq!(current["preview"]["bookId"], en);
+    let id = uuid::Uuid::parse_str(current["preview"]["handleId"].as_str().unwrap()).unwrap();
+    assert_eq!(execute(&store.db, old, &store.layout, engine, &pack, request).unwrap_err(), "stale");
+    engine.close_book(id).unwrap();
+    assert_eq!(engine.memory_stats().open_doc_count, 0);
+}
+
+#[test]
+fn late_a_after_b_then_a_cannot_close_the_new_handle() {
+    let store = TestStore::new();
+    let pack = fixture();
+    store.import(&pdf("vi", 0));
+    let next = || preview(Preview::default());
+    let snapshot = Snapshot::for_request(&store.db, &next());
+    let books = snapshot.read(&store.db, catalog).unwrap();
+    let engine = &store.guard.engine;
+    let mut checked = inspect(
+        &store.db, snapshot, &store.layout, engine, pack.editions.as_deref().unwrap(),
+        &pack.items[0].payload.anchors[0], &books,
+    );
+    let opened = Preview::default().open(engine, snapshot, &mut checked).unwrap();
+    let old = opened.as_ref().unwrap().handle;
+    let b = Snapshot::for_request(&store.db, &next());
+    let latest = store.call(&pack, next()).unwrap();
+    assert!(!b.current_preview(&store.db.quick_files));
+    let current = uuid::Uuid::parse_str(latest["preview"]["handleId"].as_str().unwrap()).unwrap();
+    let result = publish(&store.db, snapshot, &store.layout, checked);
+    assert_eq!(finish_preview(engine, opened, result).unwrap_err(), "stale");
+    assert!(engine.get_page_metrics_window(old, 0, 1).is_err());
+    assert!(engine.get_page_metrics_window(current, 0, 1).is_ok());
+    engine.close_book(current).unwrap();
+    assert_eq!(engine.memory_stats().open_doc_count, 0);
+}
+
+#[test]
+fn stale_digest_stops_before_reading_the_whole_file() {
+    use ash_core::library::pdf_engine::hash_pdf_file_while;
+    use std::io::Seek;
+    let mut input = tempfile::tempfile().unwrap();
+    input.set_len(2 * 1024 * 1024).unwrap();
+    let calls = std::cell::Cell::new(0);
+    let result = hash_pdf_file_while(&mut input, || {
+        calls.set(calls.get() + 1);
+        calls.get() == 1
+    });
+    assert!(result.is_err());
+    assert!((1..input.metadata().unwrap().len()).contains(&input.stream_position().unwrap()));
 }

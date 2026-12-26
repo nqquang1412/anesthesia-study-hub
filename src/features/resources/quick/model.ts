@@ -105,3 +105,28 @@ export const quickGet = ({ itemId, revisionId }: Key) =>
   invoke<QuickDetail>('quick_get', { itemId, revisionId });
 export const quickSource = ({ itemId, revisionId }: Key, anchorId: string) =>
   invoke<QuickSource>('quick_source', { itemId, revisionId, anchorId });
+
+export type QuickPreview = {
+  handleId: string;
+  bookId: string;
+  fileSha256: string;
+  storeGeneration: number;
+  pageCount: number;
+  firstPageWidthPt: number;
+  firstPageHeightPt: number;
+};
+
+export function previewSource(
+  { itemId, revisionId }: Key,
+  anchorId: string,
+  choice: { editionId: string; bookId: string } | undefined,
+  current: QuickPreview | undefined,
+) {
+  return invoke<QuickSource & { preview?: QuickPreview }>('quick_source', {
+    itemId, revisionId, anchorId,
+    preview: {
+      editionId: choice?.editionId, bookId: choice?.bookId,
+      currentBookId: current?.bookId, currentGeneration: current?.storeGeneration,
+    },
+  });
+}

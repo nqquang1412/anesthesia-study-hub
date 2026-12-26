@@ -3,13 +3,13 @@
 use super::{Book, Failure};
 use ash_core::library::{
     PdfEngine, PdfError,
-    pdf_engine::{hash_pdf_file, open_pdf_for_read},
+    pdf_engine::{hash_pdf_file_while, open_pdf_for_read},
 };
 use ash_storage::StorageLayout;
 use lru::LruCache;
 use std::fs::{self, File};
 use std::num::NonZeroUsize;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, atomic::AtomicU64};
 
 #[derive(PartialEq, Eq)]
 struct Stamp {
@@ -101,15 +101,31 @@ fn open(layout: &StorageLayout, book: &Book) -> Result<(File, Stamp), Failure> {
 
 pub(super) struct CheckedFile {
     stamp: Stamp,
-    // Với ổ có độ phân giải thời gian thấp, giữ FILE_SHARE_READ tới lúc trả kết quả.
-    // Handle chỉ sống trong yêu cầu này, không đưa vào cache.
-    #[cfg(windows)]
-    _guard: Option<File>,
+    // Bản sao handle chỉ sống trong yêu cầu, chuyển quyền đóng cho PDFium khi đọc tạm.
+    pub(super) reader: Option<File>,
 }
 
 impl CheckedFile {
     pub(super) fn still_current(&self, layout: &StorageLayout, book: &Book) -> bool {
         open(layout, book).is_ok_and(|(_, now)| self.stamp == now)
+    }
+}
+
+impl Stamp {
+    fn reusable(&self) -> bool {
+        // Android có thể ghi nhiều lần trong cùng một nhịp đồng hồ của hệ tệp.
+        // Chỉ lưu kết quả nếu dấu thay đổi đã đủ cũ ngay trước khi bắt đầu băm.
+        #[cfg(unix)]
+        {
+            use std::time::{Duration, UNIX_EPOCH};
+            let Some(changed) = UNIX_EPOCH.checked_add(Duration::new(
+                self.changed.0.max(0) as u64, self.changed.1 as u32,
+            )) else { return false };
+            self.cacheable && changed.max(self.modified).elapsed()
+                .is_ok_and(|age| age >= Duration::from_secs(1))
+        }
+        #[cfg(windows)]
+        { self.cacheable }
     }
 }
 
@@ -119,8 +135,11 @@ struct VerifiedHash {
     stamp: Stamp,
 }
 
+type HashSlot = Arc<Mutex<Option<VerifiedHash>>>;
+
 pub(crate) struct VerifiedFiles {
-    hashes: Mutex<LruCache<String, VerifiedHash>>,
+    hashes: Mutex<LruCache<String, HashSlot>>,
+    pub(super) preview_seq: AtomicU64,
     #[cfg(test)]
     pub(super) reads: std::sync::atomic::AtomicUsize,
 }
@@ -130,6 +149,7 @@ impl Default for VerifiedFiles {
         const LIMIT: NonZeroUsize = NonZeroUsize::new(32).unwrap();
         Self {
             hashes: Mutex::new(LruCache::new(LIMIT)),
+            preview_seq: AtomicU64::new(0),
             #[cfg(test)]
             reads: Default::default(),
         }
@@ -137,42 +157,56 @@ impl Default for VerifiedFiles {
 }
 
 impl VerifiedFiles {
+    fn slot(&self, id: &str) -> Result<HashSlot, Failure> {
+        let mut slots = self.hashes.lock().map_err(|_| Failure::InvalidFile)?;
+        Ok(slots.get_or_insert(id.to_owned(), HashSlot::default).clone())
+    }
+
     pub(super) fn check(
         &self,
         layout: &StorageLayout,
         engine: &PdfEngine,
-        generation: u64,
+        snapshot: super::Snapshot,
         book: &Book,
         indices: Vec<u32>,
     ) -> Result<CheckedFile, Failure> {
-        // Xếp hàng riêng các lần băm đồng thời. Không khóa DB, Practice hoặc PDFium.
-        let mut cache = self.hashes.lock().map_err(|_| Failure::InvalidFile)?;
+        // Chỉ gộp các lần đọc cùng sách. Nhả khóa LRU trước khi chạm đĩa.
+        let slot = self.slot(&book.id)?;
+        let mut cached = slot.lock().map_err(|_| Failure::InvalidFile)?;
+        let current = || snapshot.current_preview(self);
+        if !current() {
+            return Err(Failure::Changed);
+        }
+        let generation = snapshot.generation;
         let (mut file, before) = open(layout, book)?;
-        let saved = cache.get(&book.id).filter(|entry| {
-            before.cacheable && entry.generation == generation && entry.stamp == before
+        let reusable = before.reusable();
+        let saved = cached.as_ref().filter(|entry| {
+            reusable && entry.generation == generation && entry.stamp == before
         });
         let matches = if let Some(entry) = saved {
             entry.sha == book.sha
         } else {
             #[cfg(test)]
             self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let (sha, len) = hash_pdf_file(&mut file).map_err(|_| Failure::InvalidFile)?;
+            let (sha, len) = hash_pdf_file_while(&mut file, current).map_err(|_| Failure::InvalidFile)?;
             let after = stamp(&file).ok_or(Failure::InvalidFile)?;
             if after != before || len != before.size {
                 return Err(Failure::Changed);
             }
             let matches = sha == book.sha;
-            if before.cacheable {
-                cache.put(book.id.clone(), VerifiedHash { generation, sha, stamp: after });
+            if reusable {
+                *cached = Some(VerifiedHash { generation, sha, stamp: after });
             }
             matches
         };
-        drop(cache);
+        drop(cached);
         if !matches {
             return Err(Failure::DigestMismatch);
         }
-        #[cfg(windows)]
-        let guard = if before.cacheable {
+        if !current() {
+            return Err(Failure::Changed);
+        }
+        let reader = if snapshot.preview.is_none() && before.cacheable {
             None
         } else {
             Some(file.try_clone().map_err(|_| Failure::InvalidFile)?)
@@ -187,8 +221,19 @@ impl VerifiedFiles {
         }
         Ok(CheckedFile {
             stamp: before,
-            #[cfg(windows)]
-            _guard: guard,
+            reader,
         })
     }
+}
+
+#[test]
+fn busy_hash_slot_never_locks_a_different_book() {
+    let files = VerifiedFiles::default();
+    let cold = files.slot("a").unwrap();
+    let warm = files.slot("b").unwrap();
+    let _reading = cold.lock().unwrap();
+    assert!(files.slot("a").unwrap().try_lock().is_err());
+    let other = files.slot("b").unwrap();
+    assert!(Arc::ptr_eq(&warm, &other));
+    assert!(other.try_lock().is_ok());
 }
