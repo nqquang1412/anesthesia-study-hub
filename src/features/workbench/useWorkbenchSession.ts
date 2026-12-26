@@ -394,7 +394,8 @@ export function useWorkbenchSession({
         }
       } catch (err) {
         if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-          setSessionError(formatActionErrorVi(err, 'Chưa mở được phiên học. Hãy thử lại.'));
+          setSessionError(formatActionErrorVi(err, pressedAt === undefined
+            ? 'Chưa mở được phiên học. Hãy thử lại.' : 'Chưa chuyển được câu. Hãy thử lại.'));
         }
       } finally {
         if (sessionSeqRef.current === seq) {

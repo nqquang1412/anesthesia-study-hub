@@ -1255,7 +1255,7 @@ describe('Kết quả Thi thử (RM-08)', () => {
     await open();
     mockedApi.studyGetSessionState.mockRejectedValueOnce(new Error('Không mở được câu 2.'));
     await press('Xem lại câu sai & bỏ trống');
-    expect(container!.querySelector('.exam-results [role="alert"]')?.textContent).toBe('Chưa mở được phiên học. Hãy thử lại.');
+    expect(container!.querySelector('.exam-results [role="alert"]')?.textContent).toBe('Chưa chuyển được câu. Hãy thử lại.');
     expect(container!.querySelector('.option-btn, .rate-btn')).toBeNull();
     await press('Xem lại câu sai & bỏ trống');
     expect(container!.textContent).toContain('Nội dung câu 2');

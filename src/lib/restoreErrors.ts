@@ -223,6 +223,16 @@ const APP_VIETNAMESE_MESSAGES = new Set<string>([
   'Nhóm đã thay đổi hoặc cần xác nhận xóa vùng.',
   'Dữ liệu thẻ ảnh không hợp lệ. Hãy khôi phục từ bản sao lưu.',
   'Hãy mở trạm OSCE.',
+  'Bộ lọc không khớp loại nội dung.',
+  'Chỉ gắn nhãn cho câu sai trong bài đã nộp.',
+  // crates/ash-core/src/cram.rs, qbank/session.rs & qbank/session/practice.rs
+  'Hãy kết thúc phiên đang mở.',
+  'Hãy mở lại hoặc đóng phiên nháp hiện tại.',
+  'Lượt ôn đã thay đổi.',
+  'Hãy lật thẻ trước.',
+  'Danh sách câu hỏi ôn tập không được để trống.',
+  'Không tìm thấy câu hỏi hợp lệ hoặc đang hoạt động trong danh sách đã chọn.',
+  'Không phải bước của ca lâm sàng.',
   // crates/ash-android-bridge: AshMediaCapturePlugin.kt
   'Cửa sổ chọn hoặc chụp ảnh đã đóng. Vui lòng thử lại.',
   'Thiết bị không có ứng dụng camera khả dụng.',
@@ -406,6 +416,7 @@ const ACTION_PATTERNS: readonly [RegExp, string][] = [
   [/^flashcard image exceeds maximum size\b/, FLASHCARD_IMAGE_TOO_LARGE_VI],
   [/^flashcard image dimensions\b/, 'Kích thước ảnh không phù hợp. Hãy chọn ảnh khác.'],
   [/^invalid flashcard image:/, 'Không đọc được ảnh. Hãy chọn tệp PNG, JPEG hoặc WebP khác.'],
+  [/^invalid cloze template: cloze_template must be\b/, 'Nội dung điền khuyết cần từ 1 đến 8.000 ký tự.'],
   [/^invalid cloze template:/, 'Phần điền khuyết chưa hợp lệ. Hãy kiểm tra lại các chỗ trống trong thẻ.'],
   [/^invalid flashcard input: deck name\b/, 'Tên bộ thẻ cần từ 1 đến 120 ký tự.'],
   [/^invalid flashcard input: deck description\b/, 'Mô tả bộ thẻ dài quá 500 ký tự.'],
@@ -423,7 +434,7 @@ export function formatActionErrorVi(err: unknown, fallback: string): string {
   const raw = extractErrorRawString(err).trim();
   if (Object.hasOwn(restoreMessages, parseRestoreErrorCode(raw))) return formatRestoreErrorVi(raw);
   const { body } = unwrapErrorEnvelope(raw);
-  const detail = body.replace(/^invalid flashcard (?:input|image):\s*/, '');
+  const detail = body.replace(/^invalid (?:flashcard (?:input|image)|study session input):\s*/, '');
   if (isAllowedAppVietnamese(detail)) return detail;
   return ACTION_PATTERNS.find(([pattern]) => pattern.test(body))?.[1] ?? fallback;
 }

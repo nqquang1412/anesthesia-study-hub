@@ -6,11 +6,6 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
-### Đã sửa
-
-- Thẻ ghi nhớ, Bàn học, Phân tích, tìm kiếm và khung sách tra cứu báo lỗi bằng tiếng Việt, nêu việc cần làm. Trước đây các màn này hiện nguyên văn lỗi kỹ thuật như `database is locked` ([#339](https://github.com/nqquang1412/anesthesia-study-hub/issues/339)).
-- Bắt đầu phiên từ Hôm nay khi không còn câu phù hợp thì trở về Hôm nay và cập nhật số liệu, không dừng ở màn thiết lập với câu lỗi ([#339](https://github.com/nqquang1412/anesthesia-study-hub/issues/339)).
-
 ---
 
 ## [0.5.2] — 2026-12-26 ([Release v0.5.2](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2))

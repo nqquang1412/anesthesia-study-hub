@@ -763,6 +763,8 @@ it('formatActionErrorVi nêu đúng nguyên nhân hoặc đúng thao tác hỏng
     // Câu do ứng dụng viết thì giữ nguyên, kể cả khi có vỏ kỹ thuật.
     ['Hãy lật lại thẻ trước khi chấm.', 'Hãy lật lại thẻ trước khi chấm.'],
     ['invalid flashcard input: Hãy mở trạm OSCE.', 'Hãy mở trạm OSCE.'],
+    ['invalid study session input: Hãy kết thúc phiên đang mở.', 'Hãy kết thúc phiên đang mở.'],
+    ['invalid cloze template: cloze_template must be between 1 and 8000 characters', 'Nội dung điền khuyết cần từ 1 đến 8.000 ký tự.'],
     ['plugin invoke failed: Thiết bị không có ứng dụng camera khả dụng.', 'Thiết bị không có ứng dụng camera khả dụng.'],
     // Đọc kho lỗi mà không rõ nguyên nhân thì không đoán là hết chỗ hay thiếu quyền ghi.
     ['database error: sqlite error: no such table: flashcards', fallback],
@@ -775,4 +777,23 @@ it('formatActionErrorVi nêu đúng nguyên nhân hoặc đúng thao tác hỏng
     expect(formatActionErrorVi(raw, fallback), raw).toBe(expected);
     expect(formatActionErrorVi(new Error(raw), fallback), raw).toBe(expected);
   }
+});
+
+it('câu tiếng Việt Rust trả về khi học đều được giữ nguyên (#339)', async () => {
+  const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+  const { readFileSync } = (await loadBuiltin('fs')) as { readFileSync: (path: string, encoding: 'utf8') => string };
+  const files = [
+    'crates/ash-core/src/cram.rs',
+    'crates/ash-core/src/qbank/session.rs',
+    'crates/ash-core/src/qbank/session/practice.rs',
+    'crates/ash-core/src/flashcards/store.rs',
+    'crates/ash-core/src/flashcards/occlusion.rs',
+    'src-tauri/src/commands/study.rs',
+    'src-tauri/src/commands/studio.rs',
+  ];
+  const thrown = /(?:Err|InvalidInput|InvalidImage|ok_or|ok_or_else)\(\s*(?:\|\|\s*)?"([^"]*[À-ỹ][^"]*)"/g;
+  const messages = files.flatMap(file =>
+    Array.from(readFileSync(file, 'utf8').matchAll(thrown), match => match[1]!));
+  expect(messages.length).toBeGreaterThan(15);
+  for (const message of messages) expect(formatActionErrorVi(message, 'Câu chung.'), message).toBe(message);
 });
