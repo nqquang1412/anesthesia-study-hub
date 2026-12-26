@@ -1,0 +1,190 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-drug",
+  "revisionId": "00000000-0000-4000-8000-000000000001",
+  "language": "vi",
+  "reviewedOn": "2026-12-26",
+  "sha256": "d62da6f4273b1ee0d8430cf7b33de24cd4724bee18682369e1b58b639c8aa137",
+  "payload": {
+    "title": "Thuốc giả",
+    "aliases": ["QA"],
+    "group": "Nhóm giả",
+    "scope": "Kiểm thử",
+    "sources": [
+      {
+        "sourceId": "a",
+        "title": "Tài liệu giả a",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      },
+      {
+        "sourceId": "b",
+        "title": "Tài liệu giả b",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      },
+      {
+        "sourceId": "c",
+        "title": "Tài liệu giả c",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      },
+      {
+        "sourceId": "d",
+        "title": "Tài liệu giả d",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      },
+      {
+        "sourceId": "x",
+        "title": "Tài liệu giả x",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "a1",
+        "sourceId": "a",
+        "location": "Mục giả 1",
+        "pages": [
+          {
+            "editionId": "pdf-a",
+            "pdfPage": 1,
+            "printedLabel": "p1",
+            "rects": [[0, 0, 0.25, 0.25], [0.5, 0.25, 0.5, 0.75]]
+          },
+          {
+            "editionId": "pdf-a-en",
+            "pdfPage": 2,
+            "printedLabel": "p2",
+            "rects": [[0.1, 0.1, 0.3, 0.2]],
+            "translationNote": "Ghi chú dịch giả"
+          },
+          {"editionId": "pdf-a-en", "pdfPage": 4, "printedLabel": "p4", "rects": []}
+        ]
+      },
+      {
+        "anchorId": "a5",
+        "sourceId": "a",
+        "location": "Mục giả 5",
+        "pages": [{"editionId": "pdf-a", "pdfPage": 5, "printedLabel": "p5", "rects": [[0, 0, 1, 1]]}]
+      },
+      {
+        "anchorId": "b2",
+        "sourceId": "b",
+        "location": "Mục giả 2",
+        "pages": [{"editionId": "pdf-b", "pdfPage": 2, "printedLabel": "p2", "rects": []}]
+      },
+      {
+        "anchorId": "c3",
+        "sourceId": "c",
+        "location": "Mục giả 3",
+        "pages": [{"editionId": "pdf-c", "pdfPage": 3, "printedLabel": "p3", "rects": [[0.1, 0.1, 0.3, 0.2]]}]
+      },
+      {
+        "anchorId": "d4",
+        "sourceId": "d",
+        "location": "Mục giả 4",
+        "pages": [{"editionId": "pdf-d", "pdfPage": 4, "printedLabel": "p4", "rects": []}]
+      },
+      {"anchorId": "ref", "sourceId": "x", "location": "Mục giả", "pages": []}
+    ],
+    "content": {
+      "kind": "drug",
+      "class": {"sourceId": "a", "value": "Lớp giả", "anchorIds": ["a1"]},
+      "forms": [{"sourceId": "b", "value": "Dạng giả", "anchorIds": ["b2"]}],
+      "doses": [
+        {
+          "rowId": "dose-0",
+          "displayGroup": "Nhóm thử",
+          "purpose": "Mục đích thử",
+          "population": "không nêu",
+          "route": "không nêu",
+          "column": "first",
+          "level": "primary",
+          "amount": {"sourceId": "a", "value": "Giá trị giả", "anchorIds": ["a1", "a5"], "corroborated": true},
+          "notes": [
+            {"sourceId": "b", "value": "Câu A.", "anchorIds": ["b2"]},
+            {"sourceId": "a", "value": "Câu B.", "anchorIds": ["a5", "a1"]},
+            {"sourceId": "a", "value": "Câu C.", "anchorIds": ["a5"]}
+          ],
+          "unit": "đơn vị giả"
+        },
+        {
+          "rowId": "dose-1",
+          "displayGroup": "Nhóm thử",
+          "purpose": "Mục đích thử",
+          "population": "không nêu",
+          "route": "Đường B",
+          "column": "second",
+          "level": "primary",
+          "amount": {"sourceId": "b", "value": "Tương đối theo mẫu", "anchorIds": ["b2"]},
+          "notes": []
+        },
+        {
+          "rowId": "dose-2",
+          "displayGroup": "Nhóm thử",
+          "purpose": "Mục đích thử",
+          "population": "không nêu",
+          "route": "Đường C",
+          "column": "supplementary",
+          "level": "primary",
+          "amount": {"sourceId": "c", "value": "Mẫu C", "anchorIds": ["c3"], "supplementary": true},
+          "notes": []
+        },
+        {
+          "rowId": "dose-3",
+          "displayGroup": "Nhóm thử",
+          "purpose": "Mục đích thử",
+          "population": "không nêu",
+          "route": "Đường D",
+          "column": "supplementary",
+          "level": "primary",
+          "amount": {"sourceId": "d", "value": "Mẫu D", "anchorIds": ["d4"]},
+          "notes": []
+        }
+      ],
+      "onset": [
+        {
+          "condition": "Điều kiện giả",
+          "level": "additional",
+          "time": {"sourceId": "a", "value": "Định tính", "anchorIds": ["a5"]},
+          "qualitative": true,
+          "notes": [{"sourceId": "b", "value": "Câu D.", "anchorIds": ["b2"]}]
+        }
+      ],
+      "duration": [
+        {
+          "condition": "Điều kiện giả",
+          "level": "primary",
+          "time": {"sourceId": "c", "value": "Thời gian giả", "anchorIds": ["c3"]},
+          "unit": "QA",
+          "notes": []
+        }
+      ],
+      "cautions": [{"sourceId": "x", "value": "Lưu ý thử", "anchorIds": ["ref"]}],
+      "missing": ["Thiếu dữ liệu thử"]
+    }
+  }
+}

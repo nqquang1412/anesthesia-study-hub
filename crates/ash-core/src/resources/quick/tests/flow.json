@@ -1,0 +1,81 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-flow",
+  "revisionId": "00000000-0000-4000-8000-000000000004",
+  "language": "vi",
+  "reviewedOn": "2026-12-26",
+  "sha256": "7f64a1912b277f3fb837c328ccccea23233c60b088b4c63a7c4c7519c3a0abc6",
+  "payload": {
+    "title": "Lưu đồ giả",
+    "aliases": ["QA"],
+    "group": "Nhóm giả",
+    "scope": "Kiểm thử",
+    "sources": [
+      {
+        "sourceId": "a",
+        "title": "Tài liệu giả a",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "a1",
+        "sourceId": "a",
+        "location": "Mục giả 1",
+        "pages": [
+          {
+            "editionId": "pdf-a",
+            "pdfPage": 1,
+            "printedLabel": "p1",
+            "rects": [[0, 0, 0.25, 0.25], [0.5, 0.25, 0.5, 0.75]]
+          },
+          {
+            "editionId": "pdf-a-en",
+            "pdfPage": 2,
+            "printedLabel": "p2",
+            "rects": [[0.1, 0.1, 0.3, 0.2]],
+            "translationNote": "Ghi chú dịch giả"
+          },
+          {"editionId": "pdf-a-en", "pdfPage": 4, "printedLabel": "p4", "rects": []}
+        ]
+      }
+    ],
+    "content": {
+      "kind": "flowchart",
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "branch",
+          "prompt": "Câu mẫu start",
+          "answer": "Mẫu start",
+          "source": "a1",
+          "edges": [
+            {"target": "left", "label": "left", "reason": "Lý do giả"},
+            {"target": "end", "label": "end", "reason": "Lý do giả"}
+          ]
+        },
+        {
+          "id": "left",
+          "kind": "step",
+          "prompt": "Câu mẫu left",
+          "answer": "Mẫu left",
+          "source": "a1",
+          "edges": [{"target": "end", "label": "end", "reason": "Lý do giả"}]
+        },
+        {
+          "id": "end",
+          "kind": "end",
+          "prompt": "Câu mẫu end",
+          "answer": "Mẫu end",
+          "source": "a1",
+          "edges": []
+        }
+      ]
+    }
+  }
+}
