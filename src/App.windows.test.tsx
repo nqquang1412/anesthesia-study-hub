@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import drug from '../crates/ash-core/src/resources/quick/tests/drug.json';
 import { makeAppSmokeSnapshot } from './app/appSmokeFixture';
 import type {
   FlashcardDeckRecord,
@@ -469,6 +470,47 @@ const titleCalls = () =>
   invokeMock.mock.calls
     .filter(([cmd]) => cmd === 'set_window_title')
     .map(([, args]) => (args as { title: string | null }).title);
+
+it('Tra nhanh mở sách theo UUID thật, Back về đúng dòng và xóa lối về khi chuyển mục', async () => {
+  const app = invokeMock.getMockImplementation()!;
+  const { itemId, revisionId, payload } = drug;
+  const summary = { itemId, revisionId, kind: 'drug', title: payload.title, group: payload.group, aliases: [], r1: null };
+  const edition = { editionId: 'vi', edition: 'I', language: 'vi' };
+  const { id: bookId, pageCount, fileSha256 } = BOOK_MILLER;
+  const doc = { bookId, pageCount, fileSha256, storeGeneration: 1 };
+  invokeMock.mockImplementation(async (cmd, args) => {
+    if (cmd === 'quick_list') return { items: [summary], skipped: 0 };
+    if (cmd === 'quick_get') return {
+      ...payload, ...summary,
+      anchors: payload.anchors.map(a => ({ ...a, labels: [{ ...edition, number: 3 }] })),
+    };
+    if (cmd === 'quick_source') return {
+      storeGeneration: 1,
+      preview: { ...doc, handleId: 'temporary', firstPageWidthPt: 612, firstPageHeightPt: 792 },
+      results: [{ ...doc, ...edition, title: 'Bản thử', status: 'verified',
+        pages: [{ pageIndex: 2, pdfPage: 3, rects: [{ x: 0.1, y: 0.2, w: 0.4, h: 0.1 }] }] }],
+    };
+    return app(cmd, args);
+  });
+  const click = (selector: string) => act(async () => container.querySelector<HTMLButtonElement>(selector)!.click());
+  await act(async () => root.render(<App />));
+  await click('header.top-nav button[aria-label^="OSCE"]');
+  await click('.quick-entry');
+  const row = container.querySelector<HTMLButtonElement>('.quick-quantity button')!;
+  await act(async () => row.click());
+  expect(invokeMock.mock.calls.some(([op]) => op === 'library_open_book')).toBe(false);
+  await click('.quick-actions button');
+  expect(invokeMock).toHaveBeenCalledWith('library_close_book', { bookId: 'temporary' });
+  expect(invokeMock).toHaveBeenCalledWith('library_open_book', { bookId });
+  expect(container.textContent).toContain('Về Tra nhanh');
+  await act(async () => { window.__ashHandleBack!(); });
+  expect(document.activeElement?.id).toBe(row.id);
+  await click('.quick-quantity button');
+  await click('.quick-actions button');
+  await click('header.top-nav button[aria-label^="Hôm nay"]');
+  await click('header.top-nav button[aria-label^="Thư viện"]');
+  expect(container.textContent).not.toContain('Về Tra nhanh');
+});
 
 describe('RM-27 + RM-33 · Component thật (LibraryView, WorkbenchView, FlashcardsView)', () => {
   it('chỉ đổi tiêu đề khi mở sách hoặc trong phiên Bàn học thật; đóng sách, nộp phiên, xem lẻ, Thẻ ghi nhớ và quay lại Thư viện không gửi tên cũ', async () => {

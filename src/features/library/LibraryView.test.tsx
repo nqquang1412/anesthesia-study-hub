@@ -597,8 +597,8 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     mockedApi.librarySuggestTermTags.mockResolvedValue([]);
     return book;
   };
-  const editDraft = async (label: string, open: string) => {
-    await click(open);
+  const editDraft = async (label: string, open?: string) => {
+    if (open) await click(open);
     const field = container!.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, 'Nháp đang sửa');
@@ -750,6 +750,48 @@ describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
     expect(btn.className).toContain('min-w-12');
     await click('[data-testid="library-dismiss-return-btn"]');
     expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('Về Tra nhanh giữ nháp khi hủy, chặn đang lưu, hỏi lại sau lỗi và chỉ rời một lần', async () => {
+    const book = setupBook();
+    const bookmark = { id: 'mark', bookId: book.id, pageIndex: 0, label: 'Cũ', createdMs: 0, updatedMs: 0 };
+    mockedApi.libraryListBookmarks.mockResolvedValue([bookmark]);
+    const back = vi.fn();
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} onReturnToQuick={back} />));
+    const press = (text: string) => act(async () =>
+      Array.from(container!.querySelectorAll('button')).find(b => b.textContent === text)!.click());
+    await press('Dấu (1)');
+    await press('Đổi tên');
+    const field = await editDraft('Sửa nhãn dấu trang');
+    await press('Về Tra nhanh');
+    expect(document.querySelectorAll('dialog.ash-confirm[open]')).toHaveLength(1);
+    await click('dialog.ash-confirm [data-confirm="cancel"]');
+    expect(field.value).toBe('Nháp đang sửa');
+    let fail!: (error: Error) => void;
+    mockedApi.libraryUpdateBookmark.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await click('[aria-label="Lưu nhãn dấu trang"]');
+    await press('Về Tra nhanh');
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(back).not.toHaveBeenCalled();
+    await act(async () => fail(new Error('Lỗi thử')));
+    expect(field.value).toBe('Nháp đang sửa');
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(document.querySelectorAll('dialog.ash-confirm[open]')).toHaveLength(1);
+    await click('dialog.ash-confirm [data-confirm="accept"]');
+    expect(back).not.toHaveBeenCalled(); // Đã đóng ô đổi nhãn.
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it('không chọn sách đầu tiên khi sách đích đã mất, Back từ kệ về Tra nhanh', async () => {
+    const book = setupBook();
+    const back = vi.fn();
+    await act(async () => root!.render(<LibraryView jumpTarget={{ bookId: 'missing', pageIndex: 3 }}
+      onReturnToQuick={back} />));
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalledWith(book.id);
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(back).toHaveBeenCalledTimes(1);
   });
 
   it('giữ nháp khi hủy và chỉ xác nhận một lần khi quay về câu hỏi', async () => {

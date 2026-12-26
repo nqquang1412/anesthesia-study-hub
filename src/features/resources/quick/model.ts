@@ -71,12 +71,14 @@ export type QuickSummary = Key & {
 
 export type QuickCatalog = { items: QuickSummary[]; skipped: number; pausedRun?: string };
 export type QuickTarget = Key & { kind: 'quick' };
+// Chỉ dùng để ghi nhãn. Đích và khung luôn lấy lại qua quick_source.
+export type PageLabel = Pick<Edition, 'editionId' | 'edition' | 'language'> & { number: number };
 export type QuickDetail = QuickSummary & {
   reviewedOn: string;
   language: 'vi';
   scope: string;
   sources: Source[];
-  anchors: { anchorId: string; sourceId: string; location: string }[];
+  anchors: { anchorId: string; sourceId: string; location: string; labels?: PageLabel[] }[];
   content: Content;
 };
 
@@ -120,14 +122,14 @@ export type QuickPreview = {
 export function previewSource(
   { itemId, revisionId }: Key,
   anchorId: string,
-  choice: { editionId: string; bookId: string } | undefined,
+  choice: { editionId: string; bookId?: string } | undefined,
   current: QuickPreview | undefined,
 ) {
   return invoke<QuickSource & { preview?: QuickPreview }>('quick_source', {
     itemId, revisionId, anchorId,
     preview: {
       editionId: choice?.editionId, bookId: choice?.bookId,
-      currentBookId: current?.bookId, currentGeneration: current?.storeGeneration,
+      currentBookId: current?.bookId, currentHandleId: current?.handleId, currentGeneration: current?.storeGeneration,
     },
   });
 }

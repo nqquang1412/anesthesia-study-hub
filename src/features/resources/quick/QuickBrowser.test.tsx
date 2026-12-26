@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { __resetStoreGenerationForTest, invalidateStoreGeneration } from '../../../lib/storeGeneration';
+import { ashApi } from '../../../lib/tauriApi';
+import type { QuickReturn } from './QuickBrowser';
 import { readSourceCss } from '../../../styles/testCss';
 import { banner, create, type Detail } from '../model';
 import { Resources, type ResourceInitialTarget } from '../Resources';
@@ -12,7 +14,9 @@ import formula from '../../../../crates/ash-core/src/resources/quick/tests/formu
 import score from '../../../../crates/ash-core/src/resources/quick/tests/score.json';
 import flow from '../../../../crates/ash-core/src/resources/quick/tests/flow.json';
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', async importOriginal => ({
+  ...await importOriginal<typeof import('@tauri-apps/api/core')>(), invoke: vi.fn(),
+}));
 
 const payloads = { drug, formula, score, flowchart: flow };
 const link = { itemId: 'station', revisionId: 'rev', sha256: 'a'.repeat(64) };
@@ -181,7 +185,7 @@ it('giữ nguyên bối cảnh từng ô, nhiều mốc và nguồn phụ, khôn
   expect(page()!.querySelectorAll('.quick-extra')).toHaveLength(2);
   expect(rows[0].querySelector('[data-row=dose-0] .quick-ref')?.textContent).toContain('Mục giả 5');
   expect(rows[0].querySelector('[data-row=dose-0] .quick-note')?.textContent).toContain('Tài liệu giả b');
-  expect(rows[0].querySelectorAll('[data-row=dose-0] .quick-note .quick-ref')).toHaveLength(1);
+  expect(rows[0].querySelectorAll('[data-row=dose-0] .quick-note .quick-ref')).toHaveLength(3);
   expect(rows[0].textContent).toContain('Câu C.');
   expect(rows[1].querySelector('.quick-empty')?.textContent).toBe('–');
   expect(rows[1].textContent).toContain('µg·m⁻²');
@@ -410,9 +414,10 @@ it('giữ bảng khi lọc trên màn rộng, Escape và Back về nơi gọi', 
   await enter();
   expect(page()!.querySelector('h2')?.textContent).toBe('Thuốc 1');
   act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-  expect(exit).toHaveBeenCalledTimes(1);
+  expect(page()).toBeNull();
+  expect(exit).not.toHaveBeenCalled();
   await back();
-  expect(exit).toHaveBeenCalledTimes(2);
+  expect(exit).toHaveBeenCalledTimes(1);
 });
 
 it('không khóa hai tab cũ khi quick_list treo, không đổi tab lúc lệnh trả muộn', async () => {
@@ -430,7 +435,7 @@ it('không khóa hai tab cũ khi quick_list treo, không đổi tab lúc lệnh 
   expect(button('Tra nhanh').getAttribute('aria-checked')).toBe('false');
 });
 
-it('giữ trục chính và nhánh quay lại, gom nguồn lưu đồ ở cuối', async () => {
+it('giữ trục chính, nhánh quay lại và nguồn ở từng bước lưu đồ', async () => {
   resolveDetail = summary => {
     const item = read(summary);
     if (item.content.kind === 'flowchart') {
@@ -441,7 +446,7 @@ it('giữ trục chính và nhánh quay lại, gom nguồn lưu đồ ở cuối
   };
   await mount({ kind: 'quick', itemId: 'flowchart0', revisionId: 'v1', seq: 1 });
   expect(page()!.querySelectorAll('.quick-down')).toHaveLength(2);
-  expect(page()!.querySelector('.quick-node .quick-ref')).toBeNull();
+  expect(page()!.querySelectorAll('.quick-node .quick-ref')).toHaveLength(3);
   const jump = page()!.querySelector<HTMLButtonElement>('[data-jump=start] button')!;
   await click(jump);
   expect(document.activeElement?.textContent).toBe('Câu mẫu start');
@@ -568,4 +573,144 @@ it('bọc trọn biểu thức của mỗi trường hợp, gom hệ số có c�
     expect(expression.textContent).toBe((i + 1) + ' + xchia cho2,54 − 60');
   }
   expect(page()!.querySelectorAll('.quick-coefficients .quick-ref')).toHaveLength(1);
+});
+
+const viLabel = { editionId: 'viet', language: 'vi' as const, edition: 'I', number: 3 };
+const enLabel = { editionId: 'anh', language: 'en' as const, edition: 'II', number: 9 };
+function labeled(summary: QuickSummary) {
+  const item = read(summary);
+  for (const a of item.anchors) {
+    a.labels = [enLabel, viLabel];
+    a.location = 'tr. 678, vị trí không dùng để nhảy';
+  }
+  return item;
+}
+
+it.each(['drug', 'formula', 'score', 'flowchart'] as const)('nút trang tại từng vị trí %s, giữ cả nguồn trùng nhãn', async kind => {
+  resolveDetail = summary => {
+    const item = labeled(summary);
+    if (item.content.kind === 'drug') {
+      const amount = item.content.doses[0].amount;
+      const anchor = item.anchors.find(a => a.anchorId === amount.anchorIds[0])!;
+      item.anchors.push({ ...anchor, anchorId: 'other', labels: [viLabel, { ...viLabel, number: 4 }] });
+      amount.anchorIds = [anchor.anchorId, 'other'];
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: kind + 0, revisionId: 'v1', seq: 3 });
+  const refs = page()!.querySelectorAll<HTMLButtonElement>('.quick-ref button');
+  expect(refs.length).toBeGreaterThan(0);
+  expect(new Set(Array.from(refs, b => b.id)).size).toBe(refs.length);
+  expect(page()!.querySelectorAll('.quick-ref:not(:has(button))')).toHaveLength(0);
+  expect(page()!.textContent).not.toContain('678');
+  if (kind === 'drug') {
+    const amounts = page()!.querySelectorAll<HTMLButtonElement>('[data-row=dose-0] .quick-quantity button');
+    expect(Array.from(amounts, b => b.textContent)).toEqual(['3', '3', '4']);
+    await act(async () => amounts[0].focus());
+    for (const extra of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { ctrlKey: true }]) {
+      amounts[0].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight', ...extra }));
+      expect(document.activeElement).toBe(amounts[0]);
+    }
+    amounts[0].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
+    expect(document.activeElement).toBe(amounts[1]);
+    mock.mockResolvedValueOnce({ results: [{ status: 'differentEdition' }] });
+    await click(amounts[2]);
+    expect(calls('quick_source').at(-1)?.[1]).toMatchObject({ anchorId: 'other', preview: { editionId: 'viet' } });
+    expect(host.textContent).toContain('Khác bản PDF');
+    expect(host.querySelector('.pdf-reader')).toBeNull();
+    await back();
+    expect(document.activeElement).toBe(amounts[2]);
+  }
+});
+
+it('thiếu sách đi kệ không kèm đích, trở về đúng dòng bổ sung, giữ nhóm, từ khóa và tiêu điểm', async () => {
+  resolveDetail = summary => {
+    const item = labeled(summary);
+    if (item.content.kind === 'drug') {
+      const doses = item.content.doses;
+      for (const rowId of ['x', 'y']) {
+        doses.push({ ...doses[0], rowId, displayGroup: rowId, level: 'additional' });
+      }
+    }
+    return item;
+  };
+  const open = vi.fn();
+  await act(async () => root.render(<Resources openBook={vi.fn()} openQuickLibrary={open} exit={exit} />));
+  type('comparison');
+  await enter();
+  await click(button('Thêm 2 liều'));
+  const row = page()!.querySelector<HTMLButtonElement>('[data-row="y"] button')!;
+  mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
+  await click(row);
+  expect(host.textContent).toContain('Chưa có bản này');
+  await click(button('Đến Thư viện'));
+  const [position, target] = open.mock.calls[0] as [QuickReturn, unknown];
+  expect(target).toBeUndefined();
+  expect(position.query).toBe('comparison');
+  expect(position.focus?.id).toBe(row.id);
+  await act(async () => root.render(null));
+  await mount({ ...position.target, position, seq: 7 });
+  expect(document.activeElement?.id).toBe(row.id);
+  expect(button('Thu gọn')).toBeDefined();
+  await back();
+  expect(search().value).toBe('comparison');
+});
+
+it('mở một chạm đúng trang, xoay giữ reader, chuyển Anh bằng ánh xạ riêng rồi mở Thư viện', async () => {
+  resolveDetail = labeled;
+  const open = vi.fn();
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1050);
+  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(620);
+  vi.spyOn(ashApi, 'libraryGetPageMetricsWindow').mockResolvedValue([]);
+  vi.spyOn(ashApi, 'libraryCloseBook').mockResolvedValue(undefined);
+  const result = (label: typeof enLabel | typeof viLabel) => {
+    const bookId = label.editionId;
+    const rects = [{ x: label === viLabel ? 0.1 : 0.4, y: 0.2, w: 0.2, h: 0.1 }];
+    const doc = { bookId, fileSha256: 'a'.repeat(64), pageCount: 10, storeGeneration: 1 };
+    return {
+      storeGeneration: 1, preview: { ...doc, handleId: 'tmp-' + bookId, firstPageWidthPt: 400, firstPageHeightPt: 600 },
+      results: [{ ...doc, ...label, status: 'verified', title: 'Sách thử', pages: [
+        { pdfPage: 2, pageIndex: 1, rects: [] }, { pdfPage: label.number, pageIndex: label.number - 1, rects },
+      ] }],
+    };
+  };
+  await act(async () => root.render(<Resources openBook={vi.fn()} openQuickLibrary={open} exit={exit} />));
+  const row = page()!.querySelector<HTMLButtonElement>('.quick-quantity button')!;
+  mock.mockResolvedValueOnce(result(viLabel));
+  await click(row);
+  const reader = host.querySelector('.pdf-reader');
+  expect(reader?.querySelector('[data-page-canvas="2"] [data-source-rect]')).toBeTruthy();
+  expect(document.activeElement).toBe(row);
+  expect(host.querySelector('.quick-layout')?.getAttribute('data-reader')).toBe('side');
+  row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  expect(document.activeElement).toBe(reader?.querySelector('.ash-paper-surface'));
+  const rootStyle = document.documentElement.style;
+  const previous = rootStyle.fontSize;
+  try {
+    for (const [w, h, size, mode] of [
+      [1440, 900, 16, 'side'], [1200, 752, 16, 'side'], [1024, 768, 16, 'side'],
+      [752, 1200, 16, 'stack'], [390, 844, 16, null], [390, 844, 32, null],
+      [1200, 752, 32, null], [1200, 752, 16, 'side'],
+    ] as const) {
+      width.mockReturnValue(w);
+      height.mockReturnValue(h);
+      rootStyle.fontSize = size + 'px';
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(host.querySelector('.quick-layout')?.getAttribute('data-reader')).toBe(mode);
+      expect(host.querySelector('.pdf-reader')).toBe(reader);
+    }
+  } finally {
+    rootStyle.fontSize = previous;
+  }
+  expect(calls('quick_source')).toHaveLength(1);
+  mock.mockResolvedValueOnce(result(enLabel));
+  await click(button('Bản Anh · 9'));
+  expect(calls('quick_source')[1][1]).toMatchObject({ preview: { editionId: 'anh', currentHandleId: 'tmp-viet' } });
+  expect(host.querySelector('[data-page-canvas="8"] [data-source-rect]')).toBeTruthy();
+  await click(button('Mở trong Thư viện'));
+  expect(open.mock.calls[0][1]).toMatchObject({ bookId: 'anh', pageIndex: 8, highlightId: null, matchRects: [{ x: 0.4 }] });
+  expect(calls('library_save_reading_position')).toHaveLength(0);
+  await back();
+  expect(document.activeElement).toBe(row);
+  expect(ashApi.libraryCloseBook).toHaveBeenCalledTimes(2);
 });

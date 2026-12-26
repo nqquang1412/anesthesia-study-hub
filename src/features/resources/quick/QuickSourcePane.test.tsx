@@ -154,7 +154,7 @@ it.each([1, 1.25, 1.5])('căn cả hai trục ở DPI ×%s, đổi khổ muộn,
   expect(surface().querySelectorAll('[data-source-rect]')).toHaveLength(2);
   expect(query('.pdf-reader').dataset.scalePermille).toBe(zoom);
   expect(ipc).toHaveBeenCalledWith('quick_source', expect.objectContaining({
-    preview: expect.objectContaining({ currentBookId: 'a', currentGeneration: 3 }),
+    preview: expect.objectContaining({ currentBookId: 'a', currentHandleId: 'handle-a', currentGeneration: 3 }),
   }));
   await act(async () => {
     view.scrollLeft = 0;
@@ -278,4 +278,28 @@ it('nhiều trang phải chọn, khung không hợp lệ chỉ mở trang và b�
   expect(query<HTMLInputElement>('[aria-label="Số trang PDF"]').value).toBe('5');
   expect(marks()).toHaveLength(0);
   expect(host.textContent).toContain('Chưa có vùng tô');
+});
+
+it('Quay lại lùi một lớp, không mang khung cũ sang Thư viện sau khi tìm hoặc chuyển trang', async () => {
+  const open = vi.fn();
+  ipc.mockResolvedValueOnce(source());
+  await act(async () => root.render(<QuickSourcePane selection={{
+    itemId: 'a', revisionId: 'r', rowId: '1', anchorId: 'a', jumpSeq: 1, label: 'Dòng 1', triggerId: trigger.id,
+  }} fullScreen={false} onClose={close} onLibrary={open} />));
+  const library = () => act(async () => query('.quick-actions button').click());
+  await click('Đọc toàn màn hình');
+  const view = query('.ash-paper-surface');
+  view.focus();
+  await act(async () => { key(view, { key: 'f', ctrlKey: true }); });
+  await act(async () => query('[data-initial-focus]').click());
+  expect(query('.is-full')).toBeTruthy();
+  expect(query('[data-testid=pdf-search-input]')).toBeNull();
+  await act(async () => query('[data-initial-focus]').click());
+  expect(query('.is-docked')).toBeTruthy();
+  expect(close).not.toHaveBeenCalled();
+  await library();
+  expect(open).toHaveBeenLastCalledWith({ bookId: 'a', pageIndex: 2, highlightId: null, matchRects: undefined });
+  await click('Trang sau');
+  await library();
+  expect(open).toHaveBeenLastCalledWith({ bookId: 'a', pageIndex: 3, highlightId: null, matchRects: undefined });
 });

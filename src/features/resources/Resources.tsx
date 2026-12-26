@@ -31,14 +31,15 @@ import { Editor, Preview, type OsceViewMode } from './Editor';
 import { Calculate, Citation, Practice } from './Practice';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './resources.css';
-import { QuickBrowser, type QuickPosition } from './quick/QuickBrowser';
+import { QuickBrowser, type QuickPosition, type OpenQuickLibrary, type QuickReturn } from './quick/QuickBrowser';
 import { matchesR1, useQuickCatalog } from './quick/catalog';
 import type { QuickDetail, QuickTarget } from './quick/model';
 
-export type ResourceInitialTarget = string | { id: string; seq?: number } | (QuickTarget & { seq: number });
+export type ResourceInitialTarget = string | { id: string; seq?: number } | (QuickTarget & { seq: number; position?: QuickReturn });
 type Props = {
   initial?: ResourceInitialTarget;
   openBook: (id: string, page: number) => void;
+  openQuickLibrary?: OpenQuickLibrary;
   exit: () => void;
   onPracticeChange?: (active: boolean) => void;
   onDataChanged?: () => void;
@@ -634,6 +635,7 @@ export function Resources({
   exit,
   onPracticeChange,
   onDataChanged,
+  openQuickLibrary,
   returnContextLabel,
   onReturnToContext,
 }: Props) {
@@ -691,7 +693,7 @@ export function Resources({
     return () => clearTimeout(timer);
   }, [checkingQuick, quickTarget]);
   const showingQuick = !classic && hasQuick;
-  const quickPosition = useMemo<{ current: QuickPosition }>(() => ({ current: { target: quickTarget } }),
+  const quickPosition = useMemo<{ current: QuickPosition }>(() => ({ current: { ...quickTarget?.position, target: quickTarget } }),
     [quickTarget?.itemId, quickTarget?.revisionId, quickTarget?.seq]);
   const classicVisible = !checkingQuick && !showingQuick;
   const lastCatalogMetaRef = useRef('10 mục');
@@ -1077,6 +1079,9 @@ export function Resources({
           }
         });
       } else close();
+    } else if (showingQuick) {
+      if (onReturnToContext) leaveSection(onReturnToContext);
+      else exit();
     } else if (noteDrafts.current.size) {
       void confirm({
         title: 'Bỏ ghi chú chưa lưu?',
@@ -1220,6 +1225,7 @@ export function Resources({
               key={quickTarget?.seq}
               catalog={quick}
               position={quickPosition}
+              onLibrary={openQuickLibrary}
               onChange={() => { seq.current++; tell(''); }}
               onOpenR1={(item) => void open(item.r1!.itemId, { fromQuick: item })}
             />
