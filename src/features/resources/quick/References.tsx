@@ -1,37 +1,72 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { Cited, QuickDetail } from './model';
 
-export const ReferenceContext = createContext<Pick<QuickDetail, 'sources' | 'anchors'>>({ sources: [], anchors: [] });
+type Anchor = QuickDetail['anchors'][number];
 
-export function useBookName() {
-  const { sources } = useContext(ReferenceContext);
-  return (id?: string) => {
-    const source = sources.find(s => s.sourceId === id);
-    return source && [source.title, source.edition].filter(Boolean).join(' ');
+function references({ anchors, sources, content }: QuickDetail) {
+  const names = new Map(sources.map(s => [s.sourceId, [s.title, s.edition].filter(Boolean).join(' ')]));
+  const byId = new Map(anchors.map(a => [a.anchorId, a]));
+  const key = (a: Anchor) => JSON.stringify([a.sourceId, a.location]);
+
+  function locations(ids: string[], covered: string[] = []) {
+    const seen = new Set<string>();
+    const unique: Anchor[] = [];
+    for (const id of [...covered, ...ids]) {
+      const a = byId.get(id);
+      if (!a || seen.has(key(a))) continue;
+      seen.add(key(a));
+      if (!covered.includes(id)) unique.push(a);
+    }
+    return unique;
+  }
+
+  // Số trong ngoặc vuông trỏ đến nguồn cuối bài, không phải số trang PDF.
+  const notes = content.kind === 'flowchart' ? locations(content.nodes.map(n => n.source))
+    : locations(anchors.map(a => a.anchorId)).filter(a => a.location.length > 10);
+  const indices = new Map(notes.map((a, index) => [key(a), index + 1]));
+  return {
+    book: (id?: string) => id ? names.get(id) : undefined,
+    locations, notes, index: (a: Anchor) => indices.get(key(a)),
+    single: content.kind === 'flowchart' && notes.length === 1,
   };
 }
 
-// Chỉ hiển thị vị trí đã biên tập. Không suy ra trang PDF từ chuỗi trích dẫn.
-export function References({ ids, inColumn }: { ids: string[]; inColumn?: boolean }) {
-  const { anchors } = useContext(ReferenceContext);
-  const book = useBookName();
+const ReferenceContext = createContext<ReturnType<typeof references> | null>(null);
+
+export function ReferenceProvider({ item, children }: { item: QuickDetail; children: ReactNode }) {
+  const value = useMemo(() => references(item), [item]);
+  return <ReferenceContext.Provider value={value}>{children}</ReferenceContext.Provider>;
+}
+
+export function useBookName() {
+  return useContext(ReferenceContext)!.book;
+}
+
+export function Endnotes() {
+  const { notes, book, single } = useContext(ReferenceContext)!;
+  if (single) return <p>{notes[0].location}</p>;
+  return notes.map((a, i) => (
+    <p className="quick-note" key={a.anchorId}>[{i + 1}] {book(a.sourceId)} · {a.location}</p>
+  ));
+}
+
+export function References({ ids, inColumn, covered }: { ids: string[]; inColumn?: boolean; covered?: string[] }) {
+  const { locations, index, single, book } = useContext(ReferenceContext)!;
+  const unique = locations(ids, covered);
+  if (!unique.length || single) return null;
   return (
     <small className="quick-ref">
-      {ids.map(id => {
-        const anchor = anchors.find(a => a.anchorId === id);
-        return anchor && (
-          <span key={id}>
-            <span className={inColumn ? 'sr-only' : undefined}>{book(anchor.sourceId)} </span>
-            {anchor.location}
-          </span>
-        );
+      {unique.map(a => {
+        const n = index(a);
+        if (n) return <span key={a.anchorId}>[{n}]</span>;
+        return <span key={a.anchorId}>{!inColumn && book(a.sourceId) + ' '}{a.location}</span>;
       })}
     </small>
   );
 }
 
-export function Notes({ notes }: { notes: Cited[] }) {
+export function Notes({ notes, covered }: { notes: Cited[]; covered?: string[] }) {
   return notes.map((note, index) => (
-    <p className="quick-note" key={index}>{note.value} <References ids={note.anchorIds} /></p>
+    <p className="quick-note" key={index}>{note.value} <References ids={note.anchorIds} covered={covered} /></p>
   ));
 }

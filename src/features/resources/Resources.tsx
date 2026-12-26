@@ -683,6 +683,13 @@ export function Resources({
   const quick = useQuickCatalog(!practice);
   const hasQuick = !!quick?.items.length;
   const checkingQuick = !classic && quick === undefined && !practice;
+  // Luôn cho chọn hai tab cũ. Nếu IPC chậm, mở OSCE và không để kết quả
+  // đến muộn giành lại màn người học đã bắt đầu dùng.
+  useEffect(() => {
+    if (!checkingQuick) return;
+    const timer = setTimeout(() => showClassic(true), 500);
+    return () => clearTimeout(timer);
+  }, [checkingQuick]);
   const showingQuick = !classic && hasQuick;
   const quickPosition = useMemo<{ current: QuickPosition }>(() => ({ current: { target: quickTarget } }),
     [quickTarget?.itemId, quickTarget?.revisionId, quickTarget?.seq]);
@@ -1159,9 +1166,7 @@ export function Resources({
           </button>
         </div>
       )}
-      {checkingQuick ? (
-        <InlineStatus busy busyLabel="Đang tải danh mục…" />
-      ) : draft ? (
+      {draft ? (
         <Editor
           initial={draft}
           done={(id) => {
@@ -1175,7 +1180,7 @@ export function Resources({
         <Practice initial={practice} close={close} open={(id) => void open(id)}
           onBack={() => void open(practice.itemId)} onDataChanged={onDataChanged} />
       ) : (
-        <>
+        <div className="rs-switches">
           <div className="rs-panel rs-tabs-bar" data-quick={hasQuick || undefined}>
             <RadioGroup className="rs-tabs" aria-label="Loại học liệu">
               {hasQuick && (
@@ -1193,7 +1198,7 @@ export function Resources({
                 Sổ tay
               </Radio>
             </RadioGroup>
-            {showingQuick ? quick?.pausedRun && (
+            {checkingQuick ? null : showingQuick ? quick?.pausedRun && (
               <button type="button" className="ash-btn" data-variant="secondary" data-size="sm"
                 onClick={() => void resume(quick.pausedRun!)}>
                 Mở lại lượt OSCE
@@ -1209,6 +1214,7 @@ export function Resources({
               {osce ? 'Tạo trạm' : 'Thêm mục'}
             </button>}
           </div>
+          {checkingQuick && <InlineStatus busy busyLabel="Đang tải danh mục…" />}
           {showingQuick && quick ? (
             <QuickBrowser
               key={quickTarget?.seq}
@@ -1530,7 +1536,7 @@ export function Resources({
             )}
           </div>
           </Activity>}
-        </>
+        </div>
       )}
     </div>
   );

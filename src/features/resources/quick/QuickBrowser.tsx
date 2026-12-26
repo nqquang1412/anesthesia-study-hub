@@ -44,6 +44,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   const trigger = useRef<string | undefined>(initial?.itemId);
   const composing = useRef(false);
   const restoreFocus = useRef(false);
+  const keyboardOpen = useRef(false);
   const focusHeading = useRef(!!initial && !position.current.category);
   const width = usePaneWidth(root, true);
   const large = useLargeTextZoom();
@@ -120,7 +121,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     restoreFocus.current = true;
     choose();
   }
-  useBackLayer(!!selected, () => {
+  useBackLayer(!!selected && !split, () => {
     const disclosure = article.current?.querySelector('details[open]');
     if (disclosure) {
       disclosure.removeAttribute('open');
@@ -153,13 +154,14 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
                 setQuery(event.target.value);
                 position.current.menuTop = 0;
                 if (menu.current) menu.current.scrollTop = 0;
-                if (selected || error) choose();
+                if (!split && (selected || error)) choose();
               }}
               onKeyDown={event => {
                 if (event.key !== 'Enter' || event.repeat || event.shiftKey || event.ctrlKey ||
                     event.altKey || event.metaKey || composing.current || event.nativeEvent.isComposing ||
                     event.nativeEvent.keyCode === 229 || !searching || results.length !== 1) return;
                 event.preventDefault();
+                keyboardOpen.current = true;
                 trigger.current = undefined;
                 choose(results[0]);
               }} />
@@ -175,7 +177,11 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
                   {group.map(item => (
                     <button key={item.itemId} type="button" className="ash-btn quick-entry"
                       data-variant="ghost" aria-current={selected === item || undefined}
-                      data-item={item.itemId} onClick={() => { trigger.current = item.itemId; choose(item); }}>
+                      data-item={item.itemId} onClick={event => {
+                        keyboardOpen.current = event.isTrusted && event.detail === 0;
+                        trigger.current = item.itemId;
+                        choose(item);
+                      }}>
                       {item.title}
                       {(searching || item.kind !== 'drug') && item.aliases[0] && <small>{item.aliases[0]}</small>}
                     </button>
@@ -191,7 +197,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
             onScroll={event => { position.current.articleTop = event.currentTarget.scrollTop; }}>
             <div className="quick-body" data-kind={selected.kind}>
               <header>
-                <h2 tabIndex={-1}>{selected.title}</h2>
+                <h2 tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
                 {!split && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}
                 {detail && <span>{detail.content.kind === 'drug' ? detail.content.class.value
                   : detail.kind === 'score' ? 'Thang điểm' : detail.aliases[0]}</span>}

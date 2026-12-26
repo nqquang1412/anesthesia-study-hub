@@ -174,15 +174,17 @@ it('giữ nguyên bối cảnh từng ô, nhiều mốc và nguồn phụ, khôn
   const rows = page()!.querySelectorAll('.quick-row');
   expect(rows).toHaveLength(2);
   expect(page()!.textContent).not.toContain('Người lớn');
-  expect(page()!.querySelector('.quick-doses h3')?.textContent).toBe('không nêu');
-  expect(rows[0].querySelector('[data-row=dose-0]')?.textContent).toContain('không nêu');
+  expect(page()!.querySelector('.quick-doses h3')?.textContent).toBe('Liều chung');
+  expect(page()!.textContent).not.toContain('không nêu');
   expect(rows[0].querySelector('[data-row=dose-1]')?.textContent).toContain('Đường B');
-  expect(rows[0].querySelectorAll('.quick-extra')).toHaveLength(2);
-  expect(rows[0].querySelector('[data-row=dose-0] > .quick-ref')?.textContent).toContain('Mục giả 5');
+  expect(page()!.querySelectorAll('.quick-extra')).toHaveLength(2);
+  expect(rows[0].querySelector('[data-row=dose-0] .quick-ref')?.textContent).toContain('Mục giả 5');
+  expect(rows[0].querySelector('[data-row=dose-0] .quick-note')?.textContent).toContain('Tài liệu giả b');
+  expect(rows[0].querySelectorAll('[data-row=dose-0] .quick-note .quick-ref')).toHaveLength(1);
   expect(rows[0].textContent).toContain('Câu C.');
   expect(rows[1].querySelector('.quick-empty')?.textContent).toBe('–');
   expect(rows[1].textContent).toContain('µg·m⁻²');
-  expect(page()!.textContent).toContain('Thiếu dữ liệu thử');
+  expect(page()!.textContent).not.toContain('Thiếu dữ liệu thử');
   await click(button('Danh mục'));
   expect(document.activeElement).toBe(menu()[0]);
 });
@@ -317,4 +319,149 @@ it('bỏ qua phản hồi cũ khi đổi mục, tải lại nguồn khi mở l�
   act(() => { invalidateStoreGeneration(); });
   expect(page()).toBeNull();
   expect(button('Tra nhanh')).toBeUndefined();
+});
+
+it('đặt đúng sách ở từng cột, giữ cả hai ô trống và dòng chỉ có nguồn bổ sung', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const [a, b, c] = item.content.doses;
+      item.content.doses = [b, a, { ...c, displayGroup: 'Riêng', level: 'additional', purpose: 'Mục phụ' }];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const table = page()!.querySelector('[role=table][aria-label="Liều theo nguồn"]')!;
+  const headers = Array.from(table.querySelectorAll('[role=columnheader]'), cell => cell.textContent);
+  expect(headers.slice(1)).toEqual(['Tài liệu giả a QA', 'Tài liệu giả b QA']);
+  const rows = table.querySelectorAll('.quick-row[role=row]');
+  expect(rows).toHaveLength(2);
+  const cells = rows[0].querySelectorAll('[role=cell]');
+  expect(cells[0].querySelector('[data-row]')?.getAttribute('data-row')).toBe('dose-0');
+  expect(cells[0].textContent).toContain('Giá trị giả');
+  expect(cells[1].querySelector('[data-row]')?.getAttribute('data-row')).toBe('dose-1');
+  expect(cells[1].textContent).toContain('Tương đối theo mẫu');
+  expect(rows[1].querySelector('[role=rowheader]')?.textContent).toContain('Mục phụ');
+  expect(Array.from(rows[1].querySelectorAll('[role=cell] .quick-empty'), el => el.textContent)).toEqual(['–', '–']);
+  expect(rows[1].querySelector('[data-row]')).toBeNull();
+  expect(rows[1].nextElementSibling?.querySelector('[aria-colspan="2"]')?.textContent)
+    .toContain('Tài liệu giả c QA');
+  expect(rows[1].nextElementSibling?.querySelector('[data-row=dose-2]')?.textContent).toContain('Mẫu C');
+  expect(button('Thêm 1 liều')).toBeUndefined();
+});
+
+it('xếp nhóm theo đối tượng, giữ điều kiện và ghi chú cạnh từng liều thêm', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const base = item.content.doses[0];
+      const contexts = ['sản phụ', 'trẻ sơ sinh', 'người lớn 70 kg', 'trên 60 tuổi', 'trẻ em',
+        'chưa tiền mê', 'không nêu', 'không nêu'];
+      item.content.doses = contexts.map((population, i) => ({
+        ...base, population, displayGroup: String(i), rowId: String(i), unit: i ? 'mcg/kg/phút' : null,
+        amount: { ...base.amount, value: i ? '25–75' : '40–80 mcg mỗi 3–5 phút, nếu có điều kiện thử' },
+        level: i >= 6 ? 'additional' : 'primary',
+      }));
+      const time = item.content.onset[0];
+      const primary = { ...time, level: 'primary' as const };
+      item.content.onset = [primary, primary, time];
+      item.content.duration = [primary, time];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const root = page()!;
+  const groups = root.querySelectorAll('[role=rowgroup]');
+  expect(Array.from(groups, g => g.getAttribute('aria-label'))).toEqual(['Liều chung', 'Người lớn', 'Trẻ em', 'Sản khoa']);
+  expect(groups[0].querySelector('.quick-purpose small')?.textContent).toBe('chưa tiền mê');
+  expect(groups[1].textContent).toContain('trên 60 tuổi');
+  expect(groups[1].textContent).toContain('người lớn 70 kg');
+  expect(groups[2].textContent).toContain('trẻ sơ sinh');
+  expect(groups[3].querySelector('.quick-quantity strong')).toBeNull();
+  expect(groups[3].textContent).toContain('40–80 mcg mỗi 3–5 phút, nếu có điều kiện thử');
+  expect(root.querySelector('[data-row="6"]')).toBeNull();
+  await click(button('Thêm 2 liều'));
+  for (const id of [6, 7]) {
+    const cell = groups[0].querySelector('[data-row="' + id + '"]')!;
+    expect(cell.querySelector('strong')?.textContent).toBe('25–75');
+    expect(cell.querySelector('.quick-quantity small')?.textContent).toBe('mcg/kg/phút');
+    expect(cell.querySelector('.quick-note')?.textContent).toContain('Câu A.');
+  }
+  expect(root.querySelector('.quick-facts')?.textContent?.match(/Khởi phát/g)).toHaveLength(1);
+  expect(root.querySelector('details summary')?.textContent).toContain('Thêm 2 mốc thời gian');
+  expect(root.querySelector('details .quick-facts')?.children).toHaveLength(2);
+});
+
+it('giữ bảng khi lọc trên màn rộng, Escape và Back về nơi gọi', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1100);
+  await mount();
+  const first = page()!;
+  first.scrollTop = 180;
+  for (const value of ['DTC', 'không thấy', '']) {
+    type(value);
+    expect(page()).toBe(first);
+    expect(first.scrollTop).toBe(180);
+  }
+  expect(calls('quick_get')).toHaveLength(1);
+  type('BC');
+  await enter();
+  expect(page()!.querySelector('h2')?.textContent).toBe('Thuốc 1');
+  act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(exit).toHaveBeenCalledTimes(1);
+  await back();
+  expect(exit).toHaveBeenCalledTimes(2);
+});
+
+it('không khóa hai tab cũ khi quick_list treo, không đổi tab lúc lệnh trả muộn', async () => {
+  let finish!: (result: QuickCatalog) => void;
+  mock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await mount();
+  expect(button('Tra nhanh')).toBeUndefined();
+  expect(button('Sổ tay')).toBeDefined();
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(80); });
+  expect(calls('resource_list')).toHaveLength(1);
+  await click(button('Sổ tay'));
+  await act(async () => { finish(catalog); });
+  expect(button('Sổ tay').getAttribute('aria-checked')).toBe('true');
+  expect(button('Tra nhanh').getAttribute('aria-checked')).toBe('false');
+});
+
+it('giữ trục chính và nhánh quay lại, gom nguồn lưu đồ ở cuối', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'flowchart') {
+      item.content.nodes[0].edges = item.content.nodes[0].edges.slice(0, 1);
+      item.content.nodes[1].edges.unshift({ target: 'start', label: 'Trở lại', reason: '' });
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: 'flowchart0', revisionId: 'v1', seq: 1 });
+  expect(page()!.querySelectorAll('.quick-down')).toHaveLength(2);
+  expect(page()!.querySelector('.quick-node .quick-ref')).toBeNull();
+  const jump = page()!.querySelector<HTMLButtonElement>('[data-jump=start] button')!;
+  await click(jump);
+  expect(document.activeElement?.textContent).toBe('Câu mẫu start');
+});
+
+it('giữ ngoặc cần thiết, không lặp hệ số trong bảng ký hiệu', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'formula') {
+      const x = { kind: 'symbol' as const, id: 'x' };
+      const k = { kind: 'coefficient' as const, value: '3', unit: null, anchorIds: ['ref'] };
+      item.content.expression = {
+        kind: 'binary', op: 'add', left: k,
+        right: { kind: 'binary', op: 'multiply', left: k,
+          right: { kind: 'binary', op: 'subtract', left: x, right: k } },
+      };
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: 'formula0', revisionId: 'v1', seq: 1 });
+  expect(page()!.querySelector('.quick-equation')?.textContent).toContain('3 + 3 × (x − 3)');
+  expect(page()!.querySelector('tbody')?.textContent).not.toContain('Hệ số');
+  expect(page()!.querySelectorAll('.quick-coefficients > span')).toHaveLength(1);
 });

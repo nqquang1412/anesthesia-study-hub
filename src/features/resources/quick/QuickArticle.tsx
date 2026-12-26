@@ -1,8 +1,8 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { FlowLinks } from '../Editor';
 import type { Step } from '../model';
 import { Drug } from './Drug';
-import { Notes, ReferenceContext, References } from './References';
+import { Endnotes, Notes, ReferenceProvider, References } from './References';
 import type { Content, Expression, Lookup, QuickDetail } from './model';
 
 function LookupTable({ title, rows }: { title: string; rows: Lookup[] }) {
@@ -24,11 +24,14 @@ function LookupTable({ title, rows }: { title: string; rows: Lookup[] }) {
 
 const operators = { add: '+', subtract: '−', multiply: '×', divide: '÷' };
 
-function expression(node: Expression, citations: Lookup[], nested = false): ReactNode {
+function expression(node: Expression, citations: Lookup[], precedence = 0): ReactNode {
   switch (node.kind) {
     case 'symbol': return <i>{node.id}</i>;
     case 'coefficient':
-      citations.push({ label: node.value, value: node.unit ?? '', anchorIds: node.anchorIds });
+      if (!citations.some(c => c.label === node.value && c.value === (node.unit ?? '') &&
+          JSON.stringify(c.anchorIds) === JSON.stringify(node.anchorIds))) {
+        citations.push({ label: node.value, value: node.unit ?? '', anchorIds: node.anchorIds });
+      }
       return node.value;
     case 'sqrt': return <>√({expression(node.operand, citations)})</>;
     case 'cases':
@@ -44,8 +47,10 @@ function expression(node: Expression, citations: Lookup[], nested = false): Reac
       );
     case 'binary': {
       const fraction = node.op === 'divide';
-      const left = expression(node.left, citations, !fraction);
-      const right = expression(node.right, citations, !fraction);
+      const rank = node.op === 'multiply' ? 2 : 1;
+      const nested = rank < precedence;
+      const left = expression(node.left, citations, fraction ? 0 : rank);
+      const right = expression(node.right, citations, fraction ? 0 : rank + Number(node.op === 'subtract'));
       return fraction ? (
         <span className="quick-fraction">
           <span>{left}</span><span className="sr-only">chia cho</span><span>{right}</span>
@@ -73,19 +78,63 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
               <td>{symbol.domain} {symbol.unit} <References ids={symbol.anchorIds} /></td>
             </tr>
           ))}
-          {coefficients.map((row, i) => (
-            <tr key={i}>
-              <th scope="row">{row.label}</th>
-              <td>Hệ số</td>
-              <td>{row.value} <References ids={row.anchorIds} /></td>
-            </tr>
-          ))}
         </tbody>
       </table>
+      {!!coefficients.length && (
+        <p className="quick-coefficients" aria-label="Nguồn hệ số">
+          {coefficients.map(({ label, value, anchorIds }, i) => (
+            <span key={i}>{label} {value} <References ids={anchorIds} /></span>
+          ))}
+        </p>
+      )}
       <LookupTable title="Giá trị tính sẵn" rows={content.reference} />
       {!!content.limits.length && <h3>Giới hạn áp dụng</h3>}
       <Notes notes={content.limits} />
     </>
+  );
+}
+
+// Các cạnh không kề nhau cần bám vào vị trí sau khi xuống dòng hoặc đổi cỡ chữ.
+// Cạnh kề dùng CSS. Tất cả đích đều có nút mang nhãn, kể cả trên màn hẹp.
+function FlowConnections({ nodes }: { nodes: Step[] }) {
+  const layer = useRef<SVGSVGElement>(null);
+  const [paths, draw] = useState<string[]>([]);
+  useLayoutEffect(() => {
+    const svg = layer.current!;
+    const list = svg.nextElementSibling!;
+    const blocks = Array.from(list.querySelectorAll('.quick-node'));
+    const drawEdges = () => {
+      const origin = svg.getBoundingClientRect();
+      if (!origin.width) return;
+      const routes: string[] = [];
+      for (const link of list.querySelectorAll<HTMLElement>('[data-jump]')) {
+        const index = nodes.findIndex(n => n.id === link.dataset.jump);
+        const target = blocks[index];
+        if (!target) continue;
+        const start = link.getBoundingClientRect();
+        const end = target.getBoundingClientRect();
+        const side = !!link.closest('.quick-side');
+        const targetSide = !!target.closest('.quick-side');
+        const y = start.top + start.height / 2 - origin.top;
+        const x = (side || targetSide ? start.right : start.left) - origin.left;
+        const destY = end.top + Math.min(24, end.height / 2) - origin.top;
+        const destX = (side ? end.right : end.left) - origin.left;
+        const gutter = side ? origin.width - 5 : targetSide ? destX - 12 : 5;
+        routes.push('M' + x + ' ' + y + ' H' + gutter + ' V' + destY + ' H' + destX +
+          ' m' + (side ? 6 : -6) + ' -4 L' + destX + ' ' + destY + ' l' + (side ? 6 : -6) + ' 4');
+      }
+      draw(routes);
+    };
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(drawEdges);
+    observer.observe(list);
+    for (const block of blocks) observer.observe(block);
+    return () => observer.disconnect();
+  }, [nodes]);
+  return (
+    <svg ref={layer} aria-hidden="true" className="quick-routes">
+      {paths.map((d, i) => <path key={i} d={d} />)}
+    </svg>
   );
 }
 
@@ -98,30 +147,40 @@ function Flow({ nodes }: { nodes: Step[] }) {
     node.edges[1].target === nodes[index + 2]?.id);
   const label = (target: string) => prompts.get(target)!;
   return (
-    <ol className="quick-flow" role="list">
-      {nodes.map((node, index) => {
-        const fork = forks[index];
-        const side = forks[index - 1];
-        const rest = fork ? node.edges.slice(1) : node.edges;
-        const down = !side && rest.length === 1 && rest[0].target === nodes[index + (fork ? 2 : 1)]?.id;
-        return (
-          <li key={node.id} className={side ? 'quick-side' : fork ? 'quick-fork' : undefined}>
-            <div className="quick-node">
-              <h3 id={'quick-step-' + node.id} tabIndex={-1}>{node.prompt}</h3>
-              <p>{node.answer} <References ids={[node.source]} /></p>
-            </div>
-            {fork && <div className="quick-across">
-              <FlowLinks edges={node.edges.slice(0, 1)} label={label} reading />
-            </div>}
-            {!!rest.length && (
-              <div className={down ? 'quick-down' : 'quick-jump'}>
-                <FlowLinks edges={rest} label={label} reading />
+    <div className="quick-graph">
+      <FlowConnections nodes={nodes} />
+      <ol className="quick-flow" role="list">
+        {nodes.map((node, index) => {
+          const fork = forks[index];
+          const side = forks[index - 1];
+          const rest = fork ? node.edges.slice(1) : node.edges;
+          const below = side ? undefined : nodes[index + (fork ? 2 : 1)]?.id;
+          const down = rest.find(edge => edge.target === below);
+          const jumps = rest.filter(edge => edge !== down);
+          return (
+            <li key={node.id} className={side ? 'quick-side' : fork ? 'quick-fork' : undefined}>
+              <div className="quick-node">
+                <h3 id={'quick-step-' + node.id} tabIndex={-1}>{node.prompt}</h3>
+                <p>{node.answer} <References ids={[node.source]} /></p>
               </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+              {fork && <div className="quick-across">
+                <FlowLinks edges={node.edges.slice(0, 1)} label={label} reading />
+              </div>}
+              {(down || jumps.length > 0) && (
+                <div className={down ? 'quick-down' : 'quick-jump'}>
+                  {jumps.map((edge, i) => (
+                    <div key={i} data-jump={edge.target}>
+                      <FlowLinks edges={[edge]} label={label} reading />
+                    </div>
+                  ))}
+                  {down && <FlowLinks edges={[down]} label={label} reading />}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
@@ -131,7 +190,7 @@ export function QuickArticle({ item, onOpenR1 }: {
 }) {
   const { content, r1 } = item;
   return (
-    <ReferenceContext.Provider value={item}>
+    <ReferenceProvider item={item}>
       <p className="quick-scope">{item.scope}</p>
       {content.kind === 'drug' && <Drug content={content} />}
       {content.kind === 'formula' && <Formula content={content} />}
@@ -150,6 +209,7 @@ export function QuickArticle({ item, onOpenR1 }: {
         </button>
       )}
       <h3>Nguồn</h3>
+      <Endnotes />
       {content.kind === 'drug' && <Notes notes={[content.class]} />}
       {item.sources.map(source => (
         <p className="quick-note" key={source.sourceId}>
@@ -157,6 +217,6 @@ export function QuickArticle({ item, onOpenR1 }: {
             .filter(Boolean).join(' · ')}
         </p>
       ))}
-    </ReferenceContext.Provider>
+    </ReferenceProvider>
   );
 }
