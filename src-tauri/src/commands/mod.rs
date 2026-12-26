@@ -6,6 +6,7 @@ pub mod restore_runtime;
 pub mod slice1;
 pub mod spike;
 pub mod studio;
+pub mod quick;
 pub mod resources;
 pub mod study;
 pub mod sync;

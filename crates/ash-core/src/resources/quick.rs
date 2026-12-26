@@ -5,7 +5,7 @@ mod validate;
 
 use super::{Connection, OptionalExtension, Result, db, digest, pack, uuid};
 pub use model::{Anchor, Edition, Item, Page, Payload, R1Reference};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -119,6 +119,36 @@ fn load(catalog: Option<PinnedFile<'_>>, files: &[(&str, PinnedFile<'_>)]) -> Pa
 }
 
 impl Item {
+    /// Chỉ gửi siêu dữ liệu tìm kiếm và liên kết R1 còn hợp lệ trong kho này.
+    pub fn summary(&self, c: &Connection) -> Result<Value> {
+        let kind = match self.payload.content {
+            model::Content::Drug { .. } => "drug",
+            model::Content::Formula { .. } => "formula",
+            model::Content::Score { .. } => "score",
+            model::Content::Flowchart { .. } => "flowchart",
+        };
+        Ok(json!({
+            "itemId": self.item_id, "revisionId": self.revision_id, "kind": kind,
+            "title": self.payload.title, "aliases": self.payload.aliases, "group": self.payload.group,
+            "r1": self.verified_r1(c)?,
+        }))
+    }
+
+    /// Không tuần tự hóa Item trực tiếp qua IPC. Đích PDF chỉ do quick_source cấp.
+    pub fn detail(&self, c: &Connection) -> Result<Value> {
+        let anchors: Vec<_> = self.payload.anchors.iter().map(|a| json!({
+            "anchorId": a.anchor_id, "sourceId": a.source_id, "location": a.location,
+        })).collect();
+        let mut detail = self.summary(c)?;
+        detail["reviewedOn"] = json!(self.reviewed_on);
+        detail["language"] = json!(self.language);
+        detail["scope"] = json!(self.payload.scope);
+        detail["sources"] = json!(self.payload.sources);
+        detail["anchors"] = json!(anchors);
+        detail["content"] = json!(self.payload.content);
+        Ok(detail)
+    }
+
     /// Chỉ cấp liên kết cho đúng mẫu R1 đang hoạt động trong kho hiện tại.
     /// Không lưu kết quả trên gói dùng chung giữa các lần mở kho.
     pub fn verified_r1(&self, c: &Connection) -> Result<Option<&R1Reference>> {

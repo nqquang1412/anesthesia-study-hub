@@ -538,6 +538,9 @@ pub fn run() {
             commands::resources::resource_search,
             commands::resources::resource_validate,
             commands::resources::resource_sources,
+            commands::quick::quick_list,
+            commands::quick::quick_get,
+            commands::quick::quick_source,
             commands::resources::resource_save,
             commands::resources::resource_note,
             commands::resources::resource_schedule,
@@ -1022,7 +1025,7 @@ mod desktop_root_tests {
             registered.push(cmd_name);
         }
 
-        assert_eq!(registered.len(), 151, "expected 146 Phase 1 commands, 3 UI prefs commands, set_window_title, and android_take_pending_saf_notice");
+        assert_eq!(registered.len(), 154, "151 lệnh cũ và 3 lệnh Tra nhanh");
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
         assert_eq!(backup_count, 8, "expected 8 backup_* commands");
@@ -1034,6 +1037,9 @@ mod desktop_root_tests {
             "ui_prefs_get",
             "ui_prefs_set",
             "ui_prefs_reset",
+            "quick_list",
+            "quick_get",
+            "quick_source",
             "backup_preflight_zip_dialog",
             "backup_preflight_internal",
             "backup_confirm_restore",

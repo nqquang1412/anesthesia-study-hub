@@ -9,7 +9,7 @@
 
 - **Bản đã phát hành gần nhất:** [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) (tag `v0.5.2` tại `603c8de6`, ngày `2026-12-26`; app `0.5.2`, Android `versionCode 5002`, bốn crate nội bộ `0.1.0`, `151` lệnh IPC và `SQLite Schema v1`).
 - **Mốc đối chiếu nâng cấp trước đó:** [`v0.5.1`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.1) (Android `versionCode 5001`), [`v0.5.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0) (Android `versionCode 5000`), [`v0.4.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.4.0) (Android `versionCode 4000`), [`v0.3.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.3.0) (Android `versionCode 3000`) và mốc kế thừa `v0.2.1` tại [`d87642de`](https://github.com/nqquang1412/anesthesia-study-hub/commit/d87642def32bfd07f45ef3fce66693eebdfc6f1c).
-- **Mã nguồn hiện tại:** Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquang1412/anesthesia-study-hub/tree/main).
+- **Mã nguồn hiện tại:** `154` lệnh IPC, gồm ba lệnh Tra nhanh chỉ đọc. Gói mặc định còn trống, chưa bật giao diện. Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquang1412/anesthesia-study-hub/tree/main).
 
 ## 2. Quy trình Đầu Phiên cho Kỹ sư & AI Agent
 1. Xác minh cả đích đọc (`fetch`), đích ghi (`push`) và kho đích của PR đều là `nqquang1412/anesthesia-study-hub`. Nếu sai hoặc chưa rõ, dừng lại.
