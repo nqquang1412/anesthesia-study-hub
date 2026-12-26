@@ -1741,6 +1741,50 @@ describe('LibraryView · thanh bên và tiêu điểm khi đổi cỡ cửa sổ
     expect(field.isConnected).toBe(true);
     expect(field.value).toBe('Nháp mới');
   });
+
+  const type = (selector: string, value: string) => act(async () => {
+    const field = get(selector) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const press = (text: string) => act(async () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.reader-toc button'))
+    .find(b => b.textContent === text || b.getAttribute('aria-label') === text)!.click());
+  const label = () => get('[aria-label="Sửa nhãn dấu trang"]') as HTMLInputElement | null;
+
+  it.each([[1280, 600], [600, 1280]])('qua mốc ghim %i → %i rồi về thì còn nguyên nháp dấu trang (#340)', async (from, to) => {
+    await open(from);
+    if (from < 888) await act(async () => toggle().click());
+    await press('Dấu (1)');
+    await press('Đổi tên');
+    await type('[aria-label="Sửa nhãn dấu trang"]', 'Nháp mới');
+    for (const width of [to, from]) {
+      await resize(width);
+      expect(label()?.value).toBe('Nháp mới');
+      expect(get('.toc-sheet .reader-toc') !== null).toBe(width < 888);
+      expect(sidebar() !== null).toBe(width >= 888);
+    }
+  });
+
+  it('thu hẹp khi không có nháp thì không tự mở ngăn kéo (#340)', async () => {
+    await open(1280);
+    await resize(600);
+    expect(get('.toc-sheet .reader-toc')).toBeNull();
+  });
+
+  it('nháp đã bỏ thì không sống lại khi mở lại thanh bên (#340)', async () => {
+    await open(1280);
+    await press('Dấu (1)');
+    await press('Đổi tên');
+    await type('[aria-label="Sửa nhãn dấu trang"]', 'Nháp mới');
+    await resize(600);
+    await act(async () => get('[aria-label="Đóng mục lục"]')!.click());
+    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+      .find(b => /^Bỏ /.test(b.textContent ?? ''))!.click());
+    expect(get('.toc-sheet .reader-toc')).toBeNull();
+    await act(async () => toggle().click());
+    expect(get('.toc-sheet .reader-toc')).not.toBeNull();
+    expect(label()).toBeNull();
+  });
 });
 
 describe('LibraryView · Windows multi-PDF import', () => {

@@ -20,7 +20,7 @@ import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import { InlineClozeDrawer, type InlineClozeDraft, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
-import { isAndroidPlatform, LibrarySidebar, type LibrarySidebarTab } from './LibrarySidebar';
+import { isAndroidPlatform, LibrarySidebar, type LibrarySidebarTab, type SidebarDraft } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 import { LibrarySidebarPinnedContext } from './PdfReaderToolbar';
 
@@ -708,6 +708,17 @@ function LibraryContent({
   const sidebarPinned = canPin && sidebarOpen;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
   const sidebarShown = viewMode === 'reader' && (temporary || sidebarPinned);
+  const sidebarDraft = useRef<SidebarDraft | null>(null);
+  const draftCanPin = useRef(canPin);
+  // Đổi cỡ cửa sổ gỡ thanh bên thì mở lại cùng bản nháp. Ẩn vì lý do khác là người dùng đã bỏ nháp.
+  useLayoutEffect(() => {
+    const crossed = draftCanPin.current !== canPin;
+    draftCanPin.current = canPin;
+    if (sidebarShown || !sidebarDraft.current) return;
+    if (!crossed || viewMode !== 'reader') sidebarDraft.current = null;
+    else if (canPin) setSidebarChoice(true);
+    else setMobileDrawerOpen(true);
+  }, [canPin, sidebarShown, viewMode]);
   // Thông báo đã đọc không được đọc lại khi thanh bên dựng lại.
   useEffect(() => {
     if (!sidebarShown) setNotesAnnouncement('');
@@ -970,6 +981,7 @@ function LibraryContent({
   );
   const sidebar = (
     <LibrarySidebar
+      draftRef={sidebarDraft}
       leaveGuardRef={sidebarGuard}
       books={books}
       selectedBookId={selectedBookId}

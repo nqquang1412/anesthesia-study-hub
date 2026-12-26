@@ -19,8 +19,10 @@ import {
 import {
   type FormEvent,
   type Ref,
+  type RefObject,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -38,7 +40,15 @@ import { resolveActiveTocPath } from './pdfReadingTone';
 
 export type LibrarySidebarTab = 'toc' | 'bookmarks' | 'highlights';
 
+export interface SidebarDraft {
+  bookId: string;
+  meta: { title: string; authors: string; aliases: string; offset: string } | null;
+  bookmark: { id: string; label: string } | null;
+}
+
 export interface LibrarySidebarProps {
+  /** Nháp do LibraryView giữ, để đổi giữa ghim và ngăn kéo không mất nội dung đang gõ. */
+  draftRef?: RefObject<SidebarDraft | null>;
   leaveGuardRef?: Ref<(leave: () => void) => void>;
   /** Có nội dung chưa lưu trong thanh bên. */
   onEdit?: () => void;
@@ -132,6 +142,7 @@ function filterTocTree(
 }
 
 export function LibrarySidebar({
+  draftRef,
   leaveGuardRef,
   onEdit,
   books,
@@ -169,18 +180,19 @@ export function LibrarySidebar({
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
 
-  const [editingMeta, setEditingMeta] = useState<boolean>(false);
-  const [metaTitle, setMetaTitle] = useState<string>('');
-  const [metaAuthors, setMetaAuthors] = useState<string>('');
-  const [metaAliases, setMetaAliases] = useState<string>('');
-  const [metaOffset, setMetaOffset] = useState<string>('0');
+  const [kept] = useState(() => draftRef?.current?.bookId === selectedBookId ? draftRef.current : null);
+  const [editingMeta, setEditingMeta] = useState<boolean>(!!kept?.meta);
+  const [metaTitle, setMetaTitle] = useState<string>(kept?.meta?.title ?? '');
+  const [metaAuthors, setMetaAuthors] = useState<string>(kept?.meta?.authors ?? '');
+  const [metaAliases, setMetaAliases] = useState<string>(kept?.meta?.aliases ?? '');
+  const [metaOffset, setMetaOffset] = useState<string>(kept?.meta?.offset ?? '0');
   const [isSavingMeta, setIsSavingMeta] = useState<boolean>(false);
   const metaSaveRef = useRef<{ edited: boolean } | null>(null);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
 
-  const [bookmarkDraft, setBookmarkDraft] = useState<{ id: string; label: string } | null>(null);
+  const [bookmarkDraft, setBookmarkDraft] = useState<{ id: string; label: string } | null>(kept?.bookmark ?? null);
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
@@ -230,6 +242,14 @@ export function LibrarySidebar({
   const hasDraft = metaDirty || bookmarkDirty;
   const guardSidebar = useDraftGuard(hasDraft, isSavingMeta);
   useEffect(() => { if (hasDraft) onEdit?.(); }, [hasDraft]);
+  useLayoutEffect(() => {
+    if (!draftRef) return;
+    draftRef.current = hasDraft && selectedBookId ? {
+      bookId: selectedBookId,
+      meta: metaDirty ? { title: metaTitle, authors: metaAuthors, aliases: metaAliases, offset: metaOffset } : null,
+      bookmark: bookmarkDirty ? bookmarkDraft : null,
+    } : null;
+  });
   const leaveReader = useSectionLeave();
   useImperativeHandle(leaveGuardRef, () => guardSidebar);
 
