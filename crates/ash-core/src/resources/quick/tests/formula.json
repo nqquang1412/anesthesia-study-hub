@@ -4,9 +4,9 @@
   "revisionId": "00000000-0000-4000-8000-000000000002",
   "language": "vi",
   "reviewedOn": "2026-12-26",
-  "sha256": "11008218da0a568828b8161f5d9af2b937382697a60c157e78edcc9d4c20cabc",
+  "sha256": "c16bbf9e1169ddc5b56635e1787f9e1ac765450feb6fac029dacd65673456d19",
   "payload": {
-    "title": "Mẫu giả formula",
+    "title": "Công thức giả",
     "aliases": ["QA"],
     "group": "Nhóm giả",
     "scope": "Kiểm thử",
@@ -22,39 +22,32 @@
         "checked": "2026-12-20"
       }
     ],
-    "anchors": [
-      {
-        "anchorId": "ref",
-        "sourceId": "x",
-        "location": "Mục giả không có PDF"
-      }
-    ],
+    "anchors": [{"anchorId": "ref", "sourceId": "x", "location": "Mục giả", "pages": []}],
     "content": {
       "kind": "formula",
+      "result": "Q",
       "expression": {
-        "kind": "binary",
-        "op": "multiply",
-        "left": {
-          "kind": "symbol",
-          "id": "x"
-        },
-        "right": {
-          "kind": "coefficient",
-          "value": "K",
-          "unit": "QA",
-          "anchorIds": ["ref"]
-        }
+        "kind": "cases",
+        "branches": [
+          {
+            "condition": "A",
+            "expression": {
+              "kind": "sqrt",
+              "operand": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {"kind": "symbol", "id": "x"},
+                "right": {"kind": "coefficient", "value": "K", "anchorIds": ["ref"]}
+              }
+            },
+            "anchorIds": ["ref"]
+          },
+          {"condition": "B", "expression": {"kind": "symbol", "id": "x"}, "anchorIds": ["ref"]}
+        ]
       },
-      "symbols": [
-        {
-          "id": "x",
-          "label": "Biến mẫu",
-          "unit": "QA",
-          "domain": "Miền giả",
-          "anchorIds": ["ref"]
-        }
-      ],
-      "unit": "QA"
+      "symbols": [{"id": "x", "label": "Biến mẫu", "domain": "Miền giả", "anchorIds": ["ref"]}],
+      "limits": [{"sourceId": "x", "value": "Giới hạn mẫu", "anchorIds": ["ref"]}],
+      "reference": [{"label": "Mốc giả", "value": "Kết quả giả", "anchorIds": ["ref"]}]
     }
   }
 }

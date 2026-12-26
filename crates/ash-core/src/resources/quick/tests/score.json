@@ -4,9 +4,9 @@
   "revisionId": "00000000-0000-4000-8000-000000000003",
   "language": "vi",
   "reviewedOn": "2026-12-26",
-  "sha256": "5e9a9f712cdb67cd8d0373246b1de727326c1d93ab82e29ab90f29b8a5c88b10",
+  "sha256": "ebc6d0481b1915a55ca931bcdb3fabdafe397604fb918100b397a9c33f89b0a2",
   "payload": {
-    "title": "Mẫu giả score",
+    "title": "Thang điểm giả",
     "aliases": ["QA"],
     "group": "Nhóm giả",
     "scope": "Kiểm thử",
@@ -22,22 +22,12 @@
         "checked": "2026-12-20"
       }
     ],
-    "anchors": [
-      {
-        "anchorId": "ref",
-        "sourceId": "x",
-        "location": "Mục giả không có PDF"
-      }
-    ],
+    "anchors": [{"anchorId": "ref", "sourceId": "x", "location": "Mục giả", "pages": []}],
     "content": {
       "kind": "score",
-      "criteria": [
-        {
-          "label": "Tiêu chí giả",
-          "points": "P",
-          "anchorIds": ["ref"]
-        }
-      ]
+      "criteria": [{"label": "Tiêu chí giả", "value": "P", "anchorIds": ["ref"]}],
+      "total": "Tổng mẫu",
+      "interpretations": [{"label": "Mốc giả", "value": "Kết quả giả", "anchorIds": ["ref"]}]
     }
   }
 }

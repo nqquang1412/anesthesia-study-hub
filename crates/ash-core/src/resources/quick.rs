@@ -3,8 +3,8 @@
 mod model;
 mod validate;
 
-use super::{Result, db, digest, pack, uuid};
-pub use model::{Anchor, Edition, Item, Page, Payload};
+use super::{Connection, OptionalExtension, Result, db, digest, pack, uuid};
+pub use model::{Anchor, Edition, Item, Page, Payload, R1Reference};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 const VERSION: u8 = 1;
 
 pub struct Pack {
-    /// Không có danh mục tin cậy thì mọi `Anchor.page` đều bị bỏ.
+    /// Không có danh mục tin cậy thì mọi `Anchor.pages` đều bị bỏ.
     pub editions: Option<Vec<Edition>>,
     pub items: Vec<Item>,
     pub skipped: usize,
@@ -50,7 +50,8 @@ fn load_editions(file: PinnedFile<'_>) -> Result<Vec<Edition>> {
         if !ids.insert(&e.edition_id)
             || !hashes.insert(&e.file_sha256)
             || e.edition_id.trim() != e.edition_id
-            || [&e.edition_id, &e.title, &e.edition]
+            || e.source_id.trim() != e.source_id
+            || [&e.source_id, &e.edition_id, &e.title, &e.edition]
                 .iter()
                 .any(|s| s.trim().is_empty())
             || (e.publisher.is_none() && e.year.is_none())
@@ -69,7 +70,13 @@ fn load_editions(file: PinnedFile<'_>) -> Result<Vec<Edition>> {
 }
 
 fn load_item(id: &str, file: PinnedFile<'_>, editions: Option<&[Edition]>) -> Result<Item> {
-    let mut item: Item = file.parse()?;
+    // Băm JSON gốc đã sắp khóa trước khi điền mặc định hay bỏ đích PDF.
+    let raw: Value = file.parse()?;
+    uuid(&raw, "revisionId")?;
+    if digest(&raw["payload"]) != raw["sha256"] {
+        return Err("invalid_digest".into());
+    }
+    let mut item: Item = serde_json::from_value(raw)?;
     if item.pack_version != VERSION || item.language != "vi" {
         return Err("invalid_version_or_language".into());
     }
@@ -82,33 +89,76 @@ fn load_item(id: &str, file: PinnedFile<'_>, editions: Option<&[Edition]>) -> Re
         return Err("invalid_item_id".into());
     }
     pack::review_date(&item.reviewed_on)?;
-    // Băm JSON gốc đã sắp khóa, trước khi điền giá trị mặc định hay bỏ đích PDF.
-    let raw: Value = serde_json::from_str(file.raw)?;
-    uuid(&raw, "revisionId")?;
-    if digest(&raw["payload"]) != item.sha256 {
-        return Err("invalid_digest".into());
-    }
     validate::payload(&mut item.payload, &item.reviewed_on, editions)?;
     Ok(item)
 }
 
 fn load(catalog: Option<PinnedFile<'_>>, files: &[(&str, PinnedFile<'_>)]) -> Pack {
     let editions = catalog.and_then(|file| load_editions(file).ok());
+    // Một khóa manifest trùng luôn mơ hồ, kể cả khi một bản bị hỏng.
+    let mut slots = HashMap::new();
+    for &(id, _) in files {
+        *slots.entry(id).or_insert(0) += 1;
+    }
     let mut items = Vec::new();
-    let mut counts = HashMap::new();
+    let mut revisions = HashMap::new();
     for &(id, file) in files {
-        if let Ok(item) = load_item(id, file, editions.as_deref()) {
-            *counts.entry(item.item_id.clone()).or_insert(0) += 1;
-            *counts.entry(item.revision_id.clone()).or_insert(0) += 1;
+        if slots[id] == 1
+            && let Ok(item) = load_item(id, file, editions.as_deref())
+        {
+            *revisions.entry(item.revision_id.clone()).or_insert(0) += 1;
             items.push(item);
         }
     }
-    // Không chọn ngầm tệp đầu tiên nếu khóa đã xác thực vẫn bị trùng.
-    items.retain(|item| counts[&item.item_id] == 1 && counts[&item.revision_id] == 1);
+    items.retain(|item| revisions[&item.revision_id] == 1);
     Pack {
         editions,
         skipped: files.len() - items.len(),
         items,
+    }
+}
+
+impl Item {
+    /// Chỉ cấp liên kết cho đúng mẫu R1 đang hoạt động trong kho hiện tại.
+    /// Không lưu kết quả trên gói dùng chung giữa các lần mở kho.
+    pub fn verified_r1(&self, c: &Connection) -> Result<Option<&R1Reference>> {
+        let Some(link) = &self.payload.r1 else {
+            return Ok(None);
+        };
+        let kind = match self.payload.content {
+            model::Content::Formula { .. } => "formula",
+            model::Content::Score { .. } => "score",
+            model::Content::Flowchart { .. } => "osce",
+            model::Content::Drug { .. } => return Ok(None),
+        };
+        // resource_pack là bảng tạm chỉ do pack::install tạo sau khi kiểm ghim R1.
+        let Some(meta) = pack::metadata(c, &link.item_id)? else {
+            return Ok(None);
+        };
+        if meta["packVersion"] != "R1"
+            || meta["itemId"] != link.item_id
+            || meta["revisionId"] != link.revision_id
+            || meta["sha256"] != link.sha256
+        {
+            return Ok(None);
+        }
+        let raw: Option<String> = c
+            .query_row(
+                "SELECT r.payload FROM study_resource_heads h
+                 JOIN study_resource_revisions r USING(item, channel, revision)
+                 WHERE h.item=?1 AND h.channel='body' AND h.revision=?2 AND r.digest=?3
+                   AND r.device='pack' AND r.deleted=0
+                   AND NOT EXISTS (SELECT 1 FROM study_resource_heads
+                                   WHERE item=?1 AND channel='body' AND revision<>?2)",
+                (&link.item_id, &link.revision_id, &link.sha256),
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(raw) = raw else {
+            return Ok(None);
+        };
+        let body: Value = serde_json::from_str(&raw)?;
+        Ok((body["kind"] == kind && digest(&body) == link.sha256).then_some(link))
     }
 }
 

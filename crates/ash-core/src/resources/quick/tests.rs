@@ -1,4 +1,4 @@
-use super::model::{Column, Content, Level, RowKind};
+use super::model::{Column, Content, Level};
 use super::*;
 use serde_json::json;
 
@@ -6,7 +6,7 @@ mod compatibility;
 
 const CATALOG: PinnedFile<'_> = PinnedFile {
     raw: include_str!("tests/editions.json"),
-    sha256: "18f4678f6c19e75255541c7e237ebf09111864c28211b4e91a41fa89334b3758",
+    sha256: "6f912fe36995ead912d353fe8698eb39e93a7d676f869768b65272d574c4a0d5",
 };
 
 const ITEMS: &[(&str, PinnedFile<'_>)] = &[
@@ -14,28 +14,28 @@ const ITEMS: &[(&str, PinnedFile<'_>)] = &[
         "quick-drug",
         PinnedFile {
             raw: include_str!("tests/drug.json"),
-            sha256: "85689714e168cd2a77cfd05fc96071fae55b5d587d2da7f176cf355903625f07",
+            sha256: "64645116fc19d476010833adf0fac8f1c6eb7b68eadc93098701ec25ecbf6261",
         },
     ),
     (
         "quick-formula",
         PinnedFile {
             raw: include_str!("tests/formula.json"),
-            sha256: "da509429897ae1a8f7777f95c3de522d524a50225675279b506793e379130ca0",
+            sha256: "9c963051a40576ecc5bfb495a8700bde0f2ecd36f3f2c9d1a24106ffa8075e5d",
         },
     ),
     (
         "quick-score",
         PinnedFile {
             raw: include_str!("tests/score.json"),
-            sha256: "24bf9845b904d3fb22cdb731aab5ac3964da60206f9f31309c45a12bbc64c63c",
+            sha256: "12e2fdfa631b767ae6065786fddf9851ce26b5032c38626117b7c88a3d0af671",
         },
     ),
     (
         "quick-flow",
         PinnedFile {
             raw: include_str!("tests/flow.json"),
-            sha256: "eb70f7f0a59afbd8b960df6559bb8674d10c5d2894cfc529b2877ef43a857f61",
+            sha256: "16740003517c27e17f0d2598696910d7e51bd91a56e506f200cac9c79d63de4a",
         },
     ),
 ];
@@ -48,23 +48,38 @@ fn fake_pack_is_test_only_and_preserves_context_sources_and_pages() {
     assert_eq!(pack.items.len(), 4);
     assert_eq!(pack.editions.unwrap()[2].language, "en");
     let drug = &pack.items[0].payload;
-    let Content::Drug { rows } = &drug.content else {
+    let Content::Drug { class, forms, doses, onset, duration, cautions, missing } = &drug.content else {
         panic!("Sai loại mục thử");
     };
-    assert!(matches!(rows[1].kind, RowKind::Form));
-    assert!(matches!(rows[3].level, Level::Additional));
-    assert!(rows[3].cells[0].qualitative);
-    assert_eq!(rows[2].population, "không nêu");
-    assert_eq!(rows[2].context, rows[3].context);
-    assert_ne!(rows[2].context_id, rows[3].context_id);
-    let cells = &rows[2].cells;
-    assert_eq!(cells[0].anchor_ids, ["a1", "a5"]);
-    assert_eq!(cells[0].note.as_ref().unwrap().anchor_ids, ["b2", "ref"]);
-    assert!(matches!(cells[2].column, Column::Supplementary));
-    assert_eq!(drug.anchors[0].page.as_ref().unwrap().rects.len(), 2);
-    assert_eq!(drug.anchors[1].page.as_ref().unwrap().pdf_page, 5);
-    assert!(drug.anchors[2].page.as_ref().unwrap().rects.is_empty());
-    assert!(drug.anchors[4].page.is_none());
+    assert_eq!(class.value, "Lớp giả");
+    assert_eq!(forms[0].value, "Dạng giả");
+    assert_eq!(doses[0].display_group, doses[1].display_group);
+    assert_eq!(doses[0].population, "không nêu");
+    assert_eq!(doses[0].route, "không nêu");
+    assert_eq!(doses[1].route, "Đường B");
+    assert!(doses[1].unit.is_none());
+    assert_eq!(doses[0].amount.anchor_ids, ["a1", "a5"]);
+    assert_eq!(doses[0].notes[0].anchor_ids, ["b2"]);
+    assert_eq!(doses[0].notes[1].anchor_ids, ["a5", "a1"]);
+    assert_eq!(doses[0].notes[2].anchor_ids, ["a5"]);
+    assert!(doses[2..].iter().all(|d| d.column == Column::Supplementary));
+    assert!(matches!(onset[0].level, Level::Additional));
+    assert!(onset[0].qualitative);
+    assert_eq!(duration[0].time.source_id, "c");
+    assert_eq!(cautions[0].value, "Lưu ý thử");
+    assert_eq!(missing, &["Thiếu dữ liệu thử"]);
+    assert!(doses[0].unit.is_some());
+    assert_eq!(onset[0].notes[0].source_id, "b");
+    let pages = &drug.anchors[0].pages;
+    assert_eq!(pages.len(), 3);
+    assert_eq!(pages[0].rects.len(), 2);
+    assert_eq!(pages[1].edition_id, "pdf-a-en");
+    assert_eq!(pages[1].rects, [[0.1, 0.1, 0.3, 0.2]]);
+    assert_eq!(pages[2].pdf_page, 4);
+    assert_eq!(drug.anchors[1].pages[0].pdf_page, 5);
+    assert_eq!(drug.anchors[3].pages[0].edition_id, "pdf-c");
+    assert!(drug.anchors[5].pages.is_empty());
+    assert_eq!(pack.items[3].payload.anchors[0].pages.len(), 3);
     assert!(matches!(pack.items[1].payload.content, Content::Formula { .. }));
     assert!(matches!(pack.items[2].payload.content, Content::Score { .. }));
     assert!(matches!(pack.items[3].payload.content, Content::Flowchart { .. }));
@@ -107,13 +122,13 @@ fn pins_whole_file_by_id_and_checks_canonical_payload_independently() {
 
 #[test]
 fn malformed_and_unknown_fields_are_isolated_even_with_a_valid_file_pin() {
-    let mut item: Value = ITEMS[1].1.parse().unwrap();
-    item["payload"]["content"]["html"] = json!("QA");
-    item["sha256"] = json!(digest(&item["payload"]));
-    let raw = item.to_string();
-    for invalid in ["{", &raw] {
-        let hash = db::sha256_hex_bytes(invalid.as_bytes());
-        assert_isolated(replace_item(1, invalid, &hash), 1);
+    assert_isolated(replace_item(0, "{", &db::sha256_hex_bytes(b"{")), 0);
+    for field in ["html", "nghi_ngo", "doi_chieu"] {
+        let mut item: Value = ITEMS[0].1.parse().unwrap();
+        item["payload"]["content"][field] = json!(["QA"]);
+        item["sha256"] = json!(digest(&item["payload"]));
+        let raw = item.to_string();
+        assert_isolated(replace_item(0, &raw, &db::sha256_hex_bytes(raw.as_bytes())), 0);
     }
 }
 
@@ -121,9 +136,17 @@ fn malformed_and_unknown_fields_are_isolated_even_with_a_valid_file_pin() {
 fn ambiguous_ids_reject_both_files_without_poisoning_other_items() {
     let mut files = ITEMS.to_vec();
     files.push(ITEMS[0]);
-    let pack = load(Some(CATALOG), &files);
-    assert_eq!(pack.skipped, 2);
-    assert!(!pack.items.iter().any(|item| item.item_id == ITEMS[0].0));
+    let hash = db::sha256_hex_bytes(b"{");
+    for bad in [
+        ITEMS[0].1,
+        PinnedFile { raw: "{", sha256: &hash },
+        PinnedFile { sha256: "sai", ..ITEMS[0].1 },
+    ] {
+        files.last_mut().unwrap().1 = bad;
+        let pack = load(Some(CATALOG), &files);
+        assert_eq!(pack.skipped, 2);
+        assert!(!pack.items.iter().any(|i| i.item_id == ITEMS[0].0));
+    }
     let mut item: Value = ITEMS[0].1.parse().unwrap();
     item["revisionId"] = ITEMS[1].1.parse::<Value>().unwrap()["revisionId"].clone();
     let raw = item.to_string();
@@ -139,7 +162,7 @@ fn broken_catalog_disables_all_pdf_targets_but_not_citations() {
     let pack = load(Some(PinnedFile { raw: &raw, ..CATALOG }), ITEMS);
     assert!(pack.editions.is_none());
     assert_eq!(pack.skipped, 0);
-    assert!(pack.items.iter().flat_map(|i| &i.payload.anchors).all(|a| a.page.is_none()));
+    assert!(pack.items.iter().flat_map(|i| &i.payload.anchors).all(|a| a.pages.is_empty()));
     assert_eq!(pack.items[0].payload.sources[0].title, "Tài liệu giả a");
     assert_eq!(pack.items[0].payload.anchors[0].location, "Mục giả 1");
 
@@ -181,14 +204,17 @@ fn rejects_bad_versions_dates_contexts_and_dangling_sources() {
         ("/payload/sources/0/sourceId", json!("b")),
         ("/payload/anchors/0/sourceId", json!("missing")),
         ("/payload/anchors/1/anchorId", json!("a1")),
-        ("/payload/content/rows/2/rowId", json!("row-0")),
-        ("/payload/content/rows/2/population", json!("")),
-        ("/payload/content/rows/2/cells/0/unit", Value::Null),
-        ("/payload/content/rows/2/cells/1/column", json!("first")),
-        ("/payload/content/rows/3/cells/0/column", json!("supplementary")),
-        ("/payload/content/rows/2/cells/0/anchorIds", json!(["b2"])),
-        ("/payload/content/rows/2/cells/0/note/anchorIds", json!([])),
-        ("/payload/content/rows/2/cells/0/note/anchorIds", json!(["missing"])),
+        ("/payload/content/doses/1/rowId", json!("dose-0")),
+        ("/payload/content/doses/0/population", json!("")),
+        ("/payload/content/doses/1/route", json!(" ")),
+        ("/payload/content/doses/1/column", json!("first")),
+        ("/payload/content/doses/0/amount/anchorIds", json!(["a1", "b2", "a5"])),
+        ("/payload/content/doses/0/notes/0/anchorIds", json!([])),
+        ("/payload/content/doses/0/notes/1/anchorIds", json!(["a5", "b2"])),
+        ("/payload/content/class/anchorIds", json!(["a1", "b2"])),
+        ("/payload/content/forms/0/anchorIds", json!(["missing"])),
+        ("/payload/content/onset/0/time/anchorIds", json!(["b2"])),
+        ("/payload/content/missing", json!([""])),
     ] {
         reject(0, path, value);
     }
@@ -207,14 +233,28 @@ fn rejects_bad_page_edition_and_out_of_bounds_rects() {
         ("rects", json!([[0, 0, 1, 1], [0.1, 0, 1, 1]])),
         ("rects", json!([[0, 0.1, 1, 1]])),
     ] {
-        reject(0, &format!("/payload/anchors/0/page/{key}"), value);
+        reject(0, &format!("/payload/anchors/0/pages/0/{key}"), value);
+    }
+    reject(0, "/payload/anchors/0/pages/2/pdfPage", json!(2));
+    reject(3, "/payload/anchors/0/pages/1/editionId", json!("pdf-b"));
+    for invalid in ["NaN", "1e309"] {
+        let raw = ITEMS[0].1.raw.replacen("0.25", invalid, 1);
+        assert_ne!(raw, ITEMS[0].1.raw);
+        assert_isolated(replace_item(0, &raw, &db::sha256_hex_bytes(raw.as_bytes())), 0);
     }
 }
 
 #[test]
 fn rejects_missing_coefficient_score_or_node_sources_and_cyclic_graph() {
-    reject(1, "/payload/content/expression/left/id", json!("y"));
-    reject(1, "/payload/content/expression/right/anchorIds", json!([]));
+    let root = "/payload/content/expression/branches/0/expression/operand";
+    reject(1, &format!("{root}/left/id"), json!("y"));
+    reject(1, &format!("{root}/right/anchorIds"), json!([]));
+    reject(1, "/payload/content/expression/branches", json!([]));
+    reject(1, "/payload/content/result", json!(""));
+    reject(1, "/payload/content/limits/0/anchorIds", json!(["missing"]));
+    reject(1, "/payload/content/reference/0/value", json!(""));
+    reject(2, "/payload/content/total", json!(""));
+    reject(2, "/payload/content/interpretations/0/anchorIds", json!([]));
     reject(2, "/payload/content/criteria/0/anchorIds", json!(["missing"]));
     reject(3, "/payload/content/nodes/0/source", json!("missing"));
     reject(3, "/payload/content/nodes/1/edges/0/target", json!("missing"));

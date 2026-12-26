@@ -12,6 +12,8 @@ pub(super) struct Editions {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Edition {
+    /// Mã đầu sách chung cho các bản dịch và bản gốc.
+    pub source_id: String,
     pub edition_id: String,
     pub title: String,
     pub edition: String,
@@ -46,6 +48,9 @@ pub struct Payload {
     pub(super) sources: Vec<Source>,
     pub anchors: Vec<Anchor>,
     pub(super) content: Content,
+    // Chỉ trả tham chiếu đã kiểm lại trong kho hiện tại qua Item::verified_r1.
+    #[serde(skip_serializing)]
+    pub(super) r1: Option<R1Reference>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -55,7 +60,7 @@ pub struct Anchor {
     pub source_id: String,
     pub location: String,
     // Bài báo hoặc trích dẫn chưa gắn PDF vẫn có vị trí thư mục.
-    pub page: Option<Page>,
+    pub pages: Vec<Page>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -64,45 +69,88 @@ pub struct Page {
     pub edition_id: String,
     pub pdf_page: u32,
     pub printed_label: Option<String>,
+    pub translation_note: Option<String>,
     /// `[x, y, w, h]` chuẩn hóa từ góc trên trái, chỉ trên trang PDF này.
     pub rects: Vec<[f64; 4]>,
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct R1Reference {
+    pub item_id: String,
+    pub revision_id: String,
+    pub sha256: String,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum Content {
-    Drug { rows: Vec<Row> },
-    Formula { expression: Expression, symbols: Vec<Symbol>, unit: String },
-    Score { criteria: Vec<Criterion> },
-    /// Trong gói Tra nhanh, Node.source là anchorId để chỉ rõ vị trí từng bước.
+    Drug {
+        class: Cited,
+        forms: Vec<Cited>,
+        doses: Vec<Dose>,
+        onset: Vec<Timing>,
+        duration: Vec<Timing>,
+        cautions: Vec<Cited>,
+        missing: Vec<String>,
+    },
+    Formula {
+        result: String,
+        expression: Expression,
+        symbols: Vec<Symbol>,
+        unit: Option<String>,
+        limits: Vec<Cited>,
+        reference: Vec<Lookup>,
+    },
+    Score {
+        criteria: Vec<Lookup>,
+        total: String,
+        interpretations: Vec<Lookup>,
+    },
+    /// Trong gói Tra nhanh, Node.source là anchorId của cả cặp trang.
     Flowchart { nodes: Vec<Node> },
+}
+
+/// Một giá trị hoặc một câu ghi chú. Tất cả đích thuộc đúng một đầu sách.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Cited {
+    pub source_id: String,
+    pub value: String,
+    pub anchor_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corroborated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplementary: Option<bool>,
+}
+
+/// Mỗi phần tử là một ô liều. Chỉ ghép các ô theo nhóm hiển thị đã biên tập.
+/// Thứ tự trong mảng được giữ nguyên kể cả khi hai ô cùng nhóm không liền nhau.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Dose {
+    pub row_id: String,
+    pub display_group: String,
+    pub purpose: String,
+    pub population: String,
+    pub route: String,
+    pub column: Column,
+    pub level: Level,
+    pub amount: Cited,
+    pub unit: Option<String>,
+    pub notes: Vec<Cited>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Row {
-    pub row_id: String,
-    pub context_id: String,
-    pub context: String,
-    pub kind: RowKind,
-    /// Giữ nguyên nhãn đã duyệt, kể cả “không nêu”.
-    pub population: String,
-    pub route: Option<String>,
-    pub form: Option<String>,
-    pub order: u32,
+pub(super) struct Timing {
+    pub condition: String,
     pub level: Level,
-    pub cells: Vec<Cell>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum RowKind {
-    Group,
-    Form,
-    Dose,
-    Onset,
-    Duration,
-    Note,
+    pub time: Cited,
+    pub unit: Option<String>,
+    #[serde(default)]
+    pub qualitative: bool,
+    pub notes: Vec<Cited>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -121,26 +169,6 @@ pub(super) enum Column {
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Cell {
-    pub column: Column,
-    pub source_id: String,
-    pub value: String,
-    pub unit: Option<String>,
-    #[serde(default)]
-    pub qualitative: bool,
-    pub anchor_ids: Vec<String>,
-    pub note: Option<Note>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Note {
-    pub text: String,
-    pub anchor_ids: Vec<String>,
-}
-
-#[derive(Deserialize, Serialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -149,7 +177,9 @@ pub(super) struct Note {
 )]
 pub(super) enum Expression {
     Symbol { id: String },
-    Coefficient { value: String, unit: String, anchor_ids: Vec<String> },
+    Coefficient { value: String, unit: Option<String>, anchor_ids: Vec<String> },
+    Sqrt { operand: Box<Expression> },
+    Cases { branches: Vec<Branch> },
     Binary { op: Operator, left: Box<Expression>, right: Box<Expression> },
 }
 
@@ -167,15 +197,23 @@ pub(super) enum Operator {
 pub(super) struct Symbol {
     pub id: String,
     pub label: String,
-    pub unit: String,
+    pub unit: Option<String>,
     pub domain: String,
     pub anchor_ids: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Criterion {
+pub(super) struct Branch {
+    pub condition: String,
+    pub expression: Expression,
+    pub anchor_ids: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Lookup {
     pub label: String,
-    pub points: String,
+    pub value: String,
     pub anchor_ids: Vec<String>,
 }
