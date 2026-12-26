@@ -686,10 +686,10 @@ export function Resources({
   // Luôn cho chọn hai tab cũ. Nếu IPC chậm, mở OSCE và không để kết quả
   // đến muộn giành lại màn người học đã bắt đầu dùng.
   useEffect(() => {
-    if (!checkingQuick) return;
+    if (!checkingQuick || quickTarget) return;
     const timer = setTimeout(() => showClassic(true), 500);
     return () => clearTimeout(timer);
-  }, [checkingQuick]);
+  }, [checkingQuick, quickTarget]);
   const showingQuick = !classic && hasQuick;
   const quickPosition = useMemo<{ current: QuickPosition }>(() => ({ current: { target: quickTarget } }),
     [quickTarget?.itemId, quickTarget?.revisionId, quickTarget?.seq]);

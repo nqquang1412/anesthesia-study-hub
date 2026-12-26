@@ -40,7 +40,7 @@ function expression(node: Expression, citations: Lookup[], precedence = 0): Reac
           {node.branches.map((branch, index) => (
             <span key={index}>
               <span>{branch.condition} <References ids={branch.anchorIds} /></span>
-              {expression(branch.expression, citations)}
+              <span className="quick-branch-expression">{expression(branch.expression, citations)}</span>
             </span>
           ))}
         </span>
@@ -63,6 +63,12 @@ function expression(node: Expression, citations: Lookup[], precedence = 0): Reac
 function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }) {
   const coefficients: Lookup[] = [];
   const body = expression(content.expression, coefficients);
+  const bySource = new Map<string, Lookup[]>();
+  for (const c of coefficients) {
+    const key = JSON.stringify(c.anchorIds);
+    if (!bySource.has(key)) bySource.set(key, []);
+    bySource.get(key)!.push(c);
+  }
   return (
     <>
       <div className="quick-equation">
@@ -82,8 +88,11 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
       </table>
       {!!coefficients.length && (
         <p className="quick-coefficients" aria-label="Nguồn hệ số">
-          {coefficients.map(({ label, value, anchorIds }, i) => (
-            <span key={i}>{label} {value} <References ids={anchorIds} /></span>
+          {Array.from(bySource, ([key, rows]) => (
+            <span key={key}>
+              {rows.map(row => [row.label, row.value].filter(Boolean).join(' ')).join(' · ')}{' '}
+              <References ids={rows[0].anchorIds} />
+            </span>
           ))}
         </p>
       )}

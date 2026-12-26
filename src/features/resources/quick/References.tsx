@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { inlineText } from './inlineText';
 import type { Cited, QuickDetail } from './model';
 
 type Anchor = QuickDetail['anchors'][number];
@@ -44,9 +45,9 @@ export function useBookName() {
 
 export function Endnotes() {
   const { notes, book, single } = useContext(ReferenceContext)!;
-  if (single) return <p>{notes[0].location}</p>;
+  if (single) return <p>{inlineText(notes[0].location)}</p>;
   return notes.map((a, i) => (
-    <p className="quick-note" key={a.anchorId}>[{i + 1}] {book(a.sourceId)} · {a.location}</p>
+    <p className="quick-note" key={a.anchorId}>[{i + 1}] {book(a.sourceId)} · {inlineText(a.location)}</p>
   ));
 }
 
@@ -59,7 +60,7 @@ export function References({ ids, inColumn, covered }: { ids: string[]; inColumn
       {unique.map(a => {
         const n = index(a);
         if (n) return <span key={a.anchorId}>[{n}]</span>;
-        return <span key={a.anchorId}>{!inColumn && book(a.sourceId) + ' '}{a.location}</span>;
+        return <span key={a.anchorId}>{!inColumn && book(a.sourceId) + ' '}{inlineText(a.location)}</span>;
       })}
     </small>
   );
@@ -67,6 +68,6 @@ export function References({ ids, inColumn, covered }: { ids: string[]; inColumn
 
 export function Notes({ notes, covered }: { notes: Cited[]; covered?: string[] }) {
   return notes.map((note, index) => (
-    <p className="quick-note" key={index}>{note.value} <References ids={note.anchorIds} covered={covered} /></p>
+    <p className="quick-note" key={index}>{inlineText(note.value)} <References ids={note.anchorIds} covered={covered} /></p>
   ));
 }

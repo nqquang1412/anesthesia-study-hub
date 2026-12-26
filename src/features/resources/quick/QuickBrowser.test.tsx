@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { __resetStoreGenerationForTest, invalidateStoreGeneration } from '../../../lib/storeGeneration';
+import { readSourceCss } from '../../../styles/testCss';
 import { banner, create, type Detail } from '../model';
 import { Resources, type ResourceInitialTarget } from '../Resources';
 import { type QuickCatalog, type QuickDetail, type QuickSummary } from './model';
@@ -464,4 +465,107 @@ it('giữ ngoặc cần thiết, không lặp hệ số trong bảng ký hiệu'
   expect(page()!.querySelector('.quick-equation')?.textContent).toContain('3 + 3 × (x − 3)');
   expect(page()!.querySelector('tbody')?.textContent).not.toContain('Hệ số');
   expect(page()!.querySelectorAll('.quick-coefficients > span')).toHaveLength(1);
+});
+
+it('giữ đích Tra nhanh từ Ctrl+K khi quick_list mất 900 ms', async () => {
+  mock.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(catalog), 900)));
+  await mount({ kind: 'quick', itemId: 'drug7', revisionId: 'v1', seq: 1 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(399); });
+  expect(calls('resource_list')).toHaveLength(0);
+  expect(button('Sổ tay')).toBeDefined();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(button('Tra nhanh').getAttribute('aria-checked')).toBe('true');
+  expect(page()?.querySelector('h2')?.textContent).toBe('Thuốc 7');
+  expect(calls('quick_get')).toEqual([['quick_get', { itemId: 'drug7', revisionId: 'v1' }]]);
+});
+
+it('tách hàng khác đối tượng dù cùng displayGroup và cùng nhóm tuổi', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const [a, b] = item.content.doses;
+      item.content.doses = [{ ...a, population: 'người lớn 70 kg' }, { ...b, population: 'trên 60 tuổi' }];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const rows = page()!.querySelectorAll('[aria-label="Người lớn"] .quick-row');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].querySelector('[role=rowheader]')?.textContent).toContain('người lớn 70 kg');
+  expect(rows[1].querySelector('[role=rowheader]')?.textContent).toContain('trên 60 tuổi');
+  expect(rows[0].querySelector('[data-row=dose-1]')).toBeNull();
+  expect(rows[1].querySelector('[data-row=dose-0]')).toBeNull();
+});
+
+it('giữ nguyên khoảng số, đơn vị, ghi chú và mốc thời gian khi dàn dòng', async () => {
+  const value = '40–80 mcg mỗi 3–5 phút, thử 2 đơn vị/kg';
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'drug') {
+      const [a, b] = item.content.doses;
+      item.content.doses = [
+        { ...a, amount: { ...a.amount, value: '0,15–0,25' }, unit: 'mcg/kg/phút',
+          notes: [{ ...a.amount, value: 'Mẫu N2O 0,005–0,03 mcg/kg/giờ.' }] },
+        { ...b, amount: { ...b.amount, value }, unit: null },
+      ];
+      const onset = item.content.onset[0];
+      item.content.onset = [{ ...onset, time: { ...onset.time, value: '1–2 phút' } }];
+      item.content.duration = [{ ...onset, condition: 'Thử với 1,5–2,5 mg/kg' }];
+    }
+    return item;
+  };
+  await mount();
+  await click(menu()[0]);
+  const style = document.createElement('style');
+  style.textContent = readSourceCss('src/features/resources/quick/quick.css');
+  host.append(style);
+  const first = page()!.querySelector('[data-row=dose-0]')!;
+  expect(getComputedStyle(first.querySelector('.quick-quantity')!).flexWrap).toBe('wrap');
+  for (const atom of first.querySelectorAll('.quick-quantity > strong, .quick-quantity > small:not(.quick-ref), .quick-unbroken')) {
+    expect(getComputedStyle(atom).whiteSpace).toBe('nowrap');
+  }
+  expect(first.querySelector('.quick-quantity > strong')?.textContent).toBe('0,15–0,25');
+  expect(first.querySelector('.quick-quantity > small')?.textContent).toBe('mcg/kg/phút');
+  expect(first.querySelector('.quick-note')?.textContent).toContain('Mẫu N2O 0,005–0,03 mcg/kg/giờ.');
+  expect(first.querySelector('sub')?.textContent).toBe('2');
+  const plain = page()!.querySelector('[data-row=dose-1] .quick-quantity > span')!;
+  expect(plain.textContent).toBe(value);
+  const parts = (root: Element) => Array.from(root.querySelectorAll('.quick-unbroken'), e => e.textContent);
+  expect(parts(plain)).toEqual(['40–80', '3–5', 'đơn vị/kg']);
+  expect(parts(first)).toEqual(['N2O', '0,005–0,03', 'mcg/kg/giờ']);
+  expect(parts(page()!.querySelector('.quick-facts')!)).toEqual(['1–2', '1,5–2,5', 'mg/kg']);
+});
+
+it('bọc trọn biểu thức của mỗi trường hợp, gom hệ số có cùng nguồn', async () => {
+  resolveDetail = summary => {
+    const item = read(summary);
+    if (item.content.kind === 'formula') {
+      const id = { kind: 'symbol' as const, id: 'x' };
+      const coefficient = (value: string) => ({ kind: 'coefficient' as const, value, unit: null, anchorIds: ['ref'] });
+      item.content.expression = {
+        kind: 'cases',
+        branches: ['A', 'B'].map((condition, index) => ({
+          condition, anchorIds: ['ref'], expression: {
+            kind: 'binary', op: 'add', left: coefficient(String(index + 1)),
+            right: { kind: 'binary', op: 'subtract',
+              left: { kind: 'binary', op: 'divide', left: id, right: coefficient('2,54') },
+              right: coefficient('60') },
+          },
+        })),
+      };
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: 'formula0', revisionId: 'v1', seq: 1 });
+  const cases = page()!.querySelectorAll('.quick-cases > span');
+  expect(cases).toHaveLength(2);
+  for (const [i, branch] of Array.from(cases).entries()) {
+    expect(branch.childNodes).toHaveLength(2);
+    const expression = branch.lastElementChild!;
+    expect(expression.querySelector('.quick-fraction')).not.toBeNull();
+    expect(expression.textContent).toBe((i + 1) + ' + xchia cho2,54 − 60');
+  }
+  expect(page()!.querySelectorAll('.quick-coefficients .quick-ref')).toHaveLength(1);
 });

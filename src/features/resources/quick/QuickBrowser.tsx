@@ -198,9 +198,9 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
             <div className="quick-body" data-kind={selected.kind}>
               <header>
                 <h2 tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
-                {!split && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}
                 {detail && <span>{detail.content.kind === 'drug' ? detail.content.class.value
                   : detail.kind === 'score' ? 'Thang điểm' : detail.aliases[0]}</span>}
+                {!split && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}
               </header>
               {detail ? <QuickArticle item={detail} onOpenR1={onOpenR1} /> : (
                 <InlineStatus busy={!error} busyLabel="Đang mở…" error={error || null} errorFormatted

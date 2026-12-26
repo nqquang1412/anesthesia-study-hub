@@ -17,7 +17,7 @@
   .rs-root .quick-layout .quick-menu { padding-top: var(--space-4); }
   .quick-layout .quick-menu input.rs-compact-ctl { min-height: var(--control-min); }
   .quick-layout .quick-menu .quick-list h3 {
-    margin-block: var(--space-2) 0;
+    margin-block: var(--space-6) 0;
     line-height: var(--type-caption-lh);
   }
 }
@@ -230,21 +230,29 @@
 .quick-more[aria-expanded=true] svg { transform: rotate(180deg); }
 .quick-column { display: none; }
 .quick-quantity {
-  display: grid;
-  grid-template-columns: minmax(0, 40%) minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--space-4);
 }
+.quick-unbroken, .quick-quantity > strong, .quick-quantity > small:not(.quick-ref) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.quick-quantity > strong, .quick-quantity > small:not(.quick-ref) {
+  min-width: max-content;
+}
 .quick-quantity > strong {
+  flex-basis: 40%;
   font-size: var(--type-subhead);
   line-height: var(--type-subhead-lh);
   font-weight: 600;
   text-align: right;
 }
-.quick-quantity > span { grid-column: 1 / 3; }
+.quick-quantity > span { flex: 1 1 7rem; }
 .quick-quantity > .quick-ref {
   text-align: end;
-  justify-self: end;
+  margin-inline-start: auto;
   font-size: var(--type-caption);
   max-width: 4.5rem;
 }
@@ -264,8 +272,13 @@
   align-items: baseline;
 }
 .quick-extra [role=cell] > span { font-weight: 600; }
-.quick-extra .quick-amount { flex: 1 1 12rem; }
-.quick-extra .quick-quantity { grid-template-columns: auto minmax(0, 1fr) auto; }
+.quick-extra .quick-amount { flex: 1 1 10rem; }
+.quick-extra .quick-quantity > strong { flex-basis: auto; }
+.quick-extra .quick-quantity > .quick-ref {
+  margin-inline-start: var(--space-4);
+  flex-basis: auto;
+  justify-content: start;
+}
 
 .quick-coefficients {
   display: flex;
@@ -427,10 +440,12 @@
 }
 
 @container quick (width < 50rem) {
-  .quick-facts { grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 7rem); }
+  .quick-facts { grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 9rem); }
 }
 @container quick (width < 36rem) {
   .quick-facts { display: block; }
+  .quick-cases > span { gap: var(--space-4) var(--space-8); }
+  .quick-branch-expression { text-align: start; }
   .quick-fact {
     grid-template-columns: 1fr auto;
     gap: var(--space-2) var(--space-8);
@@ -451,12 +466,12 @@
   }
   .quick-extra > [role=cell] { grid-column: 1 / -1; }
   .quick-row .quick-purpose { grid-column: 1 / -1; display: flex; flex-wrap: wrap; }
-  .quick-quantity { grid-template-columns: minmax(0, 48%) minmax(0, 1fr); column-gap: var(--space-2); }
-  .quick-quantity > .quick-ref { grid-column: 1 / -1; max-width: 100%; }
-  .quick-quantity > strong { letter-spacing: -0.02em; }
+  .quick-quantity { column-gap: var(--space-2); }
+  .quick-quantity > .quick-ref { flex-basis: 100%; max-width: 100%; justify-content: end; }
+  .quick-quantity > strong { flex-basis: 48%; letter-spacing: -0.02em; }
   .quick-body header { display: grid; grid-template-columns: 1fr auto; align-items: start; }
   .quick-body header span { grid-column: 1 / -1; }
-  .quick-body header .ash-btn { max-width: 6rem; }
+  .quick-body header .ash-btn { grid-column: 2; grid-row: 1; max-width: 6rem; }
 }
 @container quick (width < 17rem) {
   .quick-body header, .quick-fact, .quick-row, .quick-cell, .quick-pair {

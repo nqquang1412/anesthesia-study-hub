@@ -498,6 +498,8 @@ export function CommandPalette({
   const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
   const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
+  const waitingForQuick = !inBooks && !movedRef.current && items[activeIndex]?.group === 'Tra nhanh' &&
+    (!sourcesReady || items.filter(item => item.group === 'Tra nhanh').length !== 1);
   const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError ?? resourceSearchError;
   // Cuộn tới mục đang chọn. Trả về true khi mục đó vốn đã nằm trong khung nhìn, hoặc không
   // cuộn thêm được nữa (mục cao hơn khung), nên Enter không bao giờ cần quá hai lần.
@@ -574,8 +576,7 @@ export function CommandPalette({
     } else if (event.key === 'Enter') {
       if (items.length === 0) return;
       event.preventDefault();
-      if (!movedRef.current && items[activeIndex]?.group === 'Tra nhanh' &&
-          (!sourcesReady || items.filter(item => item.group === 'Tra nhanh').length !== 1)) return;
+      if (waitingForQuick) return;
       // Danh sách có thể đã bị cuộn đi. Lần Enter đầu chỉ đưa mục đang chọn về chỗ thấy được.
       if (revealActive()) executeItem(items[activeIndex]);
     } else if (event.key === 'Escape') {
@@ -708,7 +709,7 @@ export function CommandPalette({
             : count.toLocaleString('vi-VN') + ' kết quả'}
         </span>
         <span className={unsearched ? 'num' : 'hidden num md:inline'}>
-          {isComposing ? 'Đang gõ IME' : hasTarget ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
+          {isComposing ? 'Đang gõ IME' : hasTarget && !waitingForQuick ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
         </span>
       </div>
       {pdf.active && <CrossBookToolbar model={pdf} books={books} />}

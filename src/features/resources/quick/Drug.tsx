@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Content, Dose } from './model';
+import { inlineText } from './inlineText';
 import { Notes, References, useBookName } from './References';
 
 type DrugContent = Extract<Content, { kind: 'drug' }>;
@@ -38,10 +39,10 @@ function Amount({ dose, row }: { dose: Dose; row: Row }) {
   const { amount, unit } = dose;
   return (
     <div className="quick-amount" data-row={dose.rowId}>
-      {!shared(row, 'purpose') && <span>{dose.purpose}</span>}
+      {!shared(row, 'purpose') && <span>{inlineText(dose.purpose)}</span>}
       {!shared(row, 'route') && routeLabel(dose.route) && <small>{dose.route}</small>}
       <div className="quick-quantity">
-        {unit ? <><strong>{amount.value}</strong> <small>{unit}</small></> : <span>{amount.value}</span>}
+        {unit ? <><strong>{amount.value}</strong> <small>{unit}</small></> : <span>{inlineText(amount.value)}</span>}
         <References ids={amount.anchorIds} inColumn />
       </div>
       <Notes notes={dose.notes} covered={amount.anchorIds} />
@@ -60,7 +61,7 @@ function DoseRow({ row, books }: { row: Row; books: string[] }) {
     <>
       <div role="row" className="quick-row">
         <div role="rowheader" className="quick-purpose">
-          <span>{purpose}{specific && <small>{population}</small>}</span>
+          <span>{inlineText(purpose)}{specific && <small>{inlineText(population)}</small>}</span>
           <small>{route}</small>
         </div>
         {(['first', 'second'] as const).map((column, index) => {
@@ -144,8 +145,8 @@ function Facts({ content }: { content: DrugContent }) {
         .map((value, index) => (
           <div className="quick-fact" key={title + index}>
             <span>{!index && title}</span>
-            <strong>{value.time.value}{value.unit && ' ' + value.unit}</strong>
-            <div>{value.condition}<Notes notes={value.notes} covered={value.time.anchorIds} /></div>
+            <strong>{inlineText(value.time.value)}{value.unit && <> <span className="quick-unbroken">{value.unit}</span></>}</strong>
+            <div>{inlineText(value.condition)}<Notes notes={value.notes} covered={value.time.anchorIds} /></div>
             <References ids={value.time.anchorIds} />
           </div>
         ));
@@ -159,7 +160,7 @@ function Facts({ content }: { content: DrugContent }) {
         {content.forms.map((form, index) => (
           <div className="quick-fact" key={index}>
             <span>{!index && 'Dạng thuốc'}</span>
-            <div>{form.value}</div>
+            <div>{inlineText(form.value)}</div>
             <References ids={form.anchorIds} />
           </div>
         ))}

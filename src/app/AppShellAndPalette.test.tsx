@@ -1961,7 +1961,9 @@ describe('CommandPalette', () => {
       await render(false);
       const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
       await typeQuery(input, 'dt');
+      expect(container!.querySelector('.cmd-meta')?.textContent).not.toContain('Enter để mở');
       await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+      expect(container!.querySelector('.cmd-meta')?.textContent).not.toContain('Enter để mở');
       const rows = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
         .filter(row => row.textContent?.includes('Mục thử'));
       expect(rows).toHaveLength(3);
