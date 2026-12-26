@@ -241,6 +241,7 @@ export function PdfPageCanvas({
     : renderScalePermille ?? scalePermille;
   const hasTextSelectionHandler = Boolean(onTextSelection);
   const hasActivateLinkHandler = Boolean(onActivateLink);
+  const rasterOnly = disableSelection && !hasActivateLinkHandler;
   const renderKey = `${bookId}:${pageIndex}:${effectiveRenderScale}`;
   const isQuadMode = effectiveRenderScale >= QUAD_TILE_THRESHOLD_PERMILLE;
   const expectedTileCount = isQuadMode ? 4 : 1;
@@ -282,7 +283,7 @@ export function PdfPageCanvas({
   useEffect(() => {
     let cancelled = false;
     setTextLayout(null);
-    if (disableSelection && !hasActivateLinkHandler) return;
+    if (rasterOnly) return;
 
     ashApi
       .libraryGetPageTextLayout(bookId, pageIndex)
@@ -300,7 +301,7 @@ export function PdfPageCanvas({
     return () => {
       cancelled = true;
     };
-  }, [bookId, pageIndex, disableSelection, hasActivateLinkHandler]);
+  }, [bookId, pageIndex, rasterOnly]);
 
   useEffect(() => {
     if (disableSelection || !hasTextSelectionHandler) {
@@ -702,6 +703,7 @@ export function PdfPageCanvas({
       {/* Transparent PDFium line-aligned character/word selection layer */}
       <div
         ref={textLayerRef}
+        hidden={rasterOnly}
         aria-label={`Lớp chữ chọn văn bản trang ${pageIndex + 1}`}
         className="absolute inset-0 z-(--z-content) overflow-hidden"
       >

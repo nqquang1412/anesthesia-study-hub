@@ -111,6 +111,7 @@ it('A → B → A bỏ qua cả tài liệu lẫn lỗi cũ, đóng đúng phiê
   await act(async () => vi.advanceTimersByTime(500));
   expect(host.textContent).not.toContain('Đang kiểm tra sách');
   expect(marks()).toHaveLength(2);
+  expect(query('[aria-label^="Lớp chữ chọn"]:not([hidden])')).toBeNull();
   expect(closed()).toEqual([{ bookId: 'old' }]);
   await act(async () => { invalidateStoreGeneration(); });
   expect(marks()).toHaveLength(0);
