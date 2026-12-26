@@ -340,6 +340,32 @@ export function splitClinicalBullets(text: string): string[] {
   return merged;
 }
 
+export function FlowLinks({ edges, label, reading = false }: {
+  edges: Body['nodes'][number]['edges'];
+  label: (target: string) => string;
+  reading?: boolean;
+}) {
+  return (
+    <div className={reading ? 'quick-links' : 'rs-decision-grid'}>
+      {edges.map((edge, index) => (
+        <button key={index} type="button" className={reading ? 'ash-btn' : 'ash-btn rs-decision-chip'}
+          data-variant={reading ? 'ghost' : 'secondary'}
+          onClick={() => {
+            const target = document.getElementById((reading ? 'quick-step-' : 'rs-step-') + edge.target);
+            if (reading) target?.focus({ preventScroll: true });
+            const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            target?.scrollIntoView?.({ behavior: reduce ? 'instant' : 'smooth', block: 'nearest' });
+          }}>
+          <span className="rs-decision-label">
+            {edge.label || (reading ? 'Tiếp' : 'Nhánh')}<span> → {label(edge.target)}</span>
+          </span>
+          {edge.reason && <small>{edge.reason}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Preview({
   body: b,
   osceViewMode = 'flow',
@@ -545,34 +571,10 @@ export function Preview({
               </p>
             )}
             {n.kind === 'branch' && !isParallelPair && n.edges.length > 0 && (
-              <div className="rs-decision-grid">
-                {n.edges.map((e, j) => {
-                  const targetIdx = indexById.get(e.target);
-                  return (
-                    <button
-                      key={j}
-                      type="button"
-                      className="ash-btn rs-decision-chip"
-                      data-variant="secondary"
-                      onClick={() => {
-                        const behavior =
-                          typeof window !== 'undefined' &&
-                          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-                            ? 'instant'
-                            : 'smooth';
-                        document
-                          .getElementById(`rs-step-${e.target}`)
-                          ?.scrollIntoView?.({ behavior, block: 'nearest' });
-                      }}
-                    >
-                      <span className="rs-decision-label">
-                        {e.label || 'Nhánh'} → Bước {targetIdx != null ? targetIdx + 1 : '?'}
-                      </span>
-                      {e.reason && <small>{e.reason}</small>}
-                    </button>
-                  );
-                })}
-              </div>
+              <FlowLinks edges={n.edges} label={target => {
+                const index = indexById.get(target);
+                return 'Bước ' + (index != null ? index + 1 : '?');
+              }} />
             )}
           </article>
 

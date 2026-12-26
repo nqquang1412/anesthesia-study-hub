@@ -167,7 +167,18 @@ fn execute(
         Request::List => snapshot.read(db, |c| {
             let items = pack.items.iter().map(|i| i.summary(c))
                 .collect::<Result<Vec<_>, _>>().map_err(unavailable)?;
-            Ok(json!({ "items": items, "skipped": pack.skipped }))
+            let mut catalog = json!({ "items": items, "skipped": pack.skipped });
+            // Giữ lối tiếp tục mà không cần tải cả danh mục trạm khi vào Tra nhanh.
+            if !items.is_empty() {
+                let paused: Option<String> = c.query_row(
+                    "SELECT max(id) FROM osce_runs WHERE status='open' AND paused=1",
+                    [], |row| row.get(0),
+                ).map_err(unavailable)?;
+                if let Some(id) = paused {
+                    catalog["pausedRun"] = json!(id);
+                }
+            }
+            Ok(catalog)
         }),
         Request::Get(id, rev) => snapshot.read(db, |c| {
             item(pack, &id, &rev)?.detail(c).map_err(unavailable)

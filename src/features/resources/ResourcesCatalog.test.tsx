@@ -50,6 +50,7 @@ beforeEach(() => {
   list = () => catalog('A', 'B');
   read = (id) => detail(id);
   vi.mocked(invoke).mockReset().mockImplementation(async (op, args) => {
+    if (op === 'quick_list') return { items: [], skipped: 0 };
     const { request } = args as { request: Search & { itemId: string } };
     if (op === 'resource_list') return list(request);
     if (op === 'resource_get') return read(request.itemId);
@@ -224,7 +225,7 @@ it('giữ ghi chú nếu còn khớp; xóa bộ lọc không tự mở lại, l�
   expect(checked().checked).toBe(true);
   expect(vi.mocked(invoke).mock.calls.map(([op]) => op).filter(
     (op) => op !== 'resource_list' && op !== 'resource_get',
-  )).toEqual([]);
+  )).toEqual(['quick_list']);
 });
 
 it.each([['b2', 'n1'], ['b1', 'n2']])(

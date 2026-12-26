@@ -3,7 +3,7 @@ import type { NormalizedRect } from '../../../lib/tauriApi';
 import type { Source, Step } from '../model';
 
 type Key = { itemId: string; revisionId: string };
-type Cited = {
+export type Cited = {
   sourceId: string;
   value: string;
   anchorIds: string[];
@@ -11,7 +11,7 @@ type Cited = {
   supplementary?: boolean;
 };
 type Level = 'primary' | 'additional';
-type Dose = {
+export type Dose = {
   rowId: string;
   displayGroup: string;
   purpose: string;
@@ -31,14 +31,14 @@ type Timing = {
   qualitative: boolean;
   notes: Cited[];
 };
-type Expression =
+export type Expression =
   | { kind: 'symbol'; id: string }
   | { kind: 'coefficient'; value: string; unit: string | null; anchorIds: string[] }
   | { kind: 'sqrt'; operand: Expression }
   | { kind: 'cases'; branches: { condition: string; expression: Expression; anchorIds: string[] }[] }
   | { kind: 'binary'; op: 'add' | 'subtract' | 'multiply' | 'divide'; left: Expression; right: Expression };
-type Lookup = { label: string; value: string; anchorIds: string[] };
-type Content =
+export type Lookup = { label: string; value: string; anchorIds: string[] };
+export type Content =
   | {
       kind: 'drug';
       class: Cited;
@@ -69,7 +69,8 @@ export type QuickSummary = Key & {
   r1: (Key & { sha256: string }) | null;
 };
 
-export type QuickCatalog = { items: QuickSummary[]; skipped: number };
+export type QuickCatalog = { items: QuickSummary[]; skipped: number; pausedRun?: string };
+export type QuickTarget = Key & { kind: 'quick' };
 export type QuickDetail = QuickSummary & {
   reviewedOn: string;
   language: 'vi';
