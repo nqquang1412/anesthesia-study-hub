@@ -7,9 +7,8 @@
 ## 1. Release Baseline & Cách Đọc `HEAD` Thực tế
 > Các liên kết phát hành và hồ sơ kế thừa chỉ dùng để đối chiếu lịch sử. Không ghi vào kho gốc hoặc đồng bộ hai kho.
 
-- **Mã nguồn:** [`v0.5.2` (#336)](https://github.com/nqquang1412/anesthesia-study-hub/issues/336) dùng Android `versionCode 5002`, bốn crate nội bộ `0.1.0`, `151` lệnh IPC và `SQLite Schema v1`. Trang Release đang chuẩn bị.
-- **Bản đã phát hành gần nhất:** [`v0.5.1`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.1) (tag `v0.5.1` tại `1490b664`, ngày `2026-12-25`; app `0.5.1`, Android `versionCode 5001`, bốn crate nội bộ `0.1.0`, `150` lệnh IPC và `SQLite Schema v1`).
-- **Mốc đối chiếu nâng cấp trước đó:** [`v0.5.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0) (Android `versionCode 5000`), [`v0.4.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.4.0) (Android `versionCode 4000`), [`v0.3.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.3.0) (Android `versionCode 3000`) và mốc kế thừa `v0.2.1` tại [`d87642de`](https://github.com/nqquang1412/anesthesia-study-hub/commit/d87642def32bfd07f45ef3fce66693eebdfc6f1c).
+- **Bản đã phát hành gần nhất:** [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) (tag `v0.5.2` tại `603c8de6`, ngày `2026-12-26`; app `0.5.2`, Android `versionCode 5002`, bốn crate nội bộ `0.1.0`, `151` lệnh IPC và `SQLite Schema v1`).
+- **Mốc đối chiếu nâng cấp trước đó:** [`v0.5.1`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.1) (Android `versionCode 5001`), [`v0.5.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0) (Android `versionCode 5000`), [`v0.4.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.4.0) (Android `versionCode 4000`), [`v0.3.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.3.0) (Android `versionCode 3000`) và mốc kế thừa `v0.2.1` tại [`d87642de`](https://github.com/nqquang1412/anesthesia-study-hub/commit/d87642def32bfd07f45ef3fce66693eebdfc6f1c).
 - **Mã nguồn hiện tại:** Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquang1412/anesthesia-study-hub/tree/main).
 
 ## 2. Quy trình Đầu Phiên cho Kỹ sư & AI Agent
