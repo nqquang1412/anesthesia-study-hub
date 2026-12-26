@@ -1,3 +1,5 @@
+#[path = "../../ash-core/tests/common/last_r1.rs"]
+mod last_r1;
 #[path = "../../ash-core/tests/common/gmhs_fixture.rs"]
 mod gmhs_fixture;
 
@@ -2388,4 +2390,94 @@ fn import_sync_zip_merges_multiple_envelopes_upgrading_fallback_book_label_and_k
         .find(|s| s.key == missing_blob_sha)
         .expect("missing media blob must be listed");
     assert_eq!(blob_src.kind, "flashcard");
+}
+
+#[test]
+fn last_schedule_sync_v052_to_fresh_install() {
+    sync_last_schedule(true);
+}
+
+#[test]
+fn last_schedule_sync_fresh_install_to_v052() {
+    sync_last_schedule(false);
+}
+
+fn sync_last_schedule(from_old: bool) {
+    use last_r1::{ITEM, OLD_REV};
+    use serde_json::Value;
+
+    let now = 1_700_000_000_000;
+    let mut old = TestDevice::new(now);
+    let mut fresh = TestDevice::new(now);
+    last_r1::install_v052(&old.conn);
+    let (sender, receiver) = if from_old {
+        (&mut old, &mut fresh)
+    } else {
+        (&mut fresh, &mut old)
+    };
+    let call = |c: &mut Connection, op: &str, mut q: Value| {
+        q["requestId"] = json!(Uuid::new_v4().to_string());
+        let tx = c.transaction().unwrap();
+        let time = if op == "resource_schedule" { now + 100 } else { now + 400 };
+        let result = ash_core::resources::execute(&tx, op, &q, time, None)
+            .unwrap_or_else(|e| panic!("{op}: {e}"));
+        tx.commit().unwrap();
+        result
+    };
+    let detail = |c: &mut Connection| call(c, "resource_get", json!({"itemId":ITEM}));
+    let sent = detail(&mut sender.conn);
+    call(
+        &mut sender.conn,
+        "resource_schedule",
+        json!({"itemId":ITEM,"baseRevisionId":sent["heads"][0]["revisionId"],"enabled":true}),
+    );
+    let zip = sender.dir().join("last.zip");
+    export_sync_zip(&mut sender.conn, &sender.layout, &zip, now + 200).unwrap();
+    import_sync_zip(&mut receiver.conn, &receiver.layout, &zip, now + 300).unwrap();
+
+    let c = &mut receiver.conn;
+    let received = detail(c);
+    let rev = &received["heads"][0]["revisionId"];
+    assert_ne!(*rev, sent["heads"][0]["revisionId"]);
+    assert_eq!(*rev == OLD_REV, !from_old);
+    assert!(received["due"].is_number());
+    let cards = ash_core::flashcards::list_flashcards(c, None, 10, 0).unwrap();
+    assert_eq!(cards.len(), 1);
+    let mut run = call(
+        c,
+        "osce_start",
+        json!({"itemId":ITEM,"revisionId":rev,"mode":"scheduled"}),
+    );
+    // v0.5.2 phải tra được revision của thẻ. Máy mới chỉ có head mới.
+    let linked = cards[0].source_ref["osce"]["revisionId"].as_str().unwrap();
+    assert_eq!(linked, OLD_REV);
+    let has_linked_body: bool = c
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM study_resource_revisions
+             WHERE item=? AND revision=? AND channel='body' AND deleted=0)",
+            [ITEM, linked],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(has_linked_body, !from_old);
+
+    assert_eq!(run["revisionId"], *rev);
+    for node in ["1", "2", "4", "5"] {
+        assert_eq!(run["step"]["node"], node);
+        run = call(c, "osce_step", json!({
+            "runId":run["runId"],"expectedSeq":run["seq"],"action":"reveal"
+        }));
+        if node == "4" {
+            assert_eq!(run["answer"], received["heads"][0]["payload"]["nodes"][3]["answer"]);
+        }
+        run = call(c, "osce_step", json!({
+            "runId":run["runId"],"expectedSeq":run["seq"],"action":"advance",
+            "mark":"known","choice":"Loạn nhịp hoặc tụt huyết áp"
+        }));
+    }
+    assert_eq!(run["intervals"].as_array().unwrap().len(), 4);
+    let rated = call(c, "osce_rate", json!({"runId":run["runId"],"rating":3}));
+    assert!(rated["log"].is_string());
+    let card = get_srs_card(c, &flashcard_card_id(&cards[0].id)).unwrap().unwrap();
+    assert_eq!(card.reps, 1);
 }

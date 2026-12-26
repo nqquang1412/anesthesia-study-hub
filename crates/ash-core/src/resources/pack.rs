@@ -121,6 +121,16 @@ fn install(tx: &Transaction<'_>, raw: &str) -> Result<()> {
     )?;
     Ok(())
 }
+
+// v0.5.2 tra trực tiếp revision trên thẻ. Chỉ thẻ của mẫu LAST tích hợp
+// dùng mã R1 gốc để đồng bộ, còn lượt luyện luôn chốt theo head trên máy.
+pub(super) fn original_schedule_revision(c: &Connection, id: &str) -> Result<Option<&'static str>> {
+    if id == "dd84ca13-dbb3-5627-b384-95d68ed5fb1d" && metadata(c, id)?.is_some() {
+        return Ok(Some("67af04ad-d562-5600-88c6-99544e7ce7dd"));
+    }
+    Ok(None)
+}
+
 pub(super) fn metadata(c: &Connection, id: &str) -> Result<Option<Value>> {
     let raw: Option<String> = c
         .query_row(
