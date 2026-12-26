@@ -1,5 +1,7 @@
 /* Chuyển cảnh vào/ra an toàn cho hộp thoại (desktop <= 160ms; đóng tức thì về logic focus/back-stack). */
-dialog:not(.is-docked, .bottom-sheet, .toc-sheet) {
+/* Khung nguồn dùng cùng một dialog khi đổi chế độ. Chuyển cảnh display lúc
+   đóng rồi showModal() ngay có thể làm mất kích thước và vị trí cuộn PDF. */
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source) {
   opacity: 0;
   transform: translateY(6px);
   pointer-events: none;
@@ -9,7 +11,7 @@ dialog:not(.is-docked, .bottom-sheet, .toc-sheet) {
     overlay var(--motion-ui) var(--ease-exit) allow-discrete,
     display var(--motion-ui) var(--ease-exit) allow-discrete;
 }
-dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open] {
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)[open] {
   opacity: 1;
   transform: none;
   pointer-events: auto;
@@ -20,19 +22,19 @@ dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open] {
     display var(--motion-ui) var(--ease-standard) allow-discrete;
 }
 @starting-style {
-  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open] {
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)[open] {
     opacity: 0;
     transform: translateY(6px);
   }
 }
-dialog:not(.is-docked, .bottom-sheet, .toc-sheet)::backdrop {
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)::backdrop {
   opacity: 0;
   transition:
     opacity var(--motion-ui) var(--ease-exit),
     overlay var(--motion-ui) var(--ease-exit) allow-discrete,
     display var(--motion-ui) var(--ease-exit) allow-discrete;
 }
-dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open]::backdrop {
+dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)[open]::backdrop {
   opacity: 1;
   transition:
     opacity var(--motion-ui) var(--ease-standard),
@@ -40,15 +42,15 @@ dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open]::backdrop {
     display var(--motion-ui) var(--ease-standard) allow-discrete;
 }
 @starting-style {
-  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open]::backdrop {
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)[open]::backdrop {
     opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  dialog:not(.is-docked, .bottom-sheet, .toc-sheet),
-  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open],
-  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)::backdrop,
-  dialog:not(.is-docked, .bottom-sheet, .toc-sheet)[open]::backdrop {
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source),
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)[open],
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)::backdrop,
+  dialog:not(.is-docked, .bottom-sheet, .toc-sheet, .quick-source)[open]::backdrop {
     transition: none;
     animation: none;
     transform: none;

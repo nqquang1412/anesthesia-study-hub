@@ -526,7 +526,8 @@ export function PdfReaderPane({
     return {
       sourcePosition: () => ({
         pageIndex: viewport.visiblePage,
-        matchRects: !search.searchOpen && viewport.visiblePage === jumpToPage ? temporary : undefined,
+        matchRects: !search.searchOpen && viewport.visiblePage === jumpToPage && temporary?.length
+          ? temporary : undefined,
       }),
       dismissSearch: () => {
         if (!search.searchOpen) return false;

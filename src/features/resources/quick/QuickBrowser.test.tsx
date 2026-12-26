@@ -414,10 +414,10 @@ it('giữ bảng khi lọc trên màn rộng, Escape và Back về nơi gọi', 
   await enter();
   expect(page()!.querySelector('h2')?.textContent).toBe('Thuốc 1');
   act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-  expect(page()).toBeNull();
-  expect(exit).not.toHaveBeenCalled();
-  await back();
   expect(exit).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(page()!.querySelector('h2'));
+  await back();
+  expect(exit).toHaveBeenCalledTimes(2);
 });
 
 it('không khóa hai tab cũ khi quick_list treo, không đổi tab lúc lệnh trả muộn', async () => {
@@ -621,6 +621,37 @@ it.each(['drug', 'formula', 'score', 'flowchart'] as const)('nút trang tại t�
     await back();
     expect(document.activeElement).toBe(amounts[2]);
   }
+});
+
+it('màn rộng đóng mốc thời gian trước khi thoát, trả tiêu điểm về tiêu đề nếu nút nguồn đã ẩn', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1100);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
+  resolveDetail = summary => {
+    const item = labeled(summary);
+    if (item.content.kind === 'drug') {
+      const time = item.content.onset[0];
+      item.content.onset = [{ ...time, level: 'primary' }, time];
+    }
+    return item;
+  };
+  await mount();
+  const details = page()!.querySelector('details')!;
+  const summary = details.querySelector('summary')!;
+  await click(summary);
+  await back();
+  expect(details.open).toBe(false);
+  expect(document.activeElement).toBe(summary);
+  expect(exit).not.toHaveBeenCalled();
+
+  await click(summary);
+  mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
+  await click(details.querySelector<HTMLButtonElement>('.quick-ref button')!);
+  await click(summary);
+  expect(details.open).toBe(false);
+  await click(host.querySelector<HTMLButtonElement>('[aria-label="Đóng khung đọc"]')!);
+  expect(document.activeElement).toBe(page()!.querySelector('h2'));
+  await back();
+  expect(exit).toHaveBeenCalledTimes(1);
 });
 
 it('thiếu sách đi kệ không kèm đích, trở về đúng dòng bổ sung, giữ nhóm, từ khóa và tiêu điểm', async () => {

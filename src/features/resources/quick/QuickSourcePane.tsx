@@ -35,6 +35,8 @@ export function QuickSourcePane({ selection, onClose, fullScreen, onLibrary }: P
   const close = () => {
     onClose();
     queueMicrotask(() => {
+      // QuickBrowser có thể đã trả tiêu điểm về tiêu đề khi nhóm chứa nút đã thu gọn.
+      if (document.activeElement !== document.body) return;
       const trigger = document.getElementById(selection.triggerId);
       const fallback = selection.fallbackId ? document.getElementById(selection.fallbackId) : null;
       (trigger ?? fallback)?.focus({ preventScroll: true });

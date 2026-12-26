@@ -33,7 +33,8 @@ function offset(panel: HTMLElement, button: HTMLElement) {
 
 function restoreRow(panel: HTMLElement, point: NonNullable<QuickPosition['focus']>, focus: boolean) {
   const row = document.getElementById(point.id);
-  if (row && panel.contains(row)) {
+  if (row && panel.contains(row) && !row.closest('details:not([open]), [hidden], [inert]') &&
+      (!panel.getClientRects().length || row.getClientRects().length > 0)) {
     const top = panel.querySelector('.quick-columns')?.clientHeight ?? 0;
     const y = Math.max(top, Math.min(point.offset, panel.clientHeight - row.offsetHeight));
     panel.scrollTop += offset(panel, row) - y;
@@ -93,8 +94,10 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   const split = width >= 53 * scale && !large && !source;
   const active = source?.triggerId;
   function selectSource(next: Omit<SourceSelection, 'jumpSeq'>) {
-    const button = document.getElementById(next.triggerId)!;
-    point.current = { id: button.id, offset: offset(article.current!, button) };
+    const panel = article.current;
+    const button = document.getElementById(next.triggerId);
+    if (!panel || !button || !panel.contains(button)) return;
+    point.current = { id: button.id, offset: offset(panel, button) };
     setSource({ ...next, jumpSeq: ++sequence.current });
   }
   useLayoutEffect(() => {
@@ -188,7 +191,10 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     if (disclosure) {
       disclosure.removeAttribute('open');
       disclosure.querySelector('summary')?.focus();
-    } else back();
+      return 'handled';
+    }
+    if (split) return 'pass';
+    back();
     return 'handled';
   });
 
