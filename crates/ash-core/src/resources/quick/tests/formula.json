@@ -1,0 +1,60 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-formula",
+  "revisionId": "00000000-0000-4000-8000-000000000002",
+  "language": "vi",
+  "reviewedOn": "2026-12-26",
+  "sha256": "11008218da0a568828b8161f5d9af2b937382697a60c157e78edcc9d4c20cabc",
+  "payload": {
+    "title": "Mẫu giả formula",
+    "aliases": ["QA"],
+    "group": "Nhóm giả",
+    "scope": "Kiểm thử",
+    "sources": [
+      {
+        "sourceId": "x",
+        "title": "Tài liệu giả x",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "ref",
+        "sourceId": "x",
+        "location": "Mục giả không có PDF"
+      }
+    ],
+    "content": {
+      "kind": "formula",
+      "expression": {
+        "kind": "binary",
+        "op": "multiply",
+        "left": {
+          "kind": "symbol",
+          "id": "x"
+        },
+        "right": {
+          "kind": "coefficient",
+          "value": "K",
+          "unit": "QA",
+          "anchorIds": ["ref"]
+        }
+      },
+      "symbols": [
+        {
+          "id": "x",
+          "label": "Biến mẫu",
+          "unit": "QA",
+          "domain": "Miền giả",
+          "anchorIds": ["ref"]
+        }
+      ],
+      "unit": "QA"
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-flow",
+  "revisionId": "00000000-0000-4000-8000-000000000004",
+  "language": "vi",
+  "reviewedOn": "2026-12-26",
+  "sha256": "a06bcc3d649353a788e96796ec2dd6dd723393f108bc038e344cb893469876a4",
+  "payload": {
+    "title": "Mẫu giả flow",
+    "aliases": ["QA"],
+    "group": "Nhóm giả",
+    "scope": "Kiểm thử",
+    "sources": [
+      {
+        "sourceId": "x",
+        "title": "Tài liệu giả x",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "ref",
+        "sourceId": "x",
+        "location": "Mục giả không có PDF"
+      }
+    ],
+    "content": {
+      "kind": "flowchart",
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "branch",
+          "prompt": "Câu mẫu start",
+          "answer": "Mẫu start",
+          "source": "ref",
+          "edges": [
+            {
+              "target": "left",
+              "label": "left",
+              "reason": "Lý do giả"
+            },
+            {
+              "target": "end",
+              "label": "end",
+              "reason": "Lý do giả"
+            }
+          ]
+        },
+        {
+          "id": "left",
+          "kind": "step",
+          "prompt": "Câu mẫu left",
+          "answer": "Mẫu left",
+          "source": "ref",
+          "edges": [
+            {
+              "target": "end",
+              "label": "end",
+              "reason": "Lý do giả"
+            }
+          ]
+        },
+        {
+          "id": "end",
+          "kind": "end",
+          "prompt": "Câu mẫu end",
+          "answer": "Mẫu end",
+          "source": "ref",
+          "edges": []
+        }
+      ]
+    }
+  }
+}

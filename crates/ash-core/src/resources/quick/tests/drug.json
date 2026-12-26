@@ -1,0 +1,257 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-drug",
+  "revisionId": "00000000-0000-4000-8000-000000000001",
+  "language": "vi",
+  "reviewedOn": "2026-12-26",
+  "sha256": "63e5a8ee3e594334f9463684beb5e0df86e042976826352f0472214aa9c8736d",
+  "payload": {
+    "title": "Mẫu giả drug",
+    "aliases": ["QA"],
+    "group": "Nhóm giả",
+    "scope": "Kiểm thử",
+    "sources": [
+      {
+        "sourceId": "a",
+        "title": "Tài liệu giả a",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      },
+      {
+        "sourceId": "b",
+        "title": "Tài liệu giả b",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      },
+      {
+        "sourceId": "c",
+        "title": "Tài liệu giả c",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      },
+      {
+        "sourceId": "x",
+        "title": "Tài liệu giả x",
+        "edition": "QA",
+        "version": "1",
+        "author": "QA",
+        "location": "Phần giả lập",
+        "rights": "Dữ liệu giả dùng trong kiểm thử",
+        "checked": "2026-12-20"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "a1",
+        "sourceId": "a",
+        "location": "Mục giả 1",
+        "page": {
+          "editionId": "pdf-a",
+          "pdfPage": 1,
+          "printedLabel": "p1",
+          "rects": [
+            [0, 0, 0.25, 0.25],
+            [0.5, 0.25, 0.5, 0.75]
+          ]
+        }
+      },
+      {
+        "anchorId": "a5",
+        "sourceId": "a",
+        "location": "Mục giả 5",
+        "page": {
+          "editionId": "pdf-a",
+          "pdfPage": 5,
+          "printedLabel": "p5",
+          "rects": [
+            [0, 0, 1, 1]
+          ]
+        }
+      },
+      {
+        "anchorId": "b2",
+        "sourceId": "b",
+        "location": "Mục giả 2",
+        "page": {
+          "editionId": "pdf-b",
+          "pdfPage": 2,
+          "printedLabel": "p2",
+          "rects": []
+        }
+      },
+      {
+        "anchorId": "c3",
+        "sourceId": "c",
+        "location": "Mục giả 3",
+        "page": {
+          "editionId": "pdf-c",
+          "pdfPage": 3,
+          "printedLabel": "p3",
+          "rects": [
+            [0.1, 0.1, 0.3, 0.2]
+          ]
+        }
+      },
+      {
+        "anchorId": "ref",
+        "sourceId": "x",
+        "location": "Mục giả không có PDF"
+      }
+    ],
+    "content": {
+      "kind": "drug",
+      "rows": [
+        {
+          "rowId": "row-0",
+          "contextId": "ctx-0",
+          "context": "Bối cảnh giả",
+          "kind": "group",
+          "population": "không nêu",
+          "route": "Đường giả",
+          "form": "Dạng giả",
+          "order": 0,
+          "level": "primary",
+          "cells": [
+            {
+              "column": "first",
+              "sourceId": "a",
+              "value": "Giá trị mẫu a",
+              "unit": "đơn vị giả",
+              "anchorIds": ["a1"]
+            }
+          ]
+        },
+        {
+          "rowId": "row-1",
+          "contextId": "ctx-1",
+          "context": "Bối cảnh giả",
+          "kind": "form",
+          "population": "không nêu",
+          "route": "Đường giả",
+          "form": "Dạng giả",
+          "order": 1,
+          "level": "primary",
+          "cells": [
+            {
+              "column": "first",
+              "sourceId": "a",
+              "value": "Giá trị mẫu a",
+              "unit": "đơn vị giả",
+              "anchorIds": ["a1"]
+            }
+          ]
+        },
+        {
+          "rowId": "row-2",
+          "contextId": "ctx-2",
+          "context": "Bối cảnh giả",
+          "kind": "dose",
+          "population": "không nêu",
+          "route": "Đường giả",
+          "form": "Dạng giả",
+          "order": 2,
+          "level": "primary",
+          "cells": [
+            {
+              "column": "first",
+              "sourceId": "a",
+              "value": "Giá trị mẫu a",
+              "unit": "đơn vị giả",
+              "anchorIds": ["a1", "a5"],
+              "note": {
+                "text": "Ghi chú giả",
+                "anchorIds": ["b2", "ref"]
+              }
+            },
+            {
+              "column": "second",
+              "sourceId": "b",
+              "value": "Giá trị mẫu b",
+              "unit": "đơn vị giả",
+              "anchorIds": ["b2"]
+            },
+            {
+              "column": "supplementary",
+              "sourceId": "c",
+              "value": "Giá trị mẫu c",
+              "unit": "đơn vị giả",
+              "anchorIds": ["c3"]
+            }
+          ]
+        },
+        {
+          "rowId": "row-3",
+          "contextId": "ctx-3",
+          "context": "Bối cảnh giả",
+          "kind": "onset",
+          "population": "không nêu",
+          "route": "Đường giả",
+          "form": "Dạng giả",
+          "order": 3,
+          "level": "additional",
+          "cells": [
+            {
+              "column": "first",
+              "sourceId": "a",
+              "value": "Giá trị mẫu a",
+              "anchorIds": ["a1"],
+              "qualitative": true
+            }
+          ]
+        },
+        {
+          "rowId": "row-4",
+          "contextId": "ctx-4",
+          "context": "Bối cảnh giả",
+          "kind": "duration",
+          "population": "không nêu",
+          "route": "Đường giả",
+          "form": "Dạng giả",
+          "order": 4,
+          "level": "primary",
+          "cells": [
+            {
+              "column": "first",
+              "sourceId": "a",
+              "value": "Giá trị mẫu a",
+              "unit": "đơn vị giả",
+              "anchorIds": ["a1"]
+            }
+          ]
+        },
+        {
+          "rowId": "row-5",
+          "contextId": "ctx-5",
+          "context": "Bối cảnh giả",
+          "kind": "note",
+          "population": "không nêu",
+          "route": "Đường giả",
+          "form": "Dạng giả",
+          "order": 5,
+          "level": "primary",
+          "cells": [
+            {
+              "column": "first",
+              "sourceId": "a",
+              "value": "Giá trị mẫu a",
+              "unit": "đơn vị giả",
+              "anchorIds": ["a1"]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

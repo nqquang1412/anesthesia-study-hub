@@ -1,0 +1,35 @@
+{
+  "packVersion": 1,
+  "editions": [
+    {
+      "editionId": "pdf-a",
+      "title": "Tài liệu giả a",
+      "edition": "QA",
+      "publisher": "QA",
+      "language": "vi",
+      "fileSha256": "943d4348322c8842eaa9e720e8efa7f40707aa6708a5b5f960926f98f1510129",
+      "pageCount": 5,
+      "aliases": ["QA a"]
+    },
+    {
+      "editionId": "pdf-b",
+      "title": "Tài liệu giả b",
+      "edition": "QA",
+      "publisher": "QA",
+      "language": "vi",
+      "fileSha256": "c369ed262572ea251ac381f34fd94337582f4f35f2670d90be9677315fcaeaf1",
+      "pageCount": 5,
+      "aliases": ["QA b"]
+    },
+    {
+      "editionId": "pdf-c",
+      "title": "Tài liệu giả c",
+      "edition": "QA",
+      "year": 2026,
+      "language": "en",
+      "fileSha256": "cf422993720d4e7e9c61b36ed5a0a4c327a68d68bf84a0cd376a04204b339ed5",
+      "pageCount": 5,
+      "aliases": ["QA c"]
+    }
+  ]
+}
