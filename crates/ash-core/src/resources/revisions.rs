@@ -62,6 +62,7 @@ fn schedule(
             set_srs_card_suspended_in_tx(tx, &flashcard_card_id(&card.id), !enabled, now)?;
         }
     } else if enabled {
+        let rev = pack::original_schedule_revision(tx, id)?.unwrap_or(rev);
         let input = CreateFlashcardInput {
             deck_id: None,
             card_type: FlashcardCardType::Basic,

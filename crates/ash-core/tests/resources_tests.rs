@@ -1,3 +1,6 @@
+#[path = "common/last_r1.rs"]
+mod last_r1;
+
 use ash_core::{
     db::{Connection, open_in_memory_database},
     flashcards::*,
@@ -465,6 +468,120 @@ fn checkpoint_revision_pin_and_restore_fork() {
     .unwrap();
     assert_eq!(r["answer"], "Đáp án A");
     assert!(r["step"]["elapsed"].is_null());
+}
+
+#[test]
+fn r1_last_upgrade_preserves_notes_copy_schedule_and_open_run() {
+    use last_r1::{ITEM, OLD_REV};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.sqlite");
+    let mut c = ash_core::db::open_database(&path, dir.path()).unwrap();
+    let item = json!({"itemId":ITEM});
+
+    let current = call(&mut c, "resource_get", item.clone()).unwrap();
+    let mut old = last_r1::install_v052(&c);
+
+    let note = json!({"text":"Ghi chú riêng","saved":true});
+    call(&mut c, "resource_note", json!({"itemId":ITEM,"payload":note})).unwrap();
+    let copy = id();
+    old["origin"] = json!(OLD_REV);
+    old["title"] = json!("Bản cá nhân");
+    let copy_rev = save(&mut c, &copy, old.clone());
+    let draft_id = id();
+    let draft = json!({"itemId":draft_id,"baseRevisionId":null,"payload":old});
+    call(&mut c, "resource_draft", draft.clone()).unwrap();
+    call(
+        &mut c,
+        "resource_schedule",
+        json!({"itemId":ITEM,"baseRevisionId":OLD_REV,"enabled":true}),
+    )
+    .unwrap();
+    let cards = list_flashcards(&c, None, 10, 0).unwrap();
+    let card = flashcard_card_id(&cards[0].id);
+    let schedule = get_srs_card(&c, &card).unwrap().unwrap();
+    let run = call(
+        &mut c,
+        "osce_start",
+        json!({"itemId":ITEM,"revisionId":OLD_REV,"mode":"scheduled"}),
+    )
+    .unwrap();
+    let paused = call(
+        &mut c,
+        "osce_pause",
+        json!({"runId":run["runId"],"expectedSeq":run["seq"],"action":"pause","elapsed":230}),
+    )
+    .unwrap();
+    let events = pending(&c).unwrap();
+    drop(c);
+
+    let mut c = ash_core::db::open_existing_database(&path).unwrap();
+    let upgraded = call(&mut c, "resource_get", item).unwrap();
+    assert_eq!(upgraded["heads"], current["heads"]);
+    let new_rev = &upgraded["heads"][0]["revisionId"];
+    assert_ne!(new_rev, OLD_REV);
+    assert_eq!(upgraded["pack"]["revisionId"], *new_rev);
+    assert_eq!(upgraded["notes"][0]["payload"], note);
+    let personal = call(&mut c, "resource_get", json!({"itemId":copy})).unwrap();
+    assert_eq!(personal["heads"][0]["revisionId"], copy_rev);
+    assert_eq!(personal["heads"][0]["payload"], old);
+    let restored = call(&mut c, "resource_draft_get", json!({"itemId":draft_id})).unwrap();
+    assert_eq!(restored, draft);
+    assert_eq!(list_flashcards(&c, None, 10, 0).unwrap(), cards);
+    assert_eq!(get_srs_card(&c, &card).unwrap(), Some(schedule));
+    assert_eq!(pending(&c).unwrap(), events);
+    assert_eq!(call(&mut c, "osce_resume", run).unwrap(), paused);
+
+    // Sau khi đóng lượt cũ, chính thẻ đã lên lịch phải mở được bản mới.
+    call(
+        &mut c,
+        "osce_finish",
+        json!({"runId":paused["runId"],"expectedSeq":paused["seq"],
+               "action":"abandon","confirmed":true}),
+    )
+    .unwrap();
+    let next = call(
+        &mut c,
+        "osce_start",
+        json!({"itemId":ITEM,"revisionId":new_rev,"mode":"scheduled"}),
+    )
+    .unwrap();
+    assert_eq!(next["revisionId"], *new_rev);
+}
+
+#[test]
+fn last_schedule_accepts_current_link_but_keeps_personal_revision_checks() {
+    use last_r1::{ITEM, OLD_REV};
+    let mut c = open_in_memory_database().unwrap();
+    let last = call(&mut c, "resource_get", json!({"itemId":ITEM})).unwrap();
+    let rev = &last["heads"][0]["revisionId"];
+    let copy = id();
+    let mut payload = last["heads"][0]["payload"].clone();
+    payload["origin"] = json!(OLD_REV);
+    let copy_rev = save(&mut c, &copy, payload);
+    for (item, head) in [(ITEM, rev), (copy.as_str(), &copy_rev)] {
+        call(
+            &mut c,
+            "resource_schedule",
+            json!({"itemId":item,"baseRevisionId":head,"enabled":true}),
+        )
+        .unwrap();
+        // Mô phỏng thẻ dùng head mới và thẻ cá nhân trỏ nhầm revision của mẫu.
+        let link = if item == ITEM { rev.as_str().unwrap() } else { OLD_REV };
+        assert_eq!(
+            c.execute(
+                "UPDATE flashcards SET source_ref_json=json_set(source_ref_json, '$.osce.revisionId', ?)
+                 WHERE json_extract(source_ref_json, '$.osce.itemId')=?",
+                [link, item],
+            )
+            .unwrap(),
+            1
+        );
+    }
+    let start = |c: &mut Connection, item: &str, head: &Value| {
+        call(c, "osce_start", json!({"itemId":item,"revisionId":head,"mode":"scheduled"}))
+    };
+    assert_eq!(start(&mut c, &copy, &copy_rev).unwrap_err(), "missing_resource");
+    assert_eq!(start(&mut c, ITEM, rev).unwrap()["revisionId"], *rev);
 }
 
 #[test]

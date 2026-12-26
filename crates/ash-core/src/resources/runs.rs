@@ -86,7 +86,12 @@ fn due(c: &Connection, item: &str, now: i64) -> Result<String> {
     let card = revisions::card(c, item)?
         .filter(|v| !v.is_suspended && v.due_epoch_ms.is_some_and(|t| t <= now))
         .ok_or("not_due")?;
-    revisions::body(c, item, field(&card.source_ref["osce"], "revisionId")?)?;
+    let linked = field(&card.source_ref["osce"], "revisionId")?;
+    // Các nơi gọi đã kiểm tra current() của lượt. Máy cài mới có thể thiếu
+    // revision gốc ghi trên thẻ đồng bộ dù đã có head hợp lệ của mẫu R1.
+    if pack::original_schedule_revision(c, item)? != Some(linked) {
+        revisions::body(c, item, linked)?;
+    }
     Ok(flashcard_card_id(&card.id))
 }
 fn snapshot(c: &Connection, run: &str) -> Result<Value> {
