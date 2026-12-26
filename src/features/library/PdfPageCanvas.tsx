@@ -58,6 +58,7 @@ export interface PdfPageCanvasProps {
   peekOriginal?: boolean;
   highlights: readonly LibraryHighlight[];
   activeHighlightId?: string | null;
+  sourceRects?: boolean;
   searchRects?: readonly NormalizedRect[];
   activeSearchRects?: readonly NormalizedRect[];
   /** `fromPage`: chạm hoặc bấm trên trang, không qua nút vạch lề. */
@@ -186,6 +187,7 @@ export function PdfPageCanvas({
   peekOriginal = false,
   highlights,
   activeHighlightId = null,
+  sourceRects = false,
   searchRects = [],
   activeSearchRects,
   onSelectHighlight,
@@ -239,6 +241,7 @@ export function PdfPageCanvas({
     : renderScalePermille ?? scalePermille;
   const hasTextSelectionHandler = Boolean(onTextSelection);
   const hasActivateLinkHandler = Boolean(onActivateLink);
+  const rasterOnly = disableSelection && !hasActivateLinkHandler;
   const renderKey = `${bookId}:${pageIndex}:${effectiveRenderScale}`;
   const isQuadMode = effectiveRenderScale >= QUAD_TILE_THRESHOLD_PERMILLE;
   const expectedTileCount = isQuadMode ? 4 : 1;
@@ -280,6 +283,7 @@ export function PdfPageCanvas({
   useEffect(() => {
     let cancelled = false;
     setTextLayout(null);
+    if (rasterOnly) return;
 
     ashApi
       .libraryGetPageTextLayout(bookId, pageIndex)
@@ -297,7 +301,7 @@ export function PdfPageCanvas({
     return () => {
       cancelled = true;
     };
-  }, [bookId, pageIndex]);
+  }, [bookId, pageIndex, rasterOnly]);
 
   useEffect(() => {
     if (disableSelection || !hasTextSelectionHandler) {
@@ -656,12 +660,13 @@ export function PdfPageCanvas({
             <div
               key={`search-${pageIndex}-${idx}`}
               data-search-rect="true"
+              data-source-rect={sourceRects || undefined}
               className={`pdf-search-rect absolute ${activeSearchRects?.includes(rect) ? 'is-current-hit' : ''}`}
               style={{
                 left: `${rect.x * 100}%`,
                 top: `${rect.y * 100}%`,
-                width: `${Math.max(rect.w * 100, 0.4)}%`,
-                height: `${Math.max(rect.h * 100, 0.6)}%`,
+                width: `${sourceRects ? rect.w * 100 : Math.max(rect.w * 100, 0.4)}%`,
+                height: `${sourceRects ? rect.h * 100 : Math.max(rect.h * 100, 0.6)}%`,
               }}
             />
           ))}
@@ -698,6 +703,7 @@ export function PdfPageCanvas({
       {/* Transparent PDFium line-aligned character/word selection layer */}
       <div
         ref={textLayerRef}
+        hidden={rasterOnly}
         aria-label={`Lớp chữ chọn văn bản trang ${pageIndex + 1}`}
         className="absolute inset-0 z-(--z-content) overflow-hidden"
       >

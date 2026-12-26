@@ -1,4 +1,4 @@
-//! Tra nhanh chỉ đọc. UI chỉ truyền các khóa trong gói, không truyền tệp hay vị trí.
+//! Tra nhanh chỉ đọc. UI chọn khóa trong gói và bản đã khớp, không truyền tệp hay vị trí.
 mod file;
 #[cfg(test)]
 mod tests;
@@ -24,7 +24,16 @@ type Reply<T> = Result<T, String>;
 enum Request {
     List,
     Get(String, String),
-    Source(String, String, String),
+    Source(String, String, String, Option<Preview>),
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Preview {
+    edition_id: Option<String>,
+    book_id: Option<String>,
+    current_book_id: Option<String>,
+    current_generation: Option<u64>,
 }
 
 #[tauri::command]
@@ -47,19 +56,28 @@ pub async fn quick_source(
     item_id: String,
     revision_id: String,
     anchor_id: String,
+    preview: Option<Preview>,
 ) -> Reply<Value> {
-    run(state, Request::Source(item_id, revision_id, anchor_id)).await
+    run(state, Request::Source(item_id, revision_id, anchor_id, preview)).await
 }
 
 async fn run(state: State<'_, AppState>, request: Request) -> Reply<Value> {
     let db = state.db_manager.clone();
-    let snapshot = Snapshot::new(&db);
+    let snapshot = Snapshot::for_request(&db, &request);
     let engine = state.pdf_engine.clone();
     let layout = state.storage_layout.clone();
     let result = tokio::task::spawn_blocking(move || {
         execute(&db, snapshot, &layout, &engine, quick::embedded(), request)
     }).await.map_err(unavailable)??;
-    snapshot.fresh(&state.db_manager)?;
+    if let Err(err) = snapshot.fresh(&state.db_manager) {
+        if let Some(id) = result["preview"]["handleId"].as_str()
+            .and_then(|s| uuid::Uuid::parse_str(s).ok())
+        {
+            let engine = state.pdf_engine.clone();
+            let _ = tokio::task::spawn_blocking(move || engine.close_book(id)).await;
+        }
+        return Err(err);
+    }
     Ok(result)
 }
 
@@ -69,6 +87,7 @@ fn unavailable<T>(_: T) -> String {
 
 #[derive(Clone, Copy)]
 struct Snapshot {
+    preview: Option<u64>,
     epoch: u64,
     generation: u64,
 }
@@ -76,13 +95,27 @@ struct Snapshot {
 impl Snapshot {
     fn new(db: &DbManager) -> Self {
         Self {
+            preview: None,
             epoch: db.image_epoch.load(Ordering::Acquire),
             generation: db.store_generation(),
         }
     }
 
+    fn for_request(db: &DbManager, request: &Request) -> Self {
+        let mut snapshot = Self::new(db);
+        if matches!(request, Request::Source(_, _, _, Some(_))) {
+            snapshot.preview = Some(db.quick_files.preview_seq.fetch_add(1, Ordering::AcqRel) + 1);
+        }
+        snapshot
+    }
+
+    fn current_preview(self, files: &VerifiedFiles) -> bool {
+        self.preview.is_none_or(|seq| files.preview_seq.load(Ordering::Acquire) == seq)
+    }
+
     fn fresh(self, db: &DbManager) -> Reply<()> {
-        if self.epoch != db.image_epoch.load(Ordering::Acquire)
+        if !self.current_preview(&db.quick_files)
+            || self.epoch != db.image_epoch.load(Ordering::Acquire)
             || self.generation != db.store_generation()
         {
             return Err("stale".into());
@@ -139,15 +172,31 @@ fn execute(
         Request::Get(id, rev) => snapshot.read(db, |c| {
             item(pack, &id, &rev)?.detail(c).map_err(unavailable)
         }),
-        Request::Source(id, rev, key) => {
-            let (anchor, books) = snapshot.read(db, |c| {
+        Request::Source(id, rev, key, preview) => {
+            let (anchor, mut books) = snapshot.read(db, |c| {
                 let anchor = item(pack, &id, &rev)?.payload.anchors.iter()
                     .find(|a| a.anchor_id == key).ok_or("not_found")?;
                 Ok((anchor, catalog(c)?))
             })?;
-            let editions = pack.editions.as_deref().unwrap_or_default();
-            let checked = inspect(db, snapshot, layout, engine, editions, anchor, &books);
-            publish(db, snapshot, layout, checked)
+            let mut editions = pack.editions.as_deref().unwrap_or_default();
+            // Khi chọn một bản cụ thể, không đợi đọc các bản khác của cùng nguồn.
+            if let Some(ref choice) = preview {
+                if let Some(ref edition_id) = choice.edition_id {
+                    let edition = editions.iter().find(|e| e.edition_id == *edition_id)
+                        .ok_or("not_found")?;
+                    editions = std::slice::from_ref(edition);
+                }
+                if let Some(ref book_id) = choice.book_id {
+                    books.retain(|book| book.id == *book_id);
+                }
+            }
+            let mut checked = inspect(db, snapshot, layout, engine, editions, anchor, &books);
+            let Some(preview) = preview else {
+                return publish(db, snapshot, layout, checked);
+            };
+            snapshot.fresh(db)?;
+            let opened = preview.open(engine, snapshot, &mut checked)?;
+            finish_preview(engine, opened, publish(db, snapshot, layout, checked))
         }
     }
 }
@@ -185,7 +234,7 @@ fn similar(book: &Book, edition: &Edition) -> bool {
         })
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Failure {
     NotInLibrary,
@@ -248,7 +297,7 @@ fn inspect<'a>(
             } else {
                 let pages: Vec<_> = pages.iter().map(|&p| (p, p.pdf_page - 1)).collect();
                 let indices = pages.iter().map(|&(_, index)| index).collect();
-                db.quick_files.check(layout, engine, snapshot.generation, book, indices)
+                db.quick_files.check(layout, engine, snapshot, book, indices)
                     .map(|file| Target { book, file, pages })
             };
             results.push(Checked { edition, target });
@@ -304,4 +353,70 @@ fn publish(
             "results": results,
         }))
     })
+}
+
+struct Opened {
+    index: usize,
+    handle: uuid::Uuid,
+    metadata: Value,
+}
+
+// Chỉ bàn giao quyền đóng cho giao diện sau khi hậu kiểm lại cả kho lẫn tệp.
+fn finish_preview(
+    engine: &PdfEngine,
+    opened: Option<Opened>,
+    mut result: Reply<Value>,
+) -> Reply<Value> {
+    if let Some(opened) = opened {
+        match &mut result {
+            Ok(value) if value["results"][opened.index]["status"] == "verified" => {
+                value["preview"] = opened.metadata;
+            }
+            _ => { let _ = engine.close_book(opened.handle); }
+        }
+    }
+    result
+}
+
+impl Preview {
+    // Không chọn ngầm khi có nhiều bản hoặc nhiều trang. UI sẽ gửi lại khóa bản đã chọn.
+    fn open(
+        &self,
+        engine: &PdfEngine,
+        snapshot: Snapshot,
+        checked: &mut [Checked<'_>],
+    ) -> Reply<Option<Opened>> {
+        use std::io::Seek;
+        let mut options = checked.iter_mut().enumerate().filter_map(|(idx, row)| {
+            row.target.as_mut().ok().map(|target| (idx, target))
+        });
+        let Some((idx, target)) = options.next() else { return Ok(None) };
+        if options.next().is_some() || (target.pages.len() != 1 && self.book_id.is_none()) {
+            return Ok(None);
+        }
+        let book = target.book;
+        if self.current_book_id.as_ref() == Some(&book.id)
+            && self.current_generation == Some(snapshot.generation)
+        {
+            return Ok(None);
+        }
+        // InspectPages và bản sao handle dùng chung con trỏ đọc. Chỉ tua lại sau khi
+        // InspectPages kết thúc. UUID tạm tách hẳn vòng đời này khỏi Thư viện.
+        let mut file = target.file.reader.take().ok_or("quick_unavailable")?;
+        file.rewind().map_err(unavailable)?;
+        let id = uuid::Uuid::new_v4();
+        let meta = engine.open_book_verified(id, file, snapshot.generation, book.sha.clone())
+            .map_err(unavailable)?;
+        if meta.page_count != book.count {
+            let _ = engine.close_book(id);
+            return Err("quick_unavailable".into());
+        }
+        let metadata = json!({
+            "handleId": id, "bookId": book.id, "storeGeneration": snapshot.generation,
+            "fileSha256": book.sha, "pageCount": meta.page_count,
+            "firstPageWidthPt": meta.first_page_width_pt,
+            "firstPageHeightPt": meta.first_page_height_pt,
+        });
+        Ok(Some(Opened { index: idx, handle: id, metadata }))
+    }
 }

@@ -351,11 +351,22 @@ pub fn open_pdf_for_read(file_path: &Path) -> Result<File, PdfError> {
 
 /// Băm toàn tệp trên chính handle sẽ đưa vào PDFium, trả con trỏ về đầu tệp.
 pub fn hash_pdf_file(file: &mut File) -> Result<(String, u64), PdfError> {
+    hash_pdf_file_while(file, || true)
+}
+
+/// Cho phép ngừng đọc giữa hai khối khi người học đã chọn dòng khác.
+pub fn hash_pdf_file_while(
+    file: &mut File,
+    current: impl Fn() -> bool,
+) -> Result<(String, u64), PdfError> {
     file.rewind().map_err(|e| PdfError::RenderFailed(e.to_string()))?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     let mut total_bytes = 0u64;
     loop {
+        if !current() {
+            return Err(PdfError::RenderFailed("stale".into()));
+        }
         let n = file
             .read(&mut buf)
             .map_err(|e| PdfError::RenderFailed(format!("hash PDF read failed: {e}")))?;

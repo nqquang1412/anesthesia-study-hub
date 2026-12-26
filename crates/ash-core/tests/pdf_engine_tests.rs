@@ -1275,3 +1275,42 @@ fn studio_crop_lowers_resolution_only_when_over_pixel_limit() {
     assert_eq!(small.dimensions(), expected.dimensions());
     assert!(small == expected);
 }
+
+// Khối đen trong CropBox lệch gốc, tọa độ sau khi cắt là x=.7..9, y=.2..3
+// tính từ góc trái trên. Tra nhanh lưu khung theo trang đã hiển thị, kể cả xoay.
+#[test]
+fn source_rects_follow_displayed_crop_box_at_each_rotation_and_scale() {
+    let tmp = tempfile::tempdir().unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = &guard.engine;
+    for (angle, x, y) in [(0, 0.8, 0.25), (90, 0.75, 0.8), (180, 0.2, 0.75), (270, 0.25, 0.2)] {
+        let path = tmp.path().join(format!("crop-{angle}.pdf"));
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = vec![0];
+        let stream = "0 g 330 480 80 60 re f";
+        for obj in [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /CropBox [50 60 450 660] /Rotate {angle} /Contents 4 0 R >>"),
+            format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+        ] {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{obj}\nendobj\n", offsets.len() - 1).as_bytes());
+        }
+        std::fs::write(&path, finalize_pdf(out, &offsets, 1)).unwrap();
+        let id = Uuid::new_v4();
+        engine.open_book(id, path).unwrap();
+        let metrics = &engine.get_page_metrics_window(id, 0, 1).unwrap()[0];
+        for scale in [1000, 1250, 1500, 2000] {
+            let raster = image::load_from_memory(&engine.render_page_png(id, 0, scale).unwrap()).unwrap();
+            let (w, h) = raster.dimensions();
+            assert!((w as f32 / h as f32 - metrics.width_pt / metrics.height_pt).abs() < 0.01);
+            let sample = |u: f64, v: f64| raster.get_pixel(
+                (u * f64::from(w)) as u32, (v * f64::from(h)) as u32,
+            )[0];
+            assert!(sample(x, y) < 10, "rotation={angle}, scale={scale}");
+            assert!(sample(1.0 - x, 1.0 - y) > 245);
+        }
+        engine.close_book(id).unwrap();
+    }
+}

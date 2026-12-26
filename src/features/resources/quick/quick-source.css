@@ -1,0 +1,94 @@
+dialog.quick-source {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  overflow: hidden;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+  overflow-wrap: anywhere;
+}
+dialog.quick-source[open] {
+  display: flex;
+  flex-direction: column;
+}
+.quick-source.is-docked {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-inline-start: 1px solid var(--border);
+}
+.quick-source.is-full {
+  position: fixed;
+  inset: var(--visible-top, 0px) 0 auto;
+  width: 100%;
+  height: var(--visible-height, 100dvh);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.quick-source > header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16);
+  border-bottom: 1px solid var(--border);
+  max-height: 25%;
+  overflow: auto;
+}
+.quick-source .ash-btn {
+  min-width: var(--control-touch);
+}
+.quick-heading {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.quick-heading strong { color: var(--text-primary); }
+.quick-pages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.quick-pages > * { grid-area: 1 / 1; }
+.quick-pages > p, .quick-options {
+  padding: var(--space-16);
+  text-align: center;
+  align-self: center;
+  max-height: 100%;
+  overflow: auto;
+}
+.quick-options {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-12);
+}
+.quick-document[inert] { visibility: hidden; }
+.quick-document .pdf-reader { border: 0; border-radius: 0; }
+.quick-document .ash-paper-surface { overscroll-behavior: contain; }
+/* Giữ nguyên khổ trang khi phóng to bên trong .rs-root. */
+.quick-document .ash-paper-surface :is(.pdf-page-surface, .pdf-page-skeleton) { max-width: none; }
+.quick-document .pdf-toolbar {
+  max-height: 35%;
+  overflow: auto;
+}
+.quick-document .pdf-search-rect[data-source-rect] {
+  background: var(--reader-search-fill);
+  border-color: var(--reader-search-edge);
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-source *, .quick-source *::before, .quick-source *::after {
+    animation: none;
+    transition: none;
+    scroll-behavior: auto;
+  }
+}
