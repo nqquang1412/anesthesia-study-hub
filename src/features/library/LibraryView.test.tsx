@@ -1525,6 +1525,14 @@ describe('LibraryView · thông báo nhập PDF (#270)', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('thông báo ở tủ sách nằm ngoài vùng cuộn để không đẩy sách (#340)', async () => {
+    await importBooks(success);
+    const scroll = container!.querySelector('[data-testid="library-bookshelf"]')!;
+    expect(scroll.querySelector('[data-library-book-card="old"]')).not.toBeNull();
+    expect(scroll.contains(notice())).toBe(false);
+    expect(notice()!.compareDocumentPosition(scroll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('nhập thành công tự ẩn sau 5 giây, chỉ câu thông báo được đọc', async () => {
     await importBooks(success);
     expect(notice()!.querySelector('[role="status"]')!.textContent).toBe('Đã nhập Sách mới');
@@ -1734,6 +1742,76 @@ describe('LibraryView · thanh bên và tiêu điểm khi đổi cỡ cửa sổ
     expect(field.isConnected).toBe(true);
     expect(field.value).toBe('Nháp mới');
   });
+
+  const type = (selector: string, value: string) => act(async () => {
+    const field = get(selector) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const press = (text: string) => act(async () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.reader-toc button'))
+    .find(b => b.textContent === text || b.getAttribute('aria-label') === text)!.click());
+  const label = () => get('[aria-label="Sửa nhãn dấu trang"]') as HTMLInputElement | null;
+
+  it.each([[1280, 600], [600, 1280], [600, 960]])('qua mốc ghim %i → %i rồi về thì còn nguyên nháp dấu trang (#340)', async (from, to) => {
+    await open(from);
+    if (from < 888) await act(async () => toggle().click());
+    await press('Dấu (1)');
+    await press('Đổi tên');
+    await type('[aria-label="Sửa nhãn dấu trang"]', 'Nháp mới');
+    for (const width of [to, from]) {
+      await resize(width);
+      expect(label()?.value).toBe('Nháp mới');
+      expect(get('.toc-sheet .reader-toc') !== null).toBe(width < 888);
+      expect(sidebar() !== null).toBe(width >= 888);
+    }
+  });
+
+  it('qua mốc ghim thì còn nguyên nháp thông tin sách (#340)', async () => {
+    await open(1280);
+    await press('Tùy chọn sách');
+    await act(async () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.reader-toc [role="menuitem"]'))
+      .find(b => b.textContent?.includes('Sửa'))!.click());
+    await type('.reader-toc form input', 'Tên đang sửa');
+    await resize(600);
+    expect((get('.toc-sheet .reader-toc form input') as HTMLInputElement).value).toBe('Tên đang sửa');
+  });
+
+  it('thu hẹp khi đang hỏi bỏ nháp thì coi như ở lại, ngăn kéo vẫn đóng được (#340)', async () => {
+    await open(1280);
+    await press('Dấu (1)');
+    await press('Đổi tên');
+    await type('[aria-label="Sửa nhãn dấu trang"]', 'Nháp mới');
+    await act(async () => get('[data-testid="sidebar-open-shelf-btn"]')!.click());
+    expect(document.querySelector('dialog.ash-confirm')).not.toBeNull();
+    await resize(600);
+    expect(document.querySelector('dialog.ash-confirm')).toBeNull();
+    expect(label()?.value).toBe('Nháp mới');
+    await act(async () => get('[aria-label="Đóng mục lục"]')!.click());
+    expect(document.querySelector('dialog.ash-confirm')).not.toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm [data-confirm="cancel"]')!.click());
+    expect(label()?.value).toBe('Nháp mới');
+  });
+
+  it('thu hẹp khi không có nháp thì không tự mở ngăn kéo (#340)', async () => {
+    await open(1280);
+    await resize(600);
+    expect(get('.toc-sheet .reader-toc')).toBeNull();
+  });
+
+  it('nháp đã bỏ thì không sống lại khi mở lại thanh bên (#340)', async () => {
+    await open(1280);
+    await press('Dấu (1)');
+    await press('Đổi tên');
+    await type('[aria-label="Sửa nhãn dấu trang"]', 'Nháp mới');
+    await resize(600);
+    await act(async () => get('[aria-label="Đóng mục lục"]')!.click());
+    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+      .find(b => /^Bỏ /.test(b.textContent ?? ''))!.click());
+    expect(get('.toc-sheet .reader-toc')).toBeNull();
+    await act(async () => toggle().click());
+    expect(get('.toc-sheet .reader-toc')).not.toBeNull();
+    expect(label()).toBeNull();
+  });
 });
 
 describe('LibraryView · Windows multi-PDF import', () => {
@@ -1800,7 +1878,7 @@ describe('LibraryView · Windows multi-PDF import', () => {
 
     expect(mockedApi.libraryImportPdfPaths).toHaveBeenCalledWith(['D:\\PDFs\\stoelting.pdf']);
     expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
-    const status = container!.querySelector('[data-testid="library-bookshelf"] [role="status"]')!;
+    const status = container!.querySelector('.shelf-notices [role="status"]')!;
     expect(status.textContent).toContain('Đã nhập Stoelting Pharmacology');
     const open = Array.from(status.parentElement!.querySelectorAll('button')).find(b => b.textContent === 'Mở sách')!;
     await act(async () => open.click());

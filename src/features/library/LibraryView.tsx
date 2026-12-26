@@ -20,7 +20,7 @@ import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import { InlineClozeDrawer, type InlineClozeDraft, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
-import { isAndroidPlatform, LibrarySidebar, type LibrarySidebarTab } from './LibrarySidebar';
+import { isAndroidPlatform, LibrarySidebar, type LibrarySidebarTab, type SidebarDraft } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 import { LibrarySidebarPinnedContext } from './PdfReaderToolbar';
 
@@ -708,6 +708,22 @@ function LibraryContent({
   const sidebarPinned = canPin && sidebarOpen;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
   const sidebarShown = viewMode === 'reader' && (temporary || sidebarPinned);
+  const sidebarDraft = useRef<SidebarDraft | null>(null);
+  const draftCanPin = useRef(canPin);
+  // Đổi cỡ cửa sổ gỡ thanh bên thì mở lại cùng bản nháp. Ẩn vì lý do khác là người dùng đã bỏ nháp.
+  useLayoutEffect(() => {
+    const crossed = draftCanPin.current !== canPin;
+    draftCanPin.current = canPin;
+    if (sidebarShown || !sidebarDraft.current) return;
+    if (!crossed || viewMode !== 'reader') {
+      sidebarDraft.current = null;
+      return;
+    }
+    // Ngăn kéo mở sau sẽ đè lên câu hỏi bỏ nháp đang chờ, nên coi như chọn ở lại.
+    document.querySelector('dialog.ash-confirm[open]')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    if (canPin) setSidebarChoice(true);
+    else setMobileDrawerOpen(true);
+  }, [canPin, sidebarShown, viewMode]);
   // Thông báo đã đọc không được đọc lại khi thanh bên dựng lại.
   useEffect(() => {
     if (!sidebarShown) setNotesAnnouncement('');
@@ -940,28 +956,25 @@ function LibraryContent({
   );
 
   if (viewMode === 'shelf') {
-    const bookshelf = (
-      <LibraryBookshelf
-        returnTo={shelfReturn}
-        books={books}
-        platform={platform}
-        isLoading={isLoadingBooks}
-        isImporting={isImporting}
-        statusMessage={statusMessage}
-        errorMessage={errorMessage}
-        importBanner={importBanner}
-        onOpenBook={openBook}
-        onImportPdf={() => void handleImportPdf()}
-        onUpdateBookMetadata={handleUpdateBookMetadata}
-        onDeleteBook={handleDeleteBook}
-      />
-    );
-    return returnBar ? (
+    return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="mx-auto w-full max-w-6xl shrink-0 px-4 pt-3 md:px-6">{returnBar}</div>
-        <div className="min-h-0 flex-1 overflow-hidden">{bookshelf}</div>
+        {returnBar && <div className="mx-auto w-full max-w-6xl shrink-0 px-4 pt-3 md:px-6">{returnBar}</div>}
+        <LibraryBookshelf
+          returnTo={shelfReturn}
+          books={books}
+          platform={platform}
+          isLoading={isLoadingBooks}
+          isImporting={isImporting}
+          statusMessage={statusMessage}
+          errorMessage={errorMessage}
+          importBanner={importBanner}
+          onOpenBook={openBook}
+          onImportPdf={() => void handleImportPdf()}
+          onUpdateBookMetadata={handleUpdateBookMetadata}
+          onDeleteBook={handleDeleteBook}
+        />
       </div>
-    ) : bookshelf;
+    );
   }
 
   const shelfButton = (
@@ -973,6 +986,7 @@ function LibraryContent({
   );
   const sidebar = (
     <LibrarySidebar
+      draftRef={sidebarDraft}
       leaveGuardRef={sidebarGuard}
       books={books}
       selectedBookId={selectedBookId}

@@ -841,7 +841,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     expect(mockedApi.libraryPickAndImportPdfsAndroid).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(close);
     expect(find(shelf)?.closest('[inert]')).toBeTruthy();
-    expect(find(shelf)?.textContent).toContain(count === 1 ? `Đã nhập ${BOOK_MILLER.title}` : 'Đã nhập 2 sách');
+    expect(find('.shelf-notices')?.textContent).toContain(count === 1 ? `Đã nhập ${BOOK_MILLER.title}` : 'Đã nhập 2 sách');
     await back();
     expect(find('#settings-tab-general')).toBeNull();
     expect(document.activeElement).toBe(find(settings));
@@ -866,7 +866,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     await click(settings);
     await act(async () => finish());
     expect(find('#settings-tab-general')).toBeTruthy();
-    expect(before?.textContent).toContain('Đã xóa sách khỏi tủ sách.');
+    expect(before?.previousElementSibling?.textContent).toContain('Đã xóa sách khỏi tủ sách.');
     await back();
     expect(find(shelf)).toBe(before);
     expect(find(`[data-library-book-card="${BOOK_MILLER.id}"]`)).toBeNull();
@@ -903,7 +903,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     if (success) {
       expect(find('[aria-label="Tên sách"]')).toBeNull();
       expect(find('[role="menu"]')).toBeNull();
-      expect(find(shelf)?.textContent).toContain('Đã xóa sách');
+      expect(find('.shelf-notices')?.textContent).toContain('Đã xóa sách');
       await back();
       expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
     } else {
