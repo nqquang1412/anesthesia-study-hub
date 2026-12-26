@@ -11,7 +11,7 @@ const EMBEDDED: &[&str] = &[
 ];
 // Pin complete review files separately from the canonical payload hashes.
 const APPROVED_FILES: &[&str] = &[
-    "95713def4c5e4fcd9be804537e81815e7f5e8576b64988e85e83f06ccda9be1c",
+    "e7c1bb140361d3ef7f1be578b9ce05db959ae01dddd5c1c8a0de7af7368ed1af",
     "64dffe6692d7910cc576d3c36a9a8f3b66a86c883c8c39707caf4b82b201b92c",
     "0ba638f8d7915de72631457cb51f08f0de65da4ca1ac330455d7614412687155",
     "eb0d1eae571f37dbe065eaf6038530b6cb4b485dcc01b32778965497d221686c",

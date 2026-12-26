@@ -1,8 +1,8 @@
 {
   "itemId": "dd84ca13-dbb3-5627-b384-95d68ed5fb1d",
-  "revisionId": "67af04ad-d562-5600-88c6-99544e7ce7dd",
+  "revisionId": "ec554060-2f82-4c13-8a2d-29058b30198e",
   "language": "vi",
-  "sha256": "17fce0bbd63cd5468d070385cfb6fc90e1b159930d48e94171b3edcb51c4e351",
+  "sha256": "ed0e7e59a37228f3f43b753252e7521fb8f34435a733bfad83a9b9f19e9118ce",
   "payload": {
     "kind": "osce",
     "title": "Ngộ độc thuốc tê toàn thân",
@@ -16,7 +16,7 @@
         "edition": "v1.1",
         "location": "Trang 1, các mục co giật, tuần hoàn và quan sát sau ổn định",
         "url": "https://asra.com/docs/default-source/guidelines-articles/local-anesthetic-systemic-toxicity-rgb.pdf",
-        "checked": "2026-12-14",
+        "checked": "2026-12-26",
         "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
       },
       {
@@ -84,7 +84,7 @@
         "id": "4",
         "kind": "step",
         "prompt": "Tại sao cần lấy bảng kiểm LAST khi hồi sức?",
-        "answer": "ASRA lưu ý dùng adrenaline liều nhỏ hơn trong hồi sức thông thường và tránh vasopressin, thuốc chẹn beta, thuốc chẹn kênh calci và thuốc tê. Đối chiếu bảng kiểm chuyên biệt khi luyện.",
+        "answer": "Trong hồi sức LAST, ASRA lưu ý dùng adrenaline với liều nhỏ hơn so với liều dùng trong hồi sức thông thường và tránh vasopressin, thuốc chẹn beta, thuốc chẹn kênh calci và thuốc tê. Đối chiếu bảng kiểm chuyên biệt khi luyện.",
         "source": "S1",
         "edges": [
           {
@@ -105,5 +105,5 @@
     ]
   },
   "packVersion": "R1",
-  "reviewedOn": "2026-12-14"
+  "reviewedOn": "2026-12-26"
 }

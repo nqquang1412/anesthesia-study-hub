@@ -452,7 +452,9 @@ fn dashboard_separates_osce_from_flashcards_and_prioritizes_open_run_then_due() 
 
     // Schedule an R1 OSCE station (`last.json` itemId & revisionId)
     let r1_item_id = "dd84ca13-dbb3-5627-b384-95d68ed5fb1d";
-    let r1_rev_id = "67af04ad-d562-5600-88c6-99544e7ce7dd";
+    let last: serde_json::Value =
+        serde_json::from_str(include_str!("../src/resources/r1/last.json")).unwrap();
+    let r1_rev_id = &last["revisionId"];
     {
         let tx = conn.transaction().unwrap();
         ash_core::resources::execute(
