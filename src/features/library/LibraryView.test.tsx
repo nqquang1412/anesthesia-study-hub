@@ -1525,6 +1525,13 @@ describe('LibraryView · thông báo nhập PDF (#270)', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('thông báo ở tủ sách nằm ngoài vùng cuộn để không đẩy sách (#340)', async () => {
+    await importBooks(success);
+    const scroll = container!.querySelector('[data-testid="library-bookshelf"]')!;
+    expect(scroll.querySelector('[data-library-book-card="old"]')).not.toBeNull();
+    expect(scroll.contains(notice())).toBe(false);
+  });
+
   it('nhập thành công tự ẩn sau 5 giây, chỉ câu thông báo được đọc', async () => {
     await importBooks(success);
     expect(notice()!.querySelector('[role="status"]')!.textContent).toBe('Đã nhập Sách mới');
@@ -1800,7 +1807,7 @@ describe('LibraryView · Windows multi-PDF import', () => {
 
     expect(mockedApi.libraryImportPdfPaths).toHaveBeenCalledWith(['D:\\PDFs\\stoelting.pdf']);
     expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
-    const status = container!.querySelector('[data-testid="library-bookshelf"] [role="status"]')!;
+    const status = container!.querySelector('[data-testid="library-bookshelf"] + .shelf-notices [role="status"]')!;
     expect(status.textContent).toContain('Đã nhập Stoelting Pharmacology');
     const open = Array.from(status.parentElement!.querySelectorAll('button')).find(b => b.textContent === 'Mở sách')!;
     await act(async () => open.click());

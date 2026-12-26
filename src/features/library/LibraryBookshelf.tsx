@@ -74,7 +74,7 @@ export function LibraryBookshelf({
     if (button && returnTo.source === 'cover') shelf.scrollTop = returnTo.scrollTop;
     if (document.activeElement !== document.body) return;
     if (returnTo.source === 'import') {
-      const open = shelf.querySelector<HTMLButtonElement>('[data-open-imported-book]:enabled');
+      const open = shelf.parentElement!.querySelector<HTMLButtonElement>('[data-open-imported-book]:enabled');
       if (open?.dataset.openImportedBook === returnTo.bookId) {
         open.focus();
         return;
@@ -279,6 +279,7 @@ export function LibraryBookshelf({
 
 
   return (
+    <>
     <div
       ref={shelfRef}
       data-testid="library-bookshelf"
@@ -336,25 +337,6 @@ export function LibraryBookshelf({
           )}
         </div>
       </div>
-
-      <InlineStatus
-        busy={isImporting}
-        busyLabel="Đang nhập giáo trình PDF…"
-        progress
-        progressLabel="Tiến trình nhập giáo trình PDF"
-        resetImmediate={Boolean(errorMessage)}
-        testId="library-import-progress"
-      />
-      {importBanner}
-      {(errorMessage || statusMessage) && (
-        <div
-          role={errorMessage ? 'alert' : 'status'}
-          data-error={errorMessage ? 'true' : undefined}
-          className="shelf-status-banner flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-label"
-        >
-          <span className="min-w-0 flex-1">{errorMessage ?? statusMessage}</span>
-        </div>
-      )}
 
       {/* Inline Book Metadata Editor */}
       {editing && (
@@ -743,5 +725,27 @@ export function LibraryBookshelf({
           </div>
       )}
     </div>
+      {/* Nằm ngoài vùng cuộn: hiện hay mất đều không đẩy sách đang định bấm. */}
+      <div className="shelf-notices mx-auto w-full max-w-6xl">
+        <InlineStatus
+          busy={isImporting}
+          busyLabel="Đang nhập giáo trình PDF…"
+          progress
+          progressLabel="Tiến trình nhập giáo trình PDF"
+          resetImmediate={Boolean(errorMessage)}
+          testId="library-import-progress"
+        />
+        {importBanner}
+        {(errorMessage || statusMessage) && (
+          <div
+            role={errorMessage ? 'alert' : 'status'}
+            data-error={errorMessage ? 'true' : undefined}
+            className="shelf-status-banner flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-label"
+          >
+            <span className="min-w-0 flex-1">{errorMessage ?? statusMessage}</span>
+          </div>
+        )}
+      </div>
+    </>
   );
 }

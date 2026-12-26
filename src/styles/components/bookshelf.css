@@ -5,6 +5,14 @@
   container-name: bookshelf;
 }
 .library-shelf > * { flex-shrink: 0; }
+.shelf-notices {
+  flex: none;
+  max-height: 50%;
+  overflow-y: auto;
+  padding-inline: var(--space-16);
+}
+/* Dòng chờ chỉ dành cho trình đọc màn hình không được chiếm chỗ. */
+.shelf-notices > :not(.sr-only) { margin-block: var(--space-8); }
 .shelf-topbar {
   padding-bottom: var(--space-2);
 }

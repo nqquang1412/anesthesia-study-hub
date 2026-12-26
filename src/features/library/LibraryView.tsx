@@ -940,28 +940,25 @@ function LibraryContent({
   );
 
   if (viewMode === 'shelf') {
-    const bookshelf = (
-      <LibraryBookshelf
-        returnTo={shelfReturn}
-        books={books}
-        platform={platform}
-        isLoading={isLoadingBooks}
-        isImporting={isImporting}
-        statusMessage={statusMessage}
-        errorMessage={errorMessage}
-        importBanner={importBanner}
-        onOpenBook={openBook}
-        onImportPdf={() => void handleImportPdf()}
-        onUpdateBookMetadata={handleUpdateBookMetadata}
-        onDeleteBook={handleDeleteBook}
-      />
-    );
-    return returnBar ? (
+    return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="mx-auto w-full max-w-6xl shrink-0 px-4 pt-3 md:px-6">{returnBar}</div>
-        <div className="min-h-0 flex-1 overflow-hidden">{bookshelf}</div>
+        {returnBar && <div className="mx-auto w-full max-w-6xl shrink-0 px-4 pt-3 md:px-6">{returnBar}</div>}
+        <LibraryBookshelf
+          returnTo={shelfReturn}
+          books={books}
+          platform={platform}
+          isLoading={isLoadingBooks}
+          isImporting={isImporting}
+          statusMessage={statusMessage}
+          errorMessage={errorMessage}
+          importBanner={importBanner}
+          onOpenBook={openBook}
+          onImportPdf={() => void handleImportPdf()}
+          onUpdateBookMetadata={handleUpdateBookMetadata}
+          onDeleteBook={handleDeleteBook}
+        />
       </div>
-    ) : bookshelf;
+    );
   }
 
   const shelfButton = (
