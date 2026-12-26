@@ -1744,7 +1744,7 @@ describe('CommandPalette', () => {
     await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(150); });
-    expect(container!.querySelector('[role=alert]')?.textContent).toContain('QA lỗi đọc');
+    expect(container!.querySelector('[role=alert]')?.textContent).toContain('Chưa tìm được trong ngân hàng câu hỏi. Hãy thử lại.');
     await act(async () => { container!.querySelector<HTMLButtonElement>('.cmd-error button')!.click(); });
     await act(async () => { vi.advanceTimersByTime(150); });
     expect(input.value).toBe('zz-qa2');
@@ -4321,7 +4321,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       },
     ]);
     mockedApi.resourceSearch
-      .mockRejectedValueOnce(new Error('SQLite busy'))
+      .mockRejectedValueOnce(new Error('database error: sqlite error: database is locked'))
       .mockResolvedValueOnce([
         {
           id: 'ibw-formula',
@@ -4374,7 +4374,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     expect(mockedApi.resourceSearch).toHaveBeenCalledTimes(1);
 
     // resourceSearch rejected, yet error banner + retry AND qbank FTS hits remain rendered and usable
-    expect(container!.querySelector('.cmd-error [role="alert"]')?.textContent).toContain('SQLite busy');
+    expect(container!.querySelector('.cmd-error [role="alert"]')?.textContent).toContain('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
     expect(
       Array.from(container!.querySelectorAll<HTMLButtonElement>('.cmd-row')).some(
         (b) => b.textContent?.includes('Đặt nội khí quản khó'),

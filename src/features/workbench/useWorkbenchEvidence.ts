@@ -17,6 +17,7 @@ import {
   type StudySessionStateDto,
   type TermEvidenceItem,
 } from '../../lib/tauriApi';
+import { formatActionErrorVi } from '../../lib/restoreErrors';
 import type { InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
@@ -286,7 +287,7 @@ export function useWorkbenchEvidence({
       })
       .catch((err) => {
         if (!unmountedRef.current && evidenceBookSeqRef.current === seq) {
-          setEvidenceBookError(err instanceof Error ? err.message : String(err));
+          setEvidenceBookError(formatActionErrorVi(err, 'Chưa mở được tài liệu PDF. Hãy thử lại.'));
         }
       })
       .finally(() => {
@@ -372,7 +373,7 @@ export function useWorkbenchEvidence({
         setTermEvidence(items);
       } catch (err) {
         if (!unmountedRef.current && termLookupSeqRef.current === seq) {
-          setTermError(err instanceof Error ? err.message : String(err));
+          setTermError(formatActionErrorVi(err, 'Chưa tra được thuật ngữ. Hãy thử lại.'));
         }
       } finally {
         if (!unmountedRef.current && termLookupSeqRef.current === seq) {
@@ -457,7 +458,7 @@ export function useWorkbenchEvidence({
         else leaveReader(open);
       } catch (err) {
         if (!unmountedRef.current && citationSeqRef.current === seq) {
-          setCitationStatus(err instanceof Error ? err.message : String(err));
+          setCitationStatus(formatActionErrorVi(err, 'Chưa mở được nguồn trích dẫn. Hãy thử lại.'));
         }
       } finally {
         if (!unmountedRef.current && citationSeqRef.current === seq) {

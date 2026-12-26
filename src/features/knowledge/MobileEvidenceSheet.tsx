@@ -13,6 +13,7 @@ import { flushSync } from 'react-dom';
 import { requestLeave, useSectionLeave } from '../../app/ConfirmDialog';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { useModal } from '../../app/useModal';
+import { formatActionErrorVi } from '../../lib/restoreErrors';
 import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriApi';
 import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
@@ -197,7 +198,7 @@ export function MobileEvidenceSheet({
       })
       .catch((err) => {
         if (!unmountedRef.current && loadGenRef.current === gen) {
-          setBookError(String(err));
+          setBookError(formatActionErrorVi(err, 'Chưa mở được tài liệu PDF. Hãy thử lại.'));
         }
       })
       .finally(() => {

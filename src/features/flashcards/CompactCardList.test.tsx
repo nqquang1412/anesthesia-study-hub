@@ -249,7 +249,7 @@ it.each([
 
 it('lỗi giữa chừng: báo đúng số, thẻ lỗi vẫn còn và vẫn được chọn', async () => {
   api.remove.mockImplementation(async (id: string) => {
-    if (id === 'c2') throw new Error('Kho đang bận');
+    if (id === 'c2') throw new Error('database error: sqlite error: database is locked');
     store = store.filter((c) => c.id !== id);
   });
   await openList();
@@ -258,7 +258,7 @@ it('lỗi giữa chừng: báo đúng số, thẻ lỗi vẫn còn và vẫn đ�
   await key('Delete');
   await click(text('Xác nhận xóa 6 thẻ'));
   expect(box.querySelector('[role="alert"]')!.textContent)
-    .toBe('Đã xóa 5/6 thẻ. Còn 1 thẻ chưa xóa được: Kho đang bận');
+    .toBe('Đã xóa 5/6 thẻ. Còn 1 thẻ chưa xóa được: Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
   expect(rows().map((r) => r.dataset.cardId)).toEqual(['c2']);
   expect(picked()).toEqual(['c2']);
   expect(status()).toBe('Đã chọn 1 thẻ');
@@ -322,7 +322,7 @@ it('trang tải trước lúc xóa về sau không đưa thẻ đã xóa trở l
   const stale = [...store];
   api.list.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(stale); }));
   await click(text('Tải thêm thẻ'));
-  api.list.mockRejectedValue(new Error('Kho đang bận'));
+  api.list.mockRejectedValue(new Error('database error: sqlite error: database is locked'));
   await click(rows()[0]);
   // Chặn lượt nạp bù để lượt tải cũ vẫn là lượt mới nhất.
   let removed!: () => void;
@@ -429,10 +429,10 @@ it('#266 · đang đọc tiếp mà xóa thẻ thì chỉ xóa thẻ đã xác n
 it('#266 · lỗi khi đọc tiếp: không báo không có thẻ, không tự lặp, bấm Tìm tiếp thì tìm ra', async () => {
   store = Array.from({ length: 900 }, (_, i) => card(i + 1));
   await openList();
-  api.list.mockRejectedValueOnce(new Error('Kho đang bận'));
+  api.list.mockRejectedValueOnce(new Error('database error: sqlite error: database is locked'));
   await typeSearch('Câu 899');
   expect(api.list).toHaveBeenCalledTimes(2);
-  expect(box.querySelector('[role="alert"]')!.textContent).toContain('Kho đang bận');
+  expect(box.querySelector('[role="alert"]')!.textContent).toContain('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
   expect(box.textContent).not.toContain(NOT_FOUND);
   await click(text('Tìm tiếp'));
   expect(rowIds()).toEqual(['c899']);

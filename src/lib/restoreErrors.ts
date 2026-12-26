@@ -211,6 +211,27 @@ const APP_VIETNAMESE_MESSAGES = new Set<string>([
   'Hãy sửa thẻ trong trình chỉnh vùng che.',
   'Hãy lật lại thẻ trước khi chấm.',
   'Hãy kết thúc bài thi thử nháp trước khi mở phiên khác.',
+  // src-tauri/src/commands/study.rs, studio.rs & crates/ash-core/src/flashcards
+  'Hãy kết thúc hoặc đóng phiên luyện nháp trước.',
+  'Hãy nộp bài thi thử trước khi luyện nháp.',
+  'Không thể tạo phiên nháp.',
+  'Không thể tạo phiên ôn cấp tốc.',
+  'Hãy kết thúc bài thi trước.',
+  'Danh sách đã thay đổi. Hãy chọn lại.',
+  'Thẻ đã thay đổi.',
+  'Giáo trình đã thay đổi.',
+  'Nhóm đã thay đổi hoặc cần xác nhận xóa vùng.',
+  'Dữ liệu thẻ ảnh không hợp lệ. Hãy khôi phục từ bản sao lưu.',
+  'Hãy mở trạm OSCE.',
+  // crates/ash-android-bridge: AshMediaCapturePlugin.kt
+  'Cửa sổ chọn hoặc chụp ảnh đã đóng. Vui lòng thử lại.',
+  'Thiết bị không có ứng dụng camera khả dụng.',
+  // src/features/workbench/sessionDrafts.ts, useWorkbenchSession.ts
+  'Chưa lưu được đáp án hoặc cờ. Hãy thử lại để lưu trước khi tiếp tục.',
+  'Không đủ dữ liệu để kiểm tra bài. Hãy thử lại.',
+  'Phiên luyện nháp không còn khả dụng.',
+  'Phiên đã thay đổi.',
+  'Bài làm đã thay đổi. Hãy kiểm tra lại trước khi nộp.',
   // src/features/settings/SyncAndBackupPanel.tsx
   'Chưa kiểm tra được hàng đợi đồng bộ. Hãy thử lại.',
   'Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.',
@@ -359,6 +380,52 @@ export function formatRestoreErrorVi(err: unknown, opts?: { startupContext?: boo
   if (ctx.drive || ctx.httpStatus !== null || /\bHTTP\s+[45]\d\d\b/i.test(body)) return contextMessages.drive_network;
   if (ctx.syncEnvelope) return contextMessages.invalid_sync;
   return contextMessages.generic;
+}
+
+// Thiết lập phiên học so đúng câu này để hiện nút đặt lại bộ lọc.
+export const NO_MATCHING_QUESTIONS_VI = 'Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc đặt lại bộ lọc.';
+export const FLASHCARD_IMAGE_TOO_LARGE_VI =
+  'Ảnh vượt quá giới hạn 5 MiB. Vui lòng chọn tệp nhỏ hơn hoặc nén ảnh trước khi đính kèm.';
+
+// Lỗi của SQLite, FlashcardError (flashcards/store.rs) và StudySessionError (qbank/session.rs).
+const ACTION_PATTERNS: readonly [RegExp, string][] = [
+  [/\bdatabase (?:table |schema )?is locked\b|\bSQLITE_(?:BUSY|LOCKED)\b/i, 'Kho dữ liệu đang bận. Hãy thử lại sau giây lát.'],
+  [/\bdatabase or disk is full\b|\bSQLITE_FULL\b|\bENOSPC\b|\bos error (?:28|112)\b/i, restoreMessages.insufficient_disk_space],
+  [/^no active questions matched\b/, NO_MATCHING_QUESTIONS_VI],
+  [/^study session (?:not found|is not active)\b/, 'Phiên học này không còn mở. Hãy quay lại Bàn học và chọn phiên khác.'],
+  [/^study session item \S+ has already been submitted$/, 'Câu này đã được nộp. Hãy mở lại phiên để xem kết quả.'],
+  [/^study session item \S+ is locked until\b/, 'Hãy trả lời bước trước của ca lâm sàng rồi mới mở bước này.'],
+  [/^exam sessions cannot be paused$/, 'Không thể tạm dừng bài thi thử.'],
+  [/^flashcard deck still contains\b/, 'Bộ thẻ vẫn còn thẻ. Hãy chuyển hoặc xóa các thẻ đó trước khi xóa bộ.'],
+  [/^cannot delete default flashcard deck$/, 'Không thể xóa bộ thẻ mặc định.'],
+  [/^flashcard deck not found\b/, 'Bộ thẻ không còn trong kho. Hãy mở lại mục Thẻ ghi nhớ.'],
+  [/^flashcard not found\b/, 'Thẻ không còn trong kho. Hãy mở lại mục Thẻ ghi nhớ.'],
+  [/^flashcard media blob not found\b/, 'Không tìm thấy ảnh của thẻ trong kho. Hãy đính kèm lại ảnh.'],
+  [/^source question not found\b/, 'Câu hỏi nguồn không còn trong kho nên chưa lưu được thẻ.'],
+  [/^source highlight not found\b/, 'Đoạn đánh dấu nguồn không còn trong sách nên chưa lưu được thẻ.'],
+  [/^flashcard image exceeds maximum size\b/, FLASHCARD_IMAGE_TOO_LARGE_VI],
+  [/^flashcard image dimensions\b/, 'Kích thước ảnh không phù hợp. Hãy chọn ảnh khác.'],
+  [/^invalid flashcard image:/, 'Không đọc được ảnh. Hãy chọn tệp PNG, JPEG hoặc WebP khác.'],
+  [/^invalid cloze template:/, 'Phần điền khuyết chưa hợp lệ. Hãy kiểm tra lại các chỗ trống trong thẻ.'],
+  [/^invalid flashcard input: deck name\b/, 'Tên bộ thẻ cần từ 1 đến 120 ký tự.'],
+  [/^invalid flashcard input: deck description\b/, 'Mô tả bộ thẻ dài quá 500 ký tự.'],
+  [/^invalid flashcard input: flashcard front\b/, 'Mặt trước cần từ 1 đến 8.000 ký tự.'],
+  [/^invalid flashcard input: flashcard back\b/, 'Mặt sau dài quá 8.000 ký tự.'],
+  [/^invalid flashcard input: flashcard extra_note\b/, 'Ghi chú dài quá 4.000 ký tự.'],
+  [/^invalid flashcard input: cannot review a suspended\b/, 'Thẻ đang tạm hoãn nên chưa chấm được.'],
+];
+
+/**
+ * Lỗi của một thao tác học tập (thẻ, phiên học, tra cứu). Không nhận ra nguyên nhân thì báo
+ * `fallback`, tức đúng việc vừa hỏng, thay vì đoán rằng kho không ghi được hay tệp có lỗi.
+ */
+export function formatActionErrorVi(err: unknown, fallback: string): string {
+  const raw = extractErrorRawString(err).trim();
+  if (Object.hasOwn(restoreMessages, parseRestoreErrorCode(raw))) return formatRestoreErrorVi(raw);
+  const { body } = unwrapErrorEnvelope(raw);
+  const detail = body.replace(/^invalid flashcard (?:input|image):\s*/, '');
+  if (isAllowedAppVietnamese(detail)) return detail;
+  return ACTION_PATTERNS.find(([pattern]) => pattern.test(body))?.[1] ?? fallback;
 }
 
 // Chỉ phân loại nguyên nhân. Chi tiết từ hệ điều hành có thể chứa đường dẫn cá nhân.

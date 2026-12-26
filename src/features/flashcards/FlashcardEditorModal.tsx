@@ -19,13 +19,11 @@ import { useModal } from '../../app/useModal';
 import { createStoreWriter, StoreChangedError } from '../../lib/storeGeneration';
 import { hasValidClozeMarkup, wrapSelectionAsCloze } from './cloze';
 import { ClozeContentText, safeBuildFlashcardMediaUrl } from './SwipeableClozeStack';
+import { FLASHCARD_IMAGE_TOO_LARGE_VI, formatActionErrorVi } from '../../lib/restoreErrors';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './clozeReview.css';
 
 export const MAX_FLASHCARD_IMAGE_BYTES = 5 * 1024 * 1024;
-
-const IMAGE_TOO_LARGE_ERROR =
-  'Ảnh vượt quá giới hạn 5 MiB. Vui lòng chọn tệp nhỏ hơn hoặc nén ảnh trước khi đính kèm.';
 
 export interface FlashcardEditorModalProps {
   isOpen: boolean;
@@ -182,7 +180,7 @@ export function FlashcardEditorModal({
         blob = await writeStore(() => source === 'camera'
           ? ashApi.flashcardCaptureImageAndroid() : ashApi.flashcardPickImageAndroid());
       } else {
-        if (source.size > MAX_FLASHCARD_IMAGE_BYTES) throw new Error(IMAGE_TOO_LARGE_ERROR);
+        if (source.size > MAX_FLASHCARD_IMAGE_BYTES) throw new Error(FLASHCARD_IMAGE_TOO_LARGE_VI);
         const bytes = new Uint8Array(await source.arrayBuffer());
         if (!current()) return;
         blob = await writeStore(() => ashApi.flashcardImportImageBytes(bytes));
@@ -202,7 +200,7 @@ export function FlashcardEditorModal({
         setFallback(true);
         setErrorMessage('Không thể chọn ảnh. Hãy thử chọn tệp ảnh từ thiết bị.');
       } else {
-        setErrorMessage(message);
+        setErrorMessage(formatActionErrorVi(err, 'Chưa thêm được ảnh. Hãy thử lại hoặc chọn ảnh khác.'));
       }
     } finally {
       if (current()) {
@@ -310,7 +308,7 @@ export function FlashcardEditorModal({
       }
     } catch (err) {
       if (!unmountedRef.current && saveRef.current === save) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatActionErrorVi(err, 'Chưa lưu được thẻ. Hãy thử lại.'));
       }
     } finally {
       if (!unmountedRef.current && saveRef.current === save) {

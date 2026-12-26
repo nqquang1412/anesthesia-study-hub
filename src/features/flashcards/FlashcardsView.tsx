@@ -20,6 +20,7 @@ import './clozeReview.css';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { formatActionErrorVi } from '../../lib/restoreErrors';
 import { InlineStatus } from '../../components/InlineStatus';
 import {
   ashApi,
@@ -667,7 +668,7 @@ export function FlashcardsView({
         return true;
       } catch (err) {
         if (!unmountedRef.current && loadStartSeq === latestLoadSeqRef.current) {
-          setErrorMessage(err instanceof Error ? err.message : String(err));
+          setErrorMessage(formatActionErrorVi(err, 'Chưa tải được thẻ. Hãy thử lại.'));
           setScanFailed(true);
         }
         return false;
@@ -717,7 +718,7 @@ export function FlashcardsView({
           loadStartSeq === latestLoadSeqRef.current &&
           capturedSessionId === reviewSessionIdRef.current
         ) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = formatActionErrorVi(err, 'Chưa tải được thẻ đến hạn tiếp theo. Hãy thử lại.');
           setNextBatchError(msg);
           setErrorMessage(msg);
         }
@@ -756,7 +757,7 @@ export function FlashcardsView({
       })
       .catch((err) => {
         if (!current) return;
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatActionErrorVi(err, 'Chưa tìm hết kho thẻ. Hãy thử lại.'));
         setScanFailed(true);
       });
     return () => {
@@ -909,7 +910,7 @@ export function FlashcardsView({
         if (!unmountedRef.current && reviewSessionIdRef.current === capturedSessionId) {
           pendingFocusRef.current = null;
           setReviewFeedback(null);
-          setErrorMessage(err instanceof Error ? err.message : String(err));
+          setErrorMessage(formatActionErrorVi(err, 'Chưa lưu được mức nhớ. Hãy chấm lại thẻ này.'));
         }
         return false;
       } finally {
@@ -1080,7 +1081,7 @@ export function FlashcardsView({
       }
     } catch (err) {
       if (!unmountedRef.current && deckSaveRef.current === save) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatActionErrorVi(err, 'Chưa lưu được bộ thẻ. Hãy thử lại.'));
       }
     } finally {
       if (!unmountedRef.current && deckSaveRef.current === save) clearDeckSave();
@@ -1109,7 +1110,7 @@ export function FlashcardsView({
       onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatActionErrorVi(err, 'Chưa xóa được bộ thẻ. Hãy thử lại.'));
       }
     }
   };
@@ -1148,7 +1149,7 @@ export function FlashcardsView({
       onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatActionErrorVi(err, 'Chưa đổi được trạng thái thẻ. Hãy thử lại.'));
       }
     }
   };
@@ -1186,7 +1187,7 @@ export function FlashcardsView({
       onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+        setErrorMessage(formatActionErrorVi(err, 'Chưa xóa được thẻ. Hãy thử lại.'));
       }
     }
   };
@@ -1212,7 +1213,7 @@ export function FlashcardsView({
           reason = err.message;
           break;
         }
-        reason ||= err instanceof Error ? err.message : String(err);
+        reason ||= formatActionErrorVi(err, 'Hãy thử lại.');
       }
     }
     if (deleted.size > 0) onDataChanged?.();

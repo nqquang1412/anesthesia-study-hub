@@ -23,6 +23,7 @@ import {
   tokenizeClozeInteractive,
   wrapSelectionAsCloze,
 } from './cloze';
+import { formatActionErrorVi } from '../../lib/restoreErrors';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './clozeReview.css';
 
@@ -471,7 +472,7 @@ export function InlineClozeDrawer({
       const res = await save.result;
       if (res.executed) card = res.value;
     } catch (err) {
-      failure = err instanceof Error ? err.message : String(err);
+      failure = formatActionErrorVi(err, 'Chưa lưu được thẻ. Hãy thử lại.');
     }
     // Khung đã gỡ thì để lại kết quả cho khung dựng lại. Mỗi kết quả chỉ nhận một lần.
     if (unmountedRef.current || pendingSaves.get(save.seed) !== save) return;

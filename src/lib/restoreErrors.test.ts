@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  formatActionErrorVi,
   formatAndroidSafInterruptedNotice,
   formatBytesVi,
   formatImportErrorVi,
@@ -744,4 +745,34 @@ it('formatAndroidSafInterruptedNotice trả câu tiếng Việt rõ ràng cho đ
   expect(formatAndroidSafInterruptedNotice('')).toBeNull();
   expect(formatAndroidSafInterruptedNotice('unknown')).toBeNull();
   expect(formatAndroidSafInterruptedNotice('toString')).toBeNull();
+});
+
+it('formatActionErrorVi nêu đúng nguyên nhân hoặc đúng thao tác hỏng, không lộ chuỗi kỹ thuật (#339)', () => {
+  const fallback = 'Chưa lưu được thẻ. Hãy thử lại.';
+  const cases: [string, string][] = [
+    ['database error: sqlite error: database is locked', 'Kho dữ liệu đang bận. Hãy thử lại sau giây lát.'],
+    ['SRS error: database error: sqlite error: database is locked', 'Kho dữ liệu đang bận. Hãy thử lại sau giây lát.'],
+    ['database error: sqlite error: database or disk is full', 'Thiết bị không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.'],
+    ['no active questions matched the selected filters', 'Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc đặt lại bộ lọc.'],
+    ['study session is not active: 3f2a', 'Phiên học này không còn mở. Hãy quay lại Bàn học và chọn phiên khác.'],
+    ['flashcard deck still contains active flashcards', 'Bộ thẻ vẫn còn thẻ. Hãy chuyển hoặc xóa các thẻ đó trước khi xóa bộ.'],
+    ['invalid flashcard input: deck name must be between 1 and 120 characters', 'Tên bộ thẻ cần từ 1 đến 120 ký tự.'],
+    ['invalid cloze template: unclosed cloze marker', 'Phần điền khuyết chưa hợp lệ. Hãy kiểm tra lại các chỗ trống trong thẻ.'],
+    ['invalid flashcard image: truncated JPEG marker', 'Không đọc được ảnh. Hãy chọn tệp PNG, JPEG hoặc WebP khác.'],
+    ['exam_active', 'Đang có bài thi chưa kết thúc. Hãy nộp bài hoặc chờ hết giờ rồi thử lại.'],
+    // Câu do ứng dụng viết thì giữ nguyên, kể cả khi có vỏ kỹ thuật.
+    ['Hãy lật lại thẻ trước khi chấm.', 'Hãy lật lại thẻ trước khi chấm.'],
+    ['invalid flashcard input: Hãy mở trạm OSCE.', 'Hãy mở trạm OSCE.'],
+    ['plugin invoke failed: Thiết bị không có ứng dụng camera khả dụng.', 'Thiết bị không có ứng dụng camera khả dụng.'],
+    // Đọc kho lỗi mà không rõ nguyên nhân thì không đoán là hết chỗ hay thiếu quyền ghi.
+    ['database error: sqlite error: no such table: flashcards', fallback],
+    ['io error: C:\\Users\\bacsi\\data\\ash.sqlite3', fallback],
+    ['Lỗi đọc D:/Users/BácSĩ/secret.db', fallback],
+    ['TypeError: undefined is not a function', fallback],
+    ['', fallback],
+  ];
+  for (const [raw, expected] of cases) {
+    expect(formatActionErrorVi(raw, fallback), raw).toBe(expected);
+    expect(formatActionErrorVi(new Error(raw), fallback), raw).toBe(expected);
+  }
 });

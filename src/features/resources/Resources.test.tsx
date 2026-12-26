@@ -1154,7 +1154,7 @@ it('#268 · không đọc được trạm thì báo, thử lại được, và k
     return station268(null);
   });
   await renderDone();
-  expect(stationNote()).toBe('Chưa đọc được lịch ôn của trạm.');
+  expect(stationNote()).toBe('Chưa đọc được trạm. Hãy thử lại để luyện tiếp hoặc xem lịch ôn.');
   expect(container.querySelectorAll('ol li')).toHaveLength(5);
   expect(container.querySelector('[role=alert]')).toBeNull();
   expect(button('Đưa vào lịch ôn')).toBeUndefined();
@@ -1234,7 +1234,7 @@ it('#268 · phiên theo lịch chưa chấm vẫn chấm được khi không đ�
     throw 'database is locked';
   });
   await renderDone(scheduled);
-  expect(stationNote()).toBe('Chưa đọc được lịch ôn của trạm.');
+  expect(stationNote()).toBe('Chưa đọc được trạm. Hãy thử lại để luyện tiếp hoặc xem lịch ôn.');
   expect(button('Tốt · 3 ngày').disabled).toBe(false);
   expect(button('Luyện lại').disabled).toBe(true);
   await act(async () => button('Thử lại').click());

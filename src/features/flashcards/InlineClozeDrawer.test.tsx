@@ -709,24 +709,24 @@ describe('InlineClozeDrawer', () => {
       expect(document.querySelector('.ash-confirm')).toBeNull();
       expect(template().value).toBe('Bản sửa {{c1::đang lưu}}');
 
-      await act(async () => rejectSave(new Error('Kho đang bận')));
-      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+      await act(async () => rejectSave(new Error('database error: sqlite error: database is locked')));
+      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
       expect(template().value).toBe('Bản sửa {{c1::đang lưu}}');
 
       // Hủy hộp hỏi sau khi lưu lỗi: không xóa báo lỗi lưu.
       await act(async () => button('Nguồn hai').click());
       expect(document.querySelector('dialog.ash-confirm[open]')).not.toBeNull();
       await answer('cancel');
-      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
       expect(template().value).toBe('Bản sửa {{c1::đang lưu}}');
 
       // Chưa sửa mà lưu lỗi, bấm lại đoạn đang chọn cũng không xóa báo lỗi lưu.
-      mockedApi.flashcardCreateCard.mockRejectedValueOnce(new Error('Kho đang bận'));
+      mockedApi.flashcardCreateCard.mockRejectedValueOnce(new Error('database error: sqlite error: database is locked'));
       await renderDrawer(qbank(13), vi.fn(), 'save-fail-clean');
       await act(async () => button('Lưu vào FSRS').click());
-      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
       await act(async () => button('Nguồn một').click());
-      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
       expect(template().value).toBe('Theo dõi {{c1::EtCO2}}');
     });
 
@@ -1060,14 +1060,14 @@ describe('InlineClozeDrawer', () => {
   });
 
   it('lưu lỗi giữ nguyên phần đã nhập và cho lưu lại', async () => {
-    mockedApi.flashcardCreateCard.mockRejectedValueOnce(new Error('Kho đang bận'));
+    mockedApi.flashcardCreateCard.mockRejectedValueOnce(new Error('database error: sqlite error: database is locked'));
     const seed = { quotedText: 'Liều {{c1::Dantrolene}}', extraNote: 'Sốt cao', sourceKind: 'libraryHighlight' as const };
     await act(async () => {
       root!.render(<InlineClozeDrawer seed={seed} onClose={vi.fn()} />);
     });
     const save = Array.from(container!.querySelectorAll('button')).find((b) => b.textContent === 'Lưu vào FSRS')!;
     await act(async () => save.click());
-    expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+    expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
     expect(container!.querySelector('textarea')!.value).toBe('Liều {{c1::Dantrolene}}');
     expect(container!.querySelector<HTMLInputElement>('input[type="text"]')!.value).toBe('Sốt cao');
     await act(async () => save.click());
