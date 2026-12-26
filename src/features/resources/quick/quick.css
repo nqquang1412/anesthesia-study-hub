@@ -1,5 +1,5 @@
 .rs-switches { display: contents; }
-@container resources (width >= 60rem) {
+@container resources (width >= 50rem) {
   .rs-switches:has(.quick-kinds) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -98,7 +98,7 @@
 .rs-root .quick-list h3 {
   margin: var(--space-6) var(--space-12) 0;
   color: var(--text-muted);
-  font-size: var(--type-label);
+  font-size: var(--type-body);
   line-height: var(--type-label-lh);
   font-weight: 400;
 }
@@ -201,7 +201,7 @@
 .quick-columns {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-content);
   background: var(--surface-paper-bg);
   border-color: var(--text-primary);
 }
@@ -238,7 +238,7 @@
 .quick-quantity > strong {
   font-size: var(--type-subhead);
   line-height: var(--type-subhead-lh);
-  font-weight: 700;
+  font-weight: 600;
   text-align: right;
 }
 .quick-quantity > span { grid-column: 1 / 3; }
@@ -255,7 +255,7 @@
   text-align: left;
   padding-block: var(--space-2);
 }
-.quick-empty { color: var(--text-secondary); padding-left: 35%; }
+.quick-empty { display: block; width: 40%; text-align: right; color: var(--text-secondary); }
 .quick-extra > [role=cell] {
   grid-column: 2 / -1;
   display: flex;
@@ -426,9 +426,7 @@
   }
 }
 
-@container quick (width < 45rem) {
-  .quick-quantity { grid-template-columns: minmax(0, 47%) minmax(0, 1fr); }
-  .quick-quantity > .quick-ref { grid-column: 1 / -1; max-width: 100%; }
+@container quick (width < 50rem) {
   .quick-facts { grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 7rem); }
 }
 @container quick (width < 36rem) {
@@ -454,6 +452,7 @@
   .quick-extra > [role=cell] { grid-column: 1 / -1; }
   .quick-row .quick-purpose { grid-column: 1 / -1; display: flex; flex-wrap: wrap; }
   .quick-quantity { grid-template-columns: minmax(0, 48%) minmax(0, 1fr); column-gap: var(--space-2); }
+  .quick-quantity > .quick-ref { grid-column: 1 / -1; max-width: 100%; }
   .quick-quantity > strong { letter-spacing: -0.02em; }
   .quick-body header { display: grid; grid-template-columns: 1fr auto; align-items: start; }
   .quick-body header span { grid-column: 1 / -1; }
@@ -479,7 +478,7 @@
   .quick-cell { margin-top: var(--space-8); width: 100%; }
   .quick-column { display: block; font-weight: 600; }
   .quick-amount { width: 100%; }
-  .quick-empty { padding-left: 0; }
+  .quick-empty { text-align: left; }
   .quick-body th:first-child { width: 25%; }
 }
 @container resources (width < 36rem) {
