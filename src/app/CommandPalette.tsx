@@ -20,6 +20,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useContext, useE
 import { ashApi, type FtsSearchHit, type LibraryBook, type ResourceSearchHitDto } from '../lib/tauriApi';
 import { CrossBookPanel, CrossBookToolbar, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { clipWords } from './excerpt';
+import { formatActionErrorVi } from '../lib/restoreErrors';
 import { bookEditions } from '../lib/bookEditions';
 import { useModal } from './useModal';
 import { readingFontChoice } from './readingFont';
@@ -229,7 +230,7 @@ export function CommandPalette({
         })
         .catch((err) => {
           if (reqSeq === ftsSeqRef.current) {
-            setSearchError(String(err));
+            setSearchError(formatActionErrorVi(err, 'Chưa tìm được trong ngân hàng câu hỏi. Hãy thử lại.'));
             setIsSearchingFts(false);
             setFtsDoneKey(searchKey);
           }
@@ -272,11 +273,10 @@ export function CommandPalette({
         })
         .catch((err) => {
           if (reqSeq === resourceSeqRef.current) {
-            const raw = String(err);
             setResourceSearchError(
-              raw.includes('exam_active')
+              String(err).includes('exam_active')
                 ? 'Đang thi nghiêm ngặt — khóa tìm kiếm OSCE & Sổ tay.'
-                : raw,
+                : formatActionErrorVi(err, 'Chưa tìm được trong OSCE & Sổ tay. Hãy thử lại.'),
             );
             setIsSearchingResources(false);
             setResourceDoneKey(searchKey);

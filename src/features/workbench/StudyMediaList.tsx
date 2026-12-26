@@ -133,7 +133,7 @@ export function StudyMediaList({
               </div>
             ) : (
               <div className="study-plate-error" role="alert">
-                {built.error}
+                Không mở được hình này.
               </div>
             )}
             {media.caption && <figcaption className="study-plate-caption">{media.caption}</figcaption>}

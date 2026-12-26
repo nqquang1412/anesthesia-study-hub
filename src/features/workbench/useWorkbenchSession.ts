@@ -16,6 +16,7 @@ import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
 import { useConfirm } from '../../app/ConfirmDialog';
 import { screenPause } from '../../app/screenPause';
 import { clearDrafts, flushDrafts, submissionSummary, writeDraft } from './sessionDrafts';
+import { formatActionErrorVi, NO_MATCHING_QUESTIONS_VI } from '../../lib/restoreErrors';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import {
   type WorkbenchViewMode,
@@ -229,7 +230,7 @@ export function useWorkbenchSession({
       }
     } catch (err) {
       if (!unmountedRef.current && setupSeqRef.current === seq && isStoreGenerationCurrent(gen) && !opts?.preserveError) {
-        setSetupError(err instanceof Error ? err.message : String(err));
+        setSetupError(formatActionErrorVi(err, 'Chưa tải được bộ lọc và phiên học. Hãy thử lại.'));
       }
     } finally {
       if (!unmountedRef.current && setupSeqRef.current === seq) {
@@ -393,7 +394,8 @@ export function useWorkbenchSession({
         }
       } catch (err) {
         if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-          setSessionError(err instanceof Error ? err.message : String(err));
+          setSessionError(formatActionErrorVi(err, pressedAt === undefined
+            ? 'Chưa mở được phiên học. Hãy thử lại.' : 'Chưa chuyển được câu. Hãy thử lại.'));
         }
       } finally {
         if (sessionSeqRef.current === seq) {
@@ -454,7 +456,7 @@ export function useWorkbenchSession({
       } catch (err) {
         if (!unmountedRef.current && seq === sessionSeqRef.current && isStoreGenerationCurrent(gen)) {
           observeExpiredFiredRef.current = false;
-          setSessionError(err instanceof Error ? err.message : String(err));
+          setSessionError(formatActionErrorVi(err, 'Chưa kiểm tra được đồng hồ bài thi. Hãy thử lại.'));
         }
       } finally {
         observeInFlightRef.current = false;
@@ -566,12 +568,9 @@ export function useWorkbenchSession({
       }
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (
-          expectedLimitForNotice !== null &&
-          /NoMatchingQuestions|không có câu hỏi|chưa có câu hỏi phù hợp/i.test(msg)
-        ) {
-          onAutoStartEmptyRef.current?.();
+        const msg = formatActionErrorVi(err, 'Chưa tạo được phiên học. Hãy thử lại.');
+        if (expectedLimitForNotice !== null && msg === NO_MATCHING_QUESTIONS_VI && onAutoStartEmptyRef.current) {
+          onAutoStartEmptyRef.current();
           return;
         }
         setSetupError(msg);
@@ -655,7 +654,7 @@ export function useWorkbenchSession({
         onSessionViewEnteredRef.current();
       } catch (err) {
         if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-          setSessionError(err instanceof Error ? err.message : String(err));
+          setSessionError(formatActionErrorVi(err, 'Chưa mở được phiên ôn cấp tốc. Hãy thử lại.'));
         }
       } finally {
         if (sessionSeqRef.current === seq) {
@@ -707,7 +706,7 @@ export function useWorkbenchSession({
         onSessionViewEnteredRef.current();
       } catch (err) {
         if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-          setSessionError(err instanceof Error ? err.message : String(err));
+          setSessionError(formatActionErrorVi(err, 'Chưa mở được phiên luyện câu sai. Hãy thử lại.'));
         }
       } finally {
         if (sessionSeqRef.current === seq) {
@@ -766,7 +765,7 @@ export function useWorkbenchSession({
       onSessionViewEnteredRef.current();
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-        setSetupError(err instanceof Error ? err.message : String(err));
+        setSetupError(formatActionErrorVi(err, 'Chưa mở được phiên học. Hãy thử lại.'));
       }
     } finally {
       if (sessionSeqRef.current === seq) {
@@ -927,7 +926,7 @@ export function useWorkbenchSession({
       applySessionState(next);
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-        setSessionError(err instanceof Error ? err.message : String(err));
+        setSessionError(formatActionErrorVi(err, 'Chưa nộp được câu trả lời. Hãy thử lại.'));
       }
     } finally {
       if (sessionSeqRef.current === seq) {
@@ -996,7 +995,7 @@ export function useWorkbenchSession({
       applySessionState(next);
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-        setSessionError(err instanceof Error ? err.message : String(err));
+        setSessionError(formatActionErrorVi(err, 'Chưa khóa được bước này. Hãy thử lại.'));
       }
     } finally {
       if (sessionSeqRef.current === seq) {
@@ -1056,7 +1055,7 @@ export function useWorkbenchSession({
       }
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-        setSessionError(err instanceof Error ? err.message : String(err));
+        setSessionError(formatActionErrorVi(err, 'Chưa tạm dừng hoặc tiếp tục được phiên. Hãy thử lại.'));
       }
     } finally {
       if (sessionSeqRef.current === seq) {
@@ -1197,7 +1196,7 @@ export function useWorkbenchSession({
         }
       }
     } catch (err) {
-      if (!stale()) setSessionError(err instanceof Error ? err.message : String(err));
+      if (!stale()) setSessionError(formatActionErrorVi(err, 'Chưa kết thúc được phiên. Hãy thử lại.'));
     } finally {
       submitting.current = false;
       if (finishing.current === controller) {
@@ -1258,7 +1257,7 @@ export function useWorkbenchSession({
       } catch (err) {
         if (!current() || !isStoreGenerationCurrent(gen)) return;
         write.patch = { overrideFailedRating: ratingCode };
-        if (visibleRatingKey.current === key) setSessionError(err instanceof Error ? err.message : String(err));
+        if (visibleRatingKey.current === key) setSessionError(formatActionErrorVi(err, 'Chưa lưu được mức nhớ. Hãy chọn lại.'));
       } finally {
         if (current()) {
           const patch = write.patch;

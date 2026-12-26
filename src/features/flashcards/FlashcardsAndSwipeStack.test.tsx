@@ -664,7 +664,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       await click('Bộ thẻ mới');
       await enter('Đang gõ');
       await act(async () => first.reject(new Error('Lỗi lượt cũ')));
-      expect(container!.textContent).not.toContain('Lỗi lượt cũ');
+      expect(container!.textContent).not.toContain('Chưa lưu được bộ thẻ');
       expect(name()?.value).toBe('Đang gõ');
     });
 
@@ -684,7 +684,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(name()?.value).toBe('Lượt sau');
       expect(save().disabled).toBe(true);
       await act(async () => second.reject(new Error('Lỗi lượt sau')));
-      expect(container!.textContent).toContain('Lỗi lượt sau');
+      expect(container!.textContent).toContain('Chưa lưu được bộ thẻ. Hãy thử lại.');
       expect(save().disabled).toBe(false);
     });
 
@@ -2605,7 +2605,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(container!.querySelector('[data-testid="flashcard-review-status"]')?.textContent).not.toContain('Đã lưu');
 
       await act(async () => {
-        rejectMobile(new Error('SQLite busy'));
+        rejectMobile(new Error('database error: sqlite error: database is locked'));
         await Promise.resolve();
       });
       expect(frontCard().classList.contains('is-committing')).toBe(false);
@@ -2616,7 +2616,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(statusText).not.toContain('Đã lưu');
       const alerts = container!.querySelectorAll('[role="alert"]');
       expect(alerts).toHaveLength(1);
-      expect(alerts[0].textContent).toContain('SQLite busy');
+      expect(alerts[0].textContent).toContain('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
 
       // 2. Desktop rating error -> chỉ một role="alert", không có "Đã lưu" hay hộp lỗi thứ hai ở role="status"
       setViewportDesktop(true);
@@ -2634,7 +2634,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(container!.querySelector('[data-testid="flashcard-review-status"]')?.textContent).toBe('');
       const desktopAlerts = container!.querySelectorAll('[role="alert"]');
       expect(desktopAlerts).toHaveLength(1);
-      expect(desktopAlerts[0].textContent).toContain('Mất kết nối DB');
+      expect(desktopAlerts[0].textContent).toBe('Chưa lưu được mức nhớ. Hãy chấm lại thẻ này.');
     });
 
     it('tôn trọng prefers-reduced-motion: không trì hoãn bay ra và CSS triệt tiêu dịch chuyển không gian', async () => {
@@ -3530,12 +3530,12 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       it('lỗi tải lô tiếp: báo lỗi, không tự lặp, bấm thử lại thì ôn tiếp cùng phiên', async () => {
         mockedApi.flashcardGetDueQueue
           .mockResolvedValueOnce(fullBatch(CARD_CLOZE_QBANK))
-          .mockRejectedValueOnce(new Error('Kho đang bận'))
+          .mockRejectedValueOnce(new Error('database error: sqlite error: database is locked'))
           .mockResolvedValueOnce([makeReviewItem(CARD_BASIC_LIB)]);
         await act(async () => root!.render(<FlashcardsView />));
         await rateGood();
         expect(container!.querySelector('[data-testid="flashcard-next-batch-error"]')).not.toBeNull();
-        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
         expect(container!.textContent).not.toContain('Đã ôn xong');
         expect(mockedApi.flashcardGetDueQueue).toHaveBeenCalledTimes(2);
         await click(button('Thử tải tiếp'));
@@ -3546,7 +3546,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
 
       it('lượt tải khác đè lên lô tiếp rồi lỗi: cờ đang tải vẫn hạ và phiên ôn tải lại được', async () => {
         const many = Array.from({ length: 201 }, (_, i) => ({ ...CARD_BASIC_LIB, id: `fc-${i}` }));
-        mockedApi.flashcardListCards.mockResolvedValueOnce(many).mockRejectedValueOnce(new Error('Kho đang bận'));
+        mockedApi.flashcardListCards.mockResolvedValueOnce(many).mockRejectedValueOnce(new Error('database error: sqlite error: database is locked'));
         mockedApi.flashcardGetDueQueue
           .mockResolvedValueOnce(fullBatch(CARD_CLOZE_QBANK))
           .mockImplementationOnce(() => new Promise(() => {}))
@@ -3556,7 +3556,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         expect(mockedApi.flashcardGetDueQueue).toHaveBeenCalledTimes(2);
         await click(button('Quản lý thẻ'));
         await click(button('Tải thêm thẻ'));
-        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho đang bận');
+        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Kho dữ liệu đang bận. Hãy thử lại sau giây lát.');
         expect(button('Tải thêm thẻ').disabled).toBe(false);
         await click(button('Ôn tập'));
         expect(container!.querySelector('.cloze-card')?.getAttribute('data-card-id')).toBe(CARD_BASIC_LIB.id);
@@ -3937,7 +3937,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         await act(async () => saveBtn().click());
         expect(onClose).not.toHaveBeenCalled();
         expect(clozeField()?.value).toBe('Bản sửa {{c1::lần 2}}');
-        expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không lưu được thẻ');
+        expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Chưa lưu được thẻ. Hãy thử lại.');
 
         // Lưu lại bình thường không gõ thêm -> đóng modal
         mockedApi.flashcardUpdateCard.mockResolvedValueOnce({ ...CARD_CLOZE_QBANK, clozeTemplate: 'Bản sửa {{c1::lần 2}}' });

@@ -656,7 +656,7 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     await click(settings);
     expect(find('#settings-tab-general')).toBeNull();
     await act(async () => reject(new Error('Không thể tiếp tục')));
-    expect(container!.textContent).toContain('Không thể tiếp tục');
+    expect(container!.textContent).toContain('Chưa mở được phiên học. Hãy thử lại.');
     await click(settings);
     expect(find('#settings-tab-general')).toBeTruthy();
     await back();
@@ -1255,7 +1255,7 @@ describe('Kết quả Thi thử (RM-08)', () => {
     await open();
     mockedApi.studyGetSessionState.mockRejectedValueOnce(new Error('Không mở được câu 2.'));
     await press('Xem lại câu sai & bỏ trống');
-    expect(container!.querySelector('.exam-results [role="alert"]')?.textContent).toBe('Không mở được câu 2.');
+    expect(container!.querySelector('.exam-results [role="alert"]')?.textContent).toBe('Chưa chuyển được câu. Hãy thử lại.');
     expect(container!.querySelector('.option-btn, .rate-btn')).toBeNull();
     await press('Xem lại câu sai & bỏ trống');
     expect(container!.textContent).toContain('Nội dung câu 2');
@@ -1465,7 +1465,7 @@ describe('Kiểm tra trước khi nộp', () => {
     expect(document.querySelector('.ash-confirm')?.textContent).toContain('Đã làm 1/20 · Bỏ trống 19 · Gắn cờ 1');
     mockedApi.studyFinishOrAbandonSession.mockRejectedValueOnce(new Error('Mất kết nối'));
     await press('Xác nhận nộp bài');
-    expect(container!.textContent).toContain('Mất kết nối');
+    expect(container!.textContent).toContain('Chưa kết thúc được phiên. Hãy thử lại.');
     await press('Nộp bài thi');
     await press('Quay lại làm tiếp');
     expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledTimes(1);
@@ -2073,7 +2073,7 @@ describe('Nháp ghi chú lề trong khung đôi (#264)', () => {
       kept();
       await click(button('Bỏ phiên nháp'));
       await answer('accept');
-      expect(container!.textContent).toContain('Chưa bỏ được phiên');
+      expect(container!.textContent).toContain('Chưa kết thúc được phiên. Hãy thử lại.');
       kept();
       failing = false;
       await click(button('Bỏ phiên nháp'));
@@ -3227,11 +3227,11 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     await render(101);
     mockedApi.qbankGetPreviewQuestion.mockRejectedValueOnce(new Error('Không đọc được câu 102'));
     await next();
-    expect(container!.textContent).toContain('Không đọc được câu 102');
+    expect(container!.textContent).toContain('Chưa tải được câu hỏi. Hãy thử lại.');
     expect(container!.querySelector('.workbench-action-bar')).toBeNull();
     await press('Câu hỏi trước');
     expect(container!.textContent).toContain('Đề thử 101');
-    expect(container!.textContent).not.toContain('Không đọc được câu 102');
+    expect(container!.textContent).not.toContain('Chưa tải được câu hỏi. Hãy thử lại.');
   });
 
   it('rời khi đang tải không để phản hồi cũ lọt vào lượt duyệt rỗng', async () => {
@@ -5442,7 +5442,7 @@ describe('WorkbenchView', () => {
       await act(async () => { root!.render(<WorkbenchView />); });
       await click(Array.from(container!.querySelectorAll('label')).find(l => l.textContent?.trim() === 'Luyện nháp')!);
       await click(launch());
-      expect(container!.textContent).toContain('Thiếu lệnh nháp');
+      expect(container!.textContent).toContain('Chưa tạo được phiên học. Hãy thử lại.');
       await click(launch());
       expect(mockedApi.studyCreateSession).not.toHaveBeenCalled();
       await click(container!.querySelector<HTMLButtonElement>('.option-btn')!);
@@ -5582,7 +5582,7 @@ describe('WorkbenchView', () => {
       });
       const open = vi.fn();
       await act(async () => { root!.render(<WorkbenchView onOpenSettings={open} />); });
-      expect(container!.querySelector('[role=alert]')?.textContent).toContain('Không tải được');
+      expect(container!.querySelector('[role=alert]')?.textContent).toBe('Chưa tải được bộ lọc và phiên học. Hãy thử lại.');
       expect(container!.querySelector('.setup-pool-btn')).toBeNull();
       await click(button('Tải lại'));
       await click(button('Thêm bộ câu hỏi (.zip)'));
@@ -6367,7 +6367,7 @@ describe('WorkbenchView', () => {
     await act(async () => {
       clozeBtn.click();
     });
-    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không tải được revision đã ghim');
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Chưa mở được câu hỏi để tạo thẻ. Hãy thử lại.');
     expect(clozeBtn.disabled).toBe(false);
     expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
   });
@@ -6393,6 +6393,21 @@ describe('WorkbenchView', () => {
 
     expect(container!.querySelector('[data-testid="study-setup-panel"]')).not.toBeNull();
     expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không có câu hỏi phù hợp');
+  });
+
+  it('autoStart không còn câu phù hợp thì báo cho App thay vì hiện lỗi (#339)', async () => {
+    const onAutoStartEmpty = vi.fn();
+    mockedApi.studyCreateSession.mockRejectedValueOnce('no active questions matched the selected filters');
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          onAutoStartEmpty={onAutoStartEmpty}
+          initialLaunchPreset={{ mode: 'tutor', pool: 'dueSrs', questionLimit: 5, autoStart: true, seq: 102 }}
+        />,
+      );
+    });
+    expect(onAutoStartEmpty).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('cho phép Ôn cấp tốc câu sai ngay sau khi nộp một phiên practice:cram', async () => {
@@ -7437,7 +7452,7 @@ describe('WorkbenchView', () => {
     await act(async () => {
       retryBtn().click();
     });
-    expect(container!.textContent).toContain('Lỗi chấm tạm thời');
+    expect(container!.textContent).toContain('Chưa nộp được câu trả lời. Hãy thử lại.');
     expect(retryBtn().disabled).toBe(false);
     await act(async () => {
       retryBtn().click();
@@ -7470,7 +7485,7 @@ describe('WorkbenchView', () => {
       rejectPause(new Error('Tạm dừng thất bại'));
       await Promise.resolve();
     });
-    expect(container!.textContent).toContain('Tạm dừng thất bại');
+    expect(container!.textContent).toContain('Chưa tạm dừng hoặc tiếp tục được phiên. Hãy thử lại.');
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('.study-tools-trigger')!.click();
     });
@@ -7530,7 +7545,7 @@ describe('WorkbenchView', () => {
       rejectLock(new Error('Khóa bước lỗi tạm thời'));
       await Promise.resolve();
     });
-    expect(container!.textContent).toContain('Khóa bước lỗi tạm thời');
+    expect(container!.textContent).toContain('Chưa khóa được bước này. Hãy thử lại.');
     expect(lockStepBtn().disabled).toBe(false);
     await act(async () => {
       lockStepBtn().click();

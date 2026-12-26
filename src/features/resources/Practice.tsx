@@ -514,7 +514,7 @@ export function Practice({
     stationError === 'gone'
       ? 'Trạm này không còn trong kho.'
       : stationError
-        ? 'Chưa đọc được lịch ôn của trạm.'
+        ? 'Chưa đọc được trạm. Hãy thử lại để luyện tiếp hoặc xem lịch ôn.'
         : station && conflictOf(station)
           ? message('conflict')
           : null;

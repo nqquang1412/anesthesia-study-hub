@@ -4,6 +4,7 @@ import {
   type QBankPreviewDetail,
   type QBankPreviewListItem,
 } from '../../lib/tauriApi';
+import { formatActionErrorVi } from '../../lib/restoreErrors';
 import type { WorkbenchViewMode } from './workbenchHelpers';
 
 export interface UseWorkbenchPreviewOptions {
@@ -61,7 +62,7 @@ export function useWorkbenchPreview({
       },
       (err) => {
         if (current && !unmountedRef.current) {
-          setListError(err instanceof Error ? err.message : String(err));
+          setListError(formatActionErrorVi(err, 'Chưa tải được danh sách câu hỏi. Hãy thử lại.'));
         }
       },
     );
@@ -113,7 +114,7 @@ export function useWorkbenchPreview({
       },
       (err) => {
         if (current && !unmountedRef.current) {
-          setResult({ questionId, detail: null, error: err instanceof Error ? err.message : String(err) });
+          setResult({ questionId, detail: null, error: formatActionErrorVi(err, 'Chưa tải được câu hỏi. Hãy thử lại.') });
         }
       },
     );

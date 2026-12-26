@@ -5,7 +5,7 @@ import { useBackLayer } from '../../app/backStack';
 import { useModal } from '../../app/useModal';
 import { requestLeave } from '../../app/ConfirmDialog';
 import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
-import { formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { formatActionErrorVi } from '../../lib/restoreErrors';
 import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
 import { useBusyAction } from '../../lib/useDelayedBusy';
 import { ashApi, type StudioRowDto } from '../../lib/tauriApi';
@@ -202,7 +202,7 @@ function Report({
           setError(
             msg.includes('exam_active')
               ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi tạo thẻ Cloze.'
-              : formatRestoreErrorVi(e),
+              : formatActionErrorVi(e, 'Chưa mở được câu hỏi để tạo thẻ. Hãy thử lại.'),
           );
         }
       }
@@ -233,7 +233,7 @@ function Report({
           setError(
             msg.includes('exam_active')
               ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi ôn cấp tốc.'
-              : formatRestoreErrorVi(e),
+              : formatActionErrorVi(e, 'Chưa mở được phiên ôn cấp tốc. Hãy thử lại.'),
           );
         }
       }
@@ -252,7 +252,7 @@ function Report({
         }
       })
       .catch((e) => {
-        if (live) setError(formatRestoreErrorVi(e));
+        if (live) setError(formatActionErrorVi(e, 'Chưa tải được phiên ôn đang mở. Hãy thử lại.'));
       });
     return () => {
       live = false;
@@ -272,7 +272,7 @@ function Report({
     } catch (e) {
       studioAction.resetVisual();
       if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
-        setError(formatRestoreErrorVi(e));
+        setError(formatActionErrorVi(e, 'Chưa thực hiện được thao tác với thẻ. Hãy thử lại.'));
       }
       if (action === 'reveal' && card?.occlusion) throw e;
     }
@@ -307,7 +307,7 @@ function Report({
         studioAction.resetVisual();
         if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
           setPlan(undefined);
-          setError(formatRestoreErrorVi(e));
+          setError(formatActionErrorVi(e, 'Chưa mở được phiên ôn cấp tốc. Hãy thử lại.'));
         }
       }
     });
@@ -330,7 +330,7 @@ function Report({
       .catch((e) => {
         if (!stale) {
           setPage(undefined);
-          setError(formatRestoreErrorVi(e));
+          setError(formatActionErrorVi(e, 'Chưa tải được phân tích. Hãy thử lại.'));
         }
       })
       .finally(() => {

@@ -14,6 +14,7 @@ import {
 import { useMatchingCount } from './useMatchingCount';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
+import { NO_MATCHING_QUESTIONS_VI } from '../../lib/restoreErrors';
 import { InlineStatus } from '../../components/InlineStatus';
 import './studySetup.css';
 import { type FormEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -441,7 +442,7 @@ export function StudySetupPanel({
     (mode === 'exam' && invalidMinutes) ||
     unavailable.length > 0 ||
     unsupported ||
-    Boolean(errorMessage?.includes('no active questions matched the selected filters'));
+    errorMessage === NO_MATCHING_QUESTIONS_VI;
   const advancedSummaryParts: string[] = [];
   if (customTitle.trim()) advancedSummaryParts.push(`Tên: ${customTitle.trim()}`);
   if (practiceOnly) advancedSummaryParts.push('Luyện nháp');
@@ -464,7 +465,7 @@ export function StudySetupPanel({
     return (
       <div className="mx-auto max-w-4xl p-5">
         <p role="alert" className="mb-3 text-body">
-          Không tải được bộ lọc và phiên học. {errorMessage}
+          {errorMessage ?? 'Chưa tải được bộ lọc và phiên học. Hãy thử lại.'}
         </p>
         <button type="button" className="ash-btn" data-variant="secondary" onClick={onRefresh}>
           Tải lại
@@ -1248,13 +1249,9 @@ export function StudySetupPanel({
                 )}
                 {errorMessage && (
                   <div role="alert" className="setup-lock-alert">
-                    <p className="m-0">
-                      {errorMessage.includes('no active questions matched the selected filters')
-                        ? 'Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc đặt lại bộ lọc.'
-                        : `Không thể hoàn tất thao tác. ${errorMessage}`}
-                    </p>
+                    <p className="m-0">{errorMessage}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {errorMessage.includes('no active questions matched the selected filters') && (
+                      {errorMessage === NO_MATCHING_QUESTIONS_VI && (
                         <button
                           type="button"
                           className="ash-btn"

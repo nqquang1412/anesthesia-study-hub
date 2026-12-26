@@ -15,6 +15,7 @@ import {
   type StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
+import { formatActionErrorVi } from '../../lib/restoreErrors';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { type InlineClozeDraft, InlineClozeDrawer } from '../flashcards/InlineClozeDrawer';
 import { MobileEvidenceSheet } from '../knowledge/MobileEvidenceSheet';
@@ -585,7 +586,7 @@ export function WorkbenchView({
           })
           .catch((err) => {
             if (isStillCurrent()) {
-              setSessionError(err instanceof Error ? err.message : String(err));
+              setSessionError(formatActionErrorVi(err, 'Chưa mở được câu hỏi để tạo thẻ. Hãy thử lại.'));
             }
           })
           .finally(() => {
