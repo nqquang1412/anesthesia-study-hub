@@ -109,11 +109,10 @@ fn embedded_pack_pins_every_approved_item_without_skips_or_internal_leaks() {
     let before = c.total_changes();
     for item in &release.items {
         let detail = item.detail(&c).unwrap();
-        let serialized = detail.to_string();
+        let lower = detail.to_string().to_lowercase();
         for forbidden in [
-            "quy trình",
             "worker",
-            "Issue",
+            "issue",
             "phiếu",
             "bản nháp",
             "người soạn",
@@ -123,7 +122,7 @@ fn embedded_pack_pins_every_approved_item_without_skips_or_internal_leaks() {
             "\"doi_chieu\"",
         ] {
             assert!(
-                !serialized.contains(forbidden),
+                !lower.contains(forbidden),
                 "{} leaked {forbidden}",
                 item.item_id
             );

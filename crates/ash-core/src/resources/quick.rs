@@ -59,6 +59,34 @@ const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
             sha256: "2e7638405a9b1ba8c6d4fecb5c86520d0074f8883bf2ba414f36be19ecf0d3fd",
         },
     ),
+    (
+        "quick-fentanyl",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-fentanyl.json"),
+            sha256: "3f10b08ee5c71f723f7ac1b39b723d792563031bdfab818b4a99d4e600c2fa3a",
+        },
+    ),
+    (
+        "quick-morphine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-morphine.json"),
+            sha256: "2ff369b37cc7aa0799e6c4f732fb84fc97db21e5c8bbbc504c884fd0822910eb",
+        },
+    ),
+    (
+        "quick-sufentanil",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-sufentanil.json"),
+            sha256: "cf930d36f76d39eac8071e2f2d07a11176d2dd3b2990f1cb2be0747b1415eb86",
+        },
+    ),
+    (
+        "quick-remifentanil",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-remifentanil.json"),
+            sha256: "9688dd53b390d3f0ddf100eb73853924038d77059fd7065ca26c2d490da493b3",
+        },
+    ),
 ];
 
 /// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.
