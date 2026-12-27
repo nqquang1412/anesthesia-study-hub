@@ -87,6 +87,41 @@ const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
             sha256: "9688dd53b390d3f0ddf100eb73853924038d77059fd7065ca26c2d490da493b3",
         },
     ),
+    (
+        "quick-rocuronium",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-rocuronium.json"),
+            sha256: "20076f601f83a8dd1edefdfda574cae5e802b4982d4863feb65dc851521d7537",
+        },
+    ),
+    (
+        "quick-succinylcholine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-succinylcholine.json"),
+            sha256: "bf23e20f499975642162eca2089d46f3e7f6bc48dca889411bbd9e1d7daecb81",
+        },
+    ),
+    (
+        "quick-cisatracurium",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-cisatracurium.json"),
+            sha256: "56daa6ba8970498ccbf9589a07505146207938573c029c535becfdf22137583c",
+        },
+    ),
+    (
+        "quick-sugammadex",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-sugammadex.json"),
+            sha256: "89fc48ff92d57fcc9da4021b10c7b1bc623328e940d59b8fb839ebacdf0d0cea",
+        },
+    ),
+    (
+        "quick-neostigmine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-neostigmine.json"),
+            sha256: "23fa3e8a625567530287f45a31797e77792f105facd257a9082db441609b52d5",
+        },
+    ),
 ];
 
 /// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.
