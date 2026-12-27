@@ -18,9 +18,53 @@ pub struct Pack {
     pub skipped: usize,
 }
 
-/// Chưa có lô nội dung được duyệt. Bộ giả chỉ được nhúng trong `#[cfg(test)]`.
+const APPROVED_EDITIONS: PinnedFile<'_> = PinnedFile {
+    raw: include_str!("quick/v1/editions.json"),
+    sha256: "c69b36a174cac9e1fd83a7805fa60671194c62a6de531b17e8bb4bdc16b355ed",
+};
+
+const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
+    (
+        "quick-propofol",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-propofol.json"),
+            sha256: "fd01f9dd2b38099920507311b38ae5fdb1bffee2f154d4f34f254cdc7ba3eac0",
+        },
+    ),
+    (
+        "quick-ketamine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-ketamine.json"),
+            sha256: "95488bc6c8da397d1d58769f4df10ccad857a616e2b276303d7edc03fa14d825",
+        },
+    ),
+    (
+        "quick-etomidate",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-etomidate.json"),
+            sha256: "f86ffafee7faaadf62d2b0ee032ddff61e294542f7828bb868620f6122b79d47",
+        },
+    ),
+    (
+        "quick-midazolam",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-midazolam.json"),
+            sha256: "0288d451b6b40ae7478a3005affdeed134f67c473e0fa75e13f55f6f0bbfa75e",
+        },
+    ),
+    (
+        "quick-thiopental",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-thiopental.json"),
+            sha256: "2e7638405a9b1ba8c6d4fecb5c86520d0074f8883bf2ba414f36be19ecf0d3fd",
+        },
+    ),
+];
+
+/// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.
 pub fn embedded() -> &'static Pack {
-    static PACK: LazyLock<Pack> = LazyLock::new(|| load(None, &[]));
+    static PACK: LazyLock<Pack> =
+        LazyLock::new(|| load(Some(APPROVED_EDITIONS), APPROVED_ITEMS));
     &PACK
 }
 

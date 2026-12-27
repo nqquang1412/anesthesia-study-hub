@@ -113,8 +113,16 @@ fn assert_no_target(row: &Value, status: &str) {
 fn empty_pack_and_read_only_catalog_do_not_expose_unchecked_pages() {
     let store = TestStore::new();
     let pack = fixture();
+    let empty = Pack {
+        editions: None,
+        items: Vec::new(),
+        skipped: 0,
+    };
     store.sql("PRAGMA query_only=ON");
-    assert_eq!(store.call(quick::embedded(), Request::List).unwrap(), json!({"items":[],"skipped":0}));
+    assert_eq!(store.call(&empty, Request::List).unwrap(), json!({"items":[],"skipped":0}));
+    let embedded_list = store.call(quick::embedded(), Request::List).unwrap();
+    assert_eq!(embedded_list["skipped"], 0);
+    assert!(!embedded_list["items"].as_array().unwrap().is_empty());
     assert_eq!(store.call(quick::embedded(), source()).unwrap_err(), "not_found");
     let summary = store.call(&pack, Request::List).unwrap();
     assert_eq!(summary["items"][0]["kind"], "flowchart");
@@ -314,8 +322,14 @@ fn unfinished_station_blocks_every_command_until_paused_even_mid_lookup() {
         assert_eq!(store.call(&pack, op).unwrap_err(), "osce_active");
     }
     store.sql("UPDATE osce_runs SET paused=1");
+    let empty = Pack {
+        editions: None,
+        items: Vec::new(),
+        skipped: 0,
+    };
     assert_eq!(store.call(&pack, Request::List).unwrap()["pausedRun"], "qa");
-    assert!(store.call(quick::embedded(), Request::List).unwrap().get("pausedRun").is_none());
+    assert_eq!(store.call(quick::embedded(), Request::List).unwrap()["pausedRun"], "qa");
+    assert!(store.call(&empty, Request::List).unwrap().get("pausedRun").is_none());
     assert_eq!(store.call(&pack, source()).unwrap()["results"][0]["status"], "verified");
 }
 

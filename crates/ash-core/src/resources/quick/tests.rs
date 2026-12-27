@@ -42,7 +42,16 @@ const ITEMS: &[(&str, PinnedFile<'_>)] = &[
 
 #[test]
 fn fake_pack_is_test_only_and_preserves_context_sources_and_pages() {
-    assert!(embedded().items.is_empty());
+    let release = embedded();
+    assert!(release.editions.is_some());
+    assert_eq!(release.skipped, 0);
+    assert!(!release.items.is_empty());
+    assert!(
+        !release
+            .items
+            .iter()
+            .any(|item| ITEMS.iter().any(|(id, _)| item.item_id == *id))
+    );
     let pack = load(Some(CATALOG), ITEMS);
     assert_eq!(pack.skipped, 0);
     assert_eq!(pack.items.len(), 4);
@@ -83,6 +92,54 @@ fn fake_pack_is_test_only_and_preserves_context_sources_and_pages() {
     assert!(matches!(pack.items[1].payload.content, Content::Formula { .. }));
     assert!(matches!(pack.items[2].payload.content, Content::Score { .. }));
     assert!(matches!(pack.items[3].payload.content, Content::Flowchart { .. }));
+}
+
+#[test]
+fn embedded_pack_pins_every_approved_item_without_skips_or_internal_leaks() {
+    let release = embedded();
+    assert_eq!(release.skipped, 0);
+    let editions = release.editions.as_ref().expect("missing approved editions");
+    assert_eq!(editions.len(), 8);
+    assert_eq!(editions.iter().filter(|e| e.language == "vi").count(), 4);
+    assert_eq!(editions.iter().filter(|e| e.language == "en").count(), 4);
+    assert_eq!(release.items.len(), APPROVED_ITEMS.len());
+
+    let c = db::open_in_memory_database().unwrap();
+    c.pragma_update(None, "query_only", true).unwrap();
+    let before = c.total_changes();
+    for item in &release.items {
+        let detail = item.detail(&c).unwrap();
+        let serialized = detail.to_string();
+        for forbidden in [
+            "quy trình",
+            "worker",
+            "Issue",
+            "phiếu",
+            "bản nháp",
+            "người soạn",
+            "người bệnh",
+            "\"trich\"",
+            "\"nghi_ngo\"",
+            "\"doi_chieu\"",
+        ] {
+            assert!(
+                !serialized.contains(forbidden),
+                "{} leaked {forbidden}",
+                item.item_id
+            );
+        }
+        assert!(!item.payload.anchors.is_empty(), "{}", item.item_id);
+        for anchor in &item.payload.anchors {
+            for page in &anchor.pages {
+                let ed = editions
+                    .iter()
+                    .find(|e| e.edition_id == page.edition_id)
+                    .unwrap();
+                assert!((1..=ed.page_count).contains(&page.pdf_page));
+            }
+        }
+    }
+    assert_eq!(c.total_changes(), before);
 }
 
 fn replace_item(index: usize, raw: &str, sha256: &str) -> Pack {
