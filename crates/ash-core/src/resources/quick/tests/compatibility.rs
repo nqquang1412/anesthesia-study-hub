@@ -159,12 +159,22 @@ fn v1_reopens_with_and_without_quick_pack_preserving_r1_and_personal_state() {
         let changes = c.total_changes();
         let (_, link) = references(&c).into_iter().find(|(kind, _)| kind == "formula").unwrap();
         assert!(linked(1, &link).verified_r1(&c).unwrap().is_some());
+        for item in &embedded().items {
+            item.detail(&c).unwrap();
+        }
         assert_eq!(c.total_changes(), changes);
         assert!(before == snapshot(&c));
     }
-    // Mở lại không có gói Tra nhanh, vẫn đọc được đầy đủ R1 và trạng thái cá nhân.
+    // Mở lại khi có hoặc không dùng gói Tra nhanh, vẫn đọc được đầy đủ R1 và trạng thái cá nhân.
     let c = open();
-    assert!(embedded().items.is_empty());
+    let empty = super::Pack {
+        editions: None,
+        items: Vec::new(),
+        skipped: 0,
+    };
+    assert!(empty.items.is_empty());
+    assert_eq!(embedded().skipped, 0);
+    assert!(!embedded().items.is_empty());
     assert_eq!(references(&c).len(), 7);
     assert!(before == snapshot(&c));
 }

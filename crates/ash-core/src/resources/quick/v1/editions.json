@@ -1,0 +1,145 @@
+{
+  "packVersion": 1,
+  "editions": [
+    {
+      "sourceId": "miller10",
+      "editionId": "miller10",
+      "title": "Miller's Anesthesia",
+      "edition": "Ấn bản 10",
+      "publisher": "Elsevier",
+      "year": 2024,
+      "language": "vi",
+      "fileSha256": "d1b33602911fe14ffeeba049e8a56cc66748b93157fc27403f35bae56ef2f3da",
+      "pageCount": 3393,
+      "aliases": [
+        "Miller's Anesthesia (10th Ed · VI)",
+        "Miller's Anesthesia 10th Ed",
+        "Millers Anesthesia",
+        "Miller 10",
+        "Miller"
+      ]
+    },
+    {
+      "sourceId": "miller10",
+      "editionId": "miller10_en_b",
+      "title": "Miller's Anesthesia",
+      "edition": "10th ed.",
+      "publisher": "Elsevier",
+      "year": 2024,
+      "language": "en",
+      "fileSha256": "375454c88764b57827e8d4d0df31d5d53d33b4b44f5d8b55f135f4b250137031",
+      "pageCount": 3393,
+      "aliases": [
+        "Miller's Anesthesia 10th Ed",
+        "Millers Anesthesia",
+        "Miller 10",
+        "Miller"
+      ]
+    },
+    {
+      "sourceId": "morgan7",
+      "editionId": "morgan7",
+      "title": "Morgan & Mikhail's Clinical Anesthesiology",
+      "edition": "Ấn bản 7",
+      "publisher": "McGraw Hill",
+      "year": 2022,
+      "language": "vi",
+      "fileSha256": "bec74979128e3333d716d27560acba9e0c03ac4fcde5cb9e218f9e865c774a67",
+      "pageCount": 1872,
+      "aliases": [
+        "Morgan & Mikhail's Clinical Anesthesiology (7th Ed · VI)",
+        "Morgan & Mikhail's Clinical Anesthesiology 7th Ed",
+        "Morgan & Mikhail",
+        "Morgan 7",
+        "Morgan"
+      ]
+    },
+    {
+      "sourceId": "morgan7",
+      "editionId": "morgan7_en",
+      "title": "Morgan & Mikhail's Clinical Anesthesiology",
+      "edition": "7th ed.",
+      "publisher": "McGraw Hill",
+      "year": 2022,
+      "language": "en",
+      "fileSha256": "1a50ac82cf6b85e9bfb5abec6893e9d97977fbae4145622b49dc57a7915031c9",
+      "pageCount": 2352,
+      "aliases": [
+        "Morgan & Mikhail's Clinical Anesthesiology 7th Ed",
+        "Morgan & Mikhail",
+        "Morgan 7",
+        "Morgan"
+      ]
+    },
+    {
+      "sourceId": "mgh10",
+      "editionId": "mgh10",
+      "title": "MGH Clinical Anesthesia Procedures",
+      "edition": "Ấn bản 10",
+      "publisher": "Wolters Kluwer",
+      "year": 2021,
+      "language": "vi",
+      "fileSha256": "09d38800f255a2fbef37e0cb0c450bf9df7d6794701689567b2a8fa610862876",
+      "pageCount": 896,
+      "aliases": [
+        "MGH Clinical Anesthesia Procedures (10th Ed · VI)",
+        "MGH Clinical Anesthesia Procedures 10th Ed",
+        "Clinical Anesthesia Procedures of the Massachusetts General Hospital",
+        "MGH 10",
+        "MGH"
+      ]
+    },
+    {
+      "sourceId": "mgh10",
+      "editionId": "mgh10_en",
+      "title": "Clinical Anesthesia Procedures of the Massachusetts General Hospital",
+      "edition": "10th ed.",
+      "publisher": "Wolters Kluwer",
+      "year": 2021,
+      "language": "en",
+      "fileSha256": "730171ccf00f09f9fdcc075f976095f78a4ee8edab959fa3344e0361863f8cbf",
+      "pageCount": 896,
+      "aliases": [
+        "MGH Clinical Anesthesia Procedures 10th Ed",
+        "MGH Clinical Anesthesia Procedures",
+        "MGH 10",
+        "MGH"
+      ]
+    },
+    {
+      "sourceId": "oxford5",
+      "editionId": "oxford5",
+      "title": "Oxford Handbook of Anaesthesia",
+      "edition": "Ấn bản 5",
+      "publisher": "Oxford University Press",
+      "year": 2022,
+      "language": "vi",
+      "fileSha256": "619a96583110a03b01fbbac6e46eb24bd0c6e654bcb1c3b6bb474b3869993b6b",
+      "pageCount": 1273,
+      "aliases": [
+        "Oxford Handbook of Anaesthesia (5th Ed · VI)",
+        "Oxford Handbook of Anaesthesia 5th Ed",
+        "Oxford Handbook of Anesthesia",
+        "Oxford 5",
+        "Oxford"
+      ]
+    },
+    {
+      "sourceId": "oxford5",
+      "editionId": "oxford5_en",
+      "title": "Oxford Handbook of Anaesthesia",
+      "edition": "5th ed.",
+      "publisher": "Oxford University Press",
+      "year": 2022,
+      "language": "en",
+      "fileSha256": "d2fd9866ed501027d7ca6571910b601b09d9e3f16d23067a04dc5451d1683059",
+      "pageCount": 1273,
+      "aliases": [
+        "Oxford Handbook of Anaesthesia 5th Ed",
+        "Oxford Handbook of Anesthesia",
+        "Oxford 5",
+        "Oxford"
+      ]
+    }
+  ]
+}

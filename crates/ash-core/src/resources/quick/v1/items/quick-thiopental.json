@@ -1,0 +1,1365 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-thiopental",
+  "revisionId": "f9a58ea6-60a8-5fee-a5fa-186a1601191a",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "d6cdb2e1a9fffe9ef31db35fba93e62b55a3ce63d011a3c1a14648a401babad9",
+  "payload": {
+    "title": "Thiopental",
+    "aliases": [
+      "Thiopental natri",
+      "Thiopentone",
+      "Pentothal",
+      "barbiturate"
+    ],
+    "group": "Thuốc mê tĩnh mạch",
+    "scope": "Tài liệu học tập đối chiếu trực tiếp từ giáo trình gốc tiếng Anh và bản dịch tiếng Việt hoàn nguyên. Không dùng để tính liều hoặc chỉ định điều trị cho bệnh nhân.",
+    "sources": [
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Đặc tính hóa lý · Tương kỵ barbiturate · Kết tủa · Chống chỉ định · Bảng 21.4, hàng Thiopental, cột khởi mê · Chú thích dấu sao của cột khởi mê (+4 mục)",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "morgan7",
+        "author": "John F. Butterworth IV, David C. Mackey, John D. Wasnick",
+        "title": "Morgan",
+        "edition": "7",
+        "version": "Morgan & Mikhail's Clinical Anesthesiology, ấn bản 7 (2022)",
+        "location": "Bảng 9–1 · Thiopental · Phân bố · Barbiturate · Thần kinh trung ương · Bảng 42–3 · Liều nhi khoa · Câu so sánh trẻ sơ sinh và trẻ nhũ nhi · Bảng 42–3, hàng Thiopental (+2 mục)",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "a1",
+        "sourceId": "morgan7",
+        "location": "Bảng 9–1",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 229,
+            "rects": [
+              [
+                0.180911,
+                0.709281,
+                0.499428,
+                0.014085
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 279,
+            "rects": [
+              [
+                0.079314,
+                0.550417,
+                0.563015,
+                0.017102
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a2",
+        "sourceId": "morgan7",
+        "location": "Bảng 9–1",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 229,
+            "rects": [
+              [
+                0.658302,
+                0.736942,
+                0.081426,
+                0.011822
+              ],
+              [
+                0.799933,
+                0.736942,
+                0.08176,
+                0.011822
+              ],
+              [
+                0.175116,
+                0.760434,
+                0.064005,
+                0.009688
+              ],
+              [
+                0.309507,
+                0.760434,
+                0.051663,
+                0.007575
+              ],
+              [
+                0.451025,
+                0.760772,
+                0.015219,
+                0.007248
+              ],
+              [
+                0.690196,
+                0.760624,
+                0.017387,
+                0.009001
+              ],
+              [
+                0.830358,
+                0.760624,
+                0.021229,
+                0.007364
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 279,
+            "rects": [
+              [
+                0.072258,
+                0.605184,
+                0.854194,
+                0.024925
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a3",
+        "sourceId": "miller10",
+        "location": "Đặc tính hóa lý",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 751,
+            "rects": [
+              [
+                0.7314,
+                0.615388,
+                0.177813,
+                0.0131
+              ],
+              [
+                0.506225,
+                0.631203,
+                0.403572,
+                0.011622
+              ],
+              [
+                0.506225,
+                0.64615,
+                0.130258,
+                0.011014
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 751,
+            "rects": [
+              [
+                0.572908,
+                0.617063,
+                0.333693,
+                0.011443
+              ],
+              [
+                0.505294,
+                0.631111,
+                0.38349,
+                0.011418
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a4",
+        "sourceId": "miller10",
+        "location": "Tương kỵ barbiturate",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 751,
+            "rects": [
+              [
+                0.807917,
+                0.688566,
+                0.101949,
+                0.011601
+              ],
+              [
+                0.505739,
+                0.701416,
+                0.4041,
+                0.0131
+              ],
+              [
+                0.505947,
+                0.715971,
+                0.258834,
+                0.012872
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 751,
+            "rects": [
+              [
+                0.786291,
+                0.687305,
+                0.114918,
+                0.009195
+              ],
+              [
+                0.505294,
+                0.701354,
+                0.401307,
+                0.011443
+              ],
+              [
+                0.505245,
+                0.715402,
+                0.188415,
+                0.009195
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a5",
+        "sourceId": "miller10",
+        "location": "Kết tủa",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 751,
+            "rects": [
+              [
+                0.774814,
+                0.717231,
+                0.134885,
+                0.011612
+              ],
+              [
+                0.506225,
+                0.731569,
+                0.403627,
+                0.011612
+              ],
+              [
+                0.506225,
+                0.746516,
+                0.100698,
+                0.011003
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 751,
+            "rects": [
+              [
+                0.726716,
+                0.715402,
+                0.174477,
+                0.009195
+              ],
+              [
+                0.505343,
+                0.729451,
+                0.395981,
+                0.011418
+              ],
+              [
+                0.505294,
+                0.743499,
+                0.140556,
+                0.009195
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a6",
+        "sourceId": "morgan7",
+        "location": "Thiopental · Phân bố",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 227,
+            "rects": [
+              [
+                0.392284,
+                0.287856,
+                0.438692,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 276,
+            "rects": [
+              [
+                0.856005,
+                0.797273,
+                0.047574,
+                0.01358
+              ],
+              [
+                0.074363,
+                0.819053,
+                0.561814,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a7",
+        "sourceId": "morgan7",
+        "location": "Thiopental · Phân bố",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 227,
+            "rects": [
+              [
+                0.385849,
+                0.328833,
+                0.525436,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.348431,
+                0.278019,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 276,
+            "rects": [
+              [
+                0.17598,
+                0.862614,
+                0.734412,
+                0.017405
+              ],
+              [
+                0.074265,
+                0.884394,
+                0.344338,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a8",
+        "sourceId": "miller10",
+        "location": "Chống chỉ định",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.296272,
+                0.547968,
+                0.201651,
+                0.011443
+              ],
+              [
+                0.094402,
+                0.562098,
+                0.16896,
+                0.011443
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.375882,
+                0.560664,
+                0.113399,
+                0.009195
+              ],
+              [
+                0.09366,
+                0.574713,
+                0.325735,
+                0.011405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a9",
+        "sourceId": "miller10",
+        "location": "Bảng 21.4, hàng Thiopental, cột khởi mê",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.624385,
+                0.109744,
+                0.073442,
+                0.007881
+              ],
+              [
+                0.624347,
+                0.122046,
+                0.061396,
+                0.009779
+              ],
+              [
+                0.721121,
+                0.109938,
+                0.083227,
+                0.009852
+              ],
+              [
+                0.721742,
+                0.122265,
+                0.051064,
+                0.009561
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.622601,
+                0.107004,
+                0.08685,
+                0.007407
+              ],
+              [
+                0.62251,
+                0.117911,
+                0.058165,
+                0.010018
+              ],
+              [
+                0.534562,
+                0.136766,
+                0.057961,
+                0.009267
+              ],
+              [
+                0.622288,
+                0.137267,
+                0.019111,
+                0.006856
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a10",
+        "sourceId": "miller10",
+        "location": "Chú thích dấu sao của cột khởi mê",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.624385,
+                0.109744,
+                0.073442,
+                0.007881
+              ],
+              [
+                0.624347,
+                0.122046,
+                0.061396,
+                0.009779
+              ],
+              [
+                0.721121,
+                0.109938,
+                0.083227,
+                0.009852
+              ],
+              [
+                0.721742,
+                0.122265,
+                0.051064,
+                0.009561
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.622601,
+                0.107004,
+                0.08685,
+                0.007407
+              ],
+              [
+                0.62251,
+                0.117911,
+                0.058165,
+                0.010018
+              ],
+              [
+                0.534562,
+                0.136766,
+                0.057961,
+                0.009267
+              ],
+              [
+                0.622288,
+                0.137267,
+                0.019111,
+                0.006856
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a11",
+        "sourceId": "miller10",
+        "location": "Chú thích dấu sao",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.624385,
+                0.109744,
+                0.073442,
+                0.007881
+              ],
+              [
+                0.624347,
+                0.122046,
+                0.061396,
+                0.009779
+              ],
+              [
+                0.721121,
+                0.109938,
+                0.083227,
+                0.009852
+              ],
+              [
+                0.721742,
+                0.122265,
+                0.051064,
+                0.009561
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.622601,
+                0.107004,
+                0.08685,
+                0.007407
+              ],
+              [
+                0.62251,
+                0.117911,
+                0.058165,
+                0.010018
+              ],
+              [
+                0.534562,
+                0.136766,
+                0.057961,
+                0.009267
+              ],
+              [
+                0.622288,
+                0.137267,
+                0.019111,
+                0.006856
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a12",
+        "sourceId": "morgan7",
+        "location": "Barbiturate · Thần kinh trung ương",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 229,
+            "rects": [
+              [
+                0.284942,
+                0.648631,
+                0.626085,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.669119,
+                0.533006,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 279,
+            "rects": [
+              [
+                0.218456,
+                0.482879,
+                0.63152,
+                0.017405
+              ],
+              [
+                0.073505,
+                0.504659,
+                0.390441,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a13",
+        "sourceId": "morgan7",
+        "location": "Bảng 42–3 · Liều nhi khoa",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1224,
+            "rects": [
+              [
+                0.173385,
+                0.648762,
+                0.058985,
+                0.008928
+              ],
+              [
+                0.367327,
+                0.648762,
+                0.074587,
+                0.008928
+              ],
+              [
+                0.710107,
+                0.648762,
+                0.058412,
+                0.008948
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1454,
+            "rects": [
+              [
+                0.072258,
+                0.062812,
+                0.854194,
+                0.022931
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a14",
+        "sourceId": "morgan7",
+        "location": "Câu so sánh trẻ sơ sinh và trẻ nhũ nhi",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1226,
+            "rects": [
+              [
+                0.44134,
+                0.713644,
+                0.469528,
+                0.015281
+              ],
+              [
+                0.16803,
+                0.735972,
+                0.189335,
+                0.01255
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1456,
+            "rects": [
+              [
+                0.690196,
+                0.451629,
+                0.192059,
+                0.017367
+              ],
+              [
+                0.074338,
+                0.473409,
+                0.695368,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a15",
+        "sourceId": "morgan7",
+        "location": "Bảng 42–3, hàng Thiopental",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1224,
+            "rects": [
+              [
+                0.173385,
+                0.648762,
+                0.058985,
+                0.008928
+              ],
+              [
+                0.367327,
+                0.648762,
+                0.074587,
+                0.008928
+              ],
+              [
+                0.710107,
+                0.648762,
+                0.058412,
+                0.008948
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1454,
+            "rects": [
+              [
+                0.072258,
+                0.062812,
+                0.854194,
+                0.022931
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a16",
+        "sourceId": "morgan7",
+        "location": "Tên bảng nhi khoa",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1221,
+            "rects": [
+              [
+                0.38168,
+                0.225719,
+                0.086259,
+                0.012386
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1448,
+            "rects": [
+              [
+                0.079314,
+                0.663106,
+                0.37299,
+                0.017102
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a17",
+        "sourceId": "morgan7",
+        "location": "Câu so sánh theo tuổi",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1226,
+            "rects": [
+              [
+                0.44134,
+                0.713644,
+                0.469528,
+                0.015281
+              ],
+              [
+                0.16803,
+                0.735972,
+                0.189335,
+                0.01255
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1456,
+            "rects": [
+              [
+                0.690196,
+                0.451629,
+                0.192059,
+                0.017367
+              ],
+              [
+                0.074338,
+                0.473409,
+                0.695368,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a18",
+        "sourceId": "miller10",
+        "location": "Gây mê toàn thân mổ lấy thai",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2384,
+            "rects": [
+              [
+                0.614103,
+                0.804962,
+                0.295766,
+                0.011506
+              ],
+              [
+                0.505936,
+                0.817982,
+                0.299931,
+                0.013405
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2384,
+            "rects": [
+              [
+                0.708546,
+                0.813538,
+                0.197631,
+                0.011443
+              ],
+              [
+                0.505131,
+                0.827586,
+                0.116462,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a19",
+        "sourceId": "miller10",
+        "location": "Bảng 21.4",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.624385,
+                0.109744,
+                0.073442,
+                0.007881
+              ],
+              [
+                0.624347,
+                0.122046,
+                0.061396,
+                0.009779
+              ],
+              [
+                0.721121,
+                0.109938,
+                0.083227,
+                0.009852
+              ],
+              [
+                0.721742,
+                0.122265,
+                0.051064,
+                0.009561
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 756,
+            "rects": [
+              [
+                0.622601,
+                0.107004,
+                0.08685,
+                0.007407
+              ],
+              [
+                0.62251,
+                0.117911,
+                0.058165,
+                0.010018
+              ],
+              [
+                0.718601,
+                0.118743,
+                0.049699,
+                0.008235
+              ],
+              [
+                0.534562,
+                0.136766,
+                0.057961,
+                0.009267
+              ],
+              [
+                0.622288,
+                0.137267,
+                0.019111,
+                0.006856
+              ],
+              [
+                0.719503,
+                0.137267,
+                0.031529,
+                0.006856
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a20",
+        "sourceId": "morgan7",
+        "location": "Thiopental · Phân bố",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 227,
+            "rects": [
+              [
+                0.829001,
+                0.392139,
+                0.082291,
+                0.011881
+              ],
+              [
+                0.167298,
+                0.409005,
+                0.53144,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 277,
+            "rects": [
+              [
+                0.672745,
+                0.065265,
+                0.211225,
+                0.017405
+              ],
+              [
+                0.074363,
+                0.087045,
+                0.514583,
+                0.01358
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a21",
+        "sourceId": "miller10",
+        "location": "Dược lực học — Hệ thần kinh trung ương",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 754,
+            "rects": [
+              [
+                0.202625,
+                0.532335,
+                0.295306,
+                0.011953
+              ],
+              [
+                0.094251,
+                0.547095,
+                0.372859,
+                0.011964
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 754,
+            "rects": [
+              [
+                0.263154,
+                0.532567,
+                0.23165,
+                0.011418
+              ],
+              [
+                0.093791,
+                0.546616,
+                0.395735,
+                0.011443
+              ],
+              [
+                0.093529,
+                0.56143,
+                0.026618,
+                0.008429
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "drug",
+      "class": {
+        "sourceId": "morgan7",
+        "value": "Barbiturate",
+        "anchorIds": [
+          "a1"
+        ]
+      },
+      "forms": [
+        {
+          "sourceId": "morgan7",
+          "value": "Dung dịch 2,5% dùng khởi mê IV.",
+          "anchorIds": [
+            "a2"
+          ]
+        },
+        {
+          "sourceId": "miller10",
+          "value": "Miller mô tả hoàn nguyên bằng nước, glucose 5% hoặc nước muối sinh lý để được dung dịch thiopental 2,5%. Sách lưu ý nguy cơ kết tủa khi hoàn nguyên bằng Ringer lactat hoặc trộn với dung dịch acid.",
+          "anchorIds": [
+            "a3",
+            "a4",
+            "a5"
+          ]
+        }
+      ],
+      "doses": [
+        {
+          "rowId": "dose-1",
+          "displayGroup": "Thiopental · Khởi mê · không nêu · IV",
+          "purpose": "Khởi mê",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "3–4",
+            "anchorIds": [
+              "a9",
+              "a10"
+            ],
+            "corroborated": true
+          },
+          "unit": "mg/kg",
+          "notes": [
+            {
+              "sourceId": "miller10",
+              "value": "Chú thích chỉ nêu liều IV tính theo cân nặng ở hai nhóm tuổi gần tương đương nhau.",
+              "anchorIds": [
+                "a11"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-2",
+          "displayGroup": "Thiopental · Khởi mê · không nêu · IV",
+          "purpose": "Khởi mê",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "3–6",
+            "anchorIds": [
+              "a2"
+            ],
+            "corroborated": true
+          },
+          "unit": "mg/kg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-3",
+          "displayGroup": "Thiopental · Kiểm soát ngắn cơn động kinh cơn lớn, liều cố định · không nêu · IV",
+          "purpose": "Kiểm soát nhanh, trong thời gian ngắn, phần lớn các cơn động kinh loại cơn lớn (grand mal)",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "50–100",
+            "anchorIds": [
+              "a12"
+            ]
+          },
+          "unit": "mg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-4",
+          "displayGroup": "Thiopental · Khởi mê · trẻ em · IV",
+          "purpose": "Khởi mê",
+          "population": "trẻ em",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "5–6",
+            "anchorIds": [
+              "a13"
+            ],
+            "corroborated": true
+          },
+          "unit": "mg/kg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-5",
+          "displayGroup": "Thiopental · Khởi mê · trẻ sơ sinh · IV",
+          "purpose": "Khởi mê",
+          "population": "trẻ sơ sinh",
+          "route": "không nêu",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "3–4",
+            "anchorIds": [
+              "a14"
+            ]
+          },
+          "unit": "mg/kg",
+          "notes": [
+            {
+              "sourceId": "morgan7",
+              "value": "Bảng nhi khoa chung ghi đường IV cho khởi mê, không phân tách hai lứa tuổi ở hàng này.",
+              "anchorIds": [
+                "a15",
+                "a16"
+              ]
+            },
+            {
+              "sourceId": "morgan7",
+              "value": "Đoạn so sánh riêng ghi liều khởi mê ở trẻ sơ sinh thấp hơn ở trẻ nhũ nhi.",
+              "anchorIds": [
+                "a17"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-6",
+          "displayGroup": "Thiopental · Khởi mê · trẻ nhũ nhi · IV",
+          "purpose": "Khởi mê",
+          "population": "trẻ nhũ nhi",
+          "route": "không nêu",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "5–6",
+            "anchorIds": [
+              "a14"
+            ]
+          },
+          "unit": "mg/kg",
+          "notes": [
+            {
+              "sourceId": "morgan7",
+              "value": "Bảng nhi khoa chung ghi đường IV cho khởi mê, không phân tách hai lứa tuổi ở hàng này.",
+              "anchorIds": [
+                "a15",
+                "a16"
+              ]
+            },
+            {
+              "sourceId": "morgan7",
+              "value": "Đoạn so sánh riêng ghi liều khởi mê ở trẻ sơ sinh thấp hơn ở trẻ nhũ nhi.",
+              "anchorIds": [
+                "a17"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-7",
+          "displayGroup": "Thiopental · Khởi mê mổ lấy thai · sản phụ · IV",
+          "purpose": "Khởi mê mổ lấy thai",
+          "population": "sản phụ",
+          "route": "IV",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "4–6",
+            "anchorIds": [
+              "a18"
+            ],
+            "corroborated": true
+          },
+          "unit": "mg/kg",
+          "notes": []
+        }
+      ],
+      "onset": [
+        {
+          "condition": "Khởi mê IV với 3–4 mg/kg",
+          "level": "primary",
+          "time": {
+            "sourceId": "miller10",
+            "value": "10–30 giây",
+            "anchorIds": [
+              "a19"
+            ],
+            "corroborated": true
+          },
+          "qualitative": false,
+          "notes": []
+        },
+        {
+          "condition": "Thời gian thường gặp đến khi mất ý thức, đoạn này không nêu liều",
+          "level": "additional",
+          "time": {
+            "sourceId": "morgan7",
+            "value": "Trong vòng 30 giây",
+            "anchorIds": [
+              "a20"
+            ],
+            "corroborated": true
+          },
+          "qualitative": false,
+          "notes": []
+        }
+      ],
+      "duration": [
+        {
+          "condition": "Thời gian đến khi tỉnh sau một liều thiopental đơn",
+          "level": "primary",
+          "time": {
+            "sourceId": "miller10",
+            "value": "5–10 phút",
+            "anchorIds": [
+              "a21"
+            ]
+          },
+          "qualitative": false,
+          "notes": []
+        },
+        {
+          "condition": "Thời gian thường gặp đến khi tỉnh lại sau mất ý thức, đoạn này không nêu liều",
+          "level": "primary",
+          "time": {
+            "sourceId": "morgan7",
+            "value": "Trong vòng 20 phút",
+            "anchorIds": [
+              "a20"
+            ],
+            "corroborated": true
+          },
+          "qualitative": false,
+          "notes": []
+        }
+      ],
+      "cautions": [
+        {
+          "sourceId": "morgan7",
+          "value": "Giảm thể tích tuần hoàn có thể làm tăng nồng độ ở não và tim, khiến huyết áp giảm nhiều hơn.",
+          "anchorIds": [
+            "a6",
+            "a7"
+          ]
+        },
+        {
+          "sourceId": "miller10",
+          "value": "Miller liệt kê bất ổn tim mạch nặng hoặc sốc trong các chống chỉ định.",
+          "anchorIds": [
+            "a8"
+          ]
+        }
+      ],
+      "missing": [
+        "Quy cách lọ.",
+        "Thời gian tác dụng cụ thể của liều 3–4 mg/kg."
+      ]
+    }
+  }
+}
