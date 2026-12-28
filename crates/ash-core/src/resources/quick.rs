@@ -4,7 +4,7 @@ mod model;
 mod validate;
 
 use super::{Connection, OptionalExtension, Result, db, digest, pack, uuid};
-pub use model::{Anchor, Edition, Item, Page, Payload, R1Reference};
+pub use model::{Anchor, Edition, Item, Page, Payload, R1Reference, VerifiedR1};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
@@ -366,6 +366,7 @@ impl Item {
             model::Content::Formula { .. } => "formula",
             model::Content::Score { .. } => "score",
             model::Content::Flowchart { .. } => "flowchart",
+            model::Content::Guideline { .. } => "guideline",
         };
         Ok(json!({
             "itemId": self.item_id, "revisionId": self.revision_id, "kind": kind,
@@ -389,23 +390,24 @@ impl Item {
         Ok(detail)
     }
 
-    /// Chỉ cấp liên kết cho đúng mẫu R1 đang hoạt động trong kho hiện tại.
+    /// Chỉ cấp liên kết cho đúng mẫu tích hợp (R1/R2) đang hoạt động trong kho hiện tại.
     /// Không lưu kết quả trên gói dùng chung giữa các lần mở kho.
-    pub fn verified_r1(&self, c: &Connection) -> Result<Option<&R1Reference>> {
+    pub fn verified_r1(&self, c: &Connection) -> Result<Option<VerifiedR1<'_>>> {
         let Some(link) = &self.payload.r1 else {
             return Ok(None);
         };
-        let kind = match self.payload.content {
-            model::Content::Formula { .. } => "formula",
-            model::Content::Score { .. } => "score",
-            model::Content::Flowchart { .. } => "osce",
+        let allowed_kinds: &[&str] = match self.payload.content {
+            model::Content::Formula { .. } => &["formula"],
+            model::Content::Score { .. } => &["score"],
+            model::Content::Flowchart { .. } => &["osce"],
+            model::Content::Guideline { .. } => &["osce", "score", "formula"],
             model::Content::Drug { .. } => return Ok(None),
         };
-        // resource_pack là bảng tạm chỉ do pack::install tạo sau khi kiểm ghim R1.
+        // resource_pack là bảng tạm chỉ do pack::install tạo sau khi kiểm ghim R1/R2.
         let Some(meta) = pack::metadata(c, &link.item_id)? else {
             return Ok(None);
         };
-        if meta["packVersion"] != "R1"
+        if !matches!(meta["packVersion"].as_str(), Some("R1" | "R2"))
             || meta["itemId"] != link.item_id
             || meta["revisionId"] != link.revision_id
             || meta["sha256"] != link.sha256
@@ -428,7 +430,16 @@ impl Item {
             return Ok(None);
         };
         let body: Value = serde_json::from_str(&raw)?;
-        Ok((body["kind"] == kind && digest(&body) == link.sha256).then_some(link))
+        let Some(&target_kind) = body["kind"]
+            .as_str()
+            .and_then(|k| allowed_kinds.iter().find(|&&allowed| allowed == k))
+        else {
+            return Ok(None);
+        };
+        Ok((digest(&body) == link.sha256).then_some(VerifiedR1 {
+            reference: link,
+            target_kind,
+        }))
     }
 }
 

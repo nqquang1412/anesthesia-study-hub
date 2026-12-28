@@ -268,7 +268,7 @@ pub fn query_qbank_stats(conn: &Connection) -> Result<QBankStats, QBankImportErr
         |r| r.get(0),
     )?;
     let module_count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM qbank_modules AS m
+        "SELECT COUNT(DISTINCT m.external_id) FROM qbank_modules AS m
          JOIN qbank_releases AS r ON r.id = m.release_id
          WHERE r.is_published = 1
            AND r.id = (
@@ -283,7 +283,8 @@ pub fn query_qbank_stats(conn: &Connection) -> Result<QBankStats, QBankImportErr
         |r| r.get(0),
     )?;
     let lesson_count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM qbank_lessons AS l
+        "SELECT COUNT(DISTINCT m.external_id || ':' || l.external_id) FROM qbank_lessons AS l
+         JOIN qbank_modules AS m ON m.release_id = l.release_id AND m.external_id = l.module_external_id
          JOIN qbank_releases AS r ON r.id = l.release_id
          WHERE r.is_published = 1
            AND r.id = (

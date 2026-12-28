@@ -105,6 +105,37 @@ pub(super) fn payload(
             runs::validate(nodes, &ids)?;
             refs.used.extend(nodes.iter().map(|n| &n.source));
         }
+        Content::Guideline {
+            organization,
+            published_year,
+            supersedes,
+            key_updates,
+            recommendations,
+            thresholds,
+            pitfalls,
+        } => {
+            if blank(organization)
+                || !(1990..=2100).contains(published_year)
+                || supersedes.as_deref().is_some_and(blank)
+                || key_updates.is_empty()
+                || recommendations.is_empty()
+            {
+                return Err("invalid_guideline".into());
+            }
+            for text in key_updates.iter().chain(pitfalls) {
+                refs.text(text)?;
+            }
+            for rec in recommendations {
+                if blank(&rec.section) || rec.strength.as_deref().is_some_and(blank) {
+                    return Err("invalid_guideline".into());
+                }
+                refs.text(&rec.statement)?;
+                if !rec.textbook_anchor_ids.is_empty() {
+                    refs.check(&rec.textbook_anchor_ids, None)?;
+                }
+            }
+            refs.table(thresholds)?;
+        }
     }
     if refs.used != ids {
         return Err("unused_anchor".into());

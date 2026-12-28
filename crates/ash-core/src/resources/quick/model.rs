@@ -74,7 +74,7 @@ pub struct Page {
     pub rects: Vec<[f64; 4]>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct R1Reference {
     pub item_id: String,
@@ -82,8 +82,21 @@ pub struct R1Reference {
     pub sha256: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedR1<'a> {
+    #[serde(flatten)]
+    pub reference: &'a R1Reference,
+    pub target_kind: &'static str,
+}
+
 #[derive(Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub(super) enum Content {
     Drug {
         class: Cited,
@@ -109,6 +122,29 @@ pub(super) enum Content {
     },
     /// Trong gói Tra nhanh, Node.source là anchorId của cả cặp trang.
     Flowchart { nodes: Vec<Node> },
+    Guideline {
+        organization: String,
+        published_year: u16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        supersedes: Option<String>,
+        key_updates: Vec<Cited>,
+        recommendations: Vec<GuidelineRec>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        thresholds: Vec<Lookup>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pitfalls: Vec<Cited>,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct GuidelineRec {
+    pub section: String,
+    pub statement: Cited,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub textbook_anchor_ids: Vec<String>,
 }
 
 /// Một giá trị hoặc một câu ghi chú. Tất cả đích thuộc đúng một đầu sách.

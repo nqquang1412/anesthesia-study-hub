@@ -550,3 +550,156 @@ fn unchanged_question_with_diverged_head_does_not_reset_srs_cards() {
     assert_eq!(due_after, future_due);
     assert_eq!(pinned_after, Some(q1_rev1_id));
 }
+
+#[test]
+fn multi_source_qbank_stats_deduplicates_shared_13_modules_and_98_lessons() {
+    use serde_json::{Value, json};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+
+    // Dựng taxonomy chuẩn gồm 13 học phần và 98 bài giảng dùng chung giữa 2 catalog.
+    let modules: Vec<Value> = (1..=13)
+        .map(|m| {
+            let tag = common::gmhs_fixture::sha256_text(&format!("mod-{m}"));
+            json!({
+                "id": format!("GMHS-M{m:02}"),
+                "code": m,
+                "name": format!("Học phần GMHS {m:02} · {}", &tag[..8]),
+                "isSystemSeed": true,
+                "orderIndex": m,
+                "createdAt": format!("2026-01-{m:02}T00:00:00Z"),
+                "updatedAt": format!("2026-01-{m:02}T00:00:00Z"),
+                "deletedAt": null
+            })
+        })
+        .collect();
+
+    let mut lessons: Vec<Value> = Vec::with_capacity(98);
+    let mut per_mod_order = [0usize; 13];
+    for idx in 1..=98 {
+        let mod_idx = (idx - 1) % 13;
+        per_mod_order[mod_idx] += 1;
+        let m = mod_idx + 1;
+        let ord = per_mod_order[mod_idx];
+        let tag = common::gmhs_fixture::sha256_text(&format!("les-{idx}"));
+        lessons.push(json!({
+            "id": format!("GMHS-L{idx:03}"),
+            "moduleId": format!("GMHS-M{m:02}"),
+            "name": format!("Bài giảng chuyên đề {idx:03} · {}", &tag[..12]),
+            "orderIndex": ord,
+            "createdAt": format!("2026-02-{:02}T{:02}:{:02}:00Z", (idx % 28) + 1, idx % 24, (idx * 7) % 60),
+            "updatedAt": format!("2026-03-{:02}T{:02}:{:02}:00Z", (idx % 28) + 1, (idx * 3) % 24, (idx * 11) % 60),
+            "deletedAt": null
+        }));
+    }
+
+    // Catalog 1: Gói gốc với 13 modules / 98 lessons và 5 câu hỏi.
+    let base_zip = tmp.path().join("gmhs_base.zip");
+    let mut base_fixture = GmhsSyntheticFixture::new();
+    base_fixture.taxonomy["modules"] = Value::Array(modules.clone());
+    base_fixture.taxonomy["lessons"] = Value::Array(lessons.clone());
+    for (i, qid) in ["LAB-Q1", "LAB-Q2", "LAB-Q3", "LAB-Q4", "LAB-Q5"]
+        .into_iter()
+        .enumerate()
+    {
+        let q = base_fixture.question_mut(qid);
+        let m = (i % 13) + 1;
+        q.insert("moduleId".to_string(), json!(format!("GMHS-M{m:02}")));
+        q.insert("lessonId".to_string(), json!(format!("GMHS-L{:03}", i + 1)));
+    }
+    base_fixture.write_zip(&base_zip);
+
+    // Catalog 2: Gói mở rộng gmhs-expansion-2026 dùng chung nguyên văn 13 modules / 98 lessons, thêm 2 câu mới.
+    let exp_zip = tmp.path().join("gmhs_expansion_2026.zip");
+    let mut exp_fixture = GmhsSyntheticFixture::new();
+    exp_fixture.manifest["catalogId"] = json!("gmhs-expansion-2026");
+    exp_fixture.taxonomy["modules"] = Value::Array(modules);
+    exp_fixture.taxonomy["lessons"] = Value::Array(lessons);
+    exp_fixture.case_registry["cases"] = json!({});
+    exp_fixture.case_registry["items"] = json!({});
+    exp_fixture.media_manifest["assets"] = json!([]);
+    exp_fixture.media_manifest["bindings"] = json!([]);
+    exp_fixture.media_manifest["v12FallbackMap"] = json!({});
+    exp_fixture.media_bytes_by_path.clear();
+    exp_fixture.revisions_index["entries"] = json!([]);
+
+    let template_q = base_fixture.sync_bundle["payload"]["questions"][1].clone();
+    let mut q_exp1 = template_q.clone();
+    q_exp1["id"] = json!("EXP-2026-Q1");
+    q_exp1["moduleId"] = json!("GMHS-M04");
+    q_exp1["lessonId"] = json!("GMHS-L004");
+    q_exp1["stem"] = json!("Bệnh nhân dùng rivaroxaban trước gây tê tủy sống theo ASRA 2025. Thời gian ngưng tối thiểu?");
+    q_exp1["keyInfoPhrases"] = json!(["rivaroxaban", "ASRA 2025"]);
+
+    let mut q_exp2 = template_q;
+    q_exp2["id"] = json!("EXP-2026-Q2");
+    q_exp2["moduleId"] = json!("GMHS-M07");
+    q_exp2["lessonId"] = json!("GMHS-L007");
+    q_exp2["stem"] = json!("Theo ASA 2023, ngưỡng TOF ratio tại cơ khép ngón cái trước khi rút nội khí quản là bao nhiêu?");
+    q_exp2["keyInfoPhrases"] = json!(["ASA 2023", "TOF ratio"]);
+
+    exp_fixture.sync_bundle["payload"]["questions"] = Value::Array(vec![q_exp1, q_exp2]);
+    exp_fixture.write_zip(&exp_zip);
+
+    let now = 1_893_456_000_000i64;
+    let s_base = import_gmhs_zip(&mut conn, &layout, &renderer, &base_zip, now).unwrap();
+    assert_eq!(s_base.new_count, 5);
+
+    let s_exp = import_gmhs_zip(&mut conn, &layout, &renderer, &exp_zip, now + 1_000).unwrap();
+    assert_eq!(s_exp.catalog_id, "gmhs-expansion-2026");
+    assert_eq!(s_exp.new_count, 2);
+
+    let stats = query_qbank_stats(&conn).unwrap();
+    assert_eq!(
+        stats,
+        QBankStats {
+            source_count: 2,
+            release_count: 2,
+            module_count: 13,
+            lesson_count: 98,
+            question_count: 7,
+            case_count: 1,
+            svg_asset_count: 2,
+        }
+    );
+
+    // Nâng cấp catalog mở rộng lên catalogVersion = 2 thêm câu thứ 3: release_count tăng lên 3,
+    // nhưng module_count và lesson_count vẫn giữ đúng 13 và 98.
+    let exp_v2_zip = tmp.path().join("gmhs_expansion_2026_v2.zip");
+    exp_fixture.set_edition(2);
+    let mut q_exp3 = base_fixture.sync_bundle["payload"]["questions"][1].clone();
+    q_exp3["id"] = json!("EXP-2026-Q3");
+    q_exp3["moduleId"] = json!("GMHS-M13");
+    q_exp3["lessonId"] = json!("GMHS-L091");
+    q_exp3["stem"] = json!("Theo DAS 2025, số lần thử đặt nội khí quản tối đa ở Kế hoạch A là bao nhiêu?");
+    q_exp3["keyInfoPhrases"] = json!(["DAS 2025", "Kế hoạch A"]);
+    exp_fixture.sync_bundle["payload"]["questions"]
+        .as_array_mut()
+        .unwrap()
+        .push(q_exp3);
+    exp_fixture.write_zip(&exp_v2_zip);
+
+    let s_exp_v2 = import_gmhs_zip(&mut conn, &layout, &renderer, &exp_v2_zip, now + 2_000).unwrap();
+    assert_eq!(s_exp_v2.catalog_version, 2);
+    assert_eq!(s_exp_v2.new_count, 1);
+    assert_eq!(s_exp_v2.unchanged_count, 2);
+
+    let stats_v2 = query_qbank_stats(&conn).unwrap();
+    assert_eq!(
+        stats_v2,
+        QBankStats {
+            source_count: 2,
+            release_count: 3,
+            module_count: 13,
+            lesson_count: 98,
+            question_count: 8,
+            case_count: 1,
+            svg_asset_count: 2,
+        }
+    );
+    verify_database_integrity(&conn).unwrap();
+}

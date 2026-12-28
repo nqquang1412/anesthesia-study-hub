@@ -354,3 +354,207 @@ fn rejects_missing_coefficient_score_or_node_sources_and_cyclic_graph() {
     reject(3, "/payload/content/nodes/1/edges/0/target", json!("missing"));
     reject(3, "/payload/content/nodes/1/edges/0/target", json!("left"));
 }
+
+pub(super) fn valid_guideline_value() -> Value {
+    let payload = json!({
+        "title": "Khuyến cáo theo dõi và hóa giải giãn cơ giả lập",
+        "aliases": ["TOF", "sugammadex", "NMB 2023"],
+        "group": "Giãn cơ",
+        "scope": "Phục vụ học tập, không thay thế phác đồ lâm sàng",
+        "sources": [
+            {
+                "sourceId": "gl",
+                "title": "ASA Practice Guidelines for Monitoring and Antagonism of Neuromuscular Blockade",
+                "edition": "Anesthesiology 2023",
+                "version": "2023",
+                "author": "ASA Task Force",
+                "location": "Recommendations 1–6",
+                "rights": "Tóm tắt học thuật đối chiếu ngoại tuyến",
+                "checked": "2026-12-20"
+            },
+            {
+                "sourceId": "a",
+                "title": "Tài liệu giả a",
+                "edition": "QA a",
+                "version": "1",
+                "author": "QA",
+                "location": "Chương 24",
+                "rights": "Dữ liệu giả dùng trong kiểm thử",
+                "checked": "2026-12-20"
+            }
+        ],
+        "anchors": [
+            {
+                "anchorId": "gl-1",
+                "sourceId": "gl",
+                "location": "Recommendation 1, p. 18",
+                "pages": []
+            },
+            {
+                "anchorId": "book-a1",
+                "sourceId": "a",
+                "location": "Chương 24, trang 2",
+                "pages": [
+                    {
+                        "editionId": "pdf-a",
+                        "pdfPage": 2,
+                        "printedLabel": "24",
+                        "rects": [[0.1, 0.2, 0.4, 0.1]]
+                    }
+                ]
+            }
+        ],
+        "content": {
+            "kind": "guideline",
+            "organization": "ASA · 2023",
+            "publishedYear": 2023,
+            "supersedes": "Cập nhật thực hành theo dõi định tính cũ",
+            "keyUpdates": [
+                {
+                    "sourceId": "gl",
+                    "value": "Khuyến cáo theo dõi định lượng tại cơ khép ngón cái và xác nhận TOF ratio >= 0,9 trước rút ống.",
+                    "anchorIds": ["gl-1"]
+                }
+            ],
+            "recommendations": [
+                {
+                    "section": "Theo dõi định lượng & hóa giải",
+                    "statement": {
+                        "sourceId": "gl",
+                        "value": "Ưu tiên sugammadex hơn neostigmine ở mức phong bế sâu, trung bình và nông do rocuronium/vecuronium.",
+                        "anchorIds": ["gl-1"]
+                    },
+                    "strength": "Strong · Moderate",
+                    "textbookAnchorIds": ["book-a1"]
+                }
+            ],
+            "thresholds": [
+                {
+                    "label": "Ngưỡng rút NKQ an toàn",
+                    "value": "TOF ratio >= 0,90 tại adductor pollicis",
+                    "anchorIds": ["gl-1", "book-a1"]
+                }
+            ],
+            "pitfalls": [
+                {
+                    "sourceId": "gl",
+                    "value": "Đánh giá lâm sàng đơn thuần (nâng đầu 5 giây) không loại trừ được giãn cơ tồn dư.",
+                    "anchorIds": ["gl-1"]
+                }
+            ]
+        }
+    });
+    json!({
+        "packVersion": 1,
+        "itemId": "quick-gl-test",
+        "revisionId": "00000000-0000-4000-8000-000000000099",
+        "language": "vi",
+        "reviewedOn": "2026-12-26",
+        "sha256": digest(&payload),
+        "payload": payload
+    })
+}
+
+fn load_single_guideline(item: &Value) -> Pack {
+    let raw = item.to_string();
+    let hash = db::sha256_hex_bytes(raw.as_bytes());
+    let files = [("quick-gl-test", PinnedFile { raw: &raw, sha256: &hash })];
+    load(Some(CATALOG), &files)
+}
+
+#[test]
+fn guideline_content_validates_cross_source_textbook_anchors_and_optional_fields() {
+    let full = valid_guideline_value();
+    let pack = load_single_guideline(&full);
+    assert_eq!(pack.skipped, 0);
+    assert_eq!(pack.items.len(), 1);
+
+    let c = db::open_in_memory_database().unwrap();
+    let summary = pack.items[0].summary(&c).unwrap();
+    assert_eq!(summary["kind"], "guideline");
+    assert_eq!(summary["itemId"], "quick-gl-test");
+    assert!(summary["r1"].is_null());
+
+    let detail = pack.items[0].detail(&c).unwrap();
+    assert_eq!(detail["kind"], "guideline");
+    assert_eq!(detail["content"]["kind"], "guideline");
+    assert_eq!(detail["content"]["organization"], "ASA · 2023");
+    assert_eq!(detail["content"]["publishedYear"], 2023);
+    assert_eq!(
+        detail["content"]["recommendations"][0]["textbookAnchorIds"],
+        json!(["book-a1"])
+    );
+
+    // Các trường tùy chọn (supersedes, strength, textbookAnchorIds, thresholds, pitfalls) được phép lược bỏ.
+    let mut minimal = valid_guideline_value();
+    minimal["payload"]["sources"] = json!([minimal["payload"]["sources"][0].clone()]);
+    minimal["payload"]["anchors"] = json!([minimal["payload"]["anchors"][0].clone()]);
+    let content = minimal["payload"]["content"].as_object_mut().unwrap();
+    content.remove("supersedes");
+    content.remove("thresholds");
+    content.remove("pitfalls");
+    let rec = content["recommendations"][0].as_object_mut().unwrap();
+    rec.remove("strength");
+    rec.remove("textbookAnchorIds");
+    minimal["sha256"] = json!(digest(&minimal["payload"]));
+
+    let min_pack = load_single_guideline(&minimal);
+    assert_eq!(min_pack.skipped, 0);
+    let min_detail = min_pack.items[0].detail(&c).unwrap();
+    assert!(min_detail["content"].get("supersedes").is_none());
+    assert!(min_detail["content"].get("thresholds").is_none());
+    assert!(min_detail["content"].get("pitfalls").is_none());
+    assert!(min_detail["content"]["recommendations"][0].get("strength").is_none());
+    assert!(min_detail["content"]["recommendations"][0].get("textbookAnchorIds").is_none());
+}
+
+#[test]
+fn rejects_invalid_guideline_fields_wrong_book_and_unused_anchors() {
+    for (path, value) in [
+        ("/payload/content/organization", json!("   ")),
+        ("/payload/content/publishedYear", json!(1989)),
+        ("/payload/content/publishedYear", json!(2101)),
+        ("/payload/content/supersedes", json!("  ")),
+        ("/payload/content/keyUpdates", json!([])),
+        ("/payload/content/keyUpdates/0/value", json!("")),
+        ("/payload/content/keyUpdates/0/anchorIds", json!(["book-a1"])),
+        ("/payload/content/recommendations", json!([])),
+        ("/payload/content/recommendations/0/section", json!(" ")),
+        ("/payload/content/recommendations/0/strength", json!(" ")),
+        ("/payload/content/recommendations/0/statement/anchorIds", json!(["book-a1"])),
+        ("/payload/content/recommendations/0/textbookAnchorIds", json!(["missing"])),
+        ("/payload/content/recommendations/0/textbookAnchorIds", json!(["book-a1", "book-a1"])),
+        ("/payload/content/recommendations/0/textbookAnchorIds", json!([""])),
+        ("/payload/content/thresholds/0/label", json!("")),
+        ("/payload/content/thresholds/0/value", json!(" ")),
+        ("/payload/content/thresholds/0/anchorIds", json!(["missing"])),
+        ("/payload/content/pitfalls/0/value", json!(" ")),
+        ("/payload/content/pitfalls/0/anchorIds", json!(["book-a1"])),
+    ] {
+        let mut bad = valid_guideline_value();
+        *bad.pointer_mut(path).unwrap_or_else(|| panic!("missing {path}")) = value;
+        bad["sha256"] = json!(digest(&bad["payload"]));
+        let pack = load_single_guideline(&bad);
+        assert_eq!(pack.skipped, 1, "Không từ chối Guideline lỗi tại {path}");
+        assert!(pack.items.is_empty());
+    }
+
+    // Từ chối trường không xác định (deny_unknown_fields) trên cả Content::Guideline và GuidelineRec.
+    let mut bad_unknown_top = valid_guideline_value();
+    bad_unknown_top["payload"]["content"]["unknownField"] = json!("x");
+    bad_unknown_top["sha256"] = json!(digest(&bad_unknown_top["payload"]));
+    assert_eq!(load_single_guideline(&bad_unknown_top).skipped, 1);
+
+    let mut bad_unknown_rec = valid_guideline_value();
+    bad_unknown_rec["payload"]["content"]["recommendations"][0]["unknownRecField"] = json!("x");
+    bad_unknown_rec["sha256"] = json!(digest(&bad_unknown_rec["payload"]));
+    assert_eq!(load_single_guideline(&bad_unknown_rec).skipped, 1);
+
+    // Thừa Anchor không được tham chiếu ở cả statement, textbookAnchorIds lẫn thresholds -> unused_anchor.
+    let mut unused = valid_guideline_value();
+    unused["payload"]["content"]["recommendations"][0]["textbookAnchorIds"] = json!([]);
+    unused["payload"]["content"]["thresholds"][0]["anchorIds"] = json!(["gl-1"]);
+    unused["sha256"] = json!(digest(&unused["payload"]));
+    let pack = load_single_guideline(&unused);
+    assert_eq!(pack.skipped, 1, "Không từ chối unused_anchor trên Guideline");
+}
