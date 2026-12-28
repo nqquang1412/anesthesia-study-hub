@@ -1,0 +1,1488 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-dexamethasone",
+  "revisionId": "c6be20e2-8cf9-5df1-9693-02f1dd04a2fd",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "2be9760851b3cf3df755e236be6ff4b7a59216a5fcc1c18eff476761b95374d3",
+  "payload": {
+    "title": "Dexamethasone",
+    "aliases": [
+      "Dexamethason",
+      "Decadron",
+      "corticosteroid",
+      "PONV"
+    ],
+    "group": "Chống nôn",
+    "scope": "Tài liệu học tập đối chiếu trực tiếp từ giáo trình gốc tiếng Anh và bản dịch tiếng Việt hoàn nguyên. Không dùng để tính liều hoặc chỉ định điều trị cho bệnh nhân.",
+    "sources": [
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Hộp 76.9 · Người lớn · PONV · Xử trí phản vệ · Steroid · Chống nôn · Giảm đau · Phân tích gộp · Giảm đau · Liều duy nhất (+8 mục)",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "morgan7",
+        "author": "John F. Butterworth IV, David C. Mackey, John D. Wasnick",
+        "title": "Morgan",
+        "edition": "7",
+        "version": "Morgan & Mikhail's Clinical Anesthesiology, ấn bản 7 (2022)",
+        "location": "Chống nôn sau mổ · Dexamethasone · Chống nôn · Dexamethasone · Thời điểm · Bảng 42–3 · Liều nhi khoa · Croup · Tắc nghẽn đường thở",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "oxford5",
+        "author": "Rachel Freedman, Lara Herbert, Aidan O'Donnell, Nicola Ross",
+        "title": "Oxford",
+        "edition": "5",
+        "version": "Oxford Handbook of Anaesthesia, ấn bản 5 (2022)",
+        "location": "Bảng 42.1 · Dexamethasone",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "a1",
+        "sourceId": "miller10",
+        "location": "Hộp 76.9 · Người lớn",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3102,
+            "rects": [
+              [
+                0.533929,
+                0.558069,
+                0.079205,
+                0.007153
+              ],
+              [
+                0.534602,
+                0.570081,
+                0.220908,
+                0.009528
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3102,
+            "rects": [
+              [
+                0.534806,
+                0.591359,
+                0.093639,
+                0.00787
+              ],
+              [
+                0.535375,
+                0.609185,
+                0.314694,
+                0.010085
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a2",
+        "sourceId": "oxford5",
+        "location": "Bảng 42.1 · Dexamethasone",
+        "pages": [
+          {
+            "editionId": "oxford5",
+            "pdfPage": 1209,
+            "rects": [
+              [
+                0.8789,
+                0.199,
+                0.0165,
+                0.0148
+              ],
+              [
+                0.7715,
+                0.2206,
+                0.1301,
+                0.0201
+              ],
+              [
+                0.7712,
+                0.2439,
+                0.1207,
+                0.0201
+              ],
+              [
+                0.7711,
+                0.2668,
+                0.1065,
+                0.0205
+              ]
+            ]
+          },
+          {
+            "editionId": "oxford5_en",
+            "pdfPage": 1209,
+            "rects": [
+              [
+                0.7563,
+                0.2403,
+                0.094,
+                0.0173
+              ],
+              [
+                0.7562,
+                0.2668,
+                0.1083,
+                0.0227
+              ],
+              [
+                0.7563,
+                0.2933,
+                0.1278,
+                0.0227
+              ],
+              [
+                0.7565,
+                0.3197,
+                0.0638,
+                0.0227
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a3",
+        "sourceId": "miller10",
+        "location": "PONV",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3102,
+            "rects": [
+              [
+                0.849768,
+                0.19192,
+                0.079578,
+                0.0103
+              ],
+              [
+                0.525792,
+                0.206171,
+                0.403471,
+                0.011552
+              ],
+              [
+                0.525806,
+                0.218954,
+                0.279497,
+                0.013021
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3102,
+            "rects": [
+              [
+                0.67299,
+                0.209451,
+                0.253154,
+                0.011418
+              ],
+              [
+                0.52531,
+                0.223499,
+                0.400866,
+                0.011418
+              ],
+              [
+                0.524739,
+                0.237548,
+                0.111487,
+                0.009195
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a4",
+        "sourceId": "miller10",
+        "location": "Xử trí phản vệ",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1218,
+            "rects": [
+              [
+                0.09422,
+                0.177277,
+                0.403879,
+                0.011513
+              ],
+              [
+                0.094151,
+                0.19148,
+                0.075919,
+                0.011513
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1218,
+            "rects": [
+              [
+                0.183056,
+                0.167305,
+                0.313088,
+                0.011418
+              ],
+              [
+                0.093644,
+                0.181354,
+                0.303382,
+                0.011418
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a5",
+        "sourceId": "morgan7",
+        "location": "Chống nôn sau mổ",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1780,
+            "rects": [
+              [
+                0.238921,
+                0.421534,
+                0.672365,
+                0.01255
+              ],
+              [
+                0.167298,
+                0.439291,
+                0.130242,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 2103,
+            "rects": [
+              [
+                0.675858,
+                0.679508,
+                0.109779,
+                0.012973
+              ],
+              [
+                0.074338,
+                0.700682,
+                0.772745,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a6",
+        "sourceId": "miller10",
+        "location": "Steroid · Chống nôn",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2712,
+            "rects": [
+              [
+                0.094082,
+                0.451033,
+                0.404099,
+                0.011513
+              ],
+              [
+                0.094137,
+                0.465838,
+                0.087428,
+                0.010899
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2712,
+            "rects": [
+              [
+                0.093252,
+                0.448276,
+                0.401258,
+                0.009195
+              ],
+              [
+                0.093627,
+                0.462324,
+                0.12732,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a7",
+        "sourceId": "morgan7",
+        "location": "Dexamethasone · Chống nôn",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 376,
+            "rects": [
+              [
+                0.167433,
+                0.777796,
+                0.743592,
+                0.015281
+              ],
+              [
+                0.167472,
+                0.797394,
+                0.460373,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 458,
+            "rects": [
+              [
+                0.073946,
+                0.210152,
+                0.848015,
+                0.017405
+              ],
+              [
+                0.074412,
+                0.231932,
+                0.490025,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a8",
+        "sourceId": "morgan7",
+        "location": "Dexamethasone · Thời điểm",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 376,
+            "rects": [
+              [
+                0.636353,
+                0.797394,
+                0.274546,
+                0.015281
+              ],
+              [
+                0.167762,
+                0.817882,
+                0.57876,
+                0.015254
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 458,
+            "rects": [
+              [
+                0.572721,
+                0.231932,
+                0.332402,
+                0.017405
+              ],
+              [
+                0.07424,
+                0.253712,
+                0.40723,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a9",
+        "sourceId": "miller10",
+        "location": "Giảm đau · Phân tích gộp",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2709,
+            "rects": [
+              [
+                0.089411,
+                0.348982,
+                0.388947,
+                0.011066
+              ],
+              [
+                0.07475,
+                0.361434,
+                0.215592,
+                0.012266
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2709,
+            "rects": [
+              [
+                0.090163,
+                0.335888,
+                0.38482,
+                0.011443
+              ],
+              [
+                0.07402,
+                0.349936,
+                0.270506,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a10",
+        "sourceId": "miller10",
+        "location": "Giảm đau · Liều duy nhất",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2709,
+            "rects": [
+              [
+                0.296998,
+                0.362634,
+                0.181665,
+                0.011066
+              ],
+              [
+                0.074671,
+                0.376286,
+                0.404005,
+                0.011066
+              ],
+              [
+                0.074472,
+                0.388738,
+                0.40386,
+                0.012266
+              ],
+              [
+                0.074459,
+                0.404407,
+                0.025604,
+                0.010239
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2709,
+            "rects": [
+              [
+                0.354804,
+                0.349936,
+                0.115278,
+                0.011443
+              ],
+              [
+                0.073905,
+                0.363985,
+                0.39598,
+                0.011418
+              ],
+              [
+                0.073922,
+                0.378033,
+                0.40116,
+                0.011443
+              ],
+              [
+                0.07433,
+                0.392043,
+                0.334918,
+                0.011481
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a11",
+        "sourceId": "miller10",
+        "location": "Dexamethasone",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1029,
+            "rects": [
+              [
+                0.07463,
+                0.367818,
+                0.40374,
+                0.011869
+              ],
+              [
+                0.0749,
+                0.382474,
+                0.198511,
+                0.011869
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1029,
+            "rects": [
+              [
+                0.142206,
+                0.349936,
+                0.332059,
+                0.011405
+              ],
+              [
+                0.073644,
+                0.363985,
+                0.401477,
+                0.011443
+              ],
+              [
+                0.07433,
+                0.378033,
+                0.045196,
+                0.009195
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a12",
+        "sourceId": "miller10",
+        "location": "Hỗ trợ phong bế · Hai đường dùng",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1029,
+            "rects": [
+              [
+                0.186178,
+                0.263721,
+                0.292332,
+                0.01339
+              ],
+              [
+                0.0749,
+                0.279887,
+                0.402774,
+                0.01188
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1029,
+            "rects": [
+              [
+                0.195531,
+                0.251596,
+                0.279404,
+                0.011443
+              ],
+              [
+                0.074118,
+                0.265645,
+                0.343216,
+                0.011418
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a13",
+        "sourceId": "miller10",
+        "location": "Hỗ trợ phong bế · Dùng toàn thân",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1029,
+            "rects": [
+              [
+                0.074587,
+                0.294542,
+                0.403626,
+                0.01188
+              ],
+              [
+                0.074871,
+                0.309952,
+                0.022727,
+                0.011125
+              ],
+              [
+                0.112784,
+                0.309819,
+                0.024503,
+                0.00846
+              ],
+              [
+                0.152784,
+                0.309741,
+                0.041321,
+                0.011325
+              ],
+              [
+                0.20939,
+                0.309741,
+                0.027287,
+                0.008538
+              ],
+              [
+                0.251904,
+                0.309808,
+                0.030711,
+                0.009848
+              ],
+              [
+                0.298269,
+                0.309197,
+                0.035554,
+                0.009082
+              ],
+              [
+                0.348851,
+                0.309741,
+                0.021122,
+                0.008538
+              ],
+              [
+                0.385528,
+                0.307909,
+                0.047642,
+                0.01037
+              ],
+              [
+                0.448639,
+                0.309819,
+                0.029872,
+                0.00997
+              ],
+              [
+                0.0749,
+                0.324397,
+                0.166635,
+                0.008538
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1029,
+            "rects": [
+              [
+                0.425283,
+                0.266258,
+                0.049706,
+                0.010805
+              ],
+              [
+                0.073922,
+                0.279693,
+                0.401095,
+                0.011418
+              ],
+              [
+                0.074183,
+                0.293742,
+                0.395283,
+                0.011418
+              ],
+              [
+                0.07384,
+                0.30779,
+                0.24536,
+                0.011405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a14",
+        "sourceId": "miller10",
+        "location": "Phù đường thở",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3090,
+            "rects": [
+              [
+                0.47103,
+                0.376199,
+                0.026877,
+                0.008288
+              ],
+              [
+                0.094196,
+                0.38868,
+                0.403502,
+                0.012882
+              ],
+              [
+                0.094377,
+                0.404278,
+                0.154077,
+                0.011612
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3090,
+            "rects": [
+              [
+                0.301683,
+                0.363985,
+                0.192925,
+                0.009195
+              ],
+              [
+                0.094167,
+                0.377995,
+                0.400409,
+                0.011481
+              ],
+              [
+                0.093578,
+                0.392082,
+                0.205539,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a15",
+        "sourceId": "miller10",
+        "location": "Thở rít",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2653,
+            "rects": [
+              [
+                0.525979,
+                0.538945,
+                0.38358,
+                0.012674
+              ],
+              [
+                0.50611,
+                0.554303,
+                0.364136,
+                0.011444
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2653,
+            "rects": [
+              [
+                0.591716,
+                0.546552,
+                0.313627,
+                0.011533
+              ],
+              [
+                0.505343,
+                0.560626,
+                0.396977,
+                0.011481
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a16",
+        "sourceId": "miller10",
+        "location": "Dự phòng nôn ở trẻ em nguy cơ cao",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2621,
+            "rects": [
+              [
+                0.37726,
+                0.444581,
+                0.101175,
+                0.011869
+              ],
+              [
+                0.07487,
+                0.459223,
+                0.403339,
+                0.011858
+              ],
+              [
+                0.074784,
+                0.473866,
+                0.293237,
+                0.011858
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2621,
+            "rects": [
+              [
+                0.193382,
+                0.448276,
+                0.281422,
+                0.011443
+              ],
+              [
+                0.073758,
+                0.462324,
+                0.401324,
+                0.011443
+              ],
+              [
+                0.074297,
+                0.476373,
+                0.400948,
+                0.011443
+              ],
+              [
+                0.074183,
+                0.491571,
+                0.05781,
+                0.010294
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a17",
+        "sourceId": "morgan7",
+        "location": "Bảng 42–3 · Liều nhi khoa",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1222,
+            "rects": [
+              [
+                0.173206,
+                0.354805,
+                0.087369,
+                0.006981
+              ],
+              [
+                0.367438,
+                0.355117,
+                0.014026,
+                0.006679
+              ],
+              [
+                0.709941,
+                0.354805,
+                0.079244,
+                0.008948
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1450,
+            "rects": []
+          }
+        ]
+      },
+      {
+        "anchorId": "a18",
+        "sourceId": "morgan7",
+        "location": "Croup",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1250,
+            "rects": [
+              [
+                0.395267,
+                0.809905,
+                0.38329,
+                0.01255
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1483,
+            "rects": [
+              [
+                0.423505,
+                0.390076,
+                0.471495,
+                0.017405
+              ],
+              [
+                0.073554,
+                0.411856,
+                0.04848,
+                0.01358
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a19",
+        "sourceId": "morgan7",
+        "location": "Tắc nghẽn đường thở",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1786,
+            "rects": [
+              [
+                0.416727,
+                0.32616,
+                0.494623,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.345758,
+                0.10773,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 2111,
+            "rects": [
+              [
+                0.157475,
+                0.504659,
+                0.760221,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a20",
+        "sourceId": "miller10",
+        "location": "Thời điểm dùng",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2712,
+            "rects": [
+              [
+                0.292477,
+                0.494168,
+                0.205085,
+                0.010986
+              ],
+              [
+                0.09444,
+                0.507844,
+                0.40348,
+                0.011513
+              ],
+              [
+                0.09411,
+                0.522638,
+                0.052696,
+                0.00821
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2712,
+            "rects": [
+              [
+                0.223627,
+                0.490421,
+                0.265948,
+                0.011405
+              ],
+              [
+                0.093513,
+                0.50447,
+                0.401297,
+                0.011418
+              ],
+              [
+                0.093578,
+                0.518519,
+                0.162288,
+                0.009195
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a21",
+        "sourceId": "miller10",
+        "location": "Giảm đau đa mô thức",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2709,
+            "rects": [
+              [
+                0.074671,
+                0.20212,
+                0.403079,
+                0.011056
+              ],
+              [
+                0.074459,
+                0.216279,
+                0.403847,
+                0.01056
+              ],
+              [
+                0.074499,
+                0.228224,
+                0.403278,
+                0.012266
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2709,
+            "rects": [
+              [
+                0.354918,
+                0.167305,
+                0.115,
+                0.009195
+              ],
+              [
+                0.074167,
+                0.181354,
+                0.395768,
+                0.011443
+              ],
+              [
+                0.074036,
+                0.195402,
+                0.400229,
+                0.010383
+              ],
+              [
+                0.073971,
+                0.209451,
+                0.395997,
+                0.011443
+              ],
+              [
+                0.074052,
+                0.223499,
+                0.078717,
+                0.009195
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a22",
+        "sourceId": "morgan7",
+        "location": "Dexamethasone · Chống nôn",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1780,
+            "rects": [
+              [
+                0.600277,
+                0.45978,
+                0.310761,
+                0.015281
+              ],
+              [
+                0.167259,
+                0.479378,
+                0.154159,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 2103,
+            "rects": [
+              [
+                0.359485,
+                0.744242,
+                0.468799,
+                0.017367
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "drug",
+      "class": {
+        "sourceId": "miller10",
+        "value": "Corticosteroid dùng chống nôn",
+        "anchorIds": [
+          "a1"
+        ]
+      },
+      "forms": [
+        {
+          "sourceId": "oxford5",
+          "value": "Chế phẩm 3,8 mg/mL được nêu trong phần phù não ở người lớn.",
+          "anchorIds": [
+            "a2"
+          ],
+          "supplementary": true
+        }
+      ],
+      "doses": [
+        {
+          "rowId": "dose-1",
+          "displayGroup": "Dexamethasone · Dự phòng buồn nôn và nôn sau mổ (PONV) · người lớn · IV",
+          "purpose": "Dự phòng buồn nôn và nôn sau mổ (PONV)",
+          "population": "người lớn",
+          "route": "IV",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "4 mg sau khởi mê",
+            "anchorIds": [
+              "a1"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-2",
+          "displayGroup": "Dexamethasone · Dự phòng buồn nôn và nôn sau mổ (PONV) · trẻ em · IV",
+          "purpose": "Dự phòng buồn nôn và nôn sau mổ (PONV)",
+          "population": "trẻ em",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,1",
+            "anchorIds": [
+              "a5"
+            ]
+          },
+          "unit": "mg/kg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-3",
+          "displayGroup": "Dexamethasone · Dự phòng buồn nôn và nôn sau mổ (PONV) · không nêu · IV",
+          "purpose": "Dự phòng buồn nôn và nôn sau mổ (PONV)",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "4–8",
+            "anchorIds": [
+              "a6"
+            ]
+          },
+          "unit": "mg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-4",
+          "displayGroup": "Dexamethasone · Dự phòng buồn nôn và nôn sau mổ (PONV) · không nêu · không nêu",
+          "purpose": "Dự phòng buồn nôn và nôn sau mổ (PONV)",
+          "population": "không nêu",
+          "route": "không nêu",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "4 mg khi khởi mê",
+            "anchorIds": [
+              "a7"
+            ]
+          },
+          "unit": null,
+          "notes": [
+            {
+              "sourceId": "morgan7",
+              "value": "Morgan nêu thời điểm khởi mê.",
+              "anchorIds": [
+                "a8"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-5",
+          "displayGroup": "Dexamethasone · Giảm đau trước mổ bụng, liều đơn trong phân tích gộp · không nêu · không nêu",
+          "purpose": "Giảm đau trước mổ bụng, liều đơn trong phân tích gộp",
+          "population": "không nêu",
+          "route": "không nêu",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "6,4–10",
+            "anchorIds": [
+              "a9",
+              "a10"
+            ]
+          },
+          "unit": "mg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-6",
+          "displayGroup": "Dexamethasone · Kéo dài tác dụng phong bế thần kinh · người lớn · toàn thân",
+          "purpose": "Kéo dài tác dụng phong bế thần kinh",
+          "population": "người lớn",
+          "route": "toàn thân",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "4–10",
+            "anchorIds": [
+              "a11",
+              "a12",
+              "a13"
+            ]
+          },
+          "unit": "mg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-7",
+          "displayGroup": "Dexamethasone · Giảm phù đường thở · không nêu · IV",
+          "purpose": "Giảm phù đường thở",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "4–8 mg mỗi 6 giờ trong 24 giờ",
+            "anchorIds": [
+              "a14"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-8",
+          "displayGroup": "Dexamethasone · Thở rít có thể do phù nề đường thở · không nêu · IV",
+          "purpose": "Thở rít có thể do phù nề đường thở",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "4–8 mg mỗi 8–12 giờ",
+            "anchorIds": [
+              "a15"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-9",
+          "displayGroup": "Dexamethasone · Phối hợp dự phòng nôn sau mổ · trẻ em nguy cơ cao · không nêu",
+          "purpose": "Phối hợp dự phòng nôn sau mổ",
+          "population": "trẻ em nguy cơ cao",
+          "route": "không nêu",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "0,1–0,2 mg/kg đầu cuộc mổ, phối hợp ondansetron",
+            "anchorIds": [
+              "a16"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-10",
+          "displayGroup": "Dexamethasone · Liều theo bảng nhi khoa · trẻ em · IV",
+          "purpose": "Liều theo bảng nhi khoa",
+          "population": "trẻ em",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,1–0,5",
+            "anchorIds": [
+              "a17"
+            ],
+            "corroborated": true
+          },
+          "unit": "mg/kg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-11",
+          "displayGroup": "Dexamethasone · Điều trị croup · trẻ em · IV",
+          "purpose": "Điều trị croup",
+          "population": "trẻ em",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,25–0,5",
+            "anchorIds": [
+              "a18"
+            ]
+          },
+          "unit": "mg/kg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-12",
+          "displayGroup": "Dexamethasone · Phù nề vùng hầu và thanh môn sau mổ · không nêu · IV",
+          "purpose": "Phù nề vùng hầu và thanh môn sau mổ",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "second",
+          "level": "additional",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,5 mg/kg, tối đa 10 mg",
+            "anchorIds": [
+              "a19"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        }
+      ],
+      "onset": [
+        {
+          "condition": "Chống nôn sau mổ, dùng sớm sau khởi mê",
+          "level": "primary",
+          "time": {
+            "sourceId": "miller10",
+            "value": "Chậm",
+            "anchorIds": [
+              "a6",
+              "a20"
+            ]
+          },
+          "qualitative": true,
+          "notes": []
+        },
+        {
+          "condition": "Giảm đau đa mô thức trước mổ",
+          "level": "additional",
+          "time": {
+            "sourceId": "miller10",
+            "value": "1–2 giờ",
+            "anchorIds": [
+              "a21"
+            ]
+          },
+          "qualitative": false,
+          "notes": []
+        }
+      ],
+      "duration": [
+        {
+          "condition": "Chống nôn IV",
+          "level": "primary",
+          "time": {
+            "sourceId": "morgan7",
+            "value": "Có thể đến 24 giờ",
+            "anchorIds": [
+              "a5",
+              "a22"
+            ],
+            "corroborated": true
+          },
+          "qualitative": false,
+          "notes": []
+        }
+      ],
+      "cautions": [
+        {
+          "sourceId": "miller10",
+          "value": "Miller không khuyến cáo lặp lại dexamethasone khi dự phòng nôn thất bại.",
+          "anchorIds": [
+            "a3"
+          ]
+        },
+        {
+          "sourceId": "miller10",
+          "value": "Steroid không thay thế epinephrine trong phản vệ cấp.",
+          "anchorIds": [
+            "a4"
+          ]
+        }
+      ],
+      "missing": [
+        "Thời gian khởi phát chống nôn định lượng.",
+        "Quy cách ống thương mại."
+      ]
+    }
+  }
+}
