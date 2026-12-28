@@ -122,6 +122,27 @@ const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
             sha256: "23fa3e8a625567530287f45a31797e77792f105facd257a9082db441609b52d5",
         },
     ),
+    (
+        "quick-lidocaine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-lidocaine.json"),
+            sha256: "24485e5adc5e43d503b2f6aab8c290adaa6f657197a8a066934778ad00c48f2d",
+        },
+    ),
+    (
+        "quick-bupivacaine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-bupivacaine.json"),
+            sha256: "2e71095ed1a973ed5df18f789be5bc77843c8fb3e29140ab470a23e6e03623b3",
+        },
+    ),
+    (
+        "quick-ropivacaine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-ropivacaine.json"),
+            sha256: "78786d4dbac9515c44e39b95af3d9c7fe6781799cf01bdaa129906fec6d85653",
+        },
+    ),
 ];
 
 /// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.
