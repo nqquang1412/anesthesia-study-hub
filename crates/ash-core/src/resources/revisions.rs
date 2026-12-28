@@ -187,8 +187,17 @@ pub fn search_resources(
             4
         };
 
-        let is_r1 = device == "pack" || pack::metadata(c, &id)?.is_some();
-        let origin = if is_r1 { "r1" } else { "custom" }.to_string();
+        let origin = if let Some(meta) = pack::metadata(c, &id)? {
+            meta["packVersion"]
+                .as_str()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map_or_else(|| "r1".to_string(), str::to_ascii_lowercase)
+        } else if device == "pack" {
+            "r1".to_string()
+        } else {
+            "custom".to_string()
+        };
         let due_epoch_ms = if kind == "osce" {
             card(c, &id)?
                 .filter(|v| !v.is_suspended)
