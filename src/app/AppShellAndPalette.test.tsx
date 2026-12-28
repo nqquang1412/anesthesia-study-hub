@@ -1935,112 +1935,33 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('Ctrl+K tìm Tra nhanh, gộp đúng đích R1, giữ bản riêng cùng tên và chặn khi thi', async () => {
+  it('Ctrl+K mở trực tiếp trạm OSCE R2 và giữ đúng nhãn nguồn', async () => {
     vi.useFakeTimers();
-    const onOpenQuick = vi.fn();
-    const ipc = vi.mocked(invoke);
-    const render = (strictExam: boolean) => act(async () => {
+    const onOpenResource = vi.fn();
+    mockedApi.qbankSearchFts.mockResolvedValue([]);
+    mockedApi.resourceSearch.mockResolvedValue([{
+      id: 'r2-puma-station',
+      title: 'PUMA 2022 · Phòng ngừa đặt nhầm thực quản',
+      kind: 'osce',
+      tags: ['PUMA', 'EtCO2'],
+      scope: 'Lưu đồ OSCE R2',
+      origin: 'r2',
+    }]);
+    await act(async () => {
       root!.render(
         <CommandPalette isOpen onClose={vi.fn()} onSelectSection={vi.fn()} onOpenBook={vi.fn()}
-          onOpenQuestion={vi.fn()} onOpenQuick={onOpenQuick} onToggleTheme={vi.fn()}
-          onToggleSerif={vi.fn()} theme="dark" serifReading={false} strictExam={strictExam} />,
+          onOpenQuestion={vi.fn()} onOpenResource={onOpenResource}
+          onToggleTheme={vi.fn()} onToggleSerif={vi.fn()} theme="dark" serifReading={false} />,
       );
     });
-    const hit = { title: 'Mục thử', kind: 'score', tags: [], scope: 'QA' };
-    mockedApi.qbankSearchFts.mockResolvedValue([]);
-    mockedApi.resourceSearch.mockResolvedValue([
-      { ...hit, id: 'builtin', origin: 'r1' },
-      { ...hit, id: 'mine', origin: 'custom' },
-    ]);
-    ipc.mockImplementation(async name => name === 'quick_list' ? { items: [
-      { ...hit, itemId: 'quick-score', revisionId: 'v1', aliases: ['ĐT'], group: 'QA',
-        r1: { itemId: 'builtin', revisionId: 'body', sha256: 'a'.repeat(64) } },
-      { ...hit, itemId: 'quick-other', revisionId: 'v2', aliases: ['ĐT'], group: 'QA', r1: null },
-    ], skipped: 0 } : undefined);
-    try {
-      await render(false);
-      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
-      await typeQuery(input, 'dt');
-      expect(container!.querySelector('.cmd-meta')?.textContent).not.toContain('Enter để mở');
-      await act(async () => { await vi.advanceTimersByTimeAsync(160); });
-      expect(container!.querySelector('.cmd-meta')?.textContent).not.toContain('Enter để mở');
-      const rows = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
-        .filter(row => row.textContent?.includes('Mục thử'));
-      expect(rows).toHaveLength(3);
-      expect(rows[2].textContent).toContain('Cá nhân');
-      await act(async () => {
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      });
-      expect(onOpenQuick).not.toHaveBeenCalled();
-      await act(async () => rows[1].click());
-      expect(onOpenQuick).toHaveBeenCalledWith({ kind: 'quick', itemId: 'quick-other', revisionId: 'v2' });
-      await render(true);
-      await typeQuery(input, 'Mục thử');
-      await act(async () => { await vi.advanceTimersByTimeAsync(160); });
-      expect(container!.querySelector('.cmd-results-list')!.textContent).not.toContain('Mục thử');
-      expect(ipc.mock.calls.filter(([op]) => op === 'quick_list')).toHaveLength(1);
-    } finally {
-      ipc.mockResolvedValue(undefined);
-    }
-  });
-
-  it('Ctrl+K hiển thị Khuyến cáo (guideline) không văng lỗi icon, giữ trạm OSCE/Sổ tay R2 được liên kết và gắn nhãn R2', async () => {
-    vi.useFakeTimers();
-    const onOpenQuick = vi.fn();
-    const onOpenResource = vi.fn();
-    const ipc = vi.mocked(invoke);
-    mockedApi.qbankSearchFts.mockResolvedValue([]);
-    mockedApi.resourceSearch.mockResolvedValue([
-      {
-        id: 'r2-puma-station',
-        title: 'PUMA 2022 · Phòng ngừa đặt nhầm thực quản',
-        kind: 'osce',
-        tags: ['PUMA', 'EtCO2'],
-        scope: 'Lưu đồ OSCE R2',
-        origin: 'r2',
-      },
-    ]);
-    ipc.mockImplementation(async name => name === 'quick_list' ? {
-      items: [
-        {
-          itemId: 'quick-gl-puma-2022',
-          revisionId: 'gl-v1',
-          kind: 'guideline',
-          title: 'PUMA 2022 · Phòng ngừa đặt nhầm nội khí quản vào thực quản',
-          aliases: ['No trace wrong place', 'EtCO2'],
-          group: 'Đường thở',
-          r1: {
-            itemId: 'r2-puma-station',
-            revisionId: 'r2-v1',
-            sha256: 'c'.repeat(64),
-            targetKind: 'osce',
-          },
-        },
-      ],
-      skipped: 0,
-    } : undefined);
-    try {
-      await act(async () => {
-        root!.render(
-          <CommandPalette isOpen onClose={vi.fn()} onSelectSection={vi.fn()} onOpenBook={vi.fn()}
-            onOpenQuestion={vi.fn()} onOpenQuick={onOpenQuick} onOpenResource={onOpenResource}
-            onToggleTheme={vi.fn()} onToggleSerif={vi.fn()} theme="dark" serifReading={false} />,
-        );
-      });
-      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
-      await typeQuery(input, 'puma');
-      await act(async () => { await vi.advanceTimersByTimeAsync(160); });
-      const rows = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
-        .filter(row => row.textContent?.includes('PUMA 2022'));
-      // Cả hồ sơ Khuyến cáo trong Tra nhanh lẫn trạm OSCE R2 độc lập đều phải xuất hiện
-      expect(rows).toHaveLength(2);
-      expect(rows[0].textContent).toContain('Tra nhanh');
-      expect(rows[1].textContent).toContain('R2');
-      await act(async () => rows[0].click());
-      expect(onOpenQuick).toHaveBeenCalledWith({ kind: 'quick', itemId: 'quick-gl-puma-2022', revisionId: 'gl-v1' });
-    } finally {
-      ipc.mockResolvedValue(undefined);
-    }
+    await typeQuery(container!.querySelector<HTMLInputElement>('#cmdSearchInput')!, 'puma');
+    await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+    const rows = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
+      .filter(row => row.textContent?.includes('PUMA 2022'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].querySelector('.cmd-row-sub')?.textContent).toMatch(/^OSCE · R2/);
+    await act(async () => rows[0].click());
+    expect(onOpenResource).toHaveBeenCalledWith('r2-puma-station');
   });
 
   it('tìm OSCE & Sổ tay với debounce, sequence guard, huy hiệu loại/nguồn và tôn trọng Strict Exam', async () => {

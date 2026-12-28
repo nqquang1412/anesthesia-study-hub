@@ -12,7 +12,6 @@ use uuid::Uuid;
 
 mod calculate;
 mod pack;
-pub mod quick;
 mod revisions;
 mod runs;
 pub use revisions::{ResourceSearchHitDto, apply_batches, pending, search_resources, validate_batch};

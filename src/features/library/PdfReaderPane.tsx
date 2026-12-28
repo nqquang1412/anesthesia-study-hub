@@ -47,7 +47,7 @@ import { usePdfAnnotations } from './usePdfAnnotations';
 import { usePdfBookSearch } from './usePdfBookSearch';
 import { usePdfHighlightHistory } from './usePdfHighlightHistory';
 import { usePdfReaderShortcuts } from './usePdfReaderShortcuts';
-import { type PdfFitMode, type PreviewMetrics, usePdfViewportScroll } from './usePdfViewportScroll';
+import { type PdfFitMode, usePdfViewportScroll } from './usePdfViewportScroll';
 
 export interface PdfHighlightClozeTarget {
   highlightId?: string | null;
@@ -61,11 +61,10 @@ export interface PdfHighlightClozeTarget {
 export interface PdfEvidenceHandle {
   dismissSearch: () => boolean;
   dismissActiveLayer?: () => boolean;
-  sourcePosition?: () => { pageIndex: number; matchRects?: NormalizedRect[] };
 }
 
 export interface PdfReaderPaneProps {
-  book: LibraryBook | (Pick<LibraryBook, 'id' | 'title' | 'pageCount'> & { preview: PreviewMetrics });
+  book: LibraryBook;
   compact?: boolean;
   /** Khung tra cứu chỉ đọc (mặc định true khi truyền evidenceRef). */
   readOnly?: boolean;
@@ -199,9 +198,8 @@ export function PdfReaderPane({
     window.addEventListener('resize', syncOrient);
     return () => window.removeEventListener('resize', syncOrient);
   }, []);
-  const preview = 'preview' in book ? book.preview : undefined;
-  const effectiveReadOnly = Boolean(preview) || (readOnly ?? Boolean(evidenceRef));
-  const useEvidenceToolbar = Boolean(preview) || (evidenceToolbar ?? effectiveReadOnly);
+  const effectiveReadOnly = readOnly ?? Boolean(evidenceRef);
+  const useEvidenceToolbar = evidenceToolbar ?? effectiveReadOnly;
   const standalone = !compact && !effectiveReadOnly;
   const effectiveImmersive = standalone && immersiveTouch;
   const effectiveHudVisible = effectiveImmersive ? hudVisible : true;
@@ -306,7 +304,6 @@ export function PdfReaderPane({
   }, [activeHighlightId]);
 
   const viewport = usePdfViewportScroll({
-    preview,
     bookId: book.id,
     bookPageCount: book.pageCount,
     compact,
@@ -387,31 +384,15 @@ export function PdfReaderPane({
     requestScrollToHit: viewport.requestScrollToHit,
   });
 
-  const [temporary, setTemporary] = useState(matchRects);
   useLayoutEffect(() => {
-    if (!search.activeHit && (!preview || search.searchOpen || !temporary)) {
-      viewport.clearSearchTarget();
-    }
-  }, [preview, temporary, search.searchOpen, search.activeHit, viewport.clearSearchTarget]);
+    if (!search.activeHit) viewport.clearSearchTarget();
+  }, [search.activeHit, viewport.clearSearchTarget]);
 
-  useLayoutEffect(() => {
+  const [temporary, setTemporary] = useState(matchRects);
+  useEffect(() => { setTemporary(matchRects); }, [matchRects, jumpSeq]);
+  useEffect(() => {
     if (search.searchOpen || viewport.visiblePage !== jumpToPage) setTemporary(undefined);
   }, [viewport.visiblePage, jumpToPage, search.searchOpen]);
-
-  // Gắn lớp tô và chuyển trang trong cùng một lượt. Trang cũ không được xóa
-  // đích đang chờ, kể cả lúc đóng tìm kiếm hay khi số đo PDFium về muộn.
-  useLayoutEffect(() => {
-    if (preview) {
-      if (viewport.openedBookKey !== book.id || jumpToPage === null) return;
-      search.resetSearchForBook();
-      search.setSearchOpen(false);
-      setComposingState(false);
-      setPaneError(null);
-      viewport.requestScrollToHit({ pageIndex: jumpToPage, rects: matchRects ?? [], source: true });
-    }
-    setTemporary(matchRects);
-  }, [book.id, preview, jumpToPage, jumpSeq, matchRects, viewport.openedBookKey,
-    viewport.requestScrollToHit, search.resetSearchForBook, search.setSearchOpen, setComposingState]);
 
   // Update inter-hook bridge refs
   clearNativeSelectionRef.current = annotations.clearNativeSelection;
@@ -524,11 +505,6 @@ export function PdfReaderPane({
         ?.focus();
     };
     return {
-      sourcePosition: () => ({
-        pageIndex: viewport.visiblePage,
-        matchRects: !search.searchOpen && viewport.visiblePage === jumpToPage && temporary?.length
-          ? temporary : undefined,
-      }),
       dismissSearch: () => {
         if (!search.searchOpen) return false;
         search.closeSearchBar();
@@ -558,9 +534,6 @@ export function PdfReaderPane({
       },
     };
   }, [
-    viewport.visiblePage,
-    jumpToPage,
-    temporary,
     annotations.highlightDraft,
     annotations.pendingTouchSelection,
     annotations.bookmarkPopoverOpen,
@@ -572,7 +545,6 @@ export function PdfReaderPane({
 
   usePdfReaderShortcuts({
     readOnly: effectiveReadOnly,
-    scoped: Boolean(preview),
     disableBookmarkAndUndo: useEvidenceToolbar,
     scrollContainerRef,
     searchInputRef,
@@ -647,7 +619,7 @@ export function PdfReaderPane({
         <div className="pdf-status-banner flex flex-col">
           {temporary?.length === 0 && (
             <span role="status" className="lib-status-bar px-3 py-1 text-label">
-              {preview ? 'Chưa có vùng tô trên trang này.' : 'Không định vị được cụm từ trên trang này.'}
+              Không định vị được cụm từ trên trang này.
             </span>
           )}
           {paneError && (
@@ -671,7 +643,6 @@ export function PdfReaderPane({
         </div>
       )}
       <PdfReaderToolbar
-        pdfPageOnly={Boolean(preview)}
         readOnly={useEvidenceToolbar}
         standalone={standalone}
         portraitCompact={viewport.isPortraitTouch}
@@ -685,7 +656,7 @@ export function PdfReaderPane({
         searchToggleRef={searchToggleRef}
         toolbarLeftSlot={toolbarLeftSlot}
         extraAction={extraAction}
-        imageAction={!('preview' in book) && !useEvidenceToolbar && !effectiveReadOnly && <ImageCreator book={book} page={viewport.visiblePage} onSaved={onDataChanged} />}
+        imageAction={!useEvidenceToolbar && !effectiveReadOnly && <ImageCreator book={book} page={viewport.visiblePage} onSaved={onDataChanged} />}
         navBackStack={viewport.navBackStack}
         readingTone={readingTone}
         onChangeReadingTone={handleChangeReadingTone}
@@ -730,7 +701,6 @@ export function PdfReaderPane({
       />
 
       <PdfSearchBar
-        hideSnippet={Boolean(preview)}
         searchInputRef={searchInputRef}
         searchOpen={search.searchOpen}
         searchQuery={search.searchQuery}
@@ -810,11 +780,10 @@ export function PdfReaderPane({
                 peekOriginal={peekOriginal}
                 highlights={pageHighlights}
                 activeHighlightId={selectedHighlightId}
-                sourceRects={Boolean(preview && citation)}
                 searchRects={citation ?? search.searchRectsByPage.get(idx)}
                 activeSearchRects={citation ?? search.activeHit?.rects}
                 onSelectHighlight={effectiveReadOnly ? undefined : selectHighlight}
-                onActivateLink={preview ? undefined : (link, srcPage) => void viewport.handleActivatePdfLink(link, srcPage)}
+                onActivateLink={(link, srcPage) => void viewport.handleActivatePdfLink(link, srcPage)}
                 onTextSelection={effectiveReadOnly ? undefined : annotations.handleTextSelection}
                 onTouchSelectionChange={effectiveReadOnly ? undefined : annotations.handleTouchSelectionChange}
                 disableSelection={effectiveReadOnly || Boolean(annotations.highlightDraft)}
