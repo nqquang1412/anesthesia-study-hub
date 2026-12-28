@@ -134,6 +134,42 @@ it('mặc định Tra nhanh, lọc 25/12/9 theo nhóm, không tự mở lượt 
   expect(mock.mock.calls).toEqual([['quick_list']]);
 });
 
+it('đọc một cột giữ cảnh báo, chuyển tiêu điểm đến liều rồi trở về tên bài và danh mục', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(412);
+  await mount();
+  await click(menu()[0]);
+  expect(host.querySelector('.rs-banner')?.textContent).toBe(banner);
+  expect(host.querySelector('.quick-compact-bar')).toBeTruthy();
+  await click(button('Bảng liều'));
+  expect(document.activeElement).toBe(page()!.querySelector('#quick-doses'));
+  const panel = page()!;
+  act(() => {
+    panel.scrollTop = 350;
+    panel.dispatchEvent(new Event('scroll'));
+  });
+  const title = host.querySelector<HTMLButtonElement>('.quick-current')!;
+  expect(title.textContent).toBe('Thuốc 0');
+  await click(title);
+  expect(document.activeElement).toBe(panel.querySelector('h2'));
+  expect(panel.scrollTop).toBe(0);
+  await click(button('Danh mục'));
+  expect(host.querySelector('.quick-compact-bar')).toBeNull();
+  expect(menu()).toHaveLength(25);
+});
+
+it('khung hẹp đặt biểu thức hoặc tên bước trước phần phạm vi, mỗi bài giữ đúng một phạm vi', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+  await mount();
+  for (const [kind, selector] of [['Công thức', '.quick-equation'], ['Lưu đồ', '.quick-node h3']]) {
+    await click(button(kind));
+    await click(menu()[0]);
+    const scope = page()!.querySelectorAll('.quick-scope');
+    expect(scope).toHaveLength(1);
+    expect(page()!.querySelector(selector)!.compareDocumentPosition(scope[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click(button('Danh mục'));
+  }
+});
+
 it('NFC/NFD, đ, µ, tên khác, tên tắt trùng cả ba nhóm và Enter với Telex/VNI', async () => {
   await mount();
   type('Dtc');
@@ -221,7 +257,8 @@ it('biểu thức nhiều trường hợp và thang điểm chỉ đọc, không
 
 it('đích Tra nhanh từ Ctrl+K, nhánh đi theo ID và chỉ liên kết sang R1 đúng bản', async () => {
   await mount({ kind: 'quick', itemId: 'flowchart0', revisionId: 'v1', seq: 1 });
-  expect(page()!.querySelectorAll('ol > li')).toHaveLength(3);
+  expect(page()!.querySelectorAll('.quick-node')).toHaveLength(1);
+  expect(page()!.querySelectorAll('.quick-links button')).toHaveLength(2);
   await click(page()!.querySelectorAll<HTMLButtonElement>('.quick-links button')[1]);
   expect(document.activeElement?.textContent).toBe('Câu mẫu end');
   expect(calls('resource_get')).toHaveLength(0);
@@ -457,11 +494,88 @@ it('giữ trục chính, nhánh quay lại và nguồn ở từng bước lưu �
     return item;
   };
   await mount({ kind: 'quick', itemId: 'flowchart0', revisionId: 'v1', seq: 1 });
-  expect(page()!.querySelectorAll('.quick-down')).toHaveLength(2);
+  await click(button('Toàn cảnh'));
+  expect(page()!.querySelectorAll('.quick-layer')).toHaveLength(3);
   expect(page()!.querySelectorAll('.quick-node .quick-ref')).toHaveLength(3);
-  const jump = page()!.querySelector<HTMLButtonElement>('[data-jump=start] button')!;
+  const jump = page()!.querySelector<HTMLButtonElement>('button[data-jump=start]')!;
   await click(jump);
   expect(document.activeElement?.textContent).toBe('Câu mẫu start');
+  await click(button('Từng bước'));
+  await click(button('Bước trước'));
+  expect(document.activeElement?.textContent).toBe('Câu mẫu left');
+});
+
+it('đổi hướng, thu phóng và mở nguồn không thay đường đã chọn trong lưu đồ', async () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(820);
+  resolveDetail = labeled;
+  await mount({ kind: 'quick', itemId: 'flowchart0', revisionId: 'v1', seq: 5 });
+  expect(button('Toàn cảnh').getAttribute('aria-pressed')).toBe('true');
+  await click(page()!.querySelector<HTMLButtonElement>('[data-jump=left]')!);
+  await click(page()!.querySelector<HTMLButtonElement>('[data-step=start] .quick-explain')!);
+  expect(page()!.querySelectorAll('.quick-explanation')).toHaveLength(1);
+  await click(page()!.querySelector<HTMLButtonElement>('[aria-label="Phóng to"]')!);
+  expect(page()!.querySelector('output')?.textContent).toBe('125%');
+  const area = page()!.querySelector<HTMLElement>('.quick-map')!;
+  area.focus();
+  for (const extra of [{ isComposing: true }, { keyCode: 229 }, { altKey: true }]) {
+    area.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight', ...extra }));
+    expect(area.scrollLeft).toBe(0);
+  }
+  area.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
+  expect(area.scrollLeft).toBe(64);
+  width.mockReturnValue(390);
+  await act(async () => { window.dispatchEvent(new Event('resize')); });
+  expect(button('Toàn cảnh').getAttribute('aria-pressed')).toBe('true');
+  await click(button('Từng bước'));
+  expect(page()!.querySelector('.quick-explanation')).toBeNull();
+  await click(page()!.querySelector<HTMLButtonElement>('[data-jump=end]')!);
+  const source = page()!.querySelector<HTMLButtonElement>('.quick-node .quick-ref button')!;
+  mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
+  await click(source);
+  await back();
+  expect(document.activeElement).toBe(source);
+  await click(button('Toàn cảnh'));
+  expect(page()!.querySelector('output')?.textContent).toBe('125%');
+  await click(button('Bước trước'));
+  expect(page()!.querySelector('.quick-node[aria-current]')?.getAttribute('data-step')).toBe('left');
+  await click(button('Bước trước'));
+  expect(button('Bước trước').disabled).toBe(true);
+});
+
+it('về từ Thư viện đưa đích PDF ngoài khung vào tầm nhìn mà không đổi bước', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(3000);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(1400);
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('[data-step=end] .quick-ref button')) {
+      const area = this.closest('.quick-map')!;
+      return new DOMRect(2700 - area.scrollLeft, 1100 - area.scrollTop, 60, 48);
+    }
+    if (this.matches('.quick-map')) return new DOMRect(0, 0, 1600, 800);
+    return rect.call(this);
+  });
+  resolveDetail = labeled;
+  const open = vi.fn();
+  await act(async () => root.render(<Resources openBook={vi.fn()} openQuickLibrary={open} exit={exit} />));
+  await click(button('Lưu đồ'));
+  const source = page()!.querySelector<HTMLButtonElement>('[data-step=end] .quick-ref button')!;
+  mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
+  await click(source);
+  await click(button('Đến Thư viện'));
+  const [position] = open.mock.calls[0] as [QuickReturn];
+  await act(async () => root.render(null));
+  await mount({ ...position.target, position, seq: 11 });
+  expect(document.activeElement?.id).toBe(source.id);
+  const bounds = document.activeElement!.getBoundingClientRect();
+  expect(bounds.left).toBeGreaterThanOrEqual(0);
+  expect(bounds.right).toBeLessThanOrEqual(1600);
+  expect(bounds.top).toBeGreaterThanOrEqual(0);
+  expect(bounds.bottom).toBeLessThanOrEqual(800);
+  expect(page()!.querySelector('.quick-node[aria-current]')?.getAttribute('data-step')).toBe('start');
+  expect(button('Bước trước').disabled).toBe(true);
 });
 
 it('giữ ngoặc cần thiết, không lặp hệ số trong bảng ký hiệu', async () => {
@@ -1002,6 +1116,8 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
             totals.notes++;
             if (note.sourceId !== dose.amount.sourceId) totals.different++;
             expect(notes[i].dataset.source).toBe(note.sourceId);
+            expect(!!notes[i].querySelector('.quick-note-source')).toBe(
+              note.sourceId !== (dose.notes[i - 1]?.sourceId ?? dose.amount.sourceId));
             expect(notes[i].textContent).toContain(note.value);
             checkRefs(notes[i], note.anchorIds);
           });
@@ -1021,6 +1137,57 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
         expect(panel.querySelectorAll('.quick-pair')).toHaveLength(content.criteria.length + content.interpretations.length);
         expect(panel.textContent).toContain(content.total);
         expect(panel.querySelector('input, select, textarea')).toBeNull();
+      } else {
+        const nodes = content.nodes;
+        const step = () => panel.querySelector<HTMLElement>('.quick-node[aria-current]')!.dataset.step;
+        const checkStep = (node: typeof nodes[number], card: HTMLElement) => {
+          expect(card.querySelector('h3')?.textContent).toBe(node.prompt);
+          expect(card.querySelector('p')?.textContent).toBe(node.answer);
+          expect(card.querySelector('[data-anchor]')?.getAttribute('data-anchor')).toBe(node.source);
+          const choices = card.querySelectorAll<HTMLButtonElement>('[data-jump]');
+          expect(Array.from(choices, c => c.dataset.jump)).toEqual(node.edges.map(e => e.target));
+          node.edges.forEach((edge, j) => {
+            expect(choices[j].textContent).toContain(edge.label);
+            expect(choices[j].textContent).toContain(edge.reason);
+            expect(choices[j].textContent).toContain(nodes.find(n => n.id === edge.target)!.prompt);
+          });
+        };
+        await click(button('Toàn cảnh'));
+        expect(panel.querySelectorAll('.quick-node')).toHaveLength(nodes.length);
+        for (const node of nodes) {
+          const card = panel.querySelector<HTMLElement>('[data-step="' + node.id + '"]')!;
+          checkStep(node, card);
+          await click(card.querySelector<HTMLButtonElement>('.quick-pick')!);
+          for (const [j, edge] of node.edges.entries()) {
+            await click(card.querySelectorAll<HTMLButtonElement>('[data-jump]')[j]);
+            expect(step()).toBe(edge.target);
+            await click(button('Bước trước'));
+            expect(step()).toBe(node.id);
+          }
+          await click(button('Từng bước'));
+          expect(panel.querySelectorAll('.quick-node')).toHaveLength(1);
+          checkStep(node, panel.querySelector('.quick-node')!);
+          for (const [j, edge] of node.edges.entries()) {
+            await click(panel.querySelectorAll<HTMLButtonElement>('[data-jump]')[j]);
+            expect(step()).toBe(edge.target);
+            await click(button('Bước trước'));
+            expect(step()).toBe(node.id);
+          }
+          await click(button('Toàn cảnh'));
+        }
+        if (item.itemId === 'quick-co-that-thanh-quan') {
+          const jump = (id: string) => click(panel.querySelector<HTMLButtonElement>(
+            '.quick-node[aria-current] [data-jump="' + id + '"]')!);
+          await click(panel.querySelector<HTMLButtonElement>('[data-step=b2] .quick-pick')!);
+          await jump('b8');
+          await click(button('Bước trước'));
+          expect(step()).toBe('b2');
+          await jump('b3');
+          await jump('b8');
+          await click(button('Từng bước'));
+          await click(button('Bước trước'));
+          expect(step()).toBe('b3');
+        }
       }
       const ids = Array.from(panel.querySelectorAll('[id]'), el => el.id);
       expect(new Set(ids).size).toBe(ids.length);
@@ -1031,4 +1198,4 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
     if (prevTheme === null) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', prevTheme);
   }
-}, 30000);
+}, 60000);

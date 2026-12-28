@@ -88,13 +88,14 @@ function groupPages(ids: string[], anchors: Map<string, Anchor>) {
 export function References({ ids, rowId, context, inColumn }: Props) {
   const { anchors, book, item, active, onSelect } = useContext(ReferenceContext)!;
   const { itemId, revisionId } = item;
+  const section = [item.title, context].filter(Boolean).join(' · ');
   return (
     <small className="quick-ref">
       {groupPages(ids, anchors).map(({ targets, pages }) => {
         const anchor = targets[0];
         const title = book(anchor.sourceId);
         if (!pages.length) return (
-          <span key={anchor.anchorId} className="quick-ref-location">{!inColumn && title + ' '}{anchor.location}</span>
+          <span key={anchor.anchorId} data-anchor={anchor.anchorId} className="quick-ref-location">{!inColumn && title + ' '}{anchor.location}</span>
         );
         const grouped = targets.length > 1;
         return (
@@ -105,19 +106,23 @@ export function References({ ids, rowId, context, inColumn }: Props) {
             {targets.map(({ anchorId, labels }, index) => pages.map(page => {
               const key = JSON.stringify([itemId, revisionId, rowId, anchorId, page.editionId, page.number]);
               const triggerId = 'quick-ref-' + encodeURIComponent(key);
-              const edition = pages.some(p => p.editionId !== page.editionId) ? page.edition + ' ' : '';
+              const edition = pages.some(p => p.editionId !== page.editionId) && page.edition;
               const segment = grouped ? 'Đoạn ' + (index + 1) : '';
-              const label = [item.title, context, title, segment].filter(Boolean).join(' · ');
+              const label = [section, title, segment].filter(Boolean).join(' · ');
+              const caption = [!inColumn && title, edition, page.language === 'en' && 'Anh'].filter(Boolean).join(' ');
+              const prefix = !grouped && caption ? caption + ' ' : '';
+              const number = grouped ? index + 1 : page.number;
+              const name = prefix + number + ' · ' + (grouped || inColumn ? label : section);
               return (
                 <button type="button" key={key} id={triggerId} data-anchor={anchorId} className="ash-btn min-h-touch"
                   data-segment={grouped ? index + 1 : undefined} data-variant="ghost" aria-current={active === triggerId || undefined}
-                  aria-label={label + '. Mở ' + edition + (page.language === 'en' ? 'bản Anh' : 'bản Việt')
+                  aria-label={name + '. Mở ' + (page.language === 'en' ? 'bản Anh' : 'bản Việt')
                     + ' trang PDF ' + page.number}
                   onKeyDown={move} onClick={() => onSelect({
                     itemId, revisionId, rowId, anchorId, label, triggerId, labels, page,
                     fallbackId: 'quick-title',
                   })}>
-                  {grouped ? index + 1 : <>{!inColumn && title + ' '}{edition}{page.language === 'en' && 'Anh '}<span>{page.number}</span></>}
+                  {prefix}<span>{number}</span>
                 </button>
               );
             }))}
