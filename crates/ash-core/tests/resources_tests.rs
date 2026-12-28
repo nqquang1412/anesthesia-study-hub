@@ -590,7 +590,8 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
     ensure(&mut c).unwrap();
     ensure(&mut c).unwrap();
     let mut examples = 0;
-    for (osce, count) in [(true, 4), (false, 3)] {
+    let mut r2_osce_scheduled = 0;
+    for (osce, count) in [(true, 10), (false, 9)] {
         let page = call(
             &mut c,
             "resource_list",
@@ -603,7 +604,7 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
             let id = &entry["itemId"];
             let detail = call(&mut c, "resource_get", json!({"itemId":id})).unwrap();
             let meta = &detail["pack"];
-            assert_eq!(meta["packVersion"], "R1");
+            assert!(matches!(meta["packVersion"].as_str(), Some("R1" | "R2")));
             assert!(meta.get("reviewer").is_none() && meta.get("rightsEvidence").is_none());
             assert_eq!(detail["heads"].as_array().unwrap().len(), 1);
             let head = &detail["heads"][0];
@@ -611,6 +612,21 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
             let body = &head["payload"];
             assert_eq!(body["nodes"].as_array().unwrap().is_empty(), !osce);
             if osce {
+                if meta["packVersion"] == "R2" {
+                    call(
+                        &mut c,
+                        "resource_schedule",
+                        json!({"itemId":id,"baseRevisionId":meta["revisionId"],"enabled":true}),
+                    )
+                    .unwrap();
+                    call(
+                        &mut c,
+                        "resource_schedule",
+                        json!({"itemId":id,"baseRevisionId":meta["revisionId"],"enabled":false}),
+                    )
+                    .unwrap();
+                    r2_osce_scheduled += 1;
+                }
                 continue;
             }
             for ex in body["formula"]["examples"].as_array().unwrap() {
@@ -642,8 +658,17 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
             }
         }
     }
-    assert_eq!(examples, 26);
-    assert!(pending(&c).unwrap().is_empty());
+    assert_eq!(r2_osce_scheduled, 6);
+    assert!(examples >= 50, "expected >= 50 verified R1+R2 examples, got {examples}");
+    // Bật/tắt lịch ôn FSRS-5 đẩy sự kiện đồng bộ thẻ, nhưng không tạo bản sửa đổi body mới cho R1/R2.
+    let custom_bodies: i64 = c
+        .query_row(
+            "SELECT count(*) FROM study_resource_revisions WHERE channel='body' AND device!='pack'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(custom_bodies, 0);
 }
 
 #[test]
@@ -757,7 +782,17 @@ fn search_resources_covers_r1_and_custom_vietnamese_diacritics_ranking_and_due()
     assert!(search_resources(&c, "", None).unwrap().is_empty());
     assert!(search_resources(&c, "  \t\n ", Some(10)).unwrap().is_empty());
     assert!(search_resources(&c, "gay me", Some(0)).unwrap().is_empty());
-    assert!(search_resources(&c, "%", Some(20)).unwrap().is_empty());
+    assert!(search_resources(&c, "%%%", Some(20)).unwrap().is_empty());
+    let pct_hits = search_resources(&c, "%", Some(20)).unwrap();
+    assert!(
+        !pct_hits.is_empty()
+            && pct_hits.iter().all(|h| {
+                h.title.contains('%')
+                    || h.scope.contains('%')
+                    || h.tags.iter().any(|t| t.contains('%'))
+            }),
+        "SQL LIKE '%' must match literal '%' only, never act as a wildcard"
+    );
     assert!(search_resources(&c, "_", Some(20)).unwrap().is_empty());
     assert_eq!(search_resources(&c, "ibw", Some(5)).unwrap()[0].kind, "formula");
     assert_eq!(search_resources(&c, "last", Some(5)).unwrap()[0].kind, "osce");

@@ -563,7 +563,7 @@ fn embedded_full_pack_serves_empty_library_offline_and_zero_handle_leaks() {
     let list = store.call(pack, Request::List).unwrap();
     assert_eq!(list["skipped"], 0);
     let items = list["items"].as_array().unwrap();
-    assert_eq!(items.len(), 46);
+    assert_eq!(items.len(), 74);
     assert_eq!(items.iter().filter(|i| i["kind"] == "drug").count(), 25);
     assert_eq!(
         items
@@ -573,7 +573,8 @@ fn embedded_full_pack_serves_empty_library_offline_and_zero_handle_leaks() {
         12
     );
     assert_eq!(items.iter().filter(|i| i["kind"] == "flowchart").count(), 9);
-    assert_eq!(items.iter().filter(|i| !i["r1"].is_null()).count(), 6);
+    assert_eq!(items.iter().filter(|i| i["kind"] == "guideline").count(), 28);
+    assert_eq!(items.iter().filter(|i| !i["r1"].is_null()).count(), 22);
 
     let mut citation_only_count = 0usize;
     let mut not_in_library_count = 0usize;
@@ -603,7 +604,7 @@ fn embedded_full_pack_serves_empty_library_offline_and_zero_handle_leaks() {
             }
         }
     }
-    assert_eq!(citation_only_count, 7);
+    assert!(citation_only_count >= 35, "expected >= 35 citationOnly anchors across guidelines & drugs, got {citation_only_count}");
     assert!(not_in_library_count >= 1900);
     assert_eq!(store.reads(), 0);
     assert_eq!(

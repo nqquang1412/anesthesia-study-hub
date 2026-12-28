@@ -1,0 +1,132 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-puma-2022-esophageal-intubation",
+  "revisionId": "636e87ea-c8cc-5f4f-97f8-b8e62630cc1c",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "cd7b70a2b07a4afe78a74cacbe1bb7ebb7270d3e29131a6027239024aab64a8b",
+  "payload": {
+    "title": "PUMA / DAS 2022 · Phòng ngừa đặt nội khí quản nhầm thực quản không nhận biết",
+    "aliases": [
+      "PUMA 2022",
+      "unrecognised oesophageal intubation",
+      "đặt nhầm thực quản",
+      "no trace wrong place",
+      "sustained exhaled CO2",
+      "mất sóng EtCO2",
+      "capnography"
+    ],
+    "group": "Đường thở & Hô hấp",
+    "scope": "Tiêu chuẩn xác nhận vị trí ống nội khí quản và xử trí khi thiếu dạng sóng EtCO₂ duy trì ở mọi lứa tuổi (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "puma2022",
+        "author": "Chrimes N và cộng sự · Project for Universal Management of Airways (PUMA)",
+        "title": "Preventing unrecognised oesophageal intubation: a consensus guideline from PUMA and international airway societies",
+        "version": "2022",
+        "edition": "Anaesthesia 77(12), 1395–1415",
+        "location": "Tiêu chuẩn 'sustained exhaled CO₂' & quy tắc tháo ống mặc định · DOI 10.1111/anae.15817",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/35977431/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "puma2022-main",
+        "sourceId": "puma2022",
+        "location": "4 tiêu chí 'sustained exhaled CO₂' và lưu đồ tháo ống khi thiếu sóng, tr. 1398–1406",
+        "pages": []
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "PUMA / DAS · 2022",
+      "publishedYear": 2022,
+      "keyUpdates": [
+        {
+          "sourceId": "puma2022",
+          "value": "Định nghĩa chặt chẽ 'CO₂ thở ra duy trì' (sustained exhaled CO₂) qua 4 tiêu chí dạng sóng bắt buộc, kể cả trong ngưng tim đang ép ngực.",
+          "anchorIds": [
+            "puma2022-main"
+          ]
+        },
+        {
+          "sourceId": "puma2022",
+          "value": "Xác lập nguyên tắc mặc định: nếu không có CO₂ thở ra duy trì, PHẢI rút bỏ ống ngay và thông khí qua mặt nạ/SAD — trừ khi chứng minh tức thì bằng soi phế quản mềm hoặc đèn video lặp lại và loại trừ tắc ống.",
+          "anchorIds": [
+            "puma2022-main"
+          ]
+        },
+        {
+          "sourceId": "puma2022",
+          "value": "Bác bỏ hoàn toàn giá trị loại trừ đặt nhầm thực quản của nghe phổi, sương mờ trong ống, lồng ngực nhô lên hay SpO₂ ban đầu còn bình thường.",
+          "anchorIds": [
+            "puma2022-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "4 tiêu chí sóng CO₂ thở ra duy trì",
+          "statement": {
+            "sourceId": "puma2022",
+            "value": "Chỉ công nhận ống nằm trong đường thở khi sóng capnography đạt đủ 4 điểm: (1) tăng khi thở ra và về 0 khi hít vào, (2) biên độ nhất quán hoặc tăng dần, (3) diện tích dưới đường cong phù hợp thông khí, (4) duy trì >= 7 nhịp thở liên tiếp.",
+            "anchorIds": [
+              "puma2022-main"
+            ]
+          },
+          "strength": "Tiêu chuẩn bắt buộc PUMA 2022"
+        },
+        {
+          "section": "Hành động mặc định khi vắng sóng CO₂ ('No trace = Wrong place')",
+          "statement": {
+            "sourceId": "puma2022",
+            "value": "Ngưng tin vào dấu hiệu lâm sàng và rút ống NKQ ngay lập tức để thông khí mặt nạ 2 người / SAD với 100% O₂, kể cả khi đang cấp cứu ngưng tim hoặc co thắt phế quản nặng nghi ngờ.",
+            "anchorIds": [
+              "puma2022-main"
+            ]
+          },
+          "strength": "Khuyến cáo cứu mạng PUMA 2022"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Số nhịp thở tối thiểu để xác nhận sóng CO₂ duy trì",
+          "value": ">= 7 nhịp thở liên tiếp (loại trừ khí CO₂ tồn lưu trong dạ dày do nuốt hơi/đồ uống có gas)",
+          "anchorIds": [
+            "puma2022-main"
+          ]
+        },
+        {
+          "label": "Ngưng tim đang ép ngực hiệu quả có làm mất hẳn sóng EtCO₂?",
+          "value": "KHÔNG — ép ngực vẫn tạo sóng EtCO₂ dương thấp; sóng phẳng hoàn toàn vẫn phải coi là đặt nhầm thực quản cho tới khi chứng minh ngược lại",
+          "anchorIds": [
+            "puma2022-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "puma2022",
+          "value": "Giải thích sóng EtCO₂ phẳng sau đặt ống là do 'co thắt phế quản tối cấp / ngưng tim / tụt huyết áp' rồi tiêm epinephrine, giãn phế quản thay vì rút ống.",
+          "anchorIds": [
+            "puma2022-main"
+          ]
+        },
+        {
+          "sourceId": "puma2022",
+          "value": "Tin vào tiếng rì rào phế nang hai bên, hơi nước đọng thành ống hoặc SpO₂ 99% trong 1–2 phút đầu nhờ dự trữ preoxygenation.",
+          "anchorIds": [
+            "puma2022-main"
+          ]
+        }
+      ]
+    },
+    "r1": {
+      "itemId": "d4d6c3c3-4cb7-55d6-a482-0aa1a2ec8034",
+      "revisionId": "99f88961-45f7-5ecf-98cb-350f7ce59851",
+      "sha256": "b3d6f719f3c03b14cd4679602510b9ac397c8c381a33c366617a4b1a05e931d6"
+    }
+  }
+}

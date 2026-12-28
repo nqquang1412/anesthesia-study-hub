@@ -1,0 +1,132 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-multisociety-2024-glp1",
+  "revisionId": "69bb7787-65c9-530c-b469-0f9f8e047c02",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "79de55e0b6c658cd5d5d98e988ef9169b624010c5b4e24167e5115df76b8cfc7",
+  "payload": {
+    "title": "Multi-Society 2024–2025 · Quản lý thuốc đồng vận GLP-1 trong giai đoạn chu phẫu",
+    "aliases": [
+      "GLP-1",
+      "GLP-1RA",
+      "semaglutide",
+      "Ozempic",
+      "Wegovy",
+      "tirzepatide",
+      "liraglutide",
+      "dulaglutide",
+      "siêu âm dạ dày",
+      "gastric POCUS",
+      "chế độ ăn lỏng 24 giờ"
+    ],
+    "group": "Giãn cơ, Nhịn ăn & Chu phẫu",
+    "scope": "Bệnh nhân đang điều trị thuốc đồng vận thụ thể GLP-1 (đái tháo đường típ 2 hoặc béo phì) chuẩn bị phẫu thuật/thủ thuật vô cảm (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "glp1_2024",
+        "author": "Kindel TL và cộng sự · ASA, AGA, ASMBS, ISICPO & SAGES",
+        "title": "Multi-society clinical practice guidance for the safe use of glucagon-like peptide-1 receptor agonists in the perioperative period",
+        "version": "2024–2025",
+        "edition": "Surg Obes Relat Dis / Clin Gastroenterol Hepatol / Anesthesiology endorsement",
+        "location": "Chiến lược phân tầng nguy cơ, chế độ ăn lỏng 24 giờ & POCUS dạ dày · DOI 10.1016/j.cgh.2024.10.003",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/39481568/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "glp1_2024-main",
+        "sourceId": "glp1_2024",
+        "location": "Lưu đồ cá thể hóa thay cho ngưng thuốc hàng loạt và xử trí ngày phẫu thuật",
+        "pages": []
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "ASA / AGA / ASMBS / SAGES · 2024",
+      "publishedYear": 2024,
+      "keyUpdates": [
+        {
+          "sourceId": "glp1_2024",
+          "value": "Hầu hết bệnh nhân KHÔNG có yếu tố nguy cơ cao có thể TIẾP TỤC dùng GLP-1RA trước mổ thay vì ngưng thuốc cứng nhắc đồng loạt 1 tuần gây tăng đường huyết dội ngược.",
+          "anchorIds": [
+            "glp1_2024-main"
+          ]
+        },
+        {
+          "sourceId": "glp1_2024",
+          "value": "Nhận diện các yếu tố nguy cơ cao gây tồn lưu dạ dày: đang trong giai đoạn tăng liều (escalation phase, thường 4–8 tuần đầu), liều cao, dạng tiêm tuần, có triệu chứng tiêu hóa (buồn nôn, nôn, đầy chướng, đau bụng, táo bón nặng) hoặc bệnh kèm làm chậm rỗng dạ dày (Parkinson, liệt dạ dày).",
+          "anchorIds": [
+            "glp1_2024-main"
+          ]
+        },
+        {
+          "sourceId": "glp1_2024",
+          "value": "Bổ sung lớp bảo vệ thực tế: chế độ ăn lỏng 24 giờ trước mổ (24-hour liquid diet) cho nhóm nguy cơ cao và siêu âm dạ dày tại giường (gastric POCUS) khi còn nghi ngờ vào ngày mổ.",
+          "anchorIds": [
+            "glp1_2024-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Phân tầng trước ngày mổ & Chế độ ăn lỏng 24 giờ",
+          "statement": {
+            "sourceId": "glp1_2024",
+            "value": "Sàng lọc giai đoạn chỉnh liều và triệu chứng tiêu hóa: nếu không có yếu tố nguy cơ, tiếp tục GLP-1RA; nếu có nguy cơ chậm làm rỗng dạ dày, áp dụng chế độ ăn lỏng trong 24 giờ trước cửa sổ nhịn ăn chuẩn (và cân nhắc đồng thuận đa chuyên khoa nếu cần tạm ngưng).",
+            "anchorIds": [
+              "glp1_2024-main"
+            ]
+          },
+          "strength": "Hướng dẫn đồng thuận đa hội 2024"
+        },
+        {
+          "section": "Xử trí vào ngày phẫu thuật & Siêu âm dạ dày (POCUS)",
+          "statement": {
+            "sourceId": "glp1_2024",
+            "value": "Nếu ngày mổ bệnh nhân xuất hiện buồn nôn/nôn/chướng bụng rõ, cân nhắc hoãn mổ chương trình; nếu không triệu chứng nhưng thuộc nhóm nguy cơ cao, thực hiện siêu âm hang vị dạ dày (POCUS) để phân biệt dạ dày rỗng với tồn lưu thức ăn đặc/dịch lượng lớn và chuyển sang khởi mê chuỗi nhanh (RSI) đặt NKQ có bóng chèn khi coi như dạ dày đầy.",
+            "anchorIds": [
+              "glp1_2024-main"
+            ]
+          },
+          "strength": "Hướng dẫn đồng thuận đa hội 2024"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Chế độ ăn giảm tồn lưu thức ăn đặc ở nhóm nguy cơ GLP-1RA",
+          "value": "Chế độ ăn lỏng hoàn toàn trong 24 giờ trước mổ, tiếp nối bằng nhịn chuẩn trước gây mê",
+          "anchorIds": [
+            "glp1_2024-main"
+          ]
+        },
+        {
+          "label": "Tiêu chí siêu âm hang vị nghi ngờ 'dạ dày đầy' ở người lớn",
+          "value": "Thấy thức ăn đặc/hỗn hợp bất kỳ ở tư thế ngửa hoặc nghiêng phải, HOẶC dịch trong ước tính > 1,5 mL/kg ở tư thế nghiêng phải",
+          "anchorIds": [
+            "glp1_2024-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "glp1_2024",
+          "value": "Tin rằng 'đã ngưng semaglutide đúng 7 ngày + nhịn ăn 8 giờ' là đảm bảo 100% dạ dày rỗng (thời gian bán thải semaglutide ~7 ngày nên sau 1 tuần vẫn còn ~50% nồng độ huyết tương).",
+          "anchorIds": [
+            "glp1_2024-main"
+          ]
+        },
+        {
+          "sourceId": "glp1_2024",
+          "value": "Chọn an thần sâu không bảo vệ đường thở hoặc dùng LMA thường trên bệnh nhân đang giai đoạn tăng liều GLP-1RA có đầy bụng/buồn nôn.",
+          "anchorIds": [
+            "glp1_2024-main"
+          ]
+        }
+      ],
+      "supersedes": "Điều chỉnh khuyến cáo ASA 06/2023 (vốn yêu cầu ngưng đồng loạt 1 ngày/1 tuần): chuyển sang phân tầng nguy cơ cá thể hóa để tránh mất kiểm soát đường huyết"
+    }
+  }
+}

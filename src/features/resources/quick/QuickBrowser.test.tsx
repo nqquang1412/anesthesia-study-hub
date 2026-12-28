@@ -998,7 +998,7 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
     { eager: true, import: 'default' },
   );
   const rawList = Object.values(modules).sort((a, b) => a.itemId.localeCompare(b.itemId));
-  expect(rawList).toHaveLength(46);
+  expect(rawList).toHaveLength(74);
 
   const realDetails = new Map<string, QuickDetail>();
   const realSummaries: QuickSummary[] = rawList.map(raw => {
@@ -1039,6 +1039,7 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
   expect(realSummaries.filter(i => i.kind === 'drug')).toHaveLength(25);
   expect(realSummaries.filter(i => i.kind === 'formula' || i.kind === 'score')).toHaveLength(12);
   expect(realSummaries.filter(i => i.kind === 'flowchart')).toHaveLength(9);
+  expect(realSummaries.filter(i => i.kind === 'guideline')).toHaveLength(28);
 
   const queries = [
     'propofol', 'ketamine', 'midazolam', 'fentanyl', 'remifentanil',
@@ -1046,6 +1047,7 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
     'phenylephrine', 'ondansetron', 'naloxone', 'apfel', 'ibw',
     'anion gap', '4-2-1', 'noi khi quan tre em', 'co that thanh quan', 'phan ve',
     'tang than nhiet ac tinh', 'ngo doc thuoc te', 'chay mau lon', 'te tuy song', 'µg',
+    'asra 2025', 'rivaroxaban', 'glp-1', 'puma 2022', 'aabb 2025', 'das 2025',
   ];
   const samples: number[] = [];
   for (let round = 0; round < 10; round++) {
@@ -1076,6 +1078,8 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
     expect(menu()).toHaveLength(12);
     await click(button('Lưu đồ'));
     expect(menu()).toHaveLength(9);
+    await click(button('Khuyến cáo'));
+    expect(menu()).toHaveLength(28);
 
     const totals = { doses: 0, notes: 0, different: 0 };
     for (const [index, item] of realSummaries.entries()) {

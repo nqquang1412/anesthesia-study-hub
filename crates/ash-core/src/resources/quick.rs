@@ -127,7 +127,7 @@ const APPROVED_ITEMS: &[(&str, &str)] = &[
     ),
     (
         "quick-can-nang-hieu-chinh",
-        "f00ff3fd5d2a9c26afc6270aa71b82393b124ef8e1c7e558a9a2eed01c820810",
+        "a9c0732b58d97bdc40cabf207c6a40e8eace0ca7753ae3f0cf9e4a8b099b684a",
     ),
     (
         "quick-huyet-ap-trung-binh",
@@ -175,11 +175,11 @@ const APPROVED_ITEMS: &[(&str, &str)] = &[
     ),
     (
         "quick-co-that-thanh-quan",
-        "8d969d9fd4f9ce61579dd59338428ab8017b4c0ab27b8374fdf47cf2e820828e",
+        "cc47729a27345fd792094c9d94461118e1c3b53ca4c58c13665fde34dbd350c9",
     ),
     (
         "quick-co-that-phe-quan",
-        "96e3ad980caebb2fb06290d25b458e035d7c43a7f9f0f69f5131a0a7b6185bcf",
+        "49807887fff08526a3055a8451bba2b1996f3235a361d1eee3003bbc39b18deb",
     ),
     (
         "quick-tut-huyet-ap-sau-te-tuy-song",
@@ -187,11 +187,11 @@ const APPROVED_ITEMS: &[(&str, &str)] = &[
     ),
     (
         "quick-te-tuy-song-toan-bo",
-        "4af891f270114fdc34019342e77113e032558c0b474d6d343631a79a48b19466",
+        "59251d46b8c2085d8df60b4740b11b160637b951e4af34f0b1176b130324a4d9",
     ),
     (
         "quick-chay-mau-lon",
-        "d834c6a15e9067794580c564948b17213e980bb560fb5ec71156b12cd924855a",
+        "950159f1b905a8ce734273116aef3ee56f6248b04063b226e6e137cb542a0c77",
     ),
     (
         "quick-das",
@@ -208,6 +208,118 @@ const APPROVED_ITEMS: &[(&str, &str)] = &[
     (
         "quick-last",
         "380ef82246c670d1d09ba8f7410bf2e96deb536ff33189045f642c8d2619a5ae",
+    ),
+    (
+        "quick-gl-das-2025-intubation",
+        "3e51462e86b79f04e9ff8cce3d58210ed0bec23d34cb29f2c018618e24d90587",
+    ),
+    (
+        "quick-gl-asa-2022-difficult-airway",
+        "ff06a22fc13d39f593c0ff881c47f0f5b5a99a161f6dc2206b165c56768902e1",
+    ),
+    (
+        "quick-gl-das-2020-awake-intubation",
+        "600c09e7d89d230b2c2a8553ed5c9a191441c15734e96e64e99a3438fb783d1b",
+    ),
+    (
+        "quick-gl-puma-2022-esophageal-intubation",
+        "6d7b8de13a3879c4588593c96c144acffb8252ef88bf396b4d54c922148c55d2",
+    ),
+    (
+        "quick-gl-das-extubation-icu-airway",
+        "b9c8a6ccd909e69e09d5c8741d8c37930dedd65cd0fc1f3baffcb4380283f2fe",
+    ),
+    (
+        "quick-gl-asa-esaic-2023-nmb",
+        "0ba60f8faf9ef82af76c20a0f7687e04f7da6e0afc1622fa67dc3430abb95327",
+    ),
+    (
+        "quick-gl-esaic-2026-pediatric-nmb",
+        "65a2b552856d3ff66ef6f48ce4681576b0ec49d5901f2d7f4785dd0439086073",
+    ),
+    (
+        "quick-gl-asa-esaic-2023-fasting",
+        "7381252e30a67811e213c179c9c334aca192f25f35c473bcf2cae7fb1a90670e",
+    ),
+    (
+        "quick-gl-multisociety-2024-glp1",
+        "076d7b38fc66d825da87dc1c320f20a580eca88c7951ee3e1cee47e55e5d104e",
+    ),
+    (
+        "quick-gl-aha-acc-2024-periop-cv",
+        "f242395be48e4ce9afb78a8a0c57d0b5f7d9310ce47fb7253dc3fd0d09def844",
+    ),
+    (
+        "quick-gl-aha-2025-acls",
+        "debebd99732ec22d4eeddcc9271c745ae72a1036bad19fefd5b55500758e3dda",
+    ),
+    (
+        "quick-gl-aha-pals-pediatric-resus",
+        "753f22a825c351dbf7ced17679be0433fc20df7c7759bfafaeff256675e6efd1",
+    ),
+    (
+        "quick-gl-ssc-2021-sepsis",
+        "8a5471e27e3594327ad0c0d6a5090184ce4c2789a7b5230caa013f9fb87f1441",
+    ),
+    (
+        "quick-gl-asra-2025-antithrombotic",
+        "5051314a2da1b2c27cc6e2100623a7fc3da8402bde0f9d4f67aedd87b86652ab",
+    ),
+    (
+        "quick-gl-asra-2020-last",
+        "223167ea7cd775bf48d44c9b765f15a6ae966c7777d620d5b4ff9f110b8c70f7",
+    ),
+    (
+        "quick-gl-multisociety-2023-pdph",
+        "c05059f8e22e1efe3b702d5157a6f52be683ae2c1708775a0cb824c49f456448",
+    ),
+    (
+        "quick-gl-esaic-perseus-2020-usra",
+        "6c6dc66d5b6e4f6fea55397b22ff7e680a5bbcf2b2b626d689aba1844e364d0f",
+    ),
+    (
+        "quick-gl-aabb-2023-2025-transfusion",
+        "b3d19bc93534a4129d505b514253f2526c6bab173b70425e973ba271ef622b2e",
+    ),
+    (
+        "quick-gl-esaic-2023-severe-bleeding",
+        "71a8ae1c68cbdaf0527f114015f74cfbe991cf386d07d9d0f162e7b41a50f2d0",
+    ),
+    (
+        "quick-gl-european-2023-trauma-bleeding",
+        "40b0859aedc51f65bcce34529bed737414aafb13ddbb4635722cb52be86ffd4f",
+    ),
+    (
+        "quick-gl-cesarean-spinal-hypotension",
+        "24cc7c59951c2d0ff4a33b7da8d72402e3fe5f67a68d8cb9639888254826d1e3",
+    ),
+    (
+        "quick-gl-prospect-cesarean-analgesia",
+        "39e53b47343c356784024bd12464983d82adeb1cfc22ebe2566efc723c6af26b",
+    ),
+    (
+        "quick-gl-samba-2020-ponv",
+        "0565fb0a09322092afa981a51abf5d74b9ffea99a8fc6d2f776eb15ed629a279",
+    ),
+    (
+        "quick-gl-mhaus-jsa-2025-mh",
+        "52411f9abb01e29ff887df762a7dc43e8aa867a8488c9c6953f1769b24843e14",
+    ),
+    (
+        "quick-gl-rcuk-wao-periop-anaphylaxis",
+        "9afdd74094eb481b782387ff8471006afb969a586afa44fc077f2ce42728f967",
+    ),
+    (
+        "quick-gl-aagbi-bcis-orthopedic",
+        "c8442c4b72f8fc058cd5a7913a34634fb247ccf1cc5077ef67517e70303335fa",
+    ),
+    (
+        "quick-gl-neuro-tbi-asah-2023",
+        "99e3a7ad7dbc808983aef16f89048143a8d71928666286c4367fc6838ea7f47d",
+    ),
+    (
+        "quick-gl-espen-2023-2025-nutrition",
+        "fe9fa56a34d1b85e9b7203313b2e3a384d3332bff7b0c2d7cada09c95a08b578",
     ),
 ];
 

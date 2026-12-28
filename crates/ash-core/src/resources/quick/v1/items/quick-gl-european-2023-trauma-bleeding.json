@@ -1,0 +1,169 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-european-2023-trauma-bleeding",
+  "revisionId": "8b80cc86-d4d8-5df9-8548-c62524f2ff67",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "9bb463705461690f4c04b16896047601d24325dfaed1f1257bf2d4aca27a0453",
+  "payload": {
+    "title": "European Trauma 2023 (6th Ed) · Chảy máu nặng và rối loạn đông máu sau chấn thương",
+    "aliases": [
+      "European Trauma 2023",
+      "đa chấn thương chảy máu",
+      "damage control resuscitation",
+      "DCR",
+      "hạ huyết áp cho phép",
+      "permissive hypotension",
+      "tỷ lệ 1:1:1",
+      "CRASH-2",
+      "TXA 3 giờ"
+    ],
+    "group": "Huyết học & Truyền máu",
+    "scope": "Hồi sức kiểm soát tổn thương (DCR), mục tiêu huyết áp theo có/không chấn thương sọ não và gói truyền máu khối lượng lớn ở đa chấn thương (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "euro_trauma_2023",
+        "author": "Rossaint R, Afshari A, Bouillon B và cộng sự",
+        "title": "The European guideline on management of major bleeding and coagulopathy following trauma: sixth edition",
+        "version": "2023 (6th Ed)",
+        "edition": "Crit Care 27(1), 80",
+        "location": "Mục tiêu SBP 80–90 vs MAP >= 80 khi kèm TBI, TXA <= 3 giờ & truyền máu 1:1:1 · DOI 10.1186/s13054-023-04327-7",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/36859355/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      },
+      {
+        "sourceId": "oxford5",
+        "author": "Allman KG, Wilson IH",
+        "title": "Oxford Handbook of Anaesthesia",
+        "version": "2022",
+        "edition": "Ấn bản 5",
+        "location": "Chương 37 · The major trauma patient",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "euro_trauma_2023-main",
+        "sourceId": "euro_trauma_2023",
+        "location": "Khuyến cáo mục tiêu huyết áp trước cầm máu, TXA sớm và chống bộ ba tử thần",
+        "pages": []
+      },
+      {
+        "anchorId": "ox5-trauma",
+        "sourceId": "oxford5",
+        "location": "Chương 37 · Hồi sức đa chấn thương và hạ huyết áp cho phép",
+        "pages": [
+          {
+            "editionId": "oxford5",
+            "pdfPage": 1005,
+            "rects": []
+          },
+          {
+            "editionId": "oxford5_en",
+            "pdfPage": 1005,
+            "rects": []
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "European Trauma Task Force · 2023 (6th Ed)",
+      "publishedYear": 2023,
+      "keyUpdates": [
+        {
+          "sourceId": "euro_trauma_2023",
+          "value": "Tách biệt dứt khoát mục tiêu huyết áp trước khi cầm máu ngoại khoa: hạ huyết áp cho phép (SBP mục tiêu 80–90 mmHg) khi KHÔNG có chấn thương sọ não; nhưng BẮT BUỘC duy trì MAP >= 80 mmHg (SBP >= 100–110 mmHg) nếu kèm chấn thương sọ não nặng (TBI) hoặc tổn thương tủy sống.",
+          "anchorIds": [
+            "euro_trauma_2023-main"
+          ]
+        },
+        {
+          "sourceId": "euro_trauma_2023",
+          "value": "Khuyến cáo mạnh tiêm Tranexamic Acid (TXA 1 g IV trong 10 phút, tiếp theo 1 g truyền trong 8 giờ) càng sớm càng tốt và TRONG VÒNG 3 GIỜ từ lúc chấn thương (trì hoãn sau 3 giờ không có lợi mà có thể gây hại).",
+          "anchorIds": [
+            "euro_trauma_2023-main"
+          ]
+        },
+        {
+          "sourceId": "euro_trauma_2023",
+          "value": "Khởi động hồi sức ban đầu theo gói chế phẩm máu cân bằng (FFP : Tiểu cầu : Hồng cầu lắng xấp xỉ 1:1:1 hoặc FFP:RBC >= 1:2) rồi chuyển sang điều chỉnh theo đích xét nghiệm/ROTEM ngay khi có kết quả; ưu tiên Norepinephrine nếu hạn chế dịch vẫn chưa giữ được áp lực tưới máu tối thiểu.",
+          "anchorIds": [
+            "euro_trauma_2023-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Hồi sức Kiểm soát Tổn thương (Damage Control Resuscitation)",
+          "statement": {
+            "sourceId": "euro_trauma_2023",
+            "value": "Rút ngắn tối đa thời gian từ chấn thương tới cầm máu ngoại khoa/can thiệp mạch; hạn chế dịch tinh thể đẳng trương (tránh NaCl 0,9% lượng lớn và tránh dịch nhược trương như Ringer Lactate ở bệnh nhân TBI nặng vì áp lực thẩm thấu thấp làm nặng phù não).",
+            "anchorIds": [
+              "euro_trauma_2023-main"
+            ]
+          },
+          "strength": "Grade 1A–1B (2023)",
+          "textbookAnchorIds": [
+            "ox5-trauma"
+          ]
+        },
+        {
+          "section": "Chống Bộ ba Tử thần (Hạ thân nhiệt · Toan máu · Rối loạn đông máu) + Hạ Calci",
+          "statement": {
+            "sourceId": "euro_trauma_2023",
+            "value": "Ủ ấm chủ động sớm, làm ấm mọi dịch/máu truyền, theo dõi và giữ iCa²⁺ trong giới hạn bình thường (1,1–1,3 mmol/L, ưu tiên Calcium chloride 10% ở bệnh nhân sốc gan tưới máu kém vì không cần chuyển hóa qua gan như gluconate), mục tiêu Hb 7–9 g/dL, Tiểu cầu > 50 × 10³/µL (> 100 × 10³/µL nếu chảy máu tiếp diễn hoặc kèm TBI).",
+            "anchorIds": [
+              "euro_trauma_2023-main"
+            ]
+          },
+          "strength": "Grade 1B–1C (2023)"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Mục tiêu Huyết áp khi đang chảy máu CHƯA có vs CÓ Chấn thương sọ não nặng",
+          "value": "Không có TBI: SBP 80–90 mmHg (MAP 50–60 mmHg) · Kèm TBI nặng (GCS <= 8): MAP >= 80 mmHg",
+          "anchorIds": [
+            "euro_trauma_2023-main",
+            "ox5-trauma"
+          ]
+        },
+        {
+          "label": "Cửa sổ thời gian vàng dùng Tranexamic Acid (TXA) trong chấn thương",
+          "value": "Trong vòng <= 3 giờ kể từ lúc bị thương: 1 g IV trong 10 phút + 1 g truyền trong 8 giờ (KHÔNG bắt đầu mới sau > 3 giờ)",
+          "anchorIds": [
+            "euro_trauma_2023-main"
+          ]
+        },
+        {
+          "label": "Ngưỡng Tiểu cầu mục tiêu ở đa chấn thương kèm TBI / xuất huyết nội sọ",
+          "value": "> 100 × 10³/µL (so với > 50 × 10³/µL ở chấn thương thường)",
+          "anchorIds": [
+            "euro_trauma_2023-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "euro_trauma_2023",
+          "value": "Áp dụng 'hạ huyết áp cho phép SBP 80 mmHg' trên bệnh nhân đa chấn thương có kèm chấn thương sọ não nặng (1 lần tụt SBP < 90 mmHg làm tăng gấp đôi tử vong TBI).",
+          "anchorIds": [
+            "euro_trauma_2023-main"
+          ]
+        },
+        {
+          "sourceId": "euro_trauma_2023",
+          "value": "Truyền Ringer Lactate lượng lớn làm dịch hồi sức chính ở bệnh nhân chấn thương sọ não nặng gây giảm áp lực thẩm thấu huyết tương và tăng phù não.",
+          "anchorIds": [
+            "euro_trauma_2023-main"
+          ]
+        }
+      ],
+      "supersedes": "Cập nhật ấn bản 5 (2019): làm rõ phân tầng huyết áp khi có TBI/chấn thương tủy đi kèm và phản đối bù dịch tinh thể quá mức"
+    }
+  }
+}

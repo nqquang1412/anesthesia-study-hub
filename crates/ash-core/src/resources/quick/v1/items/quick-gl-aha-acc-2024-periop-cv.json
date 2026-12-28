@@ -1,0 +1,160 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-aha-acc-2024-periop-cv",
+  "revisionId": "81ba8e70-49fb-503a-958f-2df0c8170d7c",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "775ece2b022dadf45b12d84ee540c3e3ddab673db98cf3662b421590792173e9",
+  "payload": {
+    "title": "AHA/ACC 2024 & ESC 2022 · Đánh giá và quản lý tim mạch cho phẫu thuật ngoài tim",
+    "aliases": [
+      "AHA ACC 2024",
+      "ESC 2022",
+      "tim mạch chu phẫu",
+      "RCRI",
+      "DASI",
+      "METs",
+      "BNP",
+      "NT-proBNP",
+      "MINS",
+      "troponin chu phẫu",
+      "stent mạch vành",
+      "DAPT",
+      "SGLT2i"
+    ],
+    "group": "Tim mạch & Cấp cứu Hồi sức",
+    "scope": "Phân tầng nguy cơ MACE, chỉ định biomarker/test gắng sức và quản lý thuốc tim mạch quanh phẫu thuật ngoài tim ở người lớn (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "aha2024_cv",
+        "author": "Thompson A và cộng sự (AHA/ACC 2024); Halvorsen S và cộng sự (ESC 2022)",
+        "title": "2024 AHA/ACC/Multisociety Guideline for Perioperative Cardiovascular Management for Noncardiac Surgery",
+        "version": "2024 (đối chiếu ESC 2022)",
+        "edition": "Circulation 150(19), e351–e442; Eur Heart J 43(39), 3826–3924",
+        "location": "Lưu đồ từng bước, DASI > 34, BNP/NT-proBNP, MINS & thời gian chờ sau PCI · DOI 10.1161/CIR.0000000000001285",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/39316661/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "aha2024_cv-main",
+        "sourceId": "aha2024_cv",
+        "location": "Lưu đồ đánh giá tim mạch tiền mê, ngưỡng biomarker và quản lý thuốc chu phẫu",
+        "pages": []
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "AHA/ACC · 2024 & ESC · 2022",
+      "publishedYear": 2024,
+      "keyUpdates": [
+        {
+          "sourceId": "aha2024_cv",
+          "value": "Chuyển từ hỏi gắng sức chủ quan (< 4 METs) sang công cụ lượng giá có cấu trúc như bảng điểm DASI (Duke Activity Status Index > 34 điểm gắn với nguy cơ thấp).",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        },
+        {
+          "sourceId": "aha2024_cv",
+          "value": "Đưa định lượng BNP hoặc NT-proBNP tiền mê lên mức khuyến cáo Class IIa ở bệnh nhân mổ nguy cơ tăng có bệnh tim mạch đã biết, >= 65 tuổi hoặc >= 45 tuổi kèm yếu tố nguy cơ để phân tầng trước khi xét nghiệm sâu.",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        },
+        {
+          "sourceId": "aha2024_cv",
+          "value": "Siết chặt chỉ định nghiệm pháp gắng sức không xâm lấn tiền mê (chỉ Class IIb khi khả năng gắng sức kém/không rõ + nguy cơ cao VÀ kết quả sẽ thực sự làm thay đổi xử trí); phản đối tái thông mạch vành dự phòng đơn thuần trước mổ ngoài tim (Class III).",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        },
+        {
+          "sourceId": "aha2024_cv",
+          "value": "Cập nhật thuốc chu phẫu: ngưng thuốc ức chế SGLT2 trước mổ chương trình 3 ngày (4 ngày với ertugliflozin) để phòng toan ceton đẳng đường huyết (euDKA), và theo dõi hs-troponin sau mổ ở nhóm nguy cơ cao để phát hiện MINS.",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Phân tầng nguy cơ từng bước & Biomarker",
+          "statement": {
+            "sourceId": "aha2024_cv",
+            "value": "Loại trừ các tình trạng tim mạch cấp tính cần xử trí ưu tiên (ACS, suy tim mất bù, rối loạn nhịp nặng, hẹp chủ khít có triệu chứng), tính nguy cơ MACE bằng RCRI / NSQIP, đánh giá chức năng bằng DASI và xét BNP/NT-proBNP (AHA/ACC Class IIa) hoặc hs-cTn T/I nối tiếp trước–sau mổ 24–48 giờ (ESC 2022 Class I cho MINS).",
+            "anchorIds": [
+              "aha2024_cv-main"
+            ]
+          },
+          "strength": "AHA/ACC Class I–IIa (2024)"
+        },
+        {
+          "section": "Thuốc tim mạch & Thời gian chờ sau đặt Stent (PCI)",
+          "statement": {
+            "sourceId": "aha2024_cv",
+            "value": "Duy trì chẹn beta và statin đang dùng mạn tính (Class I; KHÔNG khởi trị chẹn beta liều cao ngay ngày mổ — Class III: Harm); ngưng SGLT2i 3–4 ngày trước mổ; trì hoãn mổ ngoài tim tự chọn >= 14 ngày sau nong bóng đơn thuần, >= 30 ngày sau BMS, >= 6 tháng sau DES tự chọn (hoặc >= 12 tháng sau PCI do ACS; có thể xét 3 tháng với DES thế hệ mới nếu trì hoãn mổ nguy hiểm hơn).",
+            "anchorIds": [
+              "aha2024_cv-main"
+            ]
+          },
+          "strength": "AHA/ACC Class I / III (2024)"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Điểm cắt khả năng gắng sức tốt theo thang DASI",
+          "value": "DASI > 34 điểm (tương ứng ngưỡng an toàn tốt hơn phỏng đoán chủ quan 4 METs)",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        },
+        {
+          "label": "Ngưỡng cảnh báo Peptide bài niệu natri tiền mê",
+          "value": "BNP >= 92 ng/L (pg/mL) hoặc NT-proBNP >= 300 ng/L",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        },
+        {
+          "label": "Thời gian ngưng SGLT2i trước mổ chương trình phòng euDKA",
+          "value": "Ngưng trước 3 ngày với dapagliflozin, empagliflozin, canagliflozin · Ngưng trước 4 ngày với ertugliflozin",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        },
+        {
+          "label": "Thời gian chờ tối thiểu mổ chương trình sau DES",
+          "value": "Tối ưu >= 6 tháng (PCI chương trình) và >= 12 tháng (PCI sau hội chứng vành cấp); tối thiểu tuyệt đối >= 30 ngày vì nguy cơ huyết khối stent thảm khốc",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "aha2024_cv",
+          "value": "Khởi trị mới metoprolol liều cao ngay trong vòng 24 giờ trước mổ ngoài tim (làm tăng nguy cơ tụt huyết áp và đột quỵ theo thử nghiệm POISE).",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        },
+        {
+          "sourceId": "aha2024_cv",
+          "value": "Bỏ sót MINS sau mổ vì > 85–90% tổn thương cơ tim sau mổ ngoài tim không có đau ngực điển hình do bị thuốc giảm đau che lấp.",
+          "anchorIds": [
+            "aha2024_cv-main"
+          ]
+        }
+      ],
+      "supersedes": "Thay thế AHA/ACC 2014: đưa BNP/NT-proBNP, thang DASI có cấu trúc, giám sát MINS và ngưng SGLT2i 3–4 ngày vào lưu đồ chính"
+    },
+    "r1": {
+      "itemId": "5a635641-0ca2-5ad5-9d06-37aeb3beb344",
+      "revisionId": "e8803955-15b8-5e4d-bc99-519e24cfbc59",
+      "sha256": "add903323fd8bda919e787e5efa1fbf37dab74750023611acb885f26aadecfb3"
+    }
+  }
+}

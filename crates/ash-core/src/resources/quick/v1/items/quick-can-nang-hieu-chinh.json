@@ -4,7 +4,7 @@
   "revisionId": "427a4a89-8e4d-550d-99eb-dec78c9698c4",
   "language": "vi",
   "reviewedOn": "2026-12-28",
-  "sha256": "5a1170c64f8ac845f8aa9c71855052a4656b0f33507f1e9f9a6396db73a792f7",
+  "sha256": "21473f1674652ba26b7f81613888befe3360692c88f2c615c232578dbb555828",
   "payload": {
     "title": "Cân nặng hiệu chỉnh ở người béo phì",
     "aliases": [
@@ -652,6 +652,11 @@
         }
       ],
       "unit": "kg"
+    },
+    "r1": {
+      "itemId": "dfcfc746-fdc6-5c07-a2cd-eafcc0ba040e",
+      "revisionId": "3a704c98-80f0-5aec-b4d1-4ee2e48f9236",
+      "sha256": "cf793ca4f1585cff45fd4284fc74aa37ad5e0d55edcf6f0ded70d260725a76b0"
     }
   }
 }

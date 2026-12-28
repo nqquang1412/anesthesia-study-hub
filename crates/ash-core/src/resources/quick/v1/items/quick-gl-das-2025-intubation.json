@@ -1,0 +1,193 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-das-2025-intubation",
+  "revisionId": "80fa0758-c021-5190-94a9-2763a34a6f0c",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "499eaf7adb3fee6bd3fcce39ef535e1393a6a4db9e22c63a110e7e141dcc2efb",
+  "payload": {
+    "title": "DAS 2025 · Đặt nội khí quản khó ngoài dự kiến ở người lớn",
+    "aliases": [
+      "DAS 2025",
+      "DAS 2015",
+      "đường thở khó",
+      "đặt nội khí quản khó",
+      "videolaryngoscopy",
+      "đèn soi thanh quản video",
+      "CICO",
+      "eFONA",
+      "Plan A B C D",
+      "SAD thế hệ 2"
+    ],
+    "group": "Đường thở & Hô hấp",
+    "scope": "Người lớn sau khởi mê gặp khó khăn đặt nội khí quản ngoài dự kiến. Phục vụ học tập ôn thi (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "das2025",
+        "author": "Ahmad I và cộng sự · Difficult Airway Society",
+        "title": "DAS 2025 guidelines for management of unanticipated difficult tracheal intubation in adults",
+        "version": "2025 (in 2026)",
+        "edition": "Br J Anaesth 136(1), 283–307",
+        "location": "Kế hoạch A–D, peroxygenation & eFONA · DOI 10.1016/j.bja.2025.10.006",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/41203471/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      },
+      {
+        "sourceId": "oxford5",
+        "author": "Allman KG, Wilson IH",
+        "title": "Oxford Handbook of Anaesthesia",
+        "version": "2022",
+        "edition": "Ấn bản 5",
+        "location": "Chương 15 · Airway assessment and management",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "das2025-main",
+        "sourceId": "das2025",
+        "location": "Lưu đồ Plan A–B–C–D, giới hạn số lần thử và kỹ thuật eFONA, tr. 286–298",
+        "pages": []
+      },
+      {
+        "anchorId": "ox5-airway",
+        "sourceId": "oxford5",
+        "location": "Chương 15 & Chương 39 · Xử trí cấp cứu đường thở",
+        "pages": [
+          {
+            "editionId": "oxford5",
+            "pdfPage": 391,
+            "rects": []
+          },
+          {
+            "editionId": "oxford5_en",
+            "pdfPage": 391,
+            "rects": []
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "DAS · 2025",
+      "publishedYear": 2025,
+      "keyUpdates": [
+        {
+          "sourceId": "das2025",
+          "value": "Khuyến cáo sử dụng đèn soi thanh quản video (videolaryngoscopy) làm phương tiện ưu tiên hàng đầu ngay từ lần đặt đầu tiên (Plan A).",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        },
+        {
+          "sourceId": "das2025",
+          "value": "Nhấn mạnh cung cấp oxy liên tục xuyên suốt các pha (peroxygenation bằng HFNO, NIV hoặc oxy dòng cao kèm tư thế đầu cao/ramped).",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        },
+        {
+          "sourceId": "das2025",
+          "value": "Đưa khái niệm 'đường thở khó về mặt sinh lý' (sốc nặng, toan chuyển hóa, giảm oxy máu nặng, béo phì bệnh lý) vào đánh giá trước khởi mê.",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        },
+        {
+          "sourceId": "das2025",
+          "value": "Giữ giới hạn số lần thử nghiêm ngặt để chống cố chấp nhận thức (cognitive fixation) và khẳng định kỹ thuật mở màng nhẫn giáp bằng dao–bougie–ống ở Plan D.",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Plan A · Đặt nội khí quản tối ưu",
+          "statement": {
+            "sourceId": "das2025",
+            "value": "Tối ưu tư thế (head-up / ramped ở bệnh nhân béo phì), bảo đảm giãn cơ đầy đủ, ưu tiên đèn soi thanh quản video và xác nhận vị trí ống ngay bằng dạng sóng EtCO₂ duy trì.",
+            "anchorIds": [
+              "das2025-main"
+            ]
+          },
+          "strength": "Khuyến cáo cốt lõi DAS 2025",
+          "textbookAnchorIds": [
+            "ox5-airway"
+          ]
+        },
+        {
+          "section": "Plan B · Cứu nguy bằng dụng cụ trên thanh môn (SAD)",
+          "statement": {
+            "sourceId": "das2025",
+            "value": "Khi thất bại Plan A, chuyển ngay sang SAD thế hệ 2 (có kênh dẫn lưu dạ dày và áp lực kín cao); nếu thông khí hiệu quả, phải dừng lại suy xét ('Stop and Think') với ưu tiên đánh thức bệnh nhân nếu cuộc mổ không khẩn cấp tối cấp.",
+            "anchorIds": [
+              "das2025-main"
+            ]
+          },
+          "strength": "Khuyến cáo cốt lõi DAS 2025"
+        },
+        {
+          "section": "Plan C & D · Thông khí mặt nạ 2 người và eFONA",
+          "statement": {
+            "sourceId": "das2025",
+            "value": "Nếu SAD thất bại, thử thông khí mặt nạ tối ưu 2 người kèm airway miệng/mũi và giãn cơ đủ; ngay khi không thể oxy hóa, tuyên bố CICO rõ ràng cho cả kíp và thực hiện mở màng nhẫn giáp cấp cứu (scalpel–bougie–tube với ống NKQ có bóng chèn ID 6,0 mm).",
+            "anchorIds": [
+              "das2025-main"
+            ]
+          },
+          "strength": "Khuyến cáo cứu mạng CICO"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Số lần thử tối đa ở Plan A (đặt NKQ)",
+          "value": "Tối đa 3 lần (+1 lần duy nhất bởi người giàu kinh nghiệm hơn nếu oxy hóa ổn định)",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        },
+        {
+          "label": "Số lần thử tối đa ở Plan B (đặt SAD thế hệ 2)",
+          "value": "Tối đa 3 lần (nên đổi cỡ hoặc loại nếu lần đầu không kín)",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        },
+        {
+          "label": "Dụng cụ mở màng nhẫn giáp chuẩn ở Plan D (eFONA)",
+          "value": "Dao mổ lưỡi số 10 + Bougie đầu cong + Ống NKQ có cuff cỡ 6,0 mm",
+          "anchorIds": [
+            "das2025-main",
+            "ox5-airway"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "das2025",
+          "value": "Lặp lại nhiều lần cùng một lưỡi đèn/tư thế không đổi làm phù nề thanh quản, chuyển tình huống 'không đặt được nhưng thông khí được' thành CICO.",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        },
+        {
+          "sourceId": "das2025",
+          "value": "Trì hoãn tuyên bố CICO để chờ SpO₂ tụt sâu hoặc thử đặt lại ống NKQ khi thông khí mặt nạ và SAD đều đã thất bại.",
+          "anchorIds": [
+            "das2025-main"
+          ]
+        }
+      ],
+      "supersedes": "Cập nhật toàn diện DAS 2015: chuyển trọng tâm sang tối ưu thành công ngay lần đầu và đèn video thường quy"
+    },
+    "r1": {
+      "itemId": "17f28e85-e1e1-5404-9c35-436cdf55cc13",
+      "revisionId": "0a5e662c-0f58-532a-acd3-ba4388673c88",
+      "sha256": "bae8b0eff29fe9c8d06a831681ab2cb000897abe6f6c2cb26bfedf3ac900bc49"
+    }
+  }
+}

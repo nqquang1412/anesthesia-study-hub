@@ -1,0 +1,142 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-mhaus-jsa-2025-mh",
+  "revisionId": "8a420099-5810-542f-aaac-c23a1a7008ac",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "eae590a77cb148aa6d2f51dd3f3be876be9b38a5ad359a67bf728c9acf3914f5",
+  "payload": {
+    "title": "MHAUS · AAGBI 2021 · JSA 2025 · Cấp cứu cơn tăng thân nhiệt ác tính (MH)",
+    "aliases": [
+      "MHAUS",
+      "AAGBI 2021 MH",
+      "JSA 2025 MH",
+      "tăng thân nhiệt ác tính",
+      "malignant hyperthermia",
+      "dantrolene",
+      "Ryanodex",
+      "RYR1",
+      "than hoạt tính máy mê",
+      "co cứng cơ cắn"
+    ],
+    "group": "Cấp cứu Đặc thù GMHS",
+    "scope": "Nhận diện sớm, cắt nguồn kích phát, liều Dantrolene, làm sạch máy gây mê và điều trị tăng kali máu / toan hỗn hợp trong cơn MH (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "mh_2021_2025",
+        "author": "Hopkins PM và cộng sự (Association of Anaesthetists 2021); MHAUS; JSA 2025 Guideline",
+        "title": "Malignant hyperthermia 2020/2021 Guideline from the Association of Anaesthetists, MHAUS Crisis Protocol & JSA 2025 Update",
+        "version": "2021–2025",
+        "edition": "Anaesthesia 76(5), 655–664",
+        "location": "Ngừng tác nhân kích phát, bộ lọc than hoạt tính, Dantrolene 2,5 mg/kg lặp lại & cấm chẹn kênh calci · DOI 10.1111/anae.15317",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/33399225/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "mh_2021_2025-main",
+        "sourceId": "mh_2021_2025",
+        "location": "Quy trình cấp cứu cơn MH cấp, chuẩn bị máy mê sạch hơi thuốc mê và theo dõi ICU >= 24–36 giờ",
+        "pages": []
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "MHAUS / AAGBI · 2021 & JSA · 2025",
+      "publishedYear": 2025,
+      "keyUpdates": [
+        {
+          "sourceId": "mh_2021_2025",
+          "value": "Nhấn mạnh KHÔNG tốn thời gian thay máy gây mê hay hệ thống vòng thở giữa cơn cấp cứu: chỉ cần tắt/tháo bình bốc hơi, mở dòng khí tươi 100% O₂ tối đa (>= 10–15 L/phút), tăng thông khí gấp 2–3 lần phút và gắn bộ lọc than hoạt tính (activated charcoal filters) vào nhánh hít vào–thở ra nếu sẵn có, chuyển ngay sang TIVA (propofol/opioid).",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        },
+        {
+          "sourceId": "mh_2021_2025",
+          "value": "Dantrolene tiêm tĩnh mạch ngay lập tức liều khởi đầu 2,5 mg/kg cân nặng thực (TBW), lặp lại mỗi 5–10 phút đến khi EtCO₂ giảm, hết cứng cơ và nhịp tim ổn định (một số ca cần > 10 mg/kg).",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        },
+        {
+          "sourceId": "mh_2021_2025",
+          "value": "Cấm tuyệt đối dùng thuốc chẹn kênh calci (verapamil, diltiazem) để chữa loạn nhịp khi đang dùng Dantrolene vì gây tăng kali máu kịch phát và trụy tim mạch chết người.",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Nhận biết Sớm & Hành động Phút Đầu Tiên",
+          "statement": {
+            "sourceId": "mh_2021_2025",
+            "value": "Nghi ngờ ngay khi EtCO₂ tăng vọt không giải thích được dù đã tăng thông khí (dấu hiệu sớm và nhạy nhất), kèm nhịp tim nhanh, co cứng cơ cắn (masseter spasm sau succinylcholine) hoặc cứng cơ toàn thân — sốt cao (> 38,8–40 °C, tăng 1 °C mỗi 5 phút) thường là dấu hiệu MUỘN; tắt ngay thuốc mê bốc hơi, dừng succinylcholine, gọi nhiều người phụ pha Dantrolene (hoặc dùng dạng hỗn dịch siêu đậm đặc Ryanodex 250 mg/5 mL pha nhanh trong < 1 phút).",
+            "anchorIds": [
+              "mh_2021_2025-main"
+            ]
+          },
+          "strength": "Khuyến cáo cứu mạng MHAUS/AAGBI"
+        },
+        {
+          "section": "Làm mát Chủ động, Chống Tăng Kali & Theo dõi Tái phát tại ICU",
+          "statement": {
+            "sourceId": "mh_2021_2025",
+            "value": "Làm mát tích cực nhưng NGỪNG làm mát khi nhiệt độ trung tâm giảm xuống 38–38,5 °C để tránh hạ thân nhiệt quá đà; điều trị tăng kali máu nguy kịch bằng Calci tĩnh mạch + Insulin-Glucose + Bicarbonate, duy trì lượng nước tiểu > 1–2 mL/kg/giờ phòng suy thận do tiêu cơ vân (myoglobin niệu) và theo dõi ICU >= 24–36 giờ vì ~20–25% ca tái phát (duy trì dantrolene 1 mg/kg mỗi 4–6 giờ hoặc xử trí bolus nhắc lại khi tái phát theo phác đồ).",
+            "anchorIds": [
+              "mh_2021_2025-main"
+            ]
+          },
+          "strength": "Khuyến cáo cốt lõi MHAUS/AAGBI"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Tác nhân kích phát vs Thuốc vô cảm an toàn trên cơ địa MH",
+          "value": "Kích phát: Mọi thuốc mê bốc hơi halogen (sevoflurane, isoflurane, desflurane, halothane) & Succinylcholine · An toàn: Propofol, Etomidate, Ketamine, Opioid, Benzodiazepine, N₂O, Rocuronium/Cisatracurium, Sugammadex, tất cả Thuốc tê",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        },
+        {
+          "label": "Liều Dantrolene khởi đầu & Dấu hiệu dừng làm mát chủ động",
+          "value": "Dantrolene 2,5 mg/kg IV theo cân nặng thực (lặp lại tới khi cắt cơn) · Ngừng làm mát ngoài khi nhiệt độ lõi xuống 38,0–38,5 °C",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        },
+        {
+          "label": "Tương tác chống chỉ định tuyệt đối với Dantrolene",
+          "value": "CẤM phối hợp thuốc chẹn kênh calci (Verapamil, Diltiazem) do gây tăng K⁺ máu nặng và ngưng tim",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "mh_2021_2025",
+          "value": "Loại trừ chẩn đoán MH chỉ vì 'thân nhiệt hiện tại vẫn 37 °C' hoặc vì 'bệnh nhân từng gây mê an toàn 2 lần trước đó' (~50% ca MH từng có tiền sử gây mê không biến cố).",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        },
+        {
+          "sourceId": "mh_2021_2025",
+          "value": "Mất 10–15 phút quý giá đi đẩy máy gây mê khác vào phòng mổ thay vì mở O₂ dòng tối đa + gắn lọc than hoạt tính và tiêm Dantrolene ngay.",
+          "anchorIds": [
+            "mh_2021_2025-main"
+          ]
+        }
+      ]
+    },
+    "r1": {
+      "itemId": "e1ce958a-6456-5281-8b3c-4c9d024f5f5c",
+      "revisionId": "b140830c-07fc-5e9c-b5d4-f6d37818b03c",
+      "sha256": "e62069d557c1a53e55ac7998aaec8f790ac65b541745057fe2bd338452679e2c"
+    }
+  }
+}

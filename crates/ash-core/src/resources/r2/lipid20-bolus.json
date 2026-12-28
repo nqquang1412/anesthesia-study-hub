@@ -1,0 +1,107 @@
+{
+  "itemId": "1a4b2bc9-e80f-5ef4-8037-dc645aaf934e",
+  "revisionId": "dcd645c2-ebbf-5dfa-b02a-bd5897e1c6e5",
+  "language": "vi",
+  "sha256": "e1c7e8cef9b6c15bcaaca6a247a9a93c7e6a2b2ffd7f168fe7e37ecbe4258255",
+  "payload": {
+    "kind": "formula",
+    "title": "Thể tích bolus Nhũ tương Lipid 20% theo cân nặng (<= 70 kg · ASRA 2020)",
+    "scope": "Bài tập quy đổi thể tích bolus khởi đầu 1,5 mL/kg Nhũ tương Lipid 20% cho bệnh nhân <= 70 kg theo bảng kiểm ASRA 2020 (với người > 70 kg, ASRA 2020 dùng mức cố định 100 mL). Phục vụ học tập (non-CDS).",
+    "tags": "LIPID 20 LAST ASRA NGO DOC THUOC TE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Neal JM và cộng sự · ASRA",
+        "title": "ASRA Checklist for Treatment of Local Anesthetic Systemic Toxicity",
+        "version": "2020",
+        "edition": "Reg Anesth Pain Med",
+        "location": "Mục Lipid Emulsion 20% therapy (<= 70 kg: 1,5 mL/kg bolus)",
+        "url": "https://asra.com/news-publications/asra-updates/blog-landing/guidelines/2020/11/01/checklist-for-treatment-of-local-anesthetic-systemic-toxicity",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn bài tập quy đổi phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 16, tr. 353",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "w",
+          "label": "Cân nặng bệnh nhân (miền áp dụng <= 70 kg)",
+          "unit": "kg",
+          "min": "3",
+          "max": "70"
+        }
+      ],
+      "expr": {
+        "op": "*",
+        "left": {
+          "op": "const",
+          "value": "1.5",
+          "unit": "mL"
+        },
+        "right": {
+          "op": "/",
+          "left": {
+            "op": "var",
+            "id": "w"
+          },
+          "right": {
+            "op": "const",
+            "value": "1",
+            "unit": "kg"
+          }
+        }
+      },
+      "unit": "mL",
+      "digits": 1,
+      "examples": [
+        {
+          "inputs": {
+            "w": {
+              "value": "20",
+              "unit": "kg"
+            }
+          },
+          "expected": "30.0"
+        },
+        {
+          "inputs": {
+            "w": {
+              "value": "50",
+              "unit": "kg"
+            }
+          },
+          "expected": "75.0"
+        },
+        {
+          "inputs": {
+            "w": {
+              "value": "70",
+              "unit": "kg"
+            }
+          },
+          "expected": "105.0"
+        }
+      ]
+    }
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28",
+  "textbook": {
+    "title": "Morgan & Mikhail's Clinical Anesthesiology",
+    "edition": "7",
+    "chapter": "16",
+    "pageOrTable": "tr. 353"
+  }
+}

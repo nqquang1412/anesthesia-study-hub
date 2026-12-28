@@ -1,0 +1,98 @@
+{
+  "itemId": "8239567e-4e04-5a57-8afb-4f10596ee6a0",
+  "revisionId": "16ecae74-7ee4-53ee-93f1-61ab72df6713",
+  "language": "vi",
+  "sha256": "a92370c7c8a8193773afcb946a8bd14faea1b9f5d47a4738b03ae535f4d9ae17",
+  "payload": {
+    "kind": "osce",
+    "title": "Phong bế tủy sống cao / toàn bộ",
+    "scope": "Tình huống giả định khó thở, tê tay, tụt huyết áp kèm nhịp chậm tiến triển nhanh sau gây tê tủy sống hoặc tiêm nhầm khoang dưới nhện khi gây tê NMC. Phục vụ học tập (non-CDS).",
+    "tags": "HIGH SPINAL TOTAL SPINAL GAY TE VUNG OSCE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 45, tr. 1347",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn câu hỏi nhớ lại phục vụ học tập cá nhân"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Sản phụ vừa tiêm liều ngoài màng cứng kêu tê hai bàn tay, nói thều thào, HA 65/35 mmHg, mạch 42 lần/phút. Hành động đầu tiên?",
+        "answer": "Ngừng tiêm thuốc tê ngay, gọi cấp cứu, cho thở 100% O₂ hỗ trợ thông khí ngay lập tức, nghiêng tử cung sang trái hoàn toàn (nếu là thai phụ) và đẩy nhanh dịch tinh thể (tránh dốc đầu thấp Trendelenburg nếu đang dùng thuốc tê tỷ trọng nặng chưa cố định).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Xử trí huyết động & đường thở",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Vì sao không chỉ dùng đơn độc Phenylephrine trong tình huống này và chọn thuốc vận mạch nào?",
+        "answer": "Phong bế các sợi giao cảm tim (T1–T4) gây nhịp chậm sâu kèm giãn mạch; Phenylephrine thuần alpha có thể làm nhịp chậm nặng thêm. Cần dùng Ephedrine/Atropine và chuyển NGAY sang Epinephrine IV liều chuẩn độ (10–50 µg, hoặc lớn hơn nếu sắp ngưng tim) để vừa nâng tần số vừa co mạch.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Còn tỉnh, tự thở bảo vệ được đường thở",
+            "reason": "Phong bế cao nhưng chưa mất ý thức/ngừng thở."
+          },
+          {
+            "target": "4",
+            "label": "Mất ý thức / ngừng thở (Tủy sống toàn bộ)",
+            "reason": "Thuốc tê lan tới thân não."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Với ca còn tỉnh nhưng lo lắng khó thở do liệt cơ liên sườn cao, cần trấn an và theo dõi gì?",
+        "answer": "Giải thích cơ hoành (C3–C5) vẫn còn hoạt động nếu còn nói được, hỗ trợ oxy, giữ vững huyết áp–nhịp tim và chuẩn bị sẵn dụng cụ đặt NKQ ngay đầu giường vì mức tê có thể tiếp tục dâng lên trong 10–15 phút đầu.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Khi đặt nội khí quản cho bệnh nhân tê tủy sống toàn bộ mất ý thức, cần lưu ý điểm gì về thuốc ngủ để tránh giác tỉnh?",
+        "answer": "Đặt NKQ bảo vệ đường thở ngay (RSI ở sản phụ) và NHỚ cho thuốc gây ngủ/an thần liều nhẹ khi huyết động cho phép — vì bệnh nhân mất ý thức do thiếu tưới máu/thuốc tê thân não có thể tỉnh lại trong lúc vẫn còn liệt cơ thở hoàn toàn.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "end",
+        "prompt": "Tổng kết trạm phong bế tủy sống cao / toàn bộ.",
+        "answer": "Nêu đủ: Ngừng tiêm + 100% O₂/thông khí + nghiêng tử cung trái → Epinephrine sớm trị cặp tụt HA + nhịp chậm (T1–T4) → đặt NKQ kèm an thần chống thức tỉnh và loại trừ LAST đi kèm.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28"
+}

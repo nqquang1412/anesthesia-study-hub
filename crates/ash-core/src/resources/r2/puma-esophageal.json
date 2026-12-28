@@ -1,0 +1,98 @@
+{
+  "itemId": "d4d6c3c3-4cb7-55d6-a482-0aa1a2ec8034",
+  "revisionId": "99f88961-45f7-5ecf-98cb-350f7ce59851",
+  "language": "vi",
+  "sha256": "b3d6f719f3c03b14cd4679602510b9ac397c8c381a33c366617a4b1a05e931d6",
+  "payload": {
+    "kind": "osce",
+    "title": "Xử trí mất sóng EtCO₂ sau đặt ống (PUMA 2022)",
+    "scope": "Tình huống giả định không thấy dạng sóng CO₂ thở ra duy trì ngay sau đặt nội khí quản. Phục vụ học tập (non-CDS).",
+    "tags": "PUMA ETCO2 CAPNOGRAPHY THUC QUAN OSCE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Chrimes N và cộng sự · PUMA & DAS",
+        "title": "Preventing unrecognised oesophageal intubation consensus guideline",
+        "version": "2022",
+        "edition": "Anaesthesia 77(12), 1395–1415",
+        "location": "Lưu đồ 'No trace = Wrong place' · DOI 10.1111/anae.15817",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/35977431/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn câu hỏi nhớ lại phục vụ học tập cá nhân"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Sau đặt NKQ và bóp bóng 5 nhịp, màn hình EtCO₂ phẳng dù nghe phổi thấy có tiếng thông khí và SpO₂ còn 98%. Nêu 4 tiêu chí định nghĩa 'CO₂ thở ra duy trì'.",
+        "answer": "(1) Sóng tăng khi thở ra và trở về đường nền 0 khi hít vào; (2) Biên độ nhất quán hoặc tăng dần (không giảm dần về 0); (3) Diện tích sóng phù hợp thông khí; (4) Duy trì qua >= 7 nhịp thở liên tiếp. Nghe phổi và SpO₂ cao ban đầu KHÔNG có giá trị loại trừ đặt nhầm thực quản.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Quyết định xử trí ngay",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Theo PUMA 2022, nguyên tắc hành động mặc định là gì và trường hợp ngoại lệ duy nhất là khi nào?",
+        "answer": "Nguyên tắc mặc định: RÚT BỎ ỐNG NGAY LẬP TỨC và thông khí mặt nạ 2 người / SAD 100% O₂. Chỉ hoãn rút ống trong tích tắc nếu việc rút ống cực kỳ nguy hiểm VÀ có sẵn ngay đèn video/ống soi mềm chứng minh tức thì ống đi qua hai dây thanh kèm kiểm tra thông ống.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Tình huống chuẩn — Rút ống ngay",
+            "reason": "Không đánh cược tính mạng vào chẩn đoán 'co thắt phế quản tối cấp'."
+          },
+          {
+            "target": "4",
+            "label": "Đang ngưng tim ép ngực",
+            "reason": "Giám khảo hỏi ép ngực có làm sóng EtCO₂ phẳng hoàn toàn không."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Sau khi rút ống và phục hồi oxy hóa bằng mặt nạ 100% O₂, cần thay đổi gì cho lần đặt lại?",
+        "answer": "Đảm bảo dây đo capnography hoạt động tốt (thử thở trực tiếp vào đầu dây nếu nghi lỗi máy sau khi đã bảo vệ bệnh nhân), tối ưu tư thế, dùng đèn soi thanh quản video để cả nhóm cùng nhìn thấy ống đi qua thanh môn và xác nhận >= 7 sóng EtCO₂ chuẩn.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Trả lời giám khảo: 'Bệnh nhân đang ngưng tim hoặc co thắt phế quản nặng nên EtCO₂ mới bằng 0, có nên giữ ống lại không?'",
+        "answer": "KHÔNG giữ ống! Ngay cả khi ngưng tim (đang ép ngực hiệu quả) hoặc co thắt phế quản rất nặng có thông khí, vẫn phải xuất hiện sóng EtCO₂ biên độ thấp; sóng phẳng hoàn toàn sau đặt ống vẫn bắt buộc rút ống mặc định theo PUMA 2022.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "end",
+        "prompt": "Tổng kết trạm PUMA 2022.",
+        "answer": "Khắc cốt: 4 tiêu chí >= 7 sóng CO₂ duy trì · Không tin nghe phổi/sương mờ/SpO₂ sớm · Mặc định rút ống ngay ('No trace = Wrong place'), kể cả trong ngưng tim.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28"
+}

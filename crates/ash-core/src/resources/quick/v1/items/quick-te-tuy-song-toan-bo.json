@@ -4,7 +4,7 @@
   "revisionId": "5fd39700-d111-5801-8ec3-83806c8fad54",
   "language": "vi",
   "reviewedOn": "2026-12-28",
-  "sha256": "08a79e46bfecbf2e73a1ad092ba52253ff61a09b220f7c2d0bf107c4b0f652d3",
+  "sha256": "a849514ec768bce898ee45878c4c79d4948ac223d9c0f9c93df80b50fddd1e12",
   "payload": {
     "title": "Tê tủy sống toàn bộ",
     "aliases": [
@@ -507,6 +507,11 @@
           "edges": []
         }
       ]
+    },
+    "r1": {
+      "itemId": "8239567e-4e04-5a57-8afb-4f10596ee6a0",
+      "revisionId": "16ecae74-7ee4-53ee-93f1-61ab72df6713",
+      "sha256": "a92370c7c8a8193773afcb946a8bd14faea1b9f5d47a4738b03ae535f4d9ae17"
     }
   }
 }

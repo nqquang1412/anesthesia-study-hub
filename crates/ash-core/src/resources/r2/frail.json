@@ -1,0 +1,245 @@
+{
+  "itemId": "7f477efa-f74c-5c90-9d8d-8718567c9200",
+  "revisionId": "9582d45b-c894-5245-b46b-face63198777",
+  "language": "vi",
+  "sha256": "1aef59eb15fe3282a1a6af9714e27619cd3f64622a825fe70d40f96053843168",
+  "payload": {
+    "kind": "score",
+    "title": "Thang điểm FRAIL sàng lọc suy yếu người cao tuổi",
+    "scope": "Bài tập cộng 5 tiêu chí sàng lọc hội chứng suy yếu (Frailty) tiền mê ở người cao tuổi (0 điểm: khỏe; 1–2 điểm: tiền suy yếu; 3–5 điểm: suy yếu). Phục vụ học tập (non-CDS).",
+    "tags": "FRAIL FRAILTY CAO TUOI GERIATRIC TIEN ME",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Morley JE, Malmstrom TK, Miller DK",
+        "title": "A simple frailty questionnaire (FRAIL) predicts outcomes in middle aged African Americans",
+        "version": "2012",
+        "edition": "J Nutr Health Aging 16(7), 601–608",
+        "location": "5 thành tố Fatigue, Resistance, Ambulation, Illnesses, Loss of weight · DOI 10.1007/s12603-012-0084-2",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/22836700/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn bài tập cộng điểm phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 28, tr. 814",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "f",
+          "label": "F (Fatigue) — Cảm thấy mệt mỏi phần lớn hoặc toàn bộ thời gian trong 4 tuần qua",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "r",
+          "label": "R (Resistance) — Khó khăn khi tự bước lên 10 bậc cầu thang không nghỉ và không dùng trợ giúp",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "a",
+          "label": "A (Ambulation) — Khó khăn khi tự đi bộ vài trăm mét không có dụng cụ hỗ trợ",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "i",
+          "label": "I (Illnesses) — Có từ >= 5 bệnh lý mạn tính trở lên",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "l",
+          "label": "L (Loss of weight) — Sụt cân không chủ ý > 5% trong vòng 1 năm qua",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "+",
+              "left": {
+                "op": "var",
+                "id": "f"
+              },
+              "right": {
+                "op": "var",
+                "id": "r"
+              }
+            },
+            "right": {
+              "op": "var",
+              "id": "a"
+            }
+          },
+          "right": {
+            "op": "var",
+            "id": "i"
+          }
+        },
+        "right": {
+          "op": "var",
+          "id": "l"
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "f": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "r": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "i": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "l": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "f": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "r": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "i": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "l": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "5"
+        },
+        {
+          "inputs": {
+            "f": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "r": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "i": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "l": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        },
+        {
+          "inputs": {
+            "f": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "r": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "i": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "l": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "f": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "r": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "i": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "l": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "28",
+    "pageOrTable": "tr. 814"
+  }
+}

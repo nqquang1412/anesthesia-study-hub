@@ -1,0 +1,139 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-neuro-tbi-asah-2023",
+  "revisionId": "98b70fcf-170a-50ac-bfc9-2093e76c2c81",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "12b4becda489ed4f174a1206d0fe82d0e90b27cb884e917bf615fd20b03240d0",
+  "payload": {
+    "title": "BTF 2017/2020 & AHA/ASA 2023 · Chấn thương sọ não nặng (TBI) và Xuất huyết dưới nhện do vỡ phình mạch (aSAH)",
+    "aliases": [
+      "BTF TBI",
+      "chấn thương sọ não nặng",
+      "tăng áp lực nội sọ",
+      "ICP 22 mmHg",
+      "CPP 60-70",
+      "AHA ASA 2023 aSAH",
+      "xuất huyết dưới nhện",
+      "phình mạch não",
+      "nimodipine",
+      "mannitol",
+      "muối ưu trương"
+    ],
+    "group": "Thần kinh & Dinh dưỡng Chu phẫu",
+    "scope": "Mục tiêu huyết áp, áp lực nội sọ (ICP), áp lực tưới máu não (CPP), PaCO₂ và dự phòng thiếu máu não muộn trong TBI nặng và aSAH (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "btf_aha_neuro",
+        "author": "Carney N, Hawryluk GWJ và cộng sự (BTF 2017/2020); Hoh BL và cộng sự (AHA/ASA 2023 aSAH)",
+        "title": "Brain Trauma Foundation Guidelines for Management of Severe TBI (4th Ed & 2020 Update) & 2023 AHA/ASA Guideline for Management of Patients With Aneurysmal Subarachnoid Hemorrhage",
+        "version": "2020 & 2023",
+        "edition": "Neurosurgery 80(1), 6–15; Stroke 54(7), e314–e370",
+        "location": "Ngưỡng SBP theo tuổi, ICP > 22 mmHg, CPP 60–70 mmHg, aSAH euvolemia + nimodipine · DOI 10.1161/STR.0000000000000436",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37212182/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "btf_aha_neuro-main",
+        "sourceId": "btf_aha_neuro",
+        "location": "Bảng ngưỡng sinh lý bảo vệ não thứ phát trong TBI nặng và quản lý chu phẫu aSAH 2023",
+        "pages": []
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "BTF · 2020 & AHA/ASA · 2023",
+      "publishedYear": 2023,
+      "keyUpdates": [
+        {
+          "sourceId": "btf_aha_neuro",
+          "value": "Trong TBI nặng (BTF 4th Ed): Ngưỡng điều trị tăng ICP là > 22 mmHg; mục tiêu CPP là 60–70 mmHg (tránh nâng CPP > 70 mmHg thường quy bằng dịch và vận mạch tích cực vì làm tăng ARDS); ngưỡng SBP tối thiểu phân theo nhóm tuổi (>= 100 mmHg ở 50–69 tuổi; >= 110 mmHg ở 15–49 hoặc > 70 tuổi).",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        },
+        {
+          "sourceId": "btf_aha_neuro",
+          "value": "Cấm tăng thông khí dự phòng kéo dài (PaCO₂ <= 25 mmHg — BTF Level IIB chống chỉ định) và chống chỉ định Corticosteroid liều cao trong TBI (Level I dựa trên thử nghiệm CRASH).",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        },
+        {
+          "sourceId": "btf_aha_neuro",
+          "value": "Trong aSAH (AHA/ASA 2023): Can thiệp bít/kẹp túi phình sớm (< 24 giờ) để ngừa chảy máu lại; trước khi xử lý túi phình, tránh cả tăng HA quá mức (thường giữ SBP < 160 mmHg, tránh dao động huyết áp rộng) lẫn tụt HA; cho Nimodipine đường uống/sonde 60 mg mỗi 4 giờ × 21 ngày (Class I, LOE A) và giữ ĐẲNG THỂ TÍCH (euvolemia — chống chỉ định tăng thể tích dự phòng).",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Kiểm soát Tăng Áp lực Nội sọ (ICP) & Nội môi Não trong TBI Nặng",
+          "statement": {
+            "sourceId": "btf_aha_neuro",
+            "value": "Đầu cao 30° cổ thẳng trung gian không ép tĩnh mạch cảnh, an thần–giảm đau đủ, giữ PaCO₂ bình thường 35–40 mmHg (chỉ tăng thông khí nhẹ tạm thời PaCO₂ 30–35 mmHg làm cầu nối cấp cứu thoát vị não), liệu pháp thẩm thấu bằng Muối ưu trương (NaCl 3% hoặc 7,5%/23,4%) hoặc Mannitol 0,25–1 g/kg (tránh dùng mannitol khi đang tụt huyết áp), giữ đường huyết 140–180 mg/dL và đẳng nhiệt.",
+            "anchorIds": [
+              "btf_aha_neuro-main"
+            ]
+          },
+          "strength": "BTF Level I–IIB"
+        },
+        {
+          "section": "Quản lý Gây mê & Hồi sức Túi phình Mạch não Vỡ (AHA/ASA 2023)",
+          "statement": {
+            "sourceId": "btf_aha_neuro",
+            "value": "Khi khởi mê và đặt khung ghim đầu Mayfield, làm êm tuyệt đối phản xạ giao cảm để ngăn tăng vọt áp lực xuyên thành túi phình (transmural pressure = MAP − ICP) gây vỡ lại trên bàn mổ ( đồng thời không hút dịch não tủy quá nhanh trước mở màng cứng); sau khi đã kẹp/coil túi phình thành công, nếu xuất hiện co thắt mạch/thiếu máu não muộn (DCI), cho phép nâng huyết áp cảm ứng có kiểm soát trên nền đẳng thể tích.",
+            "anchorIds": [
+              "btf_aha_neuro-main"
+            ]
+          },
+          "strength": "AHA/ASA Class I / IIa / III (2023)"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Ngưỡng ICP điều trị · Mục tiêu CPP · Ngưỡng SBP trong TBI nặng (BTF)",
+          "value": "Điều trị khi ICP > 22 mmHg · CPP mục tiêu 60–70 mmHg · SBP >= 100 mmHg (50–69 tuổi) hoặc >= 110 mmHg (15–49 và > 70 tuổi)",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        },
+        {
+          "label": "Mục tiêu PaCO₂ & Các biện pháp CHỐNG CHỈ ĐỊNH trong TBI nặng",
+          "value": "Giữ PaCO₂ 35–40 mmHg · CHỐNG CHỈ ĐỊNH: Tăng thông khí sâu PaCO₂ <= 25 mmHg, Steroid (Methylprednisolone/Dexamethasone), và dịch nhược trương/chứa glucose",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        },
+        {
+          "label": "Phác đồ chuẩn dự phòng thiếu máu não muộn (DCI) sau aSAH",
+          "value": "Nimodipine đường tiêu hóa 60 mg mỗi 4 giờ trong 21 ngày + Duy trì đẳng thể tích (Euvolemia)",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "btf_aha_neuro",
+          "value": "Dùng Dexamethasone để 'chống phù não' ở bệnh nhân chấn thương sọ não nặng (Dexamethasone chỉ giảm phù mạch xung quanh u não/áp xe não, nhưng làm TĂNG tử vong trong TBI theo nghiên cứu CRASH).",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        },
+        {
+          "sourceId": "btf_aha_neuro",
+          "value": "Tăng thông khí kéo dài đưa EtCO₂/PaCO₂ xuống < 25 mmHg gây co mạch não thứ phát và nhồi máu não.",
+          "anchorIds": [
+            "btf_aha_neuro-main"
+          ]
+        }
+      ],
+      "supersedes": "AHA/ASA 2023 loại bỏ hoàn toàn liệu pháp 'Triple-H' (tăng thể tích–pha loãng máu dự phòng) trong aSAH, khẳng định giữ đẳng thể tích (euvolemia)"
+    }
+  }
+}

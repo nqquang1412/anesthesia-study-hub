@@ -1,0 +1,171 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-das-2020-awake-intubation",
+  "revisionId": "41a4b3a7-980c-53e2-8f66-865f1f314a4b",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "bb663b368198b0a90ec8c27b44d8c334a78e187729815735cc2aefeb3ba6b0e0",
+  "payload": {
+    "title": "DAS 2020 · Đặt nội khí quản tỉnh ở người lớn (ATI · Quy tắc sTOP)",
+    "aliases": [
+      "DAS 2020",
+      "ATI",
+      "awake tracheal intubation",
+      "đặt nội khí quản tỉnh",
+      "ống soi mềm",
+      "FOI",
+      "lidocaine tê bề mặt đường thở",
+      "sTOP"
+    ],
+    "group": "Đường thở & Hô hấp",
+    "scope": "Thực hành đặt nội khí quản tỉnh bằng ống soi mềm hoặc đèn video cho người lớn có đường thở khó dự kiến (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "das2020_ati",
+        "author": "Ahmad I và cộng sự · Difficult Airway Society",
+        "title": "Difficult Airway Society guidelines for awake tracheal intubation (ATI) in adults",
+        "version": "2020",
+        "edition": "Anaesthesia 75(4), 509–528",
+        "location": "Khung 4 thành tố sTOP, liều tối đa lidocaine và xác nhận 2 bước · DOI 10.1111/anae.14904",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/31729018/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      },
+      {
+        "sourceId": "miller10",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "Ấn bản 10",
+        "location": "Chương 25 · Local Anesthetics",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "das2020_ati-main",
+        "sourceId": "das2020_ati",
+        "location": "Quy trình sTOP (Sedation, Topicalisation, Oxygenation, Performance), tr. 512–522",
+        "pages": []
+      },
+      {
+        "anchorId": "m10-la-max",
+        "sourceId": "miller10",
+        "location": "Chương 25, Bảng 25.1 · Dược lý và giới hạn liều thuốc tê",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1019,
+            "rects": []
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1019,
+            "rects": []
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "DAS · 2020",
+      "publishedYear": 2020,
+      "keyUpdates": [
+        {
+          "sourceId": "das2020_ati",
+          "value": "Chuẩn hóa quy trình ATI theo 4 trụ cột sTOP: (s)edation tối thiểu là tùy chọn, (T)opicalisation tê bề mặt hiệu quả, (O)xygenation oxy dòng cao liên tục, (P)erformance giới hạn 3+1 lần.",
+          "anchorIds": [
+            "das2020_ati-main"
+          ]
+        },
+        {
+          "sourceId": "das2020_ati",
+          "value": "Giới hạn tổng liều lidocaine bề mặt đường thở không vượt quá 9 mg/kg cân nặng nạc (LBW) để phòng ngộ độc thuốc tê (LAST).",
+          "anchorIds": [
+            "das2020_ati-main"
+          ]
+        },
+        {
+          "sourceId": "das2020_ati",
+          "value": "Bắt buộc quy tắc xác nhận 2 điểm ('Two-point check') trước khi tiêm thuốc khởi mê toàn thân.",
+          "anchorIds": [
+            "das2020_ati-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Oxy hóa & Gây tê bề mặt (O & T)",
+          "statement": {
+            "sourceId": "das2020_ati",
+            "value": "Bắt đầu HFNO (30–70 L/phút) sớm trước và xuyên suốt thủ thuật; gây tê bề mặt niêm mạc mũi–hầu–thanh–khí quản bằng lidocaine, kiểm tra mất phản xạ nôn/ho nhẹ nhàng trước khi đưa ống soi.",
+            "anchorIds": [
+              "das2020_ati-main"
+            ]
+          },
+          "strength": "Khuyến cáo mạnh DAS 2020",
+          "textbookAnchorIds": [
+            "m10-la-max"
+          ]
+        },
+        {
+          "section": "An thần tối thiểu (s — chữ thường vì không bắt buộc)",
+          "statement": {
+            "sourceId": "das2020_ati",
+            "value": "An thần không được dùng để bù đắp cho gây tê bề mặt kém; ưu tiên remifentanil TCI hoặc dexmedetomidine chuẩn độ bởi một bác sĩ độc lập không trực tiếp cầm ống soi.",
+            "anchorIds": [
+              "das2020_ati-main"
+            ]
+          },
+          "strength": "Khuyến cáo an toàn DAS 2020"
+        },
+        {
+          "section": "Xác nhận hai bước trước khi gây mê",
+          "statement": {
+            "sourceId": "das2020_ati",
+            "value": "Chỉ tiêm thuốc ngủ/giãn cơ sau khi đạt đủ 2 bằng chứng: (1) nhìn trực tiếp qua ống soi thấy đầu ống NKQ nằm trong khí quản phía trên carina VÀ (2) có sóng EtCO₂ ổn định.",
+            "anchorIds": [
+              "das2020_ati-main"
+            ]
+          },
+          "strength": "Bắt buộc an toàn DAS 2020"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Trần liều Lidocaine tê bề mặt đường thở (ATI)",
+          "value": "<= 9 mg/kg cân nặng nạc (Lean Body Weight — tính gộp mọi đường phun, khí dung, gel, bơm qua kênh soi)",
+          "anchorIds": [
+            "das2020_ati-main",
+            "m10-la-max"
+          ]
+        },
+        {
+          "label": "Số lần thử tối đa khi thực hiện ATI",
+          "value": "Tối đa 3 lần (+1 lần bởi chuyên gia); nếu thất bại: hoãn mổ hoặc mở khí quản tỉnh, không vội vàng gây mê ngủ",
+          "anchorIds": [
+            "das2020_ati-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "das2020_ati",
+          "value": "Tăng liều propofol/midazolam khi bệnh nhân ho kích thích do tê bề mặt chưa đủ, gây ngừng thở và sập hoàn toàn đường thở trên.",
+          "anchorIds": [
+            "das2020_ati-main"
+          ]
+        },
+        {
+          "sourceId": "das2020_ati",
+          "value": "Bơm cuff hoặc tiêm thuốc ngủ ngay khi chưa xác nhận sóng EtCO₂ và vị trí ống cách carina 2–4 cm.",
+          "anchorIds": [
+            "das2020_ati-main"
+          ]
+        }
+      ]
+    }
+  }
+}

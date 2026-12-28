@@ -4,7 +4,7 @@
   "revisionId": "b16b4808-589d-547b-89c5-d60628656182",
   "language": "vi",
   "reviewedOn": "2026-12-28",
-  "sha256": "b1469de34b3aef9b5605f3bc0c9a8dc20ac57cd9c008afd522db491a972460b3",
+  "sha256": "83b7bdee63e2ed3418c176f78c19742a6ac0398c36b1283ddeff4fbfb0073795",
   "payload": {
     "title": "Co thắt thanh quản",
     "aliases": [
@@ -801,6 +801,11 @@
           "edges": []
         }
       ]
+    },
+    "r1": {
+      "itemId": "90a562cb-8aa5-5067-a8f9-e3e97a68e610",
+      "revisionId": "76f7e660-2398-5071-ae17-e693cfe0bcb1",
+      "sha256": "9046f1bd1890a63dc35a15cae691060066de9dc4b2d7ee3112d074b36c84ba59"
     }
   }
 }
