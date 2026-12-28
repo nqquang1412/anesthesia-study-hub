@@ -87,8 +87,8 @@
   width: min(100%, 44.5rem);
   margin-inline: 0;
 }
-.quick-layout[data-wide="true"] .quick-menu input.rs-compact-ctl {
-  width: min(100%, 13.25rem);
+.quick-layout[data-split="true"] .quick-menu input.rs-compact-ctl {
+  width: 100%;
 }
 .quick-layout :focus-visible, .rs-tabs-bar[data-quick] button:focus-visible, .quick-kinds button:focus-visible {
   outline-offset: -3px;
@@ -125,21 +125,22 @@
   width: 100%;
   display: block;
   text-align: left;
-  padding: var(--space-2) var(--space-12);
+  padding: var(--space-6) var(--space-12);
   min-height: var(--control-min);
   font-size: var(--type-body);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 .quick-entry small { display: block; font-size: var(--type-caption); }
 .quick-list .quick-entry[aria-current] {
+  font-weight: 600;
   background: var(--accent-soft);
   color: var(--accent-on-soft);
 }
 .rs-root .quick-page {
   position: relative;
-  container: quick / inline-size;
+  container: quick / size;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 var(--space-28) var(--space-24);
@@ -148,8 +149,86 @@
   font-variant-numeric: tabular-nums;
 }
 .rs-root .quick-page .quick-body h2[tabindex]:not([data-keyboard]):focus-visible { outline: none; }
-.quick-body { width: 44.5rem; padding-top: var(--space-24); }
-.quick-body[data-kind="drug"] { width: 52.5rem; }
+.quick-frame {
+  --article-measure: 60rem;
+  width: min(100%, var(--article-measure));
+  margin-inline: auto;
+}
+.quick-frame[data-kind="drug"] { --article-measure: 72rem; }
+.quick-frame[data-kind="flowchart"] { --article-measure: 100%; }
+.quick-frame:has(> .quick-rail:not([hidden], :empty)) {
+  display: grid;
+  width: min(100%, calc(var(--article-measure) + 22rem + var(--space-24)));
+  grid-template-columns: minmax(0, 1fr) clamp(18rem, 26%, 22rem);
+  gap: var(--space-24);
+}
+.quick-body { padding-top: var(--space-24); container: quick / inline-size; }
+.quick-body > :is(.quick-note, .quick-scope, .quick-book) { max-width: 74ch; }
+.quick-rail {
+  align-self: start;
+  position: sticky;
+  top: var(--space-16);
+  max-height: calc(100cqh - var(--space-32));
+  overflow: auto;
+  margin-top: var(--space-24);
+  scroll-padding: var(--space-8);
+}
+.quick-rail:empty { display: none; }
+.quick-explanation {
+  grid-column: 1 / -1;
+  background: var(--bg-recessed);
+  border-inline-start: 2px solid var(--accent);
+  padding: var(--space-16);
+  text-align: start;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+}
+.quick-rail .quick-explanation h3, .quick-body .quick-explanation h3 {
+  font-family: var(--font-serif);
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
+  margin: 0;
+  border: 0;
+}
+.quick-explanation-title {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.quick-explanation-title .ash-btn { flex: none; padding: var(--space-6); }
+.quick-origin, .quick-book {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-12);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+}
+.quick-origin strong, .quick-book strong { color: var(--text-primary); font-weight: 600; }
+.quick-origin .quick-ref { justify-self: start; }
+.quick-page .quick-explain {
+  grid-column: 1 / -1;
+  width: fit-content;
+  font-size: var(--type-label);
+  font-weight: 500;
+  color: var(--accent);
+  padding: var(--space-4);
+}
+.quick-explain[aria-expanded=true] { background: var(--accent-soft); }
+.quick-body :is(.quick-row, tr):has(.quick-explain[aria-expanded=true]) {
+  background: var(--bg-recessed);
+}
+.quick-page :is(.quick-explain, .quick-explanation-title .ash-btn) { scroll-margin-block: 4rem; }
+@media (pointer: coarse) {
+  .rs-root :is(.quick-layout button, .quick-kinds button, .quick-layout summary, .quick-menu input.rs-compact-ctl) {
+    min-block-size: var(--control-touch);
+    min-inline-size: var(--control-touch);
+  }
+}
 .quick-body header {
   display: flex;
   flex-wrap: wrap;
@@ -167,7 +246,11 @@
   line-height: var(--type-display-lh);
   scroll-margin-top: var(--space-14);
 }
-.quick-body h3 { margin: var(--space-28) 0 var(--space-6); }
+.quick-body h3 {
+  margin: var(--space-28) 0 var(--space-6);
+  font-size: var(--type-subhead);
+  line-height: var(--type-subhead-lh);
+}
 .quick-body header .ash-btn {
   margin-inline-start: auto;
   padding-inline: var(--space-4);
@@ -402,7 +485,6 @@
 .quick-body summary { color: var(--accent); }
 
 @container quick (width >= 50rem) {
-  .quick-body[data-kind="flowchart"] { width: 57rem; }
   .quick-routes {
     display: block;
     position: absolute;

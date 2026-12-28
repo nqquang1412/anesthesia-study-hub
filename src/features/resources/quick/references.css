@@ -1,0 +1,19 @@
+.quick-ref {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Mã DOI là định danh thư mục, có thể ngắt dòng ở cỡ chữ lớn. */
+.quick-ref-location,
+.quick-ref-shared {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quick-ref-shared {
+  align-self: center;
+}
+
+.quick-page .quick-ref .ash-btn[data-segment] {
+  text-align: center;
+}

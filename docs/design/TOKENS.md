@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 301 token theo giao diện
+## 302 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -29,6 +29,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--active-pill-shadow` | Trạng thái điều khiển | `0 1px 3px rgba(20, 33, 61, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--android-inset-bottom` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
 | `--android-inset-top` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
+| `--article-measure` | Biến giao diện | `60rem` | `60rem` | `60rem` | — | `src/features/resources/quick/quick.css` |
 | `--ash-border` | Bề mặt và viền | `#D9E0EA` | `#2C3746` | `#2C3746` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--ash-surface-alt` | Bề mặt và viền | `#F1F5FB` | `#1C2531` | `#1C2531` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--bg-card` | Màu nền | `#FFFFFF` | `#18202B` | `#18202B` | `bg-[var(--bg-card)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |

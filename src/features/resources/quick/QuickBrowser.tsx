@@ -12,6 +12,7 @@ import type { SourceSelection } from './useQuickPreview';
 import { useSourceLayout } from './useSourceLayout';
 import { QuickSourcePane } from './QuickSourcePane';
 import { QuickArticle } from './QuickArticle';
+import { detailId, ReadingFrame } from './ReadingFrame';
 import './quick.css';
 
 export type QuickPosition = {
@@ -21,7 +22,8 @@ export type QuickPosition = {
   menuTop?: number;
   articleTop?: number;
   expanded?: Set<string>;
-  focus?: { id: string; offset: number };
+  explanation?: string;
+  focus?: { id: string; offset: number; origin?: { id: string; offset: number; articleTop: number } };
 };
 
 export type QuickReturn = QuickPosition & { target: QuickTarget };
@@ -32,9 +34,17 @@ function offset(panel: HTMLElement, button: HTMLElement) {
 }
 
 function restoreRow(panel: HTMLElement, point: NonNullable<QuickPosition['focus']>, focus: boolean) {
+  if (point.origin) {
+    panel.scrollTop = point.origin.articleTop;
+    if (panel.getClientRects().length) restoreRow(panel, point.origin, false);
+  }
   const row = document.getElementById(point.id);
   if (row && panel.contains(row) && !row.closest('details:not([open]), [hidden], [inert]') &&
       (!panel.getClientRects().length || row.getClientRects().length > 0)) {
+    if (row.closest('.quick-rail')) {
+      if (focus) row.focus();
+      return;
+    }
     const top = panel.querySelector('.quick-columns')?.clientHeight ?? 0;
     const y = Math.max(top, Math.min(point.offset, panel.clientHeight - row.offsetHeight));
     panel.scrollTop += offset(panel, row) - y;
@@ -87,28 +97,51 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
       return next;
     });
   }
+  const [explanation, explain] = useState(initial ? position.current.explanation : undefined);
+  function selectExplanation(key?: string) {
+    if (explanation && !key) document.getElementById(detailId(explanation))?.focus();
+    explain(key);
+    position.current.explanation = key;
+  }
+  useLayoutEffect(() => {
+    if (detail && explanation && !document.getElementById(detailId(explanation))) {
+      explain(undefined);
+      position.current.explanation = undefined;
+    }
+  }, [detail, expanded, explanation, position]);
   const point = useRef(position.current.focus);
   const layout = useSourceLayout(root, width, large);
   const scale = layout.rem;
   const docked = source && layout.mode !== 'full';
-  const split = width >= 53 * scale && !large && !source;
+  const menuFits = width >= 53 * scale && !large;
+  const split = menuFits && !source;
+  // Đo khung trước khi chia cột để tránh dao động sát ngưỡng.
+  const wide = menuFits && width - 14.5 * scale - 56 >= 64 * scale;
   const active = source?.triggerId;
   function selectSource(next: Omit<SourceSelection, 'jumpSeq'>) {
     const panel = article.current;
     const button = document.getElementById(next.triggerId);
     if (!panel || !button || !panel.contains(button)) return;
-    point.current = { id: button.id, offset: offset(panel, button) };
+    const origin = explanation && button.closest('.quick-explanation')
+      ? document.getElementById(detailId(explanation)) : null;
+    point.current = {
+      id: button.id, offset: offset(panel, button),
+      origin: origin ? { id: origin.id, offset: offset(panel, origin), articleTop: panel.scrollTop } : undefined,
+    };
     setSource({ ...next, jumpSeq: ++sequence.current });
   }
   useLayoutEffect(() => {
     const panel = article.current;
     if (!panel || !detail || !point.current) return;
     restoreRow(panel, point.current, !active);
+    if (active && point.current.origin && docked && document.activeElement === document.body) {
+      root.current?.querySelector<HTMLElement>('.quick-source.is-docked .quick-heading')?.focus({ preventScroll: true });
+    }
     if (!active) {
       point.current = undefined;
       position.current.focus = undefined;
     }
-  }, [detail, active, layout.mode, layout.percent, layout.height, width, scale, position]);
+  }, [detail, active, docked, layout.mode, layout.percent, layout.height, width, scale, position]);
   const searching = !!query.trim();
   const results = searching ? searchQuick(items, query) : items.filter(item => category(item) === kind);
   const groups = new Map<string, QuickSummary[]>();
@@ -171,6 +204,8 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     report('');
     setSource(undefined);
     setExpanded(new Set());
+    explain(undefined);
+    position.current.explanation = undefined;
     point.current = undefined;
     position.current.focus = undefined;
     position.current.articleTop = 0;
@@ -187,6 +222,10 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   }
   useBackLayer(!!selected, () => {
     if (source) return 'pass';
+    if (explanation) {
+      selectExplanation();
+      return 'handled';
+    }
     const disclosure = article.current?.querySelector('details[open]');
     if (disclosure) {
       disclosure.removeAttribute('open');
@@ -267,9 +306,10 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
               const panel = event.currentTarget;
               position.current.articleTop = panel.scrollTop;
               const row = active && document.getElementById(active);
-              if (row) point.current = { id: row.id, offset: offset(panel, row) };
+              if (row && !row.closest('.quick-rail')) point.current = { id: row.id, offset: offset(panel, row) };
             }}>
-            <div className="quick-body" data-kind={selected.kind}>
+            <ReadingFrame kind={selected.kind} wide={wide} item={detail} preview={!!source}
+              selected={explanation} select={selectExplanation}>
               <header>
                 <h2 id="quick-title" tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
                 {detail && <span>{detail.content.kind === 'drug' ? detail.content.class.value
@@ -282,7 +322,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
                   action={error && <button type="button" className="ash-btn" data-variant="secondary"
                     onClick={() => choose(selected)}>Thử lại</button>} />
               )}
-            </div>
+            </ReadingFrame>
           </article>
         )}
         {docked && layout.divider}

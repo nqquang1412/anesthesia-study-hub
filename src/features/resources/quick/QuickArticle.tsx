@@ -219,10 +219,12 @@ export function QuickArticle({ item, onOpenR1, active, onSelect, ...expansion }:
       <h3>Nguồn</h3>
       {content.kind === 'drug' && <Notes notes={[content.class]} rowId="class" />}
       {item.sources.map(source => (
-        <p className="quick-note" key={source.sourceId}>
-          {[source.author, source.title, source.edition, source.version, source.location, source.url]
-            .filter(Boolean).join(' · ')}
-        </p>
+        <div className="quick-book" key={source.sourceId}>
+          <strong>{[source.title, source.edition, source.version].filter(Boolean).join(' · ')}</strong>
+          {source.author && <span>{source.author}</span>}
+          {source.location && <span>{source.location}</span>}
+          {source.url && <span>{source.url}</span>}
+        </div>
       ))}
     </ReferenceProvider>
   );
