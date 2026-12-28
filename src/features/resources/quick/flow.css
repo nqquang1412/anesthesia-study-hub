@@ -110,6 +110,7 @@
 }
 .quick-step-index .ash-btn {
   display: grid;
+  min-block-size: var(--control-touch);
   grid-template-columns: 2ch minmax(0, 1fr) auto;
   align-content: center;
   gap: var(--space-4) var(--space-12);

@@ -163,9 +163,12 @@ function Overview({ nodes, current, go, zoom, setZoom, read }: View & {
             shouldIgnoreGlobalShortcut(e.nativeEvent, e.currentTarget, false)) return;
           const delta = { ArrowLeft: [-64, 0], ArrowRight: [64, 0], ArrowUp: [0, -64], ArrowDown: [0, 64] }[e.key];
           if (delta) {
-            e.preventDefault();
-            e.currentTarget.scrollLeft += delta[0];
-            e.currentTarget.scrollTop += delta[1];
+            const area = e.currentTarget;
+            const { scrollLeft, scrollTop } = area;
+            area.scrollLeft += delta[0];
+            area.scrollTop += delta[1];
+            // Ở biên sơ đồ, để trình duyệt cuộn tiếp phần bài đang đọc.
+            if (scrollLeft !== area.scrollLeft || scrollTop !== area.scrollTop) e.preventDefault();
           }
         }}
         onPointerDown={e => {

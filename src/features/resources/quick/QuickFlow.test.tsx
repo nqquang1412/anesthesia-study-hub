@@ -43,6 +43,21 @@ const query = (selector: string) => host.querySelector<HTMLButtonElement>(select
 const button = (label: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === label)!;
 const click = (b: HTMLButtonElement) => act(() => { b.focus(); b.click(); });
 
+it('chỉ giữ phím mũi tên khi sơ đồ thực sự cuộn theo hướng đó', () => {
+  show(larynx, { mode: 'map', trail: [larynx.nodes[0].id], zoom: 0 });
+  const area = query('.quick-map');
+  let top = 0;
+  Object.defineProperty(area, 'scrollTop', {
+    get: () => top,
+    set: (n: number) => { top = Math.max(0, Math.min(n, 30)); },
+  });
+  const arrow = (key: string) => area.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  expect(arrow('ArrowUp')).toBe(true);
+  expect(arrow('ArrowDown')).toBe(false);
+  expect(top).toBe(30);
+  expect(arrow('ArrowDown')).toBe(true);
+});
+
 it('rút gọn đủ 9 lưu đồ, 59 bước và 66 cạnh theo đúng số và tên của từng bước', () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(48);
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(48);

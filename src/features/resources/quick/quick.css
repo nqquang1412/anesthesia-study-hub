@@ -87,12 +87,10 @@
 .quick-current span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-compact-bar .quick-dose-link { color: var(--accent); }
 .quick-compact-bar svg { flex: none; }
-[data-text-zoom="large"] .quick-compact-bar .quick-index span { display: none; }
-@container resources (width < 36rem) {
-  .quick-compact-bar[data-scrolled] :is(.quick-index, .quick-dose-link) span { display: none; }
-}
+.quick-compact-bar[data-tight][data-scrolled] :is(.quick-index, .quick-dose-link) span,
+[data-text-zoom="large"] .quick-compact-bar:has(.quick-dose-link) .quick-index span { display: none; }
 @container resources (width < 17rem) {
-  .quick-compact-bar .quick-index span { display: none; }
+  .quick-compact-bar:has(.quick-dose-link) .quick-index span { display: none; }
   .quick-compact-bar .quick-dose-link span { white-space: normal; }
 }
 .quick-quantity-text {

@@ -278,7 +278,8 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
         ))}
       </RadioGroup>
       {compact && (
-        <nav className="quick-compact-bar" aria-label="Điều hướng bài" data-scrolled={pastHeading || undefined}>
+        <nav className="quick-compact-bar" aria-label="Điều hướng bài" data-scrolled={pastHeading || undefined}
+          data-tight={tight || undefined}>
           <button type="button" className="ash-btn quick-index" data-variant="ghost"
             aria-label="Danh mục" title="Danh mục" onClick={back}>
             <ChevronLeft size={16} aria-hidden="true" /><span>Danh mục</span>
