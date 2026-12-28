@@ -44,32 +44,41 @@ export function Explanation({ id, title, ids, children }: {
   const book = useBookName();
   const heading = useRef<HTMLHeadingElement>(null);
   const requested = useRef(false);
+  const focused = useRef<string | undefined>(undefined);
   const open = state?.selected === id;
   useLayoutEffect(() => {
+    if (!open || state?.preview) {
+      focused.current = undefined;
+      return;
+    }
     if (open && requested.current) {
       requested.current = false;
       heading.current?.focus();
+    } else if (focused.current && document.activeElement === document.body) {
+      document.getElementById(focused.current)?.focus();
     }
-  }, [open]);
+  }, [open, state?.rail, state?.preview]);
   if (!state?.item) return null;
   const { item, preview, rail, select } = state;
   const anchors = item.anchors.filter(a => ids.includes(a.anchorId));
   if (!anchors.length && !children) return null;
   const trigger = detailId(id);
   const panel = open && !preview && (
-    <aside className="quick-explanation" id={trigger + '-panel'} aria-labelledby={trigger + '-heading'}>
+    <aside className="quick-explanation" id={trigger + '-panel'} aria-labelledby={trigger + '-heading'}
+      onFocusCapture={e => { focused.current = e.target.id; }}
+      onBlurCapture={e => { if (e.relatedTarget) focused.current = undefined; }}>
       <div className="quick-explanation-title">
         <h3 id={trigger + '-heading'} ref={heading} tabIndex={-1}>{title}</h3>
-        <button type="button" aria-label="Đóng chi tiết" className="ash-btn" data-variant="ghost"
+        <button type="button" id={trigger + '-close'} aria-label="Đóng chi tiết" className="ash-btn" data-variant="ghost"
           onClick={() => select()}><X size={20} aria-hidden="true" /></button>
       </div>
       {children}
-      {anchors.map(a => (
+      {anchors.map((a, index) => (
         <div className="quick-origin" key={a.anchorId}>
-          <strong>{book(a.sourceId)}</strong>
+          <strong>{anchors.length > 1 && 'Đoạn ' + (index + 1) + ' · '}{book(a.sourceId)}</strong>
           {a.labels?.length ? <>
             <span>{a.location}</span>
-            <References ids={[a.anchorId]} context={title} inColumn rowId={'detail:' + id + ':' + a.anchorId} />
+            <References ids={[a.anchorId]} context={title + ' · Đoạn ' + (index + 1)} inColumn rowId={'detail:' + id + ':' + a.anchorId} />
           </> : <span>{a.location}</span>}
         </div>
       ))}
@@ -78,7 +87,7 @@ export function Explanation({ id, title, ids, children }: {
   return (
     <>
       <button type="button" className="ash-btn quick-explain" data-variant="ghost"
-        id={trigger} aria-expanded={open && !preview} aria-controls={panel ? trigger + '-panel' : undefined}
+        id={trigger} disabled={preview} aria-expanded={open && !preview} aria-controls={panel ? trigger + '-panel' : undefined}
         aria-label={'Chi tiết · ' + title}
         onClick={() => {
           requested.current = !open;

@@ -23,7 +23,7 @@ export type QuickPosition = {
   articleTop?: number;
   expanded?: Set<string>;
   explanation?: string;
-  focus?: { id: string; offset: number };
+  focus?: { id: string; offset: number; origin?: { id: string; offset: number; articleTop: number } };
 };
 
 export type QuickReturn = QuickPosition & { target: QuickTarget };
@@ -34,6 +34,10 @@ function offset(panel: HTMLElement, button: HTMLElement) {
 }
 
 function restoreRow(panel: HTMLElement, point: NonNullable<QuickPosition['focus']>, focus: boolean) {
+  if (point.origin) {
+    panel.scrollTop = point.origin.articleTop;
+    if (panel.getClientRects().length) restoreRow(panel, point.origin, false);
+  }
   const row = document.getElementById(point.id);
   if (row && panel.contains(row) && !row.closest('details:not([open]), [hidden], [inert]') &&
       (!panel.getClientRects().length || row.getClientRects().length > 0)) {
@@ -118,18 +122,26 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     const panel = article.current;
     const button = document.getElementById(next.triggerId);
     if (!panel || !button || !panel.contains(button)) return;
-    point.current = { id: button.id, offset: offset(panel, button) };
+    const origin = explanation && button.closest('.quick-explanation')
+      ? document.getElementById(detailId(explanation)) : null;
+    point.current = {
+      id: button.id, offset: offset(panel, button),
+      origin: origin ? { id: origin.id, offset: offset(panel, origin), articleTop: panel.scrollTop } : undefined,
+    };
     setSource({ ...next, jumpSeq: ++sequence.current });
   }
   useLayoutEffect(() => {
     const panel = article.current;
     if (!panel || !detail || !point.current) return;
     restoreRow(panel, point.current, !active);
+    if (active && point.current.origin && docked) {
+      root.current?.querySelector<HTMLElement>('.quick-source.is-docked .quick-heading')?.focus({ preventScroll: true });
+    }
     if (!active) {
       point.current = undefined;
       position.current.focus = undefined;
     }
-  }, [detail, active, layout.mode, layout.percent, layout.height, width, scale, position]);
+  }, [detail, active, docked, layout.mode, layout.percent, layout.height, width, scale, position]);
   const searching = !!query.trim();
   const results = searching ? searchQuick(items, query) : items.filter(item => category(item) === kind);
   const groups = new Map<string, QuickSummary[]>();

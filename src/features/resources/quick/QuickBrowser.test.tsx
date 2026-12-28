@@ -637,6 +637,8 @@ it('chỉ dựng một phần chi tiết, trả đúng nguồn khi đóng PDF v�
   mock.mockResolvedValueOnce({ results: [{ status: 'differentEdition' }] });
   await click(source);
   expect(panel.querySelector('.quick-explanation')).toBeNull();
+  expect(trigger.disabled).toBe(true);
+  expect(document.activeElement).toBe(host.querySelector('.quick-source .quick-heading'));
   expect(menu()).toHaveLength(0);
   await back();
   expect(document.activeElement?.id).toBe(source.id);
@@ -644,9 +646,29 @@ it('chỉ dựng một phần chi tiết, trả đúng nguồn khi đóng PDF v�
   await act(async () => { window.dispatchEvent(new Event('resize')); });
   expect(panel.querySelectorAll('.quick-explanation')).toHaveLength(1);
   expect(panel.querySelector('.quick-body .quick-explanation')).toBeTruthy();
+  expect(document.activeElement?.id).toBe(source.id);
   await back();
   expect(document.activeElement).toBe(trigger);
   expect(panel.querySelector('.quick-explanation')).toBeNull();
+});
+
+it('trở về từ Thư viện giữ cả vị trí bài và tiêu điểm nguồn nằm ở cột chi tiết', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(760);
+  resolveDetail = labeled;
+  const open = vi.fn();
+  await act(async () => root.render(<Resources openBook={vi.fn()} openQuickLibrary={open} exit={exit} />));
+  await click(page()!.querySelector<HTMLButtonElement>('.quick-explain')!);
+  page()!.scrollTop = 925;
+  const source = page()!.querySelector<HTMLButtonElement>('.quick-rail .quick-ref button')!;
+  mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
+  await click(source);
+  await click(button('Đến Thư viện'));
+  const [position] = open.mock.calls[0] as [QuickReturn];
+  await act(async () => root.render(null));
+  await mount({ ...position.target, position, seq: 9 });
+  expect(page()!.scrollTop).toBe(925);
+  expect(document.activeElement?.id).toBe(source.id);
 });
 
 it('màn rộng đóng mốc thời gian trước khi thoát, trả tiêu điểm về tiêu đề nếu nút nguồn đã ẩn', async () => {
