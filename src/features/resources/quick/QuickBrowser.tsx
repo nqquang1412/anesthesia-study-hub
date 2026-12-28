@@ -36,7 +36,7 @@ function offset(panel: HTMLElement, button: HTMLElement) {
 function restoreRow(panel: HTMLElement, point: NonNullable<QuickPosition['focus']>, focus: boolean) {
   if (point.origin) {
     panel.scrollTop = point.origin.articleTop;
-    if (panel.getClientRects().length) restoreRow(panel, point.origin, false);
+    if (point.origin.id && panel.getClientRects().length) restoreRow(panel, point.origin, false);
   }
   const row = document.getElementById(point.id);
   if (row && panel.contains(row) && !row.closest('details:not([open]), [hidden], [inert]') &&
@@ -122,11 +122,14 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     const panel = article.current;
     const button = document.getElementById(next.triggerId);
     if (!panel || !button || !panel.contains(button)) return;
-    const origin = explanation && button.closest('.quick-explanation')
+    const origin = explanation && button.closest('aside.quick-explanation')
       ? document.getElementById(detailId(explanation)) : null;
+    const inRail = button.closest('.quick-rail');
     point.current = {
       id: button.id, offset: offset(panel, button),
-      origin: origin ? { id: origin.id, offset: offset(panel, origin), articleTop: panel.scrollTop } : undefined,
+      origin: origin || inRail ? {
+        id: origin?.id ?? '', offset: origin ? offset(panel, origin) : 0, articleTop: panel.scrollTop,
+      } : undefined,
     };
     setSource({ ...next, jumpSeq: ++sequence.current });
   }
@@ -306,7 +309,9 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
               const panel = event.currentTarget;
               position.current.articleTop = panel.scrollTop;
               const row = active && document.getElementById(active);
-              if (row && !row.closest('.quick-rail')) point.current = { id: row.id, offset: offset(panel, row) };
+              if (row && !point.current?.origin && !row.closest('.quick-rail')) {
+                point.current = { id: row.id, offset: offset(panel, row) };
+              }
             }}>
             <ReadingFrame kind={selected.kind} wide={wide} item={detail} preview={!!source}
               selected={explanation} select={selectExplanation}>

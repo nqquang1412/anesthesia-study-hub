@@ -687,6 +687,33 @@ it('chỉ dựng một phần chi tiết, trả đúng nguồn khi đóng PDF v�
   expect(panel.querySelector('.quick-explanation')).toBeNull();
 });
 
+it('giữ tiêu điểm nguồn ví dụ khi đổi cột và trở về từ Thư viện', async () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(760);
+  resolveDetail = labeled;
+  const open = vi.fn();
+  await act(async () => root.render(<Resources openBook={vi.fn()} openQuickLibrary={open} exit={exit} />));
+  await click(button('Công thức'));
+  const source = page()!.querySelector<HTMLButtonElement>('.quick-rail .quick-examples .quick-ref button')!;
+  await act(async () => source.focus());
+  for (const w of [720, 1600]) {
+    width.mockReturnValue(w);
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(document.activeElement?.id).toBe(source.id);
+    expect(page()!.querySelectorAll('.quick-examples')).toHaveLength(1);
+  }
+  page()!.scrollTop = 325;
+  mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
+  await click(document.getElementById(source.id)!);
+  expect(document.activeElement).toBe(host.querySelector('.quick-source .quick-heading'));
+  await click(button('Đến Thư viện'));
+  const [position] = open.mock.calls[0] as [QuickReturn];
+  await act(async () => root.render(null));
+  await mount({ ...position.target, position, seq: 9 });
+  expect(page()!.scrollTop).toBe(325);
+  expect(document.activeElement?.id).toBe(source.id);
+});
+
 it('trở về từ Thư viện giữ cả vị trí bài và tiêu điểm nguồn nằm ở cột chi tiết', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(760);

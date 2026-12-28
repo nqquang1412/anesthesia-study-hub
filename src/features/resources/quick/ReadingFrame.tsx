@@ -30,9 +30,22 @@ export function ReadingFrame({ item, selected, select, preview, wide, kind, chil
 // Vẫn giữ một bản duy nhất của ví dụ khi người đọc đang xem chi tiết khác.
 export function Examples({ children }: { children: ReactNode }) {
   const state = useContext(Context);
-  return state?.rail && !state.selected && !state.preview
-    ? createPortal(<section className="quick-explanation">{children}</section>, state.rail)
-    : <>{children}</>;
+  const rail = state?.rail && !state.selected && !state.preview ? state.rail : null;
+  const focused = useRef('');
+  useLayoutEffect(() => {
+    if (state?.preview) focused.current = '';
+    if (focused.current && document.activeElement === document.body) {
+      document.getElementById(focused.current)?.focus();
+    }
+  }, [rail, state?.preview]);
+  const section = (
+    <section className={rail ? 'quick-examples quick-explanation' : 'quick-examples'}
+      onFocusCapture={e => { focused.current = e.target.id; }}
+      onBlurCapture={e => { if (e.relatedTarget) focused.current = ''; }}>
+      {children}
+    </section>
+  );
+  return rail ? createPortal(section, rail) : section;
 }
 
 export const detailId = (id: string) => 'quick-detail-' + encodeURIComponent(id);
