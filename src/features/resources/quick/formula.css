@@ -1,0 +1,73 @@
+.quick-body .quick-equation {
+  padding: var(--space-16);
+  margin-block: var(--space-16);
+  border-inline-start: 2px solid var(--accent);
+  background: var(--bg-recessed);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  overflow-wrap: normal;
+}
+.quick-body .quick-equation .quick-fraction {
+  grid-template-columns: max-content;
+  max-width: none;
+  white-space: nowrap;
+}
+.quick-body .quick-equation .quick-cases { text-align: start; }
+.quick-body .quick-equation .quick-cases > span {
+  padding-block: var(--space-8);
+  border-bottom: 1px solid var(--border);
+}
+.quick-symbols :is(th, td) { vertical-align: baseline; }
+.quick-body .quick-symbols th:first-child { width: 14%; }
+.quick-symbols th:nth-child(2), .quick-symbols th:nth-child(3) { width: 25%; }
+.quick-symbols th:nth-child(4) { width: 12%; }
+.quick-symbols td:last-child :is(.quick-ref, .quick-explain) { vertical-align: middle; }
+.quick-symbols td:last-child .quick-explanation { margin-top: var(--space-8); }
+.quick-body .quick-coefficients {
+  align-items: baseline;
+  padding-block: var(--space-12);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--type-body);
+}
+.quick-body .quick-coefficients > strong { color: var(--text-primary); }
+.quick-rail :is(.quick-pair, dd) { display: grid; text-align: start; gap: var(--space-4); }
+.quick-rail dt { color: var(--text-secondary); font-size: var(--type-label); }
+.quick-rail dd { margin: 0; }
+.quick-rail .quick-pair { padding-block: var(--space-12); }
+@container quick (width < 50rem) {
+  .quick-body .quick-equation {
+    padding: var(--space-12);
+    font-size: var(--type-title);
+    line-height: var(--type-title-lh);
+  }
+  .quick-symbols, .quick-symbols tbody, .quick-symbols tr { display: block; }
+  .quick-symbols thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .quick-body .quick-symbols tbody th:first-child {
+    display: block;
+    width: auto;
+    background: var(--bg-recessed);
+    padding: var(--space-8);
+  }
+  .quick-body .quick-symbols td {
+    display: block;
+    padding: var(--space-4) 0;
+    vertical-align: top;
+    border: 0;
+  }
+  .quick-symbols td::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    font-size: var(--type-label);
+    margin-inline-end: var(--space-12);
+  }
+  .quick-symbols td:last-child { margin-bottom: var(--space-12); }
+  .quick-body .quick-pair { display: grid; padding-inline: 0; }
+  .quick-pair dd { margin-inline-start: 0; }
+}

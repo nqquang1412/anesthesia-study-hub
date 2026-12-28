@@ -30,9 +30,22 @@ export function ReadingFrame({ item, selected, select, preview, wide, kind, chil
 // Vẫn giữ một bản duy nhất của ví dụ khi người đọc đang xem chi tiết khác.
 export function Examples({ children }: { children: ReactNode }) {
   const state = useContext(Context);
-  return state?.rail && !state.selected && !state.preview
-    ? createPortal(<section className="quick-explanation">{children}</section>, state.rail)
-    : <>{children}</>;
+  const rail = state?.rail && !state.selected && !state.preview ? state.rail : null;
+  const focused = useRef('');
+  useLayoutEffect(() => {
+    if (state?.preview) focused.current = '';
+    if (focused.current && document.activeElement === document.body) {
+      document.getElementById(focused.current)?.focus();
+    }
+  }, [rail, state?.preview]);
+  const section = (
+    <section className={rail ? 'quick-examples quick-explanation' : 'quick-examples'}
+      onFocusCapture={e => { focused.current = e.target.id; }}
+      onBlurCapture={e => { if (e.relatedTarget) focused.current = ''; }}>
+      {children}
+    </section>
+  );
+  return rail ? createPortal(section, rail) : section;
 }
 
 export const detailId = (id: string) => 'quick-detail-' + encodeURIComponent(id);
@@ -60,8 +73,9 @@ export function Explanation({ id, title, ids, children }: {
   }, [open, state?.rail, state?.preview]);
   if (!state?.item) return null;
   const { item, preview, rail, select } = state;
-  const anchors = item.anchors.filter(a => ids.includes(a.anchorId));
-  if (!anchors.length && !children) return null;
+  const anchors = open ? Array.from(new Set(ids)).flatMap(id =>
+    item.anchors.filter(a => a.anchorId === id)) : [];
+  if (!children && !(open ? anchors.length : item.anchors.some(a => ids.includes(a.anchorId)))) return null;
   const trigger = detailId(id);
   const panel = open && !preview && (
     <aside className="quick-explanation" id={trigger + '-panel'} aria-labelledby={trigger + '-heading'}
@@ -75,10 +89,10 @@ export function Explanation({ id, title, ids, children }: {
       {children}
       {anchors.map((a, index) => (
         <div className="quick-origin" key={a.anchorId}>
-          <strong>{anchors.length > 1 && 'Đoạn ' + (index + 1) + ' · '}{book(a.sourceId)}</strong>
+          <strong>{anchors.length > 1 && 'Vị trí ' + (index + 1) + ' · '}{book(a.sourceId)}</strong>
           {a.labels?.length ? <>
             <span>{a.location}</span>
-            <References ids={[a.anchorId]} context={title + ' · Đoạn ' + (index + 1)} inColumn rowId={'detail:' + id + ':' + a.anchorId} />
+            <References ids={[a.anchorId]} context={title + ' · Vị trí ' + (index + 1)} inColumn rowId={'detail:' + id + ':' + a.anchorId} />
           </> : <span>{a.location}</span>}
         </div>
       ))}
@@ -88,12 +102,12 @@ export function Explanation({ id, title, ids, children }: {
     <>
       <button type="button" className="ash-btn quick-explain" data-variant="ghost"
         id={trigger} disabled={preview} aria-expanded={open && !preview} aria-controls={panel ? trigger + '-panel' : undefined}
-        aria-label={'Chi tiết · ' + title}
+        aria-label={'Chi tiết · ' + title} title={'Chi tiết · ' + title}
         onClick={() => {
           requested.current = !open;
           select(open ? undefined : id);
         }}>
-        <BookOpenText size={16} aria-hidden="true" />Chi tiết
+        <BookOpenText size={16} aria-hidden="true" /><span>Chi tiết</span>
       </button>
       {rail && panel ? createPortal(panel, rail) : panel}
     </>
