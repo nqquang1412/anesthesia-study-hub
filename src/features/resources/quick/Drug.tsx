@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Explanation } from './ReadingFrame';
 import type { Content, Dose } from './model';
@@ -35,10 +36,37 @@ function routeLabel(route: string) {
   return route.toLowerCase() === 'không nêu' ? '' : route;
 }
 
+function notesId(dose?: Dose) {
+  return dose?.notes.length ? 'dose-notes-' + encodeURIComponent(dose.rowId) : undefined;
+}
+
+// Nguồn của từng ghi chú có thể khác nguồn của ô liều được giải thích.
+function DoseNotes({ dose }: { dose: Dose }) {
+  const book = useBookName();
+  if (!dose.notes.length) return null;
+  const target = 'Ghi chú cho ' + book(dose.amount.sourceId);
+  return (
+    <div role="row" className="quick-dose-notes">
+      <div role="cell" aria-colspan={3} id={notesId(dose)} data-notes-for={dose.rowId}>
+        <span className="quick-note-target">{target}</span>
+        <div>
+          {dose.notes.map((note, index) => (
+            <p key={index} className="quick-note" data-source={note.sourceId}>
+              <span className="quick-note-source">{book(note.sourceId)}</span> · {inlineText(note.value)}{' '}
+              <References ids={note.anchorIds} rowId={dose.rowId + ':note:' + index} inColumn
+                context={[dose.purpose, target, note.value].join(' · ')} />
+            </p>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Amount({ dose, row }: { dose: Dose; row: Row }) {
   const { amount, unit } = dose;
   return (
-    <div className="quick-amount" data-row={dose.rowId}>
+    <div className="quick-amount" data-row={dose.rowId} aria-describedby={notesId(dose)}>
       {!shared(row, 'purpose') && <span>{inlineText(dose.purpose)}</span>}
       {!shared(row, 'route') && routeLabel(dose.route) && <small>{dose.route}</small>}
       <div className="quick-quantity">
@@ -46,13 +74,13 @@ function Amount({ dose, row }: { dose: Dose; row: Row }) {
         <References ids={amount.anchorIds} rowId={dose.rowId} inColumn
           context={[dose.purpose, dose.population, routeLabel(dose.route)].filter(Boolean).join(' · ')} />
       </div>
-      <Notes notes={dose.notes} rowId={dose.rowId} />
     </div>
   );
 }
 
 function DoseRow({ row, books }: { row: Row; books: string[] }) {
   const book = useBookName();
+  const cells = (['first', 'second'] as const).map(column => row.find(d => d.column === column));
   const extra = row.filter(d => d.column === 'supplementary');
   const population = row[0].population;
   const specific = !['không nêu', 'người lớn', 'trẻ em'].includes(population.toLowerCase());
@@ -62,31 +90,33 @@ function DoseRow({ row, books }: { row: Row; books: string[] }) {
     <>
       <div role="row" className="quick-row">
         <div role="rowheader" className="quick-purpose">
-          <span>{inlineText(purpose)}</span>
-          {route && <small>{route}</small>}
-          {specific && <small className="quick-population">{inlineText(population)}</small>}
+          <span>{inlineText(purpose)}
+            {specific && <small className="quick-population">{inlineText(population)}</small>}
+          </span>
+          {route && <small className="quick-route">{route}</small>}
           <Explanation id={'dose:' + row[0].rowId}
             title={[purpose || row[0].purpose, specific && population, route].filter(Boolean).join(' · ')}
             ids={row.flatMap(d => [...d.amount.anchorIds, ...d.notes.flatMap(n => n.anchorIds)])} />
         </div>
-        {(['first', 'second'] as const).map((column, index) => {
-          const dose = row.find(d => d.column === column);
-          return (
-            <div role="cell" className="quick-cell" key={column}>
-              <span className="quick-column" aria-hidden="true">{books[index]}</span>
-              {dose ? <Amount dose={dose} row={row} /> : <span className="quick-empty">–</span>}
-            </div>
-          );
-        })}
-      </div>
-      {extra.map(dose => (
-        <div role="row" className="quick-extra" key={dose.rowId}>
-          <span role="rowheader" className="sr-only">{purpose} {specific && population} {route}</span>
-          <div role="cell" aria-colspan={2}>
-            <span>{book(dose.amount.sourceId)}</span>
-            <Amount dose={dose} row={row} />
+        {cells.map((dose, index) => (
+          <div role="cell" className="quick-cell" key={index} aria-describedby={notesId(dose)}>
+            <span className="quick-column" aria-hidden="true">{books[index]}</span>
+            {dose ? <Amount dose={dose} row={row} /> : <span className="quick-empty">–</span>}
           </div>
-        </div>
+        ))}
+      </div>
+      {cells.map(dose => dose && <DoseNotes key={dose.rowId} dose={dose} />)}
+      {extra.map(dose => (
+        <Fragment key={dose.rowId}>
+          <div role="row" className="quick-extra">
+            <span role="rowheader" className="sr-only">{purpose} {specific && population} {route}</span>
+            <div role="cell" aria-colspan={2} aria-describedby={notesId(dose)}>
+              <span>{book(dose.amount.sourceId)}</span>
+              <Amount dose={dose} row={row} />
+            </div>
+          </div>
+          <DoseNotes dose={dose} />
+        </Fragment>
       ))}
     </>
   );
@@ -113,7 +143,7 @@ function DoseGroup({ name, doses, books, expanded: groupsOpen, toggleGroup }: Ex
         <div role="row"><div role="cell" aria-colspan={3}>
           <button type="button" className="ash-btn quick-more" data-variant="ghost"
             aria-expanded={expanded} onClick={() => toggleGroup(name, !expanded)}>
-            <ChevronDown size={16} aria-hidden="true" />{expanded ? 'Thu gọn' : 'Thêm ' + more.length + ' liều'}
+            <ChevronDown size={16} aria-hidden="true" />{expanded ? 'Thu gọn' : 'Xem thêm ' + more.length + ' dòng liều'}
           </button>
         </div></div>
       )}
@@ -131,7 +161,7 @@ function Doses({ doses, ...expansion }: Expansion & { doses: Dose[] }) {
   return (
     <div className="quick-doses" role="table" aria-label="Liều theo nguồn">
       <div role="row" className="quick-columns">
-        <div role="columnheader" className="quick-purpose"><span>Chỉ định</span><span>Đường</span></div>
+        <div role="columnheader" className="quick-purpose"><span>Chỉ định</span><span className="quick-route">Đường dùng</span></div>
         <strong role="columnheader">{books[0]}</strong>
         <strong role="columnheader">{books[1]}</strong>
       </div>
@@ -151,34 +181,47 @@ function Facts({ content, expanded, toggleGroup }: Expansion & { content: DrugCo
   function times(additional: boolean) {
     return sections.map(({ title, values }) => {
       const primary = values.some(value => value.level === 'primary');
-      return values.filter(value => (primary && value.level === 'additional') === additional)
-        .map((value, index) => (
-          <div className="quick-fact" key={title + index}>
-            <span>{!index && title}</span>
-            <strong>{inlineText(value.time.value)}{value.unit && <> <span className="quick-unbroken">{value.unit}</span></>}</strong>
-            <div>{inlineText(value.condition)}<Notes notes={value.notes} rowId={title + additional + index} /></div>
-            <References ids={value.time.anchorIds} rowId={title + additional + index} context={title + " " + value.condition} />
-          </div>
-        ));
-    }).flat();
+      return { title, values: values.filter(value => (primary && value.level === 'additional') === additional) };
+    }).filter(section => section.values.length);
   }
-  const more = times(true);
+  const additionalTimes = times(true);
+  const more = additionalTimes.reduce((sum, section) => sum + section.values.length, 0);
+  function renderTimes(additional: boolean) {
+    return (additional ? additionalTimes : times(false)).map(({ title, values }) => (
+      <div className="quick-fact" key={title}>
+        <span>{title}</span>
+        {values.map((value, index) => {
+          const rowId = title + additional + index;
+          return (
+            <div key={rowId}>
+              <strong>{inlineText(value.time.value)}{value.unit && <> <span className="quick-unbroken">{value.unit}</span></>}</strong>
+              <div>{inlineText(value.condition)} <References ids={value.time.anchorIds} rowId={rowId} context={title + ' ' + value.condition} /></div>
+              <Notes notes={value.notes} rowId={rowId} />
+            </div>
+          );
+        })}
+      </div>
+    ));
+  }
   return (
     <>
       <div className="quick-facts">
-        {times(false)}
-        {content.forms.map((form, index) => (
-          <div className="quick-fact" key={index}>
-            <span>{!index && 'Dạng thuốc'}</span>
-            <div>{inlineText(form.value)}</div>
-            <References ids={form.anchorIds} rowId={"form:" + index} context="Dạng thuốc" />
+        {renderTimes(false)}
+        {!!content.forms.length && (
+          <div className="quick-fact">
+            <span>Dạng thuốc</span>
+            {content.forms.map((form, index) => (
+              <div key={index}>
+                {inlineText(form.value)} <References ids={form.anchorIds} rowId={'form:' + index} context="Dạng thuốc" />
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
-      {!!more.length && (
+      {!!more && (
         <details open={expanded.has('times')} onToggle={e => toggleGroup('times', e.currentTarget.open)}>
-          <summary><ChevronDown size={16} aria-hidden="true" />Thêm {more.length} mốc thời gian</summary>
-          <div className="quick-facts">{more}</div>
+          <summary><ChevronDown size={16} aria-hidden="true" />Xem thêm {more} mốc thời gian</summary>
+          <div className="quick-facts">{renderTimes(true)}</div>
         </details>
       )}
     </>

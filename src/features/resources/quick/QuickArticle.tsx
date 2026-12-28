@@ -2,6 +2,8 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { FlowLinks } from '../Editor';
 import type { Step } from '../model';
 import { Drug, type Expansion } from './Drug';
+import { Examples, Explanation } from './ReadingFrame';
+import './formula.css';
 import { Notes, ReferenceProvider, References, type ReferenceProps } from './References';
 import type { Content, Expression, Lookup, QuickDetail } from './model';
 
@@ -71,23 +73,30 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
   }
   return (
     <>
-      <div className="quick-equation">
+      <div className="quick-equation" role="region" aria-label={'Biểu thức ' + content.result} tabIndex={0}>
         <strong>{content.result}</strong> = {body} {content.unit && <small>{content.unit}</small>}
       </div>
-      <table>
-        <thead><tr><th>Ký hiệu</th><th>Ý nghĩa</th><th>Giá trị</th></tr></thead>
+      <table className="quick-symbols" aria-label="Ký hiệu trong công thức">
+        <thead><tr>{['Ký hiệu', 'Ý nghĩa', 'Miền giá trị', 'Đơn vị', 'Nguồn'].map(label =>
+          <th scope="col" key={label}>{label}</th>)}</tr></thead>
         <tbody>
           {content.symbols.map(symbol => (
             <tr key={symbol.id}>
               <th scope="row"><i>{symbol.id}</i></th>
-              <td>{symbol.label}</td>
-              <td>{symbol.domain} {symbol.unit} <References ids={symbol.anchorIds} rowId={"symbol:" + symbol.id} context={symbol.label} /></td>
+              <td data-label="Ý nghĩa">{symbol.label}</td>
+              <td data-label="Miền giá trị">{symbol.domain}</td>
+              <td data-label="Đơn vị">{symbol.unit || '–'}</td>
+              <td data-label="Nguồn">
+                <References ids={symbol.anchorIds} rowId={'symbol:' + symbol.id} context={symbol.label} />
+                <Explanation id={'symbol:' + symbol.id} title={symbol.id + ' · ' + symbol.label} ids={symbol.anchorIds} />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
       {!!coefficients.length && (
         <p className="quick-coefficients" aria-label="Nguồn hệ số">
+          <strong>Hệ số</strong>
           {Array.from(bySource, ([key, rows]) => (
             <span key={key}>
               {rows.map(row => [row.label, row.value].filter(Boolean).join(' ')).join(' · ')}{' '}
@@ -96,7 +105,9 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
           ))}
         </p>
       )}
-      <LookupTable title="Giá trị tính sẵn" rows={content.reference} />
+      {content.reference.length > 0 && <Examples>
+        <LookupTable title="Giá trị tính sẵn" rows={content.reference} />
+      </Examples>}
       {!!content.limits.length && <h3>Giới hạn áp dụng</h3>}
       <Notes notes={content.limits} rowId="limits" />
     </>

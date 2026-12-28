@@ -185,9 +185,14 @@ it('giữ nguyên bối cảnh từng ô, nhiều mốc và nguồn phụ, khôn
   expect(rows[0].querySelector('[data-row=dose-1]')?.textContent).toContain('Đường B');
   expect(page()!.querySelectorAll('.quick-extra')).toHaveLength(2);
   expect(rows[0].querySelector('[data-row=dose-0] .quick-ref')?.textContent).toContain('Mục giả 5');
-  expect(rows[0].querySelector('[data-row=dose-0] .quick-note')?.textContent).toContain('Tài liệu giả b');
-  expect(rows[0].querySelectorAll('[data-row=dose-0] .quick-note .quick-ref')).toHaveLength(3);
-  expect(rows[0].textContent).toContain('Câu C.');
+  const notes = rows[0].nextElementSibling!.querySelector('[data-notes-for=dose-0]')!;
+  expect(notes.getAttribute('aria-colspan')).toBe('3');
+  expect(rows[0].querySelector('[role=cell]')?.getAttribute('aria-describedby')).toBe(notes.id);
+  expect(rows[0].querySelector('[data-row=dose-1]')?.hasAttribute('aria-describedby')).toBe(false);
+  expect(notes.querySelector('.quick-note-target')?.textContent).toContain('Tài liệu giả a');
+  expect(notes.querySelector('.quick-note[data-source=b]')?.textContent).toContain('Tài liệu giả b');
+  expect(notes.querySelectorAll('.quick-note .quick-ref')).toHaveLength(3);
+  expect(notes.textContent).toContain('Câu C.');
   expect(rows[1].querySelector('.quick-empty')?.textContent).toBe('–');
   expect(rows[1].textContent).toContain('µg·m⁻²');
   expect(page()!.textContent).not.toContain('Thiếu dữ liệu thử');
@@ -332,7 +337,7 @@ it('đặt đúng sách ở từng cột, giữ cả hai ô trống và dòng ch
     const item = read(summary);
     if (item.content.kind === 'drug') {
       const [a, b, c] = item.content.doses;
-      item.content.doses = [b, a, { ...c, displayGroup: 'Riêng', level: 'additional', purpose: 'Mục phụ' }];
+      item.content.doses = [b, a, { ...c, displayGroup: 'Riêng', level: 'additional', purpose: 'Mục phụ', notes: a.notes }];
     }
     return item;
   };
@@ -354,7 +359,11 @@ it('đặt đúng sách ở từng cột, giữ cả hai ô trống và dòng ch
   expect(rows[1].nextElementSibling?.querySelector('[aria-colspan="2"]')?.textContent)
     .toContain('Tài liệu giả c QA');
   expect(rows[1].nextElementSibling?.querySelector('[data-row=dose-2]')?.textContent).toContain('Mẫu C');
-  expect(button('Thêm 1 liều')).toBeUndefined();
+  const notes = rows[1].nextElementSibling!.nextElementSibling!.querySelector('[data-notes-for=dose-2]')!;
+  expect(notes.querySelector('.quick-note-target')?.textContent).toContain('Tài liệu giả c QA');
+  expect(notes.querySelector('.quick-note-source')?.textContent).toBe('Tài liệu giả b QA');
+  expect(rows[1].nextElementSibling?.querySelector('[role=cell]')?.getAttribute('aria-describedby')).toBe(notes.id);
+  expect(button('Xem thêm 1 dòng liều')).toBeUndefined();
 });
 
 it('xếp nhóm theo đối tượng, giữ điều kiện và ghi chú cạnh từng liều thêm', async () => {
@@ -388,15 +397,17 @@ it('xếp nhóm theo đối tượng, giữ điều kiện và ghi chú cạnh t
   expect(groups[3].querySelector('.quick-quantity strong')).toBeNull();
   expect(groups[3].textContent).toContain('40–80 mcg mỗi 3–5 phút, nếu có điều kiện thử');
   expect(root.querySelector('[data-row="6"]')).toBeNull();
-  await click(button('Thêm 2 liều'));
+  await click(button('Xem thêm 2 dòng liều'));
   for (const id of [6, 7]) {
     const cell = groups[0].querySelector('[data-row="' + id + '"]')!;
     expect(cell.querySelector('strong')?.textContent).toBe('25–75');
     expect(cell.querySelector('.quick-quantity small')?.textContent).toBe('mcg/kg/phút');
-    expect(cell.querySelector('.quick-note')?.textContent).toContain('Câu A.');
+    const notes = groups[0].querySelector('[data-notes-for="' + id + '"]')!;
+    expect(cell.getAttribute('aria-describedby')).toBe(notes.id);
+    expect(notes.querySelector('.quick-note')?.textContent).toContain('Câu A.');
   }
   expect(root.querySelector('.quick-facts')?.textContent?.match(/Khởi phát/g)).toHaveLength(1);
-  expect(root.querySelector('details summary')?.textContent).toContain('Thêm 2 mốc thời gian');
+  expect(root.querySelector('details summary')?.textContent).toContain('Xem thêm 2 mốc thời gian');
   expect(root.querySelector('details .quick-facts')?.children).toHaveLength(2);
 });
 
@@ -528,19 +539,20 @@ it('giữ nguyên khoảng số, đơn vị, ghi chú và mốc thời gian khi 
   style.textContent = readSourceCss('src/features/resources/quick/quick.css');
   host.append(style);
   const first = page()!.querySelector('[data-row=dose-0]')!;
+  const notes = page()!.querySelector('[data-notes-for=dose-0]')!;
   expect(getComputedStyle(first.querySelector('.quick-quantity')!).flexWrap).toBe('wrap');
-  for (const atom of first.querySelectorAll('.quick-quantity > strong, .quick-quantity > small:not(.quick-ref), .quick-unbroken')) {
+  for (const atom of page()!.querySelectorAll('.quick-quantity > strong, .quick-quantity > small:not(.quick-ref), .quick-unbroken')) {
     expect(getComputedStyle(atom).whiteSpace).toBe('nowrap');
   }
   expect(first.querySelector('.quick-quantity > strong')?.textContent).toBe('0,15–0,25');
   expect(first.querySelector('.quick-quantity > small')?.textContent).toBe('mcg/kg/phút');
-  expect(first.querySelector('.quick-note')?.textContent).toContain('Mẫu N2O 0,005–0,03 mcg/kg/giờ.');
-  expect(first.querySelector('sub')?.textContent).toBe('2');
+  expect(notes.querySelector('.quick-note')?.textContent).toContain('Mẫu N2O 0,005–0,03 mcg/kg/giờ.');
+  expect(notes.querySelector('sub')?.textContent).toBe('2');
   const plain = page()!.querySelector('[data-row=dose-1] .quick-quantity > span')!;
   expect(plain.textContent).toBe(value);
   const parts = (root: Element) => Array.from(root.querySelectorAll('.quick-unbroken'), e => e.textContent);
   expect(parts(plain)).toEqual(['40–80', '3–5', 'đơn vị/kg']);
-  expect(parts(first)).toEqual(['N2O', '0,005–0,03', 'mcg/kg/giờ']);
+  expect(parts(notes)).toEqual(['N2O', '0,005–0,03', 'mcg/kg/giờ']);
   expect(parts(page()!.querySelector('.quick-facts')!)).toEqual(['1–2', '1,5–2,5', 'mg/kg']);
 });
 
@@ -724,7 +736,7 @@ it('thiếu sách đi kệ không kèm đích, trở về đúng dòng bổ sung
   await act(async () => root.render(<Resources openBook={vi.fn()} openQuickLibrary={open} exit={exit} />));
   type('comparison');
   await enter();
-  await click(button('Thêm 2 liều'));
+  await click(button('Xem thêm 2 dòng liều'));
   const row = page()!.querySelector<HTMLButtonElement>('[data-row="y"] button')!;
   mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
   await click(row);
@@ -908,20 +920,72 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
     await click(button('Lưu đồ'));
     expect(menu()).toHaveLength(9);
 
-    for (const [theme, targetId] of [
-      ['light', 'quick-propofol'],
-      ['hybrid', 'quick-mau-mat-cho-phep'],
-      ['dark', 'quick-apfel'],
-      ['dark', 'quick-chay-mau-lon'],
-    ] as const) {
-      document.documentElement.setAttribute('data-theme', theme);
-      const item = realSummaries.find(i => i.itemId === targetId)!;
-      await mount({ kind: 'quick', itemId: item.itemId, revisionId: item.revisionId, seq: samples.length + targetId.length });
-      expect(page()?.querySelector('h2')?.textContent).toBe(item.title);
+    const totals = { doses: 0, notes: 0, different: 0 };
+    for (const [index, item] of realSummaries.entries()) {
+      document.documentElement.setAttribute('data-theme', ['light', 'hybrid', 'dark'][index % 3]);
+      await mount({ kind: 'quick', itemId: item.itemId, revisionId: item.revisionId, seq: samples.length + index });
+      const panel = page()!;
+      expect(panel.querySelector('h2')?.textContent).toBe(item.title);
+      const { content, anchors } = realDetails.get(item.itemId)!;
+      if (content.kind === 'drug') {
+        for (const more of panel.querySelectorAll<HTMLButtonElement>('.quick-more[aria-expanded=false]')) await click(more);
+        const amounts = Array.from(panel.querySelectorAll<HTMLElement>('.quick-amount[data-row]'));
+        expect(amounts.map(e => e.dataset.row).sort()).toEqual(content.doses.map(d => d.rowId).sort());
+        expect(panel.querySelectorAll('.quick-doses .quick-note')).toHaveLength(content.doses.flatMap(d => d.notes).length);
+        const checkRefs = (el: Element, ids: string[]) => {
+          const expected = ids.flatMap(id => {
+            const labels = anchors.find(a => a.anchorId === id)!.labels!;
+            const lang = labels.some(l => l.language === 'vi') ? 'vi' : 'en';
+            return labels.filter(l => l.language === lang).map(l => [id, l.editionId, l.number]);
+          });
+          expect(Array.from(el.querySelectorAll('.quick-ref button'), b =>
+            JSON.parse(decodeURIComponent(b.id.slice('quick-ref-'.length))).slice(-3))).toEqual(expected);
+        };
+        for (const dose of content.doses) {
+          totals.doses++;
+          const amount = amounts.find(el => el.dataset.row === dose.rowId)!;
+          expect(amount.querySelector('.quick-quantity')?.textContent).toContain(dose.amount.value);
+          if (dose.unit) expect(amount.textContent).toContain(dose.unit);
+          checkRefs(amount, dose.amount.anchorIds);
+          const group = panel.querySelector('[data-notes-for="' + dose.rowId + '"]');
+          if (!dose.notes.length) {
+            expect(group).toBeNull();
+            continue;
+          }
+          expect(amount.getAttribute('aria-describedby')).toBe(group!.id);
+          const notes = group!.querySelectorAll<HTMLElement>('.quick-note');
+          expect(notes).toHaveLength(dose.notes.length);
+          dose.notes.forEach((note, i) => {
+            totals.notes++;
+            if (note.sourceId !== dose.amount.sourceId) totals.different++;
+            expect(notes[i].dataset.source).toBe(note.sourceId);
+            expect(notes[i].textContent).toContain(note.value);
+            checkRefs(notes[i], note.anchorIds);
+          });
+        }
+      } else if (content.kind === 'formula') {
+        const rows = panel.querySelectorAll('.quick-symbols tbody tr');
+        expect(rows).toHaveLength(content.symbols.length);
+        content.symbols.forEach((s, i) => {
+          expect(rows[i].querySelector('th')?.textContent).toBe(s.id);
+          expect(rows[i].querySelectorAll('td')[1].textContent).toBe(s.domain);
+          expect(rows[i].querySelectorAll('td')[2].textContent).toBe(s.unit || '–');
+        });
+        expect(panel.querySelectorAll('.quick-pair')).toHaveLength(content.reference.length);
+        expect(panel.querySelectorAll('.quick-note')).toHaveLength(content.limits.length);
+        expect(panel.querySelector('input, select, textarea')).toBeNull();
+      } else if (content.kind === 'score') {
+        expect(panel.querySelectorAll('.quick-pair')).toHaveLength(content.criteria.length + content.interpretations.length);
+        expect(panel.textContent).toContain(content.total);
+        expect(panel.querySelector('input, select, textarea')).toBeNull();
+      }
+      const ids = Array.from(panel.querySelectorAll('[id]'), el => el.id);
+      expect(new Set(ids).size).toBe(ids.length);
     }
+    expect(totals).toEqual({ doses: 478, notes: 383, different: 20 });
   } finally {
     style.remove();
     if (prevTheme === null) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', prevTheme);
   }
-});
+}, 30000);

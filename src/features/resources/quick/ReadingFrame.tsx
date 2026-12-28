@@ -88,7 +88,7 @@ export function Explanation({ id, title, ids, children }: {
     <>
       <button type="button" className="ash-btn quick-explain" data-variant="ghost"
         id={trigger} disabled={preview} aria-expanded={open && !preview} aria-controls={panel ? trigger + '-panel' : undefined}
-        aria-label={'Chi tiết · ' + title}
+        aria-label={'Chi tiết · ' + title} title={'Chi tiết · ' + title}
         onClick={() => {
           requested.current = !open;
           select(open ? undefined : id);
