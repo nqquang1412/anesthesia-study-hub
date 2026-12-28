@@ -10,6 +10,7 @@ import {
   Moon,
   Pill,
   Search,
+  ShieldCheck,
   Stethoscope,
   Sun,
   Type,
@@ -61,12 +62,13 @@ interface PaletteItem {
   run: () => void;
 }
 
-type ResourceKind = 'Tra nhanh' | 'OSCE' | 'Công thức' | 'Thang điểm' | 'Thuốc' | 'Sổ tay';
+type ResourceKind = 'Tra nhanh' | 'OSCE' | 'Công thức' | 'Thang điểm' | 'Thuốc' | 'Khuyến cáo' | 'Sổ tay';
 const RESOURCE_KIND_META: Record<string, { label: ResourceKind; icon: LucideIcon }> = {
   osce: { label: 'OSCE', icon: GitBranch },
   formula: { label: 'Công thức', icon: Calculator },
   score: { label: 'Thang điểm', icon: Gauge },
   drug: { label: 'Thuốc', icon: Pill },
+  guideline: { label: 'Khuyến cáo', icon: ShieldCheck },
 };
 
 function foldVietnameseClient(input: string): string {
@@ -372,11 +374,11 @@ export function CommandPalette({
       const linked = new Set<string>();
       if (quick && onOpenQuick && trimmedSearch) {
         for (const hit of searchQuick(quick.items, trimmedSearch)) {
-          if (hit.r1) linked.add(hit.r1.itemId);
+          if (hit.r1 && hit.kind !== 'guideline') linked.add(hit.r1.itemId);
           result.push({
             id: 'quick:' + hit.itemId,
             group: 'Tra nhanh',
-            icon: hit.kind === 'flowchart' ? GitBranch : RESOURCE_KIND_META[hit.kind].icon,
+            icon: hit.kind === 'flowchart' ? GitBranch : (RESOURCE_KIND_META[hit.kind]?.icon ?? ShieldCheck),
             title: hit.title,
             subtitle: hit.group,
             run: () => onOpenQuick({ kind: 'quick', itemId: hit.itemId, revisionId: hit.revisionId }),
@@ -384,9 +386,10 @@ export function CommandPalette({
         }
       }
       for (const hit of resourceHits) {
-        if (hit.origin === 'r1' && linked.has(hit.id)) continue;
+        const isBuiltinPack = hit.origin === 'r1' || hit.origin === 'r2';
+        if (isBuiltinPack && linked.has(hit.id)) continue;
         const kindMeta = RESOURCE_KIND_META[hit.kind] ?? { label: 'Sổ tay', icon: Workflow };
-        const originBadge = hit.origin === 'r1' ? 'R1' : 'Cá nhân';
+        const originBadge = hit.origin === 'r1' ? 'R1' : hit.origin === 'r2' ? 'R2' : 'Cá nhân';
         result.push({
           id: `resource:${hit.id}`,
           group: kindMeta.label,

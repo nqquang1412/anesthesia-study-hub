@@ -39,7 +39,7 @@ function pack(): QuickCatalog {
   return { items: [...drugs, ...formulas, ...group('score', 1, 'Điểm'), ...flows], skipped: 0 };
 }
 function read(summary: QuickSummary) {
-  const { language, reviewedOn, payload } = payloads[summary.kind];
+  const { language, reviewedOn, payload } = payloads[summary.kind as keyof typeof payloads];
   return structuredClone({ ...payload, ...summary, language, reviewedOn }) as unknown as QuickDetail;
 }
 
@@ -1137,6 +1137,14 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
         expect(panel.querySelectorAll('.quick-pair')).toHaveLength(content.criteria.length + content.interpretations.length);
         expect(panel.textContent).toContain(content.total);
         expect(panel.querySelector('input, select, textarea')).toBeNull();
+      } else if (content.kind === 'guideline') {
+        expect(panel.querySelector('.quick-gl-meta')?.textContent).toContain(content.organization);
+        expect(panel.querySelector('.quick-gl-meta')?.textContent).toContain(String(content.publishedYear));
+        expect(panel.querySelectorAll('.quick-gl-updates .quick-note')).toHaveLength(content.keyUpdates.length);
+        expect(panel.querySelectorAll('.quick-gl-rec')).toHaveLength(content.recommendations.length);
+        expect(panel.querySelectorAll('.quick-pair')).toHaveLength(content.thresholds?.length ?? 0);
+        expect(panel.querySelectorAll('.quick-gl-pitfalls .quick-note')).toHaveLength(content.pitfalls?.length ?? 0);
+        expect(panel.querySelector('input, select, textarea')).toBeNull();
       } else {
         const nodes = content.nodes;
         const step = () => panel.querySelector<HTMLElement>('.quick-node[aria-current]')!.dataset.step;
@@ -1199,3 +1207,190 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
     else document.documentElement.setAttribute('data-theme', prevTheme);
   }
 }, 60000);
+
+it('tab Khuyến cáo hiển thị GuidelineView, tìm theo aliases an toàn Telex/VNI, mở trang PDF giáo trình và nối cầu R2', async () => {
+  const r2StationLink = {
+    itemId: 'r2-osce-station',
+    revisionId: 'r2-rev-1',
+    sha256: 'b'.repeat(64),
+    targetKind: 'osce' as const,
+  };
+  const glSummary: QuickSummary = {
+    itemId: 'quick-gl-asra-2025',
+    revisionId: 'gl-rev-1',
+    kind: 'guideline' as QuickSummary['kind'],
+    title: 'ASRA 2025 · Thuốc chống huyết khối và gây tê vùng',
+    group: 'Gây tê vùng & Đau',
+    aliases: ['rivaroxaban', 'DOAC', 'khuyến cáo chống đông'],
+    r1: r2StationLink,
+  };
+  const glDetail: QuickDetail = {
+    ...glSummary,
+    language: 'vi',
+    reviewedOn: '2026-12-28',
+    scope: 'Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).',
+    sources: [
+      {
+        sourceId: 'asra2025',
+        title: 'ASRA Antithrombotic Guidelines',
+        edition: '5th Ed',
+        version: '2025',
+        author: 'ASRA Task Force',
+        location: 'Bảng DOAC & P2Y12',
+        url: '',
+        checked: '2026-12-28',
+        rights: 'Tóm tắt học tập ngoại tuyến',
+      },
+      {
+        sourceId: 'miller10',
+        title: "Miller's Anesthesia",
+        edition: 'Ấn bản 10',
+        version: '2024',
+        author: 'Gropper MA',
+        location: 'Chương 45',
+        url: '',
+        checked: '2026-12-28',
+        rights: 'Đối chiếu giáo trình cá nhân',
+      },
+    ],
+    anchors: [
+      {
+        anchorId: 'gl-main',
+        sourceId: 'asra2025',
+        location: 'Bảng 3 · DOAC liều cao',
+        labels: [],
+      },
+      {
+        anchorId: 'ml10-p1408',
+        sourceId: 'miller10',
+        location: 'Chương 45, tr. 1408',
+        labels: [{ editionId: 'miller10', edition: 'Ấn bản 10', language: 'vi', number: 1408 }],
+      },
+    ],
+    content: {
+      kind: 'guideline',
+      organization: 'ASRA · 2025 (5th Ed)',
+      publishedYear: 2025,
+      supersedes: 'Thay thế ASRA 4th Ed (2018)',
+      keyUpdates: [
+        {
+          sourceId: 'asra2025',
+          value: 'Ngưng rivaroxaban và apixaban liều cao tối thiểu 72 giờ trước gây tê trục thần kinh.',
+          anchorIds: ['gl-main'],
+        },
+      ],
+      thresholds: [
+        {
+          label: 'Rivaroxaban / Apixaban liều điều trị',
+          value: 'Ngưng >= 72 giờ trước chọc kim; dùng lại >= 6–24 giờ sau rút catheter',
+          anchorIds: ['gl-main', 'ml10-p1408'],
+        },
+      ],
+      recommendations: [
+        {
+          section: 'Thuốc ức chế trực tiếp yếu tố Xa',
+          strength: 'Grade 1B',
+          statement: {
+            sourceId: 'asra2025',
+            value: 'Không dùng PT/INR thường quy để loại trừ nồng độ tồn dư rivaroxaban trước gây tê tủy sống.',
+            anchorIds: ['gl-main'],
+          },
+          textbookAnchorIds: ['ml10-p1408'],
+        },
+      ],
+      pitfalls: [
+        {
+          sourceId: 'asra2025',
+          value: 'Rút catheter ngoài màng cứng khi chưa đủ 12 giờ sau liều enoxaparin dự phòng.',
+          anchorIds: ['gl-main'],
+        },
+      ],
+    } as QuickDetail['content'],
+  };
+
+  catalog.items.push(glSummary);
+  const r2Payload = create('osce').payload;
+  r2Payload.title = 'Trạm R2 Xử trí Tụ máu Trục thần kinh';
+  const r2Station: Detail = {
+    itemId: r2StationLink.itemId,
+    heads: [{ revisionId: r2StationLink.revisionId, updated: 2, deleted: false, payload: r2Payload }],
+    pack: {
+      packVersion: 'R2',
+      reviewedOn: '2026-12-28',
+      itemId: r2StationLink.itemId,
+      revisionId: r2StationLink.revisionId,
+      sha256: r2StationLink.sha256,
+    },
+    notes: [],
+    due: null,
+    history: [],
+  };
+  mock.mockImplementation(async (op, args) => {
+    if (op === 'quick_list') return catalog;
+    if (op === 'quick_get') {
+      const id = (args as QuickSummary).itemId;
+      return id === glSummary.itemId ? glDetail : resolveDetail(catalog.items.find(i => i.itemId === id)!);
+    }
+    if (op === 'resource_get') {
+      const reqId = (args as { request?: { itemId?: string }; itemId?: string }).request?.itemId
+        ?? (args as { itemId?: string }).itemId;
+      return reqId === r2StationLink.itemId ? r2Station : station;
+    }
+    if (op === 'resource_list') return { items: [], drafts: [], total: 0, pending: 0, packErrors: [] };
+    if (op === 'quick_source') {
+      return {
+        storeGeneration: 0,
+        status: 'editions',
+        results: [{
+          editionId: 'miller10',
+          title: "Miller's Anesthesia",
+          edition: 'Ấn bản 10',
+          language: 'vi',
+          status: 'notInLibrary',
+        }],
+      };
+    }
+    throw new Error(op);
+  });
+
+  await mount();
+  await click(button('Khuyến cáo'));
+  expect(menu()).toHaveLength(1);
+  expect(menu()[0].textContent).toContain('ASRA 2025');
+
+  // Tìm kiếm theo hoạt chất trong aliases & không dấu, bỏ qua Enter khi đang gõ Telex/VNI
+  type('rivaroxaban');
+  expect(menu().map(b => b.dataset.item)).toEqual(['quick-gl-asra-2025']);
+  await enter({ isComposing: true });
+  await enter({ keyCode: 229 });
+  expect(calls('quick_get')).toHaveLength(0);
+  await enter();
+
+  const panel = page()!;
+  expect(panel.querySelector('h2')?.textContent).toContain('ASRA 2025');
+  expect(panel.querySelector('.quick-scope')?.textContent).toContain('non-CDS');
+  expect(panel.querySelector('.quick-gl-meta')?.textContent).toContain('ASRA · 2025 (5th Ed)');
+  expect(panel.querySelector('.quick-gl-meta')?.textContent).toContain('Thay thế ASRA 4th Ed (2018)');
+  expect(panel.textContent).toContain('Điểm cập nhật cốt lõi');
+  expect(panel.textContent).toContain('Mốc thời gian & ngưỡng lâm sàng');
+  expect(panel.textContent).toContain('Khuyến cáo theo tình huống');
+  expect(panel.textContent).toContain('Grade 1B');
+  expect(panel.textContent).toContain('Bẫy lâm sàng & giới hạn');
+
+  // Bấm nút trang PDF giáo trình từ textbookAnchorIds mở được QuickSourcePane
+  const pdfBtn = Array.from(panel.querySelectorAll<HTMLButtonElement>('.quick-gl-rec .quick-ref button'))
+    .find(b => b.textContent?.includes('1408'))!;
+  expect(pdfBtn).toBeTruthy();
+  await click(pdfBtn);
+  expect(calls('quick_source')).toHaveLength(1);
+  const closeSourceBtn = host.querySelector<HTMLButtonElement>('.quick-source button[aria-label="Đóng khung đọc"]')
+    ?? Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('Quay lại'))!;
+  await click(closeSourceBtn);
+
+  // Cầu nối sang trạm OSCE thuộc gói R2 hoạt động qua matchesR1
+  const r2Btn = button('Mở trạm OSCE');
+  expect(r2Btn).toBeTruthy();
+  await click(r2Btn);
+  expect(host.textContent).toContain('Trạm R2 Xử trí Tụ máu Trục thần kinh');
+  expect(host.textContent).toContain('Mẫu tích hợp · R2');
+});
