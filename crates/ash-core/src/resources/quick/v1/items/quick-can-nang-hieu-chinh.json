@@ -1,0 +1,657 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-can-nang-hieu-chinh",
+  "revisionId": "427a4a89-8e4d-550d-99eb-dec78c9698c4",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "5a1170c64f8ac845f8aa9c71855052a4656b0f33507f1e9f9a6396db73a792f7",
+  "payload": {
+    "title": "Cân nặng hiệu chỉnh ở người béo phì",
+    "aliases": [
+      "CBW",
+      "ABW",
+      "corrected body weight",
+      "adjusted body weight",
+      "cân nặng điều chỉnh",
+      "AdjBW"
+    ],
+    "group": "Tính liều",
+    "scope": "Người lớn béo phì. Hệ số này được nghiên cứu khi truyền propofol theo nồng độ đích với mô hình Marsh và Schnider.",
+    "sources": [
+      {
+        "sourceId": "mgh10",
+        "author": "Richard M. Pino và cộng sự",
+        "title": "MGH",
+        "edition": "10",
+        "version": "Clinical Anesthesia Procedures of the Massachusetts General Hospital, ấn bản 10 (2021)",
+        "location": "Chương Gây mê phẫu thuật bụng, mục tính liều ở người béo phì",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Chương 16, Bảng 16.1 và mục Propofol · Chương 16, mục Propofol · Chương 54, mục chọn cân nặng tính liều · Chương 23, mô hình Marsh và Schnider · Chương 16, Bảng 16.1 và 16.2",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "ml-569-cbw",
+        "sourceId": "miller10",
+        "location": "Chương 16, Bảng 16.1 và mục Propofol",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 569,
+            "rects": [
+              [
+                0.874634,
+                0.723774,
+                0.035362,
+                0.010184
+              ],
+              [
+                0.506134,
+                0.735154,
+                0.403755,
+                0.012535
+              ],
+              [
+                0.505922,
+                0.750852,
+                0.029213,
+                0.010059
+              ],
+              [
+                0.677428,
+                0.112529,
+                0.024772,
+                0.006377
+              ],
+              [
+                0.677292,
+                0.122047,
+                0.195075,
+                0.0098
+              ],
+              [
+                0.676466,
+                0.133952,
+                0.110846,
+                0.008191
+              ],
+              [
+                0.677428,
+                0.145318,
+                0.015922,
+                0.006492
+              ],
+              [
+                0.676466,
+                0.15495,
+                0.204445,
+                0.0098
+              ],
+              [
+                0.676466,
+                0.166856,
+                0.110846,
+                0.008191
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 569,
+            "rects": [
+              [
+                0.842206,
+                0.714674,
+                0.064297,
+                0.009234
+              ],
+              [
+                0.505245,
+                0.728685,
+                0.301552,
+                0.011481
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-569-lieu",
+        "sourceId": "miller10",
+        "location": "Chương 16, mục Propofol",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 569,
+            "rects": [
+              [
+                0.346397,
+                0.778464,
+                0.13182,
+                0.011112
+              ],
+              [
+                0.074692,
+                0.792172,
+                0.403826,
+                0.011102
+              ],
+              [
+                0.07428,
+                0.805881,
+                0.191067,
+                0.011112
+              ],
+              [
+                0.787021,
+                0.805225,
+                0.123015,
+                0.011131
+              ],
+              [
+                0.505882,
+                0.818956,
+                0.392056,
+                0.011131
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 569,
+            "rects": [
+              [
+                0.367582,
+                0.771392,
+                0.102435,
+                0.009195
+              ],
+              [
+                0.073905,
+                0.784654,
+                0.40134,
+                0.01223
+              ],
+              [
+                0.073889,
+                0.799489,
+                0.194608,
+                0.009234
+              ],
+              [
+                0.211111,
+                0.827586,
+                0.258709,
+                0.011443
+              ],
+              [
+                0.073922,
+                0.841635,
+                0.18866,
+                0.011405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-2260",
+        "sourceId": "miller10",
+        "location": "Chương 54, mục chọn cân nặng tính liều",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2260,
+            "rects": [
+              [
+                0.176198,
+                0.322992,
+                0.301721,
+                0.011205
+              ],
+              [
+                0.074575,
+                0.337328,
+                0.25582,
+                0.010681
+              ],
+              [
+                0.408571,
+                0.337402,
+                0.069348,
+                0.009278
+              ],
+              [
+                0.074709,
+                0.351151,
+                0.403853,
+                0.010692
+              ],
+              [
+                0.074508,
+                0.364461,
+                0.112221,
+                0.00999
+              ],
+              [
+                0.456777,
+                0.364461,
+                0.021638,
+                0.008566
+              ],
+              [
+                0.074776,
+                0.378797,
+                0.26205,
+                0.010692
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2260,
+            "rects": [
+              [
+                0.44772,
+                0.30779,
+                0.021895,
+                0.009195
+              ],
+              [
+                0.073971,
+                0.321839,
+                0.400245,
+                0.011443
+              ],
+              [
+                0.074183,
+                0.335888,
+                0.220049,
+                0.011443
+              ],
+              [
+                0.396307,
+                0.335888,
+                0.077974,
+                0.010383
+              ],
+              [
+                0.074183,
+                0.349936,
+                0.401046,
+                0.011405
+              ],
+              [
+                0.074183,
+                0.363985,
+                0.26232,
+                0.009234
+              ],
+              [
+                0.276111,
+                0.378033,
+                0.193546,
+                0.011418
+              ],
+              [
+                0.073922,
+                0.392082,
+                0.194346,
+                0.009234
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mg-475",
+        "sourceId": "mgh10",
+        "location": "Chương Gây mê phẫu thuật bụng, mục tính liều ở người béo phì",
+        "pages": [
+          {
+            "editionId": "mgh10",
+            "pdfPage": 475,
+            "rects": [
+              [
+                0.476611,
+                0.662665,
+                0.449462,
+                0.012093
+              ],
+              [
+                0.190058,
+                0.678709,
+                0.03358,
+                0.007892
+              ]
+            ]
+          },
+          {
+            "editionId": "mgh10_en",
+            "pdfPage": 475,
+            "rects": [
+              [
+                0.25394,
+                0.665126,
+                0.69473,
+                0.011834
+              ],
+              [
+                0.253446,
+                0.679541,
+                0.11542,
+                0.009212
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-910",
+        "sourceId": "miller10",
+        "location": "Chương 23, mô hình Marsh và Schnider",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 910,
+            "rects": [
+              [
+                0.431352,
+                0.65358,
+                0.066706,
+                0.011252
+              ],
+              [
+                0.09411,
+                0.667977,
+                0.298979,
+                0.010737
+              ],
+              [
+                0.479302,
+                0.751326,
+                0.018513,
+                0.008024
+              ],
+              [
+                0.093908,
+                0.765143,
+                0.404029,
+                0.010726
+              ],
+              [
+                0.094365,
+                0.779024,
+                0.403773,
+                0.010737
+              ],
+              [
+                0.094137,
+                0.79239,
+                0.191951,
+                0.011252
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 910,
+            "rects": [
+              [
+                0.356095,
+                0.644968,
+                0.084755,
+                0.011418
+              ],
+              [
+                0.174167,
+                0.659017,
+                0.20768,
+                0.011418
+              ],
+              [
+                0.307827,
+                0.757356,
+                0.186781,
+                0.011443
+              ],
+              [
+                0.093529,
+                0.771405,
+                0.401176,
+                0.011443
+              ],
+              [
+                0.093938,
+                0.785415,
+                0.400882,
+                0.011481
+              ],
+              [
+                0.09348,
+                0.799438,
+                0.267141,
+                0.011533
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-569-lbm",
+        "sourceId": "miller10",
+        "location": "Chương 16, Bảng 16.1 và 16.2",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 569,
+            "rects": [
+              [
+                0.51557,
+                0.558206,
+                0.125847,
+                0.009354
+              ],
+              [
+                0.69121,
+                0.55874,
+                0.011508,
+                0.006663
+              ],
+              [
+                0.802831,
+                0.55874,
+                0.011508,
+                0.006663
+              ],
+              [
+                0.51557,
+                0.577031,
+                0.140527,
+                0.009354
+              ],
+              [
+                0.69121,
+                0.577566,
+                0.011661,
+                0.006765
+              ],
+              [
+                0.803574,
+                0.577529,
+                0.017215,
+                0.0067
+              ],
+              [
+                0.516113,
+                0.595165,
+                0.145232,
+                0.010046
+              ],
+              [
+                0.691588,
+                0.596391,
+                0.011296,
+                0.006765
+              ],
+              [
+                0.802902,
+                0.596391,
+                0.011437,
+                0.006765
+              ],
+              [
+                0.516113,
+                0.614497,
+                0.144065,
+                0.009539
+              ],
+              [
+                0.691588,
+                0.615336,
+                0.010989,
+                0.006645
+              ],
+              [
+                0.802784,
+                0.615216,
+                0.011709,
+                0.006755
+              ],
+              [
+                0.677432,
+                0.075501,
+                0.017208,
+                0.007389
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 569,
+            "rects": [
+              [
+                0.182565,
+                0.097063,
+                0.292647,
+                0.011418
+              ],
+              [
+                0.074183,
+                0.111111,
+                0.313709,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "formula",
+      "result": "CBW",
+      "expression": {
+        "kind": "binary",
+        "op": "add",
+        "left": {
+          "kind": "symbol",
+          "id": "IBW"
+        },
+        "right": {
+          "kind": "binary",
+          "op": "multiply",
+          "left": {
+            "kind": "coefficient",
+            "value": "0,4",
+            "anchorIds": [
+              "ml-569-cbw"
+            ]
+          },
+          "right": {
+            "kind": "binary",
+            "op": "subtract",
+            "left": {
+              "kind": "symbol",
+              "id": "TBW"
+            },
+            "right": {
+              "kind": "symbol",
+              "id": "IBW"
+            }
+          }
+        }
+      },
+      "symbols": [
+        {
+          "id": "IBW",
+          "label": "Cân nặng lý tưởng",
+          "domain": "Theo chiều cao và giới",
+          "anchorIds": [
+            "ml-569-cbw"
+          ],
+          "unit": "kg"
+        },
+        {
+          "id": "TBW",
+          "label": "Cân nặng thực tế (toàn phần)",
+          "domain": "Cân nặng đo được",
+          "anchorIds": [
+            "ml-569-cbw"
+          ],
+          "unit": "kg"
+        }
+      ],
+      "limits": [
+        {
+          "sourceId": "miller10",
+          "value": "Miller chương 16 dùng cân nặng nạc cho bolus propofol khởi mê. Khi truyền liên tục, dùng TBW hoặc CBW. Với CBW, nồng độ thuốc có thể thấp hơn dự kiến.",
+          "anchorIds": [
+            "ml-569-lieu"
+          ]
+        },
+        {
+          "sourceId": "miller10",
+          "value": "Miller chương 54 dùng IBW khi khởi mê bằng propofol và TBW khi duy trì.",
+          "anchorIds": [
+            "ml-2260"
+          ]
+        },
+        {
+          "sourceId": "mgh10",
+          "value": "MGH dùng cân nặng nạc khi khởi mê bằng propofol và TBW khi duy trì.",
+          "anchorIds": [
+            "mg-475"
+          ],
+          "supplementary": true
+        }
+      ],
+      "reference": [
+        {
+          "label": "Miller · Marsh và Schnider",
+          "value": "Cộng 40% phần chênh giữa TBW và IBW vào IBW.",
+          "anchorIds": [
+            "ml-910"
+          ]
+        },
+        {
+          "label": "Miller · ví dụ",
+          "value": "IBW 72 kg, TBW 185 kg, CBW xấp xỉ 117 kg.",
+          "anchorIds": [
+            "ml-569-lbm"
+          ]
+        }
+      ],
+      "unit": "kg"
+    }
+  }
+}

@@ -199,6 +199,90 @@ const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
             sha256: "52d3a3c233a95c08acb29218c6e4c1188a0221ad7dc6cb6fcf5d15e392fe8040",
         },
     ),
+    (
+        "quick-can-nang-hieu-chinh",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-can-nang-hieu-chinh.json"),
+            sha256: "f00ff3fd5d2a9c26afc6270aa71b82393b124ef8e1c7e558a9a2eed01c820810",
+        },
+    ),
+    (
+        "quick-huyet-ap-trung-binh",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-huyet-ap-trung-binh.json"),
+            sha256: "21aa05b7ee37f6c88b0c07d8f2bc93dba87601f920c2f6706b821550847d0ce3",
+        },
+    ),
+    (
+        "quick-khi-phe-nang",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-khi-phe-nang.json"),
+            sha256: "9eff5470a6cab430f20343ba2f50e7ddec85cc16d2712f6592c2ad4c7bcad59e",
+        },
+    ),
+    (
+        "quick-ham-luong-oxy-dong-mach",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-ham-luong-oxy-dong-mach.json"),
+            sha256: "1b1ca0f8a3f1eeb2b8783cf3f63e34bcb4ff4f3af709de7d8bb445076d2f1afa",
+        },
+    ),
+    (
+        "quick-phan-phoi-oxy",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-phan-phoi-oxy.json"),
+            sha256: "c33b6ddc1ddd1a681ae2d889fb07cd27247a100ad3ec666175ea88cbba2f8e29",
+        },
+    ),
+    (
+        "quick-suc-can-mach-he-thong",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-suc-can-mach-he-thong.json"),
+            sha256: "94cbd16909c87e5b11dd3c08cf343b77b3e623dc14f3105dd93b9fb680ef64e9",
+        },
+    ),
+    (
+        "quick-mau-mat-cho-phep",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-mau-mat-cho-phep.json"),
+            sha256: "72aae423cd11b225626dd5d3b6252070139966957fa93a26294649812bf16081",
+        },
+    ),
+    (
+        "quick-dich-duy-tri-4-2-1",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-dich-duy-tri-4-2-1.json"),
+            sha256: "386af8667e102b61c9756fb41670b0e5f2adbef50d808cb9fdcff6507ea245be",
+        },
+    ),
+    (
+        "quick-ong-noi-khi-quan-tre-em",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-ong-noi-khi-quan-tre-em.json"),
+            sha256: "4369d204a98e8de06b964ebdcfe5645869fa14544c19f93a5a1985130ee025ef",
+        },
+    ),
+    (
+        "quick-khoang-trong-anion-hieu-chinh",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-khoang-trong-anion-hieu-chinh.json"),
+            sha256: "647454e64ca73fc53aa6ec04f23a6146e825be57ec501c033df7973eb5e1fdb4",
+        },
+    ),
+    (
+        "quick-ibw-devine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-ibw-devine.json"),
+            sha256: "8cce68aabbd9bf15b9d54a963f9826cd91c6b523031067c17fed6b9185652973",
+        },
+    ),
+    (
+        "quick-apfel",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-apfel.json"),
+            sha256: "7e4af5f77e380136ebd7c681c29ea5606a1bd94bf41b80e33e29815273fabd50",
+        },
+    ),
 ];
 
 /// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.

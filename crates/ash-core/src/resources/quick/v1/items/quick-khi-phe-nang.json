@@ -1,0 +1,819 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-khi-phe-nang",
+  "revisionId": "06f201fe-2149-5d6c-9a11-6bb3df615390",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "0dddbfe873f833ad64be2f3908b4ddebfd247a58b50aff72be9a2a66f73b6f8e",
+  "payload": {
+    "title": "Phương trình khí phế nang và chênh áp A–a",
+    "aliases": [
+      "PAO2",
+      "A–a gradient",
+      "chênh áp phế nang–động mạch",
+      "alveolar gas equation"
+    ],
+    "group": "Hô hấp",
+    "scope": "Mô hình khí phế nang lý tưởng. Chênh áp A–a bằng PAO₂ trừ PaO₂ đo được.",
+    "sources": [
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Chương 37, phương trình 37.17 · Chương 37, mục chỉ số oxy hóa · Chương 12, Hộp 12.1",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "morgan7",
+        "author": "John F. Butterworth IV, David C. Mackey, John D. Wasnick",
+        "title": "Morgan",
+        "edition": "7",
+        "version": "Morgan & Mikhail's Clinical Anesthesiology, ấn bản 7 (2022)",
+        "location": "Chương 23, mục Phân áp oxy phế nang · Chương 23, mục Phân áp oxy động mạch",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "ml-1521",
+        "sourceId": "miller10",
+        "location": "Chương 37, phương trình 37.17",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1521,
+            "rects": [
+              [
+                0.564182,
+                0.481404,
+                0.364225,
+                0.013354
+              ],
+              [
+                0.525554,
+                0.543147,
+                0.40393,
+                0.011532
+              ],
+              [
+                0.525789,
+                0.555908,
+                0.40366,
+                0.012998
+              ],
+              [
+                0.525334,
+                0.571612,
+                0.404341,
+                0.011522
+              ],
+              [
+                0.525513,
+                0.585828,
+                0.403826,
+                0.011532
+              ],
+              [
+                0.525734,
+                0.599214,
+                0.403729,
+                0.012374
+              ],
+              [
+                0.525554,
+                0.612816,
+                0.401357,
+                0.012998
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1521,
+            "rects": [
+              [
+                0.65317,
+                0.476373,
+                0.273007,
+                0.011626
+              ],
+              [
+                0.52531,
+                0.490421,
+                0.148431,
+                0.011443
+              ],
+              [
+                0.65624,
+                0.507339,
+                0.004341,
+                0.01938
+              ],
+              [
+                0.736226,
+                0.507339,
+                0.004341,
+                0.01938
+              ],
+              [
+                0.563805,
+                0.511693,
+                0.026573,
+                0.008751
+              ],
+              [
+                0.614932,
+                0.511693,
+                0.02074,
+                0.008751
+              ],
+              [
+                0.662727,
+                0.511833,
+                0.008503,
+                0.008457
+              ],
+              [
+                0.706059,
+                0.511833,
+                0.008503,
+                0.008457
+              ],
+              [
+                0.756058,
+                0.511246,
+                0.062803,
+                0.009197
+              ],
+              [
+                0.571675,
+                0.517595,
+                0.024794,
+                0.005911
+              ],
+              [
+                0.62138,
+                0.517595,
+                0.020382,
+                0.005911
+              ],
+              [
+                0.670551,
+                0.518059,
+                0.01807,
+                0.005499
+              ],
+              [
+                0.71373,
+                0.517595,
+                0.01879,
+                0.006016
+              ],
+              [
+                0.60255,
+                0.515469,
+                0.008372,
+                0.00301
+              ],
+              [
+                0.872958,
+                0.510817,
+                0.05085,
+                0.011481
+              ],
+              [
+                0.524853,
+                0.532567,
+                0.396029,
+                0.011682
+              ],
+              [
+                0.524771,
+                0.546577,
+                0.401226,
+                0.011481
+              ],
+              [
+                0.525163,
+                0.560626,
+                0.400735,
+                0.01345
+              ],
+              [
+                0.524771,
+                0.574674,
+                0.401209,
+                0.011481
+              ],
+              [
+                0.524771,
+                0.588761,
+                0.396127,
+                0.011631
+              ],
+              [
+                0.524902,
+                0.602771,
+                0.165267,
+                0.011665
+              ],
+              [
+                0.692386,
+                0.602835,
+                0.044052,
+                0.011602
+              ],
+              [
+                0.738595,
+                0.602771,
+                0.187353,
+                0.011665
+              ],
+              [
+                0.525098,
+                0.616858,
+                0.343726,
+                0.009234
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mo-830",
+        "sourceId": "morgan7",
+        "location": "Chương 23, mục Phân áp oxy phế nang",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 700,
+            "rects": [
+              [
+                0.19815,
+                0.499036,
+                0.241801,
+                0.01255
+              ],
+              [
+                0.197687,
+                0.555155,
+                0.216242,
+                0.013233
+              ],
+              [
+                0.167684,
+                0.741273,
+                0.390862,
+                0.015281
+              ],
+              [
+                0.664678,
+                0.744005,
+                0.246306,
+                0.013233
+              ],
+              [
+                0.16782,
+                0.763603,
+                0.083163,
+                0.01255
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 830,
+            "rects": [
+              [
+                0.346593,
+                0.308636,
+                0.308603,
+                0.017405
+              ],
+              [
+                0.360098,
+                0.391287,
+                0.280061,
+                0.019698
+              ],
+              [
+                0.160956,
+                0.676325,
+                0.268015,
+                0.01921
+              ],
+              [
+                0.535049,
+                0.677955,
+                0.37652,
+                0.018068
+              ],
+              [
+                0.073676,
+                0.712992,
+                0.234951,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-1522",
+        "sourceId": "miller10",
+        "location": "Chương 37, mục chỉ số oxy hóa",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1522,
+            "rects": [
+              [
+                0.141719,
+                0.893426,
+                0.336773,
+                0.012083
+              ],
+              [
+                0.07491,
+                0.909114,
+                0.021445,
+                0.008477
+              ],
+              [
+                0.505733,
+                0.511934,
+                0.404382,
+                0.010365
+              ],
+              [
+                0.505969,
+                0.525196,
+                0.205553,
+                0.009891
+              ],
+              [
+                0.664735,
+                0.511934,
+                0.245381,
+                0.010356
+              ],
+              [
+                0.505969,
+                0.525196,
+                0.208069,
+                0.009891
+              ],
+              [
+                0.5198,
+                0.646392,
+                0.358981,
+                0.010365
+              ],
+              [
+                0.506167,
+                0.697712,
+                0.403378,
+                0.011529
+              ],
+              [
+                0.505965,
+                0.712089,
+                0.371194,
+                0.012071
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1522,
+            "rects": [
+              [
+                0.140147,
+                0.926057,
+                0.336373,
+                0.011627
+              ],
+              [
+                0.505294,
+                0.504291,
+                0.401275,
+                0.011663
+              ],
+              [
+                0.505278,
+                0.51834,
+                0.289608,
+                0.011443
+              ],
+              [
+                0.68402,
+                0.504291,
+                0.222549,
+                0.011663
+              ],
+              [
+                0.505278,
+                0.51834,
+                0.293186,
+                0.011443
+              ],
+              [
+                0.521601,
+                0.644777,
+                0.257925,
+                0.011625
+              ],
+              [
+                0.593006,
+                0.663085,
+                0.004328,
+                0.014919
+              ],
+              [
+                0.63515,
+                0.663085,
+                0.004328,
+                0.014919
+              ],
+              [
+                0.599417,
+                0.665201,
+                0.010946,
+                0.008581
+              ],
+              [
+                0.625804,
+                0.665201,
+                0.035252,
+                0.008734
+              ],
+              [
+                0.685677,
+                0.665201,
+                0.026457,
+                0.008734
+              ],
+              [
+                0.735579,
+                0.665201,
+                0.024006,
+                0.008734
+              ],
+              [
+                0.673247,
+                0.66897,
+                0.008356,
+                0.003005
+              ],
+              [
+                0.69354,
+                0.671009,
+                0.024683,
+                0.0059
+              ],
+              [
+                0.743393,
+                0.671009,
+                0.02228,
+                0.005935
+              ],
+              [
+                0.854984,
+                0.665172,
+                0.05085,
+                0.011481
+              ],
+              [
+                0.505261,
+                0.686884,
+                0.401242,
+                0.01166
+              ],
+              [
+                0.505196,
+                0.700971,
+                0.401128,
+                0.011443
+              ],
+              [
+                0.505703,
+                0.715019,
+                0.296405,
+                0.011623
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-434",
+        "sourceId": "miller10",
+        "location": "Chương 12, Hộp 12.1",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 434,
+            "rects": [
+              [
+                0.453507,
+                0.157677,
+                0.021726,
+                0.007294
+              ],
+              [
+                0.102376,
+                0.168426,
+                0.143121,
+                0.009528
+              ],
+              [
+                0.123903,
+                0.201793,
+                0.291514,
+                0.010232
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 434,
+            "rects": [
+              [
+                0.104307,
+                0.075073,
+                0.058307,
+                0.009679
+              ],
+              [
+                0.184412,
+                0.074637,
+                0.177618,
+                0.012742
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mo-831",
+        "sourceId": "morgan7",
+        "location": "Chương 23, mục Phân áp oxy động mạch",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 701,
+            "rects": [
+              [
+                0.260685,
+                0.776906,
+                0.650605,
+                0.015281
+              ],
+              [
+                0.16751,
+                0.799481,
+                0.106859,
+                0.012304
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 831,
+            "rects": [
+              [
+                0.77402,
+                0.888182,
+                0.12277,
+                0.01358
+              ],
+              [
+                0.073775,
+                0.91375,
+                0.835515,
+                0.018068
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 832,
+            "rects": [
+              [
+                0.073505,
+                0.065265,
+                0.587819,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "formula",
+      "result": "PAO₂ và chênh áp A–a",
+      "expression": {
+        "kind": "cases",
+        "branches": [
+          {
+            "condition": "PAO₂",
+            "expression": {
+              "kind": "binary",
+              "op": "subtract",
+              "left": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "symbol",
+                  "id": "FiO₂"
+                },
+                "right": {
+                  "kind": "binary",
+                  "op": "subtract",
+                  "left": {
+                    "kind": "symbol",
+                    "id": "Patm"
+                  },
+                  "right": {
+                    "kind": "symbol",
+                    "id": "PH₂O"
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "symbol",
+                  "id": "PaCO₂"
+                },
+                "right": {
+                  "kind": "symbol",
+                  "id": "R"
+                }
+              }
+            },
+            "anchorIds": [
+              "ml-1521",
+              "mo-830"
+            ]
+          },
+          {
+            "condition": "A–a",
+            "expression": {
+              "kind": "binary",
+              "op": "subtract",
+              "left": {
+                "kind": "binary",
+                "op": "subtract",
+                "left": {
+                  "kind": "binary",
+                  "op": "multiply",
+                  "left": {
+                    "kind": "symbol",
+                    "id": "FiO₂"
+                  },
+                  "right": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "symbol",
+                      "id": "Patm"
+                    },
+                    "right": {
+                      "kind": "symbol",
+                      "id": "PH₂O"
+                    }
+                  }
+                },
+                "right": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "symbol",
+                    "id": "PaCO₂"
+                  },
+                  "right": {
+                    "kind": "symbol",
+                    "id": "R"
+                  }
+                }
+              },
+              "right": {
+                "kind": "symbol",
+                "id": "PaO₂"
+              }
+            },
+            "anchorIds": [
+              "ml-1522",
+              "ml-1521"
+            ]
+          }
+        ]
+      },
+      "symbols": [
+        {
+          "id": "FiO₂",
+          "label": "Phân suất oxy hít vào",
+          "domain": "Dạng phân số, khí trời 0,21",
+          "anchorIds": [
+            "mo-830"
+          ],
+          "unit": "1"
+        },
+        {
+          "id": "Patm",
+          "label": "Áp suất khí quyển",
+          "domain": "760 mmHg ở mực nước biển",
+          "anchorIds": [
+            "ml-1521"
+          ],
+          "unit": "mmHg"
+        },
+        {
+          "id": "PH₂O",
+          "label": "Áp suất hơi nước bão hòa",
+          "domain": "47 mmHg ở 37°C",
+          "anchorIds": [
+            "ml-1521"
+          ],
+          "unit": "mmHg"
+        },
+        {
+          "id": "PaCO₂",
+          "label": "Phân áp CO₂ động mạch",
+          "domain": "Coi như bằng PACO₂",
+          "anchorIds": [
+            "ml-1522"
+          ],
+          "unit": "mmHg"
+        },
+        {
+          "id": "R",
+          "label": "Thương số hô hấp",
+          "domain": "CO₂ thải ra chia cho O₂ tiêu thụ. Thường lấy 0,8 khi ăn uống và chuyển hóa bình thường. Hộp 12.1 ghi 0,8–1.",
+          "anchorIds": [
+            "ml-1521",
+            "ml-434"
+          ],
+          "unit": "1"
+        },
+        {
+          "id": "PaO₂",
+          "label": "Phân áp oxy động mạch",
+          "unit": "mmHg",
+          "domain": "Đo trong máu động mạch",
+          "anchorIds": [
+            "ml-1522",
+            "mo-831"
+          ]
+        }
+      ],
+      "limits": [
+        {
+          "sourceId": "miller10",
+          "value": "Coi PACO₂ bằng PaCO₂. Giả định này có thể sai khi có bệnh lý.",
+          "anchorIds": [
+            "ml-1522"
+          ]
+        },
+        {
+          "sourceId": "miller10",
+          "value": "Đây là dạng rút gọn, đã bỏ số hạng bù trừ trong Hộp 12.1.",
+          "anchorIds": [
+            "ml-434"
+          ]
+        }
+      ],
+      "reference": [
+        {
+          "label": "A–a · Miller",
+          "value": "< 10 mmHg ở người trẻ thở khí trời. Tăng theo tuổi và khi thở thêm oxy.",
+          "anchorIds": [
+            "ml-1522"
+          ]
+        },
+        {
+          "label": "A–a · Morgan",
+          "value": "Thường < 15 mmHg, tăng dần theo tuổi đến 20–30 mmHg.",
+          "anchorIds": [
+            "mo-831"
+          ]
+        },
+        {
+          "label": "Oxy hít vào · Morgan",
+          "value": "Ở mực nước biển, (760 − 47) × 0,21 ≈ 150 mmHg.",
+          "anchorIds": [
+            "mo-830"
+          ]
+        }
+      ],
+      "unit": "mmHg"
+    }
+  }
+}
