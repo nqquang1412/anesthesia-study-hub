@@ -7,9 +7,12 @@ use super::{Connection, OptionalExtension, Result, db, digest, pack, uuid};
 pub use model::{Anchor, Edition, Item, Page, Payload, R1Reference};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::io::{Cursor, Read};
 use std::sync::LazyLock;
 
 const VERSION: u8 = 1;
+const MAX_EMBEDDED_ENTRY_BYTES: u64 = 512 * 1024;
+const QUICK_V1_ARCHIVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/quick_v1.zip"));
 
 pub struct Pack {
     /// Không có danh mục tin cậy thì mọi `Anchor.pages` đều bị bỏ.
@@ -18,277 +21,246 @@ pub struct Pack {
     pub skipped: usize,
 }
 
-const APPROVED_EDITIONS: PinnedFile<'_> = PinnedFile {
-    raw: include_str!("quick/v1/editions.json"),
-    sha256: "c69b36a174cac9e1fd83a7805fa60671194c62a6de531b17e8bb4bdc16b355ed",
-};
+const APPROVED_EDITIONS_SHA256: &str =
+    "c69b36a174cac9e1fd83a7805fa60671194c62a6de531b17e8bb4bdc16b355ed";
 
-const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
+const APPROVED_ITEMS: &[(&str, &str)] = &[
     (
         "quick-propofol",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-propofol.json"),
-            sha256: "fd01f9dd2b38099920507311b38ae5fdb1bffee2f154d4f34f254cdc7ba3eac0",
-        },
+        "fd01f9dd2b38099920507311b38ae5fdb1bffee2f154d4f34f254cdc7ba3eac0",
     ),
     (
         "quick-ketamine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-ketamine.json"),
-            sha256: "95488bc6c8da397d1d58769f4df10ccad857a616e2b276303d7edc03fa14d825",
-        },
+        "95488bc6c8da397d1d58769f4df10ccad857a616e2b276303d7edc03fa14d825",
     ),
     (
         "quick-etomidate",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-etomidate.json"),
-            sha256: "f86ffafee7faaadf62d2b0ee032ddff61e294542f7828bb868620f6122b79d47",
-        },
+        "f86ffafee7faaadf62d2b0ee032ddff61e294542f7828bb868620f6122b79d47",
     ),
     (
         "quick-midazolam",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-midazolam.json"),
-            sha256: "0288d451b6b40ae7478a3005affdeed134f67c473e0fa75e13f55f6f0bbfa75e",
-        },
+        "0288d451b6b40ae7478a3005affdeed134f67c473e0fa75e13f55f6f0bbfa75e",
     ),
     (
         "quick-thiopental",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-thiopental.json"),
-            sha256: "2e7638405a9b1ba8c6d4fecb5c86520d0074f8883bf2ba414f36be19ecf0d3fd",
-        },
+        "2e7638405a9b1ba8c6d4fecb5c86520d0074f8883bf2ba414f36be19ecf0d3fd",
     ),
     (
         "quick-fentanyl",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-fentanyl.json"),
-            sha256: "3f10b08ee5c71f723f7ac1b39b723d792563031bdfab818b4a99d4e600c2fa3a",
-        },
+        "3f10b08ee5c71f723f7ac1b39b723d792563031bdfab818b4a99d4e600c2fa3a",
     ),
     (
         "quick-morphine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-morphine.json"),
-            sha256: "2ff369b37cc7aa0799e6c4f732fb84fc97db21e5c8bbbc504c884fd0822910eb",
-        },
+        "2ff369b37cc7aa0799e6c4f732fb84fc97db21e5c8bbbc504c884fd0822910eb",
     ),
     (
         "quick-sufentanil",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-sufentanil.json"),
-            sha256: "cf930d36f76d39eac8071e2f2d07a11176d2dd3b2990f1cb2be0747b1415eb86",
-        },
+        "cf930d36f76d39eac8071e2f2d07a11176d2dd3b2990f1cb2be0747b1415eb86",
     ),
     (
         "quick-remifentanil",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-remifentanil.json"),
-            sha256: "9688dd53b390d3f0ddf100eb73853924038d77059fd7065ca26c2d490da493b3",
-        },
+        "9688dd53b390d3f0ddf100eb73853924038d77059fd7065ca26c2d490da493b3",
     ),
     (
         "quick-rocuronium",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-rocuronium.json"),
-            sha256: "20076f601f83a8dd1edefdfda574cae5e802b4982d4863feb65dc851521d7537",
-        },
+        "20076f601f83a8dd1edefdfda574cae5e802b4982d4863feb65dc851521d7537",
     ),
     (
         "quick-succinylcholine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-succinylcholine.json"),
-            sha256: "bf23e20f499975642162eca2089d46f3e7f6bc48dca889411bbd9e1d7daecb81",
-        },
+        "bf23e20f499975642162eca2089d46f3e7f6bc48dca889411bbd9e1d7daecb81",
     ),
     (
         "quick-cisatracurium",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-cisatracurium.json"),
-            sha256: "56daa6ba8970498ccbf9589a07505146207938573c029c535becfdf22137583c",
-        },
+        "56daa6ba8970498ccbf9589a07505146207938573c029c535becfdf22137583c",
     ),
     (
         "quick-sugammadex",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-sugammadex.json"),
-            sha256: "89fc48ff92d57fcc9da4021b10c7b1bc623328e940d59b8fb839ebacdf0d0cea",
-        },
+        "89fc48ff92d57fcc9da4021b10c7b1bc623328e940d59b8fb839ebacdf0d0cea",
     ),
     (
         "quick-neostigmine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-neostigmine.json"),
-            sha256: "23fa3e8a625567530287f45a31797e77792f105facd257a9082db441609b52d5",
-        },
+        "23fa3e8a625567530287f45a31797e77792f105facd257a9082db441609b52d5",
     ),
     (
         "quick-lidocaine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-lidocaine.json"),
-            sha256: "24485e5adc5e43d503b2f6aab8c290adaa6f657197a8a066934778ad00c48f2d",
-        },
+        "24485e5adc5e43d503b2f6aab8c290adaa6f657197a8a066934778ad00c48f2d",
     ),
     (
         "quick-bupivacaine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-bupivacaine.json"),
-            sha256: "2e71095ed1a973ed5df18f789be5bc77843c8fb3e29140ab470a23e6e03623b3",
-        },
+        "2e71095ed1a973ed5df18f789be5bc77843c8fb3e29140ab470a23e6e03623b3",
     ),
     (
         "quick-ropivacaine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-ropivacaine.json"),
-            sha256: "78786d4dbac9515c44e39b95af3d9c7fe6781799cf01bdaa129906fec6d85653",
-        },
+        "78786d4dbac9515c44e39b95af3d9c7fe6781799cf01bdaa129906fec6d85653",
     ),
     (
         "quick-ephedrine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-ephedrine.json"),
-            sha256: "62cafb780d0a91eff4f3b9a5c65990072ac03d947e08752d74a741735973c536",
-        },
+        "62cafb780d0a91eff4f3b9a5c65990072ac03d947e08752d74a741735973c536",
     ),
     (
         "quick-phenylephrine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-phenylephrine.json"),
-            sha256: "8bbef615d30e1fc884c1df896b10ef6e76f54b2f24f39586c35a344c35fc54c9",
-        },
+        "8bbef615d30e1fc884c1df896b10ef6e76f54b2f24f39586c35a344c35fc54c9",
     ),
     (
         "quick-norepinephrine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-norepinephrine.json"),
-            sha256: "5576ef60e1071265d5873bfc267a748f4ded46a0538df385491e3ac7846c0131",
-        },
+        "5576ef60e1071265d5873bfc267a748f4ded46a0538df385491e3ac7846c0131",
     ),
     (
         "quick-epinephrine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-epinephrine.json"),
-            sha256: "86996f608f61255c60cdc154ff667f1c35976e55f71d1e6ddc6ca5a0f9ad0312",
-        },
+        "86996f608f61255c60cdc154ff667f1c35976e55f71d1e6ddc6ca5a0f9ad0312",
     ),
     (
         "quick-atropine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-atropine.json"),
-            sha256: "ebca77f287b0ddf332f69e84f65dd2542adeb15ee044e9b79af50b7954c875b5",
-        },
+        "ebca77f287b0ddf332f69e84f65dd2542adeb15ee044e9b79af50b7954c875b5",
     ),
     (
         "quick-naloxone",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-naloxone.json"),
-            sha256: "ea1adcc126b04c87fe0e866fcb3bca723cf5063174f17bfa9a056d566662f8df",
-        },
+        "ea1adcc126b04c87fe0e866fcb3bca723cf5063174f17bfa9a056d566662f8df",
     ),
     (
         "quick-ondansetron",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-ondansetron.json"),
-            sha256: "8eda560e238b96c1fe290929061c44bb3abd146ea8625c76327f0810aceb09bd",
-        },
+        "8eda560e238b96c1fe290929061c44bb3abd146ea8625c76327f0810aceb09bd",
     ),
     (
         "quick-dexamethasone",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-dexamethasone.json"),
-            sha256: "52d3a3c233a95c08acb29218c6e4c1188a0221ad7dc6cb6fcf5d15e392fe8040",
-        },
+        "52d3a3c233a95c08acb29218c6e4c1188a0221ad7dc6cb6fcf5d15e392fe8040",
     ),
     (
         "quick-can-nang-hieu-chinh",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-can-nang-hieu-chinh.json"),
-            sha256: "f00ff3fd5d2a9c26afc6270aa71b82393b124ef8e1c7e558a9a2eed01c820810",
-        },
+        "f00ff3fd5d2a9c26afc6270aa71b82393b124ef8e1c7e558a9a2eed01c820810",
     ),
     (
         "quick-huyet-ap-trung-binh",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-huyet-ap-trung-binh.json"),
-            sha256: "21aa05b7ee37f6c88b0c07d8f2bc93dba87601f920c2f6706b821550847d0ce3",
-        },
+        "21aa05b7ee37f6c88b0c07d8f2bc93dba87601f920c2f6706b821550847d0ce3",
     ),
     (
         "quick-khi-phe-nang",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-khi-phe-nang.json"),
-            sha256: "9eff5470a6cab430f20343ba2f50e7ddec85cc16d2712f6592c2ad4c7bcad59e",
-        },
+        "9eff5470a6cab430f20343ba2f50e7ddec85cc16d2712f6592c2ad4c7bcad59e",
     ),
     (
         "quick-ham-luong-oxy-dong-mach",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-ham-luong-oxy-dong-mach.json"),
-            sha256: "1b1ca0f8a3f1eeb2b8783cf3f63e34bcb4ff4f3af709de7d8bb445076d2f1afa",
-        },
+        "1b1ca0f8a3f1eeb2b8783cf3f63e34bcb4ff4f3af709de7d8bb445076d2f1afa",
     ),
     (
         "quick-phan-phoi-oxy",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-phan-phoi-oxy.json"),
-            sha256: "c33b6ddc1ddd1a681ae2d889fb07cd27247a100ad3ec666175ea88cbba2f8e29",
-        },
+        "c33b6ddc1ddd1a681ae2d889fb07cd27247a100ad3ec666175ea88cbba2f8e29",
     ),
     (
         "quick-suc-can-mach-he-thong",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-suc-can-mach-he-thong.json"),
-            sha256: "94cbd16909c87e5b11dd3c08cf343b77b3e623dc14f3105dd93b9fb680ef64e9",
-        },
+        "94cbd16909c87e5b11dd3c08cf343b77b3e623dc14f3105dd93b9fb680ef64e9",
     ),
     (
         "quick-mau-mat-cho-phep",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-mau-mat-cho-phep.json"),
-            sha256: "72aae423cd11b225626dd5d3b6252070139966957fa93a26294649812bf16081",
-        },
+        "72aae423cd11b225626dd5d3b6252070139966957fa93a26294649812bf16081",
     ),
     (
         "quick-dich-duy-tri-4-2-1",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-dich-duy-tri-4-2-1.json"),
-            sha256: "386af8667e102b61c9756fb41670b0e5f2adbef50d808cb9fdcff6507ea245be",
-        },
+        "386af8667e102b61c9756fb41670b0e5f2adbef50d808cb9fdcff6507ea245be",
     ),
     (
         "quick-ong-noi-khi-quan-tre-em",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-ong-noi-khi-quan-tre-em.json"),
-            sha256: "4369d204a98e8de06b964ebdcfe5645869fa14544c19f93a5a1985130ee025ef",
-        },
+        "4369d204a98e8de06b964ebdcfe5645869fa14544c19f93a5a1985130ee025ef",
     ),
     (
         "quick-khoang-trong-anion-hieu-chinh",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-khoang-trong-anion-hieu-chinh.json"),
-            sha256: "647454e64ca73fc53aa6ec04f23a6146e825be57ec501c033df7973eb5e1fdb4",
-        },
+        "647454e64ca73fc53aa6ec04f23a6146e825be57ec501c033df7973eb5e1fdb4",
     ),
     (
         "quick-ibw-devine",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-ibw-devine.json"),
-            sha256: "8cce68aabbd9bf15b9d54a963f9826cd91c6b523031067c17fed6b9185652973",
-        },
+        "8cce68aabbd9bf15b9d54a963f9826cd91c6b523031067c17fed6b9185652973",
     ),
     (
         "quick-apfel",
-        PinnedFile {
-            raw: include_str!("quick/v1/items/quick-apfel.json"),
-            sha256: "7e4af5f77e380136ebd7c681c29ea5606a1bd94bf41b80e33e29815273fabd50",
-        },
+        "7e4af5f77e380136ebd7c681c29ea5606a1bd94bf41b80e33e29815273fabd50",
+    ),
+    (
+        "quick-co-that-thanh-quan",
+        "8d969d9fd4f9ce61579dd59338428ab8017b4c0ab27b8374fdf47cf2e820828e",
+    ),
+    (
+        "quick-co-that-phe-quan",
+        "96e3ad980caebb2fb06290d25b458e035d7c43a7f9f0f69f5131a0a7b6185bcf",
+    ),
+    (
+        "quick-tut-huyet-ap-sau-te-tuy-song",
+        "53e0bc1c101ea10ed135df2a2363ff23a0a748f9e58d991d929735d9b686a1f7",
+    ),
+    (
+        "quick-te-tuy-song-toan-bo",
+        "4af891f270114fdc34019342e77113e032558c0b474d6d343631a79a48b19466",
+    ),
+    (
+        "quick-chay-mau-lon",
+        "d834c6a15e9067794580c564948b17213e980bb560fb5ec71156b12cd924855a",
+    ),
+    (
+        "quick-das",
+        "e7b2d940903256412c814e7042ca718fb6a20e6318365a3d1746b956e18802be",
+    ),
+    (
+        "quick-rcuk",
+        "fc3e369ed7d1a9283ad962d19e1f563fb0aa000e7b3a797f0af606c18ba73480",
+    ),
+    (
+        "quick-mh",
+        "7f8f9bd6d808d946e2b3737b246a922b56bfa36edbe2c94a471c16cbbcfe8a95",
+    ),
+    (
+        "quick-last",
+        "380ef82246c670d1d09ba8f7410bf2e96deb536ff33189045f642c8d2619a5ae",
     ),
 ];
 
+fn read_archive_entry(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> Option<String> {
+    let entry = archive.by_name(name).ok()?;
+    if entry.size() > MAX_EMBEDDED_ENTRY_BYTES {
+        return None;
+    }
+    let mut buf = String::with_capacity(entry.size() as usize);
+    entry
+        .take(MAX_EMBEDDED_ENTRY_BYTES + 1)
+        .read_to_string(&mut buf)
+        .ok()?;
+    (buf.len() as u64 <= MAX_EMBEDDED_ENTRY_BYTES).then_some(buf)
+}
+
+fn load_embedded_archive() -> Pack {
+    let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(QUICK_V1_ARCHIVE)) else {
+        return Pack {
+            editions: None,
+            items: Vec::new(),
+            skipped: APPROVED_ITEMS.len(),
+        };
+    };
+    let editions_raw = read_archive_entry(&mut archive, "editions.json");
+    let editions_pin = editions_raw.as_deref().map(|raw| PinnedFile {
+        raw,
+        sha256: APPROVED_EDITIONS_SHA256,
+    });
+
+    let mut raw_items: Vec<Option<String>> = Vec::with_capacity(APPROVED_ITEMS.len());
+    for &(id, _) in APPROVED_ITEMS {
+        raw_items.push(read_archive_entry(&mut archive, &format!("items/{id}.json")));
+    }
+    let item_pins: Vec<(&str, PinnedFile<'_>)> = APPROVED_ITEMS
+        .iter()
+        .zip(raw_items.iter())
+        .map(|(&(id, sha256), raw_opt)| {
+            (
+                id,
+                PinnedFile {
+                    raw: raw_opt.as_deref().unwrap_or(""),
+                    sha256,
+                },
+            )
+        })
+        .collect();
+    load(editions_pin, &item_pins)
+}
+
 /// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.
 pub fn embedded() -> &'static Pack {
-    static PACK: LazyLock<Pack> =
-        LazyLock::new(|| load(Some(APPROVED_EDITIONS), APPROVED_ITEMS));
+    static PACK: LazyLock<Pack> = LazyLock::new(load_embedded_archive);
     &PACK
 }
 

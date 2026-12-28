@@ -136,11 +136,14 @@ fn r1_links_require_the_pinned_triple_kind_and_current_head() {
 #[test]
 fn every_declared_embedded_link_must_identify_a_live_r1_revision() {
     let c = db::open_in_memory_database().unwrap();
+    let mut linked = 0;
     for item in &embedded().items {
         if item.payload.r1.is_some() {
             assert!(item.verified_r1(&c).unwrap().is_some(), "{}", item.item_id);
+            linked += 1;
         }
     }
+    assert_eq!(linked, 6);
 }
 
 #[test]

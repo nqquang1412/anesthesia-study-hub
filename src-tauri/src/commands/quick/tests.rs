@@ -552,3 +552,287 @@ fn stale_digest_stops_before_reading_the_whole_file() {
     assert!(result.is_err());
     assert!((1..input.metadata().unwrap().len()).contains(&input.stream_position().unwrap()));
 }
+
+#[test]
+fn embedded_full_pack_serves_empty_library_offline_and_zero_handle_leaks() {
+    let store = TestStore::new();
+    store.sql("PRAGMA query_only=ON;");
+    let changes_before = store.db.with_conn(|c| Ok(c.total_changes())).unwrap();
+    let pack = quick::embedded();
+
+    let list = store.call(pack, Request::List).unwrap();
+    assert_eq!(list["skipped"], 0);
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items.len(), 46);
+    assert_eq!(items.iter().filter(|i| i["kind"] == "drug").count(), 25);
+    assert_eq!(
+        items
+            .iter()
+            .filter(|i| i["kind"] == "formula" || i["kind"] == "score")
+            .count(),
+        12
+    );
+    assert_eq!(items.iter().filter(|i| i["kind"] == "flowchart").count(), 9);
+    assert_eq!(items.iter().filter(|i| !i["r1"].is_null()).count(), 6);
+
+    let mut citation_only_count = 0usize;
+    let mut not_in_library_count = 0usize;
+    for summary in items {
+        let item_id = summary["itemId"].as_str().unwrap();
+        let rev_id = summary["revisionId"].as_str().unwrap();
+        let detail = store
+            .call(pack, Request::Get(item_id.into(), rev_id.into()))
+            .unwrap();
+        let anchors = detail["anchors"].as_array().unwrap();
+        assert!(!anchors.is_empty(), "{item_id}");
+        for anchor in anchors {
+            let aid = anchor["anchorId"].as_str().unwrap();
+            let resolved = store
+                .call(
+                    pack,
+                    Request::Source(item_id.into(), rev_id.into(), aid.into(), None),
+                )
+                .unwrap();
+            if resolved.get("status").and_then(Value::as_str) == Some("citationOnly") {
+                citation_only_count += 1;
+            } else {
+                for row in resolved["results"].as_array().unwrap() {
+                    assert_no_target(row, "notInLibrary");
+                    not_in_library_count += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(citation_only_count, 7);
+    assert!(not_in_library_count >= 1900);
+    assert_eq!(store.reads(), 0);
+    assert_eq!(
+        store.db.with_conn(|c| Ok(c.total_changes())).unwrap(),
+        changes_before
+    );
+    assert_eq!(store.guard.engine.memory_stats().open_doc_count, 0);
+}
+
+#[test]
+#[ignore = "Đo nghiệm thu Bước 6 với PDF thật trong TempDir cô lập"]
+fn benchmark_step6_real_pdfs_latency_and_30_handle_cycles() {
+    let book_root = PathBuf::from(
+        std::env::var("ASH_STEP6_BOOK_ROOT").unwrap_or_else(|_| r"D:\BookTranslate".into()),
+    );
+    let mgh_src = book_root.join(r"books\mgh_10th\output\MGH10e_VI_FullBook_1to1_Rev20261227.pdf");
+    let oxf_src =
+        book_root.join(r"books\oxford_5th\output\Oxford5e_VI_FullBook_1to1_Rev20261227.pdf");
+    assert!(mgh_src.is_file() && oxf_src.is_file(), "Missing external PDFs for benchmark");
+
+    let store = TestStore::new();
+    let pack = quick::embedded();
+    for path in [&mgh_src, &oxf_src] {
+        store
+            .db
+            .with_conn_mut(|c| {
+                import_pdf_book_from_path(c, &store.layout, &store.guard.engine, path, 1000)
+                    .map_err(unavailable)
+            })
+            .unwrap();
+    }
+
+    let pct = |samples: &mut [f64], p: usize| -> f64 {
+        samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let idx = ((samples.len() - 1) * p) / 100;
+        (samples[idx] * 1000.0).round() / 1000.0
+    };
+
+    let mut list_ms = Vec::with_capacity(50);
+    for _ in 0..50 {
+        let t0 = Instant::now();
+        let res = store.call(pack, Request::List).unwrap();
+        assert_eq!(res["items"].as_array().unwrap().len(), 46);
+        list_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    let list_val = store.call(pack, Request::List).unwrap();
+    let summaries = list_val["items"].as_array().unwrap().clone();
+    let mut get_ms = Vec::with_capacity(summaries.len());
+    for s in &summaries {
+        let iid = s["itemId"].as_str().unwrap();
+        let rev = s["revisionId"].as_str().unwrap();
+        let t0 = Instant::now();
+        let d = store.call(pack, Request::Get(iid.into(), rev.into())).unwrap();
+        assert_eq!(d["itemId"], iid);
+        get_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    // Tìm 2 neo thuộc mgh10 và 1 neo thuộc oxford5 trong gói thật.
+    let mut mgh_targets: Vec<(String, String, String)> = Vec::new();
+    let mut oxf_target: Option<(String, String, String)> = None;
+    for item in &pack.items {
+        let rev = item.revision_id.clone();
+        for a in &item.payload.anchors {
+            if a.source_id == "mgh10" && !a.pages.is_empty() && mgh_targets.len() < 2 {
+                mgh_targets.push((item.item_id.clone(), rev.clone(), a.anchor_id.clone()));
+            } else if a.source_id == "oxford5" && !a.pages.is_empty() && oxf_target.is_none() {
+                oxf_target = Some((item.item_id.clone(), rev.clone(), a.anchor_id.clone()));
+            }
+        }
+    }
+    assert_eq!(mgh_targets.len(), 2);
+    let oxf_target = oxf_target.unwrap();
+
+    // 1. Mở lạnh lần đầu (bao gồm băm SHA-256 tệp PDF thật + mở handle PDFium).
+    let t_cold = Instant::now();
+    let first = store
+        .call(
+            pack,
+            Request::Source(
+                mgh_targets[0].0.clone(),
+                mgh_targets[0].1.clone(),
+                mgh_targets[0].2.clone(),
+                Some(Preview {
+                    edition_id: Some("mgh10".into()),
+                    ..Default::default()
+                }),
+            ),
+        )
+        .unwrap();
+    let cold_open_ms = (t_cold.elapsed().as_secs_f64() * 1000.0 * 1000.0).round() / 1000.0;
+    let mgh_book_id = first["preview"]["bookId"].as_str().unwrap().to_string();
+    let mut cur_handle = uuid::Uuid::parse_str(first["preview"]["handleId"].as_str().unwrap()).unwrap();
+    let cur_gen = first["storeGeneration"].as_u64().unwrap();
+
+    // 2. 30 lượt đổi dòng cùng sách (tái sử dụng handle tạm hiện có, 0 mở lại PDF).
+    let mut same_book_ms = Vec::with_capacity(30);
+    for idx in 0..30 {
+        let tgt = &mgh_targets[idx % 2];
+        let t0 = Instant::now();
+        let res = store
+            .call(
+                pack,
+                Request::Source(
+                    tgt.0.clone(),
+                    tgt.1.clone(),
+                    tgt.2.clone(),
+                    Some(Preview {
+                        edition_id: Some("mgh10".into()),
+                        current_book_id: Some(mgh_book_id.clone()),
+                        current_handle_id: Some(cur_handle),
+                        current_generation: Some(cur_gen),
+                        ..Default::default()
+                    }),
+                ),
+            )
+            .unwrap();
+        assert!(res.get("preview").is_none());
+        same_book_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    store.guard.engine.close_book(cur_handle).unwrap();
+    assert_eq!(store.guard.engine.memory_stats().open_doc_count, 0);
+
+    // Làm nóng cache băm tệp oxford5 một lần để tách riêng chi phí đổi sách ấm.
+    let warm_oxf = store
+        .call(
+            pack,
+            Request::Source(
+                oxf_target.0.clone(),
+                oxf_target.1.clone(),
+                oxf_target.2.clone(),
+                Some(Preview {
+                    edition_id: Some("oxford5".into()),
+                    ..Default::default()
+                }),
+            ),
+        )
+        .unwrap();
+    let oxf_cold_h =
+        uuid::Uuid::parse_str(warm_oxf["preview"]["handleId"].as_str().unwrap()).unwrap();
+    store.guard.engine.close_book(oxf_cold_h).unwrap();
+    assert_eq!(store.guard.engine.memory_stats().open_doc_count, 0);
+
+    // 3. 30 lượt đổi sách qua lại (mgh10 <-> oxford5) và kiểm tra đóng handle cũ.
+    let mut cross_book_ms = Vec::with_capacity(30);
+    let mut active_book: Option<String> = None;
+    let mut active_handle: Option<uuid::Uuid> = None;
+    for idx in 0..30 {
+        let (tgt, ed) = if idx % 2 == 0 {
+            (&mgh_targets[0], "mgh10")
+        } else {
+            (&oxf_target, "oxford5")
+        };
+        let t0 = Instant::now();
+        let res = store
+            .call(
+                pack,
+                Request::Source(
+                    tgt.0.clone(),
+                    tgt.1.clone(),
+                    tgt.2.clone(),
+                    Some(Preview {
+                        edition_id: Some(ed.into()),
+                        current_book_id: active_book.clone(),
+                        current_handle_id: active_handle,
+                        current_generation: Some(cur_gen),
+                        ..Default::default()
+                    }),
+                ),
+            )
+            .unwrap();
+        let new_h = uuid::Uuid::parse_str(res["preview"]["handleId"].as_str().unwrap()).unwrap();
+        let new_b = res["preview"]["bookId"].as_str().unwrap().to_string();
+        if let Some(old_h) = active_handle {
+            let _ = store.guard.engine.close_book(old_h);
+        }
+        cross_book_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+        active_handle = Some(new_h);
+        active_book = Some(new_b);
+        assert_eq!(store.guard.engine.memory_stats().open_doc_count, 1);
+    }
+    if let Some(h) = active_handle {
+        store.guard.engine.close_book(h).unwrap();
+    }
+    assert_eq!(store.guard.engine.memory_stats().open_doc_count, 0);
+
+    // 4. 30 chu kỳ mở / đọc kích thước trang / đóng handle hoàn chỉnh -> 0 rò handle.
+    for idx in 0..30 {
+        let (tgt, ed) = if idx % 2 == 0 {
+            (&mgh_targets[0], "mgh10")
+        } else {
+            (&oxf_target, "oxford5")
+        };
+        let res = store
+            .call(
+                pack,
+                Request::Source(
+                    tgt.0.clone(),
+                    tgt.1.clone(),
+                    tgt.2.clone(),
+                    Some(Preview {
+                        edition_id: Some(ed.into()),
+                        ..Default::default()
+                    }),
+                ),
+            )
+            .unwrap();
+        cur_handle = uuid::Uuid::parse_str(res["preview"]["handleId"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            store
+                .guard
+                .engine
+                .get_page_metrics_window(cur_handle, 0, 1)
+                .unwrap()
+                .len(),
+            1
+        );
+        store.guard.engine.close_book(cur_handle).unwrap();
+        assert_eq!(store.guard.engine.memory_stats().open_doc_count, 0);
+    }
+
+    let report = json!({
+        "catalogCount": 46,
+        "quickListMs": { "p50": pct(&mut list_ms, 50), "p95": pct(&mut list_ms, 95) },
+        "quickGet46Ms": { "p50": pct(&mut get_ms, 50), "p95": pct(&mut get_ms, 95) },
+        "coldOpenRealPdfMs": cold_open_ms,
+        "sameBookRowSwitchMs": { "p50": pct(&mut same_book_ms, 50), "p95": pct(&mut same_book_ms, 95) },
+        "crossBookSwitchMs": { "p50": pct(&mut cross_book_ms, 50), "p95": pct(&mut cross_book_ms, 95) },
+        "openDocCountAfter30Cycles": store.guard.engine.memory_stats().open_doc_count,
+    });
+    println!("STEP6_BENCHMARK_JSON={report}");
+}

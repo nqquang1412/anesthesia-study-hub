@@ -22,3 +22,6 @@ zip.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+
+[build-dependencies]
+zip.workspace = true

@@ -1,0 +1,900 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-chay-mau-lon",
+  "revisionId": "22d7bb41-3942-53b4-a31f-99d413357f87",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "bdbffc6fbbf78764a5dbda9fa9a33fc4c43a44d8a3559ed91079ec8e40d5c775",
+  "payload": {
+    "title": "Chảy máu lớn do chấn thương ở người lớn",
+    "aliases": [
+      "MTP",
+      "massive transfusion",
+      "xuất huyết ồ ạt",
+      "truyền máu khối lượng lớn"
+    ],
+    "group": "Cấp cứu",
+    "scope": "Chấn thương ở người lớn. Ví dụ truyền máu khối lượng lớn (MTP) trong Hình 62.9 của Miller. Tỷ lệ chế phẩm thuộc ví dụ này.",
+    "sources": [
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Chương 62, Hình 62.9, ô tiêu chuẩn · Chương 62, Hình 62.9, ô 1 đến 3 · Chương 62, Hình 62.9, ô hồi sức kiểm soát tổn thương · Chương 62, Hình 62.9, ô gói máu số 1 · Chương 62, Hình 62.9, câu hỏi kiểm soát chảy máu · Chương 62, Hình 62.9, ô các gói tiếp theo",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "oxford5",
+        "author": "Rachel Freedman, Lara Herbert, Aidan O'Donnell, Nicola Ross",
+        "title": "Oxford",
+        "edition": "5",
+        "version": "Oxford Handbook of Anaesthesia, ấn bản 5 (2022)",
+        "location": "Chương 37, hạ huyết áp cho phép · Oxford 5 · Chấn thương lớn, tranexamic acid",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "ml-2531-tc",
+        "sourceId": "miller10",
+        "location": "Chương 62, Hình 62.9, ô tiêu chuẩn",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.09628,
+                0.085968,
+                0.077375,
+                0.007822
+              ],
+              [
+                0.089399,
+                0.094689,
+                0.091461,
+                0.008239
+              ],
+              [
+                0.089399,
+                0.104947,
+                0.143247,
+                0.006637
+              ],
+              [
+                0.089399,
+                0.114756,
+                0.192251,
+                0.00846
+              ],
+              [
+                0.098586,
+                0.124114,
+                0.054285,
+                0.007087
+              ],
+              [
+                0.089399,
+                0.134642,
+                0.089067,
+                0.00752
+              ],
+              [
+                0.089399,
+                0.143731,
+                0.070599,
+                0.007087
+              ],
+              [
+                0.096625,
+                0.201172,
+                0.087069,
+                0.008133
+              ],
+              [
+                0.096144,
+                0.190481,
+                0.145516,
+                0.009057
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.110811,
+                0.098013,
+                0.093255,
+                0.009819
+              ],
+              [
+                0.102262,
+                0.109701,
+                0.191255,
+                0.007632
+              ],
+              [
+                0.102262,
+                0.121001,
+                0.187634,
+                0.00988
+              ],
+              [
+                0.112196,
+                0.13269,
+                0.133869,
+                0.009624
+              ],
+              [
+                0.102262,
+                0.14399,
+                0.126366,
+                0.009747
+              ],
+              [
+                0.102262,
+                0.155484,
+                0.09213,
+                0.007826
+              ],
+              [
+                0.11136,
+                0.22445,
+                0.105922,
+                0.007826
+              ],
+              [
+                0.111229,
+                0.213149,
+                0.141595,
+                0.009686
+              ],
+              [
+                0.110875,
+                0.086519,
+                0.099504,
+                0.00988
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-2531-goi",
+        "sourceId": "miller10",
+        "location": "Chương 62, Hình 62.9, ô 1 đến 3",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.329565,
+                0.077872,
+                0.411652,
+                0.008261
+              ],
+              [
+                0.328973,
+                0.087969,
+                0.383967,
+                0.008701
+              ],
+              [
+                0.329044,
+                0.098362,
+                0.224898,
+                0.008844
+              ],
+              [
+                0.739412,
+                0.131256,
+                0.142337,
+                0.008195
+              ],
+              [
+                0.745542,
+                0.140592,
+                0.068666,
+                0.007887
+              ],
+              [
+                0.745542,
+                0.139974,
+                0.130433,
+                0.008504
+              ],
+              [
+                0.738348,
+                0.14931,
+                0.14494,
+                0.008195
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.330549,
+                0.074003,
+                0.430784,
+                0.009747
+              ],
+              [
+                0.329569,
+                0.088051,
+                0.41166,
+                0.009747
+              ],
+              [
+                0.329673,
+                0.1021,
+                0.281255,
+                0.009819
+              ],
+              [
+                0.780569,
+                0.286724,
+                0.09975,
+                0.008475
+              ],
+              [
+                0.732083,
+                0.298051,
+                0.157466,
+                0.008645
+              ],
+              [
+                0.732644,
+                0.309584,
+                0.155498,
+                0.008609
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-2531-dcr",
+        "sourceId": "miller10",
+        "location": "Chương 62, Hình 62.9, ô hồi sức kiểm soát tổn thương",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.440882,
+                0.190018,
+                0.139984,
+                0.009605
+              ],
+              [
+                0.433092,
+                0.201016,
+                0.137459,
+                0.00883
+              ],
+              [
+                0.433092,
+                0.210947,
+                0.223213,
+                0.009121
+              ],
+              [
+                0.442523,
+                0.221478,
+                0.178126,
+                0.008768
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.453556,
+                0.183367,
+                0.18702,
+                0.009624
+              ],
+              [
+                0.444588,
+                0.194667,
+                0.149987,
+                0.00988
+              ],
+              [
+                0.444588,
+                0.206161,
+                0.201333,
+                0.007826
+              ],
+              [
+                0.45502,
+                0.217849,
+                0.202732,
+                0.007591
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ox-1005-ha",
+        "sourceId": "oxford5",
+        "location": "Chương 37, hạ huyết áp cho phép",
+        "pages": [
+          {
+            "editionId": "oxford5",
+            "pdfPage": 1005,
+            "rects": [
+              [
+                0.57953,
+                0.895772,
+                0.322819,
+                0.013365
+              ],
+              [
+                0.140156,
+                0.914085,
+                0.189704,
+                0.011637
+              ]
+            ]
+          },
+          {
+            "editionId": "oxford5",
+            "pdfPage": 1006,
+            "rects": [
+              [
+                0.211559,
+                0.227708,
+                0.654281,
+                0.013698
+              ],
+              [
+                0.115994,
+                0.244705,
+                0.761046,
+                0.013698
+              ],
+              [
+                0.115994,
+                0.263574,
+                0.067046,
+                0.011825
+              ]
+            ]
+          },
+          {
+            "editionId": "oxford5_en",
+            "pdfPage": 1005,
+            "rects": [
+              [
+                0.727031,
+                0.88889,
+                0.111733,
+                0.014284
+              ],
+              [
+                0.139121,
+                0.905408,
+                0.416018,
+                0.014425
+              ]
+            ]
+          },
+          {
+            "editionId": "oxford5_en",
+            "pdfPage": 1006,
+            "rects": [
+              [
+                0.686812,
+                0.22435,
+                0.181742,
+                0.01096
+              ],
+              [
+                0.113138,
+                0.241151,
+                0.72493,
+                0.014284
+              ],
+              [
+                0.11284,
+                0.257668,
+                0.577033,
+                0.014425
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-2531-goi1",
+        "sourceId": "miller10",
+        "location": "Chương 62, Hình 62.9, ô gói máu số 1",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.416232,
+                0.281425,
+                0.239565,
+                0.009049
+              ],
+              [
+                0.416699,
+                0.29272,
+                0.245481,
+                0.008916
+              ],
+              [
+                0.425378,
+                0.302674,
+                0.1365,
+                0.008592
+              ],
+              [
+                0.416699,
+                0.311847,
+                0.187353,
+                0.009049
+              ],
+              [
+                0.416699,
+                0.321933,
+                0.106931,
+                0.008592
+              ],
+              [
+                0.105658,
+                0.652063,
+                0.369381,
+                0.013043
+              ],
+              [
+                0.10635,
+                0.624982,
+                0.371083,
+                0.011561
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.423511,
+                0.277784,
+                0.248649,
+                0.00843
+              ],
+              [
+                0.43432,
+                0.289183,
+                0.239224,
+                0.008645
+              ],
+              [
+                0.444054,
+                0.30076,
+                0.197784,
+                0.008564
+              ],
+              [
+                0.441469,
+                0.323843,
+                0.119583,
+                0.006642
+              ],
+              [
+                0.442155,
+                0.312346,
+                0.156837,
+                0.008359
+              ],
+              [
+                0.305098,
+                0.615109,
+                0.170131,
+                0.011443
+              ],
+              [
+                0.073873,
+                0.629157,
+                0.397026,
+                0.011418
+              ],
+              [
+                0.411944,
+                0.643206,
+                0.063284,
+                0.011405
+              ],
+              [
+                0.073971,
+                0.657254,
+                0.36152,
+                0.011418
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ox-1005",
+        "sourceId": "oxford5",
+        "location": "Oxford 5 · Chấn thương lớn, tranexamic acid",
+        "pages": [
+          {
+            "editionId": "oxford5",
+            "pdfPage": 1005,
+            "rects": [
+              [
+                0.133175,
+                0.17729,
+                0.754872,
+                0.013365
+              ],
+              [
+                0.138436,
+                0.19362,
+                0.761398,
+                0.013618
+              ],
+              [
+                0.139144,
+                0.210457,
+                0.725653,
+                0.013365
+              ]
+            ]
+          },
+          {
+            "editionId": "oxford5_en",
+            "pdfPage": 1005,
+            "rects": [
+              [
+                0.138324,
+                0.174374,
+                0.736778,
+                0.014425
+              ],
+              [
+                0.139338,
+                0.191033,
+                0.716049,
+                0.014425
+              ],
+              [
+                0.139744,
+                0.207692,
+                0.758664,
+                0.014425
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-2531-hoi",
+        "sourceId": "miller10",
+        "location": "Chương 62, Hình 62.9, câu hỏi kiểm soát chảy máu",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.484956,
+                0.369722,
+                0.123136,
+                0.009884
+              ],
+              [
+                0.411889,
+                0.381079,
+                0.013627,
+                0.007443
+              ],
+              [
+                0.552093,
+                0.387978,
+                0.03278,
+                0.00947
+              ],
+              [
+                0.734998,
+                0.290029,
+                0.151598,
+                0.007931
+              ],
+              [
+                0.740753,
+                0.298389,
+                0.140196,
+                0.00823
+              ],
+              [
+                0.740687,
+                0.307347,
+                0.140265,
+                0.007931
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.484601,
+                0.465492,
+                0.116627,
+                0.009778
+              ],
+              [
+                0.741176,
+                0.286724,
+                0.139142,
+                0.008475
+              ],
+              [
+                0.732083,
+                0.298051,
+                0.157466,
+                0.008645
+              ],
+              [
+                0.732644,
+                0.309584,
+                0.155498,
+                0.008609
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-2531-tiep",
+        "sourceId": "miller10",
+        "location": "Chương 62, Hình 62.9, ô các gói tiếp theo",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.407245,
+                0.410329,
+                0.203093,
+                0.009049
+              ],
+              [
+                0.407712,
+                0.420897,
+                0.238737,
+                0.009049
+              ],
+              [
+                0.416943,
+                0.4309,
+                0.143457,
+                0.008592
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.410314,
+                0.40847,
+                0.26851,
+                0.009635
+              ],
+              [
+                0.421503,
+                0.419852,
+                0.267216,
+                0.00988
+              ],
+              [
+                0.442902,
+                0.431438,
+                0.162183,
+                0.009788
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-2531-ngung",
+        "sourceId": "miller10",
+        "location": "Chương 62, Hình 62.9, ô ngừng",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.240718,
+                0.364758,
+                0.11491,
+                0.00883
+              ],
+              [
+                0.269163,
+                0.375174,
+                0.058594,
+                0.008812
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2531,
+            "rects": [
+              [
+                0.242353,
+                0.363341,
+                0.112065,
+                0.007826
+              ],
+              [
+                0.269673,
+                0.374835,
+                0.056889,
+                0.009747
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "flowchart",
+      "nodes": [
+        {
+          "id": "b1",
+          "kind": "step",
+          "prompt": "Nhận diện chảy máu lớn",
+          "answer": "Ưu tiên cầm máu và gọi hỗ trợ. Các dấu hiệu trong ví dụ khi nhập viện gồm huyết áp tâm thu ≤ 70 mmHg hoặc < 90 mmHg dù đã bù dịch tinh thể, mất máu > 1 000 mL, dịch tinh thể > 2 L, nhiệt độ < 34°C, điểm ABC ≥ 2. Trong mổ, lưu ý chảy máu không do phẫu thuật hoặc mất máu > 150 mL/phút.",
+          "source": "ml-2531-tc",
+          "edges": [
+            {
+              "target": "b2",
+              "label": "Khi kích hoạt MTP",
+              "reason": "Các dấu hiệu trên thuộc ví dụ chấn thương, không phải thang điểm cộng dồn."
+            }
+          ]
+        },
+        {
+          "id": "b2",
+          "kind": "step",
+          "prompt": "Kích hoạt MTP chấn thương",
+          "answer": "Báo ngân hàng máu và phòng mổ. Cử người nhận chế phẩm, gửi ngay mẫu làm phản ứng chéo. Làm công thức máu, đông máu, fibrinogen và cân nhắc xét nghiệm đàn hồi cục máu nếu có.",
+          "source": "ml-2531-goi",
+          "edges": [
+            {
+              "target": "b3",
+              "label": "Hồi sức đồng thời",
+              "reason": "Không chờ kết quả mới bắt đầu hồi sức."
+            }
+          ]
+        },
+        {
+          "id": "b3",
+          "kind": "branch",
+          "prompt": "Hồi sức kiểm soát tổn thương",
+          "answer": "Hạn chế dịch tinh thể. Dùng hồng cầu và huyết tương tươi đông lạnh chưa làm phản ứng chéo đến khi có máu hòa hợp. Miller Hình 62.9 đặt huyết áp tâm thu > 90 mmHg. Miller Bảng 62.2, khi chưa cầm máu, nêu tâm thu < 100 mmHg và MAP 50–60 mmHg. Cân nhắc điều chỉnh nếu chấn thương sọ não, hẹp động mạch cảnh hoặc bệnh mạch vành.",
+          "source": "ml-2531-dcr",
+          "edges": [
+            {
+              "target": "b4",
+              "label": "Đối chiếu Oxford",
+              "reason": "Các mục tiêu thuộc những bối cảnh riêng."
+            },
+            {
+              "target": "b5",
+              "label": "Gói chế phẩm đầu",
+              "reason": "Tiếp tục theo Hình 62.9 của Miller."
+            }
+          ]
+        },
+        {
+          "id": "b4",
+          "kind": "end",
+          "prompt": "Huyết áp · Oxford",
+          "answer": "Khi chưa cầm máu, chương chấn thương nêu tâm thu 80–90 mmHg và MAP 50–60 mmHg. Nếu chấn thương sọ não là vấn đề chính, tâm thu 100–110 mmHg và MAP ≥ 80 mmHg. Chương truyền máu khối lượng lớn nêu MAP > 50 mmHg, hoặc > 70 mmHg khi có chấn thương đầu.",
+          "source": "ox-1005-ha",
+          "edges": []
+        },
+        {
+          "id": "b5",
+          "kind": "branch",
+          "prompt": "Gói chế phẩm đầu",
+          "answer": "Miller nêu 6 đơn vị hồng cầu, 6 đơn vị huyết tương tươi đông lạnh, 6 đơn vị tiểu cầu, tỷ lệ 1:1:1. Chuẩn bị gói tiếp. Cân nhắc tranexamic acid sớm.",
+          "source": "ml-2531-goi1",
+          "edges": [
+            {
+              "target": "b6",
+              "label": "Tranexamic acid",
+              "reason": "Đối chiếu mốc thời gian trước khi dùng."
+            },
+            {
+              "target": "b7",
+              "label": "Đánh giá đồng thời",
+              "reason": "Theo dõi cầm máu trong khi hồi sức."
+            }
+          ]
+        },
+        {
+          "id": "b6",
+          "kind": "end",
+          "prompt": "Tranexamic acid · hai mốc thời gian",
+          "answer": "Ở người lớn chấn thương, Oxford nêu truyền 1 g IV trong 10 phút càng sớm càng tốt trong 3 giờ đầu sau chấn thương, sau đó truyền 1 g trong 8 giờ. Miller ghi 1 g trong 10 phút rồi 1 g trong 8 giờ. Lợi ích lớn nhất trong 1 giờ từ nhập viện. Tử vong tăng khi bắt đầu sau 3 giờ. Theo mạch văn, mốc này tính từ nhập viện, nhưng sách không nhắc lại điểm bắt đầu.",
+          "source": "ox-1005",
+          "edges": []
+        },
+        {
+          "id": "b7",
+          "kind": "branch",
+          "prompt": "Đã kiểm soát chảy máu chưa?",
+          "answer": "Đánh giá cầm máu. Lặp lại công thức máu, đông máu, fibrinogen và cân nhắc xét nghiệm đàn hồi cục máu.",
+          "source": "ml-2531-hoi",
+          "edges": [
+            {
+              "target": "b8",
+              "label": "Còn chảy máu",
+              "reason": "Cần gói chế phẩm tiếp theo."
+            },
+            {
+              "target": "b9",
+              "label": "Đã cầm máu",
+              "reason": "Có thể ngừng MTP."
+            }
+          ]
+        },
+        {
+          "id": "b8",
+          "kind": "step",
+          "prompt": "Khi còn chảy máu",
+          "answer": "Tiếp tục từng gói 6 hồng cầu, 6 huyết tương tươi đông lạnh và 6 tiểu cầu. Nếu fibrinogen thấp, cân nhắc tủa lạnh hoặc fibrinogen cô đặc. Lặp lại xét nghiệm và đánh giá cầm máu sau mỗi gói. Tiếp tục khi còn chảy máu.",
+          "source": "ml-2531-tiep",
+          "edges": [
+            {
+              "target": "b9",
+              "label": "Chỉ khi đã cầm máu",
+              "reason": "Ngừng cấp gói sau khi kiểm soát được chảy máu."
+            }
+          ]
+        },
+        {
+          "id": "b9",
+          "kind": "end",
+          "prompt": "Ngừng MTP",
+          "answer": "Báo ngân hàng máu ngừng MTP.",
+          "source": "ml-2531-ngung",
+          "edges": []
+        }
+      ]
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { __resetStoreGenerationForTest, invalidateStoreGeneration } from '../../../lib/storeGeneration';
 import { ashApi } from '../../../lib/tauriApi';
+import { searchQuick } from './catalog';
 import type { QuickReturn } from './QuickBrowser';
 import { readSourceCss } from '../../../styles/testCss';
 import { banner, create, type Detail } from '../model';
@@ -744,4 +745,129 @@ it('mở một chạm đúng trang, xoay giữ reader, chuyển Anh bằng ánh 
   await back();
   expect(document.activeElement).toBe(row);
   expect(ashApi.libraryCloseBook).toHaveBeenCalledTimes(2);
+});
+
+it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và dựng sạch trên 3 giao diện', async () => {
+  vi.useRealTimers();
+  interface RawQuickFile {
+    itemId: string;
+    revisionId: string;
+    reviewedOn: string;
+    language: 'vi';
+    payload: {
+      title: string;
+      aliases: string[];
+      group: string;
+      r1?: QuickSummary['r1'];
+      scope: string;
+      content: QuickDetail['content'];
+      sources: QuickDetail['sources'];
+      anchors: Array<{
+        anchorId: string;
+        sourceId: string;
+        location: string;
+        pages: Array<{ editionId: string; pdfPage: number; printedLabel?: string }>;
+      }>;
+    };
+  }
+  const modules = import.meta.glob<RawQuickFile>(
+    '../../../../crates/ash-core/src/resources/quick/v1/items/*.json',
+    { eager: true, import: 'default' },
+  );
+  const rawList = Object.values(modules).sort((a, b) => a.itemId.localeCompare(b.itemId));
+  expect(rawList).toHaveLength(46);
+
+  const realDetails = new Map<string, QuickDetail>();
+  const realSummaries: QuickSummary[] = rawList.map(raw => {
+    expect(raw.revisionId).toMatch(/^[0-9a-f-]{36}$/);
+    const p = raw.payload;
+    const summary: QuickSummary = {
+      itemId: raw.itemId,
+      revisionId: raw.revisionId,
+      kind: p.content.kind,
+      title: p.title,
+      aliases: p.aliases,
+      group: p.group,
+      r1: p.r1 ?? null,
+    };
+    realDetails.set(raw.itemId, {
+      ...summary,
+      language: raw.language,
+      scope: p.scope,
+      reviewedOn: raw.reviewedOn,
+      content: p.content,
+      sources: p.sources,
+      anchors: p.anchors.map(a => ({
+        anchorId: a.anchorId,
+        sourceId: a.sourceId,
+        location: a.location,
+        labels: a.pages.map(pg => ({
+          edition: pg.editionId,
+          editionId: pg.editionId,
+          language: pg.editionId.endsWith('_en') || pg.editionId.endsWith('_en_b') ? 'en' : 'vi',
+          number: pg.pdfPage,
+          printedLabel: pg.printedLabel ?? '',
+        })),
+      })),
+    });
+    return summary;
+  });
+
+  expect(realSummaries.filter(i => i.kind === 'drug')).toHaveLength(25);
+  expect(realSummaries.filter(i => i.kind === 'formula' || i.kind === 'score')).toHaveLength(12);
+  expect(realSummaries.filter(i => i.kind === 'flowchart')).toHaveLength(9);
+
+  const queries = [
+    'propofol', 'ketamine', 'midazolam', 'fentanyl', 'remifentanil',
+    'gian co', 'sugammadex', 'lidocaine', 'ropivacaine', 'epinephrine',
+    'phenylephrine', 'ondansetron', 'naloxone', 'apfel', 'ibw',
+    'anion gap', '4-2-1', 'noi khi quan tre em', 'co that thanh quan', 'phan ve',
+    'tang than nhiet ac tinh', 'ngo doc thuoc te', 'chay mau lon', 'te tuy song', 'µg',
+  ];
+  const samples: number[] = [];
+  for (let round = 0; round < 10; round++) {
+    for (const q of queries) {
+      const t0 = performance.now();
+      const hits = searchQuick(realSummaries, q);
+      samples.push(performance.now() - t0);
+      if (q !== 'µg') expect(hits.length).toBeGreaterThan(0);
+    }
+  }
+  samples.sort((a, b) => a - b);
+  const p50 = samples[Math.floor((samples.length - 1) * 0.5)];
+  const p95 = samples[Math.floor((samples.length - 1) * 0.95)];
+  expect(p95).toBeLessThan(100);
+  expect(p50).toBeLessThan(20);
+  console.info(`STEP6_SEARCH_QUICK_MS=${JSON.stringify({ samples: samples.length, p50: Number(p50.toFixed(4)), p95: Number(p95.toFixed(4)) })}`);
+
+  catalog = { items: realSummaries, skipped: 0 };
+  resolveDetail = s => realDetails.get(s.itemId)!;
+  const style = document.createElement('style');
+  style.textContent = readSourceCss('src/features/resources/quick/quick.css');
+  document.head.append(style);
+  const prevTheme = document.documentElement.getAttribute('data-theme');
+  try {
+    await mount();
+    expect(menu()).toHaveLength(25);
+    await click(button('Công thức'));
+    expect(menu()).toHaveLength(12);
+    await click(button('Lưu đồ'));
+    expect(menu()).toHaveLength(9);
+
+    for (const [theme, targetId] of [
+      ['light', 'quick-propofol'],
+      ['hybrid', 'quick-mau-mat-cho-phep'],
+      ['dark', 'quick-apfel'],
+      ['dark', 'quick-chay-mau-lon'],
+    ] as const) {
+      document.documentElement.setAttribute('data-theme', theme);
+      const item = realSummaries.find(i => i.itemId === targetId)!;
+      await mount({ kind: 'quick', itemId: item.itemId, revisionId: item.revisionId, seq: samples.length + targetId.length });
+      expect(page()?.querySelector('h2')?.textContent).toBe(item.title);
+    }
+  } finally {
+    style.remove();
+    if (prevTheme === null) document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', prevTheme);
+  }
 });
