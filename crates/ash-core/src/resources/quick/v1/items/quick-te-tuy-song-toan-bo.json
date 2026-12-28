@@ -1,0 +1,512 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-te-tuy-song-toan-bo",
+  "revisionId": "5fd39700-d111-5801-8ec3-83806c8fad54",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "08a79e46bfecbf2e73a1ad092ba52253ff61a09b220f7c2d0bf107c4b0f652d3",
+  "payload": {
+    "title": "Tê tủy sống toàn bộ",
+    "aliases": [
+      "tê tủy sống cao",
+      "total spinal",
+      "high spinal"
+    ],
+    "group": "Cấp cứu",
+    "scope": "Tê tủy sống cao hoặc toàn bộ. Hỗ trợ thông khí và tuần hoàn đồng thời. Các nhánh có thể cùng áp dụng.",
+    "sources": [
+      {
+        "sourceId": "morgan7",
+        "author": "John F. Butterworth IV, David C. Mackey, John D. Wasnick",
+        "title": "Morgan",
+        "edition": "7",
+        "version": "Morgan & Mikhail's Clinical Anesthesiology, ấn bản 7 (2022)",
+        "location": "Chương 45, mục Phong bế thần kinh mức cao · Chương 41, mục Tiêm nhầm vào khoang dưới nhện",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "mo-1596",
+        "sourceId": "morgan7",
+        "location": "Chương 45, mục Phong bế thần kinh mức cao",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1347,
+            "rects": [
+              [
+                0.270189,
+                0.375151,
+                0.641204,
+                0.015281
+              ],
+              [
+                0.167221,
+                0.39564,
+                0.744088,
+                0.015281
+              ],
+              [
+                0.167221,
+                0.416128,
+                0.744127,
+                0.015281
+              ],
+              [
+                0.167221,
+                0.435726,
+                0.092416,
+                0.015281
+              ],
+              [
+                0.208727,
+                0.483826,
+                0.702008,
+                0.015281
+              ],
+              [
+                0.167684,
+                0.504315,
+                0.743156,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.524804,
+                0.144227,
+                0.015281
+              ],
+              [
+                0.197493,
+                0.653973,
+                0.713855,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.673566,
+                0.743399,
+                0.015281
+              ],
+              [
+                0.168051,
+                0.694561,
+                0.190717,
+                0.014776
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1596,
+            "rects": [
+              [
+                0.073946,
+                0.56053,
+                0.825049,
+                0.017405
+              ],
+              [
+                0.073235,
+                0.582311,
+                0.776127,
+                0.017405
+              ],
+              [
+                0.073676,
+                0.604091,
+                0.813064,
+                0.017405
+              ],
+              [
+                0.073725,
+                0.625871,
+                0.663505,
+                0.017405
+              ],
+              [
+                0.513603,
+                0.67322,
+                0.40174,
+                0.017405
+              ],
+              [
+                0.073676,
+                0.695,
+                0.798603,
+                0.017405
+              ],
+              [
+                0.073676,
+                0.71678,
+                0.583578,
+                0.017367
+              ],
+              [
+                0.111029,
+                0.871136,
+                0.769265,
+                0.017405
+              ],
+              [
+                0.074412,
+                0.892917,
+                0.815147,
+                0.017405
+              ],
+              [
+                0.07424,
+                0.914697,
+                0.762819,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mo-1597",
+        "sourceId": "morgan7",
+        "location": "Chương 45, mục Phong bế thần kinh mức cao",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1347,
+            "rects": [
+              [
+                0.473995,
+                0.673566,
+                0.436702,
+                0.015281
+              ],
+              [
+                0.168051,
+                0.694055,
+                0.507035,
+                0.015281
+              ],
+              [
+                0.682131,
+                0.694055,
+                0.228897,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.714544,
+                0.743452,
+                0.015281
+              ],
+              [
+                0.167472,
+                0.734142,
+                0.743861,
+                0.015281
+              ],
+              [
+                0.167221,
+                0.754631,
+                0.159504,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1596,
+            "rects": [
+              [
+                0.720907,
+                0.892917,
+                0.168652,
+                0.017405
+              ],
+              [
+                0.07424,
+                0.914697,
+                0.762819,
+                0.017405
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1597,
+            "rects": [
+              [
+                0.073725,
+                0.065265,
+                0.654926,
+                0.017405
+              ],
+              [
+                0.736936,
+                0.065265,
+                0.188701,
+                0.017405
+              ],
+              [
+                0.073775,
+                0.087045,
+                0.817868,
+                0.017367
+              ],
+              [
+                0.073946,
+                0.108826,
+                0.794069,
+                0.017405
+              ],
+              [
+                0.07424,
+                0.130606,
+                0.449755,
+                0.017367
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mo-1400-tt",
+        "sourceId": "morgan7",
+        "location": "Chương 41, mục Tiêm nhầm vào khoang dưới nhện",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1181,
+            "rects": [
+              [
+                0.1678,
+                0.571131,
+                0.262977,
+                0.015281
+              ],
+              [
+                0.197725,
+                0.598746,
+                0.713668,
+                0.015281
+              ],
+              [
+                0.1678,
+                0.619234,
+                0.30894,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1399,
+            "rects": [
+              [
+                0.497059,
+                0.915644,
+                0.396176,
+                0.017367
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1400,
+            "rects": [
+              [
+                0.111029,
+                0.065265,
+                0.728064,
+                0.017367
+              ],
+              [
+                0.110441,
+                0.087045,
+                0.569755,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mo-1400",
+        "sourceId": "morgan7",
+        "location": "Chương 41, mục Tiêm nhầm vào khoang dưới nhện",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1181,
+            "rects": [
+              [
+                0.347436,
+                0.639722,
+                0.56341,
+                0.015281
+              ],
+              [
+                0.167897,
+                0.662051,
+                0.476221,
+                0.01255
+              ],
+              [
+                0.487193,
+                0.619234,
+                0.424139,
+                0.015281
+              ],
+              [
+                0.167742,
+                0.639722,
+                0.169262,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1183,
+            "rects": [
+              [
+                0.167298,
+                0.196996,
+                0.269482,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1399,
+            "rects": [
+              [
+                0.110858,
+                0.872386,
+                0.351814,
+                0.017102
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1400,
+            "rects": [
+              [
+                0.692819,
+                0.108826,
+                0.210417,
+                0.017367
+              ],
+              [
+                0.110441,
+                0.130606,
+                0.717721,
+                0.017405
+              ],
+              [
+                0.11049,
+                0.152386,
+                0.397892,
+                0.017405
+              ],
+              [
+                0.692819,
+                0.087045,
+                0.19973,
+                0.017405
+              ],
+              [
+                0.110539,
+                0.108826,
+                0.56848,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "flowchart",
+      "nodes": [
+        {
+          "id": "b1",
+          "kind": "step",
+          "prompt": "Nhận biết tê lan cao",
+          "answer": "Khó thở, tê hoặc yếu tay, buồn nôn, tụt huyết áp, nhịp chậm. Có thể mất ý thức và ngừng thở. Phong bế lan tới dây thần kinh sọ là tê tủy sống toàn bộ. Có nguy cơ ngừng tim.",
+          "source": "mo-1596",
+          "edges": [
+            {
+              "target": "b2",
+              "label": "Nghi tê cao",
+              "reason": "Hỗ trợ ngay khi nhận ra tê lan rộng."
+            }
+          ]
+        },
+        {
+          "id": "b2",
+          "kind": "branch",
+          "prompt": "Hỗ trợ đồng thời",
+          "answer": "Trấn an, duy trì oxy hóa máu và thông khí, đồng thời hỗ trợ tuần hoàn. Tiếp tục hỗ trợ đến khi phong bế lui.",
+          "source": "mo-1596",
+          "edges": [
+            {
+              "target": "b3",
+              "label": "Suy hô hấp hoặc mất ý thức",
+              "reason": "Đánh giá nhu cầu đặt ống và thở máy."
+            },
+            {
+              "target": "b4",
+              "label": "Tụt huyết áp hoặc nhịp chậm",
+              "reason": "Hỗ trợ tuần hoàn ngay."
+            },
+            {
+              "target": "b5",
+              "label": "Sản phụ · tư thế",
+              "reason": "Xem nguyên nhân và loại thuốc tê."
+            },
+            {
+              "target": "b6",
+              "label": "Sản phụ · tiêm nhầm dưới nhện",
+              "reason": "Morgan mô tả riêng biến chứng này."
+            }
+          ]
+        },
+        {
+          "id": "b3",
+          "kind": "end",
+          "prompt": "Hô hấp và ý thức",
+          "answer": "Bổ sung oxy và hỗ trợ thông khí. Suy hô hấp rõ có thể cần đặt nội khí quản và thở máy. Trong sản khoa, Miller nêu đặt ống khi mất ý thức. Oxford lưu ý có thể cần bảo vệ đường thở bằng đặt ống ngay cả khi còn ý thức.",
+          "source": "mo-1597",
+          "edges": []
+        },
+        {
+          "id": "b4",
+          "kind": "end",
+          "prompt": "Tuần hoàn",
+          "answer": "Tụt huyết áp cần thuốc vận mạch IV và truyền nhanh dịch IV. Khi nhịp chậm, có thể dùng atropine sớm. Ephedrine hoặc epinephrine cũng làm tăng nhịp tim và huyết áp.",
+          "source": "mo-1597",
+          "edges": []
+        },
+        {
+          "id": "b5",
+          "kind": "end",
+          "prompt": "Sản phụ · tư thế theo từng sách",
+          "answer": "Khi tiêm nhầm vào khoang dưới nhện, Morgan nêu tư thế nằm ngửa, đẩy tử cung sang trái và tránh nâng đầu vì có thể giảm tưới máu não khi tụt huyết áp. Khi tê lan cao nhanh sau tiêm dưới nhện, Oxford phân biệt theo tỷ trọng. Với thuốc tê tăng tỷ trọng, đặt đầu cao. Với thuốc tê thường không pha glucose, nhẹ nhàng đặt nghiêng trái.",
+          "source": "mo-1400-tt",
+          "edges": []
+        },
+        {
+          "id": "b6",
+          "kind": "end",
+          "prompt": "Sản phụ · tiêm nhầm vào khoang dưới nhện",
+          "answer": "Morgan nêu phenylephrine và dịch IV khi tụt huyết áp. Nếu tụt vừa đến nặng, có thể cần epinephrine 10–50 mcg (đoạn này không ghi đường dùng) hoặc vasopressin 0,4–2 đơn vị IV. Khi liệt cơ hoành và cơ liên sườn, đặt nội khí quản và thông khí với oxy 100%.",
+          "source": "mo-1400",
+          "edges": []
+        }
+      ]
+    }
+  }
+}

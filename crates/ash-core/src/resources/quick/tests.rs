@@ -102,7 +102,35 @@ fn embedded_pack_pins_every_approved_item_without_skips_or_internal_leaks() {
     assert_eq!(editions.len(), 8);
     assert_eq!(editions.iter().filter(|e| e.language == "vi").count(), 4);
     assert_eq!(editions.iter().filter(|e| e.language == "en").count(), 4);
-    assert_eq!(release.items.len(), APPROVED_ITEMS.len());
+    assert_eq!(APPROVED_ITEMS.len(), 46);
+    assert_eq!(release.items.len(), 46);
+    assert_eq!(
+        release
+            .items
+            .iter()
+            .filter(|i| matches!(i.payload.content, Content::Drug { .. }))
+            .count(),
+        25
+    );
+    assert_eq!(
+        release
+            .items
+            .iter()
+            .filter(|i| matches!(
+                i.payload.content,
+                Content::Formula { .. } | Content::Score { .. }
+            ))
+            .count(),
+        12
+    );
+    assert_eq!(
+        release
+            .items
+            .iter()
+            .filter(|i| matches!(i.payload.content, Content::Flowchart { .. }))
+            .count(),
+        9
+    );
 
     let c = db::open_in_memory_database().unwrap();
     c.pragma_update(None, "query_only", true).unwrap();
