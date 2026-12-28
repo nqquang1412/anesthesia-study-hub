@@ -624,6 +624,31 @@ it.each(['drug', 'formula', 'score', 'flowchart'] as const)('nút trang tại t�
   }
 });
 
+it('chỉ dựng một phần chi tiết, trả đúng nguồn khi đóng PDF và nút khi Back', async () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(760);
+  resolveDetail = labeled;
+  await mount();
+  const panel = page()!;
+  const trigger = panel.querySelector<HTMLButtonElement>('.quick-explain')!;
+  await click(trigger);
+  expect(panel.querySelectorAll('.quick-explanation')).toHaveLength(1);
+  const source = panel.querySelector<HTMLButtonElement>('.quick-rail .quick-ref button')!;
+  mock.mockResolvedValueOnce({ results: [{ status: 'differentEdition' }] });
+  await click(source);
+  expect(panel.querySelector('.quick-explanation')).toBeNull();
+  expect(menu()).toHaveLength(0);
+  await back();
+  expect(document.activeElement?.id).toBe(source.id);
+  width.mockReturnValue(720);
+  await act(async () => { window.dispatchEvent(new Event('resize')); });
+  expect(panel.querySelectorAll('.quick-explanation')).toHaveLength(1);
+  expect(panel.querySelector('.quick-body .quick-explanation')).toBeTruthy();
+  await back();
+  expect(document.activeElement).toBe(trigger);
+  expect(panel.querySelector('.quick-explanation')).toBeNull();
+});
+
 it('màn rộng đóng mốc thời gian trước khi thoát, trả tiêu điểm về tiêu đề nếu nút nguồn đã ẩn', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1100);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);

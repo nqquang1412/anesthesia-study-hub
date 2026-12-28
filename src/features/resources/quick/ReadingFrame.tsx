@@ -1,0 +1,92 @@
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { BookOpenText, X } from 'lucide-react';
+import { References, useBookName } from './References';
+import type { QuickDetail } from './model';
+
+type Reading = {
+  selected?: string;
+  select: (key?: string) => void;
+  item?: QuickDetail;
+  preview: boolean;
+  rail: HTMLDivElement | null;
+};
+
+const Context = createContext<Reading | null>(null);
+
+export function ReadingFrame({ item, selected, select, preview, wide, kind, children }:
+  Omit<Reading, 'rail'> & { wide: boolean; kind: QuickDetail['kind']; children: ReactNode }) {
+  const [rail, setRail] = useState<HTMLDivElement | null>(null);
+  return (
+    <Context.Provider value={{ item, selected, select, preview, rail: wide ? rail : null }}>
+      <div className="quick-frame" data-kind={kind}>
+        <div className="quick-body" data-kind={kind}>{children}</div>
+        <div className="quick-rail" ref={setRail} hidden={preview} />
+      </div>
+    </Context.Provider>
+  );
+}
+
+// Vẫn giữ một bản duy nhất của ví dụ khi người đọc đang xem chi tiết khác.
+export function Examples({ children }: { children: ReactNode }) {
+  const state = useContext(Context);
+  return state?.rail && !state.selected && !state.preview
+    ? createPortal(<section className="quick-explanation">{children}</section>, state.rail)
+    : <>{children}</>;
+}
+
+export const detailId = (id: string) => 'quick-detail-' + encodeURIComponent(id);
+
+export function Explanation({ id, title, ids, children }: {
+  id: string; title: string; ids: string[]; children?: ReactNode;
+}) {
+  const state = useContext(Context);
+  const book = useBookName();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const requested = useRef(false);
+  const open = state?.selected === id;
+  useLayoutEffect(() => {
+    if (open && requested.current) {
+      requested.current = false;
+      heading.current?.focus();
+    }
+  }, [open]);
+  if (!state?.item) return null;
+  const { item, preview, rail, select } = state;
+  const anchors = item.anchors.filter(a => ids.includes(a.anchorId));
+  if (!anchors.length && !children) return null;
+  const trigger = detailId(id);
+  const panel = open && !preview && (
+    <aside className="quick-explanation" id={trigger + '-panel'} aria-labelledby={trigger + '-heading'}>
+      <div className="quick-explanation-title">
+        <h3 id={trigger + '-heading'} ref={heading} tabIndex={-1}>{title}</h3>
+        <button type="button" aria-label="Đóng chi tiết" className="ash-btn" data-variant="ghost"
+          onClick={() => select()}><X size={18} aria-hidden="true" /></button>
+      </div>
+      {children}
+      {anchors.map(a => (
+        <div className="quick-origin" key={a.anchorId}>
+          <strong>{book(a.sourceId)}</strong>
+          {a.labels?.length ? <>
+            <span>{a.location}</span>
+            <References ids={[a.anchorId]} context={title} inColumn rowId={'detail:' + id + ':' + a.anchorId} />
+          </> : <span>{a.location}</span>}
+        </div>
+      ))}
+    </aside>
+  );
+  return (
+    <>
+      <button type="button" className="ash-btn quick-explain" data-variant="ghost"
+        id={trigger} aria-expanded={open && !preview} aria-controls={panel ? trigger + '-panel' : undefined}
+        aria-label={'Chi tiết · ' + title}
+        onClick={() => {
+          requested.current = !open;
+          select(open ? undefined : id);
+        }}>
+        <BookOpenText size={16} aria-hidden="true" />Chi tiết
+      </button>
+      {rail && panel ? createPortal(panel, rail) : panel}
+    </>
+  );
+}

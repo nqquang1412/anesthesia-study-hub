@@ -12,6 +12,7 @@ import type { SourceSelection } from './useQuickPreview';
 import { useSourceLayout } from './useSourceLayout';
 import { QuickSourcePane } from './QuickSourcePane';
 import { QuickArticle } from './QuickArticle';
+import { detailId, ReadingFrame } from './ReadingFrame';
 import './quick.css';
 
 export type QuickPosition = {
@@ -21,6 +22,7 @@ export type QuickPosition = {
   menuTop?: number;
   articleTop?: number;
   expanded?: Set<string>;
+  explanation?: string;
   focus?: { id: string; offset: number };
 };
 
@@ -35,6 +37,10 @@ function restoreRow(panel: HTMLElement, point: NonNullable<QuickPosition['focus'
   const row = document.getElementById(point.id);
   if (row && panel.contains(row) && !row.closest('details:not([open]), [hidden], [inert]') &&
       (!panel.getClientRects().length || row.getClientRects().length > 0)) {
+    if (row.closest('.quick-rail')) {
+      if (focus) row.focus();
+      return;
+    }
     const top = panel.querySelector('.quick-columns')?.clientHeight ?? 0;
     const y = Math.max(top, Math.min(point.offset, panel.clientHeight - row.offsetHeight));
     panel.scrollTop += offset(panel, row) - y;
@@ -87,11 +93,26 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
       return next;
     });
   }
+  const [explanation, explain] = useState(initial ? position.current.explanation : undefined);
+  function selectExplanation(key?: string) {
+    if (explanation && !key) document.getElementById(detailId(explanation))?.focus();
+    explain(key);
+    position.current.explanation = key;
+  }
+  useLayoutEffect(() => {
+    if (detail && explanation && !document.getElementById(detailId(explanation))) {
+      explain(undefined);
+      position.current.explanation = undefined;
+    }
+  }, [detail, expanded, explanation, position]);
   const point = useRef(position.current.focus);
   const layout = useSourceLayout(root, width, large);
   const scale = layout.rem;
   const docked = source && layout.mode !== 'full';
-  const split = width >= 53 * scale && !large && !source;
+  const menuFits = width >= 53 * scale && !large;
+  const split = menuFits && !source;
+  // Đo khung trước khi chia cột để tránh dao động sát ngưỡng.
+  const wide = menuFits && width - 14.5 * scale - 56 >= 64 * scale;
   const active = source?.triggerId;
   function selectSource(next: Omit<SourceSelection, 'jumpSeq'>) {
     const panel = article.current;
@@ -171,6 +192,8 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     report('');
     setSource(undefined);
     setExpanded(new Set());
+    explain(undefined);
+    position.current.explanation = undefined;
     point.current = undefined;
     position.current.focus = undefined;
     position.current.articleTop = 0;
@@ -187,6 +210,10 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   }
   useBackLayer(!!selected, () => {
     if (source) return 'pass';
+    if (explanation) {
+      selectExplanation();
+      return 'handled';
+    }
     const disclosure = article.current?.querySelector('details[open]');
     if (disclosure) {
       disclosure.removeAttribute('open');
@@ -267,9 +294,10 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
               const panel = event.currentTarget;
               position.current.articleTop = panel.scrollTop;
               const row = active && document.getElementById(active);
-              if (row) point.current = { id: row.id, offset: offset(panel, row) };
+              if (row && !row.closest('.quick-rail')) point.current = { id: row.id, offset: offset(panel, row) };
             }}>
-            <div className="quick-body" data-kind={selected.kind}>
+            <ReadingFrame kind={selected.kind} wide={wide} item={detail} preview={!!source}
+              selected={explanation} select={selectExplanation}>
               <header>
                 <h2 id="quick-title" tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
                 {detail && <span>{detail.content.kind === 'drug' ? detail.content.class.value
@@ -282,7 +310,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
                   action={error && <button type="button" className="ash-btn" data-variant="secondary"
                     onClick={() => choose(selected)}>Thử lại</button>} />
               )}
-            </div>
+            </ReadingFrame>
           </article>
         )}
         {docked && layout.divider}

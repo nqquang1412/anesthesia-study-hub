@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import { Explanation } from './ReadingFrame';
 import type { Content, Dose } from './model';
 import { inlineText } from './inlineText';
 import { Notes, References, useBookName } from './References';
@@ -64,6 +65,9 @@ function DoseRow({ row, books }: { row: Row; books: string[] }) {
           <span>{inlineText(purpose)}</span>
           {route && <small>{route}</small>}
           {specific && <small className="quick-population">{inlineText(population)}</small>}
+          <Explanation id={'dose:' + row[0].rowId}
+            title={[purpose || row[0].purpose, specific && population, route].filter(Boolean).join(' · ')}
+            ids={row.flatMap(d => [...d.amount.anchorIds, ...d.notes.flatMap(n => n.anchorIds)])} />
         </div>
         {(['first', 'second'] as const).map((column, index) => {
           const dose = row.find(d => d.column === column);

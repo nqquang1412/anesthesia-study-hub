@@ -1,8 +1,11 @@
-import { createContext, useContext, useMemo, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 import { shouldIgnoreGlobalShortcut } from '../../../lib/keyboard';
 import { inlineText } from './inlineText';
-import type { Cited, QuickDetail } from './model';
+import type { Cited, PageLabel, QuickDetail } from './model';
 import type { SourceSelection } from './useQuickPreview';
+import './references.css';
+
+type Anchor = QuickDetail['anchors'][number];
 
 export type ReferenceProps = {
   item: QuickDetail;
@@ -12,7 +15,7 @@ export type ReferenceProps = {
 
 const ReferenceContext = createContext<(ReferenceProps & {
   book: (id?: string) => string | undefined;
-  anchors: Map<string, QuickDetail['anchors'][number]>;
+  anchors: Map<string, Anchor>;
 }) | null>(null);
 
 export function ReferenceProvider({ item, children, active, onSelect }: ReferenceProps & { children: ReactNode }) {
@@ -60,40 +63,66 @@ function move(event: KeyboardEvent<HTMLButtonElement>) {
 
 type Props = { ids: string[]; rowId: string; context: string; inColumn?: boolean };
 
+// Chỉ dùng chung nhãn cho các mốc liền nhau có đúng một trang cùng bản.
+// Mỗi mốc vẫn mở đoạn và bản dịch riêng, theo đúng thứ tự biên tập.
+function groupPages(ids: string[], anchors: Map<string, Anchor>) {
+  const groups: { targets: Anchor[]; pages: PageLabel[] }[] = [];
+  for (const id of new Set(ids)) {
+    const anchor = anchors.get(id);
+    if (!anchor) continue;
+    const labels = anchor.labels ?? [];
+    const primary = labels.some(l => l.language === 'vi') ? 'vi' : 'en';
+    const pages = labels.filter(l => l.language === primary);
+    const last = groups.at(-1);
+    if (pages.length === 1 && last?.pages.length === 1 && last.targets[0].sourceId === anchor.sourceId &&
+        last.pages[0].editionId === pages[0].editionId && last.pages[0].language === primary &&
+        last.pages[0].number === pages[0].number) {
+      last.targets.push(anchor);
+    } else {
+      groups.push({ targets: [anchor], pages });
+    }
+  }
+  return groups;
+}
+
 export function References({ ids, rowId, context, inColumn }: Props) {
   const { anchors, book, item, active, onSelect } = useContext(ReferenceContext)!;
   const { itemId, revisionId } = item;
   return (
     <small className="quick-ref">
-      {Array.from(new Set(ids), id => {
-        const anchor = anchors.get(id);
-        if (!anchor) return null;
+      {groupPages(ids, anchors).map(({ targets, pages }) => {
+        const anchor = targets[0];
         const title = book(anchor.sourceId);
-        const labels = anchor.labels ?? [];
-        if (!labels.length) return (
-          <span key={id}>{!inColumn && title + ' '}{inlineText(anchor.location)}</span>
+        if (!pages.length) return (
+          <span key={anchor.anchorId} className="quick-ref-location">{!inColumn && title + ' '}{anchor.location}</span>
         );
-        // Không gom theo location. Cùng nhãn và cùng trang vẫn có thể trỏ đến hai dòng khác nhau.
-        const primary = labels.some(l => l.language === 'vi') ? 'vi' : 'en';
-        const pages = labels.filter(l => l.language === primary);
-        return pages.map(page => {
-          const key = JSON.stringify([itemId, revisionId, rowId, id, page.editionId, page.number]);
-          const triggerId = 'quick-ref-' + encodeURIComponent(key);
-          const edition = pages.some(p => p.editionId !== page.editionId) ? page.edition + ' ' : '';
-          const label = [item.title, context, title].filter(Boolean).join(' · ');
-          return (
-            <button type="button" key={key} id={triggerId} data-anchor={id} className="ash-btn min-h-touch"
-              data-variant="ghost" aria-current={active === triggerId || undefined}
-              aria-label={label + '. Mở ' + edition + (primary === 'en' ? 'bản Anh' : 'bản Việt')
-                + ' trang PDF ' + page.number}
-              onKeyDown={move} onClick={() => onSelect({
-                itemId, revisionId, rowId, anchorId: id, label, triggerId, labels, page,
-                fallbackId: 'quick-title',
-              })}>
-              {!inColumn && title + ' '}{edition}{primary === 'en' && 'Anh '}<span>{page.number}</span>
-            </button>
-          );
-        });
+        const grouped = targets.length > 1;
+        return (
+          <Fragment key={anchor.anchorId}>
+            {grouped && <span className="quick-ref-shared">
+              {!inColumn && title + ' · '}{pages[0].language === 'en' && 'Anh '}tr. {pages[0].number} · Đoạn
+            </span>}
+            {targets.map(({ anchorId, labels }, index) => pages.map(page => {
+              const key = JSON.stringify([itemId, revisionId, rowId, anchorId, page.editionId, page.number]);
+              const triggerId = 'quick-ref-' + encodeURIComponent(key);
+              const edition = pages.some(p => p.editionId !== page.editionId) ? page.edition + ' ' : '';
+              const segment = grouped ? 'Đoạn ' + (index + 1) : '';
+              const label = [item.title, context, title, segment].filter(Boolean).join(' · ');
+              return (
+                <button type="button" key={key} id={triggerId} data-anchor={anchorId} className="ash-btn min-h-touch"
+                  data-segment={grouped ? index + 1 : undefined} data-variant="ghost" aria-current={active === triggerId || undefined}
+                  aria-label={label + '. Mở ' + edition + (page.language === 'en' ? 'bản Anh' : 'bản Việt')
+                    + ' trang PDF ' + page.number}
+                  onKeyDown={move} onClick={() => onSelect({
+                    itemId, revisionId, rowId, anchorId, label, triggerId, labels, page,
+                    fallbackId: 'quick-title',
+                  })}>
+                  {grouped ? index + 1 : <>{!inColumn && title + ' '}{edition}{page.language === 'en' && 'Anh '}<span>{page.number}</span></>}
+                </button>
+              );
+            }))}
+          </Fragment>
+        );
       })}
     </small>
   );
