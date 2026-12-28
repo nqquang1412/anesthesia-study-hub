@@ -178,6 +178,27 @@ const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
             sha256: "ebca77f287b0ddf332f69e84f65dd2542adeb15ee044e9b79af50b7954c875b5",
         },
     ),
+    (
+        "quick-naloxone",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-naloxone.json"),
+            sha256: "ea1adcc126b04c87fe0e866fcb3bca723cf5063174f17bfa9a056d566662f8df",
+        },
+    ),
+    (
+        "quick-ondansetron",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-ondansetron.json"),
+            sha256: "8eda560e238b96c1fe290929061c44bb3abd146ea8625c76327f0810aceb09bd",
+        },
+    ),
+    (
+        "quick-dexamethasone",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-dexamethasone.json"),
+            sha256: "52d3a3c233a95c08acb29218c6e4c1188a0221ad7dc6cb6fcf5d15e392fe8040",
+        },
+    ),
 ];
 
 /// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.

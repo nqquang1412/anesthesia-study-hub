@@ -1,0 +1,1560 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-naloxone",
+  "revisionId": "3d053b8b-0d1a-5110-abac-2584522b49c9",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "b07ea6b83edcda69826d1ce84be18c50574dd8a32494adfa142099331c4df480",
+  "payload": {
+    "title": "Naloxone",
+    "aliases": [
+      "Narcan",
+      "đối kháng opioid"
+    ],
+    "group": "Đối kháng opioid",
+    "scope": "Tài liệu học tập đối chiếu trực tiếp từ giáo trình gốc tiếng Anh và bản dịch tiếng Việt hoàn nguyên. Không dùng để tính liều hoặc chỉ định điều trị cho bệnh nhân.",
+    "sources": [
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Quá liều opioid · Tắc nghẽn đường thở · Tắc nghẽn đường thở, tiếp theo · Hồi tỉnh · Ức chế hô hấp · Naloxone · Hóa giải ức chế hô hấp (+2 mục)",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "morgan7",
+        "author": "John F. Butterworth IV, David C. Mackey, John D. Wasnick",
+        "title": "Morgan",
+        "edition": "7",
+        "version": "Morgan & Mikhail's Clinical Anesthesiology, ấn bản 7 (2022)",
+        "location": "Naloxone · Cơ chế · Naloxone · Liều hậu phẫu · Thời gian tác dụng · Naloxone · Chuẩn độ · Naloxone · Ứng dụng · Chậm thoát mê (+9 mục)",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "a1",
+        "sourceId": "morgan7",
+        "location": "Naloxone · Cơ chế",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 382,
+            "rects": [
+              [
+                0.166873,
+                0.466908,
+                0.473351,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 464,
+            "rects": [
+              [
+                0.073235,
+                0.863561,
+                0.518162,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a2",
+        "sourceId": "morgan7",
+        "location": "Naloxone · Liều hậu phẫu",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 383,
+            "rects": [
+              [
+                0.801301,
+                0.101738,
+                0.109972,
+                0.009791
+              ],
+              [
+                0.167298,
+                0.119494,
+                0.743279,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.139983,
+                0.664688,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.224975,
+                0.569053,
+                0.655294,
+                0.017405
+              ],
+              [
+                0.073725,
+                0.590833,
+                0.812696,
+                0.017405
+              ],
+              [
+                0.073725,
+                0.612614,
+                0.369387,
+                0.01358
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a3",
+        "sourceId": "miller10",
+        "location": "Quá liều opioid",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 850,
+            "rects": [
+              [
+                0.29082,
+                0.789707,
+                0.207441,
+                0.011601
+              ],
+              [
+                0.094153,
+                0.802557,
+                0.403538,
+                0.013088
+              ],
+              [
+                0.094181,
+                0.818358,
+                0.273117,
+                0.011612
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 850,
+            "rects": [
+              [
+                0.326405,
+                0.799349,
+                0.168415,
+                0.011443
+              ],
+              [
+                0.093529,
+                0.813397,
+                0.396005,
+                0.011443
+              ],
+              [
+                0.093513,
+                0.827446,
+                0.340784,
+                0.011418
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a4",
+        "sourceId": "morgan7",
+        "location": "Thời gian tác dụng",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 383,
+            "rects": [
+              [
+                0.688397,
+                0.180069,
+                0.222491,
+                0.015281
+              ],
+              [
+                0.167221,
+                0.200558,
+                0.587166,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.528382,
+                0.656174,
+                0.311471,
+                0.017405
+              ],
+              [
+                0.073676,
+                0.677955,
+                0.776373,
+                0.017405
+              ],
+              [
+                0.074363,
+                0.699735,
+                0.077083,
+                0.017367
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a5",
+        "sourceId": "morgan7",
+        "location": "Naloxone · Chuẩn độ",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 383,
+            "rects": [
+              [
+                0.838885,
+                0.139983,
+                0.072016,
+                0.012523
+              ],
+              [
+                0.167762,
+                0.159581,
+                0.220438,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.451397,
+                0.612614,
+                0.447598,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a6",
+        "sourceId": "morgan7",
+        "location": "Naloxone · Ứng dụng",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 382,
+            "rects": [
+              [
+                0.479173,
+                0.664665,
+                0.431855,
+                0.015281
+              ],
+              [
+                0.167259,
+                0.685153,
+                0.547138,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.874583,
+                0.22625,
+                0.043701,
+                0.01358
+              ],
+              [
+                0.074363,
+                0.24803,
+                0.840196,
+                0.017367
+              ],
+              [
+                0.073725,
+                0.269811,
+                0.473554,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a7",
+        "sourceId": "miller10",
+        "location": "Tắc nghẽn đường thở",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3090,
+            "rects": [
+              [
+                0.826559,
+                0.900911,
+                0.10277,
+                0.01364
+              ],
+              [
+                0.525871,
+                0.917325,
+                0.403077,
+                0.011827
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3090,
+            "rects": [
+              [
+                0.524804,
+                0.925287,
+                0.401062,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a8",
+        "sourceId": "miller10",
+        "location": "Tắc nghẽn đường thở, tiếp theo",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3091,
+            "rects": [
+              [
+                0.332521,
+                0.07829,
+                0.145927,
+                0.010477
+              ],
+              [
+                0.074633,
+                0.092972,
+                0.366447,
+                0.01189
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3091,
+            "rects": [
+              [
+                0.382467,
+                0.068965,
+                0.092745,
+                0.010383
+              ],
+              [
+                0.07402,
+                0.082976,
+                0.291683,
+                0.011481
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a9",
+        "sourceId": "morgan7",
+        "location": "Chậm thoát mê",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1776,
+            "rects": [
+              [
+                0.349972,
+                0.254006,
+                0.448333,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 2098,
+            "rects": [
+              [
+                0.189338,
+                0.896705,
+                0.524926,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a10",
+        "sourceId": "miller10",
+        "location": "Hồi tỉnh",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3104,
+            "rects": [
+              [
+                0.762444,
+                0.261921,
+                0.167175,
+                0.011672
+              ],
+              [
+                0.525565,
+                0.276334,
+                0.403529,
+                0.011683
+              ],
+              [
+                0.525537,
+                0.28948,
+                0.403054,
+                0.01295
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3104,
+            "rects": [
+              [
+                0.645343,
+                0.265645,
+                0.275703,
+                0.011418
+              ],
+              [
+                0.525098,
+                0.279655,
+                0.400752,
+                0.011481
+              ],
+              [
+                0.525408,
+                0.293704,
+                0.224559,
+                0.011481
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a11",
+        "sourceId": "miller10",
+        "location": "Ức chế hô hấp",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3131,
+            "rects": [
+              [
+                0.836176,
+                0.390272,
+                0.093301,
+                0.01362
+              ],
+              [
+                0.525414,
+                0.406729,
+                0.403889,
+                0.012094
+              ],
+              [
+                0.525645,
+                0.421648,
+                0.271183,
+                0.012083
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3131,
+            "rects": [
+              [
+                0.854379,
+                0.43484,
+                0.071814,
+                0.008582
+              ],
+              [
+                0.524853,
+                0.448238,
+                0.401047,
+                0.011481
+              ],
+              [
+                0.525016,
+                0.462324,
+                0.266781,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a12",
+        "sourceId": "miller10",
+        "location": "Ức chế hô hấp",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3131,
+            "rects": [
+              [
+                0.859573,
+                0.451487,
+                0.069802,
+                0.009246
+              ],
+              [
+                0.525645,
+                0.466407,
+                0.281508,
+                0.012094
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3131,
+            "rects": [
+              [
+                0.561209,
+                0.504432,
+                0.364232,
+                0.011481
+              ],
+              [
+                0.524886,
+                0.518519,
+                0.107819,
+                0.011405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a13",
+        "sourceId": "morgan7",
+        "location": "Bảng 42–3 · Liều nhi khoa",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1223,
+            "rects": [
+              [
+                0.172806,
+                0.832263,
+                0.053345,
+                0.006981
+              ],
+              [
+                0.367438,
+                0.832574,
+                0.014026,
+                0.006679
+              ],
+              [
+                0.709941,
+                0.832263,
+                0.062022,
+                0.008948
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1452,
+            "rects": []
+          }
+        ]
+      },
+      {
+        "anchorId": "a14",
+        "sourceId": "morgan7",
+        "location": "Hồi sức sơ sinh",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1212,
+            "rects": [
+              [
+                0.166873,
+                0.744832,
+                0.744477,
+                0.015281
+              ],
+              [
+                0.167684,
+                0.765321,
+                0.714872,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1437,
+            "rects": [
+              [
+                0.073235,
+                0.790644,
+                0.782524,
+                0.017405
+              ],
+              [
+                0.073676,
+                0.812424,
+                0.847525,
+                0.017405
+              ],
+              [
+                0.074265,
+                0.834205,
+                0.055123,
+                0.01358
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a15",
+        "sourceId": "morgan7",
+        "location": "Hồi sức sơ sinh",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1212,
+            "rects": [
+              [
+                0.889517,
+                0.768257,
+                0.021179,
+                0.0096
+              ],
+              [
+                0.167298,
+                0.78581,
+                0.558237,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1437,
+            "rects": [
+              [
+                0.137574,
+                0.834205,
+                0.780172,
+                0.017405
+              ],
+              [
+                0.074363,
+                0.855985,
+                0.166544,
+                0.017367
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a16",
+        "sourceId": "morgan7",
+        "location": "Giảm đau trong chuyển dạ",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1174,
+            "rects": [
+              [
+                0.574767,
+                0.196995,
+                0.33608,
+                0.015281
+              ],
+              [
+                0.167472,
+                0.217483,
+                0.574406,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1391,
+            "rects": [
+              [
+                0.439044,
+                0.570947,
+                0.461789,
+                0.017405
+              ],
+              [
+                0.074363,
+                0.592727,
+                0.401838,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a17",
+        "sourceId": "miller10",
+        "location": "Naloxone · Hóa giải ức chế hô hấp",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 849,
+            "rects": [
+              [
+                0.822078,
+                0.134317,
+                0.087609,
+                0.008756
+              ],
+              [
+                0.505865,
+                0.148447,
+                0.340248,
+                0.011454
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 849,
+            "rects": [
+              [
+                0.715033,
+                0.139208,
+                0.186397,
+                0.009195
+              ],
+              [
+                0.505278,
+                0.153257,
+                0.258546,
+                0.011443
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a18",
+        "sourceId": "miller10",
+        "location": "Đường IV và đường thay thế",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 849,
+            "rects": [
+              [
+                0.659678,
+                0.190837,
+                0.249653,
+                0.011454
+              ],
+              [
+                0.505715,
+                0.203725,
+                0.403781,
+                0.012695
+              ],
+              [
+                0.505934,
+                0.219621,
+                0.311803,
+                0.010929
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 849,
+            "rects": [
+              [
+                0.876225,
+                0.181354,
+                0.030278,
+                0.009234
+              ],
+              [
+                0.505703,
+                0.195402,
+                0.400637,
+                0.010383
+              ],
+              [
+                0.505539,
+                0.209451,
+                0.395703,
+                0.011443
+              ],
+              [
+                0.505343,
+                0.224266,
+                0.060392,
+                0.008429
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a19",
+        "sourceId": "miller10",
+        "location": "Naloxone · Tác dụng",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 849,
+            "rects": [
+              [
+                0.851427,
+                0.148971,
+                0.058383,
+                0.010919
+              ],
+              [
+                0.505865,
+                0.162577,
+                0.403808,
+                0.011454
+              ],
+              [
+                0.505906,
+                0.175251,
+                0.40337,
+                0.01291
+              ],
+              [
+                0.505865,
+                0.190837,
+                0.147444,
+                0.011454
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 849,
+            "rects": [
+              [
+                0.769412,
+                0.153257,
+                0.137141,
+                0.009234
+              ],
+              [
+                0.505294,
+                0.167267,
+                0.401209,
+                0.011481
+              ],
+              [
+                0.50549,
+                0.181354,
+                0.363677,
+                0.011418
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a20",
+        "sourceId": "morgan7",
+        "location": "Naloxone IV · Ức chế hô hấp sau mổ do opioid",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 383,
+            "rects": [
+              [
+                0.167781,
+                0.099007,
+                0.743493,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.122225,
+                0.0772,
+                0.011881
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.074142,
+                0.547273,
+                0.813162,
+                0.017405
+              ],
+              [
+                0.074412,
+                0.569053,
+                0.353676,
+                0.016477
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a21",
+        "sourceId": "morgan7",
+        "location": "Naloxone · Chuẩn độ sau mổ",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 383,
+            "rects": [
+              [
+                0.167298,
+                0.139983,
+                0.743603,
+                0.015281
+              ],
+              [
+                0.167762,
+                0.159581,
+                0.220438,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.155245,
+                0.590833,
+                0.731176,
+                0.017405
+              ],
+              [
+                0.073725,
+                0.612614,
+                0.82527,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a22",
+        "sourceId": "morgan7",
+        "location": "Naloxone · Tác dụng phụ",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 382,
+            "rects": [
+              [
+                0.167433,
+                0.78225,
+                0.74326,
+                0.015281
+              ],
+              [
+                0.167762,
+                0.802739,
+                0.61825,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.073725,
+                0.397652,
+                0.789289,
+                0.017405
+              ],
+              [
+                0.07473,
+                0.419432,
+                0.780466,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a23",
+        "sourceId": "morgan7",
+        "location": "Phòng tái phát",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 383,
+            "rects": [
+              [
+                0.762121,
+                0.200558,
+                0.148576,
+                0.015281
+              ],
+              [
+                0.167298,
+                0.220155,
+                0.742699,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.160049,
+                0.699735,
+                0.744167,
+                0.017367
+              ],
+              [
+                0.074363,
+                0.721515,
+                0.447181,
+                0.01358
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a24",
+        "sourceId": "morgan7",
+        "location": "Ứng dụng",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 382,
+            "rects": [
+              [
+                0.721583,
+                0.624579,
+                0.189781,
+                0.015254
+              ],
+              [
+                0.167742,
+                0.645067,
+                0.407443,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.221005,
+                0.20447,
+                0.637917,
+                0.017405
+              ],
+              [
+                0.074412,
+                0.22625,
+                0.219191,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "a25",
+        "sourceId": "morgan7",
+        "location": "Liều dùng",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 383,
+            "rects": [
+              [
+                0.396995,
+                0.159581,
+                0.513112,
+                0.015281
+              ],
+              [
+                0.167066,
+                0.180069,
+                0.513647,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 465,
+            "rects": [
+              [
+                0.074265,
+                0.634394,
+                0.773824,
+                0.017367
+              ],
+              [
+                0.073676,
+                0.656174,
+                0.446642,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "drug",
+      "class": {
+        "sourceId": "morgan7",
+        "value": "Đối kháng cạnh tranh tại thụ thể opioid",
+        "anchorIds": [
+          "a1"
+        ]
+      },
+      "forms": [
+        {
+          "sourceId": "morgan7",
+          "value": "Nồng độ trong lọ là 0,4 mg/mL. Dung dịch sau pha loãng với nước muối sinh lý có nồng độ 0,04 mg/mL.",
+          "anchorIds": [
+            "a2"
+          ]
+        },
+        {
+          "sourceId": "miller10",
+          "value": "Xịt mũi 2 mg/mL.",
+          "anchorIds": [
+            "a3"
+          ]
+        }
+      ],
+      "doses": [
+        {
+          "rowId": "dose-1",
+          "displayGroup": "Naloxone · Hóa giải ức chế hô hấp do opioid sau mổ · không nêu · IV",
+          "purpose": "Hóa giải ức chế hô hấp do opioid sau mổ",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "40–80 mcg mỗi 3–5 phút, chuẩn độ đến khi thông khí đủ và tỉnh táo",
+            "anchorIds": [
+              "a2"
+            ]
+          },
+          "unit": null,
+          "notes": [
+            {
+              "sourceId": "morgan7",
+              "value": "Hiếm khi cần quá 200 mcg.",
+              "anchorIds": [
+                "a5"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-2",
+          "displayGroup": "Naloxone · Hóa giải ức chế hô hấp do opioid chu phẫu, duy trì thông khí · người lớn · IV",
+          "purpose": "Hóa giải ức chế hô hấp do opioid chu phẫu, duy trì thông khí",
+          "population": "người lớn",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "40–80 mcg, lặp lại khi cần",
+            "anchorIds": [
+              "a6"
+            ],
+            "corroborated": true
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-3",
+          "displayGroup": "Naloxone · Hóa giải an thần do opioid sau khai thông đường thở · người lớn · IV",
+          "purpose": "Hóa giải an thần do opioid sau khai thông đường thở",
+          "population": "người lớn",
+          "route": "IV",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "Chuẩn độ 0,3–0,5 mcg/kg",
+            "anchorIds": [
+              "a7",
+              "a8"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-4",
+          "displayGroup": "Naloxone · Chậm thoát mê do opioid · người lớn · IV",
+          "purpose": "Chậm thoát mê do opioid",
+          "population": "người lớn",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "Từng liều 80 mcg",
+            "anchorIds": [
+              "a9"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-5",
+          "displayGroup": "Naloxone · Nghi tác dụng tồn lưu của opioid · không nêu · không nêu",
+          "purpose": "Nghi tác dụng tồn lưu của opioid",
+          "population": "không nêu",
+          "route": "không nêu",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "40 mcg mỗi 2 phút, tối đa 200 mcg",
+            "anchorIds": [
+              "a10"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-6",
+          "displayGroup": "Naloxone · Hóa giải ức chế hô hấp do opioid trục thần kinh · không nêu · không nêu",
+          "purpose": "Hóa giải ức chế hô hấp do opioid trục thần kinh",
+          "population": "không nêu",
+          "route": "không nêu",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "Chuẩn độ từng liều 0,1–0,4 mg",
+            "anchorIds": [
+              "a11"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-7",
+          "displayGroup": "Naloxone · Hóa giải ức chế hô hấp do opioid trục thần kinh, duy trì nếu cần · không nêu · không nêu",
+          "purpose": "Hóa giải ức chế hô hấp do opioid trục thần kinh, duy trì nếu cần",
+          "population": "không nêu",
+          "route": "không nêu",
+          "column": "first",
+          "level": "primary",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "Truyền 0,5–5 mcg/kg/giờ",
+            "anchorIds": [
+              "a12"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        },
+        {
+          "rowId": "dose-8",
+          "displayGroup": "Naloxone · Liều theo bảng nhi khoa · trẻ em · IV",
+          "purpose": "Liều theo bảng nhi khoa",
+          "population": "trẻ em",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,01",
+            "anchorIds": [
+              "a13"
+            ],
+            "corroborated": true
+          },
+          "unit": "mg/kg",
+          "notes": []
+        },
+        {
+          "rowId": "dose-9",
+          "displayGroup": "Naloxone · Hóa giải ức chế hô hấp do opioid mẹ dùng trong 4 giờ cuối chuyển dạ · trẻ sơ sinh · IV",
+          "purpose": "Hóa giải ức chế hô hấp do opioid mẹ dùng trong 4 giờ cuối chuyển dạ",
+          "population": "trẻ sơ sinh",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,1",
+            "anchorIds": [
+              "a14"
+            ]
+          },
+          "unit": "mg/kg",
+          "notes": [
+            {
+              "sourceId": "morgan7",
+              "value": "Có thể khởi phát triệu chứng cai nếu mẹ dùng opioid mạn tính.",
+              "anchorIds": [
+                "a15"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-10",
+          "displayGroup": "Naloxone · Hóa giải ức chế hô hấp do opioid mẹ dùng trong 4 giờ cuối chuyển dạ · trẻ sơ sinh · IM",
+          "purpose": "Hóa giải ức chế hô hấp do opioid mẹ dùng trong 4 giờ cuối chuyển dạ",
+          "population": "trẻ sơ sinh",
+          "route": "IM",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,2",
+            "anchorIds": [
+              "a14"
+            ]
+          },
+          "unit": "mg/kg",
+          "notes": [
+            {
+              "sourceId": "morgan7",
+              "value": "Có thể khởi phát triệu chứng cai nếu mẹ dùng opioid mạn tính.",
+              "anchorIds": [
+                "a15"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-11",
+          "displayGroup": "Naloxone · Giảm tác dụng phụ của opioid trục thần kinh · sản phụ · IV",
+          "purpose": "Giảm tác dụng phụ của opioid trục thần kinh",
+          "population": "sản phụ",
+          "route": "IV",
+          "column": "second",
+          "level": "primary",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "0,1–0,2",
+            "anchorIds": [
+              "a16"
+            ],
+            "corroborated": true
+          },
+          "unit": "mg/giờ",
+          "notes": []
+        },
+        {
+          "rowId": "dose-12",
+          "displayGroup": "Naloxone · Liều đầu hóa giải ức chế hô hấp do opioid theo Miller · không nêu · IV",
+          "purpose": "Liều đầu hóa giải ức chế hô hấp do opioid theo Miller",
+          "population": "không nêu",
+          "route": "IV",
+          "column": "first",
+          "level": "additional",
+          "amount": {
+            "sourceId": "miller10",
+            "value": "0,4–0,8",
+            "anchorIds": [
+              "a17",
+              "a18",
+              "a19"
+            ]
+          },
+          "unit": "mg",
+          "notes": [
+            {
+              "sourceId": "morgan7",
+              "value": "Sau mổ, Morgan nêu chuẩn độ IV.",
+              "anchorIds": [
+                "a20"
+              ]
+            },
+            {
+              "sourceId": "morgan7",
+              "value": "Từng nấc 40–80 mcg (quy đổi 0,04–0,08 mg) mỗi 3–5 phút đến khi thở đủ và tỉnh, hiếm khi cần >200 mcg.",
+              "anchorIds": [
+                "a21"
+              ]
+            },
+            {
+              "sourceId": "morgan7",
+              "value": "Hóa giải đột ngột, hoàn toàn có thể gây tăng huyết áp, phù phổi.",
+              "anchorIds": [
+                "a22"
+              ]
+            }
+          ]
+        },
+        {
+          "rowId": "dose-13",
+          "displayGroup": "Naloxone · Duy trì đối kháng opioid tác dụng kéo dài · không nêu · IM",
+          "purpose": "Duy trì đối kháng opioid tác dụng kéo dài",
+          "population": "không nêu",
+          "route": "IM",
+          "column": "second",
+          "level": "additional",
+          "amount": {
+            "sourceId": "morgan7",
+            "value": "Gấp đôi liều IV cần thiết",
+            "anchorIds": [
+              "a23"
+            ]
+          },
+          "unit": null,
+          "notes": []
+        }
+      ],
+      "onset": [
+        {
+          "condition": "Hóa giải ức chế hô hấp do opioid chu phẫu, chuẩn độ IV",
+          "level": "primary",
+          "time": {
+            "sourceId": "morgan7",
+            "value": "1–2 phút",
+            "anchorIds": [
+              "a24",
+              "a6"
+            ]
+          },
+          "qualitative": false,
+          "notes": []
+        },
+        {
+          "condition": "Naloxone IV trong đoạn về liều khởi đầu của Miller",
+          "level": "additional",
+          "time": {
+            "sourceId": "miller10",
+            "value": "1–2 phút",
+            "anchorIds": [
+              "a19"
+            ]
+          },
+          "qualitative": false,
+          "notes": []
+        }
+      ],
+      "duration": [
+        {
+          "condition": "Naloxone IV trong đoạn chuẩn độ sau mổ",
+          "level": "primary",
+          "time": {
+            "sourceId": "morgan7",
+            "value": "30–45 phút",
+            "anchorIds": [
+              "a25",
+              "a2"
+            ]
+          },
+          "qualitative": false,
+          "notes": []
+        },
+        {
+          "condition": "Naloxone IV trong đoạn về liều khởi đầu của Miller",
+          "level": "additional",
+          "time": {
+            "sourceId": "miller10",
+            "value": "Khoảng 30–60 phút",
+            "anchorIds": [
+              "a19"
+            ]
+          },
+          "qualitative": false,
+          "notes": []
+        }
+      ],
+      "cautions": [
+        {
+          "sourceId": "morgan7",
+          "value": "Ức chế hô hấp có thể tái phát sau opioid tác dụng kéo dài.",
+          "anchorIds": [
+            "a4"
+          ]
+        }
+      ],
+      "missing": [
+        "Thể tích đóng lọ.",
+        "Khởi phát và thời gian tác dụng đường IM."
+      ]
+    }
+  }
+}
