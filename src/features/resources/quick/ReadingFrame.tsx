@@ -60,8 +60,9 @@ export function Explanation({ id, title, ids, children }: {
   }, [open, state?.rail, state?.preview]);
   if (!state?.item) return null;
   const { item, preview, rail, select } = state;
-  const anchors = item.anchors.filter(a => ids.includes(a.anchorId));
-  if (!anchors.length && !children) return null;
+  const anchors = open ? Array.from(new Set(ids)).flatMap(id =>
+    item.anchors.filter(a => a.anchorId === id)) : [];
+  if (!children && !(open ? anchors.length : item.anchors.some(a => ids.includes(a.anchorId)))) return null;
   const trigger = detailId(id);
   const panel = open && !preview && (
     <aside className="quick-explanation" id={trigger + '-panel'} aria-labelledby={trigger + '-heading'}
@@ -75,10 +76,10 @@ export function Explanation({ id, title, ids, children }: {
       {children}
       {anchors.map((a, index) => (
         <div className="quick-origin" key={a.anchorId}>
-          <strong>{anchors.length > 1 && 'Đoạn ' + (index + 1) + ' · '}{book(a.sourceId)}</strong>
+          <strong>{anchors.length > 1 && 'Vị trí ' + (index + 1) + ' · '}{book(a.sourceId)}</strong>
           {a.labels?.length ? <>
             <span>{a.location}</span>
-            <References ids={[a.anchorId]} context={title + ' · Đoạn ' + (index + 1)} inColumn rowId={'detail:' + id + ':' + a.anchorId} />
+            <References ids={[a.anchorId]} context={title + ' · Vị trí ' + (index + 1)} inColumn rowId={'detail:' + id + ':' + a.anchorId} />
           </> : <span>{a.location}</span>}
         </div>
       ))}

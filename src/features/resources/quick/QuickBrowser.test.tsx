@@ -636,6 +636,22 @@ it.each(['drug', 'formula', 'score', 'flowchart'] as const)('nút trang tại t�
   }
 });
 
+it('giữ thứ tự neo của ô liều khi nhiều đoạn cùng một trang có thứ tự khai báo khác', async () => {
+  resolveDetail = summary => {
+    const item = labeled(summary);
+    if (item.content.kind === 'drug') {
+      const [a, b] = item.anchors;
+      item.content.doses[0].amount.anchorIds = [b.anchorId, a.anchorId];
+    }
+    return item;
+  };
+  await mount({ kind: 'quick', itemId: 'drug0', revisionId: 'v1', seq: 41 });
+  await click(page()!.querySelector<HTMLButtonElement>('.quick-explain')!);
+  const ids = Array.from(page()!.querySelectorAll('.quick-origin [data-anchor]'), el => el.getAttribute('data-anchor'));
+  const [a, b] = drug.payload.anchors;
+  expect(ids.slice(0, 2)).toEqual([b.anchorId, a.anchorId]);
+});
+
 it('chỉ dựng một phần chi tiết, trả đúng nguồn khi đóng PDF và nút khi Back', async () => {
   const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(760);
