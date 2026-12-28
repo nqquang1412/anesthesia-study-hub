@@ -507,6 +507,41 @@ it('đổi hướng, thu phóng và mở nguồn không thay đường đã ch�
   expect(button('Bước trước').disabled).toBe(true);
 });
 
+it('về từ Thư viện đưa đích PDF ngoài khung vào tầm nhìn mà không đổi bước', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(3000);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(1400);
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('[data-step=end] .quick-ref button')) {
+      const area = this.closest('.quick-map')!;
+      return new DOMRect(2700 - area.scrollLeft, 1100 - area.scrollTop, 60, 48);
+    }
+    if (this.matches('.quick-map')) return new DOMRect(0, 0, 1600, 800);
+    return rect.call(this);
+  });
+  resolveDetail = labeled;
+  const open = vi.fn();
+  await act(async () => root.render(<Resources openBook={vi.fn()} openQuickLibrary={open} exit={exit} />));
+  await click(button('Lưu đồ'));
+  const source = page()!.querySelector<HTMLButtonElement>('[data-step=end] .quick-ref button')!;
+  mock.mockResolvedValueOnce({ results: [{ status: 'notInLibrary' }] });
+  await click(source);
+  await click(button('Đến Thư viện'));
+  const [position] = open.mock.calls[0] as [QuickReturn];
+  await act(async () => root.render(null));
+  await mount({ ...position.target, position, seq: 11 });
+  expect(document.activeElement?.id).toBe(source.id);
+  const bounds = document.activeElement!.getBoundingClientRect();
+  expect(bounds.left).toBeGreaterThanOrEqual(0);
+  expect(bounds.right).toBeLessThanOrEqual(1600);
+  expect(bounds.top).toBeGreaterThanOrEqual(0);
+  expect(bounds.bottom).toBeLessThanOrEqual(800);
+  expect(page()!.querySelector('.quick-node[aria-current]')?.getAttribute('data-step')).toBe('start');
+  expect(button('Bước trước').disabled).toBe(true);
+});
+
 it('giữ ngoặc cần thiết, không lặp hệ số trong bảng ký hiệu', async () => {
   resolveDetail = summary => {
     const item = read(summary);

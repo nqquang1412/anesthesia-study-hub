@@ -50,7 +50,10 @@ function restoreRow(panel: HTMLElement, point: NonNullable<QuickPosition['focus'
     const top = panel.querySelector('.quick-columns')?.clientHeight ?? 0;
     const y = Math.max(top, Math.min(point.offset, panel.clientHeight - row.offsetHeight));
     panel.scrollTop += offset(panel, row) - y;
-    if (focus) row.focus({ preventScroll: true });
+    if (focus) {
+      row.focus({ preventScroll: true });
+      if (row.closest('.quick-map')) row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
   } else if (focus) {
     panel.querySelector('h2')?.focus();
   }

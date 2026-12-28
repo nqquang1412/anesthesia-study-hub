@@ -132,7 +132,12 @@ function Overview({ nodes, current, go, zoom, setZoom }: View & { zoom: number; 
     stage.style.width = width * factor + 'px';
     stage.style.height = height * factor + 'px';
     graph.current!.style.transform = 'scale(' + factor + ')';
-    if (zoom && current !== nodes[0].id) recenter();
+    // Nguồn có thể nằm xa bước đã chọn khi người đọc kéo sơ đồ.
+    // Chỉ căn đúng được sau khi đo lại kích thước của toàn bộ sơ đồ.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && area.contains(focused) && focused.closest('.quick-ref')) {
+      center(area, focused);
+    } else if (zoom && current !== nodes[0].id) recenter();
     else { area.scrollTop = 0; area.scrollLeft = 0; }
   }, [factor, zoom, current, width, height, nodes]);
   return (
