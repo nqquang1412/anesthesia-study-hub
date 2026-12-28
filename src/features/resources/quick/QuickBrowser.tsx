@@ -281,7 +281,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
         <nav className="quick-compact-bar" aria-label="Điều hướng bài" data-scrolled={pastHeading || undefined}>
           <button type="button" className="ash-btn quick-index" data-variant="ghost"
             aria-label="Danh mục" title="Danh mục" onClick={back}>
-            <ChevronLeft size={18} aria-hidden="true" /><span>Danh mục</span>
+            <ChevronLeft size={16} aria-hidden="true" /><span>Danh mục</span>
           </button>
           {pastHeading && (
             <button type="button" className="ash-btn quick-current" data-variant="ghost"
