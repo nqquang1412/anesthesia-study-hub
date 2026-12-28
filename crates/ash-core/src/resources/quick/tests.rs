@@ -110,9 +110,19 @@ fn embedded_pack_pins_every_approved_item_without_skips_or_internal_leaks() {
     for item in &release.items {
         let detail = item.detail(&c).unwrap();
         let lower = detail.to_string().to_lowercase();
+        // Không cấm cụm từ lâm sàng "quy trình" vì các lưu đồ R1 (DAS/RCUK) dùng hợp lệ
+        // ("quy trình đã huấn luyện", "quy trình của cơ sở"); với từ ngắn tiếng Anh dùng
+        // khớp ranh giới từ để không bắt nhầm từ y khoa như "tissue".
+        for forbidden_word in ["worker", "issue"] {
+            assert!(
+                !lower
+                    .split(|ch: char| !ch.is_alphanumeric())
+                    .any(|token| token == forbidden_word),
+                "{} leaked word {forbidden_word}",
+                item.item_id
+            );
+        }
         for forbidden in [
-            "worker",
-            "issue",
             "phiếu",
             "bản nháp",
             "người soạn",
