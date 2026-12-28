@@ -61,7 +61,7 @@ export function Explanation({ id, title, ids, children }: {
       <div className="quick-explanation-title">
         <h3 id={trigger + '-heading'} ref={heading} tabIndex={-1}>{title}</h3>
         <button type="button" aria-label="Đóng chi tiết" className="ash-btn" data-variant="ghost"
-          onClick={() => select()}><X size={18} aria-hidden="true" /></button>
+          onClick={() => select()}><X size={20} aria-hidden="true" /></button>
       </div>
       {children}
       {anchors.map(a => (
