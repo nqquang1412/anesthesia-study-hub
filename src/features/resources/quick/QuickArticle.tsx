@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { QuickFlow, type FlowProps } from './QuickFlow';
 import { quantityText } from './quantityText';
 import { Drug, type Expansion } from './Drug';
+import { GuidelineView } from './GuidelineView';
 import { Examples, Explanation } from './ReadingFrame';
 import './formula.css';
 import { Notes, ReferenceProvider, References, type ReferenceProps } from './References';
@@ -139,9 +140,10 @@ export function QuickArticle({ item, onOpenR1, active, onSelect, flow, tight, ..
         </>
       )}
       {content.kind === 'flowchart' && <QuickFlow nodes={content.nodes} {...flow} scope={lead && scope} />}
+      {content.kind === 'guideline' && <GuidelineView content={content} />}
       {content.kind !== 'drug' && r1 && (
         <button type="button" className="ash-btn" data-variant="secondary" onClick={() => onOpenR1(item)}>
-          {content.kind === 'flowchart' ? 'Mở trạm OSCE' : 'Mở trong Sổ tay'}
+          {(content.kind === 'flowchart' || r1.targetKind === 'osce') ? 'Mở trạm OSCE' : 'Mở trong Sổ tay'}
         </button>
       )}
       <h3>Nguồn</h3>
