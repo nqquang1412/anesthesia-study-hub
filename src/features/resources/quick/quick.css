@@ -353,9 +353,9 @@
   grid-row: 1;
   align-self: start;
   min-width: var(--control-min);
-  font-size: 0;
   gap: 0;
 }
+.quick-purpose > .quick-explain span { display: none; }
 .quick-doses .quick-more {
   color: var(--accent);
   font-size: var(--type-label);

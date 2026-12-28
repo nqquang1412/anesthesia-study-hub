@@ -94,7 +94,7 @@ export function Explanation({ id, title, ids, children }: {
           requested.current = !open;
           select(open ? undefined : id);
         }}>
-        <BookOpenText size={16} aria-hidden="true" />Chi tiết
+        <BookOpenText size={16} aria-hidden="true" /><span>Chi tiết</span>
       </button>
       {rail && panel ? createPortal(panel, rail) : panel}
     </>
