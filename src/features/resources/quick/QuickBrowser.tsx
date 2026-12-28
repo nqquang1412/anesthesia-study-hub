@@ -12,6 +12,7 @@ import type { SourceSelection } from './useQuickPreview';
 import { useSourceLayout } from './useSourceLayout';
 import { QuickSourcePane } from './QuickSourcePane';
 import { QuickArticle } from './QuickArticle';
+import type { FlowPosition } from './QuickFlow';
 import { detailId, ReadingFrame } from './ReadingFrame';
 import './quick.css';
 
@@ -23,6 +24,7 @@ export type QuickPosition = {
   articleTop?: number;
   expanded?: Set<string>;
   explanation?: string;
+  flow?: FlowPosition;
   focus?: { id: string; offset: number; origin?: { id: string; offset: number; articleTop: number } };
 };
 
@@ -207,6 +209,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     report('');
     setSource(undefined);
     setExpanded(new Set());
+    position.current.flow = undefined;
     explain(undefined);
     position.current.explanation = undefined;
     point.current = undefined;
@@ -322,6 +325,19 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
                 {!split && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}
               </header>
               {detail ? <QuickArticle item={detail} onOpenR1={onOpenR1} active={active}
+                flow={{
+                  initial: position.current.flow,
+                  onRemember: next => {
+                    const previous = position.current.flow;
+                    if (explanation && previous && (previous.trail !== next.trail ||
+                        (next.mode === 'step' && explanation !== 'step:' + next.trail.at(-1)))) {
+                      explain(undefined);
+                      position.current.explanation = undefined;
+                    }
+                    position.current.flow = next;
+                  },
+                  preferMap: !large && width - (menuFits ? 14.5 * scale : 0) - 56 >= 50 * scale,
+                }}
                 onSelect={selectSource} expanded={expanded} toggleGroup={toggleGroup} /> : (
                 <InlineStatus busy={!error} busyLabel="Đang mở…" error={error || null} errorFormatted
                   action={error && <button type="button" className="ash-btn" data-variant="secondary"

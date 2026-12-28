@@ -94,7 +94,7 @@ export function References({ ids, rowId, context, inColumn }: Props) {
         const anchor = targets[0];
         const title = book(anchor.sourceId);
         if (!pages.length) return (
-          <span key={anchor.anchorId} className="quick-ref-location">{!inColumn && title + ' '}{anchor.location}</span>
+          <span key={anchor.anchorId} data-anchor={anchor.anchorId} className="quick-ref-location">{!inColumn && title + ' '}{anchor.location}</span>
         );
         const grouped = targets.length > 1;
         return (
