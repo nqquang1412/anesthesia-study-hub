@@ -429,7 +429,27 @@
   justify-content: start;
 }
 
-/* Chỉ so sánh ngang khi mỗi nguồn đủ chỗ cho cả lượng, đơn vị và nút trang. */
+/* Trên tablet, hai sách dùng chung hàng chỉ định. Khi hẹp, giữ nhãn ngay cạnh giá trị. */
+@container quick (width < 36rem) {
+  .quick-row .quick-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 24%) minmax(0, 1fr);
+    gap: var(--space-8);
+    align-items: baseline;
+  }
+  .quick-row .quick-cell .quick-quantity { row-gap: var(--space-2); }
+  .quick-dose-notes .quick-note .quick-ref { vertical-align: middle; }
+}
+@container quick (width < 17rem) {
+  .quick-row .quick-cell { display: block; }
+}
+@container quick (width >= 36rem) {
+  :where(:root:not([data-text-zoom="large"])) .quick-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quick-row .quick-purpose { grid-column: 1 / -1; }
+}
+/* Khi đủ chỗ, hiển thị chỉ định và hai nguồn cạnh nhau. */
 @container quick (width >= 50rem) {
   :where(:root:not([data-text-zoom="large"])) .quick-facts {
     grid-auto-flow: column;
@@ -453,6 +473,7 @@
       background: var(--surface-paper-bg);
       border-bottom: 1px solid var(--text-primary);
     }
+    .quick-row .quick-purpose { grid-column: auto; }
     .quick-purpose { grid-template-columns: minmax(0, 1fr) 5.5rem var(--control-min); }
     .quick-row:has(.quick-explanation) .quick-purpose { grid-column: 1 / -1; }
     .quick-row:has(.quick-explanation) .quick-purpose + .quick-cell { grid-column: 2; }
