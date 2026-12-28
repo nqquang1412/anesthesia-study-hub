@@ -1,0 +1,389 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-huyet-ap-trung-binh",
+  "revisionId": "4262c50b-8082-5441-96de-756724cddd8e",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "84413a8a6cbd71e69de6245a40b0ef91334992a82ea6e406d7612cbd466d3c26",
+  "payload": {
+    "title": "Huyết áp trung bình",
+    "aliases": [
+      "MAP",
+      "HATB",
+      "huyết áp động mạch trung bình",
+      "mean arterial pressure"
+    ],
+    "group": "Huyết động",
+    "scope": "Ước tính từ huyết áp tâm thu và tâm trương của cùng chu kỳ tim.",
+    "sources": [
+      {
+        "sourceId": "mgh10",
+        "author": "Richard M. Pino và cộng sự",
+        "title": "MGH",
+        "edition": "10",
+        "version": "Clinical Anesthesia Procedures of the Massachusetts General Hospital, ấn bản 10 (2021)",
+        "location": "Chương Theo dõi, mục Đo huyết áp",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Chương 32, mục đo huyết áp động mạch",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "morgan7",
+        "author": "John F. Butterworth IV, David C. Mackey, John D. Wasnick",
+        "title": "Morgan",
+        "edition": "7",
+        "version": "Morgan & Mikhail's Clinical Anesthesiology, ấn bản 7 (2022)",
+        "location": "Chương 5, mục Huyết áp động mạch · Morgan 7 · Chương 20, Arterial blood pressure",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "mo-133",
+        "sourceId": "morgan7",
+        "location": "Chương 5, mục Huyết áp động mạch",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 100,
+            "rects": [
+              [
+                0.565059,
+                0.833917,
+                0.323349,
+                0.015281
+              ],
+              [
+                0.433763,
+                0.881082,
+                0.055726,
+                0.009302
+              ],
+              [
+                0.507197,
+                0.869689,
+                0.125283,
+                0.012416
+              ],
+              [
+                0.565833,
+                0.894875,
+                0.007204,
+                0.009437
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 133,
+            "rects": [
+              [
+                0.39625,
+                0.232879,
+                0.523652,
+                0.017405
+              ],
+              [
+                0.074485,
+                0.254659,
+                0.078578,
+                0.01358
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-1329",
+        "sourceId": "miller10",
+        "location": "Chương 32, mục đo huyết áp động mạch",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 1329,
+            "rects": [
+              [
+                0.466982,
+                0.455391,
+                0.031028,
+                0.008126
+              ],
+              [
+                0.094413,
+                0.467405,
+                0.403788,
+                0.012811
+              ],
+              [
+                0.094128,
+                0.482872,
+                0.403842,
+                0.011366
+              ],
+              [
+                0.094386,
+                0.49545,
+                0.403557,
+                0.012801
+              ],
+              [
+                0.094087,
+                0.510916,
+                0.133776,
+                0.011356
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 1329,
+            "rects": [
+              [
+                0.441863,
+                0.462797,
+                0.052663,
+                0.008736
+              ],
+              [
+                0.093791,
+                0.476373,
+                0.402337,
+                0.011418
+              ],
+              [
+                0.093529,
+                0.490421,
+                0.401209,
+                0.011418
+              ],
+              [
+                0.093578,
+                0.50447,
+                0.400964,
+                0.009195
+              ],
+              [
+                0.093578,
+                0.518519,
+                0.132827,
+                0.009195
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mo-592",
+        "sourceId": "morgan7",
+        "location": "Morgan 7 · Chương 20, Arterial blood pressure",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 495,
+            "rects": [
+              [
+                0.578103,
+                0.13642,
+                0.319056,
+                0.015281
+              ],
+              [
+                0.377235,
+                0.180648,
+                0.235486,
+                0.015151
+              ],
+              [
+                0.629996,
+                0.172193,
+                0.059142,
+                0.012416
+              ],
+              [
+                0.655727,
+                0.19738,
+                0.007204,
+                0.009437
+              ],
+              [
+                0.167298,
+                0.229063,
+                0.743731,
+                0.015281
+              ],
+              [
+                0.167897,
+                0.251392,
+                0.150537,
+                0.012523
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 592,
+            "rects": [
+              [
+                0.844779,
+                0.380928,
+                0.050343,
+                0.013011
+              ],
+              [
+                0.073725,
+                0.402386,
+                0.416348,
+                0.017405
+              ],
+              [
+                0.073676,
+                0.500871,
+                0.821642,
+                0.017405
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mg-261",
+        "sourceId": "mgh10",
+        "location": "Chương Theo dõi, mục Đo huyết áp",
+        "pages": [
+          {
+            "editionId": "mgh10",
+            "pdfPage": 261,
+            "rects": [
+              [
+                0.87067,
+                0.125576,
+                0.047378,
+                0.008405
+              ],
+              [
+                0.200055,
+                0.138548,
+                0.414575,
+                0.012879
+              ]
+            ]
+          },
+          {
+            "editionId": "mgh10_en",
+            "pdfPage": 261,
+            "rects": [
+              [
+                0.769367,
+                0.103542,
+                0.120602,
+                0.009212
+              ],
+              [
+                0.202994,
+                0.117658,
+                0.388194,
+                0.011834
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "formula",
+      "result": "MAP",
+      "expression": {
+        "kind": "binary",
+        "op": "divide",
+        "left": {
+          "kind": "binary",
+          "op": "add",
+          "left": {
+            "kind": "symbol",
+            "id": "SBP"
+          },
+          "right": {
+            "kind": "binary",
+            "op": "multiply",
+            "left": {
+              "kind": "coefficient",
+              "value": "2",
+              "anchorIds": [
+                "mo-133"
+              ]
+            },
+            "right": {
+              "kind": "symbol",
+              "id": "DBP"
+            }
+          }
+        },
+        "right": {
+          "kind": "coefficient",
+          "value": "3",
+          "anchorIds": [
+            "mo-133"
+          ]
+        }
+      },
+      "symbols": [
+        {
+          "id": "SBP",
+          "label": "Huyết áp tâm thu",
+          "domain": "Cùng một lần đo với DBP",
+          "anchorIds": [
+            "mo-133"
+          ],
+          "unit": "mmHg"
+        },
+        {
+          "id": "DBP",
+          "label": "Huyết áp tâm trương",
+          "domain": "Cùng một lần đo với SBP",
+          "anchorIds": [
+            "mo-133"
+          ],
+          "unit": "mmHg"
+        }
+      ],
+      "limits": [
+        {
+          "sourceId": "miller10",
+          "value": "Miller giới hạn phép gần đúng này ở nhịp tim chậm. Khi tim đập nhanh, thì tâm trương ngắn lại.",
+          "anchorIds": [
+            "ml-1329"
+          ]
+        }
+      ],
+      "reference": [
+        {
+          "label": "Miller và Morgan",
+          "value": "DBP + (SBP − DBP) / 3",
+          "anchorIds": [
+            "ml-1329",
+            "mo-592",
+            "mo-133"
+          ]
+        },
+        {
+          "label": "Cách viết tương đương của MGH (bổ sung)",
+          "value": "Tâm trương + 1/3 × (tâm thu − tâm trương)",
+          "anchorIds": [
+            "mg-261"
+          ]
+        }
+      ],
+      "unit": "mmHg"
+    }
+  }
+}

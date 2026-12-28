@@ -1,0 +1,743 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-ong-noi-khi-quan-tre-em",
+  "revisionId": "0f7a3291-2367-59a4-a9d3-b98142f2173a",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "03e5a06141dc3d6000de51a5b47ad9709ac6278ece4514e7764e541c945de600",
+  "payload": {
+    "title": "Cỡ và độ sâu ống nội khí quản trẻ em",
+    "aliases": [
+      "ETT trẻ em",
+      "công thức Cole",
+      "cỡ ống NKQ"
+    ],
+    "group": "Nhi khoa",
+    "scope": "Chỉ tính đồng thời cả bốn biểu thức ở trẻ trên 2 tuổi. Cỡ ống là đường kính trong (mm), độ sâu tính bằng cm.",
+    "sources": [
+      {
+        "sourceId": "mgh10",
+        "author": "Richard M. Pino và cộng sự",
+        "title": "MGH",
+        "edition": "10",
+        "version": "Clinical Anesthesia Procedures of the Massachusetts General Hospital, ấn bản 10 (2021)",
+        "location": "Chương về hồi sức trẻ em, mục Ống nội khí quản",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "miller10",
+        "author": "Michael A. Gropper và cộng sự",
+        "title": "Miller",
+        "edition": "10",
+        "version": "Miller's Anesthesia, ấn bản 10 (2024)",
+        "location": "Chương 75, mục chọn ống nội khí quản",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "morgan7",
+        "author": "John F. Butterworth IV, David C. Mackey, John D. Wasnick",
+        "title": "Morgan",
+        "edition": "7",
+        "version": "Morgan & Mikhail's Clinical Anesthesiology, ấn bản 7 (2022)",
+        "location": "Chương 42, mục Đặt nội khí quản · Chương 42, mục Chiều dài ống",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "oxford5",
+        "author": "Rachel Freedman, Lara Herbert, Aidan O'Donnell, Nicola Ross",
+        "title": "Oxford",
+        "edition": "5",
+        "version": "Oxford Handbook of Anaesthesia, ấn bản 5 (2022)",
+        "location": "Chương 36, Bảng 36.10 và mục chiều dài ống",
+        "checked": "2026-12-28",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "mo-1467",
+        "sourceId": "morgan7",
+        "location": "Chương 42, mục Đặt nội khí quản",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1236,
+            "rects": [
+              [
+                0.270325,
+                0.829444,
+                0.357296,
+                0.014612
+              ],
+              [
+                0.197664,
+                0.660196,
+                0.352201,
+                0.015281
+              ],
+              [
+                0.197529,
+                0.688701,
+                0.713713,
+                0.015281
+              ],
+              [
+                0.167218,
+                0.708298,
+                0.744055,
+                0.015281
+              ],
+              [
+                0.167296,
+                0.728786,
+                0.495029,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1237,
+            "rects": [
+              [
+                0.384754,
+                0.096332,
+                0.356562,
+                0.015964
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1467,
+            "rects": [
+              [
+                0.328211,
+                0.498977,
+                0.342549,
+                0.017405
+              ],
+              [
+                0.110686,
+                0.539697,
+                0.77049,
+                0.017405
+              ],
+              [
+                0.073775,
+                0.561477,
+                0.780784,
+                0.017405
+              ],
+              [
+                0.07348,
+                0.583258,
+                0.742181,
+                0.017367
+              ],
+              [
+                0.878922,
+                0.822841,
+                0.027108,
+                0.01358
+              ],
+              [
+                0.074338,
+                0.844621,
+                0.535441,
+                0.018068
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ml-3031",
+        "sourceId": "miller10",
+        "location": "Chương 75, mục chọn ống nội khí quản",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3031,
+            "rects": [
+              [
+                0.308192,
+                0.56855,
+                0.170282,
+                0.011848
+              ],
+              [
+                0.074556,
+                0.583191,
+                0.190303,
+                0.011836
+              ],
+              [
+                0.284469,
+                0.598352,
+                0.193905,
+                0.011316
+              ],
+              [
+                0.074896,
+                0.613026,
+                0.14043,
+                0.01126
+              ],
+              [
+                0.137158,
+                0.670956,
+                0.341344,
+                0.011859
+              ]
+            ]
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3031,
+            "rects": [
+              [
+                0.340686,
+                0.560664,
+                0.129232,
+                0.009195
+              ],
+              [
+                0.073922,
+                0.574649,
+                0.170065,
+                0.011533
+              ],
+              [
+                0.234297,
+                0.588761,
+                0.235294,
+                0.011443
+              ],
+              [
+                0.074183,
+                0.60281,
+                0.222132,
+                0.011627
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mg-746",
+        "sourceId": "mgh10",
+        "location": "Chương về hồi sức trẻ em, mục Ống nội khí quản",
+        "pages": [
+          {
+            "editionId": "mgh10",
+            "pdfPage": 746,
+            "rects": [
+              [
+                0.558636,
+                0.064891,
+                0.39272,
+                0.010766
+              ],
+              [
+                0.200544,
+                0.077206,
+                0.531831,
+                0.010766
+              ],
+              [
+                0.265499,
+                0.08952,
+                0.670181,
+                0.010766
+              ],
+              [
+                0.200476,
+                0.101883,
+                0.151242,
+                0.010718
+              ],
+              [
+                0.235275,
+                0.11415,
+                0.623661,
+                0.010766
+              ]
+            ]
+          },
+          {
+            "editionId": "mgh10_en",
+            "pdfPage": 746,
+            "rects": [
+              [
+                0.553117,
+                0.060225,
+                0.398404,
+                0.008875
+              ],
+              [
+                0.202212,
+                0.070925,
+                0.345941,
+                0.008875
+              ],
+              [
+                0.866908,
+                0.071037,
+                0.085347,
+                0.006909
+              ],
+              [
+                0.202212,
+                0.081624,
+                0.646034,
+                0.008875
+              ],
+              [
+                0.617022,
+                0.092324,
+                0.334987,
+                0.008875
+              ],
+              [
+                0.20204,
+                0.103024,
+                0.22256,
+                0.008875
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "ox-931",
+        "sourceId": "oxford5",
+        "location": "Chương 36, Bảng 36.10 và mục chiều dài ống",
+        "pages": [
+          {
+            "editionId": "oxford5",
+            "pdfPage": 931,
+            "rects": [
+              [
+                0.126115,
+                0.097854,
+                0.402856,
+                0.012674
+              ],
+              [
+                0.131323,
+                0.223947,
+                0.098234,
+                0.010191
+              ],
+              [
+                0.516552,
+                0.223947,
+                0.365283,
+                0.012344
+              ],
+              [
+                0.516484,
+                0.23847,
+                0.327494,
+                0.012344
+              ],
+              [
+                0.515842,
+                0.253515,
+                0.373148,
+                0.011274
+              ],
+              [
+                0.515933,
+                0.267745,
+                0.045173,
+                0.011988
+              ],
+              [
+                0.158154,
+                0.492345,
+                0.537536,
+                0.015493
+              ],
+              [
+                0.140227,
+                0.511978,
+                0.352392,
+                0.015493
+              ],
+              [
+                0.754562,
+                0.384209,
+                0.144608,
+                0.014369
+              ],
+              [
+                0.138793,
+                0.401835,
+                0.566022,
+                0.013857
+              ]
+            ]
+          },
+          {
+            "editionId": "oxford5_en",
+            "pdfPage": 931,
+            "rects": [
+              [
+                0.121533,
+                0.098936,
+                0.453292,
+                0.00959
+              ],
+              [
+                0.122031,
+                0.237048,
+                0.085605,
+                0.012622
+              ],
+              [
+                0.314585,
+                0.237048,
+                0.210586,
+                0.012622
+              ],
+              [
+                0.315391,
+                0.254525,
+                0.524744,
+                0.012622
+              ],
+              [
+                0.338396,
+                0.269224,
+                0.276562,
+                0.012622
+              ],
+              [
+                0.163759,
+                0.518928,
+                0.434007,
+                0.014425
+              ],
+              [
+                0.138247,
+                0.537711,
+                0.008629,
+                0.005007
+              ],
+              [
+                0.164653,
+                0.535587,
+                0.25446,
+                0.014425
+              ],
+              [
+                0.139175,
+                0.418975,
+                0.75024,
+                0.014284
+              ],
+              [
+                0.138931,
+                0.435633,
+                0.107451,
+                0.012716
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "anchorId": "mo-1468",
+        "sourceId": "morgan7",
+        "location": "Chương 42, mục Chiều dài ống",
+        "pages": [
+          {
+            "editionId": "morgan7",
+            "pdfPage": 1237,
+            "rects": [
+              [
+                0.199616,
+                0.224604,
+                0.334898,
+                0.015281
+              ],
+              [
+                0.652334,
+                0.25311,
+                0.25867,
+                0.015281
+              ],
+              [
+                0.167218,
+                0.272706,
+                0.077617,
+                0.015281
+              ]
+            ]
+          },
+          {
+            "editionId": "morgan7_en",
+            "pdfPage": 1468,
+            "rects": [
+              [
+                0.329461,
+                0.127765,
+                0.342525,
+                0.017405
+              ],
+              [
+                0.600735,
+                0.168485,
+                0.302304,
+                0.017405
+              ],
+              [
+                0.074412,
+                0.190246,
+                0.32826,
+                0.017424
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "formula",
+      "result": "Cỡ ống (mm) hoặc độ sâu (cm)",
+      "expression": {
+        "kind": "cases",
+        "branches": [
+          {
+            "condition": "Ống không bóng chèn, đường kính trong (mm)",
+            "expression": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "symbol",
+                  "id": "Tuổi"
+                },
+                "right": {
+                  "kind": "coefficient",
+                  "value": "4",
+                  "anchorIds": [
+                    "mo-1467",
+                    "ml-3031"
+                  ]
+                }
+              },
+              "right": {
+                "kind": "coefficient",
+                "value": "4",
+                "anchorIds": [
+                  "mo-1467",
+                  "ml-3031"
+                ]
+              }
+            },
+            "anchorIds": [
+              "mo-1467",
+              "ml-3031"
+            ]
+          },
+          {
+            "condition": "Ống có bóng chèn, đường kính trong (mm)",
+            "expression": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "symbol",
+                  "id": "Tuổi"
+                },
+                "right": {
+                  "kind": "coefficient",
+                  "value": "4",
+                  "anchorIds": [
+                    "mg-746",
+                    "ox-931"
+                  ]
+                }
+              },
+              "right": {
+                "kind": "coefficient",
+                "value": "3,5",
+                "anchorIds": [
+                  "mg-746",
+                  "ox-931"
+                ]
+              }
+            },
+            "anchorIds": [
+              "mg-746",
+              "ox-931"
+            ]
+          },
+          {
+            "condition": "Độ sâu đường miệng (cm)",
+            "expression": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "symbol",
+                  "id": "Tuổi"
+                },
+                "right": {
+                  "kind": "coefficient",
+                  "value": "2",
+                  "anchorIds": [
+                    "mo-1468"
+                  ]
+                }
+              },
+              "right": {
+                "kind": "coefficient",
+                "value": "12",
+                "anchorIds": [
+                  "mo-1468"
+                ]
+              }
+            },
+            "anchorIds": [
+              "mo-1468",
+              "ox-931",
+              "mg-746"
+            ]
+          },
+          {
+            "condition": "Độ sâu đường mũi (cm)",
+            "expression": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "symbol",
+                  "id": "Tuổi"
+                },
+                "right": {
+                  "kind": "coefficient",
+                  "value": "2",
+                  "anchorIds": [
+                    "ox-931"
+                  ]
+                }
+              },
+              "right": {
+                "kind": "coefficient",
+                "value": "15",
+                "anchorIds": [
+                  "ox-931"
+                ]
+              }
+            },
+            "anchorIds": [
+              "ox-931"
+            ]
+          }
+        ]
+      },
+      "symbols": [
+        {
+          "id": "Tuổi",
+          "label": "Tuổi",
+          "domain": "MGH và Oxford áp dụng cả hai công thức cỡ ống cho trẻ trên 2 tuổi. MGH ước tính độ sâu đường miệng theo tuổi ở trẻ trên 1 tuổi. Oxford không nêu ngưỡng tuổi cho độ sâu đường miệng và đường mũi. Khi tính cả bốn biểu thức, lấy mốc trên 2 tuổi.",
+          "anchorIds": [
+            "mg-746",
+            "ox-931"
+          ],
+          "unit": "năm"
+        }
+      ],
+      "limits": [
+        {
+          "sourceId": "morgan7",
+          "value": "Chỉ là ước tính ban đầu. Trẻ sinh non dùng ống 2,5–3 mm, trẻ đủ tháng 3–3,5 mm. Chuẩn bị thêm ống lớn hơn và nhỏ hơn 0,5 mm.",
+          "anchorIds": [
+            "mo-1467"
+          ]
+        },
+        {
+          "sourceId": "morgan7",
+          "value": "Xác nhận vị trí bằng nghe phổi và đánh giá lâm sàng.",
+          "anchorIds": [
+            "mo-1468"
+          ]
+        },
+        {
+          "sourceId": "oxford5",
+          "value": "Cỡ ống có bóng chèn có thể thay đổi theo nhà sản xuất. Xem thông tin trên bao bì.",
+          "anchorIds": [
+            "ox-931"
+          ],
+          "supplementary": true
+        }
+      ],
+      "reference": [
+        {
+          "label": "Trẻ dưới 1 tuổi, MGH (bổ sung)",
+          "value": "Không bóng 3,5 mm, có bóng 3 mm",
+          "anchorIds": [
+            "mg-746"
+          ]
+        },
+        {
+          "label": "Trẻ 1–2 tuổi, MGH (bổ sung)",
+          "value": "Không bóng 4 mm, có bóng 3,5 mm",
+          "anchorIds": [
+            "mg-746"
+          ]
+        },
+        {
+          "label": "Độ sâu ở sơ sinh và nhũ nhi, MGH (bổ sung)",
+          "value": "Đường miệng, cỡ ống (mm) × 3 cho độ sâu ở răng (cm).",
+          "anchorIds": [
+            "mg-746"
+          ]
+        },
+        {
+          "label": "Độ sâu đường miệng · Oxford (bổ sung)",
+          "value": "Có thể lấy cỡ ống (mm) × 3 để ước tính độ sâu (cm).",
+          "anchorIds": [
+            "ox-931"
+          ]
+        },
+        {
+          "label": "Rò khí · Miller",
+          "value": "Ống không bóng chèn, rò nhẹ ở 20–30 cmH₂O.",
+          "anchorIds": [
+            "ml-3031"
+          ]
+        },
+        {
+          "label": "Rò khí · Morgan",
+          "value": "Xác nhận cỡ ống đúng và độ căng bóng chèn phù hợp khi ống đi qua thanh quản dễ dàng và xuất hiện rò khí ở áp lực đường thở 15–25 cmH₂O.",
+          "anchorIds": [
+            "mo-1467"
+          ]
+        },
+        {
+          "label": "Rò khí · Oxford (bổ sung)",
+          "value": "Thông khí đủ và nghe rò nhẹ ở 20 cmH₂O.",
+          "anchorIds": [
+            "ox-931"
+          ]
+        }
+      ]
+    }
+  }
+}
