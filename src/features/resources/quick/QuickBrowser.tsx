@@ -68,7 +68,7 @@ type Props = {
   onLibrary?: OpenQuickLibrary;
 };
 
-const searchLabel = 'Tìm thuốc, công thức, lưu đồ';
+const searchLabel = 'Tìm thuốc, công thức, lưu đồ, khuyến cáo';
 
 export function QuickBrowser({ catalog: { items, skipped }, position, onChange, onOpenR1, onLibrary }: Props) {
   const { target } = position.current;
@@ -363,6 +363,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
               <header>
                 <h2 id="quick-title" tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
                 {detail && <span>{detail.content.kind === 'drug' ? detail.content.class.value
+                  : detail.content.kind === 'guideline' ? detail.content.organization
                   : detail.kind === 'score' ? 'Thang điểm' : detail.aliases[0]}</span>}
                 {split && doseLink}
                 {!split && !compact && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}

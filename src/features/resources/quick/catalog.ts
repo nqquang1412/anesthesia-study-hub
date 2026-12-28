@@ -4,7 +4,7 @@ import { normalizeViSearch } from '../../../lib/vietnameseSearch';
 import type { Detail } from '../model';
 import { quickList, type QuickCatalog, type QuickDetail, type QuickSummary } from './model';
 
-export const categories = { drug: 'Thuốc', formula: 'Công thức', flowchart: 'Lưu đồ' };
+export const categories = { drug: 'Thuốc', formula: 'Công thức', flowchart: 'Lưu đồ', guideline: 'Khuyến cáo' };
 export type Category = keyof typeof categories;
 export const category = (item: QuickSummary): Category => item.kind === 'score' ? 'formula' : item.kind;
 
@@ -27,11 +27,18 @@ export function searchQuick(items: QuickSummary[], query: string) {
 export function matchesR1(item: QuickDetail, detail: Detail) {
   const { r1, kind } = item;
   const { pack, heads } = detail;
-  return r1 && kind !== 'drug' && detail.itemId === r1.itemId &&
-    pack?.packVersion === 'R1' && pack.itemId === r1.itemId &&
+  const allowedKinds = kind === 'guideline'
+    ? ['osce', 'score', 'formula']
+    : [kind === 'flowchart' ? 'osce' : kind];
+  return Boolean(
+    r1 && kind !== 'drug' && detail.itemId === r1.itemId &&
+    (pack?.packVersion === 'R1' || pack?.packVersion === 'R2') &&
+    pack.itemId === r1.itemId &&
     pack.revisionId === r1.revisionId && pack.sha256 === r1.sha256 &&
     heads.length === 1 && !heads[0].deleted && heads[0].revisionId === r1.revisionId &&
-    heads[0].payload.kind === (kind === 'flowchart' ? 'osce' : kind);
+    allowedKinds.includes(heads[0].payload.kind) &&
+    (!r1.targetKind || heads[0].payload.kind === r1.targetKind),
+  );
 }
 
 export function useQuickCatalog(enabled: boolean) {

@@ -38,6 +38,12 @@ export type Expression =
   | { kind: 'cases'; branches: { condition: string; expression: Expression; anchorIds: string[] }[] }
   | { kind: 'binary'; op: 'add' | 'subtract' | 'multiply' | 'divide'; left: Expression; right: Expression };
 export type Lookup = { label: string; value: string; anchorIds: string[] };
+export type GuidelineRec = {
+  section: string;
+  statement: Cited;
+  strength?: string;
+  textbookAnchorIds?: string[];
+};
 export type Content =
   | {
       kind: 'drug';
@@ -59,14 +65,24 @@ export type Content =
       reference: Lookup[];
     }
   | { kind: 'score'; criteria: Lookup[]; total: string; interpretations: Lookup[] }
-  | { kind: 'flowchart'; nodes: Step[] };
+  | { kind: 'flowchart'; nodes: Step[] }
+  | {
+      kind: 'guideline';
+      organization: string;
+      publishedYear: number;
+      supersedes?: string;
+      keyUpdates: Cited[];
+      recommendations: GuidelineRec[];
+      thresholds?: Lookup[];
+      pitfalls?: Cited[];
+    };
 
 export type QuickSummary = Key & {
   kind: Content['kind'];
   title: string;
   aliases: string[];
   group: string;
-  r1: (Key & { sha256: string }) | null;
+  r1: (Key & { sha256: string; targetKind?: 'osce' | 'score' | 'formula' }) | null;
 };
 
 export type QuickCatalog = { items: QuickSummary[]; skipped: number; pausedRun?: string };
