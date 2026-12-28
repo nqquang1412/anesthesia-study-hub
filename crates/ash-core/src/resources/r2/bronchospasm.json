@@ -1,0 +1,98 @@
+{
+  "itemId": "9aed4c9d-caa9-54b2-a4db-a4daf7302e51",
+  "revisionId": "1fe87e84-6172-5482-81d3-ad24ca81ab01",
+  "language": "vi",
+  "sha256": "0cda1f8cf8ec5ead521b7076107580e5c12ef5650ca859778cb7e58f7a8873a2",
+  "payload": {
+    "kind": "osce",
+    "title": "Co thắt phế quản nặng trong gây mê",
+    "scope": "Tình huống giả định áp lực đường thở đỉnh tăng vọt, sườn lên EtCO₂ dốc kéo dài ('vây cá mập') sau đặt NKQ. Phục vụ học tập (non-CDS).",
+    "tags": "BRONCHOSPASM HEN COPD OSCE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 24, tr. 732",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn câu hỏi nhớ lại phục vụ học tập cá nhân"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Áp lực đường thở vọt cao sau đặt ống kèm thở khò khè/phổi im lặng. Nêu các nguyên nhân cơ học phải loại trừ ngay kèm bước đầu tay.",
+        "answer": "Chuyển FiO₂ 100%, bóp bóng tay cảm nhận độ giãn nở, loại trừ ngay ống NKQ gập/tắc đờm/cắn ống, đặt sâu một phổi hoặc tràn khí màng phổi áp lực, đồng thời làm sâu mê (Sevoflurane hoặc Propofol/Ketamine).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Xác nhận co thắt phế quản thật",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Cài đặt máy thở và thuốc giãn phế quản bước 1 là gì?",
+        "answer": "Kéo dài thời gian thở ra (tỷ lệ I:E = 1:3–1:4, giảm tần số thở, chấp nhận tăng CO₂ cho phép để tránh bẫy khí auto-PEEP gây tụt HA) và xịt Salbutamol (Albuterol) 8–10 nhát qua buồng đệm nối ống NKQ.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Áp lực giảm, thông khí cải thiện",
+            "reason": "Đáp ứng với làm sâu mê và beta-2 khí dung."
+          },
+          {
+            "target": "3",
+            "label": "Co thắt nặng kháng trị / tụt HA",
+            "reason": "Cần leo thang thuốc tĩnh mạch và nghi ngờ phản vệ."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Khi co thắt phế quản nặng kháng trị hoặc kèm tụt huyết áp, nêu các thuốc bậc 2 và chẩn đoán cần nghĩ tới.",
+        "answer": "Luôn nghĩ tới PHẢN VỆ chu phẫu! Khí dung thêm Ipratropium; tiêm tĩnh mạch Hydrocortisone 100–200 mg (hoặc Methylprednisolone), Magnesium sulfate 1,2–2 g truyền chậm trong 20 phút, Ketamine IV và chuẩn độ Epinephrine IV liều nhỏ (10–50 µg).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "4",
+            "label": "Xử trí bẫy khí nguy kịch",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Nếu huyết áp tụt thảm đột ngột do căng phồng phổi động (auto-PEEP), thao tác tức thì là gì?",
+        "answer": "Tháo rời tạm thời ống nội khí quản khỏi dây máy thở trong 30–60 giây (ấn nhẹ lồng ngực nếu cần) để xả hết khí bẫy giúp máu tĩnh mạch đổ về tim trở lại.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "end",
+        "prompt": "Tổng kết trạm co thắt phế quản trong mổ.",
+        "answer": "Nêu đủ: 100% O₂ + loại trừ tắc/lệch ống → làm sâu mê + thở chậm kéo dài thì thở ra chống auto-PEEP → Salbutamol MDI → MgSO₄ / Steroid / Ketamine / Epinephrine IV và tầm soát phản vệ.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28"
+}
