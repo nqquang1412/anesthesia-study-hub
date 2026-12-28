@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(anchors: QuickDetail['anchors'], active?: string) {
+function show(anchors: QuickDetail['anchors'], { active, inColumn }: { active?: string; inColumn?: boolean } = {}) {
   const item: QuickDetail = {
     itemId: 'test', revisionId: 'v1', title: 'Bài thử', aliases: [], group: 'QA', scope: 'Kiểm thử',
     kind: 'score', content: { kind: 'score', criteria: [], total: '', interpretations: [] },
@@ -36,11 +36,32 @@ function show(anchors: QuickDetail['anchors'], active?: string) {
   };
   act(() => root.render(
     <ReferenceProvider item={item} active={active} onSelect={onSelect}>
-      <References ids={anchors.map(a => a.anchorId)} rowId="note:0" context="Ghi chú" />
+      <References ids={anchors.map(a => a.anchorId)} rowId="note:0" context="Ghi chú" inColumn={inColumn} />
     </ReferenceProvider>,
   ));
   return Array.from(host.querySelectorAll('button'));
 }
+
+it.each([false, true])('tên truy cập bắt đầu bằng đúng nhãn của từng trang, inColumn=%s', inColumn => {
+  const en = { ...viPage, language: 'en' as const, editionId: 'en', edition: 'I', number: 890 };
+  const buttons = show([
+    { anchorId: 'a', sourceId: 'book', location: 'Bản Việt', labels: [viPage] },
+    { anchorId: 'b', sourceId: 'book', location: 'Bản Anh', labels: [en, { ...en, editionId: 'en2', edition: 'II' }] },
+  ], { inColumn });
+  const captions = ['751', 'I Anh 890', 'II Anh 890'].map(text => inColumn ? text : 'Sách thử 10 ' + text);
+  expect(buttons.map(b => b.textContent)).toEqual(captions);
+  buttons.forEach((button, i) => {
+    const name = button.getAttribute('aria-label')!;
+    expect(name.startsWith(captions[i] + ' · Bài thử · Ghi chú')).toBe(true);
+    expect(name).toContain('Sách thử 10');
+    expect(name).toContain(i ? 'Mở bản Anh trang PDF 890' : 'Mở bản Việt trang PDF 751');
+    button.click();
+    expect(onSelect).toHaveBeenNthCalledWith(i + 1, expect.objectContaining({
+      label: 'Bài thử · Ghi chú · Sách thử 10', triggerId: button.id,
+      page: expect.objectContaining({ editionId: ['vi', 'en', 'en2'][i] }),
+    }));
+  });
+});
 
 it('dùng chung một nhãn trang, từng đoạn giữ đúng đích, bản dịch, phím di chuyển và tiêu điểm', () => {
   const anchors = ['a5', 'a6', 'a7', 'a8'].map((anchorId, i) => ({
@@ -56,14 +77,15 @@ it('dùng chung một nhãn trang, từng đoạn giữ đúng đích, bản d�
   expect(document.activeElement).toBe(buttons[0]);
   buttons[0].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
   expect(document.activeElement).toBe(buttons[1]);
-  show(anchors, buttons[1].id);
+  show(anchors, { active: buttons[1].id });
   expect(document.activeElement).toBe(buttons[1]);
   expect(host.querySelector('[aria-current]')).toBe(buttons[1]);
   buttons.forEach((button, i) => {
-    expect(button.getAttribute('aria-label')).toContain('Đoạn ' + (i + 1));
+    const label = 'Bài thử · Ghi chú · Sách thử 10 · Đoạn ' + (i + 1);
+    expect(button.getAttribute('aria-label')).toBe(button.textContent + ' · ' + label + '. Mở bản Việt trang PDF 751');
     button.click();
     expect(onSelect).toHaveBeenNthCalledWith(i + 1, expect.objectContaining({
-      anchorId: anchors[i].anchorId, triggerId: button.id, rowId: 'note:0', labels: anchors[i].labels, page: viPage,
+      anchorId: anchors[i].anchorId, triggerId: button.id, rowId: 'note:0', label, labels: anchors[i].labels, page: viPage,
     }));
   });
 });

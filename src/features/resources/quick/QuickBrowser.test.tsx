@@ -134,6 +134,42 @@ it('mặc định Tra nhanh, lọc 25/12/9 theo nhóm, không tự mở lượt 
   expect(mock.mock.calls).toEqual([['quick_list']]);
 });
 
+it('đọc một cột giữ cảnh báo, chuyển tiêu điểm đến liều rồi trở về tên bài và danh mục', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(412);
+  await mount();
+  await click(menu()[0]);
+  expect(host.querySelector('.rs-banner')?.textContent).toBe(banner);
+  expect(host.querySelector('.quick-compact-bar')).toBeTruthy();
+  await click(button('Bảng liều'));
+  expect(document.activeElement).toBe(page()!.querySelector('#quick-doses'));
+  const panel = page()!;
+  act(() => {
+    panel.scrollTop = 350;
+    panel.dispatchEvent(new Event('scroll'));
+  });
+  const title = host.querySelector<HTMLButtonElement>('.quick-current')!;
+  expect(title.textContent).toBe('Thuốc 0');
+  await click(title);
+  expect(document.activeElement).toBe(panel.querySelector('h2'));
+  expect(panel.scrollTop).toBe(0);
+  await click(button('Danh mục'));
+  expect(host.querySelector('.quick-compact-bar')).toBeNull();
+  expect(menu()).toHaveLength(25);
+});
+
+it('khung hẹp đặt biểu thức hoặc tên bước trước phần phạm vi, mỗi bài giữ đúng một phạm vi', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+  await mount();
+  for (const [kind, selector] of [['Công thức', '.quick-equation'], ['Lưu đồ', '.quick-node h3']]) {
+    await click(button(kind));
+    await click(menu()[0]);
+    const scope = page()!.querySelectorAll('.quick-scope');
+    expect(scope).toHaveLength(1);
+    expect(page()!.querySelector(selector)!.compareDocumentPosition(scope[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click(button('Danh mục'));
+  }
+});
+
 it('NFC/NFD, đ, µ, tên khác, tên tắt trùng cả ba nhóm và Enter với Telex/VNI', async () => {
   await mount();
   type('Dtc');
@@ -1080,6 +1116,8 @@ it('gói thật 46/46 mục (25/12/9) đạt p95 tìm danh mục < 100 ms và d�
             totals.notes++;
             if (note.sourceId !== dose.amount.sourceId) totals.different++;
             expect(notes[i].dataset.source).toBe(note.sourceId);
+            expect(!!notes[i].querySelector('.quick-note-source')).toBe(
+              note.sourceId !== (dose.notes[i - 1]?.sourceId ?? dose.amount.sourceId));
             expect(notes[i].textContent).toContain(note.value);
             checkRefs(notes[i], note.anchorIds);
           });

@@ -12,6 +12,7 @@
   max-width: none;
   white-space: nowrap;
 }
+.quick-body .quick-equation > small { white-space: nowrap; }
 .quick-body .quick-equation .quick-cases { text-align: start; }
 .quick-body .quick-equation .quick-cases > span {
   padding-block: var(--space-8);
@@ -63,11 +64,21 @@
   }
   .quick-symbols td::before {
     content: attr(data-label);
+    display: block;
     color: var(--text-secondary);
-    font-size: var(--type-label);
-    margin-inline-end: var(--space-12);
+    font-size: var(--type-body);
+    line-height: var(--type-body-lh);
   }
   .quick-symbols td:last-child { margin-bottom: var(--space-12); }
   .quick-body .quick-pair { display: grid; padding-inline: 0; }
   .quick-pair dd { margin-inline-start: 0; }
+}
+/* WebView có thể phóng chữ mà không đổi rem, khi đó vẫn xếp nhãn trên giá trị. */
+@container quick (17rem <= width < 50rem) {
+  :where(:root:not([data-text-zoom="large"])) .quick-body .quick-symbols td {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    column-gap: var(--space-12);
+    align-items: baseline;
+  }
 }

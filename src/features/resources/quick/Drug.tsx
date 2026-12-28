@@ -52,7 +52,10 @@ function DoseNotes({ dose }: { dose: Dose }) {
         <div>
           {dose.notes.map((note, index) => (
             <p key={index} className="quick-note" data-source={note.sourceId}>
-              <span className="quick-note-source">{book(note.sourceId)}</span> · {inlineText(note.value)}{' '}
+              {note.sourceId !== (dose.notes[index - 1]?.sourceId ?? dose.amount.sourceId) && (
+                <span className="quick-note-source">{book(note.sourceId)}</span>
+              )}
+              {inlineText(note.value)}{' '}
               <References ids={note.anchorIds} rowId={dose.rowId + ':note:' + index} inColumn
                 context={[dose.purpose, target, note.value].join(' · ')} />
             </p>
@@ -159,7 +162,7 @@ function Doses({ doses, ...expansion }: Expansion & { doses: Dose[] }) {
     book(doses.find(d => d.column === column)?.amount.sourceId) ?? '–');
   const byPopulation = groupBy(doses, populationGroup);
   return (
-    <div className="quick-doses" role="table" aria-label="Liều theo nguồn">
+    <div className="quick-doses" id="quick-doses" tabIndex={-1} role="table" aria-label="Liều theo nguồn">
       <div role="row" className="quick-columns">
         <div role="columnheader" className="quick-purpose"><span>Chỉ định</span><span className="quick-route">Đường dùng</span></div>
         <strong role="columnheader">{books[0]}</strong>

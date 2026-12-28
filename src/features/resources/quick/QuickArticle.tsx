@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { QuickFlow, type FlowProps } from './QuickFlow';
+import { quantityText } from './quantityText';
 import { Drug, type Expansion } from './Drug';
 import { Examples, Explanation } from './ReadingFrame';
 import './formula.css';
@@ -61,7 +62,7 @@ function expression(node: Expression, citations: Lookup[], precedence = 0, path 
   }
 }
 
-function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }) {
+function Formula({ content, scope }: { content: Extract<Content, { kind: 'formula' }>; scope?: ReactNode }) {
   const coefficients: Lookup[] = [];
   const body = expression(content.expression, coefficients);
   const bySource = new Map<string, Lookup[]>();
@@ -75,6 +76,7 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
       <div className="quick-equation" role="region" aria-label={'Biểu thức ' + content.result} tabIndex={0}>
         <strong>{content.result}</strong> = {body} {content.unit && <small>{content.unit}</small>}
       </div>
+      {scope}
       <table className="quick-symbols" aria-label="Ký hiệu trong công thức">
         <thead><tr>{['Ký hiệu', 'Ý nghĩa', 'Miền giá trị', 'Đơn vị', 'Nguồn'].map(label =>
           <th scope="col" key={label}>{label}</th>)}</tr></thead>
@@ -83,11 +85,13 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
             <tr key={symbol.id}>
               <th scope="row"><i>{symbol.id}</i></th>
               <td data-label="Ý nghĩa">{symbol.label}</td>
-              <td data-label="Miền giá trị">{symbol.domain}</td>
+              <td data-label="Miền giá trị"><span>{quantityText(symbol.domain)}</span></td>
               <td data-label="Đơn vị">{symbol.unit || '–'}</td>
               <td data-label="Nguồn">
-                <References ids={symbol.anchorIds} rowId={'symbol:' + symbol.id} context={symbol.label} />
-                <Explanation id={'symbol:' + symbol.id} title={symbol.id + ' · ' + symbol.label} ids={symbol.anchorIds} />
+                <div className="quick-symbol-links">
+                  <References ids={symbol.anchorIds} rowId={'symbol:' + symbol.id} context={symbol.label} />
+                  <Explanation id={'symbol:' + symbol.id} title={symbol.id + ' · ' + symbol.label} ids={symbol.anchorIds} />
+                </div>
               </td>
             </tr>
           ))}
@@ -113,16 +117,19 @@ function Formula({ content }: { content: Extract<Content, { kind: 'formula' }> }
   );
 }
 
-export function QuickArticle({ item, onOpenR1, active, onSelect, flow, ...expansion }: ReferenceProps & Expansion & {
+export function QuickArticle({ item, onOpenR1, active, onSelect, flow, tight, ...expansion }: ReferenceProps & Expansion & {
   onOpenR1: (item: QuickDetail) => void;
+  tight: boolean;
   flow: Omit<FlowProps, 'nodes'>;
 }) {
   const { content, r1 } = item;
+  const lead = tight && (content.kind === 'formula' || content.kind === 'flowchart');
+  const scope = <div className="quick-scope">{item.scope}</div>;
   return (
     <ReferenceProvider item={item} active={active} onSelect={onSelect}>
-      <p className="quick-scope">{item.scope}</p>
+      {!lead && scope}
       {content.kind === 'drug' && <Drug content={content} {...expansion} />}
-      {content.kind === 'formula' && <Formula content={content} />}
+      {content.kind === 'formula' && <Formula content={content} scope={lead && scope} />}
       {content.kind === 'score' && (
         <>
           <LookupTable title="Tiêu chí" rows={content.criteria} />
@@ -131,7 +138,7 @@ export function QuickArticle({ item, onOpenR1, active, onSelect, flow, ...expans
           <LookupTable title="Diễn giải" rows={content.interpretations} />
         </>
       )}
-      {content.kind === 'flowchart' && <QuickFlow nodes={content.nodes} {...flow} />}
+      {content.kind === 'flowchart' && <QuickFlow nodes={content.nodes} {...flow} scope={lead && scope} />}
       {content.kind !== 'drug' && r1 && (
         <button type="button" className="ash-btn" data-variant="secondary" onClick={() => onOpenR1(item)}>
           {content.kind === 'flowchart' ? 'Mở trạm OSCE' : 'Mở trong Sổ tay'}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { ArrowDown, ArrowUp, ChevronLeft } from 'lucide-react';
 import { useBackLayer } from '../../../app/backStack';
 import { useLargeTextZoom, usePaneWidth } from '../../../app/layout';
 import { InlineStatus } from '../../../components/InlineStatus';
@@ -93,6 +94,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   const [source, setSource] = useState<SourceSelection>();
   const sequence = useRef(0);
   const [expanded, setExpanded] = useState(() => new Set(position.current.expanded));
+  const [pastHeading, setPastHeading] = useState(false);
   function toggleGroup(name: string, open: boolean) {
     setExpanded(previous => {
       if (previous.has(name) === open) return previous;
@@ -120,6 +122,8 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
   const docked = source && layout.mode !== 'full';
   const menuFits = width >= 53 * scale && !large;
   const split = menuFits && !source;
+  const compact = !!selected && !menuFits;
+  const tight = large || (width > 0 && width < 24 * scale);
   // Đo khung trước khi chia cột để tránh dao động sát ngưỡng.
   const wide = menuFits && width - 14.5 * scale - 56 >= 64 * scale;
   const active = source?.triggerId;
@@ -209,6 +213,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
 
   function choose(item?: QuickSummary, focus = true) {
     onChange();
+    setPastHeading(false);
     report('');
     setSource(undefined);
     setExpanded(new Set());
@@ -229,6 +234,19 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     restoreFocus.current = true;
     choose();
   }
+  function jump(to: 'title' | 'doses') {
+    const target = article.current?.querySelector<HTMLElement>('#quick-' + to);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    if (to === 'title') article.current!.scrollTop = 0;
+    else target.scrollIntoView?.({ block: 'start', inline: 'nearest' });
+  }
+  const doseLink = detail?.content.kind === 'drug' && detail.content.doses.length > 0 && (
+    <button className="ash-btn quick-dose-link" type="button" data-variant="ghost"
+      aria-label="Bảng liều" aria-controls="quick-doses" title="Đến bảng liều" onClick={() => jump('doses')}>
+      <ArrowDown size={16} aria-hidden="true" /><span>Bảng liều</span>
+    </button>
+  );
   useBackLayer(!!selected, () => {
     if (source) return 'pass';
     if (explanation) {
@@ -259,6 +277,21 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
           }}>{categories[value]}</Radio>
         ))}
       </RadioGroup>
+      {compact && (
+        <nav className="quick-compact-bar" aria-label="Điều hướng bài" data-scrolled={pastHeading || undefined}>
+          <button type="button" className="ash-btn quick-index" data-variant="ghost"
+            aria-label="Danh mục" title="Danh mục" onClick={back}>
+            <ChevronLeft size={18} aria-hidden="true" /><span>Danh mục</span>
+          </button>
+          {pastHeading && (
+            <button type="button" className="ash-btn quick-current" data-variant="ghost"
+              aria-label={selected.title + ' · Về đầu bài'} onClick={() => jump('title')}>
+              <span>{selected.title}</span><ArrowUp size={16} aria-hidden="true" />
+            </button>
+          )}
+          {doseLink}
+        </nav>
+      )}
       <div ref={root} className="quick-layout" data-split={split && !!selected} data-wide={split}
         data-reader={docked ? layout.mode : undefined}>
         {(split || !selected) && (
@@ -314,6 +347,11 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
             onScroll={event => {
               const panel = event.currentTarget;
               position.current.articleTop = panel.scrollTop;
+              const heading = panel.querySelector('h2');
+              if (heading) {
+                const past = panel.scrollTop > 0 && heading.getBoundingClientRect().bottom <= panel.getBoundingClientRect().top;
+                if (past !== pastHeading) setPastHeading(past);
+              }
               const row = active && document.getElementById(active);
               if (row && !point.current?.origin && !row.closest('.quick-rail')) {
                 point.current = { id: row.id, offset: offset(panel, row) };
@@ -325,14 +363,15 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
                 <h2 id="quick-title" tabIndex={-1} data-keyboard={keyboardOpen.current || undefined}>{selected.title}</h2>
                 {detail && <span>{detail.content.kind === 'drug' ? detail.content.class.value
                   : detail.kind === 'score' ? 'Thang điểm' : detail.aliases[0]}</span>}
-                {!split && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}
+                {split && doseLink}
+                {!split && !compact && <button type="button" className="ash-btn" data-variant="ghost" onClick={back}>Danh mục</button>}
               </header>
-              {detail ? <QuickArticle item={detail} onOpenR1={onOpenR1} active={active}
+              {detail ? <QuickArticle item={detail} onOpenR1={onOpenR1} active={active} tight={tight}
                 flow={{
                   initial: position.current.flow,
                   onRemember: next => {
                     const previous = position.current.flow;
-                    if (explanation && previous && (previous.trail !== next.trail ||
+                    if (explanation && previous && (previous.trail !== next.trail || (next.mode === 'map' && next.zoom < 1) ||
                         (next.mode === 'step' && explanation !== 'step:' + next.trail.at(-1)))) {
                       explain(undefined);
                       position.current.explanation = undefined;
