@@ -1,0 +1,112 @@
+{
+  "itemId": "8beffcd7-681d-5f16-9141-f346614f967d",
+  "revisionId": "9d09d6b2-249e-5942-8b2c-9d70bbf19b17",
+  "language": "vi",
+  "sha256": "f225e79ec1a40f857e8e0ba13444dbaaea13a446e45efe01b28f443e46e0da4d",
+  "payload": {
+    "kind": "osce",
+    "title": "Chảy máu lớn & Truyền máu khối lượng lớn chu phẫu",
+    "scope": "Tình huống giả định xuất huyết cấp ồ ạt trong phẫu thuật đòi hỏi kích hoạt quy trình truyền máu khối lượng lớn (MTP). Phục vụ học tập (non-CDS).",
+    "tags": "MTP MASSIVE TRANSFUSION CHAY MAU LON TXA OSCE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 62, tr. 2531",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn câu hỏi nhớ lại phục vụ học tập cá nhân"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Máu đỏ tươi tràn nhanh phẫu trường kèm tụt HA. Nêu 4 hành động kích hoạt hệ thống ngay lập tức.",
+        "answer": "Báo phẫu thuật viên chèn ép/kẹp cầm máu tạm thời ngay, gọi thêm bác sĩ gây mê + điều dưỡng, kích hoạt gói Truyền máu khối lượng lớn (MTP) tới ngân hàng máu, và lập >= 2 đường truyền ngoại biên khẩu kính lớn (14–16G) nối máy làm ấm truyền nhanh.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Chọn mục tiêu huyết áp trước khi cầm được nguồn chảy",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Trước khi phẫu thuật viên kiểm soát được mạch máu, giám khảo nêu bối cảnh thần kinh nào?",
+        "answer": "Mục tiêu huyết áp tạm thời phụ thuộc tuyệt đối vào có hay không có chấn thương sọ não nặng / tổn thương tủy sống.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Không có chấn thương sọ não (TBI)",
+            "reason": "Áp dụng hạ huyết áp cho phép ngắn hạn."
+          },
+          {
+            "target": "4",
+            "label": "Có kèm chấn thương sọ não nặng",
+            "reason": "Ưu tiên duy trì áp lực tưới máu não."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Nêu mục tiêu huyết áp, tỷ lệ chế phẩm máu và thuốc chống tiêu sợi huyết cần cho sớm.",
+        "answer": "Giữ SBP ~80–90 mmHg (MAP 50–60 mmHg) cho tới khi kẹp được nguồn chảy, hạn chế dịch tinh thể làm loãng máu, truyền chế phẩm cân bằng FFP : Tiểu cầu : Hồng cầu ~ 1:1:1 và tiêm Tranexamic Acid (TXA) 1 g IV trong 10 phút (trong vòng 3 giờ đầu).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Kiểm soát nội môi & Fibrinogen",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Khi có kèm TBI nặng, mục tiêu huyết áp và ngưỡng tiểu cầu thay đổi thế nào?",
+        "answer": "CẤM hạ huyết áp cho phép: bắt buộc giữ MAP >= 80 mmHg (SBP >= 100–110 mmHg), tránh dịch nhược trương (như Ringer Lactate lượng lớn), cho TXA sớm <= 3 giờ và nâng ngưỡng Tiểu cầu mục tiêu > 100 × 10³/µL.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Kiểm soát nội môi & Fibrinogen",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "step",
+        "prompt": "Nêu 4 đích sinh hóa–đông máu phải kiểm tra lặp lại mỗi 30–60 phút trong MTP.",
+        "answer": "(1) Giữ thân nhiệt >= 36 °C; (2) Bù Calci tĩnh mạch giữ iCa²⁺ >= 1,1–1,2 mmol/L (chống độc citrate) và kiểm soát K⁺/pH > 7,2; (3) Bù sớm Fibrinogen cô đặc / Tủa lạnh khi Fibrinogen < 1,5–2,0 g/L (hoặc theo ROTEM); (4) Giữ Hb 7–9 g/dL sau khi đã cầm máu.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "6",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "6",
+        "kind": "end",
+        "prompt": "Tổng kết trạm chảy máu lớn chu phẫu.",
+        "answer": "Tóm tắt: Cầm máu cơ học + kích hoạt MTP → phân nhánh mục tiêu HA theo TBI → gói máu 1:1:1 + TXA <= 3h → dẫn đường ROTEM/xét nghiệm (Fibrinogen >= 1,5–2 g/L, iCa²⁺ >= 1,1–1,2 mmol/L, nhiệt độ >= 36 °C).",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28"
+}

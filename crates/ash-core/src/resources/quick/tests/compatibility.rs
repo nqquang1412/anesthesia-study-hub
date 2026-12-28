@@ -33,7 +33,7 @@ fn snapshot(c: &Connection) -> Vec<Table> {
     let version: u32 = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
     assert_eq!(version, 1);
     let count: u32 = c.query_row("SELECT count(*) FROM resource_pack", [], |r| r.get(0)).unwrap();
-    assert_eq!(count, 7);
+    assert_eq!(count, 19);
     [
         "SELECT type, name, sql FROM sqlite_master ORDER BY type, name",
         "SELECT * FROM resource_pack ORDER BY item",
@@ -132,7 +132,7 @@ fn r1_links_require_the_pinned_triple_kind_and_current_head() {
         assert!(item.verified_r1(&c).unwrap().is_none());
         assert!(item.detail(&c).unwrap()["r1"].is_null());
     }
-    assert_eq!(verified, 6);
+    assert_eq!(verified, 18);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn every_declared_embedded_link_must_identify_a_live_r1_revision() {
             linked += 1;
         }
     }
-    assert_eq!(linked, 6);
+    assert_eq!(linked, 22);
 }
 
 #[test]
@@ -179,8 +179,8 @@ fn v1_reopens_with_and_without_quick_pack_preserving_r1_and_personal_state() {
     };
     assert!(empty.items.is_empty());
     assert_eq!(embedded().skipped, 0);
-    assert!(!embedded().items.is_empty());
-    assert_eq!(references(&c).len(), 7);
+    assert_eq!(embedded().items.len(), 74);
+    assert_eq!(references(&c).len(), 19);
     assert!(before == snapshot(&c));
 }
 
@@ -358,14 +358,14 @@ fn r2_pack_and_guideline_bridge_verify_target_kinds_and_search_origin() {
     // 4. search_resources trả đúng origin = "r2" cho mục R2 (kể cả tìm tiếng Việt không dấu),
     // giữ nguyên "r1" cho 7 mục R1 (và fallback "r1" khi packVersion rỗng), "custom" cho mục cá nhân.
     let r2_hits = resources::search_resources(&c, "STOP-BANG", Some(10)).unwrap();
-    assert_eq!(r2_hits.len(), 1);
-    assert_eq!(r2_hits[0].id, r2_score["itemId"].as_str().unwrap());
-    assert_eq!(r2_hits[0].origin, "r2");
+    assert!(!r2_hits.is_empty());
+    assert!(r2_hits.iter().all(|h| h.origin == "r2"));
+    assert!(r2_hits.iter().any(|h| h.id == r2_score["itemId"].as_str().unwrap()));
 
     let r2_vi_hits = resources::search_resources(&c, "co that thanh quan", Some(10)).unwrap();
-    assert_eq!(r2_vi_hits.len(), 1);
-    assert_eq!(r2_vi_hits[0].id, r2_osce["itemId"].as_str().unwrap());
-    assert_eq!(r2_vi_hits[0].origin, "r2");
+    assert!(!r2_vi_hits.is_empty());
+    assert!(r2_vi_hits.iter().all(|h| h.origin == "r2"));
+    assert!(r2_vi_hits.iter().any(|h| h.id == r2_osce["itemId"].as_str().unwrap()));
 
     let empty_ver = install_synthetic_pack_entry(&c, "   ", "osce", "Trạm tích hợp không ghi phiên bản");
     let fallback_hits = resources::search_resources(&c, "khong ghi phien ban", Some(10)).unwrap();

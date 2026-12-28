@@ -8,6 +8,18 @@ const EMBEDDED: &[&str] = &[
     include_str!("r1/ibw.json"),
     include_str!("r1/apfel.json"),
     include_str!("r1/pro.json"),
+    include_str!("r2/laryngospasm.json"),
+    include_str!("r2/bronchospasm.json"),
+    include_str!("r2/high-spinal.json"),
+    include_str!("r2/major-hemorrhage.json"),
+    include_str!("r2/puma-esophageal.json"),
+    include_str!("r2/acls-periop-2025.json"),
+    include_str!("r2/stop-bang.json"),
+    include_str!("r2/rcri.json"),
+    include_str!("r2/qsofa.json"),
+    include_str!("r2/frail.json"),
+    include_str!("r2/abw.json"),
+    include_str!("r2/lipid20-bolus.json"),
 ];
 // Pin complete review files separately from the canonical payload hashes.
 const APPROVED_FILES: &[&str] = &[
@@ -18,6 +30,18 @@ const APPROVED_FILES: &[&str] = &[
     "7ce718abf71582d0e438830317df3d3498351021b5235dde06e8b360e7b51f08",
     "8fa5280e61474933997bac3961559437f9092a0369bf15daa03818850e8d3f42",
     "bd266d4325901822a1fe6ea94c99161301faa4608202a931fcb3610cf3fbb46e",
+    "9c1fcd565b935e476c0b6067da973dc26750cd00fd42a9c13bc455dabe18b195",
+    "12cfb425def5a18194c7d7088ec9930f7f0f44532cb2ccd745843d23fd61241e",
+    "e7b05c3400756bc9327cb4d9cb3f3873cce663919ccce28e93eb265c6d8deead",
+    "5a8eb635e2430d0b393231ed2453c5798952d9325708492acf738e4d294c34e2",
+    "2b50b3ec0392bfbec93e7f45c12e0c1ef80139c8ce594aca0a07d0dfb10da30b",
+    "e9317a6956e53a1872d0e2702c42ad14a53be1f3ba5fc97ab09cc6b415365887",
+    "ee0b8f6dbd4f779de8f828f3a64c02d74f2babc83415eb4d9ecbc0dcf2b4ebed",
+    "e10dece615eae754f0d17990a7b24c2455e30a6d01c81c4877e449890a3e46c5",
+    "087483eb563a0684af8d2617e4d527baebbff9ba6d18c3e5ce953891dfbf3bfb",
+    "20f3c16092df22264b092a8995ba55a5d00c67e5d15275dd5daf64d5a82c3a69",
+    "a1784bb4259a8c139303d3abe2cfff2abec8b6c4a7c7fd96a0318036ba64f7cd",
+    "83a509ed364a4d97a0ea3f4ade9403c38d028a1ecb055c43d43246105be3f9a6",
 ];
 
 pub(super) fn review_date(date: &str) -> Result<()> {
@@ -146,7 +170,7 @@ mod tests {
     use super::*;
     #[test]
     fn verify_embedded_pack() {
-        assert_eq!(EMBEDDED.len(), 7);
+        assert_eq!(EMBEDDED.len(), 19);
         assert_eq!(EMBEDDED.len(), APPROVED_FILES.len());
         let mut c = db::open_in_memory_database().unwrap();
         let tx = c.transaction().unwrap();

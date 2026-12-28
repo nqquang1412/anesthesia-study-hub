@@ -1,0 +1,177 @@
+{
+  "itemId": "ca885ca6-269b-58cc-baaf-e45adc495a08",
+  "revisionId": "133e8203-1c92-5d5e-b187-353a1f355303",
+  "language": "vi",
+  "sha256": "07dfc12dd43c1fdc72580cd8bebeaa2be7305b57bc4aaf2408121c25eddb860b",
+  "payload": {
+    "kind": "score",
+    "title": "Thang điểm qSOFA (Sepsis-3 / SSC 2021)",
+    "scope": "Bài tập cộng 3 tiêu chí lâm sàng tại giường (0–3 điểm; >= 2 điểm gắn với nguy cơ tử vong/nằm ICU kéo dài cao; lưu ý SSC 2021 không dùng qSOFA làm công cụ sàng lọc đơn độc duy nhất). Phục vụ học tập (non-CDS).",
+    "tags": "QSOFA SEPSIS NHIEM KHUAN HUYET ICU",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Singer M và cộng sự (Sepsis-3); Evans L và cộng sự (SSC 2021)",
+        "title": "The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3)",
+        "version": "2016 / 2021",
+        "edition": "JAMA 315(8), 801–810",
+        "location": "3 tiêu chí qSOFA · DOI 10.1001/jama.2016.0287",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26903338/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn bài tập cộng điểm phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Allman KG, Wilson IH",
+        "title": "Oxford Handbook of Anaesthesia",
+        "version": "2022",
+        "edition": "5",
+        "location": "Chương 39, tr. 1099",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "rr",
+          "label": "Tần số thở >= 22 lần/phút",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "ams",
+          "label": "Thay đổi tri giác (Glasgow Coma Scale < 15)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "sbp",
+          "label": "Huyết áp tâm thu <= 100 mmHg",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "var",
+            "id": "rr"
+          },
+          "right": {
+            "op": "var",
+            "id": "ams"
+          }
+        },
+        "right": {
+          "op": "var",
+          "id": "sbp"
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "rr": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "ams": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "sbp": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "rr": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ams": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "sbp": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "rr": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ams": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "sbp": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        },
+        {
+          "inputs": {
+            "rr": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ams": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "sbp": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "rr": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "ams": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "sbp": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        }
+      ]
+    }
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28",
+  "textbook": {
+    "title": "Oxford Handbook of Anaesthesia",
+    "edition": "5",
+    "chapter": "39",
+    "pageOrTable": "tr. 1099"
+  }
+}

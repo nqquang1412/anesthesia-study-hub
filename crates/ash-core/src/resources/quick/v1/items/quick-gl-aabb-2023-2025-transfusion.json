@@ -1,0 +1,138 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-aabb-2023-2025-transfusion",
+  "revisionId": "7ef8c838-b520-5c67-b6c7-d05131798e54",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "d4e900339540beaf1f96f5bc634c2e0a99fb6d6b08408a47848da8f77252561e",
+  "payload": {
+    "title": "AABB 2023 & AABB/ICTMG 2025 · Chiến lược truyền hồng cầu lắng và tiểu cầu hạn chế",
+    "aliases": [
+      "AABB 2023",
+      "AABB 2025",
+      "ICTMG 2025",
+      "truyền hồng cầu",
+      "truyền tiểu cầu",
+      "ngưỡng Hb 7 g/dL",
+      "Hb 7.5 8.0",
+      "tiểu cầu chọc dò tủy sống 20",
+      "tiểu cầu CVC 10",
+      "tiểu cầu phẫu thuật 50"
+    ],
+    "group": "Huyết học & Truyền máu",
+    "scope": "Ngưỡng truyền hồng cầu lắng (AABB 2023) và ngưỡng truyền tiểu cầu dự phòng thủ thuật/phẫu thuật (AABB/ICTMG 2025) ở bệnh nhân huyết động ổn định không chảy máu ồ ạt (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "aabb_2023_2025",
+        "author": "Carson JL và cộng sự (AABB RBC 2023); Metcalf RA và cộng sự (AABB/ICTMG Platelet 2025)",
+        "title": "Red Blood Cell Transfusion: 2023 AABB International Guidelines & Platelet Transfusion: 2025 AABB and ICTMG Clinical Practice Guidelines",
+        "version": "2023 & 2025",
+        "edition": "JAMA 330(19), 1892–1902 (2023); JAMA 2025",
+        "location": "Ngưỡng hạn chế Hb 7 / 7,5 / 8 g/dL & ngưỡng tiểu cầu CVC < 10k, LP < 20k, Đại phẫu < 50k · DOI 10.1001/jama.2023.12914",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37824153/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "aabb_2023_2025-main",
+        "sourceId": "aabb_2023_2025",
+        "location": "Bảng ngưỡng truyền hồng cầu hạn chế theo nhóm bệnh và ngưỡng tiểu cầu dự phòng trước thủ thuật xâm lấn",
+        "pages": []
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "AABB · 2023 & AABB/ICTMG · 2025",
+      "publishedYear": 2025,
+      "keyUpdates": [
+        {
+          "sourceId": "aabb_2023_2025",
+          "value": "AABB 2023 (Hồng cầu): Khuyến cáo mạnh chiến lược hạn chế Hb < 7,0 g/dL cho người lớn nhập viện huyết động ổn định (kể cả ICU); cho phép dùng ngưỡng 7,5 g/dL cho phẫu thuật tim và 8,0 g/dL cho phẫu thuật chấn thương chỉnh hình hoặc có bệnh tim mạch từ trước; ở trẻ em nặng ổn định (không tim bẩm sinh tím) cũng khuyến cáo mạnh ngưỡng < 7,0 g/dL.",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        },
+        {
+          "sourceId": "aabb_2023_2025",
+          "value": "AABB/ICTMG 2025 (Tiểu cầu): Giảm ngưỡng truyền tiểu cầu dự phòng khi đặt catheter tĩnh mạch trung tâm (CVC) ở vị trí ép cơ học được (cảnh trong, đùi) xuống < 10 × 10³/µL (thay vì 20 × 10³/µL cũ).",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        },
+        {
+          "sourceId": "aabb_2023_2025",
+          "value": "AABB/ICTMG 2025 giữ ngưỡng tiểu cầu < 20 × 10³/µL cho chọc dò tủy sống (lumbar puncture, mức Strong), < 50 × 10³/µL cho đại phẫu ngoài trục thần kinh, và khuyến cáo KHÔNG truyền tiểu cầu dự phòng thường quy trong mổ tim có tuần hoàn ngoài cơ thể (CPB) nếu không giảm tiểu cầu/không chảy máu lớn.",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Chỉ định Truyền Hồng cầu lắng (AABB 2023)",
+          "statement": {
+            "sourceId": "aabb_2023_2025",
+            "value": "Áp dụng chiến lược truyền hạn chế kết hợp đánh giá triệu chứng lâm sàng, tưới máu mô và tốc độ mất máu thay vì chỉ nhìn con số Hb đơn lẻ; truyền từng đơn vị một và đánh giá lại ở bệnh nhân không chảy máu cấp.",
+            "anchorIds": [
+              "aabb_2023_2025-main"
+            ]
+          },
+          "strength": "AABB Strong · Moderate–High Certainty (2023)"
+        },
+        {
+          "section": "Chỉ định Truyền Tiểu cầu Dự phòng Thủ thuật (AABB/ICTMG 2025)",
+          "statement": {
+            "sourceId": "aabb_2023_2025",
+            "value": "Truyền tiểu cầu dự phòng trước đặt CVC vùng đè ép được khi PLT < 10 × 10³/µL, trước chọc dò dịch não tủy khi PLT < 20 × 10³/µL, trước đại phẫu ngoài thần kinh trung ương khi PLT < 50 × 10³/µL (riêng phẫu thuật thần kinh sọ não/nhãn khoa hậu nhãn cầu thường duy trì >= 100 × 10³/µL theo đồng thuận chuyên khoa); không truyền tiểu cầu cho xuất huyết nội sọ tự phát không phẫu thuật chỉ vì đang dùng kháng kết tập tiểu cầu (dựa theo thử nghiệm PATCH).",
+            "anchorIds": [
+              "aabb_2023_2025-main"
+            ]
+          },
+          "strength": "AABB/ICTMG Strong / Conditional (2025)"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Ngưỡng Hb truyền hồng cầu hạn chế ở người lớn ổn định",
+          "value": "Hb < 7,0 g/dL (tổng quát / ICU) · < 7,5 g/dL (phẫu thuật tim) · < 8,0 g/dL (phẫu thuật chỉnh hình hoặc bệnh lý tim mạch sẵn có)",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        },
+        {
+          "label": "Ngưỡng Tiểu cầu trước đặt CVC vị trí đè ép được (AABB 2025)",
+          "value": "< 10 × 10³/µL (kết hợp hướng dẫn siêu âm trực tiếp)",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        },
+        {
+          "label": "Ngưỡng Tiểu cầu trước Chọc dò tủy sống vs Đại phẫu ngoài thần kinh",
+          "value": "Chọc dò tủy sống (LP): < 20 × 10³/µL · Đại phẫu ngoài trục thần kinh: < 50 × 10³/µL (lưu ý gây tê ngoài màng cứng/catheter trục thường đòi hỏi ngưỡng cao hơn ~70–80 × 10³/µL tùy phác đồ sản khoa/gây tê)",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "aabb_2023_2025",
+          "value": "Áp dụng máy móc ngưỡng Hb 7,0 g/dL cho bệnh nhân đang chảy máu ồ ạt mất bù huyết động hoặc hội chứng mạch vành cấp thiếu máu cơ tim tiến triển.",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        },
+        {
+          "sourceId": "aabb_2023_2025",
+          "value": "Đánh đồng ngưỡng chọc dò tủy sống kim nhỏ (< 20 × 10³/µL của AABB 2025) với ngưỡng đặt kim Tuohy lớn lưu catheter ngoài màng cứng.",
+          "anchorIds": [
+            "aabb_2023_2025-main"
+          ]
+        }
+      ],
+      "supersedes": "Cập nhật AABB 2015/2016: hạ ngưỡng truyền tiểu cầu dự phòng trước đặt CVC vị trí đè ép được xuống < 10 × 10³/µL và củng cố truyền hồng cầu hạn chế ở cả nhi khoa"
+    }
+  }
+}

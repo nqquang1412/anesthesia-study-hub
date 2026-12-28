@@ -4,7 +4,7 @@
   "revisionId": "22d7bb41-3942-53b4-a31f-99d413357f87",
   "language": "vi",
   "reviewedOn": "2026-12-28",
-  "sha256": "bdbffc6fbbf78764a5dbda9fa9a33fc4c43a44d8a3559ed91079ec8e40d5c775",
+  "sha256": "8a4fc0ef44d0490c7c53b5470e52f23b3c6707e1f92b775ce0ee8a4d6f590d37",
   "payload": {
     "title": "Chảy máu lớn do chấn thương ở người lớn",
     "aliases": [
@@ -895,6 +895,11 @@
           "edges": []
         }
       ]
+    },
+    "r1": {
+      "itemId": "8beffcd7-681d-5f16-9141-f346614f967d",
+      "revisionId": "9d09d6b2-249e-5942-8b2c-9d70bbf19b17",
+      "sha256": "f225e79ec1a40f857e8e0ba13444dbaaea13a446e45efe01b28f443e46e0da4d"
     }
   }
 }

@@ -1,0 +1,279 @@
+{
+  "itemId": "5a635641-0ca2-5ad5-9d06-37aeb3beb344",
+  "revisionId": "e8803955-15b8-5e4d-bc99-519e24cfbc59",
+  "language": "vi",
+  "sha256": "add903323fd8bda919e787e5efa1fbf37dab74750023611acb885f26aadecfb3",
+  "payload": {
+    "kind": "score",
+    "title": "Chỉ số nguy cơ tim mạch sửa đổi RCRI (Lee)",
+    "scope": "Bài tập cộng 6 yếu tố dự báo biến cố tim mạch nặng (MACE) cho phẫu thuật ngoài tim không cấp cứu theo Lee 1999 & AHA/ACC 2024 (0 điểm ~0,4%; 1 điểm ~0,9%; 2 điểm ~6,6%; >= 3 điểm >= 11% trong đoàn hệ gốc). Phục vụ học tập (non-CDS).",
+    "tags": "RCRI LEE MACE TIM MACH TIEN ME AHA 2024",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Lee TH và cộng sự; Thompson A và cộng sự (AHA/ACC 2024)",
+        "title": "Derivation and prospective validation of a simple index for prediction of cardiac risk of major noncardiac surgery",
+        "version": "1999 / 2024",
+        "edition": "Circulation 100(10), 1043–1049",
+        "location": "6 yếu tố RCRI độc lập · DOI 10.1161/01.cir.100.10.1043",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/10477528/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn bài tập cộng điểm phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 28, tr. 814",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "surg",
+          "label": "Phẫu thuật nguy cơ cao (trong phúc mạc, trong lồng ngực hoặc mạch máu trên dây chằng bẹn)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "ihd",
+          "label": "Tiền sử bệnh tim thiếu máu cục bộ (NMCT cũ, test gắng sức dương, đau thắt ngực, dùng nitrate hoặc sóng Q bệnh lý)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "hf",
+          "label": "Tiền sử suy tim sung huyết (phù phổi, rales ẩm hai đáy, tiếng T3, PND hoặc X-quang tái phân bố mạch phổi)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "cvd",
+          "label": "Tiền sử bệnh mạch máu não (đột quỵ hoặc cơn thoáng thiếu máu não TIA)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "ins",
+          "label": "Đái tháo đường điều trị bằng Insulin trước phẫu thuật",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "cr",
+          "label": "Creatinine huyết thanh trước mổ > 2,0 mg/dL (> 177 µmol/L)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "+",
+              "left": {
+                "op": "+",
+                "left": {
+                  "op": "var",
+                  "id": "surg"
+                },
+                "right": {
+                  "op": "var",
+                  "id": "ihd"
+                }
+              },
+              "right": {
+                "op": "var",
+                "id": "hf"
+              }
+            },
+            "right": {
+              "op": "var",
+              "id": "cvd"
+            }
+          },
+          "right": {
+            "op": "var",
+            "id": "ins"
+          }
+        },
+        "right": {
+          "op": "var",
+          "id": "cr"
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "surg": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "ihd": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "hf": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cvd": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "ins": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cr": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "surg": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ihd": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "hf": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "cvd": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ins": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "cr": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "6"
+        },
+        {
+          "inputs": {
+            "surg": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ihd": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "hf": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cvd": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "ins": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cr": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        },
+        {
+          "inputs": {
+            "surg": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ihd": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "hf": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "cvd": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "ins": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "cr": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "surg": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "ihd": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "hf": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cvd": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ins": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cr": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        }
+      ]
+    }
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "28",
+    "pageOrTable": "tr. 814"
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "itemId": "dfcfc746-fdc6-5c07-a2cd-eafcc0ba040e",
+  "revisionId": "3a704c98-80f0-5aec-b4d1-4ee2e48f9236",
+  "language": "vi",
+  "sha256": "cf793ca4f1585cff45fd4284fc74aa37ad5e0d55edcf6f0ded70d260725a76b0",
+  "payload": {
+    "kind": "formula",
+    "title": "Cân nặng hiệu chỉnh béo phì (ABW · Hệ số 0,4)",
+    "scope": "Bài tập giả định tính cân nặng hiệu chỉnh ABW = IBW + 0,4 × (TBW − IBW) ở người lớn béo phì (áp dụng khi TBW > IBW). Phục vụ học tập, không tự chuyển thành y lệnh liều thuốc (non-CDS).",
+    "tags": "ABW ADJUSTED BODY WEIGHT BEO PHI CAN NANG",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 54, tr. 2260",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "ibw",
+          "label": "Cân nặng lý tưởng (IBW)",
+          "unit": "kg",
+          "min": "35",
+          "max": "120"
+        },
+        {
+          "id": "tbw",
+          "label": "Cân nặng thực tế (TBW)",
+          "unit": "kg",
+          "min": "40",
+          "max": "250"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "var",
+          "id": "ibw"
+        },
+        "right": {
+          "op": "*",
+          "left": {
+            "op": "const",
+            "value": "0.4",
+            "unit": "1"
+          },
+          "right": {
+            "op": "-",
+            "left": {
+              "op": "var",
+              "id": "tbw"
+            },
+            "right": {
+              "op": "var",
+              "id": "ibw"
+            }
+          }
+        }
+      },
+      "unit": "kg",
+      "digits": 1,
+      "examples": [
+        {
+          "inputs": {
+            "ibw": {
+              "value": "60",
+              "unit": "kg"
+            },
+            "tbw": {
+              "value": "110",
+              "unit": "kg"
+            }
+          },
+          "expected": "80.0"
+        },
+        {
+          "inputs": {
+            "ibw": {
+              "value": "70",
+              "unit": "kg"
+            },
+            "tbw": {
+              "value": "120",
+              "unit": "kg"
+            }
+          },
+          "expected": "90.0"
+        },
+        {
+          "inputs": {
+            "ibw": {
+              "value": "55",
+              "unit": "kg"
+            },
+            "tbw": {
+              "value": "95",
+              "unit": "kg"
+            }
+          },
+          "expected": "71.0"
+        }
+      ]
+    }
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "54",
+    "pageOrTable": "tr. 2260"
+  }
+}

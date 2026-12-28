@@ -102,8 +102,8 @@ fn embedded_pack_pins_every_approved_item_without_skips_or_internal_leaks() {
     assert_eq!(editions.len(), 8);
     assert_eq!(editions.iter().filter(|e| e.language == "vi").count(), 4);
     assert_eq!(editions.iter().filter(|e| e.language == "en").count(), 4);
-    assert_eq!(APPROVED_ITEMS.len(), 46);
-    assert_eq!(release.items.len(), 46);
+    assert_eq!(APPROVED_ITEMS.len(), 74);
+    assert_eq!(release.items.len(), 74);
     assert_eq!(
         release
             .items
@@ -130,6 +130,14 @@ fn embedded_pack_pins_every_approved_item_without_skips_or_internal_leaks() {
             .filter(|i| matches!(i.payload.content, Content::Flowchart { .. }))
             .count(),
         9
+    );
+    assert_eq!(
+        release
+            .items
+            .iter()
+            .filter(|i| matches!(i.payload.content, Content::Guideline { .. }))
+            .count(),
+        28
     );
 
     let c = db::open_in_memory_database().unwrap();

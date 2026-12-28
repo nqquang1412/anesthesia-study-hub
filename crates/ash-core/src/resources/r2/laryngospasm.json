@@ -1,0 +1,117 @@
+{
+  "itemId": "90a562cb-8aa5-5067-a8f9-e3e97a68e610",
+  "revisionId": "76f7e660-2398-5071-ae17-e693cfe0bcb1",
+  "language": "vi",
+  "sha256": "9046f1bd1890a63dc35a15cae691060066de9dc4b2d7ee3112d074b36c84ba59",
+  "payload": {
+    "kind": "osce",
+    "title": "Co thắt thanh quản chu phẫu",
+    "scope": "Tình huống giả định mất thông khí hoặc thở rít thanh quản sau rút ống / kích thích mê nông. Phục vụ học tập (non-CDS).",
+    "tags": "LARYNGOSPASM OSCE DUONG THO",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 76, tr. 3089",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn câu hỏi nhớ lại phục vụ học tập cá nhân"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Bệnh nhân vừa rút ống xuất hiện co kéo hõm ức–sườn nhưng mất sóng EtCO₂. Nêu 3 thao tác vật lý và oxy đầu tay.",
+        "answer": "Gọi hỗ trợ ngay, ngừng mọi kích thích vùng hầu–phẫu trường (hút sạch máu/đờm dưới nhìn rõ nếu cần), áp chặt mặt nạ thông khí áp lực dương liên tục CPAP 100% O₂ kèm nâng hàm mạnh ra trước (nghiệm pháp ấn hõm Larson).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Đánh giá đáp ứng",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Sau CPAP 100% O₂ và nghiệm pháp Larson, giám khảo thông báo diễn biến nào?",
+        "answer": "Đánh giá ngay thông khí qua dạng sóng EtCO₂, SpO₂ và âm thở phổi.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Có lại sóng EtCO₂, hết co thắt",
+            "reason": "Co thắt không hoàn toàn đã mở."
+          },
+          {
+            "target": "4",
+            "label": "Tắc hoàn toàn, vẫn mất sóng EtCO₂",
+            "reason": "Cần làm sâu mê hoặc giãn cơ ngay."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Khi thanh môn đã mở lại, cần theo dõi biến chứng đặc hiệu nào tại PACU?",
+        "answer": "Duy trì oxy hỗ trợ, theo dõi sát tái co thắt và dấu hiệu phù phổi áp lực âm (NPPE — ho bọt hồng, giảm SpO₂ sau gắng sức hít vào trên thanh môn đóng kín).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "6",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "branch",
+        "prompt": "Nêu thuốc làm sâu mê đầu tay và bước kế tiếp nếu SpO₂ vẫn tụt hoặc nhịp chậm.",
+        "answer": "Tiêm tĩnh mạch Propofol liều nhỏ 0,25–0,8 mg/kg để phá co thắt; nếu không cắt ngay hoặc giảm oxy máu/nhịp chậm tiến triển, dùng Succinylcholine.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Propofol mở được thanh môn",
+            "reason": "Thông khí phục hồi với EtCO₂ rõ."
+          },
+          {
+            "target": "5",
+            "label": "Kháng trị / SpO₂ tụt nhanh",
+            "reason": "Chuyển sang giãn cơ khẩn cấp."
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "step",
+        "prompt": "Nêu liều Succinylcholine đường tĩnh mạch và đường tiêm bắp cứu nguy (khi chưa có ven ở trẻ em).",
+        "answer": "Đường tĩnh mạch: Succinylcholine 0,1–0,5 mg/kg (hoặc 1–2 mg/kg nếu cần đặt lại NKQ; kèm Atropine 0,02 mg/kg ở trẻ em khi nhịp chậm). Khi mất đường truyền IV: tiêm bắp (cơ delta/đùi) 4 mg/kg; hoặc dùng Rocuronium IV nếu chống chỉ định Succinylcholine.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "6",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "6",
+        "kind": "end",
+        "prompt": "Tổng kết trạm co thắt thanh quản.",
+        "answer": "Trình bày chuỗi xử trí từ loại bỏ kích thích + CPAP 100% O₂/Larson → Propofol → Succinylcholine (± Atropine) → đặt lại ống nếu cần và theo dõi NPPE.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28"
+}

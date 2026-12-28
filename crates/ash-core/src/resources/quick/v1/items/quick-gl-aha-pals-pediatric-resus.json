@@ -1,0 +1,176 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-aha-pals-pediatric-resus",
+  "revisionId": "d1ee80f9-803d-505e-bdac-3cdf59dd7444",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "7ce466f2f5bbd3b100aac083471e18ecc9c2a595a29f47683921af8f566f38c7",
+  "payload": {
+    "title": "AHA PALS · Hồi sức nâng cao nhi khoa và nhịp thở cứu nguy",
+    "aliases": [
+      "PALS",
+      "AHA PALS",
+      "ngưng tim trẻ em",
+      "hồi sức nhi khoa",
+      "epinephrine nhi 0.01 mg/kg",
+      "sốc điện trẻ em 2 J/kg 4 J/kg",
+      "nhịp chậm trẻ em < 60"
+    ],
+    "group": "Tim mạch & Cấp cứu Hồi sức",
+    "scope": "Cấp cứu ngưng tim, nhịp chậm nặng kèm tưới máu kém và thông khí cứu nguy ở nhũ nhi và trẻ em (không tính hồi sức sơ sinh tại phòng sinh, non-CDS).",
+    "sources": [
+      {
+        "sourceId": "aha_pals",
+        "author": "Topjian AA và cộng sự · American Heart Association",
+        "title": "AHA Guidelines for Pediatric Basic and Advanced Life Support (PALS 2020 & 2025 Updates)",
+        "version": "2020–2025",
+        "edition": "Circulation",
+        "location": "Tần số thông khí 20–30 lần/phút, Epinephrine sớm <= 5 phút & mức năng lượng khử rung nhi khoa",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/33081526/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      },
+      {
+        "sourceId": "miller10",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "Ấn bản 10",
+        "location": "Chương 82 · Pediatric Resuscitation",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "aha_pals-main",
+        "sourceId": "aha_pals",
+        "location": "Lưu đồ ngưng tim và nhịp chậm có triệu chứng ở trẻ em",
+        "pages": []
+      },
+      {
+        "anchorId": "m10-pals",
+        "sourceId": "miller10",
+        "location": "Chương 82, Hình 82.11 & Hình 82.13 · Nhịp chậm và ngừng tim nhi khoa",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 3275,
+            "rects": []
+          },
+          {
+            "editionId": "miller10",
+            "pdfPage": 3277,
+            "rects": []
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 3277,
+            "rects": []
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "AHA · PALS",
+      "publishedYear": 2025,
+      "keyUpdates": [
+        {
+          "sourceId": "aha_pals",
+          "value": "Khi trẻ có mạch nhưng ngừng thở/thở ngáp hoặc đã đặt đường thở nâng cao trong CPR, tần số thông khí mục tiêu là 1 nhịp mỗi 2–3 giây (20–30 lần/phút) thay vì 12–20 lần/phút trước đây.",
+          "anchorIds": [
+            "aha_pals-main"
+          ]
+        },
+        {
+          "sourceId": "aha_pals",
+          "value": "Ở ngưng tim nhịp không sốc điện ở trẻ em, khuyến cáo tiêm Epinephrine liều đầu càng sớm càng tốt (lý tưởng trong vòng 5 phút từ khi bắt đầu ép ngực).",
+          "anchorIds": [
+            "aha_pals-main"
+          ]
+        },
+        {
+          "sourceId": "aha_pals",
+          "value": "Khuyến cáo ưu tiên ống nội khí quản CÓ BÓNG CHÈN (cuffed ETT, theo dõi áp lực cuff < 20–25 cmH₂O) giảm nhu cầu thay ống và bảo đảm thông khí khi độ giãn nở phổi kém.",
+          "anchorIds": [
+            "aha_pals-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Nhịp chậm nặng < 60 lần/phút kèm dấu hiệu sốc/tưới máu kém",
+          "statement": {
+            "sourceId": "aha_pals",
+            "value": "Nếu nhịp tim trẻ < 60 lần/phút kèm tưới máu kém DÙ đã thông khí oxy hiệu quả, bắt đầu ép ngực ngay lập tức; nếu nhịp chậm kéo dài, thuốc đầu tay là Epinephrine 0,01 mg/kg IV/IO (Atropine 0,02 mg/kg ưu tiên khi nguyên nhân do cường phế vị hoặc block nhĩ thất nguyên phát).",
+            "anchorIds": [
+              "aha_pals-main"
+            ]
+          },
+          "strength": "AHA PALS Class I",
+          "textbookAnchorIds": [
+            "m10-pals"
+          ]
+        },
+        {
+          "section": "Khử rung & Thuốc trong Ngưng tim Nhi khoa",
+          "statement": {
+            "sourceId": "aha_pals",
+            "value": "Khử rung VF/pVT liều đầu 2 J/kg → liều hai 4 J/kg → các lần sau >= 4 J/kg (tối đa 10 J/kg hoặc liều người lớn); Epinephrine 0,01 mg/kg (0,1 mL/kg dung dịch 0,1 mg/mL, tối đa 1 mg/liều) mỗi 3–5 phút; Amiodarone 5 mg/kg (tối đa 300 mg) hoặc Lidocaine 1 mg/kg cho VF/pVT kháng sốc.",
+            "anchorIds": [
+              "aha_pals-main"
+            ]
+          },
+          "strength": "AHA PALS Class I / IIa",
+          "textbookAnchorIds": [
+            "m10-pals"
+          ]
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Tần số bóp bóng ở trẻ có đường thở nâng cao hoặc thở cứu nguy có mạch",
+          "value": "1 nhịp mỗi 2–3 giây (20–30 lần/phút)",
+          "anchorIds": [
+            "aha_pals-main"
+          ]
+        },
+        {
+          "label": "Ngưỡng bắt đầu ép ngực trong nhịp chậm nhi khoa",
+          "value": "Nhịp tim < 60 lần/phút kèm dấu hiệu tưới máu kém dù đã oxy hóa và thông khí đủ",
+          "anchorIds": [
+            "aha_pals-main",
+            "m10-pals"
+          ]
+        },
+        {
+          "label": "Liều Epinephrine & Năng lượng sốc điện nhi khoa",
+          "value": "Epinephrine 0,01 mg/kg IV/IO (tối đa 1 mg) · Sốc điện: 2 J/kg → 4 J/kg → 4–10 J/kg",
+          "anchorIds": [
+            "aha_pals-main",
+            "m10-pals"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "aha_pals",
+          "value": "Nhầm nồng độ ống adrenaline đậm đặc 1 mg/mL (1:1.000) với dung dịch pha loãng 0,1 mg/mL (1:10.000) gây quá liều gấp 10 lần ở trẻ nhỏ.",
+          "anchorIds": [
+            "aha_pals-main"
+          ]
+        },
+        {
+          "sourceId": "aha_pals",
+          "value": "Cho atropine trước mà trì hoãn ép ngực và thông khí oxy trên trẻ nhịp chậm < 60 lần/phút do thiếu oxy (nguyên nhân hàng đầu ở nhi khoa).",
+          "anchorIds": [
+            "aha_pals-main"
+          ]
+        }
+      ],
+      "supersedes": "Giữ mốc cập nhật bước ngoặt từ PALS 2020: nâng tần số bóp bóng ở trẻ có đường thở nâng cao lên 20–30 nhịp/phút (1 nhịp mỗi 2–3 giây)"
+    }
+  }
+}

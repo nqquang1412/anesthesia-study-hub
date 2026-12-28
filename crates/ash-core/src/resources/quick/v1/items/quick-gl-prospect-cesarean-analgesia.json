@@ -1,0 +1,164 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-prospect-cesarean-analgesia",
+  "revisionId": "a22daf87-b586-5e3d-9a0d-85c1a9e0c107",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "426d8f605b9f2692d850142ddeda7127cc809624145fb846731216fddf507f59",
+  "payload": {
+    "title": "PROSPECT / ESRA 2021–2023 · Giảm đau đa mô thức chuyên biệt cho mổ lấy thai chương trình",
+    "aliases": [
+      "PROSPECT cesarean",
+      "giảm đau sau mổ lấy thai",
+      "morphine tủy sống",
+      "intrathecal morphine",
+      "TAP block",
+      "QL block",
+      "dexamethasone mổ lấy thai",
+      "giảm đau đa mô thức sản khoa"
+    ],
+    "group": "Sản khoa, Giảm đau & PONV",
+    "scope": "Phác đồ giảm đau đa mô thức tiết kiệm opioid toàn thân cho phẫu thuật mổ lấy thai chương trình dưới gây tê trục thần kinh (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "prospect_cs",
+        "author": "Roofthooft E, Joshi GP, Rawal N, Van de Velde M · PROSPECT Working Group & ESRA",
+        "title": "PROSPECT guideline for elective caesarean section: updated systematic review and procedure-specific postoperative pain management recommendations",
+        "version": "2021 (Addendum 2023)",
+        "edition": "Anaesthesia 76(5), 665–680",
+        "location": "Morphine tủy sống liều thấp 50–100 µg + Paracetamol + NSAID + Dexamethasone IV & vai trò phong bế vùng · DOI 10.1111/anae.15339",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/33370462/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      },
+      {
+        "sourceId": "miller10",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "Ấn bản 10",
+        "location": "Chương 58 & Chương 76 · Giảm đau sau mổ lấy thai và Dexamethasone",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Đối chiếu giáo trình cá nhân trong kho sách"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "prospect_cs-main",
+        "sourceId": "prospect_cs",
+        "location": "Gói giảm đau nền tảng và chỉ định TAP/QL/ilioinguinal block khi không dùng morphine tủy sống",
+        "pages": []
+      },
+      {
+        "anchorId": "m10-cs-pain",
+        "sourceId": "miller10",
+        "location": "Chương 58 (tr. 2383) & Chương 76 (tr. 2709) · Gây tê trục mổ lấy thai và Dexamethasone đa mô thức",
+        "pages": [
+          {
+            "editionId": "miller10",
+            "pdfPage": 2383,
+            "rects": []
+          },
+          {
+            "editionId": "miller10",
+            "pdfPage": 2709,
+            "rects": []
+          },
+          {
+            "editionId": "miller10_en_b",
+            "pdfPage": 2383,
+            "rects": []
+          }
+        ]
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "PROSPECT / ESRA · 2021–2023",
+      "publishedYear": 2023,
+      "keyUpdates": [
+        {
+          "sourceId": "prospect_cs",
+          "value": "Gói nền tảng chuẩn (Grade A): Opioid trục thần kinh tác dụng dài liều thấp (Morphine tủy sống 50–100 µg hoặc Diamorphine <= 300 µg; hoặc Morphine ngoài màng cứng 2–3 mg nếu mổ qua catheter NMC) + Paracetamol theo giờ + NSAID theo giờ + Dexamethasone tĩnh mạch 1 liều sau kẹp rốn.",
+          "anchorIds": [
+            "prospect_cs-main"
+          ]
+        },
+        {
+          "sourceId": "prospect_cs",
+          "value": "Phong bế thành bụng (TAP block, Quadratus Lumborum block, gây tê thấm vết mổ / catheter vết mổ) KHÔNG mang lại lợi ích cộng thêm rõ rệt nếu ĐÃ dùng Morphine tủy sống, nhưng là lựa chọn BẮT BUỘC thay thế khi không dùng được Morphine trục thần kinh (ví dụ gây mê nội khí quản).",
+          "anchorIds": [
+            "prospect_cs-main"
+          ]
+        },
+        {
+          "sourceId": "prospect_cs",
+          "value": "Khuyến cáo KHÔNG dùng Gabapentinoids thường quy trước/sau mổ lấy thai do hiệu quả hạn chế và tác dụng phụ an thần/chóng mặt qua sữa.",
+          "anchorIds": [
+            "prospect_cs-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Phác đồ Nền tảng Tiết kiệm Opioid Toàn thân",
+          "statement": {
+            "sourceId": "prospect_cs",
+            "value": "Phối hợp Morphine tủy sống liều thấp 50–100 µg (giữ hiệu quả giảm đau 18–24 giờ tương đương liều cao > 100–200 µg nhưng giảm mạnh ngứa, PONV và ức chế hô hấp muộn), tiêm Dexamethasone IV sau kẹp dây rốn (vừa kéo dài giảm đau vừa chống nôn, thận trọng ở đái tháo đường không kiểm soát), duy trì Paracetamol + NSAID đều đặn theo giờ nếu không có chống chỉ định (tiền sản giật giảm tiểu cầu nặng/AKI/dị ứng); chỉ dùng opioid toàn thân liều nhỏ để cắt cơn đau đột phá.",
+            "anchorIds": [
+              "prospect_cs-main"
+            ]
+          },
+          "strength": "PROSPECT Grade A",
+          "textbookAnchorIds": [
+            "m10-cs-pain"
+          ]
+        },
+        {
+          "section": "Khi KHÔNG dùng Morphine Tủy sống (VD: Gây mê toàn thân)",
+          "statement": {
+            "sourceId": "prospect_cs",
+            "value": "Thực hiện phong bế vùng dưới siêu âm một mũi (TAP block, QL block hoặc phong bế thần kinh chậu bẹn–chậu hạ vị hai bên; hoặc tiêm thấm/truyền thuốc tê vết mổ) phối hợp Paracetamol + NSAID + Dexamethasone IV.",
+            "anchorIds": [
+              "prospect_cs-main"
+            ]
+          },
+          "strength": "PROSPECT Grade A"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Liều Morphine tủy sống tối ưu trong mổ lấy thai (PROSPECT / SOAP)",
+          "value": "50–100 µg (liều 'ultra-low/low' cân bằng tối ưu giữa giảm đau tạng/thành bụng và giảm tác dụng phụ; theo dõi hô hấp theo phân tầng nguy cơ SOAP)",
+          "anchorIds": [
+            "prospect_cs-main"
+          ]
+        },
+        {
+          "label": "Khi nào TAP / QL block có chỉ định chính?",
+          "value": "Khi sản phụ KHÔNG được nhận opioid tác dụng dài qua đường tủy sống/ngoài màng cứng (hoặc vẫn đau đột phá nặng dù đã tối ưu gói chuẩn)",
+          "anchorIds": [
+            "prospect_cs-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "prospect_cs",
+          "value": "Dùng Morphine tủy sống liều cao >= 200–300 µg làm tăng ngứa dữ dội, buồn nôn và nguy cơ ức chế hô hấp muộn sau 6–18 giờ mà không tăng thêm nhiều hiệu quả giảm đau.",
+          "anchorIds": [
+            "prospect_cs-main"
+          ]
+        },
+        {
+          "sourceId": "prospect_cs",
+          "value": "Chỉ ghi Paracetamol và NSAID 'khi đau' (PRN) thay vì cho đều đặn theo giờ, khiến sản phụ phải dùng nhiều opioid cứu nguy ảnh hưởng vận động sớm.",
+          "anchorIds": [
+            "prospect_cs-main"
+          ]
+        }
+      ]
+    }
+  }
+}

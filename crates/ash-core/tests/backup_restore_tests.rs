@@ -560,7 +560,7 @@ fn restore_accepts_high_compression_sparse_database_and_pdf_backup() {
     )
     .unwrap();
     let four_mib_spaces = " ".repeat(4 * 1024 * 1024);
-    for idx in 0..5 {
+    for idx in 0..8 {
         conn.execute(
             "INSERT INTO library_highlights (
                 id, book_id, page_index, rects_json, color_key, quoted_text, note_text, created_ms, updated_ms

@@ -1,0 +1,112 @@
+{
+  "itemId": "e9cba968-a130-599f-ad3e-93a2c724bfdb",
+  "revisionId": "eb4520e5-c9bd-55a3-b529-649657419a55",
+  "language": "vi",
+  "sha256": "17cf4c3d199647abdbbaa73510b29c001f3685ae34014285fa77efb035072add",
+  "payload": {
+    "kind": "osce",
+    "title": "Ngưng tim chu phẫu & ACLS người lớn (AHA 2025)",
+    "scope": "Tình huống giả định mất mạch đột ngột trên người lớn trong phòng mổ / hồi tỉnh theo cập nhật AHA ACLS 2025. Phục vụ học tập (non-CDS).",
+    "tags": "ACLS 2025 NGUNG TIM VF PEA OSCE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 82, tr. 3254",
+        "url": "",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn câu hỏi nhớ lại phục vụ học tập cá nhân"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Sóng huyết áp động mạch và EtCO₂ sụp đổ đột ngột, không bắt được mạch cảnh trong 10 giây. Nêu các hành động trong 30 giây đầu.",
+        "answer": "Tuyên bố ngưng tim, gọi xe cấp cứu–máy sốc điện, tắt mọi thuốc mê/thuốc giãn mạch đang chạy, chuyển FiO₂ 100%, bắt đầu ép ngực chất lượng cao ngay (100–120 lần/phút, sâu 5–6 cm, để ngực nảy hoàn toàn) và kiểm tra đường truyền tĩnh mạch IV (AHA 2025 ưu tiên IV trước IO).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Phân tích nhịp trên monitor/bản cực",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Máy khử rung hiển thị nhịp nào?",
+        "answer": "Tách rõ hai nhánh điều trị: Nhịp sốc điện được (VF / pVT) và Nhịp không sốc điện (PEA / Asystole).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "VF hoặc VT vô mạch (Sốc điện được)",
+            "reason": "Ưu tiên khử rung sớm."
+          },
+          {
+            "target": "4",
+            "label": "PEA hoặc Vô tâm thu (Không sốc điện)",
+            "reason": "Ưu tiên Epinephrine sớm và tìm nguyên nhân chu phẫu."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Nêu trình tự sốc điện và thuốc cho VF/pVT kháng sốc theo AHA 2025.",
+        "answer": "Sốc điện hai pha ngay → ép ngực lại tức thì 2 phút → nếu còn VF/pVT: sốc lần 2 + Epinephrine 1 mg IV mỗi 3–5 phút → sau lần sốc thứ 3: Amiodarone 300 mg IV (liều 2: 150 mg) hoặc Lidocaine 1–1,5 mg/kg (liều 2: 0,5–0,75 mg/kg; lưu ý AHA 2025 đã bỏ Sotalol và nếu do LAST thì CẤM Lidocaine + giảm Epinephrine <= 1 µg/kg).",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Dấu hiệu ROSC & chăm sóc hậu ROSC",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Ở nhánh PEA/Asystole trong phòng mổ, nêu thuốc đầu tay và các nguyên nhân chu phẫu cần rà soát ngay.",
+        "answer": "Tiêm Epinephrine 1 mg IV càng sớm càng tốt (lặp mỗi 3–5 phút), bóp bóng 10 lần/phút (1 nhịp/6 giây, tránh tăng thông khí) và rà soát tức thì 5H–5T đặc thù phòng mổ: thiếu oxy/đặt nhầm ống, giảm thể tích/chảy máu, tràn khí màng phổi áp lực, phản vệ, LAST, tắc mạch phổi/khí/xi măng, tăng K⁺, tự PEEP cao hoặc chèn ép tim.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Dấu hiệu ROSC & chăm sóc hậu ROSC",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "step",
+        "prompt": "Dấu hiệu nào trên capnography báo hiệu ROSC và 4 mục tiêu sinh lý ngay sau ROSC là gì?",
+        "answer": "EtCO₂ tăng vọt đột ngột lên >= 35–40 mmHg kèm tái xuất hiện sóng huyết áp động mạch. Ngay sau ROSC: giữ SpO₂ 90–98%, PaCO₂ 35–45 mmHg, MAP >= 65 mmHg (SBP >= 90 mmHg), đo ECG 12 chuyển đạo và kiểm soát thân nhiệt 32–37,5 °C chủ động phòng sốt.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "6",
+            "label": "Tổng kết",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "6",
+        "kind": "end",
+        "prompt": "Tổng kết trạm ngưng tim chu phẫu AHA 2025.",
+        "answer": "Nêu đủ: Tắt thuốc mê + 100% O₂ + CPR chất lượng cao + ưu tiên đường IV → nhánh VF/pVT (sốc + Epinephrine + Amiodarone/Lidocaine) vs PEA/Asystole (Epinephrine sớm + giải quyết nguyên nhân chu phẫu) → mục tiêu hậu ROSC.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R2",
+  "reviewedOn": "2026-12-28"
+}

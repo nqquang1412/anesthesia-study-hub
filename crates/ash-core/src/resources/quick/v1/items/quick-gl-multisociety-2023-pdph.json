@@ -1,0 +1,129 @@
+{
+  "packVersion": 1,
+  "itemId": "quick-gl-multisociety-2023-pdph",
+  "revisionId": "242ed5e3-6b53-5564-86ea-3528a96118e2",
+  "language": "vi",
+  "reviewedOn": "2026-12-28",
+  "sha256": "fd302bfcd1a903a9357065528315e71def80996b545bb358077d3147ea0218ff",
+  "payload": {
+    "title": "Multisociety 2023 · Đồng thuận phòng ngừa, chẩn đoán và điều trị đau đầu sau thủng màng cứng (PDPH)",
+    "aliases": [
+      "PDPH 2023",
+      "đau đầu sau thủng màng cứng",
+      "postdural puncture headache",
+      "vá máu ngoài màng cứng",
+      "epidural blood patch",
+      "EBP",
+      "kim bút chì",
+      "pencil-point",
+      "caffeine PDPH"
+    ],
+    "group": "Gây tê vùng & Đau",
+    "scope": "Dự phòng, phân biệt dấu cờ đỏ và điều trị bảo tồn / vá máu ngoài màng cứng (EBP) cho PDPH theo đồng thuận đa hội quốc tế 2023 (non-CDS).",
+    "sources": [
+      {
+        "sourceId": "pdph2023",
+        "author": "Uppal V và cộng sự · ASRA, ESRA, SOAP, OAA, ASOS & AOSRA",
+        "title": "Evidence-based clinical practice guidelines on postdural puncture headache: a consensus report from a multisociety international working group",
+        "version": "2023",
+        "edition": "Reg Anesth Pain Med 48(9), 479–501",
+        "location": "Kim đầu bút chì, hạn chế nằm bất động/bù dịch quá mức & thể tích EBP 15–20 mL · DOI 10.1136/rapm-2023-104817",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37582578/",
+        "checked": "2026-12-28",
+        "rights": "Biên soạn tóm tắt học tập cá nhân ngoại tuyến (non-CDS)"
+      }
+    ],
+    "anchors": [
+      {
+        "anchorId": "pdph2023-main",
+        "sourceId": "pdph2023",
+        "location": "Khuyến cáo dự phòng kim tủy sống, biện pháp bảo tồn và kỹ thuật Epidural Blood Patch",
+        "pages": []
+      }
+    ],
+    "content": {
+      "kind": "guideline",
+      "organization": "ASRA / ESRA / SOAP / OAA · 2023",
+      "publishedYear": 2023,
+      "keyUpdates": [
+        {
+          "sourceId": "pdph2023",
+          "value": "Khuyến cáo mạnh dùng kim tủy sống đầu không cắt (pencil-point: Whitacre, Sprotte) cỡ nhỏ thay cho kim đầu vát cắt (Quincke) để giảm rõ rệt tỷ lệ PDPH.",
+          "anchorIds": [
+            "pdph2023-main"
+          ]
+        },
+        {
+          "sourceId": "pdph2023",
+          "value": "Khuyến cáo KHÔNG bắt bệnh nhân nằm ngửa bất động kéo dài trên giường hay truyền dịch quá mức để 'phòng' hoặc 'chữa' PDPH (không giảm tỷ lệ mắc mà tăng nguy cơ huyết khối tĩnh mạch ở sản phụ).",
+          "anchorIds": [
+            "pdph2023-main"
+          ]
+        },
+        {
+          "sourceId": "pdph2023",
+          "value": "Vá máu ngoài màng cứng (Epidural Blood Patch — EBP) với 15–20 mL máu tự thân vô khuẩn vẫn là tiêu chuẩn vàng cho PDPH vừa–nặng kháng trị bảo tồn (hiệu quả cao hơn khi thực hiện sau > 48 giờ từ lúc thủng màng cứng).",
+          "anchorIds": [
+            "pdph2023-main"
+          ]
+        }
+      ],
+      "recommendations": [
+        {
+          "section": "Chẩn đoán & Sàng lọc Dấu hiệu Cờ đỏ Thần kinh",
+          "statement": {
+            "sourceId": "pdph2023",
+            "value": "Đau đầu tư thế xuất hiện trong vòng 5 ngày sau gây tê trục/thủng màng cứng (tăng khi ngồi/đứng, giảm khi nằm, kèm cứng gáy/ù tai/sợ ánh sáng); phải chụp hình ảnh sọ não khẩn nếu đau đầu mất tính chất tư thế, dấu thần kinh khu trú, co giật hoặc rối loạn ý thức (phân biệt tụ máu dưới màng cứng, huyết khối xoang tĩnh mạch não, PRES).",
+            "anchorIds": [
+              "pdph2023-main"
+            ]
+          },
+          "strength": "Đồng thuận mạnh 2023"
+        },
+        {
+          "section": "Điều trị Bảo tồn & Vá máu Ngoài màng cứng (EBP)",
+          "statement": {
+            "sourceId": "pdph2023",
+            "value": "Bảo tồn trong 24–48 giờ đầu với trường hợp nhẹ: paracetamol + NSAID, caffeine ngắn hạn (<= 24 giờ, tối đa 300 mg/liều, 900 mg/24 giờ — thấp hơn nếu đang cho con bú); khi đau nặng cản trở sinh hoạt/chăm con hoặc thất bại bảo tồn: thực hiện EBP vô khuẩn nghiêm ngặt tại hoặc dưới 1 khoang so với mức thủng, bơm chậm 15–20 mL và dừng ngay nếu đau lưng/rễ lan căng.",
+            "anchorIds": [
+              "pdph2023-main"
+            ]
+          },
+          "strength": "ASRA/SOAP Grade A–B (2023)"
+        }
+      ],
+      "thresholds": [
+        {
+          "label": "Thể tích máu tự thân khuyến cáo cho Epidural Blood Patch (EBP)",
+          "value": "15–20 mL bơm chậm vô khuẩn tuyệt đối (dừng sớm hơn nếu bệnh nhân cảm thấy căng tức/đau vùng lưng hoặc mông)",
+          "anchorIds": [
+            "pdph2023-main"
+          ]
+        },
+        {
+          "label": "Thời điểm tối ưu thực hiện EBP để giảm tỷ lệ phải vá lần 2",
+          "value": "Thực hiện sau > 48 giờ từ thời điểm thủng màng cứng cho tỷ lệ thành công bền vững cao hơn vá quá sớm < 24–48 giờ",
+          "anchorIds": [
+            "pdph2023-main"
+          ]
+        }
+      ],
+      "pitfalls": [
+        {
+          "sourceId": "pdph2023",
+          "value": "Ép sản phụ nằm phẳng tuyệt đối và truyền hàng lít dịch tinh thể với kỳ vọng 'tăng sinh dịch não tủy' làm tăng nguy cơ VTE hậu sản mà không ngừa được PDPH.",
+          "anchorIds": [
+            "pdph2023-main"
+          ]
+        },
+        {
+          "sourceId": "pdph2023",
+          "value": "Bỏ qua việc theo dõi tái phát/thay đổi tính chất đau đầu sau mổ đẻ làm chậm chẩn đoán tụ máu dưới màng cứng nội sọ hoặc huyết khối tĩnh mạch não.",
+          "anchorIds": [
+            "pdph2023-main"
+          ]
+        }
+      ]
+    }
+  }
+}
