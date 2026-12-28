@@ -143,6 +143,41 @@ const APPROVED_ITEMS: &[(&str, PinnedFile<'_>)] = &[
             sha256: "78786d4dbac9515c44e39b95af3d9c7fe6781799cf01bdaa129906fec6d85653",
         },
     ),
+    (
+        "quick-ephedrine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-ephedrine.json"),
+            sha256: "62cafb780d0a91eff4f3b9a5c65990072ac03d947e08752d74a741735973c536",
+        },
+    ),
+    (
+        "quick-phenylephrine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-phenylephrine.json"),
+            sha256: "8bbef615d30e1fc884c1df896b10ef6e76f54b2f24f39586c35a344c35fc54c9",
+        },
+    ),
+    (
+        "quick-norepinephrine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-norepinephrine.json"),
+            sha256: "5576ef60e1071265d5873bfc267a748f4ded46a0538df385491e3ac7846c0131",
+        },
+    ),
+    (
+        "quick-epinephrine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-epinephrine.json"),
+            sha256: "86996f608f61255c60cdc154ff667f1c35976e55f71d1e6ddc6ca5a0f9ad0312",
+        },
+    ),
+    (
+        "quick-atropine",
+        PinnedFile {
+            raw: include_str!("quick/v1/items/quick-atropine.json"),
+            sha256: "ebca77f287b0ddf332f69e84f65dd2542adeb15ee044e9b79af50b7954c875b5",
+        },
+    ),
 ];
 
 /// Chỉ nạp các lô học liệu đã duyệt và ghim băm toàn tệp tại thời điểm biên dịch.
