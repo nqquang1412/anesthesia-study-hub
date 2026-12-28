@@ -134,7 +134,7 @@ export function QuickBrowser({ catalog: { items, skipped }, position, onChange, 
     const panel = article.current;
     if (!panel || !detail || !point.current) return;
     restoreRow(panel, point.current, !active);
-    if (active && point.current.origin && docked) {
+    if (active && point.current.origin && docked && document.activeElement === document.body) {
       root.current?.querySelector<HTMLElement>('.quick-source.is-docked .quick-heading')?.focus({ preventScroll: true });
     }
     if (!active) {

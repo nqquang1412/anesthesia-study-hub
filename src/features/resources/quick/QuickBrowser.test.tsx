@@ -639,6 +639,13 @@ it('chỉ dựng một phần chi tiết, trả đúng nguồn khi đóng PDF v�
   expect(panel.querySelector('.quick-explanation')).toBeNull();
   expect(trigger.disabled).toBe(true);
   expect(document.activeElement).toBe(host.querySelector('.quick-source .quick-heading'));
+  const divider = host.querySelector<HTMLElement>('.quick-divider')!;
+  await act(async () => {
+    divider.focus();
+    divider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  });
+  expect(divider.getAttribute('aria-valuenow')).toBe('52');
+  expect(document.activeElement).toBe(divider);
   expect(menu()).toHaveLength(0);
   await back();
   expect(document.activeElement?.id).toBe(source.id);
