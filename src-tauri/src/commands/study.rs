@@ -818,7 +818,7 @@ pub(crate) mod tests {
             .is_err()
         );
         assert!(
-            crate::commands::slice1::search_fts_blocking(
+            crate::commands::qbank::search_fts_blocking(
                 &db,
                 "Propofol",
                 Some("qbank_question"),

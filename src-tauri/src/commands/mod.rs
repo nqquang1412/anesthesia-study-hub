@@ -2,6 +2,7 @@ pub mod analytics;
 pub mod cross_book;
 pub mod flashcards;
 pub mod library;
+pub mod qbank;
 pub mod restore_runtime;
 pub mod slice1;
 pub mod spike;
