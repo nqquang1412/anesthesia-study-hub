@@ -30,7 +30,7 @@ import {
   type SrsQueueCounts,
   type SrsRatingCode,
 } from '../../lib/tauriApi';
-import { clampActiveFocusMs, useFocusStopwatch } from '../workbench/useFocusStopwatch';
+import { clampActiveFocusMs, useFocusStopwatch } from '../../lib/useFocusStopwatch';
 import { ImageReview, isImage } from '../studio/ImageReview';
 import { ImageEditor } from '../studio/ImageEditor';
 import { CompactCardList, cardFrontText, cardTypeLabel, stationId } from './CompactCardList';
