@@ -752,6 +752,35 @@ test('PowerShell · build-qa-exe.ps1 gọi đúng windows/build-qa-exe.mjs kèm 
       path.join(dir, 'build-qa-exe.ps1'), '-Port', '9444', '-Ref', 'abc1234']);
     assert.deepEqual(JSON.parse(out), ['9444', 'abc1234']);
   });
+test('PowerShell · build-qa-exe.ps1 chọn bản node.exe đầu tiên khi PATH có từ 2 bản trở lên',
+  { skip: process.platform !== 'win32' }, t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-build-qa-ps1-multi-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.copyFileSync(path.join(qaDir, 'build-qa-exe.ps1'), path.join(dir, 'build-qa-exe.ps1'));
+    fs.mkdirSync(path.join(dir, 'windows'));
+    fs.writeFileSync(path.join(dir, 'windows', 'build-qa-exe.mjs'),
+      'console.log(JSON.stringify({ execPath: process.execPath, args: process.argv.slice(2) }));\n');
+    const extraBin = path.join(dir, 'extra-bin');
+    fs.mkdirSync(extraBin);
+    fs.writeFileSync(path.join(extraBin, 'node.exe'), '');
+    const pathKey = Object.keys(process.env).find(k => k.toLowerCase() === 'path') || 'Path';
+    const env = {
+      ...process.env,
+      [pathKey]: [path.dirname(process.execPath), extraBin, process.env[pathKey] || '']
+        .filter(Boolean).join(path.delimiter),
+    };
+    const found = Number(command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '@(Get-Command node.exe -CommandType Application).Count'], { env }));
+    assert.ok(found >= 2, `Cần tối thiểu 2 node.exe trên PATH, nhận ${found}`);
+    const out = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-File',
+      path.join(dir, 'build-qa-exe.ps1'), '-Port', '9555', '-Ref', 'multi123'], { env });
+    const parsed = JSON.parse(out);
+    assert.deepEqual(parsed.args, ['9555', 'multi123']);
+    assert.equal(
+      fs.realpathSync.native(parsed.execPath).toLowerCase(),
+      fs.realpathSync.native(process.execPath).toLowerCase(),
+    );
+  });
 
 test('từ chối đích audit cũ, kể cả bên dưới thư mục ảnh', () => {
   assert.throws(() => newRun(old, '1'.repeat(40), 'abcdef', '2026-12-18'), Missing);
