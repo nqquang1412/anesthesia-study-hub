@@ -20,7 +20,7 @@ vi.mock('../lib/tauriApi', () => ({
 
 import { AppShell } from './AppShell';
 import { formatNavBadge, LOCKED_TOOLTIP } from './TopNav';
-import { handleBack } from './backStack';
+import { handleBack } from '../lib/backStack';
 import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
 

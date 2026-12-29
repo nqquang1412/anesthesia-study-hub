@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { openModal } from '../../app/useModal';
+import { openModal } from '../../lib/useModal';
 import { MIN_QUESTION, type splitLayout } from './workbenchHelpers';
 import { ArrowLeftRight, BookOpen, ExternalLink, Pill, X } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';

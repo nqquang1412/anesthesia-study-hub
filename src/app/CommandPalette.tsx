@@ -22,8 +22,8 @@ import { CrossBookPanel, CrossBookToolbar, useCrossBook, type OpenPage } from '.
 import { clipWords } from './excerpt';
 import { formatActionErrorVi } from '../lib/restoreErrors';
 import { bookEditions } from '../lib/bookEditions';
-import { useModal } from './useModal';
-import { readingFontChoice } from './readingFont';
+import { useModal } from '../lib/useModal';
+import { readingFontChoice } from '../lib/readingFont';
 import { hasKeyboard, ShortcutsContext } from './ShortcutsDialog';
 import { PRIMARY_NAV_ITEMS, type AppSection } from './AppShell';
 

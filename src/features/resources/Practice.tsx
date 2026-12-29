@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
-import { useBackLayer } from '../../app/backStack';
-import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
-import { screenPause } from '../../app/screenPause';
+import { useBackLayer } from '../../lib/backStack';
+import { useConfirm, requestLeave } from '../../components/ConfirmDialog';
+import { screenPause } from '../../lib/screenPause';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import {
   getStoreGeneration,

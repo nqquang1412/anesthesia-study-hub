@@ -1,9 +1,9 @@
-import { useModal } from './useModal';
+import { useModal } from '../lib/useModal';
 import { useImeSafeFocus } from './useImeSafeFocus';
-import { BackLayersInert } from './backStack';
+import { BackLayersInert } from '../lib/backStack';
 import { useShellKeys } from './regions';
 import { ShortcutsContext, ShortcutsDialog } from './ShortcutsDialog';
-import { desktopHost, useLargeTextZoom, useViewportWidth } from './layout';
+import { desktopHost, useLargeTextZoom, useViewportWidth } from '../lib/layout';
 import { LOCKED_TOOLTIP, TopNav, formatNavBadge, navAccessibleName } from './TopNav';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { SettingsView, type SettingsViewProps } from '../features/settings/SettingsView';

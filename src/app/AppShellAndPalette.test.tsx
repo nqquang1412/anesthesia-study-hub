@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cssSection, expandCssImports, keyboardHintsCss, tokensCss } from '../styles/testCss';
-import { useConfirm } from './ConfirmDialog';
+import { useConfirm } from '../components/ConfirmDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

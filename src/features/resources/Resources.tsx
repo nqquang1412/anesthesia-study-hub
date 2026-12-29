@@ -1,5 +1,5 @@
-import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
-import { useModal } from '../../app/useModal';
+import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../components/ConfirmDialog';
+import { useModal } from '../../lib/useModal';
 import { InlineStatus } from '../../components/InlineStatus';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
 import {
@@ -8,7 +8,7 @@ import {
   runStoreWrite,
 } from '../../lib/storeGeneration';
 import { busyButtonProps, useBusyAction } from '../../lib/useDelayedBusy';
-import { useBackLayer } from '../../app/backStack';
+import { useBackLayer } from '../../lib/backStack';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,

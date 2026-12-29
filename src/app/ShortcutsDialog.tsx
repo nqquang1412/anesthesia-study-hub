@@ -1,8 +1,8 @@
 import { X } from 'lucide-react';
 import { createContext, Fragment } from 'react';
 import { useSingleKeyShortcuts, useWindowsPrefs } from '../lib/uiPrefs';
-import { desktopHost } from './layout';
-import { useModal } from './useModal';
+import { desktopHost } from '../lib/layout';
+import { useModal } from '../lib/useModal';
 import './shortcuts.css';
 
 export const ShortcutsContext = createContext<(() => void) | null>(null);
