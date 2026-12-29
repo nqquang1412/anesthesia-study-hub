@@ -1,0 +1,160 @@
+{
+  "itemId": "6598dd7f-fb91-4918-952c-4db52cca5c12",
+  "revisionId": "14c4d338-baba-489f-9ca7-4c1336832b2d",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "6e0afe3844a6cb0c82f87640a93a6d871a2e6f5172396b908c0a2bed82672b97",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "22",
+    "pageOrTable": "Chương 22, mục Morphine, Bảng 22.6, Bảng 22.9, Bảng 22.10, tr. 586–607, PDF 825"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "opioid",
+    "title": "Morphine · 10 mg/mL (pha 1 mg/mL)",
+    "scope": "Chuyên khảo đối chiếu Opioid ưa nước chuẩn mực cho gối giảm đau sau mổ, IV-PCA, giảm đau tủy sống/NMC và cảnh báo tích lũy chất chuyển hóa M6G ở suy thận/OSA trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "MORPHINE DURAMORPH OPIOID GIAM DAU SAU MO PACU PCA M6G SUY THAN OSA HISTAMINE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 22, mục Morphine, Bảng 22.6, Bảng 22.9, Bảng 22.10, tr. 586–607, PDF 825",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 10, mục Morphine, Bảng 10–2, Bảng 10–3, PDF 304",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Duramorph (Morphine Sulfate Injection, Preservative-Free — IV / Epidural / Intrathecal)",
+        "version": "Set ID ebb18761-e5c4-4238-bb84-f9549f500210",
+        "edition": "FDA Label",
+        "location": "Boxed Warning (Delayed Respiratory Depression, NOWS), Dosage and Administration, Warnings",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ebb18761-e5c4-4238-bb84-f9549f500210"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch IV-PCA chuẩn 1 mg/mL; chế phẩm quốc tế 10 / 15 / 30 mg/mL hoặc dạng không chất bảo quản 0,5 – 1 mg/mL cho đường trục thần kinh. Quy cách phổ biến tại VN: ống 10 mg / 1 mL — pha về 1 mg/mL trước khi chuẩn độ IV.",
+      "group": "Alkaloid phenanthrene tự nhiên — chất chủ vận µ-opioid ưa nước chuẩn đối chiếu (tỷ lệ quy đổi PO:IV = 3:1, tức 30 mg uống ≈ 10 mg IV).",
+      "mechanism": "Chủ vận thụ thể µ-opioid (và κ yếu) tại sừng sau tủy sống và trên tủy. Hệ số phân bố dầu/nước rất thấp (1,4) nên qua hàng rào máu – não chậm nhưng lưu lại dịch não tủy lâu, kéo dài thời gian giảm đau.",
+      "notes": "Đỉnh ức chế hô hấp IV đến muộn sau 20 – 30 phút nên tiêm dồn quá nhanh rất dễ quá liều tích lũy. Chất chuyển hóa Morphine-6-glucuronide (M6G) có hoạt lực µ mạnh hơn chất mẹ (t1/2ke0 4 – 8 giờ), chiếm > 85% tổng AUC giảm đau và thải qua thận nên rất nguy hiểm ở suy thận.",
+      "contexts": "Gối giảm đau trước khi đóng mổ lớn (hoặc ngừng Remifentanil), chuẩn độ giảm đau cấp tại PACU, giảm đau tự kiểm soát (IV-PCA) và giảm đau kéo dài đường tủy sống/NMC."
+    },
+    "drugSpec": {
+      "isoClass": "opioid",
+      "highAlert": true,
+      "tallMan": "MORPhine",
+      "pk": {
+        "weightBasis": "IBW",
+        "weightNote": "Tính theo IBW/LBW ở người béo phì và chuẩn độ theo đáp ứng; thải trừ chất chuyển hóa M6G giảm khi dùng kéo dài ở béo phì làm tăng nguy cơ an thần sâu.",
+        "onset": "5 – 10 phút (IV) · 30 – 60 phút (NMC) · 45 – 60 phút (tủy sống)",
+        "peak": "15 – 30 phút (IV · đỉnh ức chế hô hấp 20 – 30 phút) · 30 – 60 phút (IM)",
+        "duration": "3 – 4 giờ (IV) · 4 – 5 giờ (IM) · 12 – 24 giờ (tủy sống/NMC)",
+        "elimination": "pKa 8,0 (23% không ion hóa), gắn protein 20 – 40%, VdSS 3 – 5 L/kg, Cl 15 – 30 mL/phút/kg, t1/2γ 2 – 4 giờ, sinh khả dụng uống 20 – 30%. Liên hợp glucuronide tại gan và ~40% tại thận tạo M3G (kích thích/tăng cảm đau) và M6G (~10%, hoạt lực µ mạnh hơn chất mẹ, thải hoàn toàn qua thận, không lọc sạch qua lọc máu)."
+      },
+      "dosing": [
+        {
+          "indication": "Giảm đau sau mổ & Chuẩn độ cấp tại PACU",
+          "route": "IV chuẩn độ chậm (hoặc IM)",
+          "dose": "IV: 0,03 – 0,15 mg/kg (chuẩn độ 1 – 3 mg mỗi 5 – 10 phút) · IM: 0,05 – 0,2 mg/kg",
+          "notes": "Ngừng tiêm thêm ngay khi dịu đau hoặc có dấu hiệu buồn ngủ/nhịp thở giảm vì đỉnh ức chế hô hấp IV xuất hiện muộn sau 20 – 30 phút."
+        },
+        {
+          "indication": "Giảm đau tự kiểm soát đường tĩnh mạch (IV-PCA)",
+          "route": "Bơm PCA (dung dịch 1 mg/mL)",
+          "dose": "Bolus 0,5 – 2 mg · Khóa 5 – 10 phút · Không cài truyền nền thường quy",
+          "notes": "Cài truyền nền thường quy làm tăng nguy cơ suy hô hấp. Phối hợp giảm đau đa mô thức để tiết kiệm tổng liều; tại ICU truyền 1 – 5 mg/giờ cần đánh giá giảm/ngừng hằng ngày."
+        },
+        {
+          "indication": "Giảm đau tủy sống kéo dài (mổ lấy thai / phẫu thuật lớn)",
+          "route": "Tủy sống (không chất bảo quản)",
+          "dose": "0,1 – 0,3 mg (mổ lấy thai: 100 µg; phạm vi tối đa 0,5 mg)",
+          "notes": "Lan theo dịch não tủy lên thân não chậm nên cần theo dõi hô hấp và mức an thần đủ 18 – 24 giờ; tỷ lệ ngứa đường trục thần kinh khoảng 60 – 85%."
+        },
+        {
+          "indication": "Giảm đau ngoài màng cứng",
+          "route": "Ngoài màng cứng (không chất bảo quản)",
+          "dose": "Bolus 1 – 5 mg (thường 2,5 – 3,75 mg; mổ lấy thai 2 – 3 mg) · Truyền 0,1 – 0,4 mg/giờ",
+          "notes": "Khởi phát 30 – 60 phút và kéo dài tới 24 giờ; liều 3 – 5 mg đòi hỏi giám sát hô hấp liên tục 24 giờ do nguy cơ ức chế hô hấp muộn."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giảm ~50% liều (cả đường IV và tủy sống) do giảm thể tích phân bố, giảm độ lọc cầu thận sinh lý và tăng nhạy cảm ức chế hô hấp."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính theo IBW; bệnh nhân béo phì kèm OSA có nguy cơ rất cao tắc nghẽn đường thở và ngừng thở (đặc biệt với đường tủy sống hoặc truyền nền PCA) → ưu tiên đa mô thức không opioid và theo dõi SpO2 + EtCO2."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Tránh dùng lặp lại hoặc PCA ở suy thận nặng/vô niệu vì tích lũy M6G gây hôn mê và suy hô hấp nhiều ngày (không loại bỏ qua lọc máu — chuyển sang Fentanyl). Suy gan nặng có thể thúc đẩy hôn mê gan."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: IV 0,025 – 0,1 mg/kg (PACU 0,025 – 0,05 mg/kg); PCA 0,01 – 0,03 mg/kg khóa 5 – 10 phút (tối đa 0,15 mg/kg/giờ); tủy sống 4 – 5 µg/kg. Sản khoa: 100 µg tủy sống mổ lấy thai rất hiệu quả; cho con bú hạn chế dùng cấp trong 2 – 3 ngày (RID 0,4 – 3%)."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Cảnh báo hộp đen FDA: suy hô hấp nặng đe dọa tính mạng (đỉnh muộn sau IV và kéo dài tới 24 giờ sau trục thần kinh), hội chứng cai sơ sinh (NOWS) khi dùng kéo dài và tương tác nguy hiểm với Benzodiazepine/chất ức chế TKTW.",
+          "Suy thận nặng khi cần dùng lặp lại/PCA (tích lũy M6G), tắc nghẽn đường thở chưa kiểm soát, đau quặn mật đơn thuần (co cơ vòng Oddi) hoặc liệt ruột cơ học.",
+          "Chống chỉ định tiêm chế phẩm chứa chất bảo quản (phenol/metabisulfite) vào khoang tủy sống hoặc ngoài màng cứng."
+        ],
+        "adverse": [
+          "Ức chế hô hấp đạt đỉnh muộn (20 – 30 phút sau IV; 6 – 18 giờ sau tủy sống/NMC); dễ tái suy hô hấp (renarcotization) sau tiêm Naloxone vì thời gian tác dụng dài hơn Naloxone (30 – 60 phút).",
+          "Giải phóng Histamine không qua IgE (qua thụ thể dưỡng bào MRGPRX-2): gây giãn mạch, tụt HA tư thế, đỏ bừng, ngứa và có thể khởi phát co thắt phế quản ở người hen (giảm bằng tiêm chậm hoặc dự phòng kháng H1/H2).",
+          "PONV, ngứa (toàn thân < 10%, trục thần kinh 60 – 85%), bí tiểu, liệt ruột, co cơ vòng Oddi (đối kháng bằng Naloxone hoặc Glucagon) và tăng tiết ADH gây hạ natri máu."
+        ],
+        "dilutionCompat": [
+          "Pha chuẩn độ IV và PCA (1 mg/mL): rút 1 ống VN 10 mg / 1 mL + 9 mL NaCl 0,9% (hoặc Glucose 5%) thành 10 mL (1 mg/mL), dán nhãn rõ tránh sai số thập phân 10 lần.",
+          "Khi pha liều tủy sống 100 µg (0,1 mg) từ ống không chất bảo quản, ưu tiên ống nồng độ thấp chuyên biệt (0,5 – 1 mg/mL) hoặc pha loãng hai bậc có kiểm tra độc lập 2 người."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "1",
+        "concentrationLabel": "Dung dịch chuẩn độ IV / PCA 1 mg/mL (ống 10 mg / 1 mL + 9 mL NaCl 0,9%)",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "0.05",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,03 – 0,15 mg/kg IV (chuẩn độ PACU 1 – 3 mg mỗi 5 – 10 phút)",
+        "bolusMinPerKg": "0.03",
+        "bolusMaxPerKg": "0.15",
+        "maxSingleDoseMg": "10",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "1 mg/mL (Chuẩn độ PACU / IV-PCA)",
+            "mgPerMl": "1",
+            "prepNote": "Từ ống VN 10 mg / 1 mL pha thêm 9 mL NaCl 0,9% thành 10 mL (1 mg/mL) để chuẩn độ an toàn."
+          },
+          {
+            "label": "10 mg/mL (Ống gốc — Bắt buộc pha)",
+            "mgPerMl": "10",
+            "prepNote": "Không tiêm trực tiếp IV nồng độ 10 mg/mL; luôn pha loãng về 1 mg/mL để tránh sai số thập phân 10 lần."
+          }
+        ]
+      }
+    }
+  }
+}

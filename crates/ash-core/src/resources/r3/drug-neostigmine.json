@@ -1,0 +1,148 @@
+{
+  "itemId": "1f9daa55-a6ef-46ca-82a0-2b794d9ff077",
+  "revisionId": "2d07715e-a2a3-4897-b413-f67c73325bd9",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "c28607bf5ba104a036ba1b8c64671d8732a7f235ab82d885c299b262356e06c9",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "24",
+    "pageOrTable": "Chương 24, mục Anticholinesterase Reversal, Bảng 24.15–24.18, tr. 716–727"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "nmba",
+    "title": "Neostigmine · 0,5 mg/mL",
+    "scope": "Chuyên khảo đối chiếu thuốc kháng cholinesterase hóa giải giãn cơ không khử cực ở mức phong bế tối thiểu (TOF = 4, TOFR 0,4 – < 0,9) và nguyên tắc phối hợp kháng muscarinic bắt buộc trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "NEOSTIGMINE PROSTIGMIN BLOXIVERZ KHANG CHOLINESTERASE HOA GIAI GIAN CO TOF ATROPINE GLYCOPYRROLATE",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 24, mục Anticholinesterase Reversal, Bảng 24.15, Bảng 24.16, Bảng 24.17, Bảng 24.18, tr. 716–727, PDF 978",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 12, mục Neostigmine, Bảng 12–3, PDF 362",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Bloxiverz",
+        "title": "Neostigmine Methylsulfate Injection",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục Dosage and Administration, Warnings and Precautions. Set ID 1fb5c812-1e63-4bd9-a68e-7f9dc5e7a33a",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1fb5c812-1e63-4bd9-a68e-7f9dc5e7a33a"
+      }
+    ],
+    "drug": {
+      "form": "Quy cách phổ biến tại phòng mổ VN: ống 0,5 mg / 1 mL (0,5 mg/mL). Chế phẩm quốc tế thường là lọ 10 mL nồng độ 1 mg/mL (ngoài ra có 0,5 và 0,25 mg/mL) — luôn đối chiếu nhãn nồng độ trước khi rút.",
+      "group": "Thuốc ức chế acetylcholinesterase hồi phục dạng carbamate (amoni bậc 4 không qua hàng rào máu – não).",
+      "mechanism": "Tạo liên kết carbamyl hóa thuận nghịch tại vị trí ester của acetylcholinesterase (t1/2 tách ~7 phút), làm tăng ACh tại bản vận động đẩy giãn cơ không khử cực khỏi nAChR (đồng thời kích thích mạnh thụ thể muscarinic ngoại biên).",
+      "notes": "Có hiệu ứng trần (tối đa 0,07 mg/kg hoặc tổng 5 mg — lấy mức thấp hơn) và đạt đỉnh chậm (7 – 11 phút). Theo ASA/ESAIC 2023: chỉ dùng khi đã hồi phục đến phong bế tối thiểu (TOF = 4, TOFR 0,4 – < 0,9), không dùng khi TOFR ≥ 0,9 và bắt buộc phối hợp kháng muscarinic.",
+      "contexts": "Hóa giải Cisatracurium/Atracurium hoặc hóa giải Rocuronium/Vecuronium ở mức phong bế tối thiểu (TOFR 0,4 – < 0,9) khi không dùng Sugammadex."
+    },
+    "drugSpec": {
+      "isoClass": "nmba_reversal",
+      "tallMan": "NEOstigmine",
+      "pk": {
+        "weightBasis": "TBW (trần tối đa 5 mg)",
+        "weightNote": "Giới hạn tối đa 0,07 mg/kg hoặc tổng 5 mg (lấy mức thấp hơn). Ở phong bế tối thiểu (TOFR 0,4 – < 0,9), chỉ dùng liều thấp 0,015 – 0,03 mg/kg (15 – 30 µg/kg) để tránh yếu cơ nghịch thường do dư thừa ACh.",
+        "onset": "~5 phút",
+        "peak": "7 – 11 phút (đạt TOFR ≥ 0,9 sau 5 – 26 phút dưới Sevoflurane)",
+        "duration": "> 60 phút (t1/2β 77 phút · tăng lên 181 phút ở suy thận)",
+        "elimination": "~50% thải qua thận (Cl giảm từ 9,1 còn 4,8 mL/kg/phút khi suy thận), ~50% thủy phân bởi esterase huyết tương và chuyển hóa gan; t1/2α 3,4 phút, Vc 0,2 L/kg."
+      },
+      "dosing": [
+        {
+          "indication": "Phong bế tối thiểu có đo định lượng (TOF = 4, TOFR 0,4 – < 0,9 · ASA/ESAIC 2023)",
+          "route": "IV bolus chậm kèm kháng muscarinic",
+          "dose": "0,015 – 0,03 mg/kg (15 – 30 µg/kg)",
+          "notes": "Chờ tự hồi phục nếu TOFR < 0,4; dùng 15 µg/kg nếu đã hết tắt dần ≥ 30 phút (không có máy định lượng). Không dùng khi đã đạt TOFR ≥ 0,9."
+        },
+        {
+          "indication": "Hóa giải theo nhãn FDA / thực hành chuẩn (TOF = 4 còn tắt dần)",
+          "route": "IV bolus chậm kèm kháng muscarinic",
+          "dose": "0,03 – 0,07 mg/kg (tối đa 5 mg)",
+          "notes": "Phối hợp bắt buộc: Glycopyrrolate 0,2 mg (ưu tiên do khởi phát trùng khớp, ổn định nhịp tim hơn) hoặc Atropine 0,4 mg cho mỗi 1 mg Neostigmine. Xác nhận TOFR ≥ 0,9 trước khi rút ống."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Thời gian tác dụng kéo dài theo tuổi; ưu tiên phối hợp Glycopyrrolate (không qua hàng rào máu – não, ít nhịp nhanh và ít làm giảm nhạy cảm áp thụ quan sau mổ hơn Atropine)."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Khống chế trần tổng liều ≤ 5 mg và bắt buộc đo định lượng TOFR ≥ 0,9; thời gian hóa giải ở béo phì kéo dài và khó lường hơn Sugammadex."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy thận giảm ~50% thanh thải Neostigmine (9,1 → 4,8 mL/kg/phút) và kéo dài t1/2 từ 77 lên 181 phút, tạo biên an toàn chống tái liệt tương xứng với giãn cơ thải qua thận."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em (kể cả sơ sinh): 0,02 – 0,06 mg/kg (nhãn FDA tới 0,07 mg/kg), luôn kèm Atropine 0,02 mg/kg hoặc Glycopyrrolate 0,01 mg/kg trước hoặc đồng thời vì cung lượng tim trẻ phụ thuộc mạnh vào nhịp tim. Sản khoa: có báo cáo qua được nhau thai gây nhịp chậm thai nhi (chưa thấy khác biệt kết cục sơ sinh giữa Atropine và Glycopyrrolate)."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Liệt hoàn toàn (PTC 0), liệt sâu (TOF 0), trung bình (TOF 1 – 3) hoặc TOFR < 0,4: phải chờ tự hồi phục hoặc dùng Sugammadex (với Rocuronium/Vecuronium); đồng thời không dùng khi đã đạt TOFR ≥ 0,9.",
+          "Liệt Pha I của Succinylcholine (Neostigmine ức chế cả pseudocholinesterase làm nặng và kéo dài liệt).",
+          "Tắc ruột cơ học, tắc đường tiết niệu cơ học; tránh dùng ngay sau miệng nối ruột mới và thận trọng ở hen phế quản nặng hoặc block nhĩ thất."
+        ],
+        "adverse": [
+          "Cường phế vị nặng nếu thiếu hoặc chậm thuốc kháng muscarinic: nhịp chậm xoang, nhịp bộ nối, block nhĩ thất hoàn toàn và vô tâm thu (luôn tiêm chậm kèm theo dõi ECG).",
+          "Co thắt phế quản (phòng ngừa bằng Glycopyrrolate trước 30 – 60 giây hoặc phối hợp đồng thời), tăng tiết đờm dãi và tăng nhu động ruột; bằng chứng hiện tại chưa đủ kết luận Neostigmine kèm kháng cholinergic làm tăng PONV.",
+          "Yếu cơ nghịch thường (neostigmine-induced weakness): xảy ra khi tiêm liều > 0,03 – 0,04 mg/kg ở bệnh nhân đã hồi phục hoàn toàn (TOFR ≥ 0,9) gây giảm trương lực cơ hầu họng, hoặc khi tiêm Sugammadex ngay sau Neostigmine liều cao (rút sạch Rocuronium đột ngột để lại ACh dư thừa).",
+          "Kháng hóa giải khi toan hô hấp hoặc kiềm chuyển hóa: đòi hỏi gần gấp đôi liều Neostigmine."
+        ],
+        "dilutionCompat": [
+          "Luôn rút sẵn và đối chiếu chéo Neostigmine cùng thuốc kháng muscarinic tương ứng (Glycopyrrolate 0,2 mg hoặc Atropine 0,4 mg cho mỗi 1 mg Neostigmine) trước khi tiêm IV chậm.",
+          "Đối chiếu kỹ hàm lượng ống (0,5 mg/mL phổ biến tại VN so với 1 mg/mL quốc tế) để tránh quá liều gấp đôi và giữ tổng liều ≤ 5 mg."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "0.5",
+        "concentrationLabel": "Ống chuẩn VN 0,5 mg / 1 mL · 0,5 mg/mL (trần tối đa 5 mg = 10 mL)",
+        "weightBasis": "TBW",
+        "defaultBolusPerKg": "0.03",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,015 – 0,03 mg/kg (TOFR 0,4–0,9 · ASA 2023) · 0,03 – 0,07 mg/kg (nhãn FDA, ≤ 5 mg)",
+        "bolusMinPerKg": "0.015",
+        "bolusMaxPerKg": "0.07",
+        "maxSingleDoseMg": "5",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "0,5 mg/mL (Ống chuẩn VN 0,5 mg / 1 mL)",
+            "mgPerMl": "0.5",
+            "prepNote": "Ống phổ biến tại VN (0,5 mg/mL); luôn phối hợp Atropine (0,4 mg/1 mg Neo) hoặc Glycopyrrolate (0,2 mg/1 mg Neo); trần 5 mg (= 10 mL)."
+          },
+          {
+            "label": "1 mg/mL (Lọ/ống quốc tế 1 mg/mL)",
+            "mgPerMl": "1",
+            "prepNote": "Chế phẩm quốc tế thường đóng lọ 10 mL nồng độ 1 mg/mL — đối chiếu kỹ nhãn tránh quá liều gấp đôi."
+          }
+        ]
+      }
+    }
+  }
+}

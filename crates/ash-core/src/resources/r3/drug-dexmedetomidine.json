@@ -1,0 +1,179 @@
+{
+  "itemId": "43defb2e-eb63-4693-aeaa-2e07f5853d42",
+  "revisionId": "12e85a13-a816-4f15-9a61-e17896f92c02",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "4b3ad3fcc3a1af11aa2ec14f27b25b1a55c6390695f65b61b9625b69f823b765",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "21",
+    "pageOrTable": "Chương 21, mục Dexmedetomidine & Bảng 21.1, tr. 544–549"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "iv_anesthetic",
+    "title": "Dexmedetomidine · 100 µg/mL (pha 4 µg/mL)",
+    "scope": "Chuyên khảo đối chiếu chủ vận chọn lọc α2-adrenergic an thần bảo tồn hô hấp, hỗ trợ MAC/ICU và dự phòng kích động thoát mê trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "DEXMEDETOMIDINE PRECEDEX DEXDOR ALPHA-2 AN THAN HOP TAC MAC ICU AWAKE FOI EMERGENCE DELIRIUM",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 21, mục Dexmedetomidine, Bảng 21.1, Hình 21.20–21.22, tr. 544–549, PDF 773",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 9, mục Dexmedetomidine, PDF 293",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Precedex",
+        "title": "Dexmedetomidine Hydrochloride Injection",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục Dosage and Administration, Warnings and Precautions. Set ID 548a88c0-afda-427e-75ac-5af0cfa2224c",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=548a88c0-afda-427e-75ac-5af0cfa2224c"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch đẳng trương đậm đặc 100 µg/mL (không chất bảo quản) — cần pha loãng thành 4 µg/mL hoặc 8 µg/mL trước khi lắp bơm tiêm điện. Quy cách phổ biến tại VN: ống/lọ 200 µg / 2 mL pha đủ 50 mL = 4 µg/mL.",
+      "group": "Thuốc chủ vận chọn lọc α2-adrenergic nhóm imidazole (đồng phân S-enantiomer, tỷ lệ α2:α1 = 1600:1 so với Clonidine 220:1).",
+      "mechanism": "Kích thích thụ thể α2 tại nhân lục (locus coeruleus) tạo giấc ngủ giống NREM sinh lý dễ đánh thức; kích thích α2A/α2C sừng sau tủy sống giảm phóng thích chất P và glutamate gây giảm đau tiết kiệm Opioid.",
+      "notes": "Bảo tồn thông khí và phản xạ thức tỉnh do tăng CO2, giảm mê sảng ICU hơn nhóm benzodiazepine và tiết kiệm > 50% nhu cầu Opioid sau mổ. Lưu ý nhịp chậm xoang, tăng huyết áp hai pha khi tải nhanh và cảnh báo EMA 2022 (SPICE III) ở bệnh nhân ICU nội khoa ≤ 65 tuổi.",
+      "contexts": "An thần thủ thuật (mổ sọ não thức tỉnh, đặt NKQ ống mềm khi tỉnh), phụ trợ gây mê giảm MAC/Opioid, dự phòng kích động thoát mê và an thần ICU cai thở máy."
+    },
+    "drugSpec": {
+      "isoClass": "benzo",
+      "tallMan": "DEXmedetomidine",
+      "pk": {
+        "weightBasis": "FFM / LBW (béo phì)",
+        "weightNote": "Tính theo cân nặng thực chỉ phù hợp người không béo phì; ở người béo phì ưu tiên khối không mỡ (FFM) hoặc LBW vì dược động học phi tuyến và thanh thải không tăng tương xứng theo khối mỡ.",
+        "onset": "5 – 10 phút (có liều tải) · 15 – 20 phút (truyền thẳng)",
+        "peak": "15 – 30 phút (an thần dễ đánh thức: 0,2 – 0,3 ng/mL)",
+        "duration": "t1/2 phân bố 6 phút · t1/2 thải trừ 2 – 3 giờ (CSHT tăng từ 4 lên 250 phút sau 8 giờ)",
+        "elimination": "Chuyển hóa gần như hoàn toàn tại gan (N-glucuronide hóa, CYP2A6 và N-methyl hóa) thành chất bất hoạt; thải 95% qua nước tiểu; Cl 10 – 30 mL/kg/phút, VdSS 2 – 3 L/kg, gắn protein 94%."
+      },
+      "dosing": [
+        {
+          "indication": "Truyền duy trì an thần ICU thở máy (FDA phê duyệt ≤ 24 giờ)",
+          "route": "Bơm tiêm điện",
+          "dose": "0,2 – 0,7 µg/kg/giờ (thực hành ICU mở rộng tới 1,0 – 1,4 µg/kg/giờ)",
+          "notes": "Bỏ qua liều tải giúp giảm rõ nhịp chậm và hạ huyết áp. Máy tính giữ trần cảnh báo bảo thủ 0,7 µg/kg/giờ theo nhãn FDA."
+        },
+        {
+          "indication": "An thần thủ thuật (MAC) / Đặt NKQ khi tỉnh (Awake FOI)",
+          "route": "Bơm tiêm điện",
+          "dose": "Tải 0,5 – 1 µg/kg trong 10 phút → duy trì 0,2 – 1,0 µg/kg/giờ (khởi đầu 0,6)",
+          "notes": "Giảm liều tải còn 0,5 µg/kg cho thủ thuật nhẹ hoặc người > 65 tuổi; kéo dài thời gian tải lên 20 phút hoặc bỏ qua tải giúp hạn chế tụt HA và nhịp chậm."
+        },
+        {
+          "indication": "Tiền mê / Giảm ho & kích động thoát mê cuối cuộc mổ",
+          "route": "IV truyền chậm / Mũi (trẻ em)",
+          "dose": "0,33 – 0,67 µg/kg IV (trước mổ 15 phút) · 1 µg/kg chậm cuối mổ",
+          "notes": "Giảm ho, kích động, run và tăng HA khi rút ống mà không làm chậm rút ống. Trẻ em tiền mê đường mũi dùng 1 – 2 µg/kg (tới 3 – 4 µg/kg trước mổ 1 giờ)."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi (> 65 tuổi) / Bệnh nhân ICU ≤ 65 tuổi",
+          "guidance": "Người > 65 tuổi giảm liều tải còn 0,5 µg/kg trong 10 phút hoặc bỏ qua do tăng nguy cơ nhịp chậm và tụt HA. Theo cảnh báo EMA 2022 (SPICE III), thận trọng nguy cơ tăng tử vong ở bệnh nhân ICU nội khoa (không phẫu thuật) ≤ 65 tuổi thở máy nhận an thần sớm (OR 1,26)."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Ưu tiên tính liều theo FFM hoặc LBW (tránh TBW); rất hữu ích trong phẫu thuật giảm cân/OSA nhờ tiết kiệm Opioid và bảo tồn thông khí tự nhiên."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy gan giảm thanh thải rõ theo Child–Pugh: còn 74% (A), 64% (B) và 53% (C) → bắt buộc giảm liều. Suy thận nặng (CrCl < 30 mL/phút) không đổi PK nhưng an thần có thể sâu hơn do giảm gắn protein."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "FDA phê duyệt an thần thủ thuật không xâm lấn cho trẻ 1 tháng – < 18 tuổi (nhóm 1 tháng – < 2 tuổi: tải 1,5 µg/kg/10 phút → duy trì 1,5 µg/kg/giờ); hiệu quả cao trong giảm kích động thoát mê sau thuốc mê bốc hơi."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Block nhĩ thất độ II hoặc độ III chưa có máy tạo nhịp, hạ huyết áp không kiểm soát hoặc bệnh lý mạch máu não cấp.",
+          "Cảnh báo EMA 2022 (SPICE III): cân nhắc chặt chẽ lợi ích/nguy cơ ở bệnh nhân ICU không phẫu thuật ≤ 65 tuổi thở máy cần an thần sớm.",
+          "Chống chỉ định tiêm bolus tĩnh mạch nhanh dung dịch đậm đặc 100 µg/mL chưa pha loãng (nguy cơ tăng HA kịch phát tiếp nối nhịp chậm nặng hoặc ngừng xoang)."
+        ],
+        "adverse": [
+          "Rối loạn huyết động thường gặp: hạ huyết áp (~30%), tăng huyết áp thoáng qua (~12%, kích thích α2B ngoại biên khi tải nhanh) và nhịp chậm (~9%).",
+          "Nhịp chậm xoang sâu (< 40 lần/phút) hoặc ngừng xoang thoáng qua, nhất là khi đang dùng thuốc chẹn beta hoặc trương lực phế vị cao; thường đáp ứng với thuốc kháng cholinergic.",
+          "Khô miệng (có lợi khi đặt NKQ ống mềm khi tỉnh) và buồn ngủ kéo dài hơn Propofol sau khi ngừng truyền lâu (CSHT tới 250 phút sau 8 giờ)."
+        ],
+        "dilutionCompat": [
+          "Pha loãng bắt buộc từ dung dịch gốc 100 µg/mL thành 4 µg/mL (2 mL = 200 µg + 48 mL dung môi = 50 mL) hoặc 8 µg/mL trong NaCl 0,9%, Glucose 5%, Mannitol hoặc Ringer Lactate.",
+          "Tương kỵ: không truyền chung đường với Amphotericin B, Diazepam, Phenytoin, Gemtuzumab, Irinotecan, Pantoprazole và chế phẩm máu/huyết tương."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "0.004",
+        "concentrationLabel": "Pha chuẩn bơm tiêm điện 4 µg/mL (200 µg pha đủ 50 mL)",
+        "weightBasis": "FFM/LBW",
+        "defaultInfusionRate": "0.4",
+        "infusionUnit": "µg/kg/giờ",
+        "infusionConcMcgPerMl": "4",
+        "infusionRangeHint": "0,2 – 0,7 µg/kg/giờ (nhãn FDA) · tới 1,0 – 1,4 µg/kg/giờ (thực hành ICU/MAC)",
+        "infusionMinRate": "0.2",
+        "infusionMaxRate": "0.7",
+        "infusionSteps": [
+          "0.2",
+          "0.3",
+          "0.4",
+          "0.5",
+          "0.7"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "4 µg/mL (Pha chuẩn bơm 50 mL)",
+            "mgPerMl": "0.004",
+            "mcgPerMl": "4",
+            "prepNote": "2 mL dung dịch gốc 100 µg/mL (200 µg) + 48 mL NaCl 0,9% hoặc Glucose 5% = 50 mL (4 µg/mL)."
+          },
+          {
+            "label": "8 µg/mL (Pha đặc hạn chế dịch)",
+            "mgPerMl": "0.008",
+            "mcgPerMl": "8",
+            "prepNote": "4 mL dung dịch gốc (400 µg) pha đủ 50 mL = 8 µg/mL khi cần hạn chế dịch; tốc độ mL/giờ giảm một nửa."
+          }
+        ]
+      },
+      "receptorProfile": [
+        {
+          "target": "α2A (Locus coeruleus & Tủy sống)",
+          "level": 4,
+          "effect": "An thần giống ngủ NREM sinh lý dễ đánh thức, giảm đau và bảo tồn hô hấp"
+        },
+        {
+          "target": "α2B (Mạch máu ngoại biên)",
+          "level": 3,
+          "effect": "Co mạch thoáng qua gây tăng HA khi tải liều nhanh trước khi hạ HA do giảm giao cảm"
+        },
+        {
+          "target": "α1 (Ngoại biên)",
+          "level": 1,
+          "effect": "Ái lực rất thấp (tỷ lệ chọn lọc α2:α1 = 1600:1 so với Clonidine 220:1)"
+        }
+      ]
+    }
+  }
+}

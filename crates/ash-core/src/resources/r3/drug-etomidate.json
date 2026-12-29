@@ -1,0 +1,148 @@
+{
+  "itemId": "d1eb4136-9817-469e-af43-22e8caf5a00d",
+  "revisionId": "1203e1f3-cfd9-4f4c-b780-55d3fc3bc75a",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "b612027c04b83888e83af03ac6c7deb5f8c0a5659e88a133b83fdf48771572b7",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "21",
+    "pageOrTable": "Chương 21, mục Etomidate, Bảng 21.1 & Hộp 21.4, tr. 541–544"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "iv_anesthetic",
+    "title": "Etomidate · 2 mg/mL",
+    "scope": "Chuyên khảo đối chiếu dược lý khởi mê tĩnh mạch ưu tiên ổn định huyết động và cảnh báo ức chế vỏ thượng thận trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "ETOMIDATE AMIDATE LIPURO HYPNOTIC KHOI ME HUYET DONG MYOCLONUS 11-BETA-HYDROXYLASE THUOC ME TINH MACH",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 21, mục Etomidate, Bảng 21.1, Hộp 21.4, tr. 541–544, PDF 770",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 9, mục Etomidate, Bảng 9–3, PDF 288",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Etomidate Injection",
+        "title": "Etomidate Injection, Solution",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục Indications, Dosage and Administration, Warnings. Set ID 98002094-f065-4b5f-963f-2c34b5241316",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=98002094-f065-4b5f-963f-2c34b5241316"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch 0,2% (2 mg/mL) trong propylene glycol 35% (Amidate) hoặc nhũ tương lipid (Etomidate-Lipuro). Quy cách thương mại thường gặp tại VN: ống 20 mg / 10 mL (luôn đối chiếu nhãn thực tế).",
+      "group": "Thuốc mê tĩnh mạch dẫn xuất carboxylated imidazole (không có tác dụng giảm đau).",
+      "mechanism": "Điều biến dương tính chọn lọc thụ thể GABA-A (phức hợp α1β2γ2; đồng phân R(+) mạnh gấp 10 lần S(−)), tăng ái lực GABA và mở trực tiếp kênh Cl- ở nồng độ cao.",
+      "notes": "Ổn định nhịp tim, sức co bóp cơ tim và phản xạ áp thụ quan tốt nhất nhóm khởi mê nhanh (không phóng thích histamine). Không ức chế đáp ứng giao cảm khi đặt NKQ nếu thiếu Opioid; gây giật cơ myoclonus (30 – 60%), PONV cao và ức chế 11β-hydroxylase vỏ thượng thận tới 72 giờ ngay sau liều đơn.",
+      "contexts": "Khởi mê bệnh nhân tim mạch nặng (van tim, mạch vành, suy tâm thu), tăng áp lực nội sọ cần bảo toàn CPP, chấn thương huyết động bấp bênh hoặc sốc điện chuyển nhịp ngắn."
+    },
+    "drugSpec": {
+      "isoClass": "induction",
+      "pk": {
+        "weightBasis": "LBW",
+        "weightNote": "Tính bolus khởi mê theo LBW ở người béo phì để tránh quá liều đỉnh tại não mà vẫn đạt khởi phát nhanh trong 1 vòng tuần hoàn tay – não.",
+        "onset": "< 30 giây (khoảng 10 – 65 giây)",
+        "peak": "~60 giây",
+        "duration": "4 – 10 phút sau liều đơn (t1/2 phân bố 2,7 phút)",
+        "elimination": "Thủy phân nhanh bởi esterase gan và huyết tương thành chất bất hoạt; Cl 18 – 25 mL/kg/phút, VdSS 2,5 – 4,5 L/kg, t1/2 thải trừ 2,9 – 5,3 giờ; thải 85% qua nước tiểu, 13% qua mật, gắn protein 75%."
+      },
+      "dosing": [
+        {
+          "indication": "Khởi mê toàn thân người lớn & trẻ > 10 tuổi",
+          "route": "IV bolus chậm",
+          "dose": "0,2 – 0,3 mg/kg (khoảng nhãn FDA: 0,2 – 0,6 mg/kg)",
+          "notes": "Thường dùng 0,3 mg/kg tiêm chậm 30 – 60 giây; máy tính giữ ngưỡng cảnh báo bảo thủ 0,2 – 0,3 mg/kg. Phối hợp Opioid để chặn đáp ứng giao cảm đặt NKQ."
+        },
+        {
+          "indication": "Mổ tim / Người cao tuổi / Suy kiệt / Giảm thể tích",
+          "route": "IV bolus chậm",
+          "dose": "0,15 – 0,2 mg/kg (khoảng 0,1 – 0,3 mg/kg)",
+          "notes": "Chia nhỏ liều hoặc giảm còn 0,15 – 0,2 mg/kg ở người cao tuổi, mới lọc máu hoặc phụ thuộc trương lực giao cảm tối đa."
+        },
+        {
+          "indication": "Khởi mê sản khoa khi sản phụ huyết động không ổn định",
+          "route": "IV bolus chậm",
+          "dose": "0,3 mg/kg",
+          "notes": "Dùng chọn lọc khi sản phụ mất ổn định huyết động; trẻ sơ sinh có thể giảm cortisol thoáng qua < 6 giờ với ý nghĩa lâm sàng chưa rõ."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giảm thể tích phân bố trung tâm và độ thanh thải theo tuổi: giảm liều khởi mê còn 0,15 – 0,2 mg/kg và tiêm chậm 30 – 60 giây."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính liều bolus theo LBW; tránh dùng TBW vì dễ quá liều và kéo dài thời gian hồi tỉnh."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Xơ gan làm tăng gấp đôi Vd và t1/2 thải trừ nhưng không làm chậm hồi tỉnh đáng kể sau liều đơn nhờ tái phân bố. Giảm protein huyết tương trong suy gan/thận làm tăng thuốc tự do gây tác dụng mạnh hơn."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Nhãn FDA chưa khuyến cáo cho trẻ < 10 tuổi do thiếu dữ liệu (thực hành chấn thương/bệnh cơ tim nhi > 8 tuổi dùng 0,2 – 0,3 mg/kg). Sản khoa: chỉ cân nhắc khi huyết động sản phụ không ổn định."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Chống chỉ định truyền tĩnh mạch duy trì kéo dài do ức chế vỏ thượng thận nặng và tăng tỷ lệ tử vong tại ICU.",
+          "Tránh hoặc cân nhắc rất thận trọng trong sốc nhiễm khuẩn và bệnh nhân nguy kịch nặng: liều đơn ức chế tổng hợp cortisol/aldosterone tới 72 giờ (phân tích CORTICUS và phân tích gộp 2021 ghi nhận tăng nguy cơ tử vong tương đối, trong khi Cochrane 2015 chưa kết luận chắc chắn).",
+          "Rối loạn chuyển hóa porphyrin cấp hoặc suy vỏ thượng thận chưa bù."
+        ],
+        "adverse": [
+          "Ức chế vỏ thượng thận: ức chế mạnh, thuận nghịch 11β-hydroxylase (CYP11B1), CYP11B2 và 17α-hydroxylase ngay ở nồng độ < 10 ng/mL (so với > 200 ng/mL để gây ngủ), kéo dài tới 72 giờ.",
+          "Giật cơ (myoclonus, 30 – 60%): do giải ức chế vận động ngoại tháp; giảm tỷ lệ bằng tiền mê Midazolam/Fentanyl hoặc Magie liều nhỏ trước 60 – 90 giây.",
+          "Hoạt hóa ổ động kinh trên EEG (~20% có hoạt động dạng động kinh trên EEG): thận trọng ở bệnh nhân có tiền sử động kinh.",
+          "PONV cao hơn Propofol và Barbiturate, nấc cụt và là yếu tố nguy cơ độc lập của mê sảng thoát mê.",
+          "Đau rát tĩnh mạch (25 – 50%) và viêm tĩnh mạch huyết khối với dạng propylene glycol 35%; giảm rõ khi dùng dạng nhũ tương lipid hoặc tiêm trước Lidocaine 20 – 40 mg IV."
+        ],
+        "dilutionCompat": [
+          "Dùng nguyên chất 2 mg/mL đường tĩnh mạch, tiêm chậm 30 – 60 giây vào tĩnh mạch khẩu kính lớn; hủy phần thuốc thừa sau mở ống.",
+          "Không trộn chung ống tiêm với Pancuronium hoặc thuốc khác; tuyệt đối không lắp bơm truyền duy trì."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "2",
+        "concentrationLabel": "Ống chuẩn 20 mg / 10 mL · 2 mg/mL",
+        "weightBasis": "LBW",
+        "defaultBolusPerKg": "0.3",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,2 – 0,3 mg/kg (thường dùng; khoảng nhãn FDA: 0,2 – 0,6 mg/kg)",
+        "bolusMinPerKg": "0.2",
+        "bolusMaxPerKg": "0.3",
+        "maxSingleDoseMg": "40",
+        "concentrations": [
+          {
+            "label": "2 mg/mL · 0,2% (Propylene glycol / Lipuro)",
+            "mgPerMl": "2",
+            "prepNote": "Dùng nguyên chất 2 mg/mL (quy cách phổ biến VN: ống 20 mg / 10 mL); dạng nhũ tương lipid ít gây đau tĩnh mạch hơn."
+          }
+        ]
+      }
+    }
+  }
+}

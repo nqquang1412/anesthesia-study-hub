@@ -1,8 +1,8 @@
 {
   "itemId": "90a562cb-8aa5-5067-a8f9-e3e97a68e610",
-  "revisionId": "76f7e660-2398-5071-ae17-e693cfe0bcb1",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d505",
   "language": "vi",
-  "sha256": "9046f1bd1890a63dc35a15cae691060066de9dc4b2d7ee3112d074b36c84ba59",
+  "sha256": "2dd380207753ee7f32ebf8c15163bde59704c6c90c448401b1ddfe97161c93ba",
   "payload": {
     "kind": "osce",
     "title": "Co thắt thanh quản chu phẫu",
@@ -34,6 +34,13 @@
             "label": "Đánh giá đáp ứng",
             "reason": ""
           }
+        ],
+        "title": "Ngừng kích thích + CPAP 100% O₂ + Ấn Larson",
+        "tone": "critical",
+        "chips": [
+          "Gọi hỗ trợ · Hút sạch dưới nhìn rõ",
+          "CPAP 100% O₂ mặt nạ kín",
+          "Nâng hàm mạnh (nghiệm pháp Larson)"
         ]
       },
       {
@@ -53,6 +60,12 @@
             "label": "Tắc hoàn toàn, vẫn mất sóng EtCO₂",
             "reason": "Cần làm sâu mê hoặc giãn cơ ngay."
           }
+        ],
+        "title": "Đánh giá mở thanh môn qua sóng EtCO₂",
+        "tone": "decision",
+        "chips": [
+          "Dạng sóng EtCO₂",
+          "SpO₂ & âm thở phổi"
         ]
       },
       {
@@ -67,6 +80,12 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Thanh môn mở: Theo dõi sát NPPE tại PACU",
+        "tone": "end",
+        "chips": [
+          "Duy trì O₂ hỗ trợ",
+          "Canh tái co thắt & phù phổi áp lực âm (NPPE)"
         ]
       },
       {
@@ -86,6 +105,12 @@
             "label": "Kháng trị / SpO₂ tụt nhanh",
             "reason": "Chuyển sang giãn cơ khẩn cấp."
           }
+        ],
+        "title": "Làm sâu mê nhanh bằng Propofol IV",
+        "tone": "decision",
+        "chips": [
+          "Propofol 0,25–0,8 mg/kg IV",
+          "Canh sát SpO₂ & nhịp chậm"
         ]
       },
       {
@@ -100,6 +125,13 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Giãn cơ khẩn: Succinylcholine (± Atropine)",
+        "tone": "critical",
+        "chips": [
+          "IV: 0,1–0,5 mg/kg (1–2 mg/kg nếu đặt NKQ)",
+          "Mất ven (IM): 4 mg/kg cơ delta/đùi",
+          "Trẻ nhịp chậm: Atropine 0,02 mg/kg"
         ]
       },
       {
@@ -108,7 +140,26 @@
         "prompt": "Tổng kết trạm co thắt thanh quản.",
         "answer": "Trình bày chuỗi xử trí từ loại bỏ kích thích + CPAP 100% O₂/Larson → Propofol → Succinylcholine (± Atropine) → đặt lại ống nếu cần và theo dõi NPPE.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Tổng kết chuỗi xử trí & sàng lọc NPPE",
+        "tone": "end",
+        "chips": [
+          "CPAP/Larson → Propofol → Succinylcholine",
+          "Theo dõi ho bọt hồng / tụt SpO₂ (NPPE)"
+        ]
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-laryngo-dose",
+        "tone": "dosing",
+        "title": "Phác đồ thuốc cắt co thắt thanh quản (Miller 2024)",
+        "source": "S1",
+        "items": [
+          "Làm sâu mê đầu tay: Propofol 0,25–0,8 mg/kg tiêm tĩnh mạch",
+          "Giãn cơ IV: Succinylcholine 0,1–0,5 mg/kg (hoặc 1–2 mg/kg khi cần đặt lại NKQ)",
+          "Cứu nguy khi chưa có ven: Succinylcholine 4 mg/kg tiêm bắp (kèm Atropine 0,02 mg/kg ở trẻ nhịp chậm)"
+        ]
       }
     ]
   },

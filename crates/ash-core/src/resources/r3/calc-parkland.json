@@ -1,0 +1,168 @@
+{
+  "itemId": "2f28d72f-8fa4-449d-b878-be1cf59b50f2",
+  "revisionId": "d76bbfd8-e019-4962-884e-0e93bcb1e59a",
+  "language": "vi",
+  "sha256": "20ae38b83383ee9ab60b3af3fa49ade0652a559cad7f7f865b23a30da41bd7ef",
+  "payload": {
+    "kind": "formula",
+    "title": "Công thức bù dịch bỏng 24 giờ đầu (Parkland)",
+    "scope": "Bài tập ước tính tổng thể tích dịch tinh thể Ringer Lactate 24 giờ đầu = 4 mL × Cân nặng (kg) × %TBSA bỏng độ II–III theo công thức Parkland. Phục vụ học tập, luôn chuẩn độ theo đáp ứng lâm sàng và nước tiểu (non-CDS).",
+    "tags": "PARKLAND BONG BURN TBSA RINGER LACTATE HOI SUC DICH",
+    "category": "fluid_blood",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Baxter CR, Shires T",
+        "title": "Physiological response to crystalloid resuscitation of severe burns",
+        "version": "1968",
+        "edition": "Ann N Y Acad Sci 150(3), 874–894",
+        "location": "Phác đồ Parkland 4 mL/kg/%TBSA Ringer Lactate trong 24 giờ đầu · PMID 4973463",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/4973463/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập tính toán phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 83, mục Fluid Resuscitation, Bảng 83.1, Hộp 83.2, tr. 2661–2663, PDF 3295",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 39, mục Burns (Parkland & Modified Brooke), Hình 39–6, PDF 1342",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "weight",
+          "label": "Cân nặng bệnh nhân",
+          "unit": "kg",
+          "min": "3",
+          "max": "250"
+        },
+        {
+          "id": "tbsa",
+          "label": "Diện tích bỏng độ II – III (%TBSA)",
+          "unit": "%",
+          "min": "1",
+          "max": "100"
+        }
+      ],
+      "expr": {
+        "op": "*",
+        "left": {
+          "op": "*",
+          "left": {
+            "op": "const",
+            "value": "4",
+            "unit": "mL"
+          },
+          "right": {
+            "op": "/",
+            "left": {
+              "op": "var",
+              "id": "weight"
+            },
+            "right": {
+              "op": "const",
+              "value": "1",
+              "unit": "kg"
+            }
+          }
+        },
+        "right": {
+          "op": "/",
+          "left": {
+            "op": "var",
+            "id": "tbsa"
+          },
+          "right": {
+            "op": "const",
+            "value": "1",
+            "unit": "%"
+          }
+        }
+      },
+      "unit": "mL",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "weight": {
+              "value": "70",
+              "unit": "kg"
+            },
+            "tbsa": {
+              "value": "30",
+              "unit": "%"
+            }
+          },
+          "expected": "8400"
+        },
+        {
+          "inputs": {
+            "weight": {
+              "value": "60",
+              "unit": "kg"
+            },
+            "tbsa": {
+              "value": "20",
+              "unit": "%"
+            }
+          },
+          "expected": "4800"
+        },
+        {
+          "inputs": {
+            "weight": {
+              "value": "25",
+              "unit": "kg"
+            },
+            "tbsa": {
+              "value": "25",
+              "unit": "%"
+            }
+          },
+          "expected": "2500"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "12",
+          "rangeLabel": "Phân bổ Ringer Lactate 24 giờ đầu (1/2 trong 8 giờ đầu · 1/2 trong 16 giờ tiếp)",
+          "summary": "Truyền 1/2 tổng thể tích ước tính trong 8 giờ đầu tính từ thời điểm xảy ra bỏng (không phải từ lúc nhập viện) bằng Ringer Lactate; truyền 1/2 còn lại trong 16 giờ tiếp theo. Trẻ nhỏ cần cộng thêm dịch duy trì có glucose.",
+          "tone": "high",
+          "source": "S1"
+        },
+        {
+          "rangeLabel": "Chuẩn độ theo lưu lượng nước tiểu 0,5 – 1 mL/kg/giờ & Tránh quá tải dịch",
+          "summary": "Chỉ tính diện tích bỏng độ II và độ III (%TBSA, thường áp dụng khi ≥ 15 – 20% TBSA; bỏng độ I không tính). Công thức Parkland (và Modified Brooke 2 mL/kg/%TBSA) chỉ là mức khởi đầu: điều chỉnh tốc độ mỗi giờ theo nước tiểu đích (0,5 mL/kg/giờ người lớn; 1 mL/kg/giờ trẻ em) để tránh sốc giảm thể tích lẫn hội chứng quá tải dịch (fluid creep).",
+          "tone": "critical",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "83",
+    "pageOrTable": "Chương 83, Bảng 83.1, Hộp 83.2, tr. 2661–2663, PDF 3295"
+  }
+}

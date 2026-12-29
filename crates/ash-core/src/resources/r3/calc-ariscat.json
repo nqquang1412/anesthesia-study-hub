@@ -1,0 +1,406 @@
+{
+  "itemId": "45bc20a6-2a46-4f17-8630-d4d1e8bd7341",
+  "revisionId": "0cf8af20-db7e-4999-9675-5d82755e9c98",
+  "language": "vi",
+  "sha256": "456650b1861ff53a517c0823f8301a2580178ff919dca4e0e72a9148282bea11",
+  "payload": {
+    "kind": "formula",
+    "title": "Chỉ số tiên lượng biến chứng hô hấp sau mổ ARISCAT",
+    "scope": "Bài tập cộng 7 yếu tố dự báo biến chứng hô hấp sau mổ (PPC) theo Canet 2010 (< 26 thấp ~1,6%; 26–44 trung bình ~13,3%; >= 45 cao ~42,1%). Phục vụ học tập (non-CDS).",
+    "tags": "ARISCAT PPC BIEN CHUNG HO HAP SAU MO CANET TIEN ME",
+    "category": "airway_resp",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Canet J và cộng sự",
+        "title": "Prediction of postoperative pulmonary complications in a population-based surgical cohort",
+        "version": "2010",
+        "edition": "Anesthesiology 113(6), 1338–1350",
+        "location": "7 biến dự báo ARISCAT (0–123 điểm) và 3 bậc nguy cơ PPC · PMID 21045639",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/21045639/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập thang điểm phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 28, mục Postoperative Pulmonary Complications, Bảng 28.14, Hộp 28.9, tr. 843–844, PDF 1128",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 24, mục Suggested Readings (Canet 2010 — ARISCAT), PDF 885",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "age",
+          "label": "Tuổi bệnh nhân",
+          "unit": "điểm",
+          "min": "0",
+          "max": "16"
+        },
+        {
+          "id": "spo2_preop",
+          "label": "SpO₂ trước mổ khi thở khí trời",
+          "unit": "điểm",
+          "min": "0",
+          "max": "24"
+        },
+        {
+          "id": "resp_infection",
+          "label": "Nhiễm trùng hô hấp trong vòng 1 tháng qua",
+          "unit": "điểm",
+          "min": "0",
+          "max": "17"
+        },
+        {
+          "id": "anemia",
+          "label": "Thiếu máu trước mổ (Hemoglobin <= 10 g/dL)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "11"
+        },
+        {
+          "id": "incision",
+          "label": "Vị trí đường mổ",
+          "unit": "điểm",
+          "min": "0",
+          "max": "24"
+        },
+        {
+          "id": "duration",
+          "label": "Thời gian phẫu thuật dự kiến",
+          "unit": "điểm",
+          "min": "0",
+          "max": "23"
+        },
+        {
+          "id": "emergency",
+          "label": "Phẫu thuật cấp cứu",
+          "unit": "điểm",
+          "min": "0",
+          "max": "8"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "age"
+            },
+            "right": {
+              "op": "var",
+              "id": "spo2_preop"
+            }
+          },
+          "right": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "resp_infection"
+            },
+            "right": {
+              "op": "var",
+              "id": "anemia"
+            }
+          }
+        },
+        "right": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "incision"
+            },
+            "right": {
+              "op": "var",
+              "id": "duration"
+            }
+          },
+          "right": {
+            "op": "var",
+            "id": "emergency"
+          }
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "age": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "spo2_preop": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "resp_infection": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "anemia": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "incision": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "duration": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "emergency": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "age": {
+              "value": "3",
+              "unit": "điểm"
+            },
+            "spo2_preop": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "resp_infection": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "anemia": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "incision": {
+              "value": "15",
+              "unit": "điểm"
+            },
+            "duration": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "emergency": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "18"
+        },
+        {
+          "inputs": {
+            "age": {
+              "value": "3",
+              "unit": "điểm"
+            },
+            "spo2_preop": {
+              "value": "8",
+              "unit": "điểm"
+            },
+            "resp_infection": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "anemia": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "incision": {
+              "value": "15",
+              "unit": "điểm"
+            },
+            "duration": {
+              "value": "16",
+              "unit": "điểm"
+            },
+            "emergency": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "42"
+        },
+        {
+          "inputs": {
+            "age": {
+              "value": "16",
+              "unit": "điểm"
+            },
+            "spo2_preop": {
+              "value": "24",
+              "unit": "điểm"
+            },
+            "resp_infection": {
+              "value": "17",
+              "unit": "điểm"
+            },
+            "anemia": {
+              "value": "11",
+              "unit": "điểm"
+            },
+            "incision": {
+              "value": "24",
+              "unit": "điểm"
+            },
+            "duration": {
+              "value": "23",
+              "unit": "điểm"
+            },
+            "emergency": {
+              "value": "8",
+              "unit": "điểm"
+            }
+          },
+          "expected": "123"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "25",
+          "rangeLabel": "< 26 điểm (0 – 25 điểm) · Nguy cơ thấp",
+          "summary": "Tỷ lệ biến chứng hô hấp sau mổ (PPC) thấp (~1,6% trong đoàn hệ xác thực Canet 2010).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "26",
+          "max": "44",
+          "rangeLabel": "26 – 44 điểm · Nguy cơ trung bình",
+          "summary": "Tỷ lệ PPC trung bình (~13,3%); áp dụng thông khí bảo vệ phổi trong mổ, theo dõi TOF định lượng bảo đảm TOFR ≥ 0,9 trước rút ống và tập thở sớm sau mổ.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "45",
+          "max": "123",
+          "rangeLabel": "≥ 45 điểm · Nguy cơ cao",
+          "summary": "Tỷ lệ PPC cao (~42,1%); cần tối ưu hô hấp trước mổ (cai thuốc lá, điều trị đợt cấp hen/COPD hoặc nhiễm trùng hô hấp), ưu tiên gây tê vùng/giảm đau tiết kiệm Opioid, thông khí bảo vệ phổi, tránh tồn dư giãn cơ và theo dõi hồi sức hậu phẫu sát.",
+          "tone": "high",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "age": [
+      {
+        "value": "0",
+        "label": "<= 50 tuổi · 0đ"
+      },
+      {
+        "value": "3",
+        "label": "51 – 80 tuổi · 3đ"
+      },
+      {
+        "value": "16",
+        "label": "> 80 tuổi · 16đ"
+      }
+    ],
+    "spo2_preop": [
+      {
+        "value": "0",
+        "label": ">= 96% · 0đ"
+      },
+      {
+        "value": "8",
+        "label": "91% – 95% · 8đ"
+      },
+      {
+        "value": "24",
+        "label": "<= 90% · 24đ"
+      }
+    ],
+    "resp_infection": [
+      {
+        "value": "0",
+        "label": "Không · 0đ"
+      },
+      {
+        "value": "17",
+        "label": "Có (< 1 tháng) · 17đ"
+      }
+    ],
+    "anemia": [
+      {
+        "value": "0",
+        "label": "Không (Hb > 10 g/dL) · 0đ"
+      },
+      {
+        "value": "11",
+        "label": "Có (Hb <= 10 g/dL) · 11đ"
+      }
+    ],
+    "incision": [
+      {
+        "value": "0",
+        "label": "Ngoại vi · 0đ"
+      },
+      {
+        "value": "15",
+        "label": "Bụng trên · 15đ"
+      },
+      {
+        "value": "24",
+        "label": "Trong lồng ngực · 24đ"
+      }
+    ],
+    "duration": [
+      {
+        "value": "0",
+        "label": "< 2 giờ · 0đ"
+      },
+      {
+        "value": "16",
+        "label": "2 – 3 giờ · 16đ"
+      },
+      {
+        "value": "23",
+        "label": "> 3 giờ · 23đ"
+      }
+    ],
+    "emergency": [
+      {
+        "value": "0",
+        "label": "Không (chương trình) · 0đ"
+      },
+      {
+        "value": "8",
+        "label": "Có (cấp cứu) · 8đ"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "28",
+    "pageOrTable": "Chương 28, Bảng 28.14, Hộp 28.9, tr. 843–844, PDF 1128"
+  }
+}

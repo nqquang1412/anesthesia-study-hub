@@ -1,0 +1,169 @@
+{
+  "itemId": "83895abe-4e32-415d-8049-697c6d47cd14",
+  "revisionId": "7ff67f21-fefe-454c-b4b5-cc47cb97a647",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "487cd17edcad6b1f0332819bd11f6839e8afcf7ebf4b5cea06d9d4e5dba7004c",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "24",
+    "pageOrTable": "Chương 24, mục Cisatracurium, Bảng 24.3, 24.4, 24.5, 24.8 & 24.12, tr. 684–704"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "nmba",
+    "title": "Cisatracurium · 2 mg/mL",
+    "scope": "Chuyên khảo đối chiếu thuốc giãn cơ không khử cực thải trừ Hofmann độc lập chức năng gan – thận và truyền duy trì phẫu thuật/ARDS trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "CISATRACURIUM NIMBEX GIAN CO HOFMANN SUY THAN SUY GAN ARDS BENZYLISOQUINOLINIUM",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 24, mục Cisatracurium, Bảng 24.3, Bảng 24.4, Bảng 24.5, Bảng 24.8, Bảng 24.12, tr. 684–704, PDF 946",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 11, mục Cisatracurium, Bảng 11–5, Bảng 11–6, PDF 336",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Cisatracurium Besylate Injection",
+        "title": "Cisatracurium Besylate Injection, Solution",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục Dosage and Administration, Warnings and Precautions. Set ID e145a40e-b046-4064-b35e-0da40ff3703e",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=e145a40e-b046-4064-b35e-0da40ff3703e"
+      }
+    ],
+    "drug": {
+      "form": "Bảo quản lạnh 2 – 8°C (dùng trong vòng 21 ngày ở nhiệt độ phòng). Quy cách phổ biến: ống 10 mg / 5 mL (2 mg/mL) hoặc lọ ICU 20 mg / 10 mL, 150 mg / 30 mL (5 mg/mL).",
+      "group": "Thuốc giãn cơ không khử cực nhóm benzylisoquinolinium tác dụng trung bình (đồng phân 1R-cis, 1'R-cis của Atracurium; ED95 = 0,04 – 0,05 mg/kg).",
+      "mechanism": "Đối kháng cạnh tranh thuận nghịch với Acetylcholine tại thụ thể nAChR bản vận động; hoạt lực mol cao gấp 4 – 5 lần Atracurium nên không giải phóng Histamine ở liều lâm sàng, nhưng tốc độ khởi phát chậm hơn.",
+      "notes": "Thải trừ chủ yếu bằng phản ứng Hofmann không phụ thuộc gan hay thận (~77%), tạo Laudanosine ít hơn 5 – 10 lần so với Atracurium. Khởi phát chậm (không dùng cho RSI) và hoàn toàn không hóa giải được bằng Sugammadex.",
+      "contexts": "Ưu tiên cho suy thận giai đoạn cuối/lọc máu, xơ gan/ghép gan, người cao tuổi đa bệnh lý, giãn cơ thay thế trong vòng 24 giờ sau Sugammadex và truyền ngắn hạn trong ARDS nặng."
+    },
+    "drugSpec": {
+      "isoClass": "nmba",
+      "highAlert": true,
+      "tallMan": "CISatracurium",
+      "pk": {
+        "weightBasis": "IBW",
+        "weightNote": "Thời gian tác dụng kéo dài rõ ở người béo phì nếu tính theo TBW; tính liều đặt ống và duy trì theo IBW kết hợp theo dõi TOF định lượng.",
+        "onset": "2,7 phút (0,2 mg/kg) · 5,2 – 7,7 phút (0,1 mg/kg)",
+        "peak": "2 – 3 phút (0,2 mg/kg) · tới 5 phút ở liều thấp",
+        "duration": "DUR25 45 – 46 phút (0,1 mg/kg) · 68 phút (0,2 mg/kg) · 91 phút (0,4 mg/kg)",
+        "elimination": "~77% phân hủy hóa học tự phát Hofmann (phụ thuộc nhiệt độ và pH) tạo rất ít Laudanosine (thấp hơn Atracurium 5 – 10 lần); thanh thải thận 16%; Cl 5,2 – 5,7 mL/kg/phút, t1/2 thải trừ ~23,5 phút."
+      },
+      "dosing": [
+        {
+          "indication": "Đặt nội khí quản thường quy người lớn (3 – 4 × ED95)",
+          "route": "IV bolus",
+          "dose": "0,15 – 0,2 mg/kg (IBW)",
+          "notes": "Liều 0,2 mg/kg đạt phong bế hoàn toàn sau 2,7 phút với DUR25 ~68 phút (liều thấp 0,1 – 0,15 mg/kg cho ca ngắn hơn). Không dùng cho RSI."
+        },
+        {
+          "indication": "Duy trì giãn cơ trong phẫu thuật",
+          "route": "IV bolus hoặc Bơm tiêm điện",
+          "dose": "Bolus 0,02 – 0,03 mg/kg · Truyền 1 – 2 µg/kg/phút (0,06 – 0,12 mg/kg/giờ)",
+          "notes": "Giảm tốc độ truyền ~30 – 40% khi phối hợp thuốc mê bốc hơi; chuẩn độ theo máy đo TOF."
+        },
+        {
+          "indication": "Truyền giãn cơ bệnh nhân ARDS nặng bất đồng bộ máy thở tại ICU",
+          "route": "Bơm tiêm điện",
+          "dose": "1 – 3 µg/kg/phút",
+          "notes": "Chuẩn độ theo TOF và độ đồng bộ máy thở; luôn bảo đảm an thần sâu và giảm đau trước khi khởi truyền giãn cơ."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Không cần chỉnh liều; khởi phát có thể chậm hơn do tuần hoàn chậm nhưng tốc độ hồi phục hầu như không thay đổi."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính liều đặt ống và truyền duy trì theo IBW kèm theo dõi TOF định lượng."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Lựa chọn tối ưu cho suy thận giai đoạn cuối và xơ gan/ghép gan nhờ thải trừ Hofmann độc lập cơ quan; trong bệnh gan hoặc ghép gan, độ thanh thải thậm chí tăng nhẹ (5,7 → 6,6 mL/kg/phút) và t1/2 gần như không đổi (~24 phút)."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: 0,1 – 0,15 mg/kg (DUR ~30 phút ở 0,1 mg/kg; ED95 trẻ em 47 µg/kg, nhũ nhi 43 µg/kg; giảm 30 – 50% khi có thuốc mê bốc hơi). Phân tử ion hóa cao rất ít qua nhau thai."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Quá mẫn với Cisatracurium, Atracurium hoặc acid benzenesulfonic.",
+          "Không dùng cho đặt NKQ chuỗi nhanh (RSI) do khởi phát chậm (2,7 – 5 phút) làm tăng nguy cơ thiếu oxy và hít sặc.",
+          "Không tiêm khi chưa bảo đảm gây mê đủ sâu và kiểm soát đường thở."
+        ],
+        "adverse": [
+          "Không hóa giải được bằng Sugammadex: theo hướng dẫn ASA/ESAIC 2023, cần chờ tự hồi phục đạt TOF = 4 (tối ưu TOFR ≥ 0,4) rồi mới hóa giải bằng Neostigmine kèm kháng muscarinic (nếu liệt còn sâu, thời gian đạt TOFR 0,9 rất kéo dài và biến thiên rộng).",
+          "Hạ thân nhiệt (< 35°C) và toan máu nặng làm chậm phản ứng Hofmann, kéo dài đáng kể thời gian liệt cơ.",
+          "Không giải phóng Histamine ngay cả ở liều 8 × ED95, nhưng vẫn có thể gặp phản vệ IgE hiếm gặp.",
+          "Yếu cơ mắc phải tại ICU (ICU-acquired weakness) khi truyền nhiều ngày kèm Corticosteroid liều cao."
+        ],
+        "dilutionCompat": [
+          "Bảo quản lạnh 2 – 8°C (không quá 21 ngày ở nhiệt độ phòng); dùng nguyên chất 2 mg/mL (2000 µg/mL) cho bơm tiêm điện hoặc pha loãng 0,1 – 0,4 mg/mL trong NaCl 0,9% hay Glucose 5%.",
+          "Ổn định ở pH toan (3,25 – 3,65): phân hủy nhanh và kết tủa khi tiếp xúc dung dịch kiềm (Propofol, Thiopental, Ketorolac, Furosemide, Natri Bicarbonate) hoặc lưu lâu trong Ringer Lactate — luôn tráng sạch dây truyền."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "2",
+        "concentrationLabel": "Ống chuẩn 10 mg / 5 mL · 2 mg/mL",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "0.15",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,15 – 0,2 mg/kg IBW (trẻ em 0,1 – 0,15 mg/kg)",
+        "defaultInfusionRate": "1.5",
+        "infusionUnit": "µg/kg/phút",
+        "infusionConcMcgPerMl": "2000",
+        "infusionRangeHint": "1 – 2 µg/kg/phút (phẫu thuật) · 1 – 3 µg/kg/phút (ICU/ARDS)",
+        "bolusMinPerKg": "0.1",
+        "bolusMaxPerKg": "0.2",
+        "infusionMinRate": "1",
+        "infusionMaxRate": "3",
+        "infusionSteps": [
+          "1",
+          "1.5",
+          "2",
+          "2.5",
+          "3"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "2 mg/mL · Nguyên chất (Chuẩn)",
+            "mgPerMl": "2",
+            "mcgPerMl": "2000",
+            "prepNote": "Ống 10 mg / 5 mL bảo quản lạnh 2 – 8°C (≤ 21 ngày ở nhiệt độ phòng); lắp bơm tiêm điện nguyên chất 2000 µg/mL."
+          },
+          {
+            "label": "1 mg/mL · Pha loãng (Nhi / Chuẩn độ)",
+            "mgPerMl": "1",
+            "mcgPerMl": "1000",
+            "prepNote": "10 mg pha đủ 10 mL NaCl 0,9% → 1000 µg/mL giúp chuẩn độ chính xác ở bệnh nhân nhẹ cân."
+          }
+        ]
+      }
+    }
+  }
+}

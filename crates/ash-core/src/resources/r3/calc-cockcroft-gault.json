@@ -1,0 +1,303 @@
+{
+  "itemId": "78f45108-7572-4d5c-88f8-9ffb49c5adcb",
+  "revisionId": "e8995f98-0f2a-4cb4-b0a2-9e2dc9e1f1a3",
+  "language": "vi",
+  "sha256": "8487034adacc26f31ad93fef310d0f8ea60dc2bed291784d4030dc4b0b047cf9",
+  "payload": {
+    "kind": "formula",
+    "title": "Độ thanh thải Creatinine ước tính (Cockcroft-Gault)",
+    "scope": "Bài tập ước tính CrCl = [(140 − Tuổi) × Cân nặng × Hệ số giới] / (72 × SCr mg/dL) dùng tham chiếu chỉnh liều thuốc thải trừ qua thận ở người lớn có SCr ổn định. Quy đổi: SCr (mg/dL) = SCr (µmol/L) / 88,4. Phục vụ học tập (non-CDS).",
+    "tags": "COCKCROFT GAULT CRCL CREATININE THAN SUY THAN CHINH LIEU",
+    "category": "dosing_organ",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Cockcroft DW, Gault MH",
+        "title": "Prediction of creatinine clearance from serum creatinine",
+        "version": "1976",
+        "edition": "Nephron 16(1), 31–41",
+        "location": "Phương trình ước tính CrCl (mL/phút) từ tuổi, cân nặng, giới và SCr · PMID 1244564",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/1244564/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập tính toán phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 55, mục Evaluation of Renal Function, Bảng 55.3, Bảng 55.4, tr. 1808–1809, PDF 2274",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 31, mục Anesthesia for Patients with Kidney Disease, Bảng 31–1, Bảng 31–2, PDF 1093",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "age",
+          "label": "Tuổi bệnh nhân",
+          "unit": "tuổi",
+          "min": "18",
+          "max": "110"
+        },
+        {
+          "id": "weight",
+          "label": "Cân nặng tính toán",
+          "unit": "kg",
+          "min": "25",
+          "max": "250"
+        },
+        {
+          "id": "scr",
+          "label": "Creatinine huyết thanh (SCr)",
+          "unit": "mg/dL",
+          "min": "0.2",
+          "max": "15"
+        },
+        {
+          "id": "sex_factor",
+          "label": "Hệ số giới tính (Nam 1,00 · Nữ 0,85)",
+          "unit": "1",
+          "min": "0.85",
+          "max": "1"
+        }
+      ],
+      "expr": {
+        "op": "*",
+        "left": {
+          "op": "/",
+          "left": {
+            "op": "*",
+            "left": {
+              "op": "*",
+              "left": {
+                "op": "/",
+                "left": {
+                  "op": "-",
+                  "left": {
+                    "op": "const",
+                    "value": "140",
+                    "unit": "tuổi"
+                  },
+                  "right": {
+                    "op": "var",
+                    "id": "age"
+                  }
+                },
+                "right": {
+                  "op": "const",
+                  "value": "1",
+                  "unit": "tuổi"
+                }
+              },
+              "right": {
+                "op": "/",
+                "left": {
+                  "op": "var",
+                  "id": "weight"
+                },
+                "right": {
+                  "op": "const",
+                  "value": "1",
+                  "unit": "kg"
+                }
+              }
+            },
+            "right": {
+              "op": "var",
+              "id": "sex_factor"
+            }
+          },
+          "right": {
+            "op": "*",
+            "left": {
+              "op": "const",
+              "value": "72",
+              "unit": "1"
+            },
+            "right": {
+              "op": "/",
+              "left": {
+                "op": "var",
+                "id": "scr"
+              },
+              "right": {
+                "op": "const",
+                "value": "1",
+                "unit": "mg/dL"
+              }
+            }
+          }
+        },
+        "right": {
+          "op": "const",
+          "value": "1",
+          "unit": "mL/phút"
+        }
+      },
+      "unit": "mL/phút",
+      "digits": 1,
+      "examples": [
+        {
+          "inputs": {
+            "age": {
+              "value": "40",
+              "unit": "tuổi"
+            },
+            "weight": {
+              "value": "72",
+              "unit": "kg"
+            },
+            "scr": {
+              "value": "1.0",
+              "unit": "mg/dL"
+            },
+            "sex_factor": {
+              "value": "1",
+              "unit": "1"
+            }
+          },
+          "expected": "100.0"
+        },
+        {
+          "inputs": {
+            "age": {
+              "value": "65",
+              "unit": "tuổi"
+            },
+            "weight": {
+              "value": "60",
+              "unit": "kg"
+            },
+            "scr": {
+              "value": "1.2",
+              "unit": "mg/dL"
+            },
+            "sex_factor": {
+              "value": "0.85",
+              "unit": "1"
+            }
+          },
+          "expected": "44.3"
+        },
+        {
+          "inputs": {
+            "age": {
+              "value": "78",
+              "unit": "tuổi"
+            },
+            "weight": {
+              "value": "55",
+              "unit": "kg"
+            },
+            "scr": {
+              "value": "2.0",
+              "unit": "mg/dL"
+            },
+            "sex_factor": {
+              "value": "0.85",
+              "unit": "1"
+            }
+          },
+          "expected": "20.1"
+        },
+        {
+          "inputs": {
+            "age": {
+              "value": "80",
+              "unit": "tuổi"
+            },
+            "weight": {
+              "value": "50",
+              "unit": "kg"
+            },
+            "scr": {
+              "value": "3.5",
+              "unit": "mg/dL"
+            },
+            "sex_factor": {
+              "value": "1",
+              "unit": "1"
+            }
+          },
+          "expected": "11.9"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "90",
+          "rangeLabel": "≥ 90 mL/phút · Chức năng lọc bình thường",
+          "summary": "Độ thanh thải Creatinine ước tính trong giới hạn bình thường; lưu ý công thức giả định SCr ở trạng thái ổn định (không phản ánh tức thì tổn thương thận cấp vừa khởi phát) và ở người béo phì nên dùng cân nặng hiệu chỉnh (ABW/IBW).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "60",
+          "max": "89.9",
+          "rangeLabel": "60 – 89 mL/phút · Giảm nhẹ",
+          "summary": "Suy giảm nhẹ độ thanh thải thận; giữ tưới máu thận chu phẫu, theo dõi nước tiểu và thận trọng khi phối hợp thuốc độc thận (NSAIDs, thuốc cản quang).",
+          "tone": "low",
+          "source": "S2"
+        },
+        {
+          "min": "30",
+          "max": "59.9",
+          "rangeLabel": "30 – 59 mL/phút · Giảm trung bình",
+          "summary": "Suy giảm trung bình độ thanh thải thận; đối chiếu giảm liều hoặc giãn khoảng cách thuốc thải qua thận (kháng sinh, Gabapentinoid, LMWH) và cảnh giác tích lũy chất chuyển hóa hoạt tính của Morphine (M6G).",
+          "tone": "moderate",
+          "source": "S2"
+        },
+        {
+          "min": "15",
+          "max": "29.9",
+          "rangeLabel": "15 – 29 mL/phút · Giảm nặng",
+          "summary": "Suy thận nặng; tránh NSAIDs và Morphine/Meperidine, ưu tiên thuốc giãn cơ thải trừ Hofmann (Cisatracurium) và không khuyến cáo thường quy phức hợp Rocuronium–Sugammadex do thải trừ qua thận kéo dài.",
+          "tone": "high",
+          "source": "S2"
+        },
+        {
+          "min": "0",
+          "max": "14.9",
+          "rangeLabel": "< 15 mL/phút · Suy thận giai đoạn cuối",
+          "summary": "Suy thận rất nặng hoặc giai đoạn cuối; phối hợp kế hoạch lọc máu chu phẫu, kiểm soát chặt Kali máu, toan kiềm, cân bằng dịch và tránh các thuốc chống chỉ định khi CrCl < 15–30 mL/phút.",
+          "tone": "critical",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "sex_factor": [
+      {
+        "value": "1",
+        "label": "Nam · 1,00"
+      },
+      {
+        "value": "0.85",
+        "label": "Nữ · 0,85"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "55",
+    "pageOrTable": "Chương 55, Bảng 55.3, Bảng 55.4, tr. 1808–1809, PDF 2274"
+  }
+}

@@ -1,0 +1,175 @@
+{
+  "itemId": "5faebea8-c165-40a1-a451-0f1b9135ad20",
+  "revisionId": "aa22ace4-25cf-40a1-824a-26318b704686",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "caa068c819e3e78574af0a0400fc63d3e8f6c437bacfa216895e49fb8756be57",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "82",
+    "pageOrTable": "Chương 82, mục Bradyarrhythmia, Hình 82.6, Hình 82.11, tr. 2629–2644, PDF 3260"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "emergency_adjunct",
+    "title": "Atropine · 0,25 mg/mL (hoặc 0,5 mg/mL)",
+    "scope": "Chuyên khảo đối chiếu thuốc kháng muscarinic đầu tay cho nhịp chậm xoang/phản xạ phế vị có triệu chứng (AHA ACLS 2020/2025: 1 mg IV), phối hợp Neostigmine và cảnh báo liều thấp nghịch thường trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "ATROPINE ANTICHOLINERGIC MUSCARINIC NHIP CHAM XOANG PHAN XA PHE VI OCULOCARDIAC NEOSTIGMINE ACLS PALS",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 82, mục Bradyarrhythmia, Hình 82.6, Hình 82.11, tr. 2629–2644, PDF 3260",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 13, mục Atropine, Bảng 13–1, PDF 372",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Atropine Sulfate Injection, USP (Prescribing Information)",
+        "version": "Set ID b41b73c4-e604-46a7-96b4-073721aa2c1c",
+        "edition": "FDA Label",
+        "location": "Indications, Dosage and Administration (Bradycardia, Antisialagogue, Organophosphate Poisoning), Warnings",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=b41b73c4-e604-46a7-96b4-073721aa2c1c"
+      }
+    ],
+    "drug": {
+      "form": "Quy cách phổ biến tại VN: ống 0,25 mg / 1 mL (0,25 mg/mL). Quy cách quốc tế: 0,5 mg/mL, 0,6 mg/mL, 1 mg/mL hoặc bơm tiêm nạp sẵn 3 mg / 10 mL — luôn đối chiếu hàm lượng ống trước khi rút.",
+      "group": "Alkaloid kháng cholinergic đối kháng cạnh tranh thụ thể muscarinic M1 – M5 (amin bậc 3 qua được hàng rào máu – não và nhau thai).",
+      "mechanism": "Khóa cạnh tranh thụ thể muscarinic tại nút xoang (M2), nút nhĩ thất, cơ trơn phế quản và tuyến ngoại tiết (M3), xóa bỏ ức chế phế vị làm tăng tần số xoang, rút ngắn khoảng PR, giãn phế quản và giảm tiết dịch.",
+      "notes": "Thuốc đầu tay theo AHA ACLS 2020/2025 cho nhịp chậm cấp có triệu chứng ở người lớn: 1 mg IV mỗi 3 – 5 phút, tổng tối đa 3 mg. Không khuyến cáo thường quy trong vô tâm thu/PEA và kém hiệu quả ở tim ghép hoặc block AV độ II type II / độ III QRS rộng.",
+      "contexts": "Nhịp chậm xoang có triệu chứng và phản xạ phế vị cấp trong mổ (kéo phúc mạc, bơm hơi ổ bụng, phản xạ nhãn cầu – tim), phối hợp Neostigmine/Edrophonium hóa giải giãn cơ và ngộ độc phospho hữu cơ."
+    },
+    "drugSpec": {
+      "isoClass": "anticholinergic",
+      "pk": {
+        "weightBasis": "TBW (người lớn ACLS dùng cố định 1 mg IV)",
+        "weightNote": "Cấp cứu nhịp chậm người lớn theo AHA ACLS 2020/2025 dùng liều cố định 1 mg IV mỗi 3 – 5 phút (tối đa 3 mg); phối hợp Neostigmine, phản xạ mắt – tim hoặc nhi khoa tính theo TBW.",
+        "onset": "~1 phút (IV)",
+        "peak": "2 – 4 phút (IV)",
+        "duration": "30 – 60 phút trên nhịp tim (ngắn hơn Glycopyrrolate 2 – 4 giờ)",
+        "elimination": "Gắn protein 50%, Vd 2 – 4 L/kg, Cl 70 L/giờ, t1/2 thải trừ ~2,5 giờ; thủy phân tại gan và mô, 94% thải qua nước tiểu trong 24 giờ."
+      },
+      "dosing": [
+        {
+          "indication": "Nhịp chậm cấp có triệu chứng ở người lớn (AHA ACLS 2020/2025)",
+          "route": "IV bolus nhanh",
+          "dose": "1 mg IV mỗi 3 – 5 phút, tổng tối đa 3 mg (khoảng thực hành cổ điển 0,5 – 1 mg)",
+          "notes": "Với ống VN 0,25 mg/mL: 1 mg = 4 ống (4 mL). Kiểm tra oxy hóa/thông khí trước và yêu cầu phẫu thuật viên ngừng kích thích phế vị (nhãn cầu, phúc mạc)."
+        },
+        {
+          "indication": "Phối hợp thuốc kháng cholinesterase hóa giải giãn cơ",
+          "route": "IV cùng Neostigmine / Edrophonium",
+          "dose": "Cùng Neostigmine: 0,4 mg mỗi 1 mg Neostigmine (0,015 – 0,02 mg/kg) · Cùng Edrophonium: 5 – 7 µg/kg",
+          "notes": "Ở người cao tuổi nên ưu tiên Glycopyrrolate (0,2 mg mỗi 1 mg Neostigmine) để tránh mê sảng TKTW và nhịp nhanh đột ngột."
+        },
+        {
+          "indication": "Phản xạ nhãn cầu – tim / Tiền mê / Dự phòng trước liều 2 Succinylcholine",
+          "route": "IV hoặc IM",
+          "dose": "Phản xạ mắt – tim: 10 – 20 µg/kg IV · Tiền mê: 0,01 – 0,02 mg/kg (0,4 – 0,6 mg) · Trước liều 2 Succinylcholine: 0,4 mg người lớn / 0,02 mg/kg trẻ em",
+          "notes": "Ngộ độc phospho hữu cơ: 1 – 2 mg IV khởi đầu, lặp lại kiểm soát tiết dịch phế quản kèm Pralidoxime (2-PAM) 1 – 2 g IV cho yếu cơ nicotinic."
+        },
+        {
+          "indication": "Nhịp chậm có mạch ở trẻ em do tăng trương lực phế vị / block AV nguyên phát (AHA PALS)",
+          "route": "IV / IO bolus",
+          "dose": "0,02 mg/kg (nhắc tối đa 1 lần; đơn liều tối đa 0,5 mg trẻ em / 1 mg thanh thiếu niên · tối thiểu 0,1 mg theo phác đồ kinh điển)",
+          "notes": "Ở trẻ em có nhịp tim < 60 lần/phút kèm tưới máu kém dù đã thông khí 100% O2, ưu tiên ép ngực ngay và dùng Epinephrine 0,01 mg/kg IV/IO trước Atropine."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Trương lực phế vị nền thấp nên đáp ứng nhịp tim kém hơn người trẻ, trong khi qua hàng rào máu – não dễ gây lú lẫn và mê sảng kháng cholinergic → ưu tiên Glycopyrrolate khi hóa giải giãn cơ."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Cấp cứu nhịp chậm người lớn vẫn dùng liều cố định ACLS 1 mg IV (tối đa 3 mg)."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Không cần chỉnh liều cấp cứu đơn lẻ; suy thận nặng làm chậm thải phần thuốc nguyên dạng khi dùng liều lớn lặp lại."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em dễ sốt (atropine fever) do ức chế tuyến mồ hôi và đỏ bừng da (atropine flush); có thể cân nhắc 0,02 mg/kg trước đặt NKQ cấp cứu. Sản khoa: qua nhau thai gây nhịp nhanh thai nhi và giảm biến thiên nhịp tim thai."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Block nhĩ thất độ II Mobitz II hoặc độ III QRS rộng mới xuất hiện và tim ghép đã cắt chi phối dây X: Atropine không hiệu quả → chuyển ngay tạo nhịp qua da (TCP) hoặc truyền chủ vận β (Epinephrine/Dopamine/Isoproterenol).",
+          "Nhịp nhanh đang tiến triển, hẹp khít van hai lá hoặc bệnh mạch vành cấp nặng (nhịp nhanh làm tăng MVO2 và rút ngắn thời gian tưới máu vành tâm trương).",
+          "Thận trọng ở glôcôm góc đóng hẹp, phì đại tuyến tiền liệt, tắc cổ bàng quang và liệt ruột."
+        ],
+        "adverse": [
+          "Nhịp chậm xoang nghịch thường (paradoxical bradycardia) ở liều IV quá thấp ở người lớn (dưới ngưỡng 0,3 – 0,5 mg tùy tài liệu, nhất là khi tiêm chậm).",
+          "Hội chứng kháng cholinergic trung ương (kích động, ảo giác, mê sảng, hôn mê ở liều > 5 mg hoặc người cao tuổi): giải độc đặc hiệu bằng Physostigmine 0,01 – 0,03 mg/kg IV (1 – 2 mg người lớn; 0,05 mg/kg trẻ em), không dùng Neostigmine vì không qua hàng rào máu – não.",
+          "Khô miệng, giãn đồng tử, bí tiểu, giảm áp lực cơ thắt thực quản dưới (không ngừa hít sặc), sốt do ức chế mồ hôi và loạn nhịp nhĩ/bộ nối."
+        ],
+        "dilutionCompat": [
+          "Cấp cứu nhịp chậm: tiêm IV bolus nhanh nguyên chất rồi tráng ngay 20 mL dịch và nâng chi 10 – 20 giây nếu dùng đường ngoại biên để đẩy thuốc nhanh về tuần hoàn trung tâm.",
+          "Đối chiếu kỹ hàm lượng ống (0,25 mg/mL VN so với 0,5 – 1 mg/mL quốc tế); tương hợp khi rút chung bơm tiêm ngay trước tiêm với Neostigmine."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "0.25",
+        "concentrationLabel": "Ống phổ biến VN 0,25 mg / 1 mL (ACLS người lớn 1 mg = 4 mL; ống 0,5 mg/mL thể tích chia đôi)",
+        "weightBasis": "TBW",
+        "defaultBolusPerKg": "0.02",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,015 – 0,02 mg/kg (trẻ em / kèm Neostigmine) · Người lớn ACLS 2020/2025: 1 mg IV mỗi 3 – 5 phút (tối đa 3 mg)",
+        "bolusMinPerKg": "0.01",
+        "bolusMaxPerKg": "0.02",
+        "maxSingleDoseMg": "3",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "0,25 mg/mL (Ống phổ biến VN)",
+            "mgPerMl": "0.25",
+            "prepNote": "Ống 0,25 mg / 1 mL dùng trực tiếp; ACLS người lớn 1 mg = 4 mL (tránh tiêm người lớn < 0,5 mg = 2 mL)."
+          },
+          {
+            "label": "0,5 mg/mL (Ống quốc tế / đậm đặc)",
+            "mgPerMl": "0.5",
+            "prepNote": "Ống 0,5 mg / 1 mL (1 mg = 2 mL) — đối chiếu kỹ hàm lượng tránh tiêm nhầm gấp đôi."
+          }
+        ]
+      },
+      "receptorProfile": [
+        {
+          "target": "M2 (Tim)",
+          "level": 4,
+          "effect": "Đối kháng mạnh → tăng tần số nút xoang và dẫn truyền nút AV (rút ngắn PR)"
+        },
+        {
+          "target": "M3 (Tiết dịch)",
+          "level": 3,
+          "effect": "Giảm tiết nước bọt/đường thở, giãn cơ trơn phế quản (tăng khoảng chết)"
+        },
+        {
+          "target": "CNS (M1/4/5)",
+          "level": 2,
+          "effect": "Amin bậc 3 qua hàng rào máu – não → nguy cơ sảng kháng cholinergic (giải độc bằng Physostigmine)"
+        }
+      ]
+    }
+  }
+}

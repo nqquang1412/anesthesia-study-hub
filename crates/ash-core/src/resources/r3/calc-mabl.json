@@ -1,0 +1,251 @@
+{
+  "itemId": "e33cca1f-3bec-43bd-b578-53525f5dd740",
+  "revisionId": "7e579dc6-83ec-4ad1-8d4f-1339a28e0d31",
+  "language": "vi",
+  "sha256": "2d4f044d66124b40e835557afc06ae05311c96018ab6c5a1bb35bd69e3dda852",
+  "payload": {
+    "kind": "formula",
+    "title": "Lượng máu mất tối đa cho phép (MABL — công thức tuyến tính)",
+    "scope": "Bài tập ước tính MABL = (EBV × Cân nặng) × (Hct ban đầu − Hct tối thiểu) / Hct ban đầu theo công thức tuyến tính bảo thủ trong bối cảnh pha loãng máu đẳng thể tích. Không thay thế xét nghiệm Hb/Hct và đánh giá huyết động thực tế (non-CDS).",
+    "tags": "MABL EBV GROSS MAT MAU TRUYEN MAU HEMATOCRIT",
+    "category": "fluid_blood",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 72, mục Maximal Allowable Blood Loss (MABL), tr. 2288, PDF 2853",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 51, mục Fluid Management & Blood Component Therapy, Bảng 51–5, PDF 1955",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Gross JB",
+        "title": "Estimating allowable blood loss: corrected for dilution",
+        "version": "1983",
+        "edition": "Anesthesiology 58(3), 277–280",
+        "location": "Mô hình hiệu chỉnh pha loãng đẳng thể tích (dùng Hct trung bình ở mẫu số) · PMID 6829965",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/6829965/",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu bài báo gốc phục vụ học tập cá nhân"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "ebv",
+          "label": "Thể tích máu ước tính theo nhóm đối tượng (EBV)",
+          "unit": "mL/kg",
+          "min": "65",
+          "max": "85"
+        },
+        {
+          "id": "weight",
+          "label": "Cân nặng bệnh nhân",
+          "unit": "kg",
+          "min": "2.5",
+          "max": "250"
+        },
+        {
+          "id": "hct_start",
+          "label": "Hematocrit ban đầu (Hct khởi đầu)",
+          "unit": "%",
+          "min": "15",
+          "max": "65"
+        },
+        {
+          "id": "hct_min",
+          "label": "Hematocrit tối thiểu chấp nhận được (Hct đích tối thiểu)",
+          "unit": "%",
+          "min": "15",
+          "max": "55"
+        }
+      ],
+      "expr": {
+        "op": "*",
+        "left": {
+          "op": "*",
+          "left": {
+            "op": "var",
+            "id": "ebv"
+          },
+          "right": {
+            "op": "var",
+            "id": "weight"
+          }
+        },
+        "right": {
+          "op": "/",
+          "left": {
+            "op": "-",
+            "left": {
+              "op": "var",
+              "id": "hct_start"
+            },
+            "right": {
+              "op": "var",
+              "id": "hct_min"
+            }
+          },
+          "right": {
+            "op": "var",
+            "id": "hct_start"
+          }
+        }
+      },
+      "unit": "mL",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "ebv": {
+              "value": "75",
+              "unit": "mL/kg"
+            },
+            "weight": {
+              "value": "70",
+              "unit": "kg"
+            },
+            "hct_start": {
+              "value": "42",
+              "unit": "%"
+            },
+            "hct_min": {
+              "value": "24",
+              "unit": "%"
+            }
+          },
+          "expected": "2250"
+        },
+        {
+          "inputs": {
+            "ebv": {
+              "value": "65",
+              "unit": "mL/kg"
+            },
+            "weight": {
+              "value": "55",
+              "unit": "kg"
+            },
+            "hct_start": {
+              "value": "38",
+              "unit": "%"
+            },
+            "hct_min": {
+              "value": "24",
+              "unit": "%"
+            }
+          },
+          "expected": "1317"
+        },
+        {
+          "inputs": {
+            "ebv": {
+              "value": "80",
+              "unit": "mL/kg"
+            },
+            "weight": {
+              "value": "15",
+              "unit": "kg"
+            },
+            "hct_start": {
+              "value": "36",
+              "unit": "%"
+            },
+            "hct_min": {
+              "value": "24",
+              "unit": "%"
+            }
+          },
+          "expected": "400"
+        },
+        {
+          "inputs": {
+            "ebv": {
+              "value": "85",
+              "unit": "mL/kg"
+            },
+            "weight": {
+              "value": "3.5",
+              "unit": "kg"
+            },
+            "hct_start": {
+              "value": "48",
+              "unit": "%"
+            },
+            "hct_min": {
+              "value": "36",
+              "unit": "%"
+            }
+          },
+          "expected": "74"
+        }
+      ],
+      "tiers": [
+        {
+          "max": "0",
+          "rangeLabel": "≤ 0 mL · Đã chạm hoặc dưới ngưỡng Hct tối thiểu",
+          "summary": "Hct ban đầu thấp hơn hoặc bằng ngưỡng Hct tối thiểu đã chọn (không còn dự trữ MABL dương); kiểm tra lại chỉ số nhập và đánh giá chỉ định truyền hồng cầu theo lâm sàng.",
+          "tone": "critical",
+          "source": "S1"
+        },
+        {
+          "min": "1",
+          "rangeLabel": "MABL dương ước tính bảo thủ theo công thức tuyến tính",
+          "summary": "Ước tính thể tích máu mất tối đa cho phép trước khi Hct giảm xuống ngưỡng tối thiểu khi bù dịch duy trì đẳng thể tích (chia cho Hct ban đầu nên cho giá trị bảo thủ hơn công thức Gross 1983 vốn chia cho Hct trung bình).",
+          "tone": "neutral",
+          "source": "S1"
+        },
+        {
+          "rangeLabel": "Giới hạn ước tính & quyết định truyền máu thực tế",
+          "summary": "Quyết định truyền hồng cầu luôn dựa trên tốc độ chảy máu đang tiếp diễn, huyết động, tưới máu tạng, bệnh tim mạch kèm theo và xét nghiệm Hb/Hct lặp lại (truyền 1 đơn vị hồng cầu khối ở người lớn thường nâng Hb ~1 g/dL và Hct ~2 – 3%).",
+          "tone": "moderate",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "ebv": [
+      {
+        "value": "85",
+        "label": "Sơ sinh đủ tháng · 85 mL/kg"
+      },
+      {
+        "value": "80",
+        "label": "Trẻ nhỏ · 80 mL/kg"
+      },
+      {
+        "value": "75",
+        "label": "Nam trưởng thành · 75 mL/kg"
+      },
+      {
+        "value": "65",
+        "label": "Nữ trưởng thành · 65 mL/kg"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "72",
+    "pageOrTable": "Chương 72, mục MABL, tr. 2288, PDF 2853"
+  }
+}

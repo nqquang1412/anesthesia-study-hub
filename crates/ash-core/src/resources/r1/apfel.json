@@ -1,8 +1,8 @@
 {
   "itemId": "09df0180-a11a-5626-ab45-3e957188ef34",
-  "revisionId": "ee25f503-74d2-5a20-b14f-3706e3e41a54",
+  "revisionId": "cffc49d0-4161-4626-bf62-fed2823181df",
   "language": "vi",
-  "sha256": "f2780510200067d2211e908436abb7896f1bbbbd4b7f658277aa342bcc5ff122",
+  "sha256": "1da6d1173be3bb8e2336814ca952bfa7a9c728156dd4b043809b48b8f57ffbce",
   "payload": {
     "kind": "score",
     "title": "Apfel rút gọn",
@@ -428,8 +428,51 @@
           },
           "expected": "4"
         }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "0",
+          "rangeLabel": "0 điểm",
+          "summary": "Nguy cơ PONV thấp (~10% trong đoàn hệ gốc Apfel 1999 sau gây mê hô hấp không dự phòng chống nôn; non-CDS).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "1",
+          "max": "1",
+          "rangeLabel": "1 điểm",
+          "summary": "Nguy cơ PONV nhẹ – trung bình (~21% trong đoàn hệ gốc Apfel 1999); đối chiếu bối cảnh phẫu thuật và dự phòng cơ bản.",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "2",
+          "max": "2",
+          "rangeLabel": "2 điểm",
+          "summary": "Nguy cơ PONV trung bình (~39% trong đoàn hệ gốc Apfel 1999); thường đối chiếu dự phòng phối hợp 2 nhóm thuốc chống nôn khác cơ chế.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "3",
+          "max": "3",
+          "rangeLabel": "3 điểm",
+          "summary": "Nguy cơ PONV cao (~61% trong đoàn hệ gốc Apfel 1999); đối chiếu dự phòng đa mô thức và hạn chế tác nhân gây nôn chu phẫu.",
+          "tone": "high",
+          "source": "S1"
+        },
+        {
+          "min": "4",
+          "max": "4",
+          "rangeLabel": "4 điểm",
+          "summary": "Nguy cơ PONV rất cao (~79% trong đoàn hệ gốc Apfel 1999); đối chiếu dự phòng đa mô thức tích cực và cân nhắc kỹ thuật gây mê ít gây nôn (như TIVA Propofol).",
+          "tone": "critical",
+          "source": "S1"
+        }
       ]
-    }
+    },
+    "category": "periop_recovery"
   },
   "packVersion": "R1",
   "reviewedOn": "2026-12-14",

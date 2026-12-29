@@ -1,8 +1,8 @@
 {
   "itemId": "aacf99cd-58e3-5625-ba1d-fddaa793d660",
-  "revisionId": "ab07715c-8584-5fd4-b42b-c63d9308ddc4",
+  "revisionId": "a4b91360-ff05-4822-8778-a43e081c602d",
   "language": "vi",
-  "sha256": "551e69c6dda23870099e3e64fc20d745a37fbadd4b879c58da49d0764c881131",
+  "sha256": "2ccbc44f6c11c9ea40d7da0a777c928630cff392cc36a81b3c6cbd1b0f383ca6",
   "payload": {
     "kind": "drug",
     "title": "Propofol · đọc nhãn 10 mg/mL",
@@ -110,6 +110,120 @@
           "expected": "200"
         }
       ]
+    },
+    "category": "iv_anesthetic",
+    "drugSpec": {
+      "isoClass": "induction",
+      "highAlert": true,
+      "pk": {
+        "weightBasis": "LBW (khởi mê) · TBW/CBW (duy trì)",
+        "weightNote": "Ở người béo phì, tính bolus khởi mê theo LBW (LBM) để tránh nồng độ đỉnh quá cao gây tụt HA; truyền duy trì TIVA dùng TBW hoặc CBW = IBW + 0,4 × (TBW − IBW) để tránh thiếu liều. Khuyến cáo theo dõi độ mê bằng EEG chế biến (BIS/Entropy).",
+        "onset": "15 – 45 giây (1 vòng tuần hoàn tay – não)",
+        "peak": "90 – 100 giây (đỉnh EEG ~1,6 phút)",
+        "duration": "5 – 10 phút sau bolus (t1/2 phân bố 2 – 8 phút · CSHT < 40 phút sau 8 giờ)",
+        "elimination": "Chuyển hóa tại gan và ngoài gan (thận ~30%, phổi 20 – 30% qua lần đầu); Cl 20 – 30 mL/kg/phút (1,5 – 2,2 L/phút), VdSS 2 – 10 L/kg, t1/2 thải trừ 4 – 7 giờ (3 ngăn tới 23,5 giờ); < 1% thải nguyên vẹn qua nước tiểu."
+      },
+      "dosing": [
+        {
+          "indication": "Khởi mê toàn thân người lớn (ASA I–II)",
+          "route": "IV bolus chậm",
+          "dose": "1 – 2,5 mg/kg (LBW)",
+          "notes": "Chuẩn độ theo tuổi và tiền mê: người > 60 tuổi dùng 1 mg/kg (có tiền mê) đến 1,75 mg/kg (không tiền mê); người > 80 tuổi giảm ~50% so với tuổi 20."
+        },
+        {
+          "indication": "Duy trì mê tĩnh mạch toàn phần (TIVA)",
+          "route": "Bơm tiêm điện",
+          "dose": "3 – 12 mg/kg/giờ (50 – 200 µg/kg/phút)",
+          "notes": "Dùng 3 – 9 mg/kg/giờ (50 – 150 µg/kg/phút) khi phối hợp Opioid/N2O, hoặc 6 – 12 mg/kg/giờ ngay sau khởi mê; chuẩn độ theo kích thích phẫu thuật và BIS."
+        },
+        {
+          "indication": "An thần thủ thuật (MAC) / An thần thở máy ICU",
+          "route": "Bơm tiêm điện",
+          "dose": "1,5 – 4,5 mg/kg/giờ (25 – 75 µg/kg/phút)",
+          "notes": "An thần thủ thuật ngắn có thể tới 100 µg/kg/phút. An thần ICU kéo dài giữ trần ≤ 80 µg/kg/phút (< 5 mg/kg/giờ) và tránh truyền ≥ 4 mg/kg/giờ quá 48 giờ do nguy cơ PRIS."
+        },
+        {
+          "indication": "Chống nôn dưới ngưỡng gây ngủ (PONV cứu nguy)",
+          "route": "IV bolus / Truyền",
+          "dose": "10 – 20 mg IV (nhắc mỗi 5 – 10 phút) hoặc truyền 10 µg/kg/phút",
+          "notes": "Liều 10 mg ở người lớn dưới ngưỡng gây ngủ; đồng thời giúp giảm ngứa do Opioid đường trục thần kinh."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt / Sốc mất máu",
+          "guidance": "Người > 60 tuổi giảm còn 1 – 1,75 mg/kg; người > 80 tuổi chỉ cần ~50% liều tuổi 20 do giảm Vc và tăng nhạy cảm não. Trong sốc mất máu, nhu cầu liều giảm 38 – 54% và nguy cơ tụt HA sâu tăng mạnh."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính bolus khởi mê theo LBW (LBM) và truyền duy trì theo TBW hoặc CBW = IBW + 0,4 × (TBW − IBW); tránh dùng IBW/LBM cho truyền duy trì vì dễ thiếu liều gây thức tỉnh."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy thận mạn giai đoạn cuối không làm thay đổi độ thanh thải thuốc mẹ. Xơ gan làm tăng Vd và kéo dài nhẹ t1/2 nhưng không cần chỉnh liều thường quy nhờ thanh thải ngoài gan bù trừ."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em cần liều khởi mê cao hơn: 2 – 3 mg/kg (ED95 trẻ < 2 tuổi là 2,88 mg/kg; duy trì 60 – 250 µg/kg/phút). FDA không khuyến cáo an thần ICU kéo dài ở trẻ em (nguy cơ PRIS) và cảnh báo hạn chế phơi nhiễm thuốc mê kéo dài/lặp lại trên não thai nhi."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Quá mẫn với Propofol hoặc thành phần nhũ tương. Tiền sử dị ứng trứng không mặc nhiên là chống chỉ định tuyệt đối vì phần lớn phản ứng với albumin lòng trắng, còn lecithin trích từ lòng đỏ; vẫn thận trọng ở người dị ứng đa thuốc.",
+          "Sốc mất bù hoặc suy thất trái nặng chưa tối ưu tiền gánh và vận mạch: liều khởi mê 2 – 2,5 mg/kg làm giảm SBP 25 – 40%, SVR 15 – 25%, với đỉnh hạ HA trễ hơn đỉnh ngủ (t1/2 ke0 ~7 phút so với 2 – 3 phút).",
+          "An thần ICU kéo dài ở trẻ em, hoặc truyền người lớn ≥ 4 mg/kg/giờ kéo dài ≥ 48 giờ (nguy cơ hội chứng PRIS tử vong cao)."
+        ],
+        "adverse": [
+          "Hạ huyết áp động mạch rõ do giãn mạch ngoại biên, giảm tiền gánh/hậu gánh và ức chế phản xạ áp thụ quan; hiếm gặp phản xạ Bezold–Jarisch gây nhịp chậm nặng.",
+          "Ức chế hô hấp mạnh, thường gây ngừng thở sau khởi mê và làm giảm đáp ứng với giảm oxy hoặc tăng CO2 ngay cả ở liều an thần.",
+          "Đau rát dọc tĩnh mạch khi tiêm: giảm bằng tĩnh mạch lớn, tiêm trước Lidocaine 20 – 40 mg hoặc trộn 2 mL Lidocaine 1% vào 18 mL Propofol.",
+          "Hội chứng truyền Propofol (PRIS): nhịp chậm kháng trị tiến triển vô tâm thu kèm toan chuyển hóa (BD > 10 mmol/L), tiêu cơ vân, tăng K+ máu, huyết thanh đục/tăng triglyceride (dấu hiệu sớm), gan to nhiễm mỡ và suy tim cấp; thường gắn với ≥ 4 mg/kg/giờ ≥ 48 giờ nhưng vẫn có thể xuất hiện ở liều thấp hơn hoặc sau 3 giờ."
+        ],
+        "dilutionCompat": [
+          "Dùng nguyên chất nhũ tương 1% (10 mg/mL); nếu cần pha loãng chỉ dùng Glucose 5% và không thấp hơn 2 mg/mL.",
+          "Cảnh giác chế phẩm nhũ tương 2% (20 mg/mL, lưu hành quốc tế/châu Âu): đối chiếu kỹ nhãn nồng độ để tránh quá liều gấp đôi.",
+          "Vô khuẩn nghiêm ngặt vì nhũ tương lipid tạo môi trường cho vi khuẩn phát triển nhanh: hủy sau 6 giờ kể từ khi mở ống hoặc rút bơm tiêm, và tối đa 12 giờ với lọ truyền nguyên bản có kim chuyên dụng."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "10",
+        "concentrationLabel": "Nhũ tương 1% · 10 mg/mL (lọ 20 mL = 200 mg)",
+        "weightBasis": "LBW",
+        "defaultBolusPerKg": "2",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "1 – 2,5 mg/kg (giảm còn 1 – 1,75 mg/kg nếu > 60 tuổi)",
+        "defaultInfusionRate": "6",
+        "infusionUnit": "mg/kg/giờ",
+        "infusionConcMcgPerMl": "10000",
+        "infusionRangeHint": "3 – 12 mg/kg/giờ (50 – 200 µg/kg/phút) · An thần ≤ 4,5 mg/kg/giờ",
+        "bolusMinPerKg": "1",
+        "bolusMaxPerKg": "2.5",
+        "maxSingleDoseMg": "300",
+        "infusionMinRate": "3",
+        "infusionMaxRate": "12",
+        "infusionSteps": [
+          "3",
+          "4.5",
+          "6",
+          "9",
+          "12"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "1% · 10 mg/mL (Chuẩn)",
+            "mgPerMl": "10",
+            "mcgPerMl": "10000",
+            "prepNote": "Nhũ tương 1% (lọ 20 mL = 200 mg hoặc 50 mL = 500 mg); lắc nhẹ, rút vô khuẩn và hủy sau 6 giờ mở ống."
+          },
+          {
+            "label": "2% · 20 mg/mL (TIVA hạn chế dịch)",
+            "mgPerMl": "20",
+            "mcgPerMl": "20000",
+            "prepNote": "Chế phẩm 2% (lưu hành quốc tế/châu Âu); đối chiếu kỹ nhãn nồng độ 2% để tránh quá liều gấp đôi."
+          }
+        ]
+      }
     }
   },
   "packVersion": "R1",

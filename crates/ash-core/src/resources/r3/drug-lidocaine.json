@@ -1,0 +1,176 @@
+{
+  "itemId": "88a76d5d-9b90-4d8f-a67a-1c5715e6bc8c",
+  "revisionId": "1ac8294b-93f6-4a53-937f-f4cf25b6f57c",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "1e3ba72d8a71847ed7fc6bace7918ba5c72070ca76c03ce9642797cb7eaf9b42",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "25",
+    "pageOrTable": "Chương 25, mục Lidocaine, Bảng 25.1, Bảng 25.2, Bảng 25.4–25.9, tr. 744–764, PDF 1019"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "local_anesthetic",
+    "title": "Lidocaine · 1% (10 mg/mL) & 2% (20 mg/mL)",
+    "scope": "Chuyên khảo đối chiếu thuốc tê amide khởi phát nhanh cho tê thấm/phong bế, IVRA (Bier block), liều test NMC, cắt phản xạ đặt – rút NKQ, chống loạn nhịp nhóm Ib và truyền tĩnh mạch ERAS trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "LIDOCAINE XYLOCAINE LIGNOCAINE THUOC TE AMIDE IV LIDOCAINE ERAS BIER BLOCK TEST DOSE TNS LAST",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 25, mục Lidocaine, Bảng 25.1, Bảng 25.2, Bảng 25.4–25.9, tr. 744–764, PDF 1019",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 16, mục Lidocaine, Bảng 16–2, Bảng 16–3, PDF 422",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Xylocaine (Lidocaine Hydrochloride Injection, USP — Prescribing Information)",
+        "version": "Set ID 14b55cf9-f7cd-4bb4-a7c5-aba61abadef1",
+        "edition": "FDA Label",
+        "location": "Dosage and Administration (Max 4.5 mg/kg / 300 mg Plain; 7 mg/kg / 500 mg With Epi), Warnings (LAST)",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=14b55cf9-f7cd-4bb4-a7c5-aba61abadef1"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch tiêm 0,5%, 1% (10 mg/mL), 1,5% và 2% (20 mg/mL) có hoặc không Adrenaline 1:200.000; tê bề mặt 2 – 4%, gel 2%, xịt 10% và kem EMLA (2,5% Lidocaine + 2,5% Prilocaine). Đường tĩnh mạch bắt buộc dùng ống không Adrenaline, không chất bảo quản.",
+      "group": "Thuốc tê nhóm aminoamide khởi phát nhanh – tác dụng trung bình kiêm thuốc chống loạn nhịp thất nhóm Ib.",
+      "mechanism": "Phong bế thuận nghịch kênh Na+ phụ thuộc điện thế trên màng sợi trục (tách khỏi kênh Na+ cơ tim nhanh hơn Bupivacaine nhiều lần nên ít độc tim hơn). Đường IV nồng độ thấp còn ức chế thụ thể GPCR, kháng viêm và giảm MAC thuốc mê bốc hơi tới 40%.",
+      "notes": "Trần liều theo nhãn FDA là 4,5 mg/kg (tối đa 300 mg) đơn thuần và 7 mg/kg (tối đa 500 mg) có Adrenaline; mức bảo thủ kiểu Oxford là 3 mg/kg đơn thuần. Không truyền IV đồng thời với phong bế vùng liều lớn vì độc tính thuốc tê cộng gộp.",
+      "contexts": "Tê thấm/tê bề mặt đường thở, phong bế vùng, IVRA (Bier block), liều test NMC, tiêm IV giảm phản xạ đặt – rút NKQ, VF/VT kháng trị (nhóm Ib) và truyền IV giảm đau đa mô thức ERAS."
+    },
+    "drugSpec": {
+      "isoClass": "local_anesthetic",
+      "highAlert": true,
+      "tallMan": "LIDOcaine",
+      "pk": {
+        "weightBasis": "IBW",
+        "weightNote": "Tính trần tê vùng, IVRA và truyền tĩnh mạch ERAS theo IBW (đặc biệt khi BMI > 30) để giữ nồng độ huyết tương dưới ngưỡng độc TKTW (~5 µg/mL).",
+        "onset": "45 – 90 giây (IV) · tức thì (tê thấm) · 5 – 15 phút (NMC) · 10 – 20 phút (phong bế lớn)",
+        "peak": "1 – 3 phút (IV) · 15 – 30 phút (tê vùng) · tới 20 giờ (tê thấm tumescent)",
+        "duration": "10 – 20 phút (IV) · 30 – 60 phút (tê thấm) · 2 – 4 giờ (phong bế lớn có Epi)",
+        "elimination": "pKa 7,7 – 7,8 (~25% không ion hóa), gắn protein 64 – 70% (chủ yếu α1-acid glycoprotein), Vd 0,7 – 1,5 L/kg, bắt giữ bước đầu qua phổi đáng kể. Chuyển hóa gan phụ thuộc lưu lượng máu gan thành MEGX (có hoạt tính, có thể gây co giật ở sơ sinh) và GX; < 5% thải nguyên dạng qua thận; t1/2 tăng từ 80 phút lên 138 phút ở người cao tuổi và lên 5 giờ ở bệnh gan."
+      },
+      "dosing": [
+        {
+          "indication": "IV cắt phản xạ đặt – rút NKQ, co thắt thanh/phế quản & Loạn nhịp VF/pVT",
+          "route": "IV bolus chậm (không Adrenaline · ≤ 50 mg/phút)",
+          "dose": "Cắt phản xạ/co thắt: 1 – 1,5 mg/kg (trước 1 – 3 phút) · VF/pVT: nạp 1 – 1,5 mg/kg IV/IO, nhắc 0,5 – 0,75 mg/kg (tối đa 3 mg/kg; duy trì 20 – 50 µg/kg/phút)",
+          "notes": "Giảm đau nơi tiêm Propofol: 20 – 40 mg IV (0,5 mg/kg) kèm ép tĩnh mạch ngắn. Không bơm khí quản khi mê còn nông ở bệnh nhân hen vì dễ kích phát co thắt phế quản."
+        },
+        {
+          "indication": "Truyền tĩnh mạch giảm đau đa mô thức ERAS (phẫu thuật tạng/ổ bụng)",
+          "route": "Bơm tiêm điện riêng (ECG liên tục + sẵn Lipid 20%)",
+          "dose": "Nạp 1,5 mg/kg (≤ 100 mg, chậm 2 – 4 phút) → Duy trì 1 – 2 mg/kg/giờ IBW (phạm vi rộng tới 3 mg/kg/giờ)",
+          "notes": "Hiệu quả rõ nhất trong phẫu thuật tạng ổ bụng (Cochrane 2018). Không dùng đồng thời hoặc trong vòng 4 giờ với phong bế vùng liều lớn."
+        },
+        {
+          "indication": "Tê thấm / Phong bế thần kinh / Ngoài màng cứng / IVRA (Bier block)",
+          "route": "Tê thấm / Quanh thần kinh / NMC / Tĩnh mạch có garô",
+          "dose": "Trần FDA: 4,5 mg/kg đơn thuần (tối đa 300 mg; bảo thủ Oxford: 3 mg/kg) · 7 mg/kg có Epi (tối đa 500 mg) · IVRA chi trên: ~3 mg/kg (40 mL 0,5% không Epi/bảo quản)",
+          "notes": "Trong IVRA giữ garô tối thiểu 15 – 20 phút rồi xả chậm (đã ghi nhận co giật ở liều thấp tới 1,4 mg/kg khi xả garô sớm hoặc rò garô)."
+        },
+        {
+          "indication": "Liều test ngoài màng cứng (loại trừ đặt nhầm tủy sống hoặc tĩnh mạch)",
+          "route": "Qua catheter NMC",
+          "dose": "3 mL Lidocaine 1,5% + Adrenaline 1:200.000 (45 mg Lidocaine + 15 µg Adrenaline)",
+          "notes": "Nhịp tim tăng nhanh trong 45 – 60 giây kèm tê môi/lo âu gợi ý tiêm vào mạch; tê vận động nhanh hai chân gợi ý vào khoang tủy sống."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "t1/2 kéo dài từ 80 lên 138 phút ở tuổi 61 – 71 và thể tích phân bố giảm: giảm 50% liều nạp và giữ truyền ERAS ≤ 1 – 1,5 mg/kg/giờ."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính chặt chẽ theo IBW (đặc biệt khi BMI > 30) cho cả bolus IV, IVRA và truyền ERAS."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Bệnh gan kéo dài t1/2 từ 1,5 lên 5 giờ; suy tim sung huyết, chẹn β hoặc chẹn H2 làm giảm lưu lượng máu gan → giảm ≥ 50% tốc độ truyền hoặc tránh truyền IV kéo dài. Suy thận nặng tích lũy chất chuyển hóa GX nếu truyền lâu."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Sơ sinh truyền kéo dài ≤ 0,8 mg/kg/giờ do tích lũy MEGX gây co giật; VF/pVT trẻ em nạp 1 mg/kg IV/IO; kem EMLA không bôi trẻ < 1 tháng, niêm mạc hoặc da rách (phong bế trẻ em luôn tuân trần bảo thủ ≤ 4,5 / 7 mg/kg có Epi). Sản khoa: tránh phong bế cạnh cổ tử cung liều cao (nguy cơ methemoglobinemia sơ sinh và bẫy ion ở thai toan máu)."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Block nhĩ thất độ II – III hoặc hội chứng Adams-Stokes chưa có máy tạo nhịp khi dùng đường IV (nguy cơ vô tâm thu); dị ứng thật nhóm amide.",
+          "Chống chỉ định truyền Lidocaine IV đồng thời hoặc trong vòng 4 giờ trước/sau phong bế vùng hoặc NMC liều lớn do cộng gộp độc tính LAST.",
+          "Không dùng Lidocaine điều trị loạn nhịp trong cấp cứu LAST do thuốc tê khác (ASRA 2020).",
+          "Không tiêm tĩnh mạch dung dịch chứa Adrenaline hoặc chất bảo quản; không tiêm IV nhanh > 50 mg/phút."
+        ],
+        "adverse": [
+          "Ngộ độc toàn thân LAST diễn tiến hai pha điển hình: triệu chứng TKTW xuất hiện sớm ở > 5 µg/mL (tê môi/lưỡi, vị kim loại, ù tai, chóng mặt, rung giật cơ → co giật → ngưng thở) trước khi xuất hiện trụy tim mạch (cần nồng độ cao gấp ~3 lần ngưỡng co giật); luôn sẵn Lipid 20%.",
+          "Hội chứng triệu chứng thần kinh thoáng qua (TNS — đau rễ mông lan đùi 2 bên tới 4 tuần) sau tê tủy sống cao gấp 6,7 lần Bupivacaine và không giảm khi pha loãng 1 – 2%, cùng nguy cơ hội chứng chùm đuôi ngựa → hiện hầu như tránh dùng Lidocaine gây tê tủy sống.",
+          "Giảm nhẹ kết tập tiểu cầu; hiếm gặp methemoglobinemia ở quá liều > 600 mg; đau rát nơi tiêm dưới da do pH acid."
+        ],
+        "dilutionCompat": [
+          "Truyền bơm tiêm điện ERAS: dùng Lidocaine 2% (20 mg/mL) hoặc 1% (10 mg/mL) không chất bảo quản, không Adrenaline và dán nhãn nổi bật.",
+          "Kiềm hóa rút ngắn khởi phát và giảm đau tiêm thấm/NMC: thêm 1 mL Natri Bicarbonate 8,4% vào mỗi 10 mL Lidocaine 1 – 2% ngay trước khi tiêm."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "20",
+        "concentrationLabel": "Dung dịch 2% · 20 mg/mL không chất bảo quản (dùng IV; 1% có thể tích gấp đôi)",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "1.5",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "IV cắt phản xạ/VF: 1 – 1,5 mg/kg · Trần tê vùng FDA: 4,5 mg/kg (300 mg) đơn thuần / 7 mg/kg (500 mg) có Epi (bảo thủ Oxford: 3 mg/kg)",
+        "defaultInfusionRate": "1.5",
+        "infusionUnit": "mg/kg/giờ",
+        "infusionConcMcgPerMl": "20000",
+        "infusionRangeHint": "Truyền IV ERAS: 1 – 2 mg/kg/giờ IBW (sơ sinh ≤ 0,8 mg/kg/giờ)",
+        "bolusMinPerKg": "1",
+        "bolusMaxPerKg": "4.5",
+        "maxSingleDoseMg": "300",
+        "laMaxMgPerKg": "4.5",
+        "laMaxWithEpiMgPerKg": "7",
+        "infusionMinRate": "1",
+        "infusionMaxRate": "2",
+        "infusionSteps": [
+          "1",
+          "1.5",
+          "2"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "2% · 20 mg/mL (IV / Truyền ERAS / NMC)",
+            "mgPerMl": "20",
+            "mcgPerMl": "20000",
+            "prepNote": "Dùng ống không chất bảo quản và không chứa Adrenaline khi tiêm hoặc truyền tĩnh mạch."
+          },
+          {
+            "label": "1% · 10 mg/mL (Tê thấm / Tê vùng / Bơm ERAS 50 mL)",
+            "mgPerMl": "10",
+            "mcgPerMl": "10000",
+            "prepNote": "Thể tích gấp đôi 2% nhưng trần tổng mg/kg (4,5 mg/kg đơn thuần · 7 mg/kg có Epi) không đổi."
+          }
+        ]
+      }
+    }
+  }
+}

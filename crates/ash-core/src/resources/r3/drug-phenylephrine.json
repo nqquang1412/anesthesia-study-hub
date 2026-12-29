@@ -1,0 +1,194 @@
+{
+  "itemId": "5b41fa2a-ebf4-4fd9-9c93-083c49f6bd9c",
+  "revisionId": "6eb648ad-862c-4a5b-89d6-76e7526e40c6",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "80b56cac6690a4bf16f2a87d0b359aaa2da159560a0ca2b2a97fe21b0e999e5e",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "50",
+    "pageOrTable": "Chương 50, Bảng 50.5, tr. 1601, PDF 2033"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "vasoactive",
+    "title": "Phenylephrine · 10 mg/mL (pha 100 µg/mL)",
+    "scope": "Chuyên khảo đối chiếu thuốc vận mạch chủ vận α1 thuần túy điều trị tụt huyết áp giãn mạch, truyền dự phòng mổ lấy thai (Kinsella 2018) và cảnh báo phản xạ chậm nhịp trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "PHENYLEPHRINE NEOSYNEPHRINE ALPHA-1 VAN MACH MO LAY THAI TUY SONG HOCM STENOSIS NHIP CHAM PHAN XA",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 50, Bảng 50.5, tr. 1601, PDF 2033",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 14, mục Phenylephrine, Bảng 14–1, Bảng 14–2, PDF 389",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Phenylephrine Hydrochloride Injection, USP (Prescribing Information)",
+        "version": "Set ID c3f358dd-4a36-4808-9943-e01f88604be5",
+        "edition": "FDA Label",
+        "location": "Dosage and Administration (Dilution Required), Warnings (Extravasation, Bradycardia, Reduced CO)",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c3f358dd-4a36-4808-9943-e01f88604be5"
+      },
+      {
+        "sourceId": "S4",
+        "author": "Kinsella SM và cộng sự (International Consensus Statement)",
+        "title": "International consensus statement on the management of hypotension with vasopressors during caesarean section under spinal anaesthesia",
+        "version": "2018",
+        "edition": "Anaesthesia 73(1), 71–92",
+        "location": "Prophylactic Phenylephrine Infusion, Target SBP >= 90% Baseline, Crystalloid Co-loading",
+        "checked": "2026-12-29",
+        "rights": "Đồng thuận quốc tế sản khoa (đối chiếu phục vụ học tập non-CDS)",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/29090733/"
+      }
+    ],
+    "drug": {
+      "form": "Ống dung dịch 1% đậm đặc 10 mg / 1 mL (một số chế phẩm đóng sẵn 10 mg / 10 mL) — bắt buộc pha loãng thành 100 µg/mL (10 mg vào túi 100 mL NaCl 0,9% hoặc Glucose 5%) trước khi rút vào bơm tiêm.",
+      "group": "Thuốc cường giao cảm không catecholamine tác dụng trực tiếp, chọn lọc thuần túy thụ thể α1-adrenergic.",
+      "mechanism": "Kích thích trực tiếp thụ thể α1 trên cơ trơn động – tĩnh mạch ngoại biên làm tăng SVR và huyết áp động mạch mà không tác động lên thụ thể β; tăng huyết áp kích hoạt phản xạ dây X gây nhịp chậm phản xạ và có thể giảm cung lượng tim.",
+      "notes": "Vận mạch chuẩn vàng truyền dự phòng tụt huyết áp do gây tê tủy sống mổ lấy thai (đồng thuận Kinsella 2018) và hữu ích trong hẹp van ĐM chủ, HOCM hoặc bệnh mạch vành kèm nhịp nhanh. Có thể xuất hiện quen thuốc (tachyphylaxis) khi truyền kéo dài.",
+      "contexts": "Tụt huyết áp giãn mạch sau khởi mê/tê trục thần kinh khi nhịp tim bình thường hoặc nhanh, truyền dự phòng mổ lấy thai, bệnh cơ tim phì đại tắc nghẽn (HOCM), hẹp van ĐM chủ và cơn tím Fallot."
+    },
+    "drugSpec": {
+      "isoClass": "vasopressor",
+      "tallMan": "PHENYLephrine",
+      "pk": {
+        "weightBasis": "TBW (chuẩn độ theo huyết áp & nhịp tim)",
+        "weightNote": "Chuẩn độ trực tiếp theo huyết áp và nhịp tim thực tế (bolus 50 – 100 µg = 0,5 – 1 µg/kg; truyền thường đặt 25 – 50 µg/phút hoặc 0,15 – 0,75 µg/kg/phút).",
+        "onset": "< 1 phút (IV)",
+        "peak": "1 – 2 phút",
+        "duration": "5 – 15 phút sau bolus IV",
+        "elimination": "Chuyển hóa qua monoamine oxidase (MAO) tại gan và ruột (không bị COMT phân hủy vì không có vòng catechol)."
+      },
+      "dosing": [
+        {
+          "indication": "Bolus xử trí tụt huyết áp giãn mạch chu phẫu (nhịp tim bình thường/nhanh)",
+          "route": "IV bolus (dung dịch pha 100 µg/mL)",
+          "dose": "50 – 100 µg IV (0,5 – 1 µg/kg; mổ tim 50 – 200 µg; sản khoa 40 – 120 µg)",
+          "notes": "Tương đương 0,5 – 1 mL dung dịch 100 µg/mL; đánh giá lại huyết áp và nhịp tim sau 60 – 90 giây."
+        },
+        {
+          "indication": "Truyền dự phòng & điều trị tụt huyết áp gây tê tủy sống mổ lấy thai",
+          "route": "Bơm tiêm điện (100 µg/mL)",
+          "dose": "25 – 50 µg/phút (0,15 – 0,75 µg/kg/phút · 15 – 30 mL/giờ ở pha 100 µg/mL)",
+          "notes": "Khởi động ngay sau rút kim tủy sống kèm co-loading 500 – 1000 mL tinh thể và nghiêng tử cung trái 15°; giữ SBP ≥ 90% nền giúp bảo vệ pH máu cuống rốn tối ưu (Kinsella 2018)."
+        },
+        {
+          "indication": "Truyền duy trì vận mạch chu phẫu / hồi sức",
+          "route": "Bơm tiêm điện (ưu tiên CVC nếu truyền lâu)",
+          "dose": "25 – 50 µg/phút (khoảng rộng 10 – 150 µg/phút; tối đa 200 µg/phút)",
+          "notes": "Có thể xuất hiện quen thuốc (tachyphylaxis) đòi hỏi tăng liều; khi ngừng truyền kéo dài cần giảm tốc độ từ từ, không cắt đột ngột."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giữ áp lực tưới máu vành tâm trương mà không gây nhịp nhanh ở hẹp van ĐM chủ hoặc mạch vành, nhưng thận trọng tăng hậu gánh quá mức làm giảm cung lượng tim ở suy tâm thu nặng."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Dùng nấc chuẩn 50 – 100 µg bolus hoặc 25 – 50 µg/phút rồi chuẩn độ theo MAP thực tế."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Không cần chỉnh liều khởi đầu; co mạch kéo dài khi thiếu dịch làm giảm tưới máu thận và tạng mạc treo."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Sản khoa: ít gây toan chuyển hóa thai hơn Ephedrine; nếu nhịp mẹ < 60 lần/phút kèm tụt HA thì bổ sung Ephedrine 5 – 10 mg (nếu HA đang cao chỉ cần giảm/tạm ngưng Phenylephrine). Trẻ em: 1 – 10 µg/kg IV (cơn tím Fallot: 5 – 20 µg/kg)."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Tụt huyết áp kèm nhịp chậm rõ (< 50 – 55 lần/phút) hoặc suy tâm thu thất trái nặng/sốc tim do tăng hậu gánh đơn thuần làm giảm mạnh cung lượng tim.",
+          "Đang dùng hoặc mới ngưng < 2 tuần thuốc IMAO không chọn lọc (nguy cơ cơn tăng HA kịch phát và tăng thân nhiệt), cường giáp nặng hoặc tăng HA chưa kiểm soát.",
+          "Cảnh báo sai sót pha chế: rút nhầm ống gốc 10 mg/mL chưa pha loãng gây quá liều gấp 100 lần (cơn tăng HA xuất huyết não, phù phổi cấp, ngừng tim)."
+        ],
+        "adverse": [
+          "Nhịp chậm xoang phản xạ qua dây X làm giảm cung lượng tim: không tiêm Atropine khi huyết áp đang tăng vọt vì sẽ gây cơn tăng huyết áp nguy kịch.",
+          "Thoát mạch mô gây hoại tử nặng tương tự Norepinephrine: ưu tiên đường truyền trung tâm nếu truyền kéo dài; nếu thoát mạch phải tiêm thấm Phentolamine 5 – 10 mg trong 10 – 15 mL NaCl 0,9%.",
+          "Co mạch mạc treo/đầu chi, giảm tín hiệu SpO2 giả tạo, đau thắt ngực và tăng nguy cơ loạn nhịp khi phối hợp thuốc chống trầm cảm ba vòng (TCA) hoặc digitalis."
+        ],
+        "dilutionCompat": [
+          "Pha 1 bước an toàn đạt 100 µg/mL: bơm 10 mg (1 ống 10 mg / 1 mL) vào túi 100 mL NaCl 0,9% hoặc Glucose 5% (có thể pha loãng hơn 10 mg / 250 mL = 40 µg/mL).",
+          "Dán nhãn cảnh báo rõ trên cả túi pha và bơm tiêm rút sẵn; khi ngừng truyền kéo dài cần giảm tốc độ từ từ."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "0.1",
+        "concentrationLabel": "Pha chuẩn 100 µg/mL = 0,1 mg/mL (10 mg pha trong 100 mL NaCl 0,9%)",
+        "weightBasis": "TBW",
+        "defaultBolusPerKg": "1",
+        "bolusUnit": "µg/kg",
+        "bolusRangeHint": "0,5 – 1 µg/kg (bolus 50 – 100 µg = 0,5 – 1 mL dung dịch 100 µg/mL)",
+        "defaultInfusionRate": "0.5",
+        "infusionUnit": "µg/kg/phút",
+        "infusionConcMcgPerMl": "100",
+        "infusionRangeHint": "0,15 – 0,75 µg/kg/phút (mổ lấy thai: 25 – 50 µg/phút = 15 – 30 mL/giờ)",
+        "bolusMinPerKg": "0.5",
+        "bolusMaxPerKg": "1.5",
+        "maxSingleDoseMg": "0.2",
+        "infusionMinRate": "0.15",
+        "infusionMaxRate": "0.75",
+        "infusionSteps": [
+          "0.15",
+          "0.25",
+          "0.5",
+          "0.75"
+        ],
+        "concentrations": [
+          {
+            "label": "100 µg/mL (Pha chuẩn phòng mổ)",
+            "mgPerMl": "0.1",
+            "mcgPerMl": "100",
+            "prepNote": "10 mg pha trong 100 mL NaCl 0,9% hoặc Glucose 5% → 100 µg/mL (0,5 mL = 50 µg; 1 mL = 100 µg)."
+          },
+          {
+            "label": "50 µg/mL (Pha loãng sản khoa)",
+            "mgPerMl": "0.05",
+            "mcgPerMl": "50",
+            "prepNote": "5 mg pha trong 100 mL NaCl 0,9% → 50 µg/mL giúp bolus nhỏ và chuẩn độ mượt trong mổ lấy thai."
+          }
+        ]
+      },
+      "receptorProfile": [
+        {
+          "target": "α1",
+          "level": 4,
+          "effect": "Chủ vận α1 chọn lọc thuần túy → tăng SVR và MAP tức thì"
+        },
+        {
+          "target": "β1",
+          "level": 0,
+          "effect": "Không tác dụng β1 → thường gây nhịp chậm phản xạ qua dây X"
+        },
+        {
+          "target": "β2",
+          "level": 0,
+          "effect": "Không có hoạt tính β2"
+        }
+      ]
+    }
+  }
+}

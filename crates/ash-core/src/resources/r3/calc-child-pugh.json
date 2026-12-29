@@ -1,0 +1,330 @@
+{
+  "itemId": "1d8ba907-daf8-40aa-8673-d334965bd108",
+  "revisionId": "f4a6aa7d-ae73-422e-8236-3d29d62b5021",
+  "language": "vi",
+  "sha256": "d10436f09d9d36becddd110f541fb0a8553b38481dca3e78974c0bfdea934025",
+  "payload": {
+    "kind": "formula",
+    "title": "Phân độ Xơ gan Child-Pugh (5–15)",
+    "scope": "Bài tập phân độ dự trữ chức năng gan theo 5 biến lâm sàng – xét nghiệm chuẩn Pugh 1973 (5–15 điểm: Class A 5–6, Class B 7–9, Class C 10–15) phục vụ đánh giá nguy cơ chu phẫu và dược động học. Phục vụ học tập (non-CDS).",
+    "tags": "CHILD-PUGH XO GAN SUY GAN TIEN ME CHINH LIEU",
+    "category": "dosing_organ",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Pugh RN và cộng sự",
+        "title": "Transection of the oesophagus for bleeding oesophageal varices",
+        "version": "1973",
+        "edition": "Br J Surg 60(8), 646–649",
+        "location": "5 tiêu chí phân độ Child-Turcotte-Pugh (5–15 điểm) · PMID 4541913",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/4541913/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập phân độ phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 28, mục Hepatic Disorders, Bảng 28.15, tr. 848, PDF 1132",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 34, mục Anesthesia for Patients with Liver Disease, Bảng 34–4, PDF 1194",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "bilirubin",
+          "label": "Bilirubin toàn phần huyết thanh",
+          "unit": "điểm",
+          "min": "1",
+          "max": "3"
+        },
+        {
+          "id": "albumin",
+          "label": "Albumin huyết thanh",
+          "unit": "điểm",
+          "min": "1",
+          "max": "3"
+        },
+        {
+          "id": "inr",
+          "label": "INR (hoặc mức kéo dài thời gian Prothrombin)",
+          "unit": "điểm",
+          "min": "1",
+          "max": "3"
+        },
+        {
+          "id": "ascites",
+          "label": "Cổ trướng (Ascites)",
+          "unit": "điểm",
+          "min": "1",
+          "max": "3"
+        },
+        {
+          "id": "encephalopathy",
+          "label": "Bệnh não gan (Hepatic encephalopathy)",
+          "unit": "điểm",
+          "min": "1",
+          "max": "3"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "bilirubin"
+            },
+            "right": {
+              "op": "var",
+              "id": "albumin"
+            }
+          },
+          "right": {
+            "op": "var",
+            "id": "inr"
+          }
+        },
+        "right": {
+          "op": "+",
+          "left": {
+            "op": "var",
+            "id": "ascites"
+          },
+          "right": {
+            "op": "var",
+            "id": "encephalopathy"
+          }
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "bilirubin": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "albumin": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "inr": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ascites": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "encephalopathy": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "5"
+        },
+        {
+          "inputs": {
+            "bilirubin": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "albumin": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "inr": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "ascites": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "encephalopathy": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "6"
+        },
+        {
+          "inputs": {
+            "bilirubin": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "albumin": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "inr": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "ascites": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "encephalopathy": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "8"
+        },
+        {
+          "inputs": {
+            "bilirubin": {
+              "value": "3",
+              "unit": "điểm"
+            },
+            "albumin": {
+              "value": "3",
+              "unit": "điểm"
+            },
+            "inr": {
+              "value": "3",
+              "unit": "điểm"
+            },
+            "ascites": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "encephalopathy": {
+              "value": "2",
+              "unit": "điểm"
+            }
+          },
+          "expected": "13"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "5",
+          "max": "6",
+          "rangeLabel": "5 – 6 điểm · Child-Pugh Class A",
+          "summary": "Xơ gan còn bù tốt; nguy cơ chu phẫu tăng nhẹ — duy trì tưới máu gan, theo dõi đường huyết và chuẩn độ thận trọng các thuốc chuyển hóa qua gan.",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "7",
+          "max": "9",
+          "rangeLabel": "7 – 9 điểm · Child-Pugh Class B",
+          "summary": "Suy giảm chức năng gan mức độ vừa; nguy cơ mất bù và biến chứng chu phẫu cao — tối ưu đông máu, cổ trướng và điện giải, ưu tiên thuốc ít phụ thuộc gan (Cisatracurium, Remifentanil) và giảm liều duy trì Opioid/Benzodiazepine.",
+          "tone": "moderate",
+          "source": "S2"
+        },
+        {
+          "min": "10",
+          "max": "15",
+          "rangeLabel": "10 – 15 điểm · Child-Pugh Class C",
+          "summary": "Xơ gan mất bù nặng; nguy cơ tử vong chu phẫu rất cao trong phẫu thuật lớn/ổ bụng — thường chống chỉ định tương đối với mổ chương trình, cần hội chẩn chuyên khoa gan mật và đối chiếu thêm điểm MELD.",
+          "tone": "critical",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "bilirubin": [
+      {
+        "value": "1",
+        "label": "< 2 mg/dL (< 34 µmol/L) · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "2 – 3 mg/dL (34–50 µmol/L) · 2đ"
+      },
+      {
+        "value": "3",
+        "label": "> 3 mg/dL (> 50 µmol/L) · 3đ"
+      }
+    ],
+    "albumin": [
+      {
+        "value": "1",
+        "label": "> 3,5 g/dL (> 35 g/L) · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "2,8 – 3,5 g/dL (28–35 g/L) · 2đ"
+      },
+      {
+        "value": "3",
+        "label": "< 2,8 g/dL (< 28 g/L) · 3đ"
+      }
+    ],
+    "inr": [
+      {
+        "value": "1",
+        "label": "INR < 1,7 (PT kéo dài < 4s) · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "INR 1,7 – 2,3 (PT 4–6s) · 2đ"
+      },
+      {
+        "value": "3",
+        "label": "INR > 2,3 (PT > 6s) · 3đ"
+      }
+    ],
+    "ascites": [
+      {
+        "value": "1",
+        "label": "Không có · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Nhẹ / đáp ứng lợi tiểu · 2đ"
+      },
+      {
+        "value": "3",
+        "label": "Vừa – nhiều / kháng trị · 3đ"
+      }
+    ],
+    "encephalopathy": [
+      {
+        "value": "1",
+        "label": "Không có · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Độ I – II (kiểm soát được) · 2đ"
+      },
+      {
+        "value": "3",
+        "label": "Độ III – IV (kháng trị) · 3đ"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "28",
+    "pageOrTable": "Chương 28, Bảng 28.15, tr. 848, PDF 1132"
+  }
+}

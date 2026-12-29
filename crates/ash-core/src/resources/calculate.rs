@@ -71,7 +71,19 @@ impl Number {
     }
 }
 #[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct FormulaTier {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) min: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) max: Option<String>,
+    pub(super) range_label: String,
+    pub(super) summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) tone: Option<String>,
+    pub(super) source: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
 pub(super) struct Formula {
     version: u8,
     vars: Vec<Variable>,
@@ -79,9 +91,10 @@ pub(super) struct Formula {
     unit: String,
     digits: u8,
     examples: Vec<Example>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) tiers: Vec<FormulaTier>,
 }
 #[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
 struct Variable {
     id: String,
     label: String,
@@ -90,26 +103,40 @@ struct Variable {
     max: String,
 }
 #[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
 struct Example {
     inputs: Value,
     expected: String,
 }
 
-type Dimension = [i16; 4];
+pub(super) fn parse_number_checked(raw: &str) -> Result<()> {
+    let _ = Number::parse(raw)?;
+    Ok(())
+}
+
+type Dimension = [i16; 6];
 fn unit(u: &str) -> Result<(Dimension, Number)> {
-    let (dim, scale) = match u {
-        "1" | "điểm" => ([0, 0, 0, 0], 1),
-        "cm" => ([1, 0, 0, 0], 1),
-        "kg" => ([0, 1, 0, 0], 1_000_000_000),
-        "mg" => ([0, 1, 0, 0], 1000),
-        "µg" => ([0, 1, 0, 0], 1),
-        "mL" => ([0, 0, 1, 0], 1),
-        "phút" => ([0, 0, 0, 1], 1),
-        "giờ" => ([0, 0, 0, 1], 60),
+    let (dim, num, den) = match u {
+        "1" | "điểm" | "%" | "tuổi" | "năm" => ([0, 0, 0, 0, 0, 0], 1, 1),
+        "cm" => ([1, 0, 0, 0, 0, 0], 1, 1),
+        "kg" => ([0, 1, 0, 0, 0, 0], 1_000_000_000, 1),
+        "mg" => ([0, 1, 0, 0, 0, 0], 1000, 1),
+        "µg" => ([0, 1, 0, 0, 0, 0], 1, 1),
+        "mL" => ([0, 0, 1, 0, 0, 0], 1, 1),
+        "phút" => ([0, 0, 0, 1, 0, 0], 1, 1),
+        "giờ" => ([0, 0, 0, 1, 0, 0], 60, 1),
+        "mmHg" => ([0, 0, 0, 0, 1, 0], 1, 1),
+        "mg/dL" => ([0, 0, 0, 0, 0, 1], 1, 1),
+        "mL/phút" => ([0, 0, 1, -1, 0, 0], 1, 1),
+        "mL/giờ" => ([0, 0, 1, -1, 0, 0], 1, 60),
+        "mg/mL" => ([0, 1, -1, 0, 0, 0], 1000, 1),
+        "µg/mL" => ([0, 1, -1, 0, 0, 0], 1, 1),
+        "mg/kg" => ([0, 0, 0, 0, 0, 0], 1, 1_000_000),
+        "µg/kg/phút" => ([0, 0, 0, -1, 0, 0], 1, 1_000_000_000),
+        "mL/kg" => ([0, -1, 1, 0, 0, 0], 1, 1_000_000_000),
+        "mL/kg/giờ" => ([0, -1, 1, -1, 0, 0], 1, 60_000_000_000),
         _ => return Err("invalid_unit".into()),
     };
-    Ok((dim, Number(scale, 1)))
+    Ok((dim, Number::new(num, den)?))
 }
 // Choices come from the hash-pinned pack, never from the IPC request.
 pub(super) fn check_choices(choices: &Value, inputs: &Value) -> Result<()> {
@@ -182,7 +209,7 @@ impl Eval<'_> {
     }
 }
 impl Formula {
-    pub(super) fn validate(&self, score: bool) -> Result<()> {
+    pub(super) fn validate(&self, score: bool, sources: &HashSet<&String>) -> Result<()> {
         if self.version != 1
             || self.vars.is_empty()
             || self.vars.len() > 16
@@ -195,6 +222,26 @@ impl Formula {
         }
         if score && (self.unit != "điểm" || self.digits != 0) {
             return Err("invalid_score".into());
+        }
+        for tier in &self.tiers {
+            if tier.range_label.trim().is_empty() || tier.summary.trim().is_empty() {
+                return Err("missing_field: tier".into());
+            }
+            if !sources.contains(&tier.source) {
+                return Err("missing_source".into());
+            }
+            if let Some(tone) = &tier.tone
+                && !matches!(tone.as_str(), "low" | "moderate" | "high" | "critical" | "neutral")
+            {
+                return Err("invalid_field: tier.tone".into());
+            }
+            let min_n = tier.min.as_deref().map(Number::parse).transpose()?;
+            let max_n = tier.max.as_deref().map(Number::parse).transpose()?;
+            if let (Some(lo), Some(hi)) = (min_n, max_n)
+                && hi.op("-", lo)?.0 < 0
+            {
+                return Err("out_of_range: tier".into());
+            }
         }
         for (i, ex) in self.examples.iter().enumerate() {
             let v = self.calculate(&ex.inputs, score)?;
@@ -246,8 +293,29 @@ impl Formula {
         if target != d {
             return Err("invalid_unit".into());
         }
-        let value = n.op("/", m)?.show(self.digits)?;
+        let scaled = n.op("/", m)?;
+        let value = scaled.show(self.digits)?;
         ctx.steps.push(format!("{text} = {value} {}", self.unit));
-        Ok(json!({"value":value,"unit":self.unit,"steps":ctx.steps}))
+        let parsed_val = Number::parse(&value)?;
+        let matched_tier = self.tiers.iter().position(|tier| {
+            let ge_min = tier
+                .min
+                .as_deref()
+                .and_then(|s| Number::parse(s).ok())
+                .is_none_or(|lo| parsed_val.op("-", lo).is_ok_and(|d| d.0 >= 0));
+            let le_max = tier
+                .max
+                .as_deref()
+                .and_then(|s| Number::parse(s).ok())
+                .is_none_or(|hi| hi.op("-", parsed_val).is_ok_and(|d| d.0 >= 0));
+            ge_min && le_max && (tier.min.is_some() || tier.max.is_some())
+        });
+        Ok(json!({
+            "value": value,
+            "unit": self.unit,
+            "steps": ctx.steps,
+            "tiers": self.tiers,
+            "matchedTier": matched_tier,
+        }))
     }
 }

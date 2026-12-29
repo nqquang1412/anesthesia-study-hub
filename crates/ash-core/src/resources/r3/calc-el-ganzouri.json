@@ -1,0 +1,410 @@
+{
+  "itemId": "2ce66019-b046-4c82-967a-a0a25b62ad7e",
+  "revisionId": "824a23d8-368b-4cb5-8cc3-68b224ec6a4c",
+  "language": "vi",
+  "sha256": "19d686810317a196489d3165ebdd69023920cb153bb7c03dff7668b1975951f2",
+  "payload": {
+    "kind": "formula",
+    "title": "Chỉ số nguy cơ đặt NKQ khó El-Ganzouri (EGRI 0–12)",
+    "scope": "Bài tập cộng 7 biến khám đường thở tiền mê theo El-Ganzouri 1996 (0–12 điểm) giúp phân tầng nguy cơ soi thanh quản và đặt nội khí quản khó ở người lớn. Phục vụ học tập (non-CDS).",
+    "tags": "EL-GANZOURI EGRI DUONG THO KHO NKQ MALLAMPATI TIEN ME",
+    "category": "airway_resp",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "El-Ganzouri AR và cộng sự",
+        "title": "Preoperative airway assessment: predictive value of a multivariate risk index",
+        "version": "1996",
+        "edition": "Anesth Analg 82(6), 1197–1204",
+        "location": "7 biến dự báo độc lập EGRI (0–12 điểm) · PMID 8638791",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/8638791/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập thang điểm phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 40, mục Airway Assessment, Hộp 40.1, tr. 1233–1234, PDF 1604",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 19, mục Airway Assessment, Hình 19–5, PDF 498",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "mouth_opening",
+          "label": "Độ há miệng (khoảng cách liên răng cửa)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "tmd",
+          "label": "Khoảng cách cằm – giáp (Thyromental distance)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "mallampati",
+          "label": "Phân độ Mallampati (ngồi thẳng, không phát âm)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "neck_movement",
+          "label": "Biên độ vận động cổ (gập – ngửa cổ)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "jaw_protrusion",
+          "label": "Khả năng đưa hàm dưới ra trước",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "body_weight",
+          "label": "Cân nặng bệnh nhân",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "history_di",
+          "label": "Tiền sử đặt nội khí quản khó",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "mouth_opening"
+            },
+            "right": {
+              "op": "var",
+              "id": "tmd"
+            }
+          },
+          "right": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "mallampati"
+            },
+            "right": {
+              "op": "var",
+              "id": "neck_movement"
+            }
+          }
+        },
+        "right": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "jaw_protrusion"
+            },
+            "right": {
+              "op": "var",
+              "id": "body_weight"
+            }
+          },
+          "right": {
+            "op": "var",
+            "id": "history_di"
+          }
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "mouth_opening": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "tmd": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "mallampati": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "neck_movement": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "jaw_protrusion": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "body_weight": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "history_di": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "mouth_opening": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "tmd": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "mallampati": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "neck_movement": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "jaw_protrusion": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "body_weight": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "history_di": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "mouth_opening": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "tmd": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "mallampati": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "neck_movement": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "jaw_protrusion": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "body_weight": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "history_di": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "5"
+        },
+        {
+          "inputs": {
+            "mouth_opening": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "tmd": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "mallampati": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "neck_movement": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "jaw_protrusion": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "body_weight": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "history_di": {
+              "value": "2",
+              "unit": "điểm"
+            }
+          },
+          "expected": "11"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "3",
+          "rangeLabel": "0 – 3 điểm · Nguy cơ thấp",
+          "summary": "Nguy cơ soi thanh quản trực tiếp khó ở mức thấp; luôn kết hợp đánh giá thông khí mặt nạ và chuẩn bị xe đường thở chuẩn.",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "4",
+          "max": "6",
+          "rangeLabel": "4 – 6 điểm · Nguy cơ trung bình – cao",
+          "summary": "Vượt mốc cắt dự báo khó soi trực tiếp (EGRI ≥ 4); chuẩn bị sẵn đèn soi thanh quản có camera (Video Laryngoscope), bougie, dụng cụ trên thanh môn (SAD) thế hệ 2 và nhân lực hỗ trợ.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "7",
+          "max": "12",
+          "rangeLabel": "≥ 7 điểm (7 – 12 điểm) · Nguy cơ rất cao",
+          "summary": "Nguy cơ đặt nội khí quản khó rất cao (mốc ≥ 7–8 điểm); cân nhắc chiến lược bảo tồn tự thở hoặc đặt nội khí quản tỉnh bằng ống soi mềm/Video Laryngoscope theo hướng dẫn đường thở khó ASA/DAS.",
+          "tone": "critical",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "mouth_opening": [
+      {
+        "value": "0",
+        "label": ">= 4 cm · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "< 4 cm · 1đ"
+      }
+    ],
+    "tmd": [
+      {
+        "value": "0",
+        "label": "> 6,5 cm · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "6,0 – 6,5 cm · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "< 6,0 cm · 2đ"
+      }
+    ],
+    "mallampati": [
+      {
+        "value": "0",
+        "label": "Độ I · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "Độ II · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Độ III – IV · 2đ"
+      }
+    ],
+    "neck_movement": [
+      {
+        "value": "0",
+        "label": "> 90° · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "80° – 90° · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "< 80° · 2đ"
+      }
+    ],
+    "jaw_protrusion": [
+      {
+        "value": "0",
+        "label": "Đưa được · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "Không đưa được · 1đ"
+      }
+    ],
+    "body_weight": [
+      {
+        "value": "0",
+        "label": "< 90 kg · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "90 – 110 kg · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "> 110 kg · 2đ"
+      }
+    ],
+    "history_di": [
+      {
+        "value": "0",
+        "label": "Không có · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "Nghi ngờ · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Xác định rõ · 2đ"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "40",
+    "pageOrTable": "Chương 40, Hộp 40.1, tr. 1233–1234, PDF 1604"
+  }
+}

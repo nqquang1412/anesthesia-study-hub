@@ -1,0 +1,283 @@
+{
+  "itemId": "92bc8032-eda7-4903-a34e-a0a49a10cc22",
+  "revisionId": "9105fd86-5a2e-457c-8829-8dd4b5f46b4b",
+  "language": "vi",
+  "sha256": "5a835d4cfca1edbc6911e865ddaf19be66375dc73ed7f53bcd8636578a67f31d",
+  "payload": {
+    "kind": "formula",
+    "title": "Thang điểm Hôn mê Glasgow (GCS 3–15)",
+    "scope": "Bài tập đánh giá tri giác theo 3 thành tố Mở mắt (E1–4) + Lời nói (V1–5) + Vận động (M1–6) tổng 3–15 điểm; luôn ghi kèm điểm từng thành phần trên lâm sàng. Phục vụ học tập (non-CDS).",
+    "tags": "GCS GLASGOW COMA SCALE HON ME THAN KINH DUONG THO",
+    "category": "periop_recovery",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Teasdale G, Jennett B",
+        "title": "Assessment of coma and impaired consciousness: A practical scale",
+        "version": "1974",
+        "edition": "Lancet 304(7872), 81–84",
+        "location": "3 trục đáp ứng Eye (1–4), Verbal (1–5), Motor (1–6) · PMID 4136544",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/4136544/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập thang điểm phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 53, mục Head Injury, Bảng 53.4, Hộp 53.9, tr. 1764, PDF 2217",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 27, mục Head Trauma, Bảng 27–2, PDF 980",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "eye",
+          "label": "Đáp ứng mở mắt (Eye — E)",
+          "unit": "điểm",
+          "min": "1",
+          "max": "4"
+        },
+        {
+          "id": "verbal",
+          "label": "Đáp ứng lời nói (Verbal — V)",
+          "unit": "điểm",
+          "min": "1",
+          "max": "5"
+        },
+        {
+          "id": "motor",
+          "label": "Đáp ứng vận động tốt nhất (Motor — M)",
+          "unit": "điểm",
+          "min": "1",
+          "max": "6"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "var",
+            "id": "eye"
+          },
+          "right": {
+            "op": "var",
+            "id": "verbal"
+          }
+        },
+        "right": {
+          "op": "var",
+          "id": "motor"
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "eye": {
+              "value": "4",
+              "unit": "điểm"
+            },
+            "verbal": {
+              "value": "5",
+              "unit": "điểm"
+            },
+            "motor": {
+              "value": "6",
+              "unit": "điểm"
+            }
+          },
+          "expected": "15"
+        },
+        {
+          "inputs": {
+            "eye": {
+              "value": "3",
+              "unit": "điểm"
+            },
+            "verbal": {
+              "value": "4",
+              "unit": "điểm"
+            },
+            "motor": {
+              "value": "6",
+              "unit": "điểm"
+            }
+          },
+          "expected": "13"
+        },
+        {
+          "inputs": {
+            "eye": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "verbal": {
+              "value": "3",
+              "unit": "điểm"
+            },
+            "motor": {
+              "value": "5",
+              "unit": "điểm"
+            }
+          },
+          "expected": "10"
+        },
+        {
+          "inputs": {
+            "eye": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "verbal": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "motor": {
+              "value": "3",
+              "unit": "điểm"
+            }
+          },
+          "expected": "6"
+        },
+        {
+          "inputs": {
+            "eye": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "verbal": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "motor": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "13",
+          "max": "15",
+          "rangeLabel": "13 – 15 điểm · Mức độ nhẹ",
+          "summary": "Tỉnh táo (15 điểm) hoặc suy giảm tri giác nhẹ (13–14 điểm); tiếp tục theo dõi sát diễn tiến từng thành phần E/V/M, đồng tử và dấu thần kinh khu trú.",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "9",
+          "max": "12",
+          "rangeLabel": "9 – 12 điểm · Mức độ trung bình",
+          "summary": "Suy giảm tri giác trung bình; nguy cơ tụt điểm nhanh hoặc giảm phản xạ bảo vệ đường thở — cần theo dõi sát hô hấp, oxy hóa máu, huyết động và chỉ định chụp CT sọ não sớm.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "3",
+          "max": "8",
+          "rangeLabel": "3 – 8 điểm · Hôn mê / Mức độ nặng",
+          "summary": "Hôn mê nặng (GCS ≤ 8); ngưỡng kinh điển xem xét đặt nội khí quản kiểm soát bảo vệ đường thở, tránh thiếu oxy và tụt huyết áp, giữ PaO₂ 80–120 mmHg, PaCO₂ 35–38 mmHg và bảo toàn áp lực tưới máu não.",
+          "tone": "critical",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "eye": [
+      {
+        "value": "4",
+        "label": "E4 · Mở mắt tự nhiên"
+      },
+      {
+        "value": "3",
+        "label": "E3 · Mở mắt khi gọi"
+      },
+      {
+        "value": "2",
+        "label": "E2 · Mở mắt khi kích thích đau"
+      },
+      {
+        "value": "1",
+        "label": "E1 · Không mở mắt"
+      }
+    ],
+    "verbal": [
+      {
+        "value": "5",
+        "label": "V5 · Tỉnh, định hướng đúng"
+      },
+      {
+        "value": "4",
+        "label": "V4 · Lẫn lộn, mất định hướng"
+      },
+      {
+        "value": "3",
+        "label": "V3 · Nói từ rời rạc không phù hợp"
+      },
+      {
+        "value": "2",
+        "label": "V2 · Phát âm vô nghĩa / rên rỉ"
+      },
+      {
+        "value": "1",
+        "label": "V1 · Không đáp ứng lời nói"
+      }
+    ],
+    "motor": [
+      {
+        "value": "6",
+        "label": "M6 · Làm đúng theo y lệnh"
+      },
+      {
+        "value": "5",
+        "label": "M5 · Định khu đúng kích thích đau"
+      },
+      {
+        "value": "4",
+        "label": "M4 · Co chi rút lui khi đau"
+      },
+      {
+        "value": "3",
+        "label": "M3 · Gấp cứng bất thường (mất vỏ)"
+      },
+      {
+        "value": "2",
+        "label": "M2 · Duỗi cứng chi (mất não)"
+      },
+      {
+        "value": "1",
+        "label": "M1 · Không đáp ứng vận động"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "53",
+    "pageOrTable": "Chương 53, Bảng 53.4, Hộp 53.9, tr. 1764, PDF 2217"
+  }
+}

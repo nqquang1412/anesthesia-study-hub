@@ -1,6 +1,18 @@
 use super::*;
 
-pub(super) fn validate(nodes: &[Node], sources: &HashSet<&String>) -> Result<()> {
+fn valid_node_tone(tone: &str) -> bool {
+    matches!(
+        tone,
+        "critical" | "action" | "decision" | "parallel" | "reassess" | "end"
+    )
+}
+
+pub(super) fn validate(
+    nodes: &[Node],
+    loops: &[LoopEdge],
+    callouts: &[Callout],
+    sources: &HashSet<&String>,
+) -> Result<()> {
     if nodes.is_empty() || nodes.len() > 100 {
         return Err("invalid_graph: 1–100 bước".into());
     }
@@ -23,7 +35,23 @@ pub(super) fn validate(nodes: &[Node], sources: &HashSet<&String>) -> Result<()>
             }
             _ => false,
         };
+        let visual_ok = n
+            .title
+            .as_ref()
+            .is_none_or(|t| !t.trim().is_empty() && t.chars().count() <= 140)
+            && n.tone.as_ref().is_none_or(|t| valid_node_tone(t))
+            && n.chips.len() <= 8
+            && n.chips
+                .iter()
+                .all(|c| !c.trim().is_empty() && c.chars().count() <= 140)
+            && (n.parallel.is_empty() || (2..=4).contains(&n.parallel.len()))
+            && n.parallel.iter().all(|p| {
+                !p.title.trim().is_empty()
+                    && !p.detail.trim().is_empty()
+                    && p.tone.as_ref().is_none_or(|t| valid_node_tone(t))
+            });
         if !ok
+            || !visual_ok
             || n.id.trim().is_empty()
             || n.answer.trim().is_empty()
             || n.prompt.trim().is_empty()
@@ -41,8 +69,10 @@ pub(super) fn validate(nodes: &[Node], sources: &HashSet<&String>) -> Result<()>
     if ready.len() != 1 || ready[0].id != nodes[0].id {
         return Err("invalid_graph: Bước 1 phải là điểm bắt đầu duy nhất".into());
     }
-    let mut count = 0;
+    let mut count = 0usize;
+    let mut topo_order: HashMap<&str, usize> = HashMap::with_capacity(nodes.len());
     while let Some(n) = ready.pop() {
+        topo_order.insert(n.id.as_str(), count);
         count += 1;
         for e in &n.edges {
             let d = degree.get_mut(&e.target).unwrap();
@@ -58,6 +88,40 @@ pub(super) fn validate(nodes: &[Node], sources: &HashSet<&String>) -> Result<()>
             nodes.iter().position(|n| degree[&n.id] > 0).unwrap() + 1
         )
         .into());
+    }
+    if loops.len() > 8 {
+        return Err("invalid_graph: quá 8 vòng lặp thị giác".into());
+    }
+    for l in loops {
+        let Some(&from_ord) = topo_order.get(l.from.as_str()) else {
+            return Err("invalid_graph: đích vòng lặp".into());
+        };
+        let Some(&to_ord) = topo_order.get(l.to.as_str()) else {
+            return Err("invalid_graph: đích vòng lặp".into());
+        };
+        if from_ord <= to_ord
+            || l.label.trim().is_empty()
+            || !matches!(l.side.as_str(), "" | "left" | "right")
+        {
+            return Err("invalid_graph: vòng lặp thị giác".into());
+        }
+    }
+    if callouts.len() > 6 {
+        return Err("invalid_graph: quá 6 hộp tham chiếu".into());
+    }
+    let mut callout_ids = HashSet::new();
+    for c in callouts {
+        if c.id.trim().is_empty()
+            || !callout_ids.insert(&c.id)
+            || !matches!(c.tone.as_str(), "dosing" | "warning" | "checklist")
+            || c.title.trim().is_empty()
+            || c.items.is_empty()
+            || c.items.len() > 12
+            || c.items.iter().any(|x| x.trim().is_empty())
+            || !sources.contains(&c.source)
+        {
+            return Err("invalid_graph: hộp tham chiếu".into());
+        }
     }
     Ok(())
 }
@@ -89,7 +153,7 @@ fn due(c: &Connection, item: &str, now: i64) -> Result<String> {
     let linked = field(&card.source_ref["osce"], "revisionId")?;
     // Các nơi gọi đã kiểm tra current() của lượt. Máy cài mới có thể thiếu
     // revision gốc ghi trên thẻ đồng bộ dù đã có head hợp lệ của mẫu R1.
-    if pack::original_schedule_revision(c, item)? != Some(linked) {
+    if !pack::accepts_schedule_revision(c, item, linked)? {
         revisions::body(c, item, linked)?;
     }
     Ok(flashcard_card_id(&card.id))

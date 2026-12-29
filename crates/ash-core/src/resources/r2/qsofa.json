@@ -1,8 +1,8 @@
 {
   "itemId": "ca885ca6-269b-58cc-baaf-e45adc495a08",
-  "revisionId": "133e8203-1c92-5d5e-b187-353a1f355303",
+  "revisionId": "8bafe642-090f-4b09-a6ce-2e738d7b7d9d",
   "language": "vi",
-  "sha256": "07dfc12dd43c1fdc72580cd8bebeaa2be7305b57bc4aaf2408121c25eddb860b",
+  "sha256": "c7f3a950ad58c4c35d9b03aaccfd44926b7bda1e56c211a689aa8ae4dad1965e",
   "payload": {
     "kind": "score",
     "title": "Thang điểm qSOFA (Sepsis-3 / SSC 2021)",
@@ -163,8 +163,26 @@
           },
           "expected": "1"
         }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "1",
+          "rangeLabel": "0 – 1 điểm",
+          "summary": "Chưa chạm ngưỡng cảnh báo qSOFA (Sepsis-3); lưu ý khuyến cáo SSC 2021 không dùng qSOFA làm công cụ sàng lọc đơn độc duy nhất để loại trừ nhiễm khuẩn huyết (non-CDS).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "2",
+          "rangeLabel": "≥ 2 điểm · Nguy cơ biến cố nặng cao",
+          "summary": "Gắn với nguy cơ tử vong nội viện hoặc nằm ICU kéo dài cao ở bệnh nhân nghi ngờ nhiễm trùng (Sepsis-3); cần đánh giá rối loạn chức năng tạng (SOFA), định lượng Lactate và xử trí hồi sức sớm theo SSC 2021.",
+          "tone": "critical",
+          "source": "S1"
+        }
       ]
-    }
+    },
+    "category": "periop_recovery"
   },
   "packVersion": "R2",
   "reviewedOn": "2026-12-28",

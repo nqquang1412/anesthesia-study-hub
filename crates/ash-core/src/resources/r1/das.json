@@ -1,8 +1,8 @@
 {
   "itemId": "17f28e85-e1e1-5404-9c35-436cdf55cc13",
-  "revisionId": "0a5e662c-0f58-532a-acd3-ba4388673c88",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d503",
   "language": "vi",
-  "sha256": "bae8b0eff29fe9c8d06a831681ab2cb000897abe6f6c2cb26bfedf3ac900bc49",
+  "sha256": "ba9d8149797b5e54fbaef349ce830183d1cbe07dab6d8c49be6d7a93db4abe12",
   "payload": {
     "kind": "osce",
     "title": "Đặt nội khí quản khó ngoài dự kiến",
@@ -34,6 +34,13 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "Mục tiêu xuyên suốt: Cung cấp O₂ & sóng CO₂",
+        "tone": "action",
+        "chips": [
+          "Duy trì oxy hóa liên tục",
+          "Xác nhận thông khí bằng sóng EtCO₂",
+          "Gọi trợ giúp sớm"
         ]
       },
       {
@@ -53,6 +60,13 @@
             "label": "Đặt ống thất bại",
             "reason": "Chuyển mục tiêu sang thông khí cứu nguy."
           }
+        ],
+        "title": "Kế hoạch A: Đặt nội khí quản tối ưu",
+        "tone": "decision",
+        "chips": [
+          "Tối ưu ngay lần thử đầu",
+          "Đánh giá sau mỗi lần thử",
+          "Tuyên bố rõ khi thất bại"
         ]
       },
       {
@@ -67,6 +81,12 @@
             "label": "Kết thúc nhánh A",
             "reason": "Đã xác nhận thông khí."
           }
+        ],
+        "title": "Xác nhận ống bằng sóng EtCO₂ duy trì",
+        "tone": "end",
+        "chips": [
+          "Sóng CO₂ thở ra duy trì",
+          "Ghi hồ sơ đường thở khó"
         ]
       },
       {
@@ -86,6 +106,12 @@
             "label": "Thông khí thất bại",
             "reason": "Tuyên bố thất bại B và chuyển C."
           }
+        ],
+        "title": "Kế hoạch B: Cứu nguy bằng SAD thế hệ 2",
+        "tone": "decision",
+        "chips": [
+          "Đặt dụng cụ trên thanh môn thế hệ 2",
+          "Đánh giá sóng CO₂ & oxy hóa"
         ]
       },
       {
@@ -100,6 +126,12 @@
             "label": "Tổng kết",
             "reason": "Đã nêu điểm dừng để đánh giá."
           }
+        ],
+        "title": "DỪNG & SUY XÉT (Stop and Think)",
+        "tone": "reassess",
+        "chips": [
+          "Ưu tiên đánh thức nếu không bắt buộc mổ",
+          "Hội ý bác sĩ giàu kinh nghiệm"
         ]
       },
       {
@@ -119,6 +151,12 @@
             "label": "Không thể oxy hóa",
             "reason": "Nhận diện CICO."
           }
+        ],
+        "title": "Kế hoạch C: Thông khí mặt nạ tối ưu lần cuối",
+        "tone": "decision",
+        "chips": [
+          "Thử thông khí mặt nạ tối ưu cuối",
+          "Chuẩn bị sẵn sàng cho CICO"
         ]
       },
       {
@@ -133,6 +171,12 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "TUYÊN BỐ CICO → Kế hoạch D (eFONA)",
+        "tone": "critical",
+        "chips": [
+          "Không thể đặt ống · Không thể oxy hóa",
+          "Đường thở cấp cứu mặt trước cổ (eFONA)"
         ]
       },
       {
@@ -141,7 +185,26 @@
         "prompt": "Tổng kết đường đi của ca giả định.",
         "answer": "Nêu kế hoạch cuối, bằng chứng thông khí, lý do chuyển hoặc dừng và nội dung cần ghi lại cho lần gây mê sau.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Tổng kết lộ trình & cảnh báo lần mê sau",
+        "tone": "end",
+        "chips": [
+          "Kế hoạch cuối & bằng chứng thông khí",
+          "Lưu hồ sơ cảnh báo đường thở khó"
+        ]
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-das-2025",
+        "tone": "checklist",
+        "title": "Nguyên tắc chuyển pha DAS 2025",
+        "source": "S1",
+        "items": [
+          "Kế hoạch A → B → C → D bảo vệ oxy hóa theo bậc thang, tuyên bố rõ mỗi khi chuyển pha",
+          "Phục hồi thông khí ở Plan B hoặc C: BẮT BUỘC Dừng & suy xét, ưu tiên đánh thức bệnh nhân",
+          "Plan C thất bại: Tuyên bố to rõ CICO cho toàn kíp và chuyển ngay sang Plan D (eFONA)"
+        ]
       }
     ]
   },

@@ -1,8 +1,8 @@
 {
   "itemId": "dfcfc746-fdc6-5c07-a2cd-eafcc0ba040e",
-  "revisionId": "3a704c98-80f0-5aec-b4d1-4ee2e48f9236",
+  "revisionId": "59d2e08a-47e4-4fc1-b815-0baab9aa63b7",
   "language": "vi",
-  "sha256": "cf793ca4f1585cff45fd4284fc74aa37ad5e0d55edcf6f0ded70d260725a76b0",
+  "sha256": "ed1eb2619e5e5b6bfd068dbf6e9d0805c2524ae9c751f19c4a6c0274a71f666b",
   "payload": {
     "kind": "formula",
     "title": "Cân nặng hiệu chỉnh béo phì (ABW · Hệ số 0,4)",
@@ -107,8 +107,24 @@
           },
           "expected": "71.0"
         }
+      ],
+      "tiers": [
+        {
+          "min": "35",
+          "rangeLabel": "Mốc ABW hệ số 0,4 (khi TBW > IBW)",
+          "summary": "Cân nặng hiệu chỉnh ABW = IBW + 0,4 × (TBW − IBW) dùng đối chiếu học tập ở bệnh nhân béo phì cho các thuốc có thể tích phân bố trung gian (như truyền duy trì Propofol, kháng sinh nhóm aminoglycoside theo nguồn tham khảo; non-CDS).",
+          "tone": "neutral",
+          "source": "S1"
+        },
+        {
+          "rangeLabel": "Đối chiếu chọn mốc cân nặng theo nhóm thuốc",
+          "summary": "Không áp dụng một mốc cân nặng duy nhất cho mọi thuốc ở béo phì: giãn cơ không khử cực ưa nước (Rocuronium, Cisatracurium) đối chiếu IBW; Succinylcholine tính theo TBW; bolus khởi mê Propofol/Opioid thường đối chiếu LBW (Miller 10th ed).",
+          "tone": "moderate",
+          "source": "S1"
+        }
       ]
-    }
+    },
+    "category": "dosing_organ"
   },
   "packVersion": "R2",
   "reviewedOn": "2026-12-28",

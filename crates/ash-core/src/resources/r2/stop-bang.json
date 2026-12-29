@@ -1,8 +1,8 @@
 {
   "itemId": "54cf7133-0b26-5d09-bdc2-bc5b87d410ea",
-  "revisionId": "3257db1e-5da8-5212-b7fd-7556b3de238e",
+  "revisionId": "f3443079-67a8-4bc3-bc2b-6ee53bc68bf4",
   "language": "vi",
-  "sha256": "aa703b70bc9db0ce908fc1959d8093eec1c1ed3b3f3c34f78af77de15d3149fa",
+  "sha256": "9e4cf35bf6bc6764f0e889dd2aee18ad80ac4a64c2c5bb5d752db543c509c569",
   "payload": {
     "kind": "score",
     "title": "Thang điểm STOP-BANG sàng lọc ngưng thở khi ngủ (OSA)",
@@ -333,8 +333,35 @@
           },
           "expected": "4"
         }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "2",
+          "rangeLabel": "0 – 2 điểm · Nguy cơ OSA thấp",
+          "summary": "Nguy cơ ngưng thở khi ngủ tắc nghẽn (OSA) mức trung bình – nặng thấp theo bảng hỏi sàng lọc STOP-BANG (Chung 2016; non-CDS).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "3",
+          "max": "4",
+          "rangeLabel": "3 – 4 điểm · Nguy cơ OSA trung bình",
+          "summary": "Nguy cơ OSA trung bình; đối chiếu thêm BMI, vòng cổ, giới tính hoặc triệu chứng buồn ngủ ban ngày và lập kế hoạch theo dõi hô hấp sau mổ.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "5",
+          "max": "8",
+          "rangeLabel": "5 – 8 điểm · Nguy cơ OSA cao",
+          "summary": "Nguy cơ OSA trung bình – nặng cao; cần chuẩn bị phương án quản lý đường thở khó, rút ống khi tỉnh hoàn toàn/hết giãn cơ, ưu tiên giảm đau đa mô thức tiết kiệm Opioid và thận trọng thuốc an thần sau mổ.",
+          "tone": "high",
+          "source": "S1"
+        }
       ]
-    }
+    },
+    "category": "airway_resp"
   },
   "packVersion": "R2",
   "reviewedOn": "2026-12-28",

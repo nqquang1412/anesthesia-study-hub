@@ -1,0 +1,237 @@
+{
+  "itemId": "f0f3df31-552e-4c94-afd6-ba0e4b010df0",
+  "revisionId": "172cfbdc-ace0-4fe5-a0c6-570caebbe072",
+  "language": "vi",
+  "sha256": "299e3115a78170143b379fdc40136936d30b87139fb142851341840d30eb83f1",
+  "payload": {
+    "kind": "formula",
+    "title": "Thể tích khí lưu thông bảo vệ phổi (6–8 mL/kg PBW)",
+    "scope": "Bài tập tính Vt bảo vệ phổi = Mức mL/kg × [Hệ số giới + 2,3 × (Chiều cao cm − 152,4) / 2,54] theo công thức PBW của ARDSNet 2000 & thông khí bảo vệ phổi trong gây mê. Phục vụ học tập (non-CDS).",
+    "tags": "VT PBW THONG KHI BAO VE PHOI ARDSNET DRIVING PRESSURE MAY THO",
+    "category": "airway_resp",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Acute Respiratory Distress Syndrome Network (ARDSNet)",
+        "title": "Ventilation with lower tidal volumes as compared with traditional tidal volumes for acute lung injury and the acute respiratory distress syndrome",
+        "version": "2000",
+        "edition": "N Engl J Med 342(18), 1301–1308",
+        "location": "Công thức PBW (Predicted Body Weight) và thông khí Vt 6 mL/kg PBW, Pplateau ≤ 30 cmH₂O · PMID 10793162",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/10793162/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập tính toán phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 79, mục Lung-Protective Ventilation, tr. 2556–2558, PDF 3171",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 58, mục Mechanical Ventilation in the PACU & ICU, PDF 2165",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "height",
+          "label": "Chiều cao bệnh nhân",
+          "unit": "cm",
+          "min": "140",
+          "max": "220"
+        },
+        {
+          "id": "sex_base",
+          "label": "Hệ số giới tính PBW (Nam 50 kg · Nữ 45,5 kg)",
+          "unit": "kg",
+          "min": "45.5",
+          "max": "50"
+        },
+        {
+          "id": "vt_per_kg",
+          "label": "Mức Vt mục tiêu theo cân nặng dự đoán (6 – 8 mL/kg PBW)",
+          "unit": "mL/kg",
+          "min": "6",
+          "max": "8"
+        }
+      ],
+      "expr": {
+        "op": "*",
+        "left": {
+          "op": "var",
+          "id": "vt_per_kg"
+        },
+        "right": {
+          "op": "+",
+          "left": {
+            "op": "var",
+            "id": "sex_base"
+          },
+          "right": {
+            "op": "*",
+            "left": {
+              "op": "const",
+              "value": "2.3",
+              "unit": "kg"
+            },
+            "right": {
+              "op": "/",
+              "left": {
+                "op": "-",
+                "left": {
+                  "op": "var",
+                  "id": "height"
+                },
+                "right": {
+                  "op": "const",
+                  "value": "152.4",
+                  "unit": "cm"
+                }
+              },
+              "right": {
+                "op": "const",
+                "value": "2.54",
+                "unit": "cm"
+              }
+            }
+          }
+        }
+      },
+      "unit": "mL",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "height": {
+              "value": "170",
+              "unit": "cm"
+            },
+            "sex_base": {
+              "value": "50",
+              "unit": "kg"
+            },
+            "vt_per_kg": {
+              "value": "6",
+              "unit": "mL/kg"
+            }
+          },
+          "expected": "396"
+        },
+        {
+          "inputs": {
+            "height": {
+              "value": "160",
+              "unit": "cm"
+            },
+            "sex_base": {
+              "value": "45.5",
+              "unit": "kg"
+            },
+            "vt_per_kg": {
+              "value": "7",
+              "unit": "mL/kg"
+            }
+          },
+          "expected": "367"
+        },
+        {
+          "inputs": {
+            "height": {
+              "value": "175",
+              "unit": "cm"
+            },
+            "sex_base": {
+              "value": "50",
+              "unit": "kg"
+            },
+            "vt_per_kg": {
+              "value": "8",
+              "unit": "mL/kg"
+            }
+          },
+          "expected": "564"
+        },
+        {
+          "inputs": {
+            "height": {
+              "value": "155",
+              "unit": "cm"
+            },
+            "sex_base": {
+              "value": "45.5",
+              "unit": "kg"
+            },
+            "vt_per_kg": {
+              "value": "6",
+              "unit": "mL/kg"
+            }
+          },
+          "expected": "287"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "200",
+          "rangeLabel": "Thể tích khí lưu thông bảo vệ phổi (6 – 8 mL/kg PBW)",
+          "summary": "Vt bảo vệ phổi luôn tính theo cân nặng dự đoán (PBW) dựa trên chiều cao và giới tính, không tính theo cân nặng thực tế ở người thừa cân hoặc béo phì (ARDSNet 2000).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "rangeLabel": "Giới hạn Pplateau < 30 cmH₂O & Driving Pressure < 15 cmH₂O",
+          "summary": "Kết hợp PEEP tối thiểu ≥ 5 cmH₂O cá thể hóa, giữ áp lực bình nguyên (Pplateau) < 30 cmH₂O và áp lực đẩy (Driving pressure = Pplateau − PEEP) < 15 cmH₂O để giảm tổn thương phổi do máy thở và biến chứng hô hấp sau mổ.",
+          "tone": "moderate",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "sex_base": [
+      {
+        "value": "50",
+        "label": "Nam · hệ số 50 kg"
+      },
+      {
+        "value": "45.5",
+        "label": "Nữ · hệ số 45,5 kg"
+      }
+    ],
+    "vt_per_kg": [
+      {
+        "value": "6",
+        "label": "ARDS / Bảo vệ phổi chặt · 6 mL/kg"
+      },
+      {
+        "value": "7",
+        "label": "Thông khí trong mổ thường quy · 7 mL/kg"
+      },
+      {
+        "value": "8",
+        "label": "Giới hạn trên bảo vệ phổi · 8 mL/kg"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "79",
+    "pageOrTable": "Chương 79, mục Lung-Protective Ventilation, tr. 2556–2558, PDF 3171"
+  }
+}

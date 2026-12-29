@@ -1,0 +1,473 @@
+{
+  "itemId": "078580a8-2044-431a-af89-ea474bde2d48",
+  "revisionId": "3ecb202e-e301-4fa7-bd89-82a1524937fb",
+  "language": "vi",
+  "sha256": "b6153de752b22f002a5ca4c56f998a80fbbfccd90d1c818969136da884b64548",
+  "payload": {
+    "kind": "formula",
+    "title": "Thang điểm huyết khối tĩnh mạch chu phẫu Caprini (rút gọn thực hành)",
+    "scope": "Bài tập cộng trọng số các nhóm yếu tố nguy cơ VTE chu phẫu chuẩn Caprini 2005 & ACCP 2012 (0 rất thấp, 1–2 thấp, 3–4 trung bình, >= 5 cao). Trường hợp có nhiều yếu tố hiếm gặp hơn, đối chiếu bảng đầy đủ. Phục vụ học tập (non-CDS).",
+    "tags": "CAPRINI VTE DVT PE HUYET KHOI TINH MACH ACCP TIEN ME",
+    "category": "cardio_hemo",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Caprini JA (2005); Gould MK và cộng sự (ACCP 2012)",
+        "title": "Prevention of VTE in Nonorthopedic Surgical Patients: Antithrombotic Therapy and Prevention of Thrombosis, 9th ed (ACCP)",
+        "version": "2005 / 2012",
+        "edition": "Chest 141(2 Suppl), e227S–e277S",
+        "location": "Phân tầng trọng số Caprini và 4 bậc nguy cơ VTE chu phẫu · PMID 22315263",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/22315263/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập phân tầng phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 46, mục Perioperative Management of Anticoagulation, Bảng 46.3, Bảng 46.4, tr. 1450–1452, PDF 1856",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 18, mục Preoperative Assessment & Anticoagulation Bridging, PDF 480",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "age_group",
+          "label": "Nhóm tuổi bệnh nhân",
+          "unit": "điểm",
+          "min": "0",
+          "max": "3"
+        },
+        {
+          "id": "surgery_type",
+          "label": "Loại phẫu thuật hiện tại",
+          "unit": "điểm",
+          "min": "0",
+          "max": "5"
+        },
+        {
+          "id": "mobility",
+          "label": "Mức độ bất động / nằm giường",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "bmi_venous",
+          "label": "BMI > 25 kg/m², phù chi dưới hoặc giãn tĩnh mạch chân (1 điểm/yếu tố)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "medical_1pt",
+          "label": "Yếu tố nội khoa/hormone 1 điểm (nhiễm trùng nặng/viêm phổi < 1 tháng, suy tim < 1 tháng, COPD, dùng estrogen)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "cancer_cvc",
+          "label": "Bệnh ác tính (hiện tại/tiền sử) hoặc catheter tĩnh mạch trung tâm CVC (2 điểm/yếu tố)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "4"
+        },
+        {
+          "id": "vte_thrombophilia",
+          "label": "Tiền sử cá nhân DVT/PE, tiền sử gia đình VTE hoặc bệnh tăng đông bẩm sinh/mắc phải (3 điểm/yếu tố)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "6"
+        },
+        {
+          "id": "acute_5pt",
+          "label": "Biến cố 5 điểm trong < 1 tháng (đột quỵ, đa chấn thương hoặc chấn thương tủy sống liệt cấp)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "5"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "age_group"
+            },
+            "right": {
+              "op": "var",
+              "id": "surgery_type"
+            }
+          },
+          "right": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "mobility"
+            },
+            "right": {
+              "op": "var",
+              "id": "bmi_venous"
+            }
+          }
+        },
+        "right": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "medical_1pt"
+            },
+            "right": {
+              "op": "var",
+              "id": "cancer_cvc"
+            }
+          },
+          "right": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "vte_thrombophilia"
+            },
+            "right": {
+              "op": "var",
+              "id": "acute_5pt"
+            }
+          }
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "age_group": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "surgery_type": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "mobility": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "bmi_venous": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "medical_1pt": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cancer_cvc": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "vte_thrombophilia": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "acute_5pt": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "age_group": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "surgery_type": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "mobility": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "bmi_venous": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "medical_1pt": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cancer_cvc": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "vte_thrombophilia": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "acute_5pt": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "age_group": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "surgery_type": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "mobility": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "bmi_venous": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "medical_1pt": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cancer_cvc": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "vte_thrombophilia": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "acute_5pt": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "4"
+        },
+        {
+          "inputs": {
+            "age_group": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "surgery_type": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "mobility": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "bmi_venous": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "medical_1pt": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "cancer_cvc": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "vte_thrombophilia": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "acute_5pt": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "8"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "0",
+          "rangeLabel": "0 điểm · Nguy cơ rất thấp",
+          "summary": "Nguy cơ huyết khối tĩnh mạch sâu và thuyên tắc phổi (VTE) rất thấp (< 0,5% ở ngoại khoa không chỉnh hình theo ACCP 2012); khuyến khích vận động sớm sau mổ, không cần chống đông dự phòng thường quy.",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "1",
+          "max": "2",
+          "rangeLabel": "1 – 2 điểm · Nguy cơ thấp",
+          "summary": "Nguy cơ VTE thấp (~1,5%); thường áp dụng dự phòng cơ học (bơm ép hơi ngắt quãng IPC) kết hợp vận động sớm.",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "3",
+          "max": "4",
+          "rangeLabel": "3 – 4 điểm · Nguy cơ trung bình",
+          "summary": "Nguy cơ VTE trung bình (~3,0%); cân nhắc dự phòng dược lý (LMWH hoặc UFH liều thấp khi nguy cơ chảy máu không cao) hoặc IPC; kiểm tra chặt mốc thời gian ngừng/dùng lại thuốc chống đông nếu có gây tê trục thần kinh.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "5",
+          "rangeLabel": "≥ 5 điểm · Nguy cơ cao",
+          "summary": "Nguy cơ VTE cao (≥ 6,0%); cân nhắc phối hợp dự phòng dược lý (LMWH/UFH) kèm dự phòng cơ học (IPC/tất áp lực) ngay khi cầm máu an toàn và tuân thủ mốc thời gian ASRA khi lưu/rút catheter ngoài màng cứng.",
+          "tone": "high",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "age_group": [
+      {
+        "value": "0",
+        "label": "<= 40 tuổi · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "41 – 60 tuổi · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "61 – 74 tuổi · 2đ"
+      },
+      {
+        "value": "3",
+        "label": ">= 75 tuổi · 3đ"
+      }
+    ],
+    "surgery_type": [
+      {
+        "value": "0",
+        "label": "Không phẫu thuật · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "Tiểu phẫu (< 45 phút) · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Đại phẫu / Nội soi ổ bụng (> 45 phút) · 2đ"
+      },
+      {
+        "value": "5",
+        "label": "Thay khớp háng/gối hoặc gãy xương hông/chậu · 5đ"
+      }
+    ],
+    "mobility": [
+      {
+        "value": "0",
+        "label": "Đi lại bình thường · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "Nằm nghỉ tại giường (< 72h) · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Bất động (> 72h) / bó bột · 2đ"
+      }
+    ],
+    "bmi_venous": [
+      {
+        "value": "0",
+        "label": "Không có · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "Có 1 yếu tố · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Có >= 2 yếu tố · 2đ"
+      }
+    ],
+    "medical_1pt": [
+      {
+        "value": "0",
+        "label": "Không có · 0đ"
+      },
+      {
+        "value": "1",
+        "label": "Có 1 yếu tố · 1đ"
+      },
+      {
+        "value": "2",
+        "label": "Có >= 2 yếu tố · 2đ"
+      }
+    ],
+    "cancer_cvc": [
+      {
+        "value": "0",
+        "label": "Không có · 0đ"
+      },
+      {
+        "value": "2",
+        "label": "Ung thư hoặc CVC · 2đ"
+      },
+      {
+        "value": "4",
+        "label": "Ung thư kèm CVC · 4đ"
+      }
+    ],
+    "vte_thrombophilia": [
+      {
+        "value": "0",
+        "label": "Không có · 0đ"
+      },
+      {
+        "value": "3",
+        "label": "Có 1 yếu tố nhóm 3đ · 3đ"
+      },
+      {
+        "value": "6",
+        "label": "Có >= 2 yếu tố nhóm 3đ · 6đ"
+      }
+    ],
+    "acute_5pt": [
+      {
+        "value": "0",
+        "label": "Không có · 0đ"
+      },
+      {
+        "value": "5",
+        "label": "Có biến cố nhóm 5đ (< 1 tháng) · 5đ"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "46",
+    "pageOrTable": "Chương 46, Bảng 46.3, Bảng 46.4, tr. 1450–1452, PDF 1856"
+  }
+}

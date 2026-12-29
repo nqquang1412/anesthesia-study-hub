@@ -1,0 +1,142 @@
+{
+  "itemId": "9309746b-8a41-4b09-9e5e-65400d1e77df",
+  "revisionId": "a47afdcc-d2eb-4baa-b683-562d768a61d3",
+  "language": "vi",
+  "sha256": "237c454a1bed2b1d7e0cf9b9f0a3b5ab48d7340d61606ca9fd7f230129f360ba",
+  "payload": {
+    "kind": "formula",
+    "title": "Dịch truyền duy trì quy tắc 4-2-1 (Holliday-Segar, >= 20 kg)",
+    "scope": "Bài tập tính tốc độ dịch duy trì cơ bản 60 + 1 × (Cân nặng − 20) mL/giờ cho người bệnh >= 20 kg theo quy tắc 4-2-1 Holliday-Segar. Không bao gồm lượng dịch mất qua phẫu trường, bốc hơi hoặc chảy máu (non-CDS).",
+    "tags": "HOLLIDAY SEGAR 4-2-1 DICH TRUYEN DUY TRI ERAS",
+    "category": "fluid_blood",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Holliday MA, Segar WE",
+        "title": "The maintenance need for water in parenteral fluid therapy",
+        "version": "1957",
+        "edition": "Pediatrics 19(5), 823–832",
+        "location": "Quy tắc nhu cầu nước duy trì 100/50/20 mL/kg/ngày (4-2-1 mL/kg/giờ) · PMID 13431307",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/13431307/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập tính toán phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 43, mục Practical Management of Perioperative Fluid Therapy, Bảng 43.15, tr. 1361, PDF 1752",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 42, mục Perioperative Fluid Requirements (4:2:1 rule), PDF 1469",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "weight",
+          "label": "Cân nặng bệnh nhân (áp dụng cho miền >= 20 kg)",
+          "unit": "kg",
+          "min": "20",
+          "max": "200"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "const",
+          "value": "60",
+          "unit": "mL/giờ"
+        },
+        "right": {
+          "op": "*",
+          "left": {
+            "op": "const",
+            "value": "1",
+            "unit": "mL/kg/giờ"
+          },
+          "right": {
+            "op": "-",
+            "left": {
+              "op": "var",
+              "id": "weight"
+            },
+            "right": {
+              "op": "const",
+              "value": "20",
+              "unit": "kg"
+            }
+          }
+        }
+      },
+      "unit": "mL/giờ",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "weight": {
+              "value": "20",
+              "unit": "kg"
+            }
+          },
+          "expected": "60"
+        },
+        {
+          "inputs": {
+            "weight": {
+              "value": "50",
+              "unit": "kg"
+            }
+          },
+          "expected": "90"
+        },
+        {
+          "inputs": {
+            "weight": {
+              "value": "70",
+              "unit": "kg"
+            }
+          },
+          "expected": "110"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "60",
+          "rangeLabel": "Tốc độ dịch duy trì cơ bản 4-2-1 (≥ 20 kg)",
+          "summary": "Quy tắc 4-2-1: 4 mL/kg/giờ cho 10 kg đầu (40 mL/giờ) + 2 mL/kg/giờ cho 10 kg tiếp theo (20 mL/giờ) + 1 mL/kg/giờ cho mỗi kg trên 20 kg (tương đương Cân nặng + 40 mL/giờ).",
+          "tone": "neutral",
+          "source": "S1"
+        },
+        {
+          "rangeLabel": "Đối chiếu trẻ < 20 kg & Chiến lược dịch đẳng trương ERAS",
+          "summary": "Trẻ < 10 kg tính 4 mL/kg/giờ; trẻ 10 – 20 kg tính 40 + 2 × (Cân nặng − 10) mL/giờ. Chu phẫu hiện đại ưu tiên tinh thể đẳng trương cân bằng (tránh dịch nhược trương gây hạ natri máu ở trẻ em) và bù dịch hướng mục tiêu thay vì bù rập khuôn giờ nhịn ăn.",
+          "tone": "moderate",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "43",
+    "pageOrTable": "Chương 43, Bảng 43.15, tr. 1361, PDF 1752"
+  }
+}

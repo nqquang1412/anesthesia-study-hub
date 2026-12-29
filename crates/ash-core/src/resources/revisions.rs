@@ -169,6 +169,7 @@ pub fn search_resources(
         let scope_folded = fold(&scope);
         let tags_joined = tags.join(" ");
         let tags_folded = fold(&tags_joined);
+        let tags_norm = tags_folded.split_whitespace().collect::<Vec<_>>().join(" ");
         let combined_folded = format!("{title_folded} {scope_folded} {tags_folded}");
 
         if !tokens.iter().all(|tok| combined_folded.contains(tok)) {
@@ -181,10 +182,12 @@ pub fn search_resources(
             1
         } else if tokens.iter().all(|tok| title_folded.contains(tok)) {
             2
-        } else if tokens.iter().all(|tok| tags_folded.contains(tok)) {
+        } else if tags_norm == normalized_query {
             3
-        } else {
+        } else if tokens.iter().all(|tok| tags_folded.contains(tok)) {
             4
+        } else {
+            5
         };
 
         let origin = if let Some(meta) = pack::metadata(c, &id)? {
@@ -256,9 +259,14 @@ pub(super) fn get(c: &Connection, id: &str) -> Result<Value> {
 pub(super) fn list(c: &Connection, q: &Value, now: i64) -> Result<Value> {
     let query = fold(q["query"].as_str().unwrap_or("")).to_lowercase();
     let filter = q["filter"].as_str().unwrap_or("");
+    let category = q["category"].as_str().unwrap_or("");
+    let osce_tab = q["osce"] == true;
     let mut stmt=c.prepare("SELECT item,min(json_extract(payload,'$.title')),count(*),max(deleted),max((SELECT max(updated) FROM osce_runs WHERE item=h.item AND status='done')) FROM study_resource_heads h JOIN study_resource_revisions USING(item,channel,revision) WHERE channel='body' GROUP BY item ORDER BY 2 COLLATE NOCASE,item")?;
     let mut rows = stmt.query([])?;
     let mut items = vec![];
+    let mut has_personal = false;
+    let mut due_count = 0usize;
+    let mut saved_count = 0usize;
     while let Some(r) = rows.next()? {
         let id: String = r.get(0)?;
         let conflict = r.get::<_, i64>(2)? > 1;
@@ -267,27 +275,86 @@ pub(super) fn list(c: &Connection, q: &Value, now: i64) -> Result<Value> {
         }
         let h = heads(c, &id, "body")?;
         let b = &h[0]["payload"];
-        if (b["kind"] == "osce") != (q["osce"] == true)
-            || !fold(&format!("{} {}", b["title"], b["tags"]))
-                .to_lowercase()
-                .contains(&query)
-        {
+        if (b["kind"] == "osce") != osce_tab {
             continue;
+        }
+        let builtin = pack::metadata(c, &id)?.is_some();
+        if !builtin {
+            has_personal = true;
         }
         let notes = heads(c, &id, "note")?;
         let saved = notes.iter().any(|v| v["payload"]["saved"] == true);
+        if saved {
+            saved_count += 1;
+        }
         let due = card(c, &id)?
             .filter(|v| !v.is_suspended)
             .and_then(|v| v.due_epoch_ms);
-        let builtin = pack::metadata(c, &id)?.is_some();
-        if filter == "builtin" && !builtin
-            || filter == "personal" && builtin
-            || filter == "saved" && !saved
-            || filter == "due" && due.is_none_or(|t| t > now)
+        let is_due = osce_tab && due.is_some_and(|t| t <= now);
+        if is_due {
+            due_count += 1;
+        }
+        if !fold(&format!(
+            "{} {} {}",
+            b["title"],
+            b["tags"],
+            b["category"].as_str().unwrap_or("")
+        ))
+        .to_lowercase()
+        .contains(&query)
         {
             continue;
         }
-        items.push(json!({"builtin":builtin,"itemId":id,"title":b["title"],"kind":b["kind"],"source":b["sources"][0]["title"],"version":b["sources"][0]["version"],"conflict":conflict||notes.len()>1,"due":due,"saved":saved,"last":r.get::<_,Option<i64>>(4)?}));
+        if filter == "builtin" && !builtin
+            || filter == "personal" && builtin
+            || filter == "saved" && !saved
+            || filter == "due" && !is_due
+            || matches!(filter, "score" | "formula" | "drug") && b["kind"] != filter
+            || !category.is_empty() && b["category"].as_str() != Some(category)
+        {
+            continue;
+        }
+        let mut entry = json!({"builtin":builtin,"itemId":id,"title":b["title"],"kind":b["kind"],"category":b["category"],"source":b["sources"][0]["title"],"version":b["sources"][0]["version"],"conflict":conflict||notes.len()>1,"due":due,"saved":saved,"last":r.get::<_,Option<i64>>(4)?});
+        if b["kind"] == "drug"
+            && let Some(spec) = b.get("drugSpec").and_then(Value::as_object)
+            && let Some(obj) = entry.as_object_mut()
+        {
+            if let Some(iso) = spec.get("isoClass").and_then(Value::as_str)
+                && !iso.trim().is_empty()
+            {
+                obj.insert("isoClass".into(), json!(iso));
+            }
+            if spec
+                .get("highAlert")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                obj.insert("highAlert".into(), json!(true));
+            }
+            let pk = spec.get("pk");
+            let primary_dose = spec
+                .get("dosing")
+                .and_then(Value::as_array)
+                .and_then(|rows| rows.first())
+                .and_then(|row| row.get("dose"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            obj.insert(
+                "drugSummary".into(),
+                json!({
+                    "weightBasis": pk.and_then(|p| p.get("weightBasis")).and_then(Value::as_str).unwrap_or(""),
+                    "onset": pk.and_then(|p| p.get("onset")).and_then(Value::as_str).unwrap_or(""),
+                    "duration": pk.and_then(|p| p.get("duration")).and_then(Value::as_str).unwrap_or(""),
+                    "primaryDose": primary_dose
+                }),
+            );
+        }
+        items.push(entry);
+    }
+    if osce_tab && filter.is_empty() {
+        items.sort_by_key(|v| !v["due"].as_i64().is_some_and(|t| t <= now));
+    } else if !osce_tab && filter != "saved" {
+        items.sort_by_key(|v| !v["saved"].as_bool().unwrap_or(false));
     }
     let total = items.len();
     let items: Vec<_> = items
@@ -311,7 +378,7 @@ pub(super) fn list(c: &Connection, q: &Value, now: i64) -> Result<Value> {
         |r| r.get(0),
     )?;
     Ok(
-        json!({"packErrors":errors,"pending":pending,"items":items,"total":total,"drafts":drafts,"active":active(c)?}),
+        json!({"packErrors":errors,"pending":pending,"hasPersonal":has_personal,"dueCount":due_count,"savedCount":saved_count,"items":items,"total":total,"drafts":drafts,"active":active(c)?}),
     )
 }
 
@@ -332,6 +399,31 @@ pub(super) fn write(tx: &Transaction<'_>, op: &str, q: &Value, now: i64) -> Resu
     if op == "resource_discard" {
         tx.execute("DELETE FROM study_resource_drafts WHERE item=?", [id])?;
         return Ok(json!(true));
+    }
+    if op == "resource_pin" {
+        if heads(tx, &id, "body")?.is_empty() {
+            return Err("missing_resource".into());
+        }
+        let h = heads(tx, &id, "note")?;
+        if h.len() > 1 {
+            return Err("conflict".into());
+        }
+        let existing_text = h
+            .first()
+            .and_then(|v| v["payload"]["text"].as_str())
+            .unwrap_or("")
+            .to_string();
+        let saved = q["saved"] == true;
+        if let Some(first) = h.first()
+            && first["deleted"] == false
+            && first["payload"]["saved"] == json!(saved)
+        {
+            return Ok(json!({"itemId": id, "revisionId": first["revisionId"], "saved": saved}));
+        }
+        let parents: Vec<_> = h.iter().map(|a| a["revisionId"].clone()).collect();
+        let payload = json!({"text": existing_text, "saved": saved});
+        let revision = emit(tx, &id, "note", parents, payload, false, now)?;
+        return Ok(json!({"itemId": id, "revisionId": revision, "saved": saved}));
     }
     let resolving = op == "resource_resolve_conflict";
     let ch = if op == "resource_note" || resolving && q["channel"] == "note" {

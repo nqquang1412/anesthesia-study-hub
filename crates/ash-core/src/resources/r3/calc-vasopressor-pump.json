@@ -1,0 +1,193 @@
+{
+  "itemId": "17596b65-6f03-4b55-ba03-10c1fdadb5e9",
+  "revisionId": "06603acd-5b21-4b11-9e15-92956a9580a6",
+  "language": "vi",
+  "sha256": "50256076d85bc47ba6b3d192f5f9f7de37a30c439c05c7b4825e0fa8ab025c72",
+  "payload": {
+    "kind": "formula",
+    "title": "Tốc độ bơm tiêm điện vận mạch (µg/kg/phút → mL/giờ)",
+    "scope": "Bài tập quy đổi tốc độ truyền bơm tiêm điện mL/giờ từ liều µg/kg/phút, cân nặng (kg) và nồng độ dung dịch sau pha (µg/mL). Phục vụ học tập, không thay thế quy trình kiểm tra kép tại giường (non-CDS).",
+    "tags": "BOM TIEM DIEN VAN MACH NORADRENALINE ADRENALINE DOBUTAMINE DOPAMINE MCG KG MIN ML H",
+    "category": "cardio_hemo",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Evans L và cộng sự (Surviving Sepsis Campaign 2021)",
+        "title": "Surviving Sepsis Campaign: International Guidelines for Management of Sepsis and Septic Shock 2021",
+        "version": "2021",
+        "edition": "Intensive Care Med 47(11), 1181–1247",
+        "location": "Mục Hemodynamic Management · Chuẩn hóa truyền thuốc vận mạch · PMID 34599691",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/34599691/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập quy đổi phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 50, mục Vasoplegia, Bảng 50.5, tr. 1601, PDF 2033",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 14, mục Adrenergic Agonists, Bảng 14–1, Bảng 14–2, PDF 387",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "dose",
+          "label": "Liều đích vận mạch / tăng co bóp",
+          "unit": "µg/kg/phút",
+          "min": "0.01",
+          "max": "5"
+        },
+        {
+          "id": "weight",
+          "label": "Cân nặng tính liều",
+          "unit": "kg",
+          "min": "2",
+          "max": "250"
+        },
+        {
+          "id": "conc",
+          "label": "Nồng độ thuốc sau pha trong bơm tiêm / túi dịch",
+          "unit": "µg/mL",
+          "min": "1",
+          "max": "10000"
+        }
+      ],
+      "expr": {
+        "op": "/",
+        "left": {
+          "op": "*",
+          "left": {
+            "op": "var",
+            "id": "dose"
+          },
+          "right": {
+            "op": "var",
+            "id": "weight"
+          }
+        },
+        "right": {
+          "op": "var",
+          "id": "conc"
+        }
+      },
+      "unit": "mL/giờ",
+      "digits": 1,
+      "examples": [
+        {
+          "inputs": {
+            "dose": {
+              "value": "0.1",
+              "unit": "µg/kg/phút"
+            },
+            "weight": {
+              "value": "60",
+              "unit": "kg"
+            },
+            "conc": {
+              "value": "80",
+              "unit": "µg/mL"
+            }
+          },
+          "expected": "4.5"
+        },
+        {
+          "inputs": {
+            "dose": {
+              "value": "0.05",
+              "unit": "µg/kg/phút"
+            },
+            "weight": {
+              "value": "70",
+              "unit": "kg"
+            },
+            "conc": {
+              "value": "16",
+              "unit": "µg/mL"
+            }
+          },
+          "expected": "13.1"
+        },
+        {
+          "inputs": {
+            "dose": {
+              "value": "0.2",
+              "unit": "µg/kg/phút"
+            },
+            "weight": {
+              "value": "80",
+              "unit": "kg"
+            },
+            "conc": {
+              "value": "160",
+              "unit": "µg/mL"
+            }
+          },
+          "expected": "6.0"
+        },
+        {
+          "inputs": {
+            "dose": {
+              "value": "5",
+              "unit": "µg/kg/phút"
+            },
+            "weight": {
+              "value": "60",
+              "unit": "kg"
+            },
+            "conc": {
+              "value": "4000",
+              "unit": "µg/mL"
+            }
+          },
+          "expected": "4.5"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "rangeLabel": "Tốc độ truyền bơm tiêm điện (mL/giờ)",
+          "summary": "Công thức quy đổi: Tốc độ (mL/giờ) = [Liều (µg/kg/phút) × Cân nặng (kg) × 60] / Nồng độ pha (µg/mL). Luôn đối chiếu độc lập 2 người nồng độ nhãn bơm tiêm điện và đường truyền trước khi vận hành.",
+          "tone": "neutral",
+          "source": "S2"
+        },
+        {
+          "rangeLabel": "Nồng độ pha tham chiếu · Noradrenaline / Adrenaline",
+          "summary": "4 mg / 250 mL = 16 µg/mL; 16 mg / 250 mL = 64 µg/mL; 4 mg / 50 mL = 80 µg/mL (chuẩn hồi sức VN/UK); 8 mg / 50 mL = 160 µg/mL (đặc qua CVC).",
+          "tone": "high",
+          "source": "S1"
+        },
+        {
+          "rangeLabel": "Nồng độ pha tham chiếu · Dopamine / Dobutamine",
+          "summary": "200 mg / 50 mL = 4000 µg/mL (4 mg/mL) — chú ý nhập đúng đơn vị µg/mL (1 mg/mL = 1000 µg/mL) để tránh sai số gấp 1000 lần.",
+          "tone": "critical",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "50",
+    "pageOrTable": "Chương 50, Bảng 50.5, tr. 1601, PDF 2033"
+  }
+}

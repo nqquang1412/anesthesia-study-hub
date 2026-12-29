@@ -1,0 +1,175 @@
+{
+  "itemId": "c14e179f-233f-4457-a130-c510b951436d",
+  "revisionId": "cdfe46de-d5b6-41bf-8431-55c07a87aa26",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "49c04cae7cb4f3bf5ee6a6f88529de71743a1f3c91545e647a2d35de44e8bfe8",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "22",
+    "pageOrTable": "Chương 22, mục Fentanyl, Bảng 22.6, Bảng 22.8, Bảng 22.9, tr. 588–604, PDF 827"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "opioid",
+    "title": "Fentanyl · 50 µg/mL",
+    "scope": "Chuyên khảo đối chiếu Opioid tổng hợp ưa mỡ chuẩn mực cho khởi mê, gây mê cân bằng/TIVA, chuẩn độ PACU, phụ trợ trục thần kinh và cảnh báo cứng thành ngực – thanh môn trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "FENTANYL SUBLIMAZE OPIOID GIAM DAU KHOI ME TIVA PACU WOODEN CHEST CSHT LBW",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 22, mục Fentanyl, Bảng 22.6, Bảng 22.8, Bảng 22.9, tr. 588–604, PDF 827",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 10, mục Fentanyl, Bảng 10–2, Bảng 10–3, PDF 304",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Fentanyl Citrate Injection, USP (Prescribing Information)",
+        "version": "Set ID c5d40297-b769-48cc-9f84-f98b7a333507",
+        "edition": "FDA Label",
+        "location": "Boxed Warning, Dosage and Administration, Drug Interactions (CYP3A4), Clinical Pharmacology",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c5d40297-b769-48cc-9f84-f98b7a333507"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch tiêm tĩnh mạch chuẩn 50 µg/mL (0,05 mg/mL) không chất bảo quản (dung dịch PCA 10 µg/mL). Quy cách phổ biến tại VN: ống 100 µg / 2 mL hoặc 500 µg / 10 mL.",
+      "group": "Thuốc chủ vận chọn lọc thụ thể µ-opioid tổng hợp nhóm phenylpiperidine, ưa mỡ mạnh (hoạt lực gấp ~75 – 100 lần Morphine; quy đổi lâm sàng trung vị 135 µg Fentanyl IV ≈ 10 mg Morphine IV).",
+      "mechanism": "Gắn chọn lọc thụ thể µ-opioid (MOP) ghép cặp protein Gi/o ở sừng sau tủy sống và thân não, đóng kênh Ca2+ tiền synap (giảm tiết chất dẫn truyền đau) và mở kênh K+ hậu synap gây siêu phân cực màng nơron.",
+      "notes": "Không giải phóng Histamine nên huyết động ổn định khi dùng đơn độc (nhưng tụt HA rõ khi phối hợp Propofol hoặc Benzodiazepine). CSHT tăng mạnh khi truyền kéo dài hoặc trong sốc mất máu; bolus nhanh liều lớn có thể gây cứng cơ thành ngực và đóng khít dây thanh làm mất khả năng bóp bóng mặt nạ.",
+      "contexts": "Cắt phản xạ giao cảm khi đặt NKQ (tiết kiệm MAC Sevoflurane tới ~61% ở 3 ng/mL với hiệu ứng trần), giảm đau gây mê cân bằng/TIVA, chuẩn độ PACU/MAC và phụ trợ gây tê trục thần kinh."
+    },
+    "drugSpec": {
+      "isoClass": "opioid",
+      "highAlert": true,
+      "tallMan": "FENTanyl",
+      "pk": {
+        "weightBasis": "LBW",
+        "weightNote": "Thanh thải Fentanyl liên hệ phi tuyến với tổng cân nặng; người béo phì tính theo LBW/IBW (hoặc khối dược động học Shibutani) để tránh quá liều và ức chế hô hấp kéo dài sau rút ống.",
+        "onset": "1 – 2 phút (IV) · 2 – 4 phút (giảm đau chuyển dạ)",
+        "peak": "3,6 – 5 phút trên EEG (tiêm trước soi thanh quản ≥ 3 phút)",
+        "duration": "30 – 60 phút sau bolus nhỏ · 4 – 6 giờ nếu liều > 50 µg/kg",
+        "elimination": "pKa 8,4 (< 10% không ion hóa), gắn protein 84%, bắt giữ bước đầu qua phổi ~75%, VdSS 3 – 5 L/kg, Cl 10 – 20 mL/phút/kg, t1/2γ 2 – 4 giờ. Chuyển hóa gan qua CYP3A4/5 thành Norfentanyl bất hoạt; CSHT tăng nhanh khi truyền > 2 giờ hoặc sốc mất máu."
+      },
+      "dosing": [
+        {
+          "indication": "Khởi mê, cắt phản xạ đặt NKQ & giảm đau ngắn hạn",
+          "route": "IV bolus chậm",
+          "dose": "1 – 3 µg/kg (bolus ngắn hạn) · 2 – 10 µg/kg (liều nạp TIVA/cân bằng)",
+          "notes": "Tiêm chậm 30 – 60 giây trước đặt ống 3 – 5 phút; hiệu quả giảm MAC Sevoflurane có hiệu ứng trần (2 µg/kg và 4 µg/kg gần tương đương)."
+        },
+        {
+          "indication": "Duy trì trong gây mê cân bằng / TIVA",
+          "route": "IV bolus nhắc lại hoặc Bơm tiêm điện",
+          "dose": "Bolus 0,5 – 1 µg/kg mỗi 15 – 30 phút (TIVA: 0,5 – 3 µg/kg) · Truyền 1,2 – 12 µg/kg/giờ (ICU: 1 – 5 µg/kg/giờ)",
+          "notes": "Cảnh giác tích lũy mô và tăng CSHT khi truyền kéo dài; ngừng truyền sớm trước đóng mổ nếu dự kiến rút ống tại phòng mổ."
+        },
+        {
+          "indication": "Chuẩn độ giảm đau sau mổ (PACU) / An thần theo dõi (MAC)",
+          "route": "IV chuẩn độ chậm",
+          "dose": "0,5 – 1,5 µg/kg hoặc 25 – 50 µg IV ngắt quãng",
+          "notes": "Giảm liều ở người cao tuổi và khi phối hợp thuốc an thần/ngủ; đánh giá nhịp thở, EtCO2 và mức an thần trước mỗi liều nhắc."
+        },
+        {
+          "indication": "Phụ trợ gây tê trục thần kinh (Tủy sống / Ngoài màng cứng)",
+          "route": "Tủy sống hoặc NMC (không chất bảo quản)",
+          "dose": "Tủy sống: 10 – 25 µg (kéo dài 1 – 2 giờ) · NMC: 50 – 100 µg (chuyển dạ 50 – 150 µg)",
+          "notes": "Tăng giảm đau tạng trong mổ mà không tăng phong bế vận động; ngứa thoáng qua gặp ở 60 – 90% ca trong 4 giờ đầu."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giảm ~50% liều khởi mê và chuẩn độ PACU từng 12,5 – 25 µg do tăng nhạy cảm não và giảm thanh thải theo lưu lượng máu gan."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính theo LBW/IBW (hoặc khối dược động học); cảnh giác cao với hội chứng ngưng thở khi ngủ (OSA) gây tắc nghẽn đường thở và ức chế hô hấp tại PACU."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Ưu tiên hơn Morphine ở suy thận mạn/lọc máu vì chất chuyển hóa Norfentanyl bất hoạt. Suy gan nặng hoặc sốc mất máu giảm lưu lượng máu gan làm kéo dài thanh thải và CSHT."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: giảm đau IV 1 – 2 µg/kg, bổ trợ mê 1 – 5 µg/kg, truyền 2 – 4 µg/kg/giờ, xịt mũi 2 µg/kg; thanh thải giảm rõ ở trẻ sinh non. Sản khoa: liều cao IV ngay trước sinh gây ức chế sơ sinh; giảm đau chuyển dạ 25 – 100 µg/giờ IV dễ kéo dài ức chế hô hấp mẹ; cho con bú hạn chế dùng cấp trong 2 – 3 ngày (RID 0,4 – 3%)."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Cảnh báo hộp đen FDA: nguy cơ suy hô hấp đe dọa tính mạng, đặc biệt khi phối hợp Benzodiazepine, chất ức chế TKTW hoặc thuốc ức chế mạnh CYP3A4 (Ritonavir, Ketoconazole, Clarithromycin, Erythromycin).",
+          "Tắc nghẽn đường thở chưa kiểm soát hoặc bệnh nhân tự thở thiếu phương tiện thông khí hỗ trợ và Naloxone tại chỗ.",
+          "Tránh phối hợp opioid chủ vận từng phần (Buprenorphine, Nalbuphine) vì đối kháng giảm đau; thận trọng hội chứng serotonin khi dùng cùng SSRI, SNRI hoặc IMAO."
+        ],
+        "adverse": [
+          "Ức chế trung tâm hô hấp (dịch chuyển đường cong CO2 sang phải; có thể tái suy hô hấp hai pha tại PACU); tại ICU an thần chiếm ưu thế bằng Fentanyl liên quan tăng mê sảng và kéo dài thở máy hơn Propofol.",
+          "Cứng cơ thành ngực và đóng khít dây thanh (wooden chest): cản trở thông khí bóng – mặt nạ khi bolus nhanh liều lớn hoặc muộn tới 5 giờ sau mê → xử trí ngay bằng thuốc giãn cơ hoặc Naloxone.",
+          "Nhịp chậm qua dây X trung ương; hạ HA khi phối hợp thuốc ngủ hoặc ở người phụ thuộc trương lực giao cảm; PONV, ngứa (đặc biệt tủy sống 60 – 90%), co cơ vòng Oddi và bí tiểu.",
+          "Hóa giải quá liều/suy hô hấp: Naloxone chuẩn độ chậm 40 – 80 µg IV mỗi 2 phút để phục hồi tự thở mà tránh cắt đột ngột giảm đau (quá liều nặng 0,4 – 0,8 mg IV); theo dõi tái suy hô hấp vì t1/2 Naloxone chỉ 30 – 60 phút."
+        ],
+        "dilutionCompat": [
+          "Dùng nguyên chất 50 µg/mL cho khởi mê người lớn; khi chuẩn độ PACU, người cao tuổi, nhi khoa hoặc PCA (10 µg/mL), pha 2 mL (100 µg) + 8 mL NaCl 0,9% thành 10 µg/mL.",
+          "Tương hợp với NaCl 0,9%, Glucose 5% và Ringer Lactate; tương kỵ kết tủa với Thiopental và Methohexital."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "0.05",
+        "concentrationLabel": "Nồng độ chuẩn 50 µg/mL (quy cách VN: ống 100 µg / 2 mL hoặc 500 µg / 10 mL)",
+        "weightBasis": "LBW",
+        "defaultBolusPerKg": "2",
+        "bolusUnit": "µg/kg",
+        "bolusRangeHint": "1 – 3 µg/kg (khởi mê ngắn hạn) · 2 – 10 µg/kg (liều nạp TIVA)",
+        "defaultInfusionRate": "1.5",
+        "infusionUnit": "µg/kg/giờ",
+        "infusionConcMcgPerMl": "50",
+        "infusionRangeHint": "0,5 – 5 µg/kg/giờ (ICU/phụ trợ) · tới 12 µg/kg/giờ (TIVA)",
+        "bolusMinPerKg": "0.5",
+        "bolusMaxPerKg": "3",
+        "infusionMinRate": "0.5",
+        "infusionMaxRate": "5",
+        "infusionSteps": [
+          "0.5",
+          "1",
+          "2",
+          "3",
+          "5"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "50 µg/mL (Nguyên chất — Khởi mê / Bơm tiêm điện)",
+            "mgPerMl": "0.05",
+            "mcgPerMl": "50",
+            "prepNote": "Ống 100 µg / 2 mL hoặc 500 µg / 10 mL dùng trực tiếp; gắn nhãn xanh dương ISO 26825."
+          },
+          {
+            "label": "10 µg/mL (Pha loãng chuẩn độ PACU / PCA / Nhi)",
+            "mgPerMl": "0.01",
+            "mcgPerMl": "10",
+            "prepNote": "100 µg (2 mL) + 8 mL NaCl 0,9% = 10 mL (10 µg/mL) giúp chuẩn độ chính xác cho nhi và người cao tuổi."
+          }
+        ]
+      }
+    }
+  }
+}

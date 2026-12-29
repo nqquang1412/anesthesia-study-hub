@@ -1,8 +1,8 @@
 {
   "itemId": "dd84ca13-dbb3-5627-b384-95d68ed5fb1d",
-  "revisionId": "ec554060-2f82-4c13-8a2d-29058b30198e",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d501",
   "language": "vi",
-  "sha256": "ed0e7e59a37228f3f43b753252e7521fb8f34435a733bfad83a9b9f19e9118ce",
+  "sha256": "afd0a50ceb3f81745f23221f580e12c032be48e63ad5601168448522cbf7b536",
   "payload": {
     "kind": "osce",
     "title": "Ngộ độc thuốc tê toàn thân",
@@ -45,6 +45,29 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "NGỪNG tiêm thuốc tê ngay",
+        "tone": "critical",
+        "chips": [
+          "Báo động nghi ngờ LAST",
+          "Phân vai cấp cứu tại chỗ"
+        ],
+        "parallel": [
+          {
+            "title": "GỌI HỖ TRỢ",
+            "detail": "Yêu cầu Bộ cấp cứu LAST",
+            "tone": "critical"
+          },
+          {
+            "title": "ĐƯỜNG THỞ & O₂",
+            "detail": "Bảo đảm oxy hóa & thông khí",
+            "tone": "action"
+          },
+          {
+            "title": "NHŨ TƯƠNG LIPID",
+            "detail": "Lấy sẵn Lipid 20% tại giường",
+            "tone": "action"
+          }
         ]
       },
       {
@@ -64,6 +87,13 @@
             "label": "Loạn nhịp hoặc tụt huyết áp",
             "reason": "Giám khảo hỏi về những khác biệt trong hồi sức."
           }
+        ],
+        "title": "Ổn định ABC & cân nhắc Lipid 20% sớm",
+        "tone": "decision",
+        "chips": [
+          "Oxy hóa & thông khí",
+          "Đánh giá tuần hoàn",
+          "Lipid 20% sớm"
         ]
       },
       {
@@ -78,6 +108,13 @@
             "label": "Bàn giao",
             "reason": "Giả định cơn đã được kiểm soát."
           }
+        ],
+        "title": "Cắt co giật & bảo vệ đường thở",
+        "tone": "action",
+        "chips": [
+          "Ưu tiên Benzodiazepine",
+          "Duy trì thông khí",
+          "Propofol không thay thế Lipid 20%"
         ]
       },
       {
@@ -92,6 +129,12 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "Hồi sức tuần hoàn theo chuẩn LAST",
+        "tone": "critical",
+        "chips": [
+          "Adrenaline liều nhỏ (khác hồi sức thường)",
+          "TRÁNH Vasopressin · Chẹn β · Chẹn Ca²⁺ · Thuốc tê"
         ]
       },
       {
@@ -100,7 +143,35 @@
         "prompt": "Sau khi ổn định, dữ kiện nào quyết định nội dung bàn giao?",
         "answer": "Ghi thời điểm, loại và lượng thuốc tê, biểu hiện thần kinh và tuần hoàn, can thiệp và đáp ứng. ASRA phân biệt theo dõi sau co giật, sau bất ổn tim mạch và sau ngừng tuần hoàn.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Theo dõi phân tầng & bàn giao an toàn",
+        "tone": "end",
+        "chips": [
+          "Ghi loại & lượng thuốc tê",
+          "Theo dõi riêng sau co giật / tim mạch / ngừng tim"
+        ]
+      }
+    ],
+    "loops": [
+      {
+        "from": "4",
+        "to": "2",
+        "label": "Bất ổn kéo dài · Đối chiếu bảng kiểm LAST",
+        "side": "right"
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-last-diff",
+        "tone": "warning",
+        "title": "Khác biệt hồi sức LAST (ASRA 2020)",
+        "source": "S1",
+        "items": [
+          "Adrenaline dùng liều nhỏ hơn so với liều hồi sức ngừng tim thông thường",
+          "TRÁNH: Vasopressin, thuốc chẹn beta, thuốc chẹn kênh calci và thuốc tê",
+          "Cắt co giật: Ưu tiên Benzodiazepine; Propofol không thay thế nhũ tương lipid",
+          "Theo dõi sau ổn định: phân tầng riêng sau co giật, bất ổn tim mạch hoặc ngừng tuần hoàn"
+        ]
       }
     ]
   },

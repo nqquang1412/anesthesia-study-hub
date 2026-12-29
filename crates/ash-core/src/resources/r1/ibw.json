@@ -1,8 +1,8 @@
 {
   "itemId": "e9f83a79-f52d-5678-b207-a71c48c68d8a",
-  "revisionId": "420efc42-ead7-587b-a1af-04601afc630b",
+  "revisionId": "1c2c4212-2d80-4afe-8ab3-e1505764a1e3",
   "language": "vi",
-  "sha256": "73d163ec693b40e35ff00f8e6fcbad9615a8436d6d2a9cb4fb1f88169125282c",
+  "sha256": "b68b1399ac9f62fc3d57fbafa535275851c9b60e57cbf4b3e16f4eaa2454f9b7",
   "payload": {
     "kind": "formula",
     "title": "Cân nặng lý tưởng theo Devine",
@@ -166,8 +166,24 @@
           },
           "expected": "65.9"
         }
+      ],
+      "tiers": [
+        {
+          "min": "45.5",
+          "rangeLabel": "Mốc IBW Devine tham chiếu (≥ 45,5 kg)",
+          "summary": "Dùng làm mốc cân nặng lý tưởng tham chiếu khi tính thể tích khí lưu thông bảo vệ phổi (Vt 6–8 mL/kg IBW/PBW) và liều thuốc giãn cơ không khử cực ưa nước (như Rocuronium, Cisatracurium) theo giáo trình (non-CDS).",
+          "tone": "neutral",
+          "source": "S2"
+        },
+        {
+          "rangeLabel": "Lưu ý miền chiều cao & béo phì",
+          "summary": "Công thức Devine gốc thiết lập cho người lớn cao từ 152,4 cm (60 inch) trở lên; khi cân nặng thực tế vượt xa IBW, cần đối chiếu từng dược chất để phân biệt thuốc tính theo IBW, LBW, ABW hay TBW.",
+          "tone": "moderate",
+          "source": "S2"
+        }
       ]
-    }
+    },
+    "category": "dosing_organ"
   },
   "packVersion": "R1",
   "reviewedOn": "2026-12-14",

@@ -1,0 +1,162 @@
+{
+  "itemId": "39b2f8d9-6590-406d-8775-f784045e5044",
+  "revisionId": "717b23ff-2f85-4980-a705-71464ecc1cdb",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "66f1ee1558ce5af9b86a1c883021ca5353677d26e779b1fc4d2b4af20fe399c7",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "24",
+    "pageOrTable": "Chương 24, mục Rocuronium, Bảng 24.3, 24.4, 24.5 & 24.8, tr. 684–704"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "nmba",
+    "title": "Rocuronium · 10 mg/mL",
+    "scope": "Chuyên khảo đối chiếu thuốc giãn cơ không khử cực nhóm aminosteroid cho đặt NKQ thường quy, RSI và nguyên tắc giám sát TOF định lượng / hóa giải bằng Sugammadex trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "ROCURONIUM ESMERON ZEMURON GIAN CO KHONG KHU CUC AMINOSTEROID RSI TOF SUGAMMADEX",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 24, mục Rocuronium, Bảng 24.3, Bảng 24.4, Bảng 24.5, Bảng 24.8, Bảng 24.11, Bảng 24.12, tr. 684–704, PDF 946",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 11, mục Rocuronium, Bảng 11–5, Bảng 11–6, PDF 336",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Rocuronium Bromide Injection",
+        "title": "Rocuronium Bromide Injection, Solution",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục Dosage and Administration, Warnings and Precautions. Set ID 8ea475c7-d35e-47f4-8955-0df5ccd35b79",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8ea475c7-d35e-47f4-8955-0df5ccd35b79"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch tiêm tĩnh mạch 10 mg/mL (lọ phổ biến 50 mg / 5 mL); bảo quản lạnh 2 – 8°C và ổn định ở nhiệt độ phòng tới 60 ngày.",
+      "group": "Thuốc giãn cơ không khử cực nhóm aminosteroid tác dụng trung bình (ED95 ≈ 0,3 mg/kg).",
+      "mechanism": "Đối kháng cạnh tranh thuận nghịch với Acetylcholine trên tiểu đơn vị α của thụ thể nAChR bản vận động và thụ thể α3β2 tiền synap (tạo hiện tượng tắt dần TOF); hoạt lực mol thấp nên khuếch tán nhanh nhất nhóm không khử cực.",
+      "notes": "Liều RSI 0,9 – 1,2 mg/kg liệt hoàn toàn trong ~55 giây (điều kiện đặt ống 60 – 90 giây) tương đương Succinylcholine nhưng kéo dài gấp đôi thời gian tác dụng (73 phút so với 37 phút ở 0,6 mg/kg); hóa giải được ở mọi độ sâu bằng Sugammadex.",
+      "contexts": "Đặt NKQ thường quy, RSI khi chống chỉ định Succinylcholine (tăng K+, bỏng, liệt vận động, MH, vết thương hở nhãn cầu), và duy trì giãn cơ dưới giám sát định lượng TOFR ≥ 0,9."
+    },
+    "drugSpec": {
+      "isoClass": "nmba",
+      "highAlert": true,
+      "tallMan": "ROCuronium",
+      "pk": {
+        "weightBasis": "IBW",
+        "weightNote": "Dược động học Rocuronium không thay đổi ở béo phì; tính theo cân nặng lý tưởng (IBW) vì tính theo TBW làm kéo dài hơn gấp đôi thời gian liệt cơ lâm sàng.",
+        "onset": "~89 giây (0,6 mg/kg) · ~55 giây (RSI 1,2 mg/kg)",
+        "peak": "1 – 2 phút (tối đa < 3 phút; thanh quản nhanh hơn cơ khép ngón cái)",
+        "duration": "DUR25 36 – 37 phút (0,6 mg/kg) · 53 phút (0,9) · 73 phút (1,2 mg/kg)",
+        "elimination": "Không chuyển hóa đáng kể; bắt giữ tại gan và bài tiết qua mật > 70%, thải nguyên dạng qua thận 10 – 25%; Cl 2,9 – 3,7 mL/kg/phút, t1/2 thải trừ 56 – 92 phút."
+      },
+      "dosing": [
+        {
+          "indication": "Đặt nội khí quản thường quy (2 × ED95)",
+          "route": "IV bolus",
+          "dose": "0,6 mg/kg (IBW)",
+          "notes": "Phong bế hoàn toàn sau ~1,5 phút với DUR25 khoảng 36 – 37 phút (khoảng nhãn liều 0,45 – 0,9 mg/kg tùy mục tiêu thời gian)."
+        },
+        {
+          "indication": "Đặt nội khí quản chuỗi nhanh (RSI · 3 – 4 × ED95)",
+          "route": "IV bolus nhanh",
+          "dose": "0,9 – 1,2 mg/kg (IBW)",
+          "notes": "Liều 1,2 mg/kg cho điều kiện đặt ống trong 60 – 90 giây nhưng DUR25 kéo dài tới 73 phút; luôn chuẩn bị sẵn Sugammadex 16 mg/kg phòng tình huống đường thở khó."
+        },
+        {
+          "indication": "Duy trì giãn cơ trong phẫu thuật",
+          "route": "IV bolus hoặc Bơm tiêm điện",
+          "dose": "Bolus 0,1 – 0,2 mg/kg · Truyền 0,54 – 0,72 mg/kg/giờ (9 – 12 µg/kg/phút)",
+          "notes": "Giảm tốc độ truyền ~40% (còn 0,3 – 0,45 mg/kg/giờ hay 5 – 7 µg/kg/phút) khi phối hợp thuốc mê bốc hơi; chuẩn độ theo máy đo TOF/PTC."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Khởi phát chậm hơn do giảm cung lượng tim và thời gian tác dụng kéo dài hơn do giảm lưu lượng máu gan/thận; bắt buộc đo định lượng TOFR ≥ 0,9 tại cơ khép ngón cái trước rút ống."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính liều theo IBW; tránh dùng TBW gây liệt kéo dài hơn gấp đôi và tăng nguy cơ suy hô hấp/xẹp phổi tại PACU."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Xơ gan làm tăng Vc (+33%) và VdSS (+43%), khởi phát hơi chậm và kéo dài rõ thời gian tác dụng (t1/2 tăng lên 98 – 143 phút). Suy thận giảm thanh thải 33 – 39% (t1/2 tăng 70 – 97 phút) nhưng thời gian tác dụng liều đơn ít thay đổi đáng kể."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: 0,6 mg/kg (30 – 45 phút), RSI 1,2 mg/kg (45 – 90 phút), giảm 30 – 50% khi có thuốc mê bốc hơi; tiêm bắp cơ delta khi mất ven (khởi phát 3 – 4 phút): nhũ nhi 1 mg/kg, trẻ > 1 tuổi 1,8 – 2 mg/kg. Sản khoa: thay thế hiệu quả Succinylcholine cho RSI mổ lấy thai khi có sẵn Sugammadex 16 mg/kg."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Tiền sử phản vệ với Rocuronium hoặc mẫn cảm chéo nhóm giãn cơ aminosteroid.",
+          "Chống chỉ định tiêm thuốc giãn cơ khi chưa bảo đảm gây mê đủ sâu và phương tiện kiểm soát đường thở (thức tỉnh trong mổ gặp tỷ lệ 1:8200 khi dùng giãn cơ theo báo cáo NAP5)."
+        ],
+        "adverse": [
+          "Liệt cơ tồn dư sau mổ (TOFR < 0,9 gặp ở 30 – 50% ca nếu không đo định lượng): làm suy giảm bảo vệ hầu họng, giảm đáp ứng thông khí với thiếu oxy và tăng gấp đôi nguy cơ viêm phổi sau mổ.",
+          "Phản vệ qua trung gian IgE (không gây giải phóng Histamine trực tiếp theo liều như nhóm benzylisoquinolinium).",
+          "Đau rát nơi tiêm gây phản xạ rút tay khi vừa mất ý thức.",
+          "Tăng cường và kéo dài độ sâu liệt cơ khi phối hợp thuốc mê bốc hơi (Desflurane > Sevoflurane > Isoflurane, ~40%), Magnesium sulfate, Aminoglycoside, hạ thân nhiệt hoặc toan hô hấp."
+        ],
+        "dilutionCompat": [
+          "Dùng nguyên chất 10 mg/mL đường tĩnh mạch hoặc pha loãng với NaCl 0,9% hay Glucose 5% (đường IM chỉ cân nhắc trong tình huống nhi khoa mất ven).",
+          "Dung dịch có pH toan (~4,0): kết tủa trắng nếu tiêm nối tiếp chưa tráng dây với dung dịch kiềm (Thiopental, Furosemide, Dexamethasone, Natri Bicarbonate)."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "10",
+        "concentrationLabel": "Lọ chuẩn 50 mg / 5 mL · 10 mg/mL",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "0.6",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,6 mg/kg (thường quy, DUR25 37 phút) · 0,9 – 1,2 mg/kg (RSI, DUR25 73 phút)",
+        "defaultInfusionRate": "0.45",
+        "infusionUnit": "mg/kg/giờ",
+        "infusionConcMcgPerMl": "10000",
+        "infusionRangeHint": "0,3 – 0,72 mg/kg/giờ (5 – 12 µg/kg/phút; giảm ~40% khi dùng thuốc mê bốc hơi)",
+        "bolusMinPerKg": "0.6",
+        "bolusMaxPerKg": "1.2",
+        "infusionMinRate": "0.3",
+        "infusionMaxRate": "0.72",
+        "infusionSteps": [
+          "0.3",
+          "0.45",
+          "0.54",
+          "0.6",
+          "0.72"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "10 mg/mL (Lọ chuẩn 50 mg / 5 mL)",
+            "mgPerMl": "10",
+            "mcgPerMl": "10000",
+            "prepNote": "Dùng nguyên chất 10 mg/mL (ổn định 60 ngày ở nhiệt độ phòng); tính liều theo IBW."
+          }
+        ]
+      }
+    }
+  }
+}

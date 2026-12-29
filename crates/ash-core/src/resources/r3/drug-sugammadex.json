@@ -1,0 +1,154 @@
+{
+  "itemId": "72291034-7d96-4915-a1c4-dea3e09a4d57",
+  "revisionId": "3225e8c9-1984-4599-a21b-31d7cbfe520c",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "a8190f7c90b8f29d233a74d8bfdeef075cdf268cc31c99beeee9ab1c28bc2aaf",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "24",
+    "pageOrTable": "Chương 24, mục Sugammadex, Bảng 24.18, 24.20–24.22, tr. 727–736"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "nmba",
+    "title": "Sugammadex · 100 mg/mL",
+    "scope": "Chuyên khảo đối chiếu hóa giải chọn lọc giãn cơ nhóm aminosteroid (Rocuronium, Vecuronium) theo mức TOF/PTC, thời gian chờ giãn cơ lại và cảnh báo tương tác tránh thai nội tiết trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "SUGAMMADEX BRIDION HOA GIAI GIAN CO ROCURONIUM VECURONIUM TOF PTC THUOC TRANH THAI",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 24, mục Sugammadex, Bảng 24.18, Bảng 24.20, Bảng 24.21, Bảng 24.22, tr. 727–736, PDF 989",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 12, mục Sugammadex, PDF 367",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Merck Sharp & Dohme LLC (Bridion)",
+        "title": "Sugammadex Injection, Solution",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục Indications, Dosage and Administration, Warnings and Precautions. Set ID 9e3eb206-5c35-2c93-e053-2a95a90a9df0",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=9e3eb206-5c35-2c93-e053-2a95a90a9df0"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch tiêm tĩnh mạch 100 mg/mL (lọ 200 mg / 2 mL hoặc 500 mg / 5 mL, pH 7 – 8, bảo quản dưới 30°C tránh ánh sáng; mỗi mL chứa 9,7 mg Na+).",
+      "group": "Thuốc gắn kết chọn lọc thuốc giãn cơ (Selective Relaxant Binding Agent — γ-cyclodextrin cải biến).",
+      "mechanism": "Lõi kỵ nước của vòng γ-cyclodextrin bao bọc chặt phân tử aminosteroid theo tỷ lệ mol 1:1 trong huyết tương (tỷ lệ gắn/tách với Rocuronium 25.000.000:1; ái lực với Vecuronium thấp hơn 2,5 lần), kéo nhanh thuốc giãn cơ rời khỏi bản vận động mà không tác động lên acetylcholinesterase hay thụ thể muscarinic.",
+      "notes": "Hóa giải đạt TOFR ≥ 0,9 trong 1,5 – 3 phút ở mọi độ sâu phong bế (ASA/ESAIC 2023 khuyến cáo mạnh 1A). Tính theo TBW và đo TOF/PTC để chọn đúng bậc 2 / 4 / 16 mg/kg; vô hiệu với Cisatracurium, Atracurium và Succinylcholine.",
+      "contexts": "Hóa giải phong bế trung bình, sâu hoặc cứu nguy tức thì sau Rocuronium/Vecuronium; ưu tiên cho người béo phì, bệnh phổi nặng hoặc nhược cơ."
+    },
+    "drugSpec": {
+      "isoClass": "nmba_reversal",
+      "tallMan": "SUGammadex",
+      "pk": {
+        "weightBasis": "TBW",
+        "weightNote": "Tính theo cân nặng thực tế (TBW), kể cả ở người béo phì bệnh lý; tính liều 4 mg/kg theo IBW/LBW ghi nhận tới ~40% nguy cơ hóa giải không đủ hoặc tái liệt.",
+        "onset": "1 – 2 phút",
+        "peak": "1,9 phút (2 mg/kg tại T2) · ≤ 5 phút (4 mg/kg tại PTC 1–2) · 1,3 – 2,2 phút (16 mg/kg)",
+        "duration": "t1/2 thải trừ ~100 phút (thận bình thường)",
+        "elimination": "Không chuyển hóa và không gắn protein; Vd 11 – 18 L, Cl ~120 mL/phút (tương đương GFR); thải nguyên dạng > 80 – 95% qua lọc cầu thận trong 24 giờ (lọc máu màng thông lượng cao loại bỏ được phức hợp)."
+      },
+      "dosing": [
+        {
+          "indication": "Hóa giải phong bế trung bình đến nông (TOF ≥ 2 / xuất hiện T2)",
+          "route": "IV bolus trong 10 giây",
+          "dose": "2 mg/kg (TBW)",
+          "notes": "Đạt TOFR ≥ 0,9 nhanh hơn Neostigmine ~4,7 lần (1,9 so với 9,0 phút); luôn xác nhận TOFR ≥ 0,9 trên máy đo định lượng trước khi rút ống."
+        },
+        {
+          "indication": "Hóa giải phong bế sâu (TOF = 0, đếm sau uốn ván PTC ≥ 1 – 2)",
+          "route": "IV bolus trong 10 giây",
+          "dose": "4 mg/kg (TBW)",
+          "notes": "Hơn 97% bệnh nhân đạt TOFR ≥ 0,9 trong vòng 5 phút (mức liệt mà Neostigmine thất bại). Nếu tái liệt sau mổ do thiếu liều ban đầu, có thể nhắc 4 mg/kg kèm theo dõi sát."
+        },
+        {
+          "indication": "Hóa giải cứu nguy tức thì (3 phút sau RSI Rocuronium 1,2 mg/kg)",
+          "route": "IV bolus nhanh",
+          "dose": "16 mg/kg (TBW)",
+          "notes": "Chỉ áp dụng cho Rocuronium (không chỉ định cứu nguy tức thì cho Vecuronium). Tự thở hồi phục trung vị ~3,6 phút (nhanh hơn tự hồi phục Succinylcholine ~6,8 phút); không trì hoãn xử trí đường thở khó nếu SpO2 giảm."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Không cần giảm liều (giữ 2 hoặc 4 mg/kg theo TOF/PTC); thời gian đạt TOFR ≥ 0,9 chỉ chậm hơn trung bình ~0,7 phút do tuần hoàn chậm."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính theo TBW để tránh hóa giải không đủ (~40% thất bại khi tính theo IBW/LBW) và tái liệt tại PACU."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "CrCl 30 – 80 mL/phút giữ nguyên liều. Suy thận nặng (CrCl < 30 mL/phút hoặc lọc máu) không khuyến cáo thường quy theo nhãn FDA do phức hợp tồn lưu nhiều ngày (dù thực tế vẫn hóa giải tốt sau 2 – 3 phút và lọc máu high-flux loại bỏ được phức hợp). Suy gan nhẹ – trung bình không cần chỉnh liều; thận trọng nếu suy gan nặng kèm rối loạn đông máu."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Nhãn FDA hiện phê duyệt từ sơ sinh đến 17 tuổi cho mức 2 và 4 mg/kg (lưu ý dữ liệu dưới 2 tuổi còn hạn chế và liều cứu nguy 16 mg/kg chưa khuyến cáo thường quy ở nhi). Sản khoa: qua nhau thai rất ít (< 2 – 6%) và hấp thu qua sữa mẹ không đáng kể; phụ nữ tuổi sinh đẻ cần tư vấn tránh thai bổ sung 7 ngày."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Tiền sử quá mẫn hoặc phản vệ với Sugammadex.",
+          "Không dùng hóa giải giãn cơ không phải aminosteroid (Cisatracurium, Atracurium, Succinylcholine) vì hoàn toàn vô hiệu.",
+          "Không khuyến cáo thường quy ở suy thận nặng (CrCl < 30 mL/phút) theo nhãn thuốc."
+        ],
+        "adverse": [
+          "Giảm hiệu quả tránh thai nội tiết: bao bọc progestogen (~34% etonogestrel tự do ở liều 4 mg/kg, tương đương quên 1 viên thuốc). Hướng dẫn dùng biện pháp tránh thai không nội tiết bổ sung trong 7 ngày sau tiêm (áp dụng cho cả viên uống, que cấy, vòng âm đạo và DCTC nội tiết).",
+          "Nhịp chậm xoang (~2,4%, hiếm gặp nhịp chậm sâu hoặc ngừng tim trong vài phút đầu): theo dõi ECG liên tục và chuẩn bị sẵn Atropine; không kéo dài khoảng QTc.",
+          "Phản vệ cấp (tỷ lệ thấp, cao hơn ở liều 16 mg/kg) và kéo dài thoáng qua (< 1 giờ) aPTT/PT mà không làm tăng chảy máu sau mổ trên lâm sàng; thận trọng khi đang dùng chống đông (INR > 3,4) hoặc liều 16 mg/kg.",
+          "Tái liệt cơ (recurarization): xảy ra do dùng thiếu liều hoặc tương tác đẩy tiềm tàng với Toremifene.",
+          "Thời gian chờ giãn cơ lại (chức năng thận bình thường): sau liều 2 – 4 mg/kg chờ 4 giờ (Rocuronium 0,6 / Vecuronium 0,1 mg/kg) hoặc 5 phút (Rocuronium 1,2 mg/kg, khởi phát ~3 phút); sau liều 16 mg/kg chờ 24 giờ. Nếu cần giãn cơ sớm hơn, chuyển sang Cisatracurium hoặc Succinylcholine."
+        ],
+        "dilutionCompat": [
+          "Tiêm bolus tĩnh mạch nhanh trong 10 giây nguyên chất 100 mg/mL vào đường truyền NaCl 0,9%, Glucose 5% hoặc Ringer Lactate đang chảy tốt và tráng dây kỹ bằng NaCl 0,9%; ở trẻ nhỏ có thể pha loãng thành 10 mg/mL với NaCl 0,9%.",
+          "Tương kỵ vật lý gây kết tủa với Verapamil, Ondansetron và Ranitidine: luôn tráng sạch đường truyền giữa các thuốc."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "100",
+        "concentrationLabel": "Lọ chuẩn 200 mg / 2 mL · 100 mg/mL",
+        "weightBasis": "TBW",
+        "defaultBolusPerKg": "2",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "2 mg/kg (TOF ≥ 2) · 4 mg/kg (PTC 1–2) · 16 mg/kg (cứu nguy Roc 1,2)",
+        "bolusMinPerKg": "2",
+        "bolusMaxPerKg": "16",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "100 mg/mL (Lọ chuẩn 200 mg / 2 mL)",
+            "mgPerMl": "100",
+            "prepNote": "Dùng nguyên chất cho người lớn (TBW): 2 mg/kg (TOF ≥ 2), 4 mg/kg (PTC 1–2), 16 mg/kg (cứu nguy tức thì sau Rocuronium 1,2 mg/kg)."
+          },
+          {
+            "label": "10 mg/mL (Pha loãng cho Nhi khoa)",
+            "mgPerMl": "10",
+            "prepNote": "1 mL (100 mg) + 9 mL NaCl 0,9% = 10 mL (10 mg/mL) giúp lấy chính xác liều nhỏ ở trẻ nhỏ."
+          }
+        ]
+      }
+    }
+  }
+}
