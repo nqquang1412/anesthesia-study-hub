@@ -379,12 +379,8 @@ function Article({
     ? ['Mẫu tích hợp', d.pack.packVersion, d.pack.reviewer, d.pack.reviewedOn].filter(Boolean).join(' · ')
     : 'Cá nhân · Chưa được thẩm định';
   const togglePin = () => {
+    if (busy || readFailed) return;
     const nextSaved = !original.saved;
-    const existingDraft = noteDrafts.get(key);
-    if (existingDraft) {
-      noteDrafts.set(key, { ...existingDraft, saved: nextSaved });
-    }
-    setNote((prev) => ({ ...prev, saved: nextSaved }));
     void action('resource_pin', { saved: nextSaved });
   };
 
@@ -411,7 +407,7 @@ function Article({
                     className="ash-btn rs-top-source-btn rs-pin-btn"
                     data-variant="ghost"
                     data-size="sm"
-                    disabled={busy}
+                    disabled={busy || readFailed}
                     aria-pressed={original.saved}
                     {...busyButtonProps(displayActingKey === 'resource_pin')}
                     onClick={togglePin}
@@ -454,7 +450,7 @@ function Article({
                     className="ash-btn rs-pin-btn"
                     data-variant="secondary"
                     data-size="sm"
-                    disabled={busy}
+                    disabled={busy || readFailed}
                     aria-pressed={original.saved}
                     data-testid="handbook-pin-btn"
                     {...busyButtonProps(displayActingKey === 'resource_pin')}
@@ -1034,6 +1030,19 @@ export function Resources({
     ))) throw new Error('stale_revision');
 
     const key = noteKey(previous);
+    const nextKey = noteKey(next);
+    if (key !== nextKey && noteDrafts.current.has(key)) {
+      const prevDraft = noteDrafts.current.get(key)!;
+      noteDrafts.current.delete(key);
+      const nextOriginal = next.notes[0]?.payload ?? { text: '', saved: false };
+      const migrated: PersonalNote = {
+        text: prevDraft.text,
+        saved: nextOriginal.saved,
+      };
+      if (migrated.text !== nextOriginal.text || migrated.saved !== nextOriginal.saved) {
+        noteDrafts.current.set(nextKey, migrated);
+      }
+    }
     // Chỉ ghi nhận quan hệ phiên bản đã quan sát trong lần mở đang chờ.
     // Gộp n1 → n2 → n3 theo khóa khớp, không suy diễn thứ tự từ mã phiên bản.
     const pending = opening.current;

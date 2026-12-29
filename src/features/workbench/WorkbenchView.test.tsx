@@ -10008,5 +10008,24 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
       openFullBtn.click();
     });
     expect(onOpenResource).toHaveBeenCalledWith('drug-propofol');
+
+    // 3. Chuyển trực tiếp từ Gia sư (đang mở Thẻ thuốc) sang Strict Exam: phải tự đóng Thẻ thuốc và ẩn chip
+    const nextExamState = makeTutorState(false, 1);
+    nextExamState.session.id = 'session-strict-exam-transition-test';
+    nextExamState.session.mode = 'exam';
+    nextExamState.session.status = 'inProgress';
+    nextExamState.activeItem.stem = 'Khởi mê chuỗi nhanh bằng Propofol và Rocuronium.';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(nextExamState);
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialSessionId={nextExamState.session.id}
+          onOpenResource={onOpenResource}
+        />,
+      );
+    });
+    expect(container!.querySelector('[data-testid="split-inline-drug-monograph"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="workbench-mentioned-drugs"]')).toBeNull();
   });
 });

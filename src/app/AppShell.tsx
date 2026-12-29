@@ -384,6 +384,7 @@ export function AppShell({
             slotMobileLabel,
             badgeDisplay,
           );
+          const shortcutIndex = isHandbookSlot ? 6 : index + 1;
           return (
             <button
               key={id}
@@ -391,9 +392,9 @@ export function AppShell({
               disabled={isNavLocked}
               aria-disabled={isNavLocked || undefined}
               onClick={() => navigate(isHandbookSlot ? 'handbook' : id)}
-              title={isNavLocked ? LOCKED_TOOLTIP : `${accessibleName} (Alt+${index + 1})`}
+              title={isNavLocked ? LOCKED_TOOLTIP : `${accessibleName} (Alt+${shortcutIndex})`}
               aria-label={accessibleName}
-              aria-keyshortcuts={isNavLocked ? undefined : `Alt+${index + 1}`}
+              aria-keyshortcuts={isNavLocked ? undefined : `Alt+${shortcutIndex}`}
               className="pill-tab min-h-touch disabled:cursor-not-allowed"
               aria-current={isActivePill ? 'page' : undefined}
             >

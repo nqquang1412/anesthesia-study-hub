@@ -223,18 +223,27 @@ function DrugQuickDosingCard({
         };
       }
       if (bolusPerKg > laMax) {
+        const plainCapMg =
+          maxSingleDoseMg !== null ? Math.min(laMax * weightKg, maxSingleDoseMg) : laMax * weightKg;
         return {
           tone: 'danger',
           text: laMaxEpi
-            ? `Vượt trần LA Max đơn thuần (> ${formatViNumber(laMax, 1)} mg/kg = ${formatViNumber(laMax * weightKg, 0)} mg). Chỉ cân nhắc tới ${formatViNumber(laMaxEpi, 1)} mg/kg khi có Adrenaline và hút kiểm tra mạch kỹ.`
-            : `Vượt trần LA Max tham chiếu (> ${formatViNumber(laMax, 1)} mg/kg = ${formatViNumber(laMax * weightKg, 0)} mg). Nguy cơ LAST!`,
+            ? `Vượt trần LA Max đơn thuần (> ${formatViNumber(laMax, 1)} mg/kg, tối đa ${formatViNumber(plainCapMg, 0)} mg). Chỉ cân nhắc tới ${formatViNumber(laMaxEpi, 1)} mg/kg khi có Adrenaline và hút kiểm tra mạch kỹ.`
+            : `Vượt trần LA Max tham chiếu (> ${formatViNumber(laMax, 1)} mg/kg, tối đa ${formatViNumber(plainCapMg, 0)} mg). Nguy cơ LAST.`,
         };
       }
     }
     if (maxSingleDoseMg !== null && bolusResult.totalMg > maxSingleDoseMg) {
+      const useMcg = isBolusMcg || maxSingleDoseMg < 1;
+      const actualStr = useMcg
+        ? `${formatViNumber(bolusResult.totalMg * 1000, 0)} µg`
+        : `${formatViNumber(bolusResult.totalMg, 1)} mg`;
+      const capStr = useMcg
+        ? `${formatViNumber(maxSingleDoseMg * 1000, 0)} µg`
+        : `${formatViNumber(maxSingleDoseMg, 1)} mg`;
       return {
         tone: 'danger',
-        text: `Tổng liều ${formatViNumber(bolusResult.totalMg, 1)} mg vượt trần đơn liều tham chiếu (${formatViNumber(maxSingleDoseMg, 1)} mg). Hãy đối chiếu lại cân nặng hoặc mức liều.`,
+        text: `Tổng liều ${actualStr} vượt trần đơn liều tham chiếu (${capStr}). Hãy đối chiếu lại cân nặng hoặc mức liều.`,
       };
     }
     if (
@@ -442,29 +451,35 @@ function DrugQuickDosingCard({
         </div>
       )}
 
-      {laMax !== null && weightKg !== null && (
-        <div className="rs-la-max-strip" data-testid="drug-la-max-strip">
-          <span>
-            <strong>Trần ngộ độc thuốc tê (LA Max · {formatViNumber(weightKg, 1)}{'\u00A0'}kg):</strong>{' '}
-            Đơn thuần <strong>{formatViNumber(laMax, 1)}{'\u00A0'}mg/kg</strong> (
-            {formatViNumber(laMax * weightKg, 0)}{'\u00A0'}mg
-            {activeConcMgPerMl
-              ? ` ≈ ${formatViNumber((laMax * weightKg) / activeConcMgPerMl, 1)}\u00A0mL`
-              : ''}
-            )
-            {laMaxEpi !== null && (
-              <>
-                {' · '}Có Adrenaline <strong>{formatViNumber(laMaxEpi, 1)}{'\u00A0'}mg/kg</strong> (
-                {formatViNumber(laMaxEpi * weightKg, 0)}{'\u00A0'}mg
-                {activeConcMgPerMl
-                  ? ` ≈ ${formatViNumber((laMaxEpi * weightKg) / activeConcMgPerMl, 1)}\u00A0mL`
-                  : ''}
-                )
-              </>
-            )}
-          </span>
-        </div>
-      )}
+      {laMax !== null && weightKg !== null && (() => {
+        const rawPlainMaxMg = laMax * weightKg;
+        const cappedPlain = maxSingleDoseMg !== null && rawPlainMaxMg > maxSingleDoseMg;
+        const effectivePlainMaxMg = cappedPlain ? maxSingleDoseMg! : rawPlainMaxMg;
+        return (
+          <div className="rs-la-max-strip" data-testid="drug-la-max-strip">
+            <span>
+              <strong>Trần ngộ độc thuốc tê (LA Max · {formatViNumber(weightKg, 1)}{'\u00A0'}kg):</strong>{' '}
+              Đơn thuần <strong>{formatViNumber(laMax, 1)}{'\u00A0'}mg/kg</strong> (
+              {formatViNumber(effectivePlainMaxMg, 0)}{'\u00A0'}mg
+              {cappedPlain ? ' · trần đơn liều' : ''}
+              {activeConcMgPerMl
+                ? ` ≈ ${formatViNumber(effectivePlainMaxMg / activeConcMgPerMl, 1)}\u00A0mL`
+                : ''}
+              )
+              {laMaxEpi !== null && (
+                <>
+                  {' · '}Có Adrenaline <strong>{formatViNumber(laMaxEpi, 1)}{'\u00A0'}mg/kg</strong> (
+                  {formatViNumber(laMaxEpi * weightKg, 0)}{'\u00A0'}mg
+                  {activeConcMgPerMl
+                    ? ` ≈ ${formatViNumber((laMaxEpi * weightKg) / activeConcMgPerMl, 1)}\u00A0mL`
+                    : ''}
+                  )
+                </>
+              )}
+            </span>
+          </div>
+        );
+      })()}
 
       <div
         className="rs-drug-calc-lanes"
@@ -1142,12 +1157,18 @@ function StructuredDrugMonograph({
                         </div>
                       </td>
                       <td data-col="Cân nặng" className="rs-peer-weight">
-                        {compactWeightBasis(peer.drugSummary?.weightBasis)}
+                        {isCurrent && recallMode
+                          ? '•••'
+                          : compactWeightBasis(peer.drugSummary?.weightBasis)}
                       </td>
-                      <td data-col="Khởi phát">{peer.drugSummary?.onset || '—'}</td>
-                      <td data-col="Tác dụng">{peer.drugSummary?.duration || '—'}</td>
+                      <td data-col="Khởi phát">
+                        {isCurrent && recallMode ? '•••' : peer.drugSummary?.onset || '—'}
+                      </td>
+                      <td data-col="Tác dụng">
+                        {isCurrent && recallMode ? '•••' : peer.drugSummary?.duration || '—'}
+                      </td>
                       <td data-col="Liều chính" className="rs-peer-dose">
-                        {peer.drugSummary?.primaryDose || '—'}
+                        {isCurrent && recallMode ? '•••' : peer.drugSummary?.primaryDose || '—'}
                       </td>
                     </tr>
                   );

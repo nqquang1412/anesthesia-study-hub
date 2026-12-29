@@ -218,7 +218,7 @@ export function MobileEvidenceSheet({
           setIsLoadingBook(false);
         }
       });
-  }, [isOpen, target?.bookId, target?.seq, matchedBook, retry, isControlledInlineCloze, setInlineClozeSeed]);
+  }, [isOpen, drugMode, target?.bookId, target?.seq, matchedBook, retry, isControlledInlineCloze, setInlineClozeSeed]);
 
   // Manage PDFium open document lifecycle to respect 2-document cap cleanly
   useEffect(() => {
@@ -253,7 +253,7 @@ export function MobileEvidenceSheet({
     if (resolvedBook) {
       openedBookIdRef.current = resolvedBook.id;
     }
-  }, [isOpen, target?.bookId, resolvedBook]);
+  }, [isOpen, drugMode, target?.bookId, resolvedBook]);
 
   const leaveSection = useSectionLeave();
   const runWithLeaveCheck = useCallback((action: () => void) => {

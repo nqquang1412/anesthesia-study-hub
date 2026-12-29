@@ -2369,7 +2369,7 @@ it('Nâng cấp Tra thuốc GMHS · ISO 26825, cân nặng phiên RAM, đa nồn
       'input[aria-label="Cân nặng giả định tính liều thuốc"]',
     )!;
     expect(weightInput.value).toBe('80');
-    expect(container.querySelector('[data-testid="drug-la-max-strip"]')?.textContent).toMatch(/200\s+mg/);
+    expect(container.querySelector('[data-testid="drug-la-max-strip"]')?.textContent).toMatch(/175\s+mg.*trần đơn liều/);
 
     // Nhập liều 3.5 mg/kg vượt trần LA Max (kể cả có Adrenaline) -> hiện cảnh báo đỏ Soft-Stop
     const bolusInput = container.querySelector<HTMLInputElement>('input[id^="bolus-"]')!;
@@ -2386,6 +2386,169 @@ it('Nâng cấp Tra thuốc GMHS · ISO 26825, cân nặng phiên RAM, đa nồn
     )!;
     await act(async () => reset60.click());
     expect(weightInput.value).toBe('60');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('PR #388 review hồi quy · togglePin giữ nguyên nháp ghi chú không rò dirty, hoàn tác khi lỗi và cảnh báo trần µg chính xác', async () => {
+  vi.useFakeTimers();
+  try {
+    const pheBody: Body = {
+      kind: 'drug',
+      category: 'vasoactive',
+      title: 'Phenylephrine · 100 µg/mL',
+      scope: 'Chủ vận alpha-1 thuần. Phục vụ học tập (non-CDS).',
+      tags: 'PHE',
+      nodes: [],
+      sources: [
+        {
+          sourceId: 'S1',
+          author: 'Miller',
+          title: "Miller's Anesthesia",
+          version: '2024',
+          edition: '10',
+          location: 'Ch. 50',
+          checked: '2026-12-29',
+          rights: 'Học tập',
+          url: '',
+        },
+      ],
+      drug: {
+        form: 'Ống 10 mg / 1 mL',
+        group: 'Vận mạch',
+        mechanism: 'Chủ vận α1 thuần.',
+        notes: 'Theo dõi nhịp chậm phản xạ.',
+        contexts: 'Tụt huyết áp do tê tủy sống',
+      },
+      drugSpec: {
+        isoClass: 'vasopressor',
+        highAlert: false,
+        pk: {
+          weightBasis: 'TBW',
+          onset: '< 1 phút',
+          peak: '1 – 2 phút',
+          duration: '5 – 15 phút',
+          elimination: 'MAO',
+        },
+        dosing: [],
+        populations: [],
+        safety: { contraindications: [], adverse: [], dilutionCompat: [] },
+        quickCalc: {
+          concentrationMgPerMl: '0.1',
+          concentrationLabel: '100 µg/mL',
+          weightBasis: 'TBW',
+          defaultBolusPerKg: '4',
+          bolusUnit: 'µg/kg',
+          bolusMinPerKg: '0.5',
+          bolusMaxPerKg: '2',
+          maxSingleDoseMg: '0.2',
+        },
+      },
+    };
+
+    let pinned = false;
+    let pinRev = 0;
+    let failNextPin = true;
+
+    mock.mockImplementation(async (op, args) => {
+      const req = (args as { request: Record<string, unknown> })?.request ?? {};
+      if (op === 'resource_list') {
+        return {
+          items: [
+            {
+              builtin: true,
+              itemId: 'drug-phe-reg',
+              kind: 'drug',
+              category: 'vasoactive',
+              title: pheBody.title,
+              source: "Miller's Anesthesia",
+              version: '2024',
+              conflict: false,
+              saved: pinned,
+              due: null,
+              last: null,
+              isoClass: 'vasopressor',
+              highAlert: false,
+            },
+          ],
+          total: 1,
+          hasPersonal: false,
+          dueCount: 0,
+          savedCount: pinned ? 1 : 0,
+          pending: 0,
+          drafts: [],
+          packErrors: [],
+        };
+      }
+      if (op === 'resource_get') {
+        return {
+          itemId: 'drug-phe-reg',
+          heads: [{ revisionId: 'rev-phe-1', payload: pheBody, deleted: false, updated: 1 }],
+          notes:
+            pinRev > 0
+              ? [{ revisionId: `n-phe-${pinRev}`, payload: { text: '', saved: pinned }, deleted: false, updated: 2 }]
+              : [],
+          due: null,
+          history: [],
+          pack: { packVersion: 'R3', reviewedOn: '2026-12-29' },
+        };
+      }
+      if (op === 'resource_pin') {
+        if (failNextPin) {
+          failNextPin = false;
+          throw new Error('pin_network_fail');
+        }
+        pinned = Boolean(req.saved);
+        pinRev += 1;
+        return { itemId: req.itemId, revisionId: `n-phe-${pinRev}`, saved: pinned };
+      }
+      return undefined;
+    });
+
+    await act(async () =>
+      root.render(<Resources mode="handbook" initial="drug-phe-reg" openBook={vi.fn()} exit={vi.fn()} />),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // 1. Phenylephrine 4 µg/kg × 60 kg = 240 µg > trần 200 µg (0.2 mg) -> hiển thị đơn vị µg rõ ràng
+    const dangerBanner = container.querySelector('[data-testid="drug-guardrail-danger"]')?.textContent ?? '';
+    expect(dangerBanner).toContain('240 µg');
+    expect(dangerBanner).toContain('200 µg');
+
+    // 2. Mở ghi chú, gõ nháp chưa lưu
+    const noteSummary = container.querySelector<HTMLElement>('.rs-note-details summary')!;
+    await act(async () => noteSummary.click());
+    const textarea = container.querySelector<HTMLTextAreaElement>('.rs-note-details textarea')!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(textarea, 'Nháp pha 10 mg / 100 mL');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(textarea.value).toBe('Nháp pha 10 mg / 100 mL');
+
+    // 3. Bấm Ghim mục lần 1 (lỗi IPC): giữ nguyên trạng thái chưa ghim & giữ nguyên văn bản nháp
+    const pinBtn = container.querySelector<HTMLButtonElement>('[data-testid="handbook-pin-btn"]')!;
+    await act(async () => pinBtn.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(container.querySelector('[data-testid="handbook-pin-btn"]')?.textContent).toBe('Ghim mục');
+    expect(container.querySelector<HTMLTextAreaElement>('.rs-note-details textarea')?.value).toBe(
+      'Nháp pha 10 mg / 100 mL',
+    );
+
+    // 4. Bấm Ghim mục lần 2 (thành công, đổi revisionId): vẫn bảo toàn nháp đang gõ trên Article mới
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="handbook-pin-btn"]')!.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(container.querySelector('[data-testid="handbook-pin-btn"]')?.textContent).toBe('Đã ghim');
+    expect(container.querySelector<HTMLTextAreaElement>('.rs-note-details textarea')?.value).toBe(
+      'Nháp pha 10 mg / 100 mL',
+    );
   } finally {
     vi.useRealTimers();
   }
