@@ -17,7 +17,7 @@ try {
     # PowerShell 5.1 có thể chuyển stderr tiến độ của Tauri thành NativeCommandError.
     try {
         $ErrorActionPreference = 'Continue'
-        & $node "$PSScriptRoot\build-qa-exe.mjs" $Port $Ref
+        & $node "$PSScriptRoot\windows\build-qa-exe.mjs" $Port $Ref
         $buildExit = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = 'Stop'

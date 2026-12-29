@@ -8,7 +8,7 @@
   },
   "scripts": {
     "baseline": "node baseline.mjs",
-    "test": "node --test checks.mjs device-checks.mjs sysbar-checks.mjs axe-checks.mjs diff-checks.mjs capture-checks.mjs baseline-checks.mjs"
+    "test": "node --test checks/checks.mjs checks/device-checks.mjs checks/sysbar-checks.mjs checks/axe-checks.mjs checks/diff-checks.mjs checks/capture-checks.mjs checks/baseline-checks.mjs"
   },
   "dependencies": {
     "playwright-core": "1.66.0",
