@@ -12,7 +12,7 @@ import {
   type StudySessionSummaryDto,
 } from '../../lib/tauriApi';
 import type { WorkbenchLaunchPreset } from './WorkbenchView';
-import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
+import { clampActiveFocusMs, useFocusStopwatch } from '../../lib/useFocusStopwatch';
 import { useConfirm } from '../../app/ConfirmDialog';
 import { screenPause } from '../../app/screenPause';
 import { clearDrafts, flushDrafts, submissionSummary, writeDraft } from './sessionDrafts';
