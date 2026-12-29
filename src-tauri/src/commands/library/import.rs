@@ -2,7 +2,7 @@
 
 use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::android::pick_pdf_with_lease;
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use ash_core::library::{
     BookImportResult, PdfEngine, import_pdf_book_from_path, list_library_books,
     register_imported_pdf_in_library,

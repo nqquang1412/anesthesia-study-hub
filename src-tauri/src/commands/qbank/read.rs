@@ -1,6 +1,6 @@
 //! Các lệnh Tauri chỉ đọc cho QBank (thống kê và tìm kiếm FTS5).
 
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use ash_core::db::FtsSearchHit;
 use ash_core::qbank::{QBankStats, query_qbank_stats};
 use std::sync::Arc;

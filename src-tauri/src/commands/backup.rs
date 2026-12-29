@@ -2,18 +2,19 @@
 
 #[cfg(target_os = "android")]
 use crate::commands::ScopedDirFileCleanupGuard;
-use crate::commands::restore_runtime::{
+use crate::runtime::background::snapshot_db_for_auto_backup;
+use crate::runtime::restore_runtime::{
     PendingRestoreStore, RestorePreflightDto, RestoreRuntimeContext, RestoreTransactionRequest,
     confirm_restore_blocking, execute_restore_transaction, map_backup_error_code,
     preflight_backup_archive_blocking,
 };
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use crate::protocols::ashmedia::MediaTileCache;
 use ash_core::backup::{
     AUTO_BACKUP_KEEP_COUNT, AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions,
     RestoreSourceKind, StoreCountsSummary, create_backup_zip,
     ensure_daily_auto_backup_with_snapshot_and_pins, list_verified_backups,
-    sanitize_backup_display_name, snapshot_database_for_backup,
+    sanitize_backup_display_name,
 };
 #[cfg(test)]
 use ash_core::backup::restore_backup_zip;
@@ -250,15 +251,6 @@ pub async fn backup_list_verified(
     })
     .await
     .map_err(|e| format!("join backup_list_verified failed: {e}"))?
-}
-
-pub(crate) fn snapshot_db_for_auto_backup(
-    db_manager: &DbManager,
-    snapshot: ash_core::backup::DailySnapshot<'_>,
-) -> Result<i32, BackupError> {
-    db_manager
-        .with_conn(|conn| snapshot_database_for_backup(conn, snapshot).map_err(|e| e.to_string()))
-        .map_err(BackupError::CorruptDatabase)
 }
 
 #[tauri::command]

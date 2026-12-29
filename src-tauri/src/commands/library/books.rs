@@ -1,7 +1,7 @@
 //! Các lệnh Tauri quản lý danh mục và siêu dữ liệu sách trong Thư viện PDF.
 
 use crate::commands::knowledge::refresh_knowledge_index;
-use crate::commands::spike::AppState;
+use crate::runtime::state::AppState;
 use ash_core::library::{
     LibraryBookRecord, UpdateBookMetadataInput, delete_library_book, get_library_book,
     list_library_books, update_library_book_metadata,

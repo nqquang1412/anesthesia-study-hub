@@ -1,7 +1,7 @@
 //! Các lệnh Tauri chọn và nhập bộ câu hỏi GMHS (tích hợp sẵn và tệp ZIP Windows/Android).
 
 use crate::commands::ScopedDirFileCleanupGuard;
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use crate::qbank_pin::{PRIVATE_LEN, PRIVATE_SHA256};
 use ash_core::qbank::builtin::{BuiltinCatalog, BuiltinQbank, BuiltinStatus};
 use ash_core::qbank::{ImportSummary, QBankImportError, import_gmhs_zip};

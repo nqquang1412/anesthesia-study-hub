@@ -1,12 +1,11 @@
-//! Tạm giữ trạng thái runtime cốt lõi (`DbManager` và `AppState`) cho đến Đợt 4B.6
-//! khi gom cùng `restore_runtime.rs` sang `src-tauri/src/runtime/` và xóa tệp này.
-//! Toàn bộ 10 lệnh IPC từng nằm tại đây đã tách sang `window.rs`, `android.rs`,
-//! `library/legacy_pdf.rs` và `diagnostics.rs` ở Đợt 4B.5.
+//! Trạng thái runtime cốt lõi của host `ash-app`: `DbManager` và `AppState`.
 
-use crate::commands::restore_runtime::{
-    BackgroundServicesController, PendingRestoreStore, StorageActivityGate, StoreHealthState,
-};
 use crate::protocols::ashmedia::MediaTileCache;
+use crate::runtime::background::BackgroundServicesController;
+use crate::runtime::cross_book;
+use crate::runtime::restore_runtime::{
+    PendingRestoreStore, StorageActivityGate, StoreHealthState,
+};
 use ash_core::backup::{
     StartupRecoveryOutcome, inspect_startup_recovery_and_clean_disposable_tmp,
 };
@@ -27,7 +26,7 @@ pub struct DbManager {
     pub(crate) image_epoch: AtomicU64,
     pub(crate) image_request: AtomicU64,
     pub(crate) revealed_card: Mutex<Option<(String, i64)>>,
-    pub cross_book: super::library::cross_book::Service,
+    pub cross_book: cross_book::Service,
     pub storage_op_lock: Arc<Mutex<()>>,
     pub activity_gate: Arc<StorageActivityGate>,
     health: Mutex<StoreHealthState>,

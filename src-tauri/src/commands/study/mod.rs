@@ -68,7 +68,7 @@ pub(crate) mod tests {
     };
     use crate::commands::SrsRatingParam;
     use crate::commands::knowledge::refresh_knowledge_index;
-    use crate::commands::spike::DbManager;
+    use crate::runtime::state::DbManager;
     use ash_core::flashcards::{CreateFlashcardInput, FlashcardCardType, create_flashcard};
     use ash_core::knowledge::KnowledgeIndex;
     use ash_core::qbank::{StudyMode, StudySessionStatus, pause_tutor_session};

@@ -2,13 +2,14 @@ mod qbank_pin;
 pub mod commands;
 pub mod platform;
 pub mod protocols;
+pub mod runtime;
 
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, PdfEngine};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
-use commands::restore_runtime::BackgroundServicesController;
-use commands::spike::{AppState, DbManager};
+use runtime::background::BackgroundServicesController;
+use runtime::state::{AppState, DbManager};
 #[cfg(windows)]
 use commands::ui_prefs::legacy;
 use protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
@@ -274,9 +275,9 @@ pub fn run() {
                 DbManager::initialize_from_layout(&storage_layout)
                     .map_err(|e| format!("initialize DbManager failed: {e}"))?,
             );
-            let startup_now_ms = commands::current_epoch_ms()?;
+            let startup_now_ms = runtime::current_epoch_ms()?;
             let pinned_internal_backups = Arc::new(Mutex::new(HashSet::new()));
-            let pending_restore = Arc::new(commands::restore_runtime::PendingRestoreStore::new(
+            let pending_restore = Arc::new(runtime::restore_runtime::PendingRestoreStore::new(
                 &storage_layout.tmp_dir,
                 Arc::clone(&pinned_internal_backups),
             ));
@@ -602,9 +603,9 @@ pub fn run() {
                     let app = _app.clone();
                     tauri::async_runtime::spawn_blocking(move || {
                         if let (Some(state), Ok(now_ms)) =
-                            (app.try_state::<AppState>(), commands::current_epoch_ms())
+                            (app.try_state::<AppState>(), runtime::current_epoch_ms())
                         {
-                            commands::restore_runtime::run_daily_auto_backup_serialized(
+                            runtime::background::run_daily_auto_backup_serialized(
                                 &state.db_manager,
                                 &state.storage_layout,
                                 &state.pinned_internal_backups,
@@ -626,7 +627,7 @@ pub fn run() {
 #[test]
 fn reopening_checks_verified_auto_backups_at_the_utc_day_boundary() {
     use ash_core::backup::list_verified_backups;
-    use commands::restore_runtime::run_daily_auto_backup_serialized;
+    use runtime::background::run_daily_auto_backup_serialized;
 
     let tmp = tempfile::tempdir().unwrap();
     let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();

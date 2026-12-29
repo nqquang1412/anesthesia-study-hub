@@ -1,6 +1,6 @@
 //! Các lệnh Tauri xem trước câu hỏi QBank.
 
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::qbank::has_active_in_progress_exam;
 use ash_core::qbank::preview::{

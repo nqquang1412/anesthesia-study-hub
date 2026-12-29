@@ -1,7 +1,7 @@
 //! Các lệnh Tauri quản lý vòng đời phiên học QBank (Gia sư và Thi thử).
 
 use super::StudyCreateSessionInput;
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::qbank::{
     StudyMode, StudySessionStateDto, StudySessionSummaryDto, create_study_session,

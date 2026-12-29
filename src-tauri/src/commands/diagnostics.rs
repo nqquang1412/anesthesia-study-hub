@@ -1,6 +1,6 @@
 //! Các lệnh Tauri thông tin runtime và tự kiểm tra chẩn đoán (vẽ SVG Arimo, niêm phong bí mật nền tảng).
 
-use crate::commands::spike::AppState;
+use crate::runtime::state::AppState;
 use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, MAX_OPEN_DOCUMENTS};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;

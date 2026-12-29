@@ -6,8 +6,6 @@ pub mod flashcards;
 pub mod knowledge;
 pub mod library;
 pub mod qbank;
-pub mod restore_runtime;
-pub mod spike;
 pub mod studio;
 pub mod resources;
 pub mod study;
@@ -23,7 +21,6 @@ use ash_core::srs::SrsRating;
 use ash_storage::StorageLayout;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SrsRatingParam(pub SrsRating);
@@ -74,10 +71,7 @@ impl<'de> serde::Deserialize<'de> for SrsRatingParam {
 }
 
 pub(crate) fn current_epoch_ms() -> Result<i64, String> {
-    let dur = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| format!("system clock error: {e}"))?;
-    i64::try_from(dur.as_millis()).map_err(|_| "system clock overflow".to_string())
+    crate::runtime::current_epoch_ms()
 }
 
 pub(crate) struct ScopedDirFileCleanupGuard(Option<PathBuf>);
