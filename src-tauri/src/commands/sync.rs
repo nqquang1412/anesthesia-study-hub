@@ -23,7 +23,7 @@ use {
 };
 
 use crate::commands::ScopedDirFileCleanupGuard;
-use crate::commands::library::refresh_knowledge_index;
+use crate::commands::knowledge::refresh_knowledge_index;
 use crate::commands::spike::{AppState, DbManager};
 
 pub(crate) fn oauth_build_config() -> OAuthBuildConfig {

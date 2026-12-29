@@ -1,6 +1,6 @@
 pub mod analytics;
-pub mod cross_book;
 pub mod flashcards;
+pub mod knowledge;
 pub mod library;
 pub mod qbank;
 pub mod restore_runtime;

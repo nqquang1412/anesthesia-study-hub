@@ -144,7 +144,7 @@ pub struct DbManager {
     pub(crate) image_epoch: AtomicU64,
     pub(crate) image_request: AtomicU64,
     pub(crate) revealed_card: Mutex<Option<(String, i64)>>,
-    pub cross_book: super::cross_book::Service,
+    pub cross_book: super::library::cross_book::Service,
     pub storage_op_lock: Arc<Mutex<()>>,
     pub activity_gate: Arc<StorageActivityGate>,
     health: Mutex<StoreHealthState>,
