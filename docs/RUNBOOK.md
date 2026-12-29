@@ -170,13 +170,13 @@ if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra kết quả IME và khôi phục th
   3. `frontend` (`ubuntu-latest`): `npm ci`, `npx tsc --noEmit`, `npm test -- --run` với **`CI=true`** (không gỡ biến `CI`), `npm run build` và `Assert-DistOfflineOnly`.
   4. `kotlin-android-bridge` (`ubuntu-latest`): kiểm tra `AndroidManifest.xml` (`allowBackup="false"`, `extractNativeLibs="false"`, `0` quyền cấm), sinh cấu hình Gradle tạm từ `cargo metadata --locked` và chạy `./gradlew :ash-android-bridge:testDebugUnitTest`.
   5. `rust-windows` (`windows-latest`): tải & đối chiếu SHA-256 `PDFium`, dựng `dist/index.html` tối thiểu cho `tauri::generate_context!()`, chạy `cargo clippy --workspace --locked --all-targets -- -D warnings` và `cargo test --workspace --locked`.
-  6. `architecture` (Ubuntu) báo thay đổi phụ thuộc theo SHA khi sửa nguồn frontend, cấu hình, gói npm hoặc script phân tích. Đổi riêng hồ sơ chuyên viên hoặc tài liệu đội cũng kích hoạt kiểm thử frontend.
+  6. `architecture` (Ubuntu) chặn vi phạm luật bắt buộc khi sửa nguồn frontend, cấu hình, gói npm hoặc script phân tích: vòng import giá trị mới, import mới từ Thẻ ghi nhớ sang Bàn học (`flashcards → workbench`), PR thiếu SHA nền (`ARCH_REQUIRE_BASE=true`), hoặc lỗi phân tích; PR được so theo `merge-base` với nhánh nền, còn import chéo hợp lệ khác chỉ liệt kê để rà soát. Đổi riêng hồ sơ chuyên viên hoặc tài liệu đội cũng kích hoạt kiểm thử frontend.
   7. `qa` (Windows) chạy `npm ci --prefix scripts/qa --ignore-scripts --include=dev` rồi `npm test --prefix scripts/qa` khi sửa bộ công cụ QA hoặc workflow. Không cần thiết bị. Các ca đối chiếu bản dựng lịch sử chỉ chạy khi có EXE tương ứng. Kết quả bỏ qua không chứng minh bản dựng đạt.
 - **Nguyên tắc tối giản & giới hạn Phase 4B:** Toàn bộ action bên thứ ba đều pin theo commit SHA đầy đủ, `permissions: contents: read` ở cấp workflow, và **0** secrets/signing keystore/`data/` trên GitHub Actions. Kiểm tra lỗ hổng phụ thuộc (`cargo audit`, `npm audit`, Dependabot) **chưa** triển khai trong CI ở Phase 4B và được đưa vào backlog **Phase 6**. Đóng gói Windows Portable (`.exe`), build Android Release APK, kiểm thử trên thiết bị thật và bài test mock `650 MiB` (`--ignored`) tiếp tục chạy cục bộ qua [`verify-slice4-release.ps1`](../scripts/verify-slice4-release.ps1).
 
 #### Đọc báo cáo phụ thuộc
 
-Hai job mới chỉ cảnh báo. Xem phần tóm tắt của **ASH Architecture** trong Actions. Bản PR dùng SHA nền và SHA đầu nhánh. Bản push dùng SHA trước và sau. Chạy thủ công hoặc thiếu SHA nền chỉ cho số đo hiện tại. Nếu SHA không hợp lệ, thiếu lịch sử hoặc phân tích lỗi, kiểm tra lại đầu vào trước khi kết luận.
+Job `qa` vẫn ở chế độ cảnh báo; riêng **ASH Architecture** đã chuyển sang chế độ chặn cho 3 luật bắt buộc (vòng import giá trị mới, import mới `flashcards → workbench`, PR thiếu SHA nền khi `ARCH_REQUIRE_BASE=true` trên sự kiện `pull_request`) và khi phân tích lỗi. `architecture:report` so sánh theo `merge-base` giữa SHA nền và SHA đầu nhánh, thoát mã `2` khi vi phạm luật và mã `1` khi lỗi phân tích; trên sự kiện `push` hoặc `workflow_dispatch` (`ARCH_REQUIRE_BASE=false`), thiếu SHA nền chỉ cảnh báo và ghi số đo hiện tại. Nếu luật báo sai, lưu ca tái hiện rồi đưa lại `continue-on-error: true` cấp job trong `.github/workflows/ci.yml` qua PR theo quy trình review chuẩn.
 
 Tại máy, dùng Node 24 và `npm ci`. Chạy từ gốc kho trong PowerShell. Lệnh đo các blob đã commit, bỏ qua thay đổi chưa commit. Thay `origin/main` bằng commit nền cần so khi cần.
 
@@ -188,6 +188,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Không tìm thấy mốc nền' }
 $env:ARCH_HEAD_SHA = git rev-parse --verify HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Không tìm thấy HEAD' }
 npm run architecture:report
+if ($LASTEXITCODE -eq 2) { throw 'Vi phạm luật bắt buộc ASH Architecture' }
 if ($LASTEXITCODE -ne 0) { throw 'Không tạo được báo cáo' }
 ```
 
