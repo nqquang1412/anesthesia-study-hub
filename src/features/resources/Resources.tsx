@@ -40,11 +40,16 @@ import {
   type Catalog,
   type Detail,
   type Draft,
+  type OsceViewMode,
   type Run,
 } from './model';
-import { Editor, Preview, splitClinicalBullets, type OsceViewMode } from './Editor';
-import type { SiblingDrugItem } from './DrugMonograph';
-import { Calculate, Citation, Practice } from './Practice';
+import { Citation } from './Citation';
+import { Preview } from './Preview';
+import { Editor } from './editor/Editor';
+import { Calculate } from './handbook/Calculate';
+import type { SiblingDrugItem } from './handbook/DrugMonograph';
+import { splitClinicalBullets } from './osce/OsceRubric';
+import { Practice } from './osce/Practice';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './resources.css';
 
@@ -977,6 +982,7 @@ export function Resources({
     run(r);
   }
   async function open(itemId: string, options?: { silentFocus?: boolean }) {
+    if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     autoSelectPendingRef.current = false;
     suppressFocusRef.current = Boolean(options?.silentFocus);
     if (!options?.silentFocus && menu.current?.contains(document.activeElement))
@@ -988,7 +994,7 @@ export function Resources({
     let opened = false;
     try {
       const d = await request<Detail>('resource_get', { itemId });
-      if (n === seq.current) {
+      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) {
         opened = true;
         // Vẫn mở đúng mục được yêu cầu nếu bản đọc cũ về sau khi lưu.
         // Không thay một bản mới hơn hoặc trạng thái xung đột đang hiển thị.
@@ -1015,7 +1021,9 @@ export function Resources({
         reload((x) => x + 1);
       }
     } catch (e) {
-      if (n === seq.current) tell(message(e));
+      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) {
+        tell(message(e));
+      }
     } finally {
       if (!opened && options?.silentFocus) suppressFocusRef.current = false;
       if (opening.current === pending) opening.current = null;

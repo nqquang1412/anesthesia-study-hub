@@ -21,8 +21,8 @@ import {
   type DrugSpec,
   type DrugSummary,
   type IsoDrugClass,
-} from './model';
-import './resources.css';
+} from '../model';
+import '../resources.css';
 
 const ADULT_WEIGHT_PRESETS = ['50', '60', '70', '80'] as const;
 const PEDIATRIC_WEIGHT_PRESETS = ['10', '20', '30'] as const;

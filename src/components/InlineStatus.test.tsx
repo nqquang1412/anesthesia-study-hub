@@ -12,7 +12,7 @@ import {
 } from '../lib/storeGeneration';
 import { BUSY_DELAY_MS, BUSY_MIN_HOLD_MS, useBusyAction } from '../lib/useDelayedBusy';
 import { Resources } from '../features/resources/Resources';
-import { Editor } from '../features/resources/Editor';
+import { Editor } from '../features/resources/editor/Editor';
 import { RestorePreflightDialog } from '../features/settings/RestorePreflightDialog';
 import { SyncAndBackupPanel } from '../features/settings/SyncAndBackupPanel';
 import { SettingsView } from '../features/settings/SettingsView';

@@ -1,6 +1,6 @@
 import { Eye, Info, RotateCcw } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Body, Edge, NodeTone, Step } from './model';
+import type { Body, Edge, NodeTone, Step } from '../model';
 
 type LadderTier = {
   branch: Step;

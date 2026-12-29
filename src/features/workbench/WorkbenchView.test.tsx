@@ -10157,4 +10157,77 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
     expect(monograph).not.toBeNull();
     expect(monograph?.textContent).toContain('Phục vụ học tập, không thay thế phác đồ lâm sàng');
   });
+
+  it('Chế độ Gia sư chưa trả lời không gọi resource_list và không hiện chip thuốc; chỉ hiện sau khi trả lời', async () => {
+    setViewportDesktop(true);
+    const drugCatalogMock = {
+      items: [
+        {
+          builtin: true,
+          itemId: 'drug-propofol',
+          kind: 'drug',
+          category: 'iv_anesthetic',
+          title: 'Propofol · đọc nhãn 10 mg/mL',
+          source: 'DailyMed',
+          version: '2024',
+          conflict: false,
+          saved: false,
+          due: null,
+          last: null,
+          isoClass: 'induction',
+          highAlert: true,
+        },
+      ],
+      total: 1,
+      pending: 0,
+      packErrors: [],
+      drafts: [],
+    };
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'resource_list') return drugCatalogMock;
+      return undefined;
+    });
+
+    // 1. Gia sư chưa trả lời: tuyệt đối KHÔNG gọi resource_list và KHÔNG hiển thị chip gợi ý thuốc
+    const unansweredTutor = makeTutorState(false, 1);
+    unansweredTutor.session.id = 'session-tutor-unanswered-drug-gate';
+    unansweredTutor.activeItem.stem = 'Khởi mê bằng Propofol trong gây mê toàn thân.';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(unansweredTutor);
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialSessionId={unansweredTutor.session.id}
+          onOpenResource={vi.fn()}
+        />,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container!.querySelector('[data-testid="workbench-mentioned-drugs"]')).toBeNull();
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith('resource_list', expect.anything());
+
+    // 2. Sau khi đã trả lời: mới nạp resource_list và hiển thị chip gợi ý thuốc
+    const answeredTutor = makeTutorState(true, 1);
+    answeredTutor.session.id = 'session-tutor-answered-drug-gate';
+    answeredTutor.activeItem.stem = 'Khởi mê bằng Propofol trong gây mê toàn thân.';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(answeredTutor);
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialSessionId={answeredTutor.session.id}
+          onOpenResource={vi.fn()}
+        />,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('resource_list', expect.anything());
+    expect(container!.querySelector('[data-testid="workbench-drug-chip-drug-propofol"]')).not.toBeNull();
+  });
 });

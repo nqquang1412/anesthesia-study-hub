@@ -1,6 +1,6 @@
 import { BookOpen, Bookmark, ExternalLink, Highlighter, Layers, Pill, X } from 'lucide-react';
 import { type TermEvidenceItem, type TermSourceKind } from '../../lib/tauriApi';
-import type { MentionedDrug } from '../resources/drugMatcher';
+import type { MentionedDrug } from '../resources/handbook/drugMatcher';
 import './knowledge.css';
 
 export interface TermInspectorCardProps {

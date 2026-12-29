@@ -8,6 +8,7 @@ export const kinds = {
   drug: 'Thẻ thuốc',
 };
 export type Kind = keyof typeof kinds;
+export type OsceViewMode = 'flow' | 'rubric';
 
 export const drugCategories = {
   iv_anesthetic: 'Thuốc mê & An thần',
