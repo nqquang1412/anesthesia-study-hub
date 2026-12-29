@@ -82,12 +82,14 @@ function Sources({
   body,
   itemId,
   revisionId,
+  mountGen,
   openBook,
   close,
 }: {
   body: Body;
   itemId: string;
   revisionId: string;
+  mountGen: number;
   openBook: Props['openBook'];
   close: () => void;
 }) {
@@ -103,16 +105,17 @@ function Sources({
   }, []);
   const findAction = useBusyAction<string>({ resetImmediate: Boolean(error) });
   async function find(source: string) {
+    if (!liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
     await findAction.run(source, async () => {
       tell('');
       try {
         const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
-        if (liveRef.current) {
+        if (liveRef.current && isStoreGenerationCurrent(mountGen)) {
           set((prev) => ({ ...prev, [source]: found }));
         }
       } catch (e) {
         findAction.resetVisual();
-        if (liveRef.current) tell(message(e));
+        if (liveRef.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
       }
     });
   }
@@ -827,6 +830,7 @@ function Article({
           body={b}
           itemId={id}
           revisionId={rev}
+          mountGen={mountGen}
           openBook={openBook}
           close={() => show(false)}
         />
@@ -957,6 +961,7 @@ export function Resources({
   }, [detail?.itemId, draft, practice?.runId, focused]);
   function close() {
     seq.current++;
+    suppressFocusRef.current = false;
     set(undefined);
     edit(undefined);
     run(undefined);
@@ -965,11 +970,13 @@ export function Resources({
   }
   function startEditing(next: Draft) {
     seq.current++;
+    suppressFocusRef.current = false;
     tell('');
     edit(next);
   }
   async function openDraft(item: Catalog['drafts'][number]) {
     if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
+    suppressFocusRef.current = false;
     const n = ++seq.current;
     try {
       const next = await request<Draft>('resource_draft_get', item);
@@ -1138,6 +1145,7 @@ export function Resources({
   }
   async function resume(runId: string) {
     if (!isStoreGenerationCurrent(mountGen)) return;
+    suppressFocusRef.current = false;
     const n = ++seq.current;
     try {
       let r = await request<Run>('osce_resume', { runId });
@@ -1335,6 +1343,7 @@ export function Resources({
     autoSelectPendingRef.current = false;
     seq.current++;
     listSeq.current++;
+    suppressFocusRef.current = false;
     previousFocus.current = null;
     checkSelection.current = true;
     reportListError('');

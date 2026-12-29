@@ -1296,3 +1296,168 @@ it('open() silentFocus bị thay thế không xóa cờ suppressFocus của lư�
     vi.useRealTimers();
   }
 });
+
+it('Sources.find() bỏ qua kết quả/lỗi về muộn và chặn gọi mới sau khi đổi thế hệ kho', async () => {
+  const body = create('osce').payload;
+  body.sources[0].author = 'Tác giả QA';
+  let resolveSources!: (value: unknown) => void;
+  let rejectSources!: (reason?: unknown) => void;
+
+  // 1) Resolve về muộn sau invalidateStoreGeneration -> bỏ qua, đồng thời chặn lần bấm mới
+  mock.mockImplementation((op) => {
+    if (op === 'resource_get') {
+      return Promise.resolve({
+        itemId: 'qa-src-ok',
+        heads: [{ revisionId: 'r1', payload: body, deleted: false, updated: 1 }],
+        notes: [],
+        due: null,
+        history: [],
+      });
+    }
+    if (op === 'resource_sources') {
+      return new Promise((resolve, reject) => {
+        resolveSources = resolve;
+        rejectSources = reject;
+      });
+    }
+    return Promise.resolve({ items: [], total: 0, drafts: [], pending: 0, packErrors: [] });
+  });
+
+  await act(async () => root.render(<Resources key="src-ok" initial="qa-src-ok" openBook={vi.fn()} exit={vi.fn()} />));
+  await act(async () => button('Xem nguồn').click());
+  const dialogOk = container.querySelector('dialog.rs-sources[open]')!;
+  const findBtnOk = Array.from(dialogOk.querySelectorAll('button')).find((b) => b.textContent === 'Tìm trong Thư viện')!;
+  await act(async () => findBtnOk.click());
+  expect(mock.mock.calls.filter(([op]) => op === 'resource_sources')).toHaveLength(1);
+
+  act(() => {
+    invalidateStoreGeneration();
+  });
+  await act(async () => {
+    resolveSources([{ bookId: 'b1', bookTitle: 'Giáo trình cũ', pageIndex: 4 }]);
+    await Promise.resolve();
+  });
+  expect(dialogOk.textContent).not.toContain('Giáo trình cũ');
+
+  // Bấm tìm lại trên cùng mount sau khi đổi thế hệ kho -> chặn ngay, không gọi thêm resource_sources
+  await act(async () => findBtnOk.click());
+  expect(mock.mock.calls.filter(([op]) => op === 'resource_sources')).toHaveLength(1);
+
+  // 2) Reject về muộn sau invalidateStoreGeneration -> không hiển thị alert lỗi cũ
+  act(() => {
+    __resetStoreGenerationForTest();
+  });
+  await act(async () => root.render(<Resources key="src-err" initial="qa-src-err" openBook={vi.fn()} exit={vi.fn()} />));
+  await act(async () => button('Xem nguồn').click());
+  const dialogErr = container.querySelector('dialog.rs-sources[open]')!;
+  const findBtnErr = Array.from(dialogErr.querySelectorAll('button')).find((b) => b.textContent === 'Tìm trong Thư viện')!;
+  await act(async () => findBtnErr.click());
+
+  act(() => {
+    invalidateStoreGeneration();
+  });
+  await act(async () => {
+    rejectSources('stale_store');
+    await Promise.resolve();
+  });
+  expect(dialogErr.querySelector('[role="alert"]')).toBeNull();
+});
+
+it.each(['startEditing', 'close', 'changeResults'] as const)(
+  'reset suppressFocusRef trong %s để không nuốt tiêu điểm sau lượt silentFocus bị hủy',
+  async (scenario) => {
+    vi.useFakeTimers();
+    const layoutWidthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return (this as HTMLElement).classList?.contains('rs-layout') ? 1000 : 0;
+      },
+    });
+    const pendingGets = new Map<string, (value: unknown) => void>();
+    const osceBody = create('osce').payload;
+    osceBody.title = 'Trạm A';
+
+    mock.mockImplementation((op, args) => {
+      const req = (args as { request?: { osce?: boolean; filter?: string; itemId?: string } })?.request;
+      if (op === 'resource_list') {
+        if (req?.osce === false || req?.filter === 'due') {
+          return Promise.resolve({ items: [], total: 0, drafts: [], pending: 0, packErrors: [] });
+        }
+        return Promise.resolve({
+          items: [
+            {
+              itemId: 'osce-a',
+              title: 'Trạm A',
+              source: 'QA',
+              version: '1',
+              kind: 'osce',
+              builtin: false,
+              saved: false,
+              conflict: false,
+              due: null,
+              last: null,
+            },
+          ],
+          total: 1,
+          drafts: [],
+          pending: 0,
+          packErrors: [],
+        });
+      }
+      if (op === 'resource_get' && req?.itemId) {
+        return new Promise((resolve) => {
+          pendingGets.set(req.itemId!, resolve);
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    try {
+      await act(async () => root.render(<Resources key={`suppress-${scenario}`} openBook={vi.fn()} exit={vi.fn()} />));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      // Auto-select đã bật silentFocus và đang chờ resource_get('osce-a')
+      expect(pendingGets.has('osce-a')).toBe(true);
+
+      if (scenario === 'startEditing') {
+        await act(async () => button('Tạo trạm').click());
+      } else if (scenario === 'close') {
+        // Đổi tab sang Sổ tay gọi close(), danh mục rỗng nên không chạy silentFocus thứ hai
+        await act(async () => button('Sổ tay').click());
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        await act(async () => button('Thêm mục').click());
+      } else {
+        // Đổi bộ lọc gọi changeResults(), hủy lượt silentFocus đang bay
+        await act(async () => button('Đến hạn').click());
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        await act(async () => button('Tạo trạm').click());
+      }
+
+      // Lượt resource_get cũ trả về muộn vẫn bị bỏ qua và không cướp tiêu điểm khỏi trình soạn thảo
+      await act(async () => {
+        pendingGets.get('osce-a')!({
+          itemId: 'osce-a',
+          heads: [{ revisionId: 'r-a', payload: osceBody, deleted: false, updated: 1 }],
+          notes: [],
+          due: null,
+          history: [],
+        });
+        await Promise.resolve();
+      });
+
+      const editorHeading = container.querySelector<HTMLElement>('.rs-panel:not(.rs-menu) h2');
+      expect(editorHeading).not.toBeNull();
+      expect(document.activeElement).toBe(editorHeading);
+    } finally {
+      if (layoutWidthDesc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', layoutWidthDesc);
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      vi.useRealTimers();
+    }
+  },
+);

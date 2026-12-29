@@ -1,6 +1,6 @@
 import { useBackLayer } from '../../lib/backStack';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
-import { useDraftBack, useDraftGuard, useSectionLeave } from '../../components/ConfirmDialog';
+import { useDraftBack, useDraftGuard, useSectionDraft, useSectionLeave } from '../../components/ConfirmDialog';
 import {
   ArrowLeft,
   Bookmark,
@@ -20,6 +20,7 @@ import {
   type FormEvent,
   type Ref,
   type RefObject,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -85,6 +86,7 @@ export interface LibrarySidebarProps {
   onDeleteBook: (bookId: string) => Promise<boolean | void>;
   onJumpToPage: (pageIndex: number, highlightId?: string | null) => void;
   onRenameBookmark: (bookmarkId: string, label: string) => Promise<boolean | void>;
+  isSavingBookmark?: boolean;
   onDeleteBookmark: (bookmarkId: string) => Promise<boolean | void>;
 }
 
@@ -169,8 +171,16 @@ export function LibrarySidebar({
   onDeleteBook,
   onJumpToPage,
   onRenameBookmark,
+  isSavingBookmark = false,
   onDeleteBookmark,
 }: LibrarySidebarProps) {
+  const mountedRef = useRef<boolean>(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const composingRef = useRef<boolean>(false);
   const withoutCard = useMemo(() => highlightCardCounts &&
     highlights.filter(hl => !highlightCardCounts[hl.id]), [highlights, highlightCardCounts]);
@@ -193,6 +203,13 @@ export function LibrarySidebar({
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
 
   const [bookmarkDraft, setBookmarkDraft] = useState<{ id: string; label: string } | null>(kept?.bookmark ?? null);
+  const [localSavingBookmarkCount, setLocalSavingBookmarkCount] = useState<number>(0);
+  const localSavingBookmarkCountRef = useRef<number>(0);
+  const checkLocalSavingBookmark = useCallback(
+    () => (localSavingBookmarkCountRef.current > 0 ? 'busy' : 'clean'),
+    [],
+  );
+  useSectionDraft(checkLocalSavingBookmark);
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
@@ -240,7 +257,8 @@ export function LibrarySidebar({
     if (tab !== activeTab) dismissBookmark(() => setActiveTab(tab));
   };
   const hasDraft = metaDirty || bookmarkDirty;
-  const guardSidebar = useDraftGuard(hasDraft, isSavingMeta);
+  const savingBookmark = isSavingBookmark || localSavingBookmarkCount > 0;
+  const guardSidebar = useDraftGuard(hasDraft, isSavingMeta || savingBookmark);
   useEffect(() => { if (hasDraft) onEdit?.(); }, [hasDraft]);
   useLayoutEffect(() => {
     if (!draftRef) return;
@@ -251,7 +269,10 @@ export function LibrarySidebar({
     } : null;
   });
   const leaveReader = useSectionLeave();
-  useImperativeHandle(leaveGuardRef, () => guardSidebar);
+  useImperativeHandle(leaveGuardRef, () => (close: () => void) => {
+    if (localSavingBookmarkCountRef.current > 0) return;
+    guardSidebar(close);
+  });
 
   useEffect(() => {
     if (books.length <= 1) {
@@ -349,13 +370,20 @@ export function LibrarySidebar({
     if (!clean) {
       return;
     }
+    localSavingBookmarkCountRef.current += 1;
+    setLocalSavingBookmarkCount(localSavingBookmarkCountRef.current);
     try {
       const ok = await onRenameBookmark(bookmarkDraft.id, clean);
-      if (ok !== false) {
+      if (ok !== false && mountedRef.current) {
         setBookmarkDraft(current => current === bookmarkDraft ? null : current);
       }
     } catch {
       // Parent handler populates errorMessage when available
+    } finally {
+      localSavingBookmarkCountRef.current = Math.max(0, localSavingBookmarkCountRef.current - 1);
+      if (mountedRef.current) {
+        setLocalSavingBookmarkCount(localSavingBookmarkCountRef.current);
+      }
     }
   };
 
