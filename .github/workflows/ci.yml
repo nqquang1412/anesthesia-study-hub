@@ -55,6 +55,7 @@ jobs:
               - 'tests/**'
               - 'scripts/ds-*'
               - 'scripts/ds-*/**'
+              - 'scripts/design-system/**'
               - 'stylelint.config.mjs'
               - 'docs/design/TOKENS.md'
               - 'scripts/run-vitest.*'

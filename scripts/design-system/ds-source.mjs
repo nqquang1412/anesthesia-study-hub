@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import stylelint from 'stylelint';
 import ts from 'typescript';
-import config from '../stylelint.config.mjs';
+import config from '../../stylelint.config.mjs';
 
 export const imeFile = 'src/app/useImeSafeFocus.ts';
 export const imeNames = ['--android-inset-top', '--android-inset-bottom', '--ime-inset', '--visible-height', '--visible-top'];

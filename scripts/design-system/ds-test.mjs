@@ -304,7 +304,7 @@ test('chỉ đổi một tệp của bộ kiểm, mốc, cấu hình hoặc cata
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
   const block = ci.split('            frontend:')[1].split('            kotlin:')[0];
   const patterns = [...block.matchAll(/- '([^']+)'/g)].map(m => m[1]);
-  for (const file of ['scripts/ds-metrics.mjs', 'scripts/ds-scale-check.mjs', 'scripts/ds-test.mjs', 'scripts/ds-fixtures.mjs', debtFile,
+  for (const file of ['scripts/design-system/ds-metrics.mjs', 'scripts/design-system/ds-scale-check.mjs', 'scripts/design-system/ds-test.mjs', 'scripts/design-system/ds-fixtures.mjs', debtFile,
     'stylelint.config.mjs', 'docs/design/TOKENS.md', 'package.json', 'package-lock.json']) {
     assert.ok(patterns.some(p => matchesGlob(file, p)), file);
   }
@@ -331,10 +331,10 @@ test('CLI kiểm catalog kể cả khi Node không cấp import.meta.main, impor
     syncBuiltinESMExports();
   `;
   const run = (...args) => spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(setup), ...args], { encoding: 'utf8' });
-  const imported = run('--input-type=module', '-e', "await import('./scripts/ds-catalog.mjs')");
+  const imported = run('--input-type=module', '-e', "await import('./scripts/design-system/ds-catalog.mjs')");
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, '');
-  const stale = run('scripts/ds-catalog.mjs', '--check');
+  const stale = run('scripts/design-system/ds-catalog.mjs', '--check');
   assert.equal(stale.status, 1, stale.stderr);
   assert.match(stale.stderr, /Danh mục token đã cũ/);
 });
