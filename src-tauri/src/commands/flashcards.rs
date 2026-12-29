@@ -1,5 +1,5 @@
 use crate::commands::knowledge::refresh_knowledge_index;
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use crate::commands::{ScopedDirFileCleanupGuard, SrsRatingParam};
 use ash_core::flashcards::{
     CreateFlashcardInput, FlashcardCardType, FlashcardDeckRecord, FlashcardError,
@@ -666,7 +666,7 @@ pub async fn flashcard_capture_image_android(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::spike::DbManager;
+    use crate::runtime::state::DbManager;
     use crate::protocols::ashmedia::{
         DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache, handle_ashmedia_request,
     };

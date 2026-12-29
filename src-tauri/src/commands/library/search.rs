@@ -1,6 +1,6 @@
 //! Các lệnh Tauri tìm kiếm nội dung trong một sách PDF đang mở.
 
-use crate::commands::spike::AppState;
+use crate::runtime::state::AppState;
 use ash_core::library::PdfSearchBatchResult;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

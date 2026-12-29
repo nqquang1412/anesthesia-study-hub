@@ -1,6 +1,6 @@
 //! Các lệnh Tauri cho vòng đời trình đọc PDF, vị trí đọc và liên kết ngoài.
 
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use ash_core::library::{
     LibraryBookRecord, LibraryStoreError, PdfEngine, PdfPageMetrics, PdfPageTextLayout, PdfTocItem,
     ReadingPositionRecord, get_library_book, get_reading_position, sanitize_pdf_external_url,

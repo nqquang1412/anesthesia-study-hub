@@ -1,7 +1,7 @@
 //! Các lệnh Tauri quản lý dấu trang, highlight và gợi ý thẻ thuật ngữ trong sách PDF.
 
 use crate::commands::knowledge::refresh_knowledge_index;
-use crate::commands::spike::AppState;
+use crate::runtime::state::AppState;
 use ash_core::library::{
     CreateHighlightInput, LibraryBookmarkRecord, LibraryHighlightRecord, UpdateHighlightInput,
     create_bookmark, create_highlight, delete_bookmark, delete_highlight, list_bookmarks,

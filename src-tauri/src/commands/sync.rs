@@ -24,7 +24,7 @@ use {
 
 use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::knowledge::refresh_knowledge_index;
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 
 pub(crate) fn oauth_build_config() -> OAuthBuildConfig {
     let desktop_client_id = option_env!("ASH_GOOGLE_DESKTOP_CLIENT_ID")

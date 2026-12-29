@@ -3,7 +3,7 @@ use std::sync::Arc;
 use ash_core::analytics::{DashboardSnapshot, query_dashboard_snapshot};
 use tauri::State;
 
-use crate::commands::spike::AppState;
+use crate::runtime::state::AppState;
 
 #[tauri::command]
 pub async fn dashboard_get_snapshot(

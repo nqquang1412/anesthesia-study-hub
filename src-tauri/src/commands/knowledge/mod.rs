@@ -1,6 +1,6 @@
 //! Nhóm lệnh Tauri cho chỉ mục Tri thức (`KnowledgeIndex`) và tra cứu trích dẫn.
 
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::state::{AppState, DbManager};
 use ash_core::knowledge::{
     KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, ResolvedCitation, TermEvidenceItem,
     resolve_citation_against_books_in_dir,
@@ -90,7 +90,7 @@ pub async fn knowledge_resolve_citation(
 #[cfg(test)]
 mod tests {
     use super::refresh_knowledge_index;
-    use crate::commands::spike::DbManager;
+    use crate::runtime::state::DbManager;
     use crate::test_support::{acquire_test_pdf_engine, build_single_page_pdf};
     use ash_core::knowledge::KnowledgeIndex;
     use ash_core::library::{create_bookmark, import_pdf_book_from_path};

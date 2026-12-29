@@ -18,7 +18,7 @@ mod tests {
     use super::reader::open_library_book_blocking;
     use crate::commands::knowledge::refresh_knowledge_index;
     use crate::commands::backup::execute_backup_restore;
-    use crate::commands::spike::DbManager;
+    use crate::runtime::state::DbManager;
     use crate::protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
     use crate::test_support::{acquire_test_pdf_engine, build_single_page_pdf};
     use ash_core::backup::{BackupOptions, create_backup_zip};

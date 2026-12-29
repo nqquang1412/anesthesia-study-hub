@@ -1,7 +1,7 @@
 //! Các lệnh Tauri quản lý phiên luyện nháp RAM và ôn cấp tốc QBank.
 
 use super::StudyCreateSessionInput;
-use crate::commands::spike::AppState;
+use crate::runtime::state::AppState;
 use ash_core::qbank::session::practice::PracticeAction;
 use ash_core::qbank::{StudyMode, StudySessionStateDto};
 use std::sync::Arc;

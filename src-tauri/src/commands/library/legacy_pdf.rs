@@ -1,6 +1,6 @@
 //! Các lệnh Tauri PDF kế thừa từ Slice 0 (giữ nguyên tên IPC cũ để tương thích).
 
-use crate::commands::spike::AppState;
+use crate::runtime::state::AppState;
 use ash_core::library::{PdfMemoryStats, PdfPageTextLayout};
 use ash_storage::StorageLayout;
 use serde::Serialize;

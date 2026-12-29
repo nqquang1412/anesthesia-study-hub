@@ -43,9 +43,8 @@ fn background_and_preview_do_not_touch_reader_position_or_evict_books() {
     assert!(step(&db, &layout, engine, &mut turn).unwrap());
     assert!(!step(&db, &layout, engine, &mut turn).unwrap());
     let generation = db.cross_book.ready(|s| Ok(s.generation.clone())).unwrap();
-    let target = |page_index| Target {
+    let target = |page_index| HitTarget {
         generation: generation.clone(),
-        request_id: 2,
         book_id: book.id.clone(),
         version: book.file_sha256.clone(),
         page_index,
@@ -53,10 +52,10 @@ fn background_and_preview_do_not_touch_reader_position_or_evict_books() {
     };
     db.cross_book
         .ready(|s| {
-            let (loc, bytes) = resolve(s, engine, target(0), true)?;
-            assert!(!loc.rects.is_empty());
+            let (rects, bytes) = resolve_hit(s, engine, &target(0), true)?;
+            assert!(!rects.is_empty());
             assert!(bytes.starts_with(b"\x89PNG"));
-            assert!(resolve(s, engine, target(1), false).is_err());
+            assert!(resolve_hit(s, engine, &target(1), false).is_err());
             Ok(())
         })
         .unwrap();
@@ -72,7 +71,7 @@ fn background_and_preview_do_not_touch_reader_position_or_evict_books() {
     assert!(!step(&db, &layout, engine, &mut turn).unwrap());
     db.cross_book
         .ready(|s| {
-            assert!(resolve(s, engine, target(0), true).is_err());
+            assert!(resolve_hit(s, engine, &target(0), true).is_err());
             Ok(())
         })
         .unwrap();

@@ -1,7 +1,7 @@
 //! Các lệnh Tauri và cổng khóa ghi PDF native cho cầu nối SAF Android.
 
-use crate::commands::restore_runtime::ExternalWriterLease;
-use crate::commands::spike::{AppState, DbManager};
+use crate::runtime::restore_runtime::ExternalWriterLease;
+use crate::runtime::state::{AppState, DbManager};
 use std::sync::Arc;
 use tauri::State;
 

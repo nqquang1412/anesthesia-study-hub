@@ -7,7 +7,7 @@ use ash_storage::atomic::atomic_write_bytes;
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::{Emitter, Manager, State};
 
-use super::spike::AppState;
+use crate::runtime::state::AppState;
 
 #[cfg(windows)]
 pub(crate) mod legacy;
