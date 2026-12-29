@@ -1,0 +1,161 @@
+{
+  "itemId": "7301eef4-1efc-4578-8ef3-14311f5975fb",
+  "revisionId": "55bc36d4-ca47-4039-adb1-3d0790a556ab",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "1a93aabf831b6f1fc2f6f5f5bcfe6b3079de946256149c195f39fbc69c420fcb",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "21",
+    "pageOrTable": "Chương 21, mục Midazolam, Bảng 21.6, Bảng 21.7 & Hộp 21.2, tr. 527–535"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "iv_anesthetic",
+    "title": "Midazolam · 1 mg/mL & 5 mg/mL",
+    "scope": "Chuyên khảo đối chiếu tiền mê, giải lo âu, cắt co giật và nguyên tắc chuẩn độ an toàn Midazolam khi phối hợp Opioid trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "MIDAZOLAM DORMICUM VERSED BENZODIAZEPINE TIEN ME AN THAN CO GIAT LAST FLUMAZENIL",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 21, mục Benzodiazepines (Midazolam), Bảng 21.6, Bảng 21.7, Hộp 21.2, tr. 527–535, PDF 756",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 9, mục Benzodiazepines, Bảng 9–2, PDF 280",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Hikma Pharmaceuticals USA Inc.",
+        "title": "Midazolam Injection",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Boxed Warning, Dosage and Administration. Set ID 575d8bf0-7af7-427c-a231-966e2a5e070d",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=575d8bf0-7af7-427c-a231-966e2a5e070d"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch đệm acid pH 3,5 nồng độ quốc tế 1 / 2 / 5 mg/mL. Quy cách ống phổ biến tại VN: ống 5 mg / 5 mL (1 mg/mL) hoặc ống đậm đặc 5 mg / 1 mL (5 mg/mL — cần pha về 1 mg/mL trước chuẩn độ IV).",
+      "group": "Benzodiazepine tác dụng ngắn (giải lo âu, an thần, gây quên thuận chiều, chống co giật; không giảm đau).",
+      "mechanism": "Gắn đặc hiệu vị trí benzodiazepine giữa tiểu đơn vị α và γ của thụ thể GABA-A (α1 chi phối an thần/quên/chống co giật; α2 chi phối giải lo âu/giãn cơ), tăng tần số mở kênh Cl- khi có GABA nội sinh.",
+      "notes": "Tan trong nước ở pH 3,5 (ít đau mạch), đóng vòng imidazole trở nên rất ưa mỡ ở pH sinh lý 7,4 giúp qua hàng rào máu não nhanh. Cảnh báo hộp đen FDA: hiệp đồng suy/ngừng hô hấp, hôn mê và tử vong khi phối hợp Opioid — luôn chuẩn độ từng liều nhỏ và theo dõi SpO2/EtCO2 liên tục.",
+      "contexts": "Tiền mê giải lo âu, an thần gây quên cho thủ thuật/gây tê vùng, hỗ trợ đặt NKQ khi tỉnh và cắt cơn co giật cấp (bao gồm ngộ độc thuốc tê toàn thân LAST)."
+    },
+    "drugSpec": {
+      "isoClass": "benzo",
+      "tallMan": "MIDazolam",
+      "pk": {
+        "weightBasis": "IBW (chuẩn độ an toàn) · TBW (Vd phân bố)",
+        "weightNote": "Ở người béo phì, Vd tăng tỷ lệ theo TBW do khuếch tán vào mô mỡ làm kéo dài t1/2 thải trừ; thực hành an toàn chuẩn độ từng nấc nhỏ 0,5 – 1 mg theo đáp ứng và ưu tiên IBW cho liều duy trì.",
+        "onset": "30 – 60 giây (khởi mê IV) · nhanh (an thần IV)",
+        "peak": "2 – 3 phút (IV) · 30 phút (IM) · 30 – 80 phút (uống)",
+        "duration": "15 – 30 phút sau khởi mê IV (gây quên 1 – 2 giờ · t1/2 phân bố 6 – 15 phút)",
+        "elimination": "Oxy hóa tại gan qua CYP3A4/3A5 (trích xuất 0,30 – 0,44) tạo 1-hydroxymethylmidazolam (ái lực ~60%) và 4-hydroxymidazolam rồi liên hợp glucuronide thải qua thận; Cl 5,8 – 9,0 mL/kg/phút, Vd 1,1 – 1,7 L/kg, t1/2 thải trừ 1,7 – 3,5 giờ, gắn protein 94 – 98%."
+      },
+      "dosing": [
+        {
+          "indication": "An thần thủ thuật / Giải lo âu (< 60 tuổi)",
+          "route": "IV chuẩn độ chậm",
+          "dose": "0,5 – 1 mg IV lặp lại (0,02 – 0,05 mg/kg)",
+          "notes": "Người lớn khỏe mạnh bắt đầu 1 mg (không vượt 2,5 mg liều đầu), tiêm chậm ≥ 2 phút và chờ thêm ≥ 2 phút đánh giá trước khi lặp lại; giảm liều rõ khi phối hợp Opioid."
+        },
+        {
+          "indication": "Người cao tuổi (≥ 60 tuổi) / ASA III–IV / Suy kiệt",
+          "route": "IV chuẩn độ chậm",
+          "dose": "0,5 – 1 mg IV mỗi lần (tiêm chậm ≥ 2 phút)",
+          "notes": "Tăng mạnh nhạy cảm dược lực học theo tuổi; chuẩn độ rất chậm và hạn chế dùng an thần ICU kéo dài (hướng dẫn PADIS 2018 ưu tiên thuốc ngoài nhóm benzodiazepine để giảm mê sảng)."
+        },
+        {
+          "indication": "Khởi mê tĩnh mạch (ít dùng đơn độc do hồi tỉnh chậm)",
+          "route": "IV bolus chậm",
+          "dose": "0,05 – 0,15 mg/kg (tối đa 0,3 mg/kg nếu chưa tiền mê)",
+          "notes": "Khi đã tiền mê thường dùng 0,1 – 0,2 mg/kg; máy tính giữ ngưỡng cảnh báo bảo thủ theo dải an thần chuẩn độ 0,02 – 0,05 mg/kg."
+        },
+        {
+          "indication": "Cắt cơn co giật cấp (LAST / trạng thái động kinh)",
+          "route": "IV bolus / IM",
+          "dose": "0,05 – 0,1 mg/kg (2 – 5 mg IV; hoặc 5 – 10 mg IM cơ rộng đùi ngoài)",
+          "notes": "Làm tăng ngưỡng co giật do thuốc tê; trong LAST ưu tiên liều nhỏ để tránh tụt huyết áp nặng thêm."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Nhạy cảm thụ thể não tăng rõ theo tuổi: bắt đầu ≤ 0,5 – 1 mg, tiêm ≥ 2 phút và chờ ≥ 2 – 3 phút trước khi lặp lại; trong ICU ưu tiên thuốc ngoài nhóm benzodiazepine (PADIS 2018)."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Vd mở rộng vào mô mỡ theo TBW làm kéo dài đáng kể t1/2 thải trừ dù độ thanh thải không đổi; chuẩn độ liều nhỏ theo IBW và cảnh giác tắc nghẽn đường thở trên (OSA)."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy thận nặng tích lũy chất chuyển hóa hoạt tính 1-hydroxymethylmidazolam (và dạng glucuronide) gây an thần sâu/hôn mê kéo dài khi truyền lâu. Xơ gan làm giảm thanh thải CYP3A4 thuốc mẹ."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: tiền mê uống 0,5 mg/kg (tối đa 20 mg; khoảng 0,25 – 1 mg/kg, chưa được FDA phê duyệt đường uống), IV 0,05 mg/kg, IM 0,1 – 0,15 mg/kg (tối đa 10 mg); bỏ qua tiền mê ở sơ sinh/nhũ nhi bệnh nặng. Sản khoa: liều đơn thấp (≤ 2 mg) an toàn cho Apgar; chỉ 0,005% liều mẹ qua sữa trong 24 giờ."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Cảnh báo hộp đen FDA: không dùng an thần IV nếu thiếu theo dõi SpO2/EtCO2 liên tục, phương tiện hồi sức đường thở và nhân viên có kỹ năng thông khí/đặt NKQ.",
+          "Hiệp đồng nguy hiểm với Opioid gây an thần sâu, suy hô hấp, hôn mê và tử vong: luôn giảm liều và tăng khoảng chờ khi dùng phối hợp.",
+          "Quá mẫn Benzodiazepine, glôcôm góc đóng cấp chưa điều trị hoặc tắc nghẽn đường thở trên chưa kiểm soát.",
+          "Tương tác ức chế CYP3A4 mạnh (Azole kháng nấm, Erythromycin làm tăng và kéo dài tác dụng gấp 2 – 3 lần; Propofol làm tăng nồng độ huyết tương Midazolam ~27%)."
+        ],
+        "adverse": [
+          "Ức chế trung tâm hô hấp (làm phẳng đáp ứng CO2 và giảm đáp ứng thiếu oxy) kèm giảm trương lực cơ hầu họng; liều nhỏ IV vẫn có thể gây ngừng thở.",
+          "Hạ huyết áp nhẹ khi dùng đơn độc, nhưng tụt HA và giảm sức co bóp cơ tim rõ rệt khi phối hợp Opioid liều cao (đặc biệt trong mổ tim).",
+          "Tồn dư an thần/quên sau mổ, tăng nguy cơ mê sảng ICU so với Dexmedetomidine, phản ứng kích động nghịch thường và hội chứng cai nếu ngừng đột ngột sau dùng kéo dài.",
+          "Hóa giải đặc hiệu bằng Flumazenil: 0,2 mg IV lặp mỗi 1 – 2 phút đến tối đa 3 mg (t1/2 ~0,7 – 1,3 giờ nên theo dõi tái an thần tối thiểu 2 giờ; tránh ở người lệ thuộc Benzodiazepine kéo dài do nguy cơ co giật cai thuốc)."
+        ],
+        "dilutionCompat": [
+          "Đối chiếu kỹ hàm lượng ống trước khi rút (1 mg/mL so với 5 mg/mL đậm đặc gấp 5 lần). Pha chuẩn VN: rút 1 ống 5 mg / 1 mL + 4 mL NaCl 0,9% thành 1 mg/mL và dán nhãn rõ.",
+          "Tương hợp với NaCl 0,9% và Glucose 5%; tránh pha chung dung dịch kiềm mạnh (Natri Bicarbonate) vì gây biến đổi vòng imidazole và kết tủa."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "1",
+        "concentrationLabel": "Ống hoặc pha chuẩn độ IV 1 mg/mL (5 mg / 5 mL)",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "0.03",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,02 – 0,05 mg/kg (chuẩn độ 0,5 – 1 mg; liều đầu FDA ≤ 2,5 mg)",
+        "bolusMinPerKg": "0.02",
+        "bolusMaxPerKg": "0.05",
+        "maxSingleDoseMg": "5",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "1 mg/mL (Chuẩn độ IV)",
+            "mgPerMl": "1",
+            "prepNote": "Dùng trực tiếp ống 5 mg / 5 mL hoặc pha từ ống 5 mg / 1 mL + 4 mL NaCl 0,9% → 1 mg/mL."
+          },
+          {
+            "label": "5 mg/mL (Ống đậm đặc — Cần pha)",
+            "mgPerMl": "5",
+            "prepNote": "Ống 5 mg / 1 mL đậm đặc gấp 5 lần: luôn pha loãng về 1 mg/mL trước khi chuẩn độ IV."
+          }
+        ]
+      }
+    }
+  }
+}

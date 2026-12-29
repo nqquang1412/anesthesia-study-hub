@@ -1,0 +1,169 @@
+{
+  "itemId": "e2675c4f-baca-4965-bdd3-777c19765feb",
+  "revisionId": "3e366730-0e48-40c7-92b1-01ec03c40a6f",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "99f09378054a7c81326b0d10257db3721ca2b655b74e46e7560218292c390272",
+  "textbook": {
+    "title": "Morgan & Mikhail's Clinical Anesthesiology",
+    "edition": "7",
+    "chapter": "14",
+    "pageOrTable": "Chương 14, mục Ephedrine, Bảng 14–1, Bảng 14–2, PDF 392"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "vasoactive",
+    "title": "Ephedrine · 30 mg/mL (pha 3 hoặc 5 mg/mL)",
+    "scope": "Chuyên khảo đối chiếu thuốc cường giao cảm không catecholamine tác dụng hỗn hợp (α + β) điều trị tụt huyết áp chu phẫu kèm nhịp tim chậm, hiện tượng quen thuốc nhanh và cảnh báo tương tác IMAO trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "EPHEDRINE AKOVAZ VAN MACH SYMPATHOMIMETIC TUT HUYET AP NHIP CHAM TACHYPHYLAXIS IMAO",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 14, mục Ephedrine, Bảng 14–1, Bảng 14–2, PDF 392",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 68, mục Managing Persistent Nausea and Vomiting, tr. 2175, PDF 2712",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Akovaz (Ephedrine Sulfate Injection, USP — Prescribing Information)",
+        "version": "Set ID e92f3eda-33eb-4b34-9e8b-db8d32a5dbd9",
+        "edition": "FDA Label",
+        "location": "Indications, Dosage and Administration (5–10 mg IV Bolus, Max 50 mg), Warnings (Tachyphylaxis, Hypertension)",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=e92f3eda-33eb-4b34-9e8b-db8d32a5dbd9"
+      }
+    ],
+    "drug": {
+      "form": "Quy cách VN/UK phổ biến: ống 30 mg / 1 mL Ephedrine HCl (pha trong bơm 10 mL NaCl 0,9% thành 3 mg/mL). Quy cách Mỹ: ống 25 mg hoặc 50 mg / 1 mL (pha 5 mg/mL) — luôn pha loãng trước khi tiêm IV.",
+      "group": "Amin cường giao cảm không thuộc nhóm catecholamine, tác dụng hỗn hợp gián tiếp và trực tiếp trên thụ thể α và β.",
+      "mechanism": "Kích thích phóng thích Norepinephrine nội sinh và ức chế tái thu hồi tại đầu tận giao cảm, kết hợp kích thích trực tiếp α1, β1, β2: nâng huyết áp, nhịp tim, sức co bóp, cung lượng tim và giãn phế quản; qua hàng rào máu – não gây kích thích TKTW và làm tăng MAC thuốc mê bốc hơi.",
+      "notes": "Chỉ nên dùng làm vận mạch tạm thời trong lúc tìm và xử trí nguyên nhân tụt huyết áp; phù hợp khi tụt HA kèm nhịp chậm, nhưng tiêm lặp lại gây quen thuốc nhanh (tachyphylaxis) do cạn dự trữ Norepinephrine.",
+      "contexts": "Tụt huyết áp thoáng qua sau khởi mê hoặc gây tê tủy sống/NMC kèm nhịp chậm (gồm mổ lấy thai có nhịp mẹ chậm) và chỉ định phụ chống nôn IM chọn lọc."
+    },
+    "drugSpec": {
+      "isoClass": "vasopressor",
+      "tallMan": "EPHedrine",
+      "pk": {
+        "weightBasis": "IBW (người lớn chuẩn độ bolus cố định 2,5 – 10 mg)",
+        "weightNote": "Người lớn chuẩn độ từng bolus nhỏ 2,5 – 10 mg (tối đa 9 – 10 mg/lần); trẻ em tính 0,1 – 0,3 mg/kg IV.",
+        "onset": "< 5 phút (IV)",
+        "peak": "2 – 5 phút",
+        "duration": "15 – 20 phút (phạm vi 10 – 60 phút do kháng MAO và COMT)",
+        "elimination": "Đề kháng MAO và COMT; 55 – 99% thải nguyên dạng qua nước tiểu phụ thuộc pH (tăng thải khi nước tiểu toan, giảm còn 20 – 35% khi nước tiểu kiềm), phần nhỏ khử methyl tại gan; Vd 122 – 320 L, t1/2 thải trừ ~6,3 giờ."
+      },
+      "dosing": [
+        {
+          "indication": "Tụt huyết áp chu phẫu kèm nhịp tim chậm hoặc bình thường",
+          "route": "IV bolus chậm chuẩn độ",
+          "dose": "2,5 – 10 mg IV mỗi 3 – 4 phút (tổng tối đa 30 mg theo chuẩn Anh · 50 mg theo nhãn FDA)",
+          "notes": "Nếu đáp ứng kém do quen thuốc (tachyphylaxis) hoặc cần nhiều liều, chuyển ngay sang vận mạch tác dụng trực tiếp (Phenylephrine hoặc Norepinephrine) và đánh giá lại thể tích dịch."
+        },
+        {
+          "indication": "Hạ huyết áp kèm nhịp chậm ở sản phụ mổ lấy thai gây tê tủy sống",
+          "route": "IV bolus",
+          "dose": "5 – 10 mg IV",
+          "notes": "Phenylephrine (hoặc Norepinephrine loãng) vẫn là lựa chọn đầu tay ở sản khoa vì Ephedrine qua nhau thai kích thích chuyển hóa β thai nhi gây giảm pH máu động mạch rốn (Kinsella 2018)."
+        },
+        {
+          "indication": "Dự phòng và điều trị PONV dai dẳng (chỉ định phụ)",
+          "route": "IM",
+          "dose": "0,5 mg/kg IM hoặc 25 mg IM phối hợp Hydroxyzine 25 mg",
+          "notes": "Hiệu quả chống nôn tương đương Droperidol và ít gây an thần; chỉ cân nhắc khi không có chống chỉ định tim mạch."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Khởi đầu nấc nhỏ 2,5 – 5 mg IV vì nhịp nhanh và tăng sức co bóp làm tăng mạnh MVO2 ở bệnh nhân bệnh mạch vành tiềm ẩn."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Chuẩn độ theo liều người lớn chuẩn 2,5 – 10 mg/lần, không nhân liều theo TBW."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy thận làm chậm thải trừ phần thuốc nguyên dạng (55 – 99% thải qua thận); nước tiểu kiềm cũng kéo dài thời gian bán thải."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: 0,1 – 0,3 mg/kg IV. Sản khoa: qua nhau thai và sữa mẹ; ưu tiên Phenylephrine nếu nhịp mẹ bình thường/nhanh, chỉ dùng Ephedrine 5 – 10 mg khi mẹ tụt HA kèm nhịp chậm."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Đang dùng hoặc mới ngưng IMAO (kể cả Linezolid hoặc thuốc ức chế MAO-B điều trị Parkinson) trong vòng 2 – 3 tuần: nguy cơ cơn tăng huyết áp ác tính do phóng thích ồ ạt Norepinephrine tích tụ.",
+          "Tụt huyết áp trên nền nhịp nhanh xoang, rung nhĩ đáp ứng thất nhanh, hẹp khít van ĐM chủ, HOCM, cường giáp nặng hoặc u tủy thượng thận.",
+          "Thận trọng tương tác cơn tăng HA khi phối hợp thuốc co hồi tử cung (Oxytocin, alkaloid nấm cựa gà), chẹn β, Doxapram hoặc tiền mê Clonidine."
+        ],
+        "adverse": [
+          "Nhịp nhanh xoang, tăng tính kích thích cơ tim gây loạn nhịp và thiếu máu cục bộ cơ tim do tăng MVO2.",
+          "Quen thuốc nhanh (tachyphylaxis) và mất đáp ứng ở bệnh nhân cạn dự trữ catecholamine (sốc kéo dài, suy tim mạn nặng) → chuyển sang vận mạch tác dụng trực tiếp.",
+          "Kích thích TKTW kiểu amphetamine (bồn chồn, run, tăng MAC) và bí tiểu cấp do co cơ thắt cổ bàng quang."
+        ],
+        "dilutionCompat": [
+          "Từ ống VN/UK 30 mg / 1 mL: pha thêm 9 mL NaCl 0,9% thành 10 mL (3 mg/mL; mỗi 2 mL = 6 mg). Từ ống Mỹ 50 mg / 1 mL: pha đủ 10 mL NaCl 0,9% thành 5 mg/mL (mỗi 1 mL = 5 mg).",
+          "Không để ống đậm đặc 30 – 50 mg/mL chưa pha trên khay tiêm trực tiếp để tránh tiêm nhầm cả ống bolus."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "3",
+        "concentrationLabel": "Pha chuẩn 3 mg/mL (ống 30 mg VN/UK + 9 mL NaCl 0,9%; ống 50 mg pha 5 mg/mL)",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "0.1",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "Trẻ em: 0,1 – 0,3 mg/kg · Người lớn: bolus 2,5 – 10 mg IV (tổng tối đa 30 – 50 mg)",
+        "bolusMinPerKg": "0.05",
+        "bolusMaxPerKg": "0.2",
+        "maxSingleDoseMg": "25",
+        "concentrations": [
+          {
+            "label": "3 mg/mL (Pha 10 mL từ ống 30 mg VN/UK)",
+            "mgPerMl": "3",
+            "prepNote": "1 ống 30 mg / 1 mL + 9 mL NaCl 0,9% = 10 mL (3 mg/mL) → mỗi bolus 1 – 3 mL (3 – 9 mg)."
+          },
+          {
+            "label": "5 mg/mL (Pha chuẩn 10 mL từ ống 50 mg Mỹ)",
+            "mgPerMl": "5",
+            "prepNote": "1 ống 50 mg / 1 mL + 9 mL NaCl 0,9% = 10 mL (5 mg/mL) → mỗi bolus 1 – 2 mL (5 – 10 mg)."
+          }
+        ]
+      },
+      "receptorProfile": [
+        {
+          "target": "α1",
+          "level": 2,
+          "effect": "Co mạch gián tiếp (phóng thích NE) và trực tiếp mức vừa"
+        },
+        {
+          "target": "β1",
+          "level": 3,
+          "effect": "Tăng nhịp tim, sức co bóp và cung lượng tim rõ — phù hợp khi tụt HA kèm nhịp chậm"
+        },
+        {
+          "target": "β2",
+          "level": 2,
+          "effect": "Giãn phế quản rõ; lặp lại dễ gây quen thuốc (tachyphylaxis) do cạn NE"
+        }
+      ]
+    }
+  }
+}

@@ -1,8 +1,8 @@
 {
   "itemId": "7f477efa-f74c-5c90-9d8d-8718567c9200",
-  "revisionId": "9582d45b-c894-5245-b46b-face63198777",
+  "revisionId": "e18ca965-d0dc-426f-aba5-b23d7b9adafb",
   "language": "vi",
-  "sha256": "1aef59eb15fe3282a1a6af9714e27619cd3f64622a825fe70d40f96053843168",
+  "sha256": "7533a4a02805189640be6f0e68a1939a06f3e45f94510a6b362fad65d498dea3",
   "payload": {
     "kind": "score",
     "title": "Thang điểm FRAIL sàng lọc suy yếu người cao tuổi",
@@ -231,8 +231,35 @@
           },
           "expected": "2"
         }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "0",
+          "rangeLabel": "0 điểm · Khỏe mạnh (Robust)",
+          "summary": "Không ghi nhận tiêu chí suy yếu trên bảng hỏi FRAIL (Morley 2012; non-CDS).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "1",
+          "max": "2",
+          "rangeLabel": "1 – 2 điểm · Tiền suy yếu (Pre-frail)",
+          "summary": "Trạng thái tiền suy yếu; dự trữ sinh lý giảm một phần, cần lưu ý tối ưu dinh dưỡng, vận động và dự phòng mê sảng hậu phẫu ở bệnh nhân cao tuổi.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "3",
+          "max": "5",
+          "rangeLabel": "3 – 5 điểm · Suy yếu (Frail)",
+          "summary": "Hội chứng suy yếu rõ; gắn với tăng nguy cơ biến chứng hậu phẫu, mê sảng, nằm viện kéo dài và mất tự lập — cần cá thể hóa liều thuốc mê, giữ ổn định huyết động – thân nhiệt và phối hợp lão khoa.",
+          "tone": "high",
+          "source": "S1"
+        }
       ]
-    }
+    },
+    "category": "periop_recovery"
   },
   "packVersion": "R2",
   "reviewedOn": "2026-12-28",

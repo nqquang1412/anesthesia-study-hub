@@ -23,7 +23,7 @@ type Shortcut = {
 export const SHORTCUTS: { title: string; items: Shortcut[] }[] = [
   { title: 'Chung', items: [
     { keys: ['Ctrl+K'], label: 'Tìm nhanh' },
-    { keys: ['Alt+1', 'Alt+6'], label: 'Chuyển mục', range: true },
+    { keys: ['Alt+1', 'Alt+7'], label: 'Chuyển mục', range: true },
     { keys: ['F6', 'Shift+F6'], label: 'Chuyển vùng' },
     { keys: ['Esc'], label: 'Đóng hoặc quay lại' },
     { keys: ['Ctrl+/'], label: 'Phím tắt' },

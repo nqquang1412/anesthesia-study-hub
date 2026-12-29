@@ -1,0 +1,158 @@
+{
+  "itemId": "263c60cb-d7e2-4771-8880-f25f55f76235",
+  "revisionId": "ca283d1d-5a28-4e47-9ebd-b0483a51965d",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "0ff57eabf61defdc608d84ee36770e1be2c02b335594b04362432fc0da0cdc7c",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "68",
+    "pageOrTable": "Chương 68, mục Serotonin 5-HT3 Receptor Antagonists, tr. 2174–2175, PDF 2712"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "emergency_adjunct",
+    "title": "Ondansetron · 2 mg/mL (ống 4 mg / 2 mL)",
+    "scope": "Chuyên khảo đối chiếu thuốc đối kháng chọn lọc 5-HT3 dự phòng và cứu nguy buồn nôn – nôn sau mổ (PONV/PDNV) theo IMPACT/Apfel, quy tắc không lặp trong 6 giờ và cảnh báo kéo dài QTc trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "ONDANSETRON ZOFRAN 5-HT3 PONV PDNV BUON NON SAU MO APFEL QTC TORSADES PACU",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 68, mục Serotonin 5-HT3 Receptor Antagonists, tr. 2174–2175, PDF 2712",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 76, mục Postoperative Nausea and Vomiting, Hộp 76.9, tr. 2501, PDF 3102",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 17, mục 5-HT3 Receptor Antagonists, Hình 17–5, PDF 454",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S4",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Ondansetron Injection, USP (Prescribing Information)",
+        "version": "Set ID 68a4d845-0c1c-4867-bfca-c0fb11dc93cd",
+        "edition": "FDA Label",
+        "location": "Dosage and Administration (PONV 4 mg; Max Single IV 16 mg), Warnings (QT Prolongation / Serotonin Syndrome)",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=68a4d845-0c1c-4867-bfca-c0fb11dc93cd"
+      }
+    ],
+    "drug": {
+      "form": "Ống dung dịch tiêm 2 mg/mL (ống 4 mg / 2 mL hoặc 8 mg / 4 mL); viên nén và viên phân tán trong miệng (ODT) 4 mg, 8 mg cho dự phòng/điều trị PDNV.",
+      "group": "Thuốc chống nôn đối kháng chọn lọc thụ thể Serotonin 5-HT3 (kênh ion ligand-gated).",
+      "mechanism": "Khóa chọn lọc thụ thể 5-HT3 ở ngoại biên (đầu tận hướng tâm phế vị niêm mạc ruột non) và trung ương (vùng nhận cảm hóa học CTZ sàn não thất tư và nhân bó đơn độc), không gây an thần hay tác dụng ngoại tháp.",
+      "notes": "Thử nghiệm IMPACT: Ondansetron 4 mg, Dexamethasone 4 mg và Droperidol 1,25 mg mỗi thuốc giảm nguy cơ tương đối PONV ~25 – 26% độc lập và cộng gộp. Hiệu quả chống nôn (NNT = 4) cao hơn chống buồn nôn (NNT = 7) và tối ưu nhất khi tiêm 30 phút trước kết thúc mổ.",
+      "contexts": "Dự phòng đa mô thức PONV theo thang điểm Apfel (và PDNV), điều trị cứu nguy PONV tại PACU khi chưa dùng 5-HT3, hỗ trợ giảm run sau mê và ngứa do Morphine tủy sống."
+    },
+    "drugSpec": {
+      "isoClass": "antiemetic",
+      "pk": {
+        "weightBasis": "Cố định 4 mg (người lớn) · TBW (trẻ em 0,1 mg/kg)",
+        "weightNote": "Người lớn dùng liều chuẩn cố định 4 mg IV cho PONV; trẻ em dùng 0,1 mg/kg IV (tối đa 4 mg).",
+        "onset": "Tức thì (IV) · ~10 phút (IM)",
+        "peak": "10 – 30 phút (IV) · 1,5 giờ (uống)",
+        "duration": "4 – 8 giờ (t1/2 thải trừ ~3 giờ · tăng lên 15 – 32 giờ ở suy gan nặng)",
+        "elimination": "Gắn protein 70 – 76%, Vd 2 L/kg, Cl 6,3 mL/kg/phút, sinh khả dụng uống 60 – 65%. Chuyển hóa gan đa enzym (CYP3A4, CYP2D6, CYP1A2) nên thiếu hụt một enzym thường được bù trừ; < 5% thải nguyên dạng qua nước tiểu."
+      },
+      "dosing": [
+        {
+          "indication": "Dự phòng buồn nôn và nôn sau mổ (PONV) ở người lớn",
+          "route": "IV chậm (3 – 5 phút)",
+          "dose": "4 mg IV tiêm trước khi kết thúc phẫu thuật ~30 phút",
+          "notes": "Phối hợp Dexamethasone 4 – 8 mg lúc khởi mê ở người có ≥ 1 – 2 yếu tố nguy cơ Apfel; tránh tiêm bolus quá nhanh vì nguy cơ nhịp chậm."
+        },
+        {
+          "indication": "Dự phòng PONV ở trẻ em",
+          "route": "IV chậm gần cuối cuộc mổ",
+          "dose": "0,1 mg/kg (tối đa 4 mg)",
+          "notes": "Phối hợp Dexamethasone ở trẻ nguy cơ cao (mổ lác mắt, cắt amidan, tai giữa). Liều 0,15 mg/kg (tối đa 16 mg) chỉ dành cho hóa trị ung thư, không dùng cho PONV."
+        },
+        {
+          "indication": "Điều trị cứu nguy PONV tại PACU & Dự phòng PDNV sau xuất viện",
+          "route": "IV chậm (PACU) hoặc Viên ODT (ngoại trú)",
+          "dose": "Cứu nguy PACU: 4 mg IV (chỉ khi chưa dùng 5-HT3 trong 6 giờ trước) · PDNV ngoại trú: viên ODT 8 mg",
+          "notes": "Không lặp lại thuốc cùng nhóm trong vòng 6 giờ nếu dự phòng thất bại; chuyển nhóm thụ thể khác (Promethazine 6,25 mg, Propofol 20 mg, Droperidol/Haloperidol liều nhỏ hoặc Amisulpride 5 – 10 mg)."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giữ liều chuẩn 4 mg IV cho PONV; kiểm tra ECG và K+/Mg2+ nếu có bệnh tim mạch hoặc đang dùng thuốc kéo dài QT."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Giữ nguyên liều cố định 4 mg IV cho PONV (không nhân liều theo cân nặng)."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy thận tăng nhẹ t1/2 (> 4 giờ) nhưng không cần chỉnh liều. Suy gan trung bình – nặng làm kéo dài t1/2 lên 15 – 32 giờ → tổng liều tối đa không quá 8 mg/24 giờ."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: 0,1 mg/kg IV (tối đa 4 mg). Sản khoa: 4 mg IV trị buồn nôn mổ lấy thai (luôn loại trừ và xử trí tụt huyết áp mẹ trước); 4 – 8 mg IV hỗ trợ ngừa ngứa do Morphine tủy sống."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Hội chứng QT dài bẩm sinh (nguy cơ xoắn đỉnh Torsades de Pointes).",
+          "Phối hợp đồng thời với Apomorphine (gây tụt huyết áp nặng và mất ý thức).",
+          "Quá mẫn với Ondansetron hoặc các thuốc đối kháng 5-HT3 khác."
+        ],
+        "adverse": [
+          "Kéo dài khoảng QTc phụ thuộc liều: đơn liều IV tối đa theo FDA là 16 mg (tăng QTcF trung bình 9,1 ms; liều 32 mg đã bị rút). Liều PONV 4 – 8 mg ít ảnh hưởng QTc trừ khi có hạ K+/Mg2+, suy tim, nhịp chậm hoặc phối hợp thuốc kéo dài QT.",
+          "Đau đầu (NNH = 36), tăng men gan thoáng qua (NNH = 31), táo bón, bừng mặt và nhịp chậm nếu tiêm IV quá nhanh.",
+          "Giảm hiệu lực giảm đau của Tramadol và nguy cơ hội chứng serotonin khi phối hợp nhiều thuốc serotonergic."
+        ],
+        "dilutionCompat": [
+          "Tiêm IV chậm trong 3 – 5 phút nguyên chất 2 mg/mL vào dây truyền đang chảy hoặc pha trong 50 mL NaCl 0,9% hay Glucose 5%.",
+          "Tương kỵ vật lý gây kết tủa với Sugammadex và dung dịch kiềm (Natri Bicarbonate, Furosemide, Thiopental, Acyclovir, Pantoprazole): tráng sạch dây truyền bằng NaCl 0,9% trước và sau tiêm."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "2",
+        "concentrationLabel": "Ống chuẩn 4 mg / 2 mL · 2 mg/mL (người lớn cố định 4 mg = 2 mL; trẻ em 0,1 mg/kg tối đa 4 mg)",
+        "weightBasis": "TBW",
+        "defaultBolusPerKg": "0.1",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "Trẻ em: 0,1 mg/kg IV cuối mổ (tối đa 4 mg = 2 mL) · Người lớn PONV: cố định 4 mg (đơn liều FDA ≤ 16 mg)",
+        "bolusMinPerKg": "0.1",
+        "bolusMaxPerKg": "0.15",
+        "maxSingleDoseMg": "4",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "2 mg/mL (Ống chuẩn 4 mg / 2 mL)",
+            "mgPerMl": "2",
+            "prepNote": "Tiêm IV chậm trong 3 – 5 phút ở 30 phút cuối mổ; tráng sạch dây truyền tránh kết tủa với Sugammadex và thuốc kiềm."
+          }
+        ]
+      }
+    }
+  }
+}

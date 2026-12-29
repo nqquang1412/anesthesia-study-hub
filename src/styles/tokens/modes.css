@@ -33,6 +33,15 @@
   --monitor-ecg: var(--monitor-ecg-light);
   --monitor-capno: var(--monitor-capno-light);
   --monitor-spo2: var(--monitor-spo2-light);
+  --iso-induction: var(--iso-induction-light);
+  --iso-opioid: var(--iso-opioid-light);
+  --iso-benzo: var(--iso-benzo-light);
+  --iso-nmba: var(--iso-nmba-light);
+  --iso-vasopressor: var(--iso-vasopressor-light);
+  --iso-anticholinergic: var(--iso-anticholinergic-light);
+  --iso-local: var(--iso-local-light);
+  --iso-antiemetic: var(--iso-antiemetic-light);
+  --iso-misc: var(--iso-misc-light);
   --ok: #216442;
   --ok-soft: rgba(76, 168, 122, 0.10);
   --warn: #814B00;

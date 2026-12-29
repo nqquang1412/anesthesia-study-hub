@@ -1,0 +1,172 @@
+{
+  "itemId": "dbab806a-1279-4e42-8ef4-2506d54a7236",
+  "revisionId": "607f4ec5-7326-4cd0-bfa9-cb4d0582d265",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "eead03cc041d34466a07f819db531eb91b04a5b5410a792b811bcf6d333504a6",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "46",
+    "pageOrTable": "Chương 46, mục Antifibrinolytics, tr. 1449, PDF 1855"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "emergency_adjunct",
+    "title": "Tranexamic Acid (TXA) · 100 mg/mL (ống 500 mg / 5 mL)",
+    "scope": "Chuyên khảo đối chiếu thuốc chống tiêu sợi huyết trong chấn thương (CRASH-2), băng huyết sau sinh (WOMAN), phẫu thuật chỉnh hình/tim lớn (ESAIC 2023), cửa sổ vàng ≤ 3 giờ và cảnh báo hộp đen FDA cấm tuyệt đối đường trục thần kinh trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "TRANEXAMIC ACID TXA TRANSAMIN CYKLOKAPRON CHONG TIEU SOI HUYET CRASH-2 WOMAN ESAIC MTP BHSS PPH",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 46, mục Antifibrinolytics, tr. 1449, PDF 1855",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 51, mục Indications for Procoagulant Transfusions, PDF 1961",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Cyklokapron (Tranexamic Acid Injection, USP — Prescribing Information)",
+        "version": "Set ID ee5aeb09-40fb-40f9-b655-97c50652a05e",
+        "edition": "FDA Label",
+        "location": "Boxed Warning (FOR INTRAVENOUS USE ONLY — Neuraxial Administration Fatal), Dosage (Renal Adjustment, Rate <= 100 mg/min), Warnings (Seizures)",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee5aeb09-40fb-40f9-b655-97c50652a05e"
+      },
+      {
+        "sourceId": "S4",
+        "author": "Kietaibl S và cộng sự (ESAIC)",
+        "title": "Management of severe peri-operative bleeding: Guidelines from ESAIC (Second update 2022/2023)",
+        "version": "2023",
+        "edition": "Eur J Anaesthesiol 40(4), 226–304",
+        "location": "Antifibrinolytic Prophylaxis & Treatment (1 g IV or 15–20 mg/kg), Fibrinogen Threshold 1.5–2.0 g/L",
+        "checked": "2026-12-29",
+        "rights": "Khuyến cáo thực hành ESAIC 2023 (đối chiếu phục vụ học tập non-CDS)",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/36855941/"
+      }
+    ],
+    "drug": {
+      "form": "Ống/lọ 100 mg/mL (quy cách phổ biến VN: ống 500 mg / 5 mL hoặc 250 mg / 5 mL; quốc tế: lọ 1000 mg / 10 mL). Cần lưu trữ tách biệt hoàn toàn khỏi xe thuốc gây tê trục thần kinh.",
+      "group": "Thuốc chống tiêu sợi huyết tổng hợp dẫn xuất tương tự acid amin lysine.",
+      "mechanism": "Gắn cạnh tranh thuận nghịch vị trí lysine trên plasminogen, ngăn hoạt hóa thành plasmin và ngăn bám vào mạng fibrin, đồng thời ức chế trực tiếp hoạt tính ly giải fibrin của plasmin.",
+      "notes": "Thử nghiệm CRASH-2: giảm tử vong chảy máu rõ nhất khi cho ≤ 1 giờ (RR 0,68) và 1 – 3 giờ (RR 0,79), nhưng khởi trị sau > 3 giờ lại làm tăng tử vong chảy máu (RR 1,44). Cảnh báo hộp đen FDA: chỉ tiêm tĩnh mạch — tiêm nhầm tủy sống gây co giật kháng trị, loạn nhịp và tử vong.",
+      "contexts": "Chấn thương chảy máu lớn (≤ 3 giờ), băng huyết sau sinh (WOMAN, ≤ 3 giờ), phẫu thuật chỉnh hình lớn (khớp háng/gối, cột sống đa tầng), mổ tim có CPB và quản lý chảy máu lớn chu phẫu (ESAIC 2023)."
+    },
+    "drugSpec": {
+      "isoClass": "misc",
+      "highAlert": true,
+      "pk": {
+        "weightBasis": "Cố định 1 g (cấp cứu người lớn) · TBW (chỉnh hình / nhi)",
+        "weightNote": "Chấn thương (CRASH-2) và băng huyết sau sinh (WOMAN) dùng phác đồ cố định 1 g IV chậm; phẫu thuật chỉnh hình lớn và nhi khoa tính 10 – 15 mg/kg TBW (ESAIC 2023: 1 g hoặc 15 – 20 mg/kg).",
+        "onset": "5 – 15 phút (cuối thời gian truyền liều tải 10 phút)",
+        "peak": "Ngay cuối liều tải 10 phút",
+        "duration": "7 – 8 giờ chống tiêu sợi huyết (t1/2β ~2 – 3 giờ ở thận bình thường)",
+        "elimination": "Hầu như không chuyển hóa tại gan; > 95% bài tiết nguyên dạng qua lọc cầu thận nên tích lũy mạnh khi suy thận gây nguy cơ co giật."
+      },
+      "dosing": [
+        {
+          "indication": "Chấn thương chảy máu lớn (CRASH-2 · trong ≤ 3 giờ đầu)",
+          "route": "IV truyền chậm 10 phút (≤ 100 mg/phút) → Duy trì",
+          "dose": "Tải 1 g IV trong 10 phút → Duy trì 1 g truyền trong 8 giờ",
+          "notes": "Hiệu quả tối ưu trong giờ đầu (RR 0,68). Không khởi trị liều đầu sau > 3 giờ vì CRASH-2 ghi nhận tăng tử vong do chảy máu (RR 1,44)."
+        },
+        {
+          "indication": "Băng huyết sau sinh (WOMAN · trong ≤ 3 giờ sau sinh)",
+          "route": "IV chậm trong 10 phút (≤ 100 mg/phút)",
+          "dose": "1 g IV chậm trong 10 phút; nhắc liều thứ hai 1 g nếu còn chảy máu sau 30 phút hoặc tái chảy máu trong 24 giờ",
+          "notes": "Phối hợp thuốc tăng co tử cung, kiểm soát nguồn chảy và hồi sức đông máu theo đích ESAIC 2023 (T ≥ 36°C, pH > 7,2, iCa2+ > 1,1 – 1,2 mmol/L, Fibrinogen ≥ 1,5 – 2,0 g/L)."
+        },
+        {
+          "indication": "Phẫu thuật chỉnh hình lớn (THA / TKA / Cột sống) & Phẫu thuật nguy cơ mất máu",
+          "route": "IV truyền ngắn 10 – 15 phút (≤ 100 mg/phút)",
+          "dose": "10 – 15 mg/kg IV trước rạch da → duy trì 1 mg/kg/giờ (ESAIC 2023: 1 g hoặc 15 – 20 mg/kg)",
+          "notes": "Giảm 38 – 39% nguy cơ truyền máu chu phẫu; liều cao trong mổ tim có CPB cần cân nhắc nguy cơ co giật phụ thuộc liều."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Đánh giá CrCl trước khi dùng liều lặp lại hoặc truyền duy trì để tránh tích lũy gây co giật."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Giữ liều tải chuẩn 1 g (chấn thương/BHSS) hoặc 10 – 15 mg/kg theo phác đồ viện, tránh nâng liều quá cao tới ngưỡng độc thần kinh."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy gan không cần chỉnh liều. Suy thận bắt buộc chỉnh liều theo CrCl: CrCl 20 – 50 mL/phút (hoặc CVVH 1,2 – 3 L/giờ) dùng 10 mg/kg mỗi 12 giờ; CrCl 10 – 20 mL/phút dùng 10 mg/kg mỗi 12 – 24 giờ; CrCl < 10 mL/phút dùng 5 mg/kg mỗi 12 – 24 giờ."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em chấn thương/mổ lớn: tải 15 mg/kg (tối đa 1 g) trong 10 phút + duy trì 1 – 2 mg/kg/giờ. Sản khoa: thử nghiệm WOMAN khẳng định giảm tử vong do BHSS mà không tăng biến cố huyết khối khi cho sớm ≤ 3 giờ."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Cảnh báo hộp đen FDA: chỉ tiêm tĩnh mạch — chống chỉ định tuyệt đối tiêm tủy sống hoặc ngoài màng cứng. Nhầm ống TXA với Bupivacaine gây đau lưng/chi dữ dội, co giật toàn thể kháng trị, loạn nhịp tim và tỷ lệ tử vong rất cao.",
+          "Huyết khối động mạch/tĩnh mạch cấp đang tiến triển; đông máu nội mạch lan tỏa (DIC) giai đoạn tăng đông ưu thế (chỉ cân nhắc khi tiêu sợi huyết ưu thế kèm kiểm soát chống đông).",
+          "Đái máu đại thể đường niệu trên (nguy cơ cục máu đông bít tắc niệu quản); cân nhắc thận trọng khi có stent mạch vành mới hoặc VTE/nhồi máu cơ tim/đột quỵ gần đây."
+        ],
+        "adverse": [
+          "Co giật sau mổ phụ thuộc liều (rõ nhất ở liều cao phẫu thuật tim mở và bệnh nhân suy thận) do TXA ức chế thụ thể GABA-A và glycine tại TKTW.",
+          "Tụt huyết áp và chóng mặt khi tiêm tĩnh mạch quá nhanh (> 100 mg/phút).",
+          "Buồn nôn, nôn và rối loạn thị giác màu sắc hiếm gặp."
+        ],
+        "dilutionCompat": [
+          "Tốc độ tối đa ≤ 100 mg/phút (≤ 1 mL/phút dung dịch 100 mg/mL): pha 1 g (10 mL) vào túi 50 – 100 mL NaCl 0,9% truyền trong 10 – 15 phút; liều duy trì CRASH-2 pha 1 g trong 500 mL NaCl 0,9% (2 mg/mL) truyền 62,5 mL/giờ trong 8 giờ.",
+          "Không truyền chung dây với chế phẩm máu hoặc Penicillin.",
+          "Bảo quản tách biệt hoàn toàn với thuốc gây tê tủy sống (Bupivacaine), dán nhãn cảnh báo rõ “Chỉ tiêm tĩnh mạch — Cấm đường trục thần kinh”."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "100",
+        "concentrationLabel": "Ống chuẩn 500 mg / 5 mL · 100 mg/mL (liều tải cấp cứu 1 g = 10 mL truyền ≥ 10 phút)",
+        "weightBasis": "TBW",
+        "defaultBolusPerKg": "15",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "Chỉnh hình/Nhi: 10 – 15 mg/kg (ESAIC 2023 tới 15 – 20 mg/kg) · Cấp cứu CRASH-2/WOMAN: cố định 1 g trong ≤ 3 giờ",
+        "defaultInfusionRate": "1",
+        "infusionUnit": "mg/kg/giờ",
+        "infusionConcMcgPerMl": "2000",
+        "infusionRangeHint": "Chỉnh hình: 1 mg/kg/giờ (nhi 1 – 2 mg/kg/giờ) · CRASH-2: 1 g / 8 giờ (pha 2 mg/mL → 62,5 mL/giờ)",
+        "bolusMinPerKg": "10",
+        "bolusMaxPerKg": "15",
+        "maxSingleDoseMg": "1000",
+        "infusionMinRate": "1",
+        "infusionMaxRate": "2",
+        "infusionSteps": [
+          "1",
+          "1.5",
+          "2"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "100 mg/mL (Tải) · 2 mg/mL (Truyền)",
+            "mgPerMl": "100",
+            "mcgPerMl": "2000",
+            "prepNote": "Chỉ tiêm tĩnh mạch (cấm đường trục thần kinh). Tải 1 g (10 mL) pha trong 100 mL truyền ≥ 10 phút (≤ 100 mg/phút); duy trì 1 g / 500 mL (2 mg/mL)."
+          }
+        ]
+      }
+    }
+  }
+}

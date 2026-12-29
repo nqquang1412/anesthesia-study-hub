@@ -1,0 +1,167 @@
+{
+  "itemId": "b07aadd8-6042-4a08-bc91-f96a05a1123d",
+  "revisionId": "cf49c72e-d5ab-4825-9294-142148b481f3",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "fad7bc8a1b48ea00b7937cbbb9d2dcedd5c0218a9eb2c0ccac381bdc32ac07fc",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "22",
+    "pageOrTable": "Chương 22, mục Remifentanil, Bảng 22.6, Bảng 22.8, tr. 588–600, PDF 827"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "opioid",
+    "title": "Remifentanil · pha 50 µg/mL",
+    "scope": "Chuyên khảo đối chiếu Opioid siêu ngắn truyền bơm tiêm điện TIVA/TCI (CSHT cố định ~3–5 phút), cảnh báo tuyệt đối chống chỉ định trục thần kinh (tá dược glycine) và nguyên tắc gối giảm đau chống OIH trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "REMIFENTANIL ULTIVA OPIOID SIEU NGAN TIVA TCI CSHT ESTERASE OIH GOI GIAM DAU",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 22, mục Remifentanil, Bảng 22.6, Bảng 22.8, tr. 588–600, PDF 827",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 10, mục Remifentanil, Bảng 10–2, Bảng 10–3, PDF 306",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Ultiva (Remifentanil Hydrochloride) for Injection (Prescribing Information)",
+        "version": "Set ID 4dbcb8f9-1987-4b66-bd2f-d251fda0be10",
+        "edition": "FDA Label",
+        "location": "Contraindications (Glycine), Dosage and Administration, Warnings (IV Line Clearing), Clinical Pharmacology",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=4dbcb8f9-1987-4b66-bd2f-d251fda0be10"
+      }
+    ],
+    "drug": {
+      "form": "Lọ bột đông khô 1 mg, 2 mg hoặc 5 mg trong hệ đệm glycine — hoàn nguyên và pha chuẩn 50 µg/mL (2 mg đủ 40 mL NaCl 0,9% hoặc Glucose 5%; ICU có thể dùng 100 µg/mL; nhi khoa 20 – 25 µg/mL).",
+      "group": "Thuốc chủ vận chọn lọc thụ thể µ-opioid tác dụng siêu ngắn mang liên kết methyl ester.",
+      "mechanism": "Chủ vận thuần túy thụ thể µ-opioid tương đương hoạt lực Fentanyl, có nhóm ester bị thủy phân tức thì trong máu và mô bởi các esterase không đặc hiệu (không phụ thuộc pseudocholinesterase).",
+      "notes": "CSHT cố định ~3 – 5 phút, không tăng theo thời gian truyền và không tích lũy ở suy gan/thận. Hết giảm đau sau 5 – 10 phút ngừng truyền kèm nguy cơ tăng cảm đau do Opioid (OIH) → cần gối giảm đau tác dụng dài/đa mô thức trước khi tắt bơm.",
+      "contexts": "Phối hợp TIVA/TCI với Propofol trong mổ sọ não (đánh giá tri giác sớm), cột sống theo dõi MEP/SSEP, tai mũi họng, mổ tim rút ống sớm, đặt NKQ tỉnh và suy thận/gan nặng."
+    },
+    "drugSpec": {
+      "isoClass": "opioid",
+      "highAlert": true,
+      "tallMan": "REMIfentanil",
+      "pk": {
+        "weightBasis": "IBW / LBW (FFM ở béo phì nặng)",
+        "weightNote": "Tính theo IBW/LBM (hoặc khối không mỡ FFM ở béo phì cực độ để khớp nồng độ chính xác nhất; dùng TBW gây quá liều nặng).",
+        "onset": "1 – 2 phút (IV)",
+        "peak": "1 – 3 phút (t1/2α 0,5 – 1,5 phút)",
+        "duration": "5 – 10 phút sau ngừng truyền (CSHT cố định ~3 – 5 phút)",
+        "elimination": "pKa 7,07 (67 – 68% không ion hóa), gắn protein 70 – 80%, không bị phổi bắt giữ bước đầu, VdSS 0,2 – 0,3 L/kg, Cl 30 – 40 mL/phút/kg, t1/2β 5 – 8 phút. Thủy phân bởi esterase không đặc hiệu thành Remifentanil acid (GI90291 — hoạt lực yếu hơn 300 – 1000 lần đến ~4600 lần, thải qua thận và không gây tác dụng opioid lâm sàng kể cả khi suy thận)."
+      },
+      "dosing": [
+        {
+          "indication": "Truyền duy trì giảm đau trong gây mê toàn thân (TIVA / mê bốc hơi)",
+          "route": "Bơm tiêm điện riêng (van 1 chiều)",
+          "dose": "0,1 – 1,0 µg/kg/phút (thường dùng 0,1 – 0,4 µg/kg/phút; phạm vi rộng 0,05 – 2 µg/kg/phút)",
+          "notes": "Giảm sâu MAC Sevoflurane và nhu cầu Propofol nhờ hiệp đồng mạnh; nối sát chân kim luồn để giảm tối đa khoảng chết dây truyền."
+        },
+        {
+          "indication": "Liều nạp hỗ trợ khởi mê & cắt phản xạ đặt nội khí quản",
+          "route": "IV chậm ≥ 30 – 60 giây (hoặc tăng tốc truyền)",
+          "dose": "0,5 – 1,0 µg/kg tiêm chậm ≥ 30 – 60 giây (TIVA: 1 – 2 µg/kg)",
+          "notes": "Không tiêm bolus tay nhanh < 30 giây vì nguy cơ cao cứng thành ngực, nhịp chậm nặng/vô tâm thu và tụt huyết áp (nhất là khi phối hợp Propofol)."
+        },
+        {
+          "indication": "An thần – giảm đau còn tự thở (MAC / Đặt NKQ tỉnh) & Giảm đau ICU",
+          "route": "Bơm tiêm điện",
+          "dose": "MAC: 0,025 – 0,1 µg/kg/phút · Đặt NKQ tỉnh: 0,5 µg/kg chậm → 0,1 µg/kg/phút · ICU: khởi đầu 0,1 – 0,15 µg/kg/phút",
+          "notes": "Tránh tiêm bolus khi bệnh nhân còn tự thở hoặc tại ICU do nguy cơ ngưng thở và cứng thành ngực đột ngột."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Nhạy cảm não tăng mạnh và thể tích phân bố trung tâm giảm ở người cao tuổi: giảm ≥ 50 – 55% liều khởi đầu và tốc độ truyền duy trì."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Rất phù hợp cho bệnh nhân béo phì/OSA nhờ thải sạch nhanh không tích lũy mô mỡ; tính theo IBW/LBM (hoặc FFM ở béo phì nặng)."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Thanh thải và CSHT không đổi ở suy thận nặng (dù GI90291 tăng tới 100 lần nhưng không có hiệu ứng lâm sàng), thiếu pseudocholinesterase và pha vô gan ghép gan. Bệnh gan nặng/MELD cao vẫn cần tốc độ truyền thấp hơn và nhạy cảm ức chế hô hấp hơn."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ 2 – 11 tuổi (và sơ sinh) có độ thanh thải cao, thường cần tốc độ truyền gần gấp đôi người lớn (bolus 0,25 – 1 µg/kg, truyền 0,05 – 2 µg/kg/phút). Sản khoa: qua nhau thai nhưng thai chuyển hóa nhanh; bổ trợ khởi mê mổ lấy thai tiền sản giật/bệnh tim 1 – 2 µg/kg; PCA chuyển dạ 40 µg khóa 2 phút đòi hỏi giám sát 1:1 liên tục."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Chống chỉ định tuyệt đối đường tủy sống và ngoài màng cứng do tá dược đệm Glycine gây độc thần kinh vận động.",
+          "Quá mẫn với Remifentanil hoặc các dẫn xuất Fentanyl; không dùng đơn độc để khởi mê vì không gây quên."
+        ],
+        "adverse": [
+          "Đau cấp dữ dội sau tắt bơm kèm tăng cảm đau do Opioid (OIH) và run sau mổ phụ thuộc liều: cần gối giảm đau tác dụng dài (Morphine trước 30 – 45 phút) và đa mô thức/gây tê vùng; có thể dự phòng OIH bằng Ketamine liều thấp (0,15 mg/kg + 2 µg/kg/phút hoặc 0,5 mg/kg + 0,3 mg/kg/giờ).",
+          "Nguy cơ ngừng thở, cứng thành ngực hoặc vô tâm thu đột ngột cuối ca do bơm tráng khoảng chết dây truyền còn tồn lưu thuốc: bắt buộc tháo rời dây truyền hoặc hút sạch hoàn toàn cổng truyền trước khi kết thúc mê.",
+          "Nhịp chậm xoang (dây X trung ương), tụt huyết áp (~20%, nặng hơn khi phối hợp Propofol hoặc bolus nhanh) và cứng cơ thành ngực."
+        ],
+        "dilutionCompat": [
+          "Hoàn nguyên lọ bột với nước cất pha tiêm, NaCl 0,9% hoặc Glucose 5% (1 mg/mL), rồi pha chuẩn 50 µg/mL (2 mg đủ 40 mL; 1 mg đủ 20 mL) hoặc 20 µg/mL cho nhi/người cao tuổi (ICU có thể dùng 100 µg/mL).",
+          "Không truyền chung đường truyền với máu hoặc huyết tương (esterase trong máu thủy phân thuốc ngay trong dây) và tránh pha loãng kéo dài trong Ringer Lactate."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "0.05",
+        "concentrationLabel": "Pha chuẩn bơm tiêm điện 50 µg/mL (lọ 2 mg pha đủ 40 mL NaCl 0,9%)",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "0.5",
+        "bolusUnit": "µg/kg",
+        "bolusRangeHint": "0,5 – 1,0 µg/kg tiêm chậm ≥ 30 – 60 giây (TIVA: 1 – 2 µg/kg; tránh bolus khi MAC/ICU)",
+        "defaultInfusionRate": "0.15",
+        "infusionUnit": "µg/kg/phút",
+        "infusionConcMcgPerMl": "50",
+        "infusionRangeHint": "0,025 – 0,1 µg/kg/phút (MAC) · 0,1 – 1,0 µg/kg/phút (TIVA · tính IBW/LBM/FFM)",
+        "bolusMinPerKg": "0.5",
+        "bolusMaxPerKg": "1",
+        "infusionMinRate": "0.025",
+        "infusionMaxRate": "1",
+        "infusionSteps": [
+          "0.05",
+          "0.1",
+          "0.15",
+          "0.25",
+          "0.5"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "50 µg/mL (Pha chuẩn người lớn)",
+            "mgPerMl": "0.05",
+            "mcgPerMl": "50",
+            "prepNote": "Lọ bột 2 mg pha đủ 40 mL (hoặc 1 mg đủ 20 mL) NaCl 0,9%; chạy bơm tiêm điện riêng có van 1 chiều."
+          },
+          {
+            "label": "20 µg/mL (Pha loãng nhi / người cao tuổi)",
+            "mgPerMl": "0.02",
+            "mcgPerMl": "20",
+            "prepNote": "1 mg pha đủ 50 mL NaCl 0,9% (20 µg/mL); tháo bỏ và làm sạch cổng dây truyền ngay khi ngừng để tránh bolus khoảng chết."
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1375,7 +1375,7 @@ describe('CommandPalette', () => {
     await act(async () => { vi.advanceTimersByTime(150); });
     await press(input, 'ArrowDown');
     const target = selected(input);
-    expect(target.textContent).toContain('OSCE & Sổ tay');
+    expect(target.textContent).toContain('OSCE');
     const scroll = vi.fn();
     Object.defineProperty(target, 'scrollIntoView', { value: scroll });
     if (order === 'cùng lúc') {
@@ -1500,7 +1500,7 @@ describe('CommandPalette', () => {
     await act(async () => { vi.advanceTimersByTime(150); });
     await press(input, 'ArrowDown');
     const row = selected(input);
-    expect(row.textContent).toContain('OSCE & Sổ tay');
+    expect(row.textContent).toContain('OSCE');
     const close = container!.querySelector<HTMLButtonElement>('[aria-label="Đóng bảng lệnh nhanh"]')!;
     if (focus === 'hàng đã chọn') {
       // Shift+Tab từ ô tìm: vòng Tab của hộp thoại đưa tiêu điểm đến hàng đã chọn.
@@ -2471,8 +2471,7 @@ describe('App integration smoke', () => {
       return { items, total: items.length, drafts: [], pending: 0, packErrors: [] };
     });
     try {
-      await clickButton('header.top-nav [aria-label="OSCE & Sổ tay"]');
-      await clickButton('.rs-tabs button:last-child');
+      await clickButton('header.top-nav [aria-label="Sổ tay"]');
       await act(async () => { await vi.advanceTimersByTimeAsync(100); });
       expect(container!.querySelector('.rs-entry')?.textContent).toContain('Mục thử');
       const input = container!.querySelector<HTMLInputElement>('.rs-menu input[type=search]')!;
@@ -3057,8 +3056,8 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
 
     const items = [...container!.querySelectorAll<HTMLButtonElement>('header.top-nav nav button, header.top-nav .top-nav-settings')];
-    expect(items).toHaveLength(6);
-    for (const i of [6, 5, 4, 3, 2, 1]) {
+    expect(items).toHaveLength(7);
+    for (const i of [7, 6, 5, 4, 3, 2, 1]) {
       items[0].focus();
       expect(items[i - 1].title).toContain('Alt+' + i);
       expect(items[i - 1].getAttribute('aria-keyshortcuts')).toBe('Alt+' + i);
@@ -3674,7 +3673,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
       container!.querySelector('nav.floating-pill button[aria-label="Thẻ 2 đến hạn, Thẻ ghi nhớ"] .pill-tab-badge')?.textContent,
     ).toBe('2');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="OSCE 1 đến hạn, OSCE & Sổ tay"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="OSCE 1 đến hạn"] .pill-tab-badge')?.textContent,
     ).toBe('1');
 
     // Phản hồi muộn của kho cũ về sau khi khôi phục KHÔNG được ghi đè số liệu hay huy hiệu.
@@ -3691,7 +3690,7 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
       container!.querySelector('nav.floating-pill button[aria-label="Thẻ 2 đến hạn, Thẻ ghi nhớ"] .pill-tab-badge')?.textContent,
     ).toBe('2');
     expect(
-      container!.querySelector('nav.floating-pill button[aria-label="OSCE 1 đến hạn, OSCE & Sổ tay"] .pill-tab-badge')?.textContent,
+      container!.querySelector('nav.floating-pill button[aria-label="OSCE 1 đến hạn"] .pill-tab-badge')?.textContent,
     ).toBe('1');
   });
 
@@ -4866,7 +4865,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
         ?.textContent,
     ).toBe('6');
     expect(
-      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE 2 đến hạn, OSCE & Sổ tay"] .pill-tab-icon .pill-tab-badge')
+      container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE 2 đến hạn"] .pill-tab-icon .pill-tab-badge')
         ?.textContent,
     ).toBe('2');
 
@@ -5552,10 +5551,11 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       );
     const initial = navOptions();
     expect(initial.map((r) => r.title)).toEqual(
-      expect.arrayContaining(['Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ ghi nhớ', 'OSCE & Sổ tay', 'Cài đặt']),
+      expect.arrayContaining(['Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ ghi nhớ', 'OSCE', 'Sổ tay', 'Cài đặt']),
     );
     expect(initial.some((r) => r.title === 'Luyện câu hỏi' || r.title === 'Thư viện PDF' || r.title === 'Cài đặt & Đồng bộ')).toBe(false);
-    expect(initial.find((r) => r.title === 'OSCE & Sổ tay')?.meta).toBeUndefined();
+    expect(initial.find((r) => r.title === 'OSCE')?.meta).toBeUndefined();
+    expect(initial.find((r) => r.title === 'Sổ tay')?.meta).toBeUndefined();
 
     const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
     const setSearch = async (val: string) => {
@@ -5570,7 +5570,8 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       ['tủ sách', 'Thư viện'],
       ['thư viện pdf', 'Thư viện'],
       ['luyện câu hỏi', 'Bàn học'],
-      ['học liệu', 'OSCE & Sổ tay'],
+      ['học liệu', 'OSCE'],
+      ['tra thuốc', 'Sổ tay'],
       ['cài đặt & đồng bộ', 'Cài đặt'],
     ] as const) {
       await setSearch(legacyQuery);
@@ -5698,6 +5699,133 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
         );
       } finally {
         vi.mocked(isTauri).mockReturnValue(false);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('từ Sổ tay (handbook) mở thuốc hoặc trạm OSCE qua Ctrl+K không bị hủy resource_get do đổi mode đồng thời', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('innerWidth', 1280);
+      mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
+      mockedApi.studyListSessions.mockResolvedValue([]);
+      mockedApi.qbankSearchFts.mockResolvedValue([]);
+      mockedApi.resourceSearch.mockResolvedValue([
+        {
+          id: 'drug-propofol',
+          kind: 'drug',
+          title: 'Propofol · 10 mg/mL',
+          scope: 'Thuốc mê tĩnh mạch',
+          tags: ['PRO'],
+          origin: 'r1',
+        },
+        {
+          id: 'osce-das',
+          kind: 'osce',
+          title: 'DAS 2025 · Đường thở khó',
+          scope: 'Lưu đồ xử trí',
+          tags: ['DAS'],
+          origin: 'r1',
+        },
+      ]);
+
+      const propofolPayload = create('drug').payload;
+      propofolPayload.title = 'Propofol · 10 mg/mL';
+      const dasPayload = create('osce').payload;
+      dasPayload.title = 'DAS 2025 · Đường thở khó';
+
+      const ipc = vi.mocked(invoke);
+      ipc.mockImplementation(async (op, args) => {
+        if (op === 'resource_list') {
+          return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+        }
+        if (op === 'resource_get') {
+          const { request } = args as { request: { itemId: string } };
+          await Promise.resolve();
+          if (request.itemId === 'drug-propofol') {
+            return {
+              itemId: 'drug-propofol',
+              due: null,
+              history: [],
+              notes: [],
+              heads: [{ revisionId: 'rev-pro', updated: 1, deleted: false, payload: propofolPayload }],
+            };
+          }
+          return {
+            itemId: 'osce-das',
+            due: null,
+            history: [],
+            notes: [],
+            heads: [{ revisionId: 'rev-das', updated: 1, deleted: false, payload: dasPayload }],
+          };
+        }
+        return undefined;
+      });
+
+      try {
+        await act(async () => {
+          root!.render(<App />);
+        });
+
+        // Chuyển sang Sổ tay (activeSection === 'handbook')
+        await clickButton('header.top-nav button[aria-label^="Sổ tay"]');
+        expect(
+          container!.querySelector('header.top-nav button[aria-label^="Sổ tay"]')?.getAttribute('aria-current'),
+        ).toBe('page');
+
+        // Mở Ctrl+K từ Sổ tay và chọn Propofol
+        await clickButton('button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]');
+        const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'propofol');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(150);
+        });
+        const propofolOption = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[role="option"]')).find(
+          (b) => b.textContent?.includes('Propofol · 10 mg/mL'),
+        )!;
+        expect(propofolOption).toBeDefined();
+        await act(async () => {
+          propofolOption.click();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        expect(container!.querySelector('.rs-article-heading h2')?.textContent).toBe('Propofol · 10 mg/mL');
+        expect(
+          container!.querySelector('header.top-nav button[aria-label^="Sổ tay"]')?.getAttribute('aria-current'),
+        ).toBe('page');
+
+        // Tiếp tục mở Ctrl+K từ Sổ tay và chọn trạm OSCE -> mở đúng trạm và đồng bộ về tab OSCE
+        await clickButton('button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]');
+        const input2 = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input2, 'das');
+          input2.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(150);
+        });
+        const dasOption = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[role="option"]')).find(
+          (b) => b.textContent?.includes('DAS 2025 · Đường thở khó'),
+        )!;
+        expect(dasOption).toBeDefined();
+        await act(async () => {
+          dasOption.click();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        expect(container!.querySelector('.rs-article-heading h2')?.textContent).toBe('DAS 2025 · Đường thở khó');
+        expect(
+          container!.querySelector('header.top-nav button[aria-label^="OSCE"]')?.getAttribute('aria-current'),
+        ).toBe('page');
+      } finally {
+        ipc.mockResolvedValue(undefined);
       }
     } finally {
       vi.useRealTimers();

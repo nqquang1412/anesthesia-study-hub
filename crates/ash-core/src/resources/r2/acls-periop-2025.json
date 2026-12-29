@@ -1,8 +1,8 @@
 {
   "itemId": "e9cba968-a130-599f-ad3e-93a2c724bfdb",
-  "revisionId": "eb4520e5-c9bd-55a3-b529-649657419a55",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d510",
   "language": "vi",
-  "sha256": "17cf4c3d199647abdbbaa73510b29c001f3685ae34014285fa77efb035072add",
+  "sha256": "9db6412778ab21c568910a77c0143b50b6303b620133f57aff203142be87da87",
   "payload": {
     "kind": "osce",
     "title": "Ngưng tim chu phẫu & ACLS người lớn (AHA 2025)",
@@ -34,6 +34,28 @@
             "label": "Phân tích nhịp trên monitor/bản cực",
             "reason": ""
           }
+        ],
+        "title": "Tuyên bố ngưng tim · Kích hoạt trong 30 giây đầu",
+        "tone": "critical",
+        "chips": [
+          "AHA 2025: Ưu tiên đường truyền IV trước IO"
+        ],
+        "parallel": [
+          {
+            "title": "TẮT MÊ · 100% O₂",
+            "detail": "Ngừng thuốc mê/giãn mạch · FiO₂ 100%",
+            "tone": "critical"
+          },
+          {
+            "title": "ÉP NGỰC NGAY",
+            "detail": "100–120 lần/phút · Sâu 5–6 cm · Nảy hết",
+            "tone": "critical"
+          },
+          {
+            "title": "MÁY SỐC & VEN IV",
+            "detail": "Gọi máy khử rung & kiểm tra đường IV",
+            "tone": "action"
+          }
         ]
       },
       {
@@ -53,6 +75,11 @@
             "label": "PEA hoặc Vô tâm thu (Không sốc điện)",
             "reason": "Ưu tiên Epinephrine sớm và tìm nguyên nhân chu phẫu."
           }
+        ],
+        "title": "Phân tích nhịp trên máy khử rung",
+        "tone": "decision",
+        "chips": [
+          "Nhịp sốc điện được hay không sốc điện?"
         ]
       },
       {
@@ -67,6 +94,13 @@
             "label": "Dấu hiệu ROSC & chăm sóc hậu ROSC",
             "reason": ""
           }
+        ],
+        "title": "VF / pVT: Sốc hai pha → CPR 2 phút → Thuốc",
+        "tone": "critical",
+        "chips": [
+          "Sốc ngay → Ép ngực lại 2 phút",
+          "Sau sốc 2: Epinephrine 1 mg IV q3–5p",
+          "Sau sốc 3: Amiodarone 300/150 mg hoặc Lidocaine"
         ]
       },
       {
@@ -81,6 +115,13 @@
             "label": "Dấu hiệu ROSC & chăm sóc hậu ROSC",
             "reason": ""
           }
+        ],
+        "title": "PEA / Asystole: Epinephrine sớm & giải 5H–5T",
+        "tone": "action",
+        "chips": [
+          "Epinephrine 1 mg IV càng sớm càng tốt (q3–5p)",
+          "Bóp bóng 10 lần/phút (1 nhịp/6s)",
+          "Rà soát & xử trí 5H–5T phòng mổ"
         ]
       },
       {
@@ -95,6 +136,13 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Nhận diện ROSC & 4 mục tiêu hậu ROSC",
+        "tone": "reassess",
+        "chips": [
+          "EtCO₂ vọt >= 35–40 mmHg + có sóng HAĐM",
+          "SpO₂ 90–98% · PaCO₂ 35–45 mmHg",
+          "MAP >= 65 mmHg · Thân nhiệt 32–37,5 °C"
         ]
       },
       {
@@ -103,7 +151,40 @@
         "prompt": "Tổng kết trạm ngưng tim chu phẫu AHA 2025.",
         "answer": "Nêu đủ: Tắt thuốc mê + 100% O₂ + CPR chất lượng cao + ưu tiên đường IV → nhánh VF/pVT (sốc + Epinephrine + Amiodarone/Lidocaine) vs PEA/Asystole (Epinephrine sớm + giải quyết nguyên nhân chu phẫu) → mục tiêu hậu ROSC.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Tổng kết hồi sức & chăm sóc ICU hậu ROSC",
+        "tone": "end",
+        "chips": [
+          "Đo ECG 12 chuyển đạo",
+          "Bảo vệ thần kinh & huyết động hậu ngừng tim"
+        ]
+      }
+    ],
+    "loops": [
+      {
+        "from": "3",
+        "to": "2",
+        "label": "Chu kỳ CPR 2 phút · Kiểm tra lại nhịp & sốc điện",
+        "side": "left"
+      },
+      {
+        "from": "4",
+        "to": "2",
+        "label": "Chu kỳ CPR 2 phút · Kiểm tra nhịp chuyển sang VF/pVT",
+        "side": "right"
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-acls-2025",
+        "tone": "warning",
+        "title": "Điểm mới AHA 2025 & 5H–5T phòng mổ",
+        "source": "S1",
+        "items": [
+          "AHA 2025: Ưu tiên đường IV trước IO; bỏ Sotalol; Amiodarone 300 mg → 150 mg hoặc Lidocaine 1–1,5 mg/kg",
+          "Nếu do LAST: CẤM Lidocaine, giảm Epinephrine <= 1 µg/kg và dùng ngay Nhũ tương Lipid 20%",
+          "5H–5T phòng mổ: Nhầm ống/thiếu O₂, mất máu cấp, tràn khí MP áp lực, phản vệ, LAST, tắc mạch phổi/khí/xi măng, tăng K⁺, auto-PEEP, chèn ép tim"
+        ]
       }
     ]
   },

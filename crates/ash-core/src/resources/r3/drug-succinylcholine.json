@@ -1,0 +1,157 @@
+{
+  "itemId": "c2445712-e92e-4dae-abaf-bd55685934a1",
+  "revisionId": "7ba8c70e-6128-4eef-ba75-6741adcd9760",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "b4ab99508c447ea6300b41a8d6ffd5117c84dcfa5d51f3b46a831332e492e4db",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "24",
+    "pageOrTable": "Chương 24, mục Succinylcholine, Bảng 24.1, 24.5 & 24.8, tr. 677–681"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "nmba",
+    "title": "Succinylcholine (Suxamethonium) · 20 mg/mL",
+    "scope": "Chuyên khảo đối chiếu thuốc giãn cơ khử cực cho đặt NKQ chuỗi nhanh (RSI), cắt co thắt thanh quản và các chống chỉ định tăng K+ máu sinh tử trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "SUCCINYLCHOLINE SUXAMETHONIUM CELOCURIN QUELICIN ANECTINE GIAN CO KHU CUC RSI HYPERKALEMIA MH LARYNGOSPASM",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 24, mục Succinylcholine, Bảng 24.1, Bảng 24.5, Bảng 24.8, tr. 677–681, PDF 939",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 11, mục Succinylcholine, Bảng 11–2, Bảng 11–4, Bảng 11–6, PDF 328",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Sandoz Inc. (Anectine)",
+        "title": "Succinylcholine Chloride Injection",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Boxed Warning, Dosage and Administration, Contraindications. Set ID 0b990f84-9515-44bd-a97d-a97bbead065c",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0b990f84-9515-44bd-a97d-a97bbead065c"
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch tiêm tĩnh mạch bảo quản lạnh 2 – 8°C (dùng trong vòng 14 ngày ở nhiệt độ phòng). Quy cách phổ biến: lọ 200 mg / 10 mL hoặc ống 100 mg / 5 mL (20 mg/mL; một số chế phẩm quốc tế 50 mg/mL).",
+      "group": "Thuốc giãn cơ khử cực tác dụng siêu ngắn (hai phân tử Acetylcholine nối nhau; ED95 = 0,51 – 0,63 mg/kg).",
+      "mechanism": "Chủ vận bền vững trên thụ thể nicotinic ACh (nAChR) bản vận động gây khử cực kéo dài, giải mẫn cảm thụ thể và bất hoạt kênh Na+ quanh bản vận động tạo liệt mềm Pha I (không tắt dần TOF).",
+      "notes": "Khởi phát nhanh nhất (30 – 60 giây) và tự hồi phục nhanh (8 – 13 phút). Cảnh báo hộp đen FDA: hạn chế dùng ở trẻ em chỉ cho cấp cứu đường thở do nguy cơ ngừng tim tăng K+ trên bệnh cơ ẩn; luôn rà danh sách tăng sinh thụ thể nAChR ngoài synap và tiền sử sốt cao ác tính (MH).",
+      "contexts": "Đặt nội khí quản chuỗi nhanh (RSI) khi dạ dày đầy hoặc đường thở cấp cứu, và cắt co thắt thanh quản kháng trị."
+    },
+    "drugSpec": {
+      "isoClass": "nmba",
+      "highAlert": true,
+      "tallMan": "SUCCINYLcholine",
+      "pk": {
+        "weightBasis": "TBW",
+        "weightNote": "Ở người béo phì, hoạt độ pseudocholinesterase huyết tương và thể tích dịch ngoại bào đều tăng; tính 1,0 mg/kg theo cân nặng thực tế (TBW) để bảo đảm điều kiện đặt ống ổn định.",
+        "onset": "30 – 60 giây (IV) · 3 – 4 phút (IM trẻ em)",
+        "peak": "48 – 72 giây (0,8 – 1,2 phút sau 1,0 mg/kg)",
+        "duration": "DUR25 8 – 11 phút · hồi phục 90% sau 9 – 13 phút",
+        "elimination": "98 – 99% thủy phân nhanh bởi butyrylcholinesterase (pseudocholinesterase) huyết tương thành succinylmonocholine (yếu) và choline; chỉ ~10% đến bản vận động, t1/2 ~47 giây, < 2% thải nguyên dạng qua thận."
+      },
+      "dosing": [
+        {
+          "indication": "Đặt nội khí quản chuỗi nhanh (RSI) người lớn",
+          "route": "IV bolus nhanh",
+          "dose": "1,0 – 1,5 mg/kg (TBW)",
+          "notes": "Liều 1,5 mg/kg tạo điều kiện đặt ống trong 60 – 90 giây (bắt buộc dùng 1,5 mg/kg nếu có tiền giãn cơ). Người béo phì dùng 1,0 mg/kg theo TBW."
+        },
+        {
+          "indication": "Cắt co thắt thanh quản cấp (thất bại thông khí áp lực dương + làm sâu mê)",
+          "route": "IV bolus / IM cứu nguy",
+          "dose": "0,1 – 0,5 mg/kg IV (hoặc liều đặt ống 1 – 1,5 mg/kg IV; mất ven: 4 – 5 mg/kg IM)",
+          "notes": "Ở trẻ em, cân nhắc tiền xử trí Atropine 0,02 mg/kg để phòng nhịp chậm nặng hoặc ngừng xoang; đường IM không phải lúc nào cũng đạt liệt cơ hoàn toàn."
+        },
+        {
+          "indication": "Đặt nội khí quản cấp cứu / RSI ở trẻ em (chỉ dùng khẩn cấp theo Hộp đen FDA)",
+          "route": "IV / IM",
+          "dose": "Nhũ nhi: 2 mg/kg IV (5 mg/kg IM) · Trẻ lớn: 1 mg/kg IV (4 mg/kg IM)",
+          "notes": "Nhũ nhi cần liều/kg cao hơn do thể tích dịch ngoại bào lớn. Tiêm Atropine 0,02 mg/kg trước liều đầu trừ khi chống chỉ định; không dùng thường quy cho mổ chương trình."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giữ nguyên liều RSI 1,0 – 1,5 mg/kg TBW; khởi phát có thể chậm hơn khi cung lượng tim thấp và ít thấy rung giật bó cơ hơn người trẻ."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính 1,0 mg/kg theo TBW; tính theo IBW dễ gây giãn cơ không đủ làm xấu điều kiện soi thanh quản khi dự trữ oxy phổi (FRC) thấp."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy thận mạn không chống chỉ định nếu K+ máu bình thường (chỉ tăng thoáng qua < 0,5 mmol/L; pseudocholinesterase giảm ~30% không kéo dài liệt đáng kể). Xơ gan nặng giảm hoạt độ enzyme xuống 20% cũng chỉ kéo dài ngừng thở từ ~3 phút lên ~9 phút."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Cảnh báo hộp đen FDA: nguy cơ tiêu cơ vân tăng K+ ngừng tim ở trẻ mắc bệnh cơ ẩn (như Duchenne, thường bé trai ≤ 8 tuổi) → chỉ dùng cấp cứu đường thở, RSI hoặc co thắt thanh quản. Sản khoa: hoạt độ cholinesterase giảm nhẹ chỉ kéo dài liệt thêm vài phút, an toàn cho RSI mổ lấy thai."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Cảnh báo hộp đen FDA: không dùng đặt NKQ thường quy ở trẻ em và thanh thiếu niên do nguy cơ tiêu cơ vân cấp, tăng K+ máu và ngừng tim trên bệnh cơ Duchenne/Becker chưa phát hiện.",
+          "Tiền sử cá nhân hoặc gia đình sốt cao ác tính (Malignant Hyperthermia — tác nhân khởi phát trực tiếp).",
+          "Tăng K+ máu sẵn có hoặc tình trạng tăng sinh thụ thể nAChR ngoài synap: bỏng nặng, chấn thương dập nát cơ nặng (nguy cơ từ sau ~1 tuần kéo dài ít nhất 60 ngày), tổn thương thần kinh vận động trên/dưới (liệt tủy, đột quỵ, Guillain–Barré), bất động kéo dài ICU, nhiễm khuẩn ổ bụng nặng > 1 tuần, toan chuyển hóa nặng kèm giảm thể tích.",
+          "Thiếu hụt butyrylcholinesterase đồng hợp tử bất thường đã biết (tần suất 1/3200, chỉ số Dibucaine 20 – 30 → liệt kéo dài 4 – 8 giờ; dị hợp tử 1/480, Dibucaine 50 – 60 → liệt 20 – 30 phút).",
+          "Không dùng Neostigmine để hóa giải liệt Pha I của Succinylcholine vì làm nặng và kéo dài thời gian liệt."
+        ],
+        "adverse": [
+          "Tăng K+ máu thoáng qua ~0,5 mEq/L ở người bình thường, nhưng tăng đột biến gây ngừng tim kháng trị ở nhóm tăng sinh thụ thể ngoài synap (xử trí cấp: tăng thông khí, CaCl2/Ca gluconate 500 – 1000 mg IV trong 3 phút, Insulin regular 10 đv + 50 mL Glucose 50%, Bicarbonate, cân nhắc ECMO/CPB).",
+          "Nhịp chậm xoang, nhịp bộ nối hoặc ngừng xoang (gặp nhiều ở trẻ em hoặc khi tiêm liều thứ 2 cách liều đầu 3 – 8 phút ở người lớn → dự phòng Atropine).",
+          "Phản vệ qua trung gian IgE: tỷ lệ ~0,06%, cao gấp ~2 lần các thuốc giãn cơ khác, thường biểu hiện co thắt phế quản nặng.",
+          "Đau cơ sau mổ (0,2 – 89%), tăng áp lực nội nhãn thoáng qua (xuất hiện 1 phút, đỉnh 2 – 4 phút, hết sau 6 phút — ưu tiên Rocuronium ở vết thương hở nhãn cầu), tăng áp lực dạ dày và co cứng cơ cắn (cần cảnh giác sốt cao ác tính)."
+        ],
+        "dilutionCompat": [
+          "Dùng nguyên chất 20 mg/mL cho RSI; đối chiếu kỹ nhãn nồng độ (20 mg/mL so với 50 mg/mL đậm đặc). Bảo quản lạnh 2 – 8°C và không dùng quá 14 ngày ở nhiệt độ phòng.",
+          "Phân hủy nhanh trong môi trường kiềm: không tiêm chung dây truyền chưa tráng với Thiopental hoặc Natri Bicarbonate."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "20",
+        "concentrationLabel": "Ống/lọ chuẩn 100 mg / 5 mL (hoặc 200 mg / 10 mL) · 20 mg/mL",
+        "weightBasis": "TBW",
+        "defaultBolusPerKg": "1",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "1,0 – 1,5 mg/kg TBW (RSI người lớn; béo phì 1,0 mg/kg TBW)",
+        "bolusMinPerKg": "1",
+        "bolusMaxPerKg": "1.5",
+        "maxSingleDoseMg": "150",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "20 mg/mL (Ống/lọ chuẩn 100 mg / 5 mL)",
+            "mgPerMl": "20",
+            "prepNote": "Bảo quản lạnh 2 – 8°C (dùng ≤ 14 ngày ở nhiệt độ phòng); rà kỹ chống chỉ định tăng K+ máu và sốt cao ác tính."
+          },
+          {
+            "label": "50 mg/mL (Lọ đậm đặc)",
+            "mgPerMl": "50",
+            "prepNote": "Chế phẩm đậm đặc 50 mg/mL (gấp 2,5 lần): đối chiếu kỹ nhãn lọ trước khi tính thể tích."
+          }
+        ]
+      }
+    }
+  }
+}

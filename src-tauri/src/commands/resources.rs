@@ -55,6 +55,7 @@ command!(resource_list);
 command!(resource_validate);
 command!(resource_save);
 command!(resource_note);
+command!(resource_pin);
 command!(resource_schedule);
 command!(resource_draft);
 command!(resource_draft_get);

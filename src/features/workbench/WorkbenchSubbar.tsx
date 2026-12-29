@@ -60,7 +60,7 @@ export interface WorkbenchSubbarProps {
   hasCluesAvailable: boolean;
   showClues: boolean;
   splitOpen: boolean;
-  rightTab: 'pdf' | 'inspector';
+  rightTab: 'pdf' | 'inspector' | 'drug';
   hasMobileBooks: boolean;
   hasTermsAvailable: boolean;
   linkedCardsCount: number;

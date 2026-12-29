@@ -1,8 +1,8 @@
 {
   "itemId": "8239567e-4e04-5a57-8afb-4f10596ee6a0",
-  "revisionId": "16ecae74-7ee4-53ee-93f1-61ab72df6713",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d507",
   "language": "vi",
-  "sha256": "a92370c7c8a8193773afcb946a8bd14faea1b9f5d47a4738b03ae535f4d9ae17",
+  "sha256": "b5b5d90cdc0b319a0dcdbd107fa257f181c77a629fdbe36fab7494ab2fbedb05",
   "payload": {
     "kind": "osce",
     "title": "Phong bế tủy sống cao / toàn bộ",
@@ -34,6 +34,28 @@
             "label": "Xử trí huyết động & đường thở",
             "reason": ""
           }
+        ],
+        "title": "NGỪNG tiêm thuốc tê & bảo vệ oxy hóa–tuần hoàn",
+        "tone": "critical",
+        "chips": [
+          "TRÁNH dốc đầu thấp nếu thuốc tê tỷ trọng nặng"
+        ],
+        "parallel": [
+          {
+            "title": "NGỪNG TIÊM & O₂",
+            "detail": "Thở 100% O₂ · Hỗ trợ thông khí ngay",
+            "tone": "critical"
+          },
+          {
+            "title": "NGHIÊNG TỬ CUNG",
+            "detail": "Nghiêng trái hoàn toàn (sản phụ)",
+            "tone": "action"
+          },
+          {
+            "title": "BÙ DỊCH NHANH",
+            "detail": "Đẩy nhanh dịch tinh thể tĩnh mạch",
+            "tone": "action"
+          }
         ]
       },
       {
@@ -53,6 +75,13 @@
             "label": "Mất ý thức / ngừng thở (Tủy sống toàn bộ)",
             "reason": "Thuốc tê lan tới thân não."
           }
+        ],
+        "title": "Trị tụt HA + nhịp chậm (T1–T4): Epinephrine sớm",
+        "tone": "decision",
+        "chips": [
+          "CẤM đơn độc Phenylephrine khi mạch chậm",
+          "Ephedrine / Atropine",
+          "Epinephrine IV sớm 10–50 µg chuẩn độ"
         ]
       },
       {
@@ -67,6 +96,12 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Còn tỉnh & nói được: Trấn an + sẵn sàng NKQ",
+        "tone": "action",
+        "chips": [
+          "Cơ hoành C3–C5 còn hoạt động",
+          "Canh mức tê dâng tiếp trong 10–15 phút đầu"
         ]
       },
       {
@@ -81,6 +116,12 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Tủy sống toàn bộ: Đặt NKQ + An thần chống tỉnh",
+        "tone": "critical",
+        "chips": [
+          "Đặt NKQ ngay (RSI ở sản phụ)",
+          "Cho an thần nhẹ khi HA cho phép tránh giác tỉnh"
         ]
       },
       {
@@ -89,7 +130,26 @@
         "prompt": "Tổng kết trạm phong bế tủy sống cao / toàn bộ.",
         "answer": "Nêu đủ: Ngừng tiêm + 100% O₂/thông khí + nghiêng tử cung trái → Epinephrine sớm trị cặp tụt HA + nhịp chậm (T1–T4) → đặt NKQ kèm an thần chống thức tỉnh và loại trừ LAST đi kèm.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Tổng kết theo dõi thoái lui tê & loại trừ LAST",
+        "tone": "end",
+        "chips": [
+          "Hỗ trợ hô hấp tới khi hồi phục cơ thở",
+          "Phân biệt & loại trừ LAST đi kèm"
+        ]
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-spinal-traps",
+        "tone": "warning",
+        "title": "3 lưu ý sống còn trong phong bế tủy sống cao",
+        "source": "S1",
+        "items": [
+          "Không dùng Phenylephrine đơn độc khi nhịp chậm sâu (T1–T4) — ưu tiên Epinephrine IV sớm (10–50 µg)",
+          "Không dốc đầu thấp Trendelenburg khi đang dùng thuốc tê tỷ trọng nặng chưa cố định",
+          "Nhớ bổ sung thuốc ngủ/an thần nhẹ khi huyết động cho phép để tránh thức tỉnh trong lúc liệt cơ thở"
+        ]
       }
     ]
   },

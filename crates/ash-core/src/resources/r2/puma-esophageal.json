@@ -1,8 +1,8 @@
 {
   "itemId": "d4d6c3c3-4cb7-55d6-a482-0aa1a2ec8034",
-  "revisionId": "99f88961-45f7-5ecf-98cb-350f7ce59851",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d509",
   "language": "vi",
-  "sha256": "b3d6f719f3c03b14cd4679602510b9ac397c8c381a33c366617a4b1a05e931d6",
+  "sha256": "fc3bd19af156972e0d87037cd737f83d2685c4a4d862ffa1e47722e1fcd8343c",
   "payload": {
     "kind": "osce",
     "title": "Xử trí mất sóng EtCO₂ sau đặt ống (PUMA 2022)",
@@ -34,6 +34,13 @@
             "label": "Quyết định xử trí ngay",
             "reason": ""
           }
+        ],
+        "title": "Mất sóng EtCO₂ sau đặt ống: Không tin SpO₂ / nghe phổi",
+        "tone": "critical",
+        "chips": [
+          "Phải có >= 7 sóng CO₂ duy trì",
+          "Về nền 0 khi hít vào",
+          "Nghe phổi & SpO₂ 98% KHÔNG loại trừ thực quản"
         ]
       },
       {
@@ -53,6 +60,12 @@
             "label": "Đang ngưng tim ép ngực",
             "reason": "Giám khảo hỏi ép ngực có làm sóng EtCO₂ phẳng hoàn toàn không."
           }
+        ],
+        "title": "NO TRACE = WRONG PLACE → Mặc định RÚT ỐNG NGAY",
+        "tone": "decision",
+        "chips": [
+          "Mặc định: Rút ống + Mặt nạ 2 người / SAD 100% O₂",
+          "Chỉ hoãn tích tắc nếu rút nguy hiểm + có VL/soi mềm ngay"
         ]
       },
       {
@@ -67,6 +80,13 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Phục hồi O₂ 100% & đặt lại qua đèn Video",
+        "tone": "action",
+        "chips": [
+          "Thông khí mặt nạ / SAD 100% O₂",
+          "Đặt lại bằng đèn Video cả nhóm cùng nhìn",
+          "Xác nhận >= 7 sóng EtCO₂ chuẩn"
         ]
       },
       {
@@ -81,6 +101,12 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Đang ngưng tim / Co thắt PQ mà sóng phẳng: VẪN RÚT ỐNG",
+        "tone": "critical",
+        "chips": [
+          "Ép ngực hiệu quả vẫn tạo sóng EtCO₂ thấp",
+          "Sóng phẳng hoàn toàn = Rút ống mặc định"
         ]
       },
       {
@@ -89,7 +115,27 @@
         "prompt": "Tổng kết trạm PUMA 2022.",
         "answer": "Khắc cốt: 4 tiêu chí >= 7 sóng CO₂ duy trì · Không tin nghe phổi/sương mờ/SpO₂ sớm · Mặc định rút ống ngay ('No trace = Wrong place'), kể cả trong ngưng tim.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Tổng kết quy tắc bất biến PUMA 2022",
+        "tone": "end",
+        "chips": [
+          "4 tiêu chí >= 7 sóng CO₂ duy trì",
+          "Mất sóng = Rút ống mặc định kể cả khi CPR"
+        ]
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-puma-criteria",
+        "tone": "checklist",
+        "title": "4 tiêu chí \"Sóng CO₂ thở ra duy trì\" (PUMA 2022)",
+        "source": "S1",
+        "items": [
+          "1. Sóng tăng rõ khi thở ra và trở về đường nền 0 khi hít vào",
+          "2. Biên độ nhất quán hoặc tăng dần (không giảm dần về 0)",
+          "3. Diện tích và hình dạng sóng phù hợp thông khí phế nang",
+          "4. Duy trì qua >= 7 nhịp thở liên tiếp"
+        ]
       }
     ]
   },

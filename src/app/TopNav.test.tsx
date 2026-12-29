@@ -116,20 +116,22 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(header.querySelector('.top-nav-brand')?.textContent).toBe('ASH');
 
     const navLinks = [...header.querySelectorAll<HTMLButtonElement>('nav.top-nav-links button')];
-    expect(navLinks).toHaveLength(5);
+    expect(navLinks).toHaveLength(6);
     expect(navLinks.map(b => b.querySelector('.top-nav-label')?.textContent)).toEqual([
       'Hôm nay',
       'Bàn học',
       'Thư viện',
       'Thẻ ghi nhớ',
       'OSCE',
+      'Sổ tay',
     ]);
     expect(navLinks.map(b => b.getAttribute('aria-label'))).toEqual([
       'Hôm nay',
       'Bàn học 99+, 128 đến hạn',
       'Thư viện 3 đến hạn',
       'Thẻ ghi nhớ 6 đến hạn',
-      'OSCE 2 đến hạn, OSCE & Sổ tay',
+      'OSCE 2 đến hạn',
+      'Sổ tay',
     ]);
     // WCAG 2.5.3: tên đọc chứa nguyên văn chữ hiển thị theo đúng thứ tự (có khoảng trắng tách nhãn và số), badge có aria-hidden="true", và > 99 vẫn giữ cả "99+" lẫn số thật 128.
     for (const btn of navLinks) {
@@ -140,7 +142,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       if (badgeEl) expect(badgeEl.getAttribute('aria-hidden')).toBe('true');
     }
     expect(navLinks.map(b => b.getAttribute('aria-keyshortcuts'))).toEqual([
-      'Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5',
+      'Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5', 'Alt+6',
     ]);
     expect(navLinks[4].getAttribute('aria-current')).toBe('page');
     expect(navLinks[1].querySelector('.top-nav-badge')?.textContent).toBe('99+');
@@ -187,7 +189,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(displayBtn.classList.contains('ghost-btn')).toBe(false);
     expect(settingsBtn.classList.contains('ghost-btn')).toBe(false);
     expect(settingsBtn.getAttribute('aria-label')).toBe('Cài đặt');
-    expect(settingsBtn.getAttribute('aria-keyshortcuts')).toBe('Alt+6');
+    expect(settingsBtn.getAttribute('aria-keyshortcuts')).toBe('Alt+7');
     expect(settingsBtn.classList.contains('min-h-touch')).toBe(true);
 
     // Chuyển mục từ thanh trên trả tiêu điểm về main.
@@ -333,7 +335,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       const header = container!.querySelector<HTMLElement>('header.top-nav')!;
       expect(shell.dataset.desktop).toBe('true');
       expect(header.dataset.narrowWin).toBe('true');
-      expect(header.querySelectorAll('nav.top-nav-links button')).toHaveLength(5);
+      expect(header.querySelectorAll('nav.top-nav-links button')).toHaveLength(6);
       expect(header.querySelector('.top-nav-settings')).not.toBeNull();
 
       await resize(768);
@@ -470,7 +472,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
           'Học 99+, 128 đến hạn, Bàn học',
           'Thư viện 3 đến hạn',
           'Thẻ 6 đến hạn, Thẻ ghi nhớ',
-          'OSCE 2 đến hạn, OSCE & Sổ tay',
+          'OSCE 2 đến hạn',
         ]);
         // Huy hiệu đặt ở góc biểu tượng (.pill-tab-icon), nhãn đặt trước số trong DOM (column-reverse giữ nguyên hình), aria-hidden="true", >99 hiện "99+".
         expect(tabs[1].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('99+');
@@ -536,7 +538,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
 
       // Bấm OSCE trực tiếp trên thanh dưới trả tiêu điểm về main.
       await renderShell({ activeSection: 'dashboard', onSelectSection: onSelect });
-      const osceTab = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE & Sổ tay"]')!;
+      const osceTab = container!.querySelector<HTMLButtonElement>('nav.floating-pill button[aria-label="OSCE"]')!;
       osceTab.focus();
       await act(async () => osceTab.click());
       expect(onSelect).toHaveBeenLastCalledWith('resources');
@@ -594,7 +596,8 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         'header.top-nav button[aria-label="Hôm nay"]',
         'header.top-nav button[aria-label="Thư viện"]',
         'header.top-nav button[aria-label="Thẻ ghi nhớ"]',
-        'header.top-nav button[aria-label="OSCE & Sổ tay"]',
+        'header.top-nav button[aria-label="OSCE"]',
+        'header.top-nav button[aria-label="Sổ tay"]',
         'header.top-nav button[aria-label="Cài đặt"]',
         'header.top-nav .top-nav-search',
       ];

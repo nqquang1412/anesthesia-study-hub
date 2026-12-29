@@ -1,8 +1,8 @@
 {
   "itemId": "41a2e6db-f127-52d8-8ae1-dc98f71f3976",
-  "revisionId": "0eba8f01-0f80-576b-8931-1601bf37485e",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d504",
   "language": "vi",
-  "sha256": "4c6a7a62952007a22a80d65b4b1d38582c185b9a763da57b3766ebcc42f1413d",
+  "sha256": "148db754a5444fb7dc802a2639529276c7ae603f9db4c96b9e0ff73093e5a217",
   "payload": {
     "kind": "osce",
     "title": "Phản vệ chu phẫu",
@@ -34,6 +34,13 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "Nghi ngờ phản vệ ngay (kể cả không ban da)",
+        "tone": "critical",
+        "chips": [
+          "Tụt HA / Co thắt PQ không rõ lý do",
+          "Gọi hỗ trợ ngay",
+          "Ngừng tác nhân nghi ngờ"
         ]
       },
       {
@@ -47,6 +54,29 @@
             "target": "3",
             "label": "Tiếp",
             "reason": ""
+          }
+        ],
+        "title": "Hồi sức ABC, Adrenaline IV & bù dịch nhanh",
+        "tone": "parallel",
+        "chips": [
+          "Kiểm tra dạng sóng CO₂",
+          "Theo dõi huyết động liên tục"
+        ],
+        "parallel": [
+          {
+            "title": "OXY 100%",
+            "detail": "Đảm bảo đường thở & thông khí",
+            "tone": "action"
+          },
+          {
+            "title": "ADRENALINE IV",
+            "detail": "Bác sĩ kinh nghiệm chuẩn độ tĩnh mạch",
+            "tone": "critical"
+          },
+          {
+            "title": "DỊCH TINH THỂ",
+            "detail": "Bù dịch tĩnh mạch nhanh",
+            "tone": "action"
           }
         ]
       },
@@ -67,6 +97,12 @@
             "label": "Đã ổn định",
             "reason": "Chuyển sang lấy mẫu và bàn giao."
           }
+        ],
+        "title": "Đánh giá đáp ứng huyết áp & thông khí",
+        "tone": "decision",
+        "chips": [
+          "HA · Nhịp tim · Oxy hóa · EtCO₂",
+          "Không trì hoãn hồi sức để lấy xét nghiệm"
         ]
       },
       {
@@ -81,6 +117,13 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "Kháng trị: Truyền Adrenaline liên tục & gọi ICU",
+        "tone": "critical",
+        "chips": [
+          "Chuẩn bị truyền Adrenaline duy trì",
+          "Rà soát bù dịch & chẩn đoán khác",
+          "Ngừng tuần hoàn → CPR ngay"
         ]
       },
       {
@@ -89,7 +132,35 @@
         "prompt": "Sau khi ổn định, cần lưu bằng chứng nào để đánh giá dị ứng?",
         "answer": "Ghi trình tự phơi nhiễm, dấu hiệu và đáp ứng. Lấy mẫu tryptase khi ổn định, lập kế hoạch mẫu tiếp theo trong khoảng 1–4 giờ từ khởi phát và mẫu nền sau ít nhất 24 giờ. Bàn giao và chuyển khám dị ứng.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Lấy Tryptase 3 mốc & chuyển khám dị ứng",
+        "tone": "end",
+        "chips": [
+          "Mẫu 1: Khi vừa ổn định",
+          "Mẫu 2: 1–4 giờ từ khởi phát",
+          "Mẫu nền: >= 24 giờ"
+        ]
+      }
+    ],
+    "loops": [
+      {
+        "from": "4",
+        "to": "3",
+        "label": "Huyết động chưa đạt đích · Chuẩn độ Adrenaline & dịch",
+        "side": "left"
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-rcuk-tryptase",
+        "tone": "dosing",
+        "title": "Lịch lấy mẫu Tryptase chuẩn (RCUK 2024)",
+        "source": "S1",
+        "items": [
+          "Mẫu 1: Ngay sau khi bệnh nhân đã ổn định (tuyệt đối không làm chậm hồi sức)",
+          "Mẫu 2: Trong khoảng 1–4 giờ tính từ lúc khởi phát triệu chứng",
+          "Mẫu 3 (mẫu nền): Sau ít nhất 24 giờ; bàn giao đầy đủ trình tự thuốc và chuyển khám dị ứng"
+        ]
       }
     ]
   },

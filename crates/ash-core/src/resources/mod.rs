@@ -137,24 +137,172 @@ struct Source {
     url: String,
 }
 #[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
+struct ParallelAction {
+    title: String,
+    detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tone: Option<String>,
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct LoopEdge {
+    from: String,
+    to: String,
+    label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    side: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct Callout {
+    id: String,
+    tone: String,
+    title: String,
+    items: Vec<String>,
+    source: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugPk {
+    weight_basis: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    weight_note: String,
+    onset: String,
+    peak: String,
+    duration: String,
+    elimination: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugDoseRow {
+    indication: String,
+    route: String,
+    dose: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    notes: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugPopulationRow {
+    group: String,
+    guidance: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugSafety {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    contraindications: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    adverse: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dilution_compat: Vec<String>,
+}
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugConcentrationOption {
+    label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mg_per_ml: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mcg_per_ml: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    prep_note: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugReceptorAffinity {
+    target: String,
+    level: u8,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    effect: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugQuickCalc {
+    concentration_mg_per_ml: String,
+    concentration_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weight_basis: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default_bolus_per_kg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bolus_unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bolus_range_hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bolus_min_per_kg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bolus_max_per_kg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_single_dose_mg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    la_max_mg_per_kg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    la_max_with_epi_mg_per_kg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default_infusion_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    infusion_unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    infusion_conc_mcg_per_ml: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    infusion_range_hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    infusion_min_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    infusion_max_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    infusion_steps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    concentrations: Vec<DrugConcentrationOption>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pediatric_presets: bool,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DrugSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    iso_class: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    high_alert: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tall_man: Option<String>,
+    pk: DrugPk,
+    dosing: Vec<DrugDoseRow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    populations: Vec<DrugPopulationRow>,
+    safety: DrugSafety,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quick_calc: Option<DrugQuickCalc>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    receptor_profile: Vec<DrugReceptorAffinity>,
+}
+#[derive(Serialize, Deserialize, Clone)]
 struct Body {
     kind: String,
     title: String,
     scope: String,
     tags: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
     sources: Vec<Source>,
     #[serde(default)]
     nodes: Vec<Node>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    loops: Vec<LoopEdge>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    callouts: Vec<Callout>,
     #[serde(default)]
     formula: Option<calculate::Formula>,
     #[serde(default)]
     drug: Option<HashMap<String, String>>,
+    #[serde(default, rename = "drugSpec", skip_serializing_if = "Option::is_none")]
+    drug_spec: Option<DrugSpec>,
     #[serde(default)]
     origin: Option<String>,
 }
 #[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
 struct Node {
     id: String,
     kind: String,
@@ -162,9 +310,16 @@ struct Node {
     answer: String,
     source: String,
     edges: Vec<Edge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    chips: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tone: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    parallel: Vec<ParallelAction>,
 }
 #[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
 struct Edge {
     target: String,
     label: String,
@@ -195,13 +350,36 @@ impl Body {
         {
             return Err("missing_source".into());
         }
-        if self.kind != "osce" && !self.nodes.is_empty()
-            || self.kind != "drug" && self.drug.is_some()
+        if self.kind != "osce"
+            && (!self.nodes.is_empty() || !self.loops.is_empty() || !self.callouts.is_empty())
+            || self.kind != "drug" && (self.drug.is_some() || self.drug_spec.is_some())
         {
             return Err("invalid_kind".into());
         }
+        if let Some(cat) = &self.category
+            && !cat.trim().is_empty()
+            && !matches!(
+                cat.as_str(),
+                "iv_anesthetic"
+                    | "nmba"
+                    | "opioid"
+                    | "local_anesthetic"
+                    | "vasoactive"
+                    | "emergency_adjunct"
+                    | "airway_resp"
+                    | "cardio_hemo"
+                    | "fluid_blood"
+                    | "dosing_organ"
+                    | "periop_recovery"
+                    | "crisis_osce"
+            )
+        {
+            return Err("invalid_field: category".into());
+        }
         match self.kind.as_str() {
-            "osce" if self.formula.is_none() => runs::validate(&self.nodes, &ids),
+            "osce" if self.formula.is_none() => {
+                runs::validate(&self.nodes, &self.loops, &self.callouts, &ids)
+            }
             "drug" => {
                 let d = self.drug.as_ref().ok_or("missing_drug")?;
                 for key in ["form", "group", "mechanism", "notes", "contexts"] {
@@ -209,8 +387,78 @@ impl Body {
                         return Err(format!("missing_field: {key}").into());
                     }
                 }
+                if let Some(spec) = &self.drug_spec {
+                    if let Some(iso) = &spec.iso_class
+                        && !iso.trim().is_empty()
+                        && !matches!(
+                            iso.as_str(),
+                            "induction"
+                                | "opioid"
+                                | "benzo"
+                                | "nmba"
+                                | "nmba_reversal"
+                                | "vasopressor"
+                                | "anticholinergic"
+                                | "local_anesthetic"
+                                | "antiemetic"
+                                | "misc"
+                        )
+                    {
+                        return Err("invalid_field: drugSpec.isoClass".into());
+                    }
+                    for r in &spec.receptor_profile {
+                        if r.target.trim().is_empty() || r.level > 4 {
+                            return Err("invalid_field: drugSpec.receptorProfile".into());
+                        }
+                    }
+                    if spec.dosing.is_empty()
+                        || spec.dosing.iter().any(|r| {
+                            r.indication.trim().is_empty()
+                                || r.route.trim().is_empty()
+                                || r.dose.trim().is_empty()
+                        })
+                    {
+                        return Err("missing_field: drugSpec.dosing".into());
+                    }
+                    if let Some(qc) = &spec.quick_calc {
+                        calculate::parse_number_checked(&qc.concentration_mg_per_ml)?;
+                        for val in [
+                            &qc.default_bolus_per_kg,
+                            &qc.bolus_min_per_kg,
+                            &qc.bolus_max_per_kg,
+                            &qc.max_single_dose_mg,
+                            &qc.la_max_mg_per_kg,
+                            &qc.la_max_with_epi_mg_per_kg,
+                            &qc.default_infusion_rate,
+                            &qc.infusion_conc_mcg_per_ml,
+                            &qc.infusion_min_rate,
+                            &qc.infusion_max_rate,
+                        ]
+                        .into_iter()
+                        .flatten()
+                        {
+                            calculate::parse_number_checked(val)?;
+                        }
+                        for step in &qc.infusion_steps {
+                            calculate::parse_number_checked(step)?;
+                        }
+                        for c in &qc.concentrations {
+                            if c.label.trim().is_empty()
+                                || (c.mg_per_ml.is_none() && c.mcg_per_ml.is_none())
+                            {
+                                return Err("invalid_field: drugSpec.quickCalc.concentrations".into());
+                            }
+                            if let Some(v) = &c.mg_per_ml {
+                                calculate::parse_number_checked(v)?;
+                            }
+                            if let Some(v) = &c.mcg_per_ml {
+                                calculate::parse_number_checked(v)?;
+                            }
+                        }
+                    }
+                }
                 if let Some(f) = &self.formula {
-                    f.validate(false)?
+                    f.validate(false, &ids)?
                 }
                 Ok(())
             }
@@ -218,7 +466,7 @@ impl Body {
                 .formula
                 .as_ref()
                 .ok_or("missing_formula")?
-                .validate(self.kind == "score"),
+                .validate(self.kind == "score", &ids),
             _ => Err("invalid_kind".into()),
         }
     }
@@ -411,6 +659,7 @@ fn dispatch(
         | "resource_delete"
         | "resource_resolve_conflict"
         | "resource_note"
+        | "resource_pin"
         | "resource_draft"
         | "resource_discard"
         | "resource_schedule" => revisions::write(tx, op, q, now)?,

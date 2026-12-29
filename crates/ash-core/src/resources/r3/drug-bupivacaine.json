@@ -1,0 +1,180 @@
+{
+  "itemId": "d9d054f1-c980-4732-a6dd-c5b1ca8999f8",
+  "revisionId": "a412c6e4-564d-487d-993d-21e168d96b1f",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "f77b63216b88feb780d4a79ad4e01d25169e3619cb2fe8cfba3da74e0d6911d0",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "25",
+    "pageOrTable": "Chương 25, mục Bupivacaine và LAST, Bảng 25.1, Bảng 25.2, Bảng 25.4–25.8, tr. 744–763, PDF 1019"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "local_anesthetic",
+    "title": "Bupivacaine · 0,5% (5 mg/mL · Tủy sống & Phong bế)",
+    "scope": "Chuyên khảo đối chiếu thuốc tê amide tác dụng dài cho gây tê tủy sống, phong bế thần kinh/NMC, đối chiếu chênh lệch trần liều an toàn giữa các nguồn và cấp cứu độc tính tim mạch (LAST — ASRA 2020) trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "BUPIVACAINE MARCAINE HEAVY HYPERBARIC THUOC TE TUY SONG PHONG BE THAN KINH LAST LIPID 20",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 25, mục Bupivacaine và LAST, Bảng 25.1, Bảng 25.2, Bảng 25.4–25.8, tr. 744–763, PDF 1019",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 16, mục Bupivacaine, Bảng 16–2, Bảng 16–3, PDF 422",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Marcaine (Bupivacaine Hydrochloride Injection, USP — Prescribing Information)",
+        "version": "Set ID 562f4499-f3b7-4d9e-b022-61172176c883",
+        "edition": "FDA Label",
+        "location": "Boxed Warning (0.75% Obstetrics / Cardiac Arrest), Contraindications (IVRA), Dosage and Administration (Max 175/225/400 mg)",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=562f4499-f3b7-4d9e-b022-61172176c883"
+      },
+      {
+        "sourceId": "S4",
+        "author": "Neal JM và cộng sự (ASRA)",
+        "title": "ASRA Checklist for Managing Local Anesthetic Systemic Toxicity (LAST)",
+        "version": "2020",
+        "edition": "Version 2020",
+        "location": "Lipid Emulsion 20% Dosing (> 70 kg vs <= 70 kg), Modified ACLS (Epinephrine <= 1 µg/kg), Contraindicated Drugs",
+        "checked": "2026-12-29",
+        "rights": "Khuyến cáo thực hành ASRA 2020 (đối chiếu phục vụ học tập non-CDS)",
+        "url": ""
+      }
+    ],
+    "drug": {
+      "form": "Dung dịch racemic 0,25% (2,5 mg/mL), 0,5% (5 mg/mL) và 0,75% (7,5 mg/mL) có hoặc không Adrenaline 1:200.000. Tủy sống: tại VN/châu Âu phổ biến ống 0,5% ưu trọng (20 mg / 4 mL trong glucose 8%) hoặc đẳng trọng; tại Mỹ phổ biến 0,75% ưu trọng.",
+      "group": "Thuốc tê nhóm aminoamide tác dụng dài (hỗn hợp racemic R(+)/S(-)), hoạt lực gấp 4 lần Lidocaine, rất ưa mỡ và gắn protein ~95%.",
+      "mechanism": "Khuếch tán qua màng sợi trục rồi gắn mặt trong kênh Na+ phụ thuộc điện thế ngăn khử cực dẫn truyền xung thần kinh; tạo phong bế phân ly cảm giác tốt hơn vận động ở nồng độ loãng (0,0625 – 0,125%).",
+      "notes": "Đồng phân R(+) gắn chặt và tách rất chậm khỏi kênh Na+ cơ tim thời kỳ tâm trương, đồng thời ức chế dòng Ca2+ và ty thể cơ tim → tỷ số CC/CNS thấp nhất và hồi sức khó nhất khi tiêm nhầm mạch. Luôn chuẩn bị sẵn Nhũ tương Lipid 20%.",
+      "contexts": "Gây tê tủy sống chi dưới/bụng dưới/mổ lấy thai, giảm đau chuyển dạ và sau mổ đường ngoài màng cứng, phong bế đám rối/thần kinh ngoại biên và tê thấm vết mổ."
+    },
+    "drugSpec": {
+      "isoClass": "local_anesthetic",
+      "highAlert": true,
+      "tallMan": "BUPIvacaine",
+      "pk": {
+        "weightBasis": "IBW (trần phong bế) · Cố định (tủy sống)",
+        "weightNote": "Trần độc tính phong bế vùng tính theo IBW (không theo TBW). Mọi ngưỡng liều tối đa chỉ mang tính tham khảo vì hấp thu toàn thân phụ thuộc mạnh vị trí tiêm (liên sườn > cạnh cổ tử cung > NMC > đám rối cánh tay > tọa > dưới da), tốc độ tiêm và tính cộng gộp nhiều thuốc tê.",
+        "onset": "4 – 8 phút (tủy sống) · 15 – 20 phút (NMC) · 20 – 30 phút (phong bế lớn)",
+        "peak": "15 – 20 phút (cố định mức tủy sống) · 20 – 45 phút (đỉnh huyết tương phong bế)",
+        "duration": "90 – 200 phút (tủy sống) · 3 – 6 giờ (NMC) · 6 – 12 giờ (phong bế lớn)",
+        "elimination": "pKa 8,1 (15% không ion hóa), gắn protein 95% (chủ yếu α1-acid glycoprotein và albumin). Chuyển hóa chậm tại gan qua CYP3A4 (N-dealkyl hóa), < 5% thải nguyên dạng qua thận; t1/2 người lớn ~3,5 giờ nhưng kéo dài tới 8 – 12 giờ ở trẻ sơ sinh."
+      },
+      "dosing": [
+        {
+          "indication": "Gây tê tủy sống phẫu thuật chi dưới / bụng dưới / tầng sinh môn",
+          "route": "Tủy sống (0,5% đẳng/ưu trọng hoặc 0,75% ưu trọng)",
+          "dose": "Tầng sinh môn/chi dưới: 4 – 10 mg · Bụng dưới (T10): 10 – 15 mg · Bụng trên (T4): 12 – 20 mg",
+          "notes": "Giảm liều ở người cao tuổi và sản phụ; tỷ trọng dung dịch và tư thế người bệnh quyết định mức lan tê."
+        },
+        {
+          "indication": "Gây tê tủy sống mổ lấy thai (kèm Fentanyl 10 – 25 µg ± Morphine 100 µg)",
+          "route": "Tủy sống (0,5% ưu trọng VN · 0,75% Mỹ)",
+          "dose": "10 – 12 mg (đích T4; phạm vi tới 15 mg)",
+          "notes": "Thai kỳ tăng nhạy cảm thần kinh và hẹp khoang dịch não tủy ngay từ tam cá nguyệt 1 → giảm liều và khởi động vận mạch dự phòng tụt HA sớm."
+        },
+        {
+          "indication": "Phong bế thần kinh ngoại biên / Tê thấm / NMC liều đơn",
+          "route": "Quanh thần kinh / Tê thấm / NMC (0,25% – 0,5%)",
+          "dose": "Trần bảo thủ: 2 mg/kg (nhi/Oxford: tối đa 150 mg) · Nhãn FDA (70 kg): 175 mg đơn thuần / 225 mg có Epi (tối đa 400 mg/24 giờ) · Một số tài liệu ghi tới 3 mg/kg",
+          "notes": "Hút kiểm tra máu trước và sau mỗi 3 – 5 mL tiêm chậm (hút âm tính vẫn không loại trừ hoàn toàn tiêm trong mạch). Cộng gộp tổng liều mg nếu làm nhiều vị trí hoặc phối hợp nhiều thuốc tê."
+        },
+        {
+          "indication": "Truyền liên tục ngoài màng cứng (chuyển dạ / giảm đau sau mổ)",
+          "route": "Ngoài màng cứng (0,0625% – 0,125% ± Fentanyl 1 – 5 µg/mL)",
+          "dose": "Chuyển dạ: 5 – 15 mL/giờ · Trần kéo dài: ≤ 0,4 mg/kg/giờ (người lớn/trẻ em) · ≤ 0,2 mg/kg/giờ (sơ sinh/nhũ nhi)",
+          "notes": "Tránh dùng 0,25% truyền liên tục kéo dài vì gây liệt vận động kéo dài; ở nhũ nhi ngay mức 0,2 mg/kg/giờ vẫn có thể tích lũy sau 48 giờ."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giảm liều tủy sống/NMC và hạ trần liều phong bế do giảm lưu lượng máu gan và tăng nhạy cảm sợi thần kinh."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính trần độc tính theo IBW (không theo TBW); căng phồng đám rối tĩnh mạch NMC làm thu hẹp khoang dịch não tủy."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy gan nặng, suy tim sung huyết và hạ α1-acid glycoprotein (AAG) làm tăng mạnh phân suất thuốc tự do → giảm liều nhắc lại và tốc độ truyền liên tục."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Sơ sinh/nhũ nhi có t1/2 kéo dài 8 – 12 giờ và AAG thấp: truyền NMC ≤ 0,2 mg/kg/giờ; tủy sống 0,5% sơ sinh 0,5 – 1 mg/kg; phong bế trẻ em tối đa 2 mg/kg đơn thuần (150 mg) hoặc 3 mg/kg có Epi (200 mg). Sản phụ nhạy cảm hơn với độc tính tim mạch — cảnh báo hộp đen FDA chống chỉ định 0,75% trong sản khoa."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Cảnh báo hộp đen FDA: chống chỉ định nồng độ 0,75% trong gây tê sản khoa do nguy cơ ngừng tim kháng trị khó hồi sức nếu tiêm nhầm mạch.",
+          "Chống chỉ định tuyệt đối gây tê tĩnh mạch vùng (IVRA / Bier block) và phong bế cạnh cổ tử cung sản khoa.",
+          "Chống chỉ định chung gây tê trục thần kinh (từ chối, nhiễm trùng vùng chọc, rối loạn đông máu/kháng đông chưa đủ thời gian ngưng theo ASRA, hẹp van nặng cố định, tăng ICP có khối choán chỗ) và dị ứng thật nhóm amide."
+        ],
+        "adverse": [
+          "Ngộ độc thuốc tê toàn thân (LAST · tỷ lệ ~1:1000 – 1:1600): chỉ ~60% đi theo trình tự kinh điển (tê quanh miệng, vị kim loại, ù tai → co giật → trụy mạch); Bupivacaine có thể gây giãn PR/QRS, nhịp nhanh thất/rung thất kháng trị hoặc vô tâm thu sớm, nặng lên nhanh khi thiếu oxy và toan máu.",
+          "Cấp cứu LAST (ASRA 2020): ngừng tiêm ngay, gọi hỗ trợ + hộp LAST + báo sớm đội VA-ECMO/CPB; thông khí 100% O2 tránh toan; cắt co giật bằng Benzodiazepine; truyền ngay Nhũ tương Lipid 20% (> 70 kg: bolus 100 mL/2 – 3 phút + truyền 200 – 250 mL/15 – 20 phút; ≤ 70 kg: bolus 1,5 mL/kg IBW + truyền 0,25 mL/kg/phút, trần ~12 mL/kg). Ngừng tim dùng Epinephrine liều nhỏ ≤ 1 µg/kg (tránh ống 1 mg chuẩn ACLS), Amiodarone cho loạn nhịp thất; tránh Vasopressin, chẹn Ca2+, chẹn β và Lidocaine; theo dõi ≥ 4 – 6 giờ sau biến cố tim mạch.",
+          "Tụt HA và nhịp chậm do phong bế giao cảm cao: nếu tụt HA kèm nhịp chậm nặng dưới tê tủy sống, cân nhắc sớm Epinephrine liều nhỏ (0,1 – 1 µg/kg).",
+          "Tiêu sụn khớp (chondromalacia) nếu truyền liên tục trực tiếp vào ổ khớp."
+        ],
+        "dilutionCompat": [
+          "Pha loãng phong bế vùng/NMC bằng NaCl 0,9% vô khuẩn không chất bảo quản (10 mL 0,5% + 10 mL NaCl 0,9% = 20 mL dung dịch 0,25%).",
+          "Không kiềm hóa Bupivacaine bằng Natri Bicarbonate vì dễ kết tủa tinh thể.",
+          "Bảo quản tách biệt hoàn toàn với ống Tranexamic Acid để ngăn ngừa sai sót tiêm nhầm vào khoang tủy sống."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "5",
+        "concentrationLabel": "Dung dịch 0,5% · 5 mg/mL (tính trần phong bế; tủy sống dùng liều cố định 4 – 20 mg)",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "2",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "Ngưỡng bảo thủ > 2 mg/kg (Oxford/Nhi) · Nhãn FDA: 175 mg đơn thuần / 225 mg có Epi · Phạm vi tới 3 mg/kg",
+        "bolusMinPerKg": "0.5",
+        "bolusMaxPerKg": "2",
+        "maxSingleDoseMg": "175",
+        "laMaxMgPerKg": "2",
+        "laMaxWithEpiMgPerKg": "3",
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "0,5% · 5 mg/mL (Tủy sống / Phong bế lớn)",
+            "mgPerMl": "5",
+            "prepNote": "Tại VN phổ biến ống 20 mg / 4 mL ưu trọng hoặc đẳng trọng; hút ngược mỗi 3 – 5 mL và chuẩn bị sẵn Lipid 20%."
+          },
+          {
+            "label": "0,25% · 2,5 mg/mL (Tê vùng / Tê thấm)",
+            "mgPerMl": "2.5",
+            "prepNote": "Pha 1 phần 0,5% + 1 phần NaCl 0,9% (thể tích gấp đôi nhưng trần tổng mg/kg và 175 mg không đổi)."
+          },
+          {
+            "label": "0,125% · 1,25 mg/mL (NMC giảm đau)",
+            "mgPerMl": "1.25",
+            "prepNote": "Pha loãng giảm đau ngoài màng cứng giữ vận động: 1 phần 0,5% + 3 phần NaCl 0,9%."
+          }
+        ]
+      }
+    }
+  }
+}

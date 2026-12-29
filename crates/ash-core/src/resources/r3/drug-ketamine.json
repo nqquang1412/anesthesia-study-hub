@@ -1,0 +1,176 @@
+{
+  "itemId": "e469932a-fb27-488b-9a85-5ebca833296c",
+  "revisionId": "739bc3f6-49ec-4356-b430-024112440608",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "5b733f233f9450d7f24d622f3b8a21bcdf1c19f6a29be51c99a645fce8913ec7",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "21",
+    "pageOrTable": "Chương 21, mục Ketamine, Bảng 21.1 & Hộp 21.3, tr. 536–541"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "iv_anesthetic",
+    "title": "Ketamine · 50 mg/mL",
+    "scope": "Chuyên khảo đối chiếu dược lý gây mê phân ly, khởi mê sốc/co thắt phế quản và giảm đau đa mô thức liều thấp của Ketamine trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "KETAMINE KETALAR NMDA GAY ME PHAN LY SOC CO THAT PHE QUAN BRONCHOSPASM GIAM DAU DA MO THUC OIH",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 21, mục Phencyclidines (Ketamine), Bảng 21.1, Hộp 21.3, tr. 536–541, PDF 765",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 9, mục Ketamine, Bảng 9–3, PDF 284",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "DailyMed · Ketamine Hydrochloride Injection",
+        "title": "Ketamine Hydrochloride Injection, Solution",
+        "version": "Nhãn FDA Hoa Kỳ",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục Dosage and Administration, Warnings. Set ID 58c86d9b-8694-4bd8-8254-f19ee3ad60b0",
+        "checked": "2026-12-29",
+        "rights": "Bản tổng hợp học tập đã đối chiếu tài liệu nguồn — chờ xác nhận quyền sử dụng phân phối ngoại tuyến",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=58c86d9b-8694-4bd8-8254-f19ee3ad60b0"
+      }
+    ],
+    "drug": {
+      "form": "Hỗn hợp racemic R(−)/S(+) nồng độ quốc tế 10 / 50 / 100 mg/mL; đồng phân S(+)-ketamine (không chất bảo quản) mạnh gấp 2 – 4 lần nhưng giãn phế quản kém hơn racemic. Quy cách phổ biến tại VN: lọ 500 mg / 10 mL (50 mg/mL), pha về 10 mg/mL cho bolus IV hoặc 1 mg/mL cho truyền giảm đau.",
+      "group": "Thuốc mê phân ly (dẫn xuất phencyclidine) kiêm giảm đau trung ương mạnh.",
+      "mechanism": "Đối vận không cạnh tranh thụ thể glutamate NMDA ở vỏ não, đồi thị và sừng sau tủy sống (cùng tương tác phụ trên thụ thể opioid μ/σ và monoamine), cắt liên kết đồi thị – vỏ não mới và chống tăng cảm đau trung ương.",
+      "notes": "Kích thích giao cảm trung ương (tăng HA, nhịp tim, cung lượng tim) và giãn phế quản mạnh; tuy nhiên khi dự trữ catecholamine cạn kiệt (sốc giai đoạn cuối, cắt ngang tủy) sẽ bộc lộ tác dụng ức chế cơ tim trực tiếp. Gây tăng tiết đờm dãi và phản ứng thoát mê (10 – 30%).",
+      "contexts": "Khởi mê sốc mất máu/chấn thương, chèn ép tim cấp, hen ác tính/co thắt phế quản nặng, gây mê IM khi chưa có đường truyền IV và truyền liều thấp đa mô thức chống tăng cảm đau Opioid (OIH)."
+    },
+    "drugSpec": {
+      "isoClass": "induction",
+      "pk": {
+        "weightBasis": "IBW",
+        "weightNote": "Tính liều khởi mê và truyền giảm đau theo IBW (hoặc LBW) ở người béo phì để tránh quá liều gây ảo giác, mê sảng và hồi phục nhận thức chậm.",
+        "onset": "30 – 60 giây (IV) · 3 – 4 phút (IM)",
+        "peak": "~1 phút (IV) · 10 – 15 phút (IM)",
+        "duration": "10 – 15 phút mê toàn thân IV (định hướng lại sau 15 – 30 phút · t1/2 phân bố 11 – 16 phút)",
+        "elimination": "N-demethyl hóa tại gan (trích xuất gan 0,9) tạo Norketamine (còn 20 – 30% hoạt tính) rồi liên hợp glucuronide thải qua thận; Cl 12 – 17 mL/kg/phút (~1,4 L/phút), VdSS 3,1 L/kg, t1/2 thải trừ 2,5 – 2,8 giờ; sinh khả dụng IM 93%, uống 20 – 30%, xịt mũi 40 – 50%."
+      },
+      "dosing": [
+        {
+          "indication": "Khởi mê tĩnh mạch (sốc mất máu / chèn ép tim / co thắt phế quản)",
+          "route": "IV bolus chậm",
+          "dose": "0,5 – 2 mg/kg IV chậm trong 60 giây",
+          "notes": "Giảm liều khi phối hợp Midazolam hoặc Propofol; tránh tiêm nhanh gây ức chế hô hấp thoáng qua hoặc tăng huyết áp vọt (nhãn FDA cho phép tới 4,5 mg/kg)."
+        },
+        {
+          "indication": "Khởi mê tiêm bắp (khi chưa lập được đường truyền IV)",
+          "route": "IM",
+          "dose": "4 – 6 mg/kg IM (trẻ em: 6 – 10 mg/kg)",
+          "notes": "Duy trì mê phẫu thuật khoảng 12 – 25 phút; khoảng nhãn FDA mở rộng 6,5 – 13 mg/kg."
+        },
+        {
+          "indication": "Giảm đau đón đầu / An thần thủ thuật (dưới ngưỡng gây mê)",
+          "route": "IV bolus chậm",
+          "dose": "0,15 – 0,25 mg/kg (giảm đau) · 0,2 – 0,8 mg/kg (an thần/giảm đau)",
+          "notes": "Tiêm chậm trong 2 – 3 phút để giảm cảm giác khó chịu và phản ứng tâm thần (ngưỡng huyết tương giảm đau ≥ 0,1 µg/mL)."
+        },
+        {
+          "indication": "Truyền giảm đau đa mô thức / Chống tăng cảm đau Opioid (OIH)",
+          "route": "Bơm tiêm điện",
+          "dose": "0,15 – 0,9 mg/kg/giờ (2,5 – 15 µg/kg/phút)",
+          "notes": "Ngừng truyền trước khi kết thúc mổ 30 – 60 phút để tránh chậm hồi tỉnh. Truyền duy trì mê hoàn toàn cần 15 – 45 µg/kg/phút (kèm N2O) hoặc 30 – 90 µg/kg/phút (không N2O)."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giảm liều và thận trọng nguy cơ mê sảng sau mổ hoặc mất bù cơ tim khi có bệnh mạch vành đi kèm."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Tính liều khởi mê và truyền giảm đau theo IBW (hoặc LBW); tránh dùng TBW gây quá liều và kéo dài phục hồi nhận thức."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Suy thận không cần chỉnh liều bolus thường quy. Xơ gan nhẹ – trung bình giảm một nửa các liều nhắc lại và tránh dùng khi xơ gan nặng; truyền kéo dài nhiều ngày có nguy cơ độc gan và viêm bàng quang loét."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em ít gặp phản ứng thoát mê hơn người lớn (IV 1 – 2 mg/kg, IM 6 – 10 mg/kg, an thần IV 0,5 – 1 mg/kg), nhưng lưu ý tăng tiết đờm dễ gây co thắt thanh quản. Sản khoa: liều cao làm tăng trương lực tử cung; tránh dùng trong tiền sản giật nặng hoặc sản giật."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Chống chỉ định đường trục thần kinh (tủy sống/ngoài màng cứng) với chế phẩm racemic chứa chất bảo quản chlorobutanol do độc tính thần kinh trực tiếp.",
+          "Bệnh mạch vành (khi dùng đơn độc), tăng huyết áp nặng chưa kiểm soát, phình/bóc tách động mạch chủ hoặc tiền sản giật nặng/sản giật do làm tăng nhịp tim, HA và công cơ tim.",
+          "Vết thương xuyên nhãn cầu hở, tăng áp lực nội nhãn cấp, tâm thần phân liệt hoặc tiền sử phản ứng tâm thần nặng với Ketamine.",
+          "Lưu ý áp lực nội sọ (ICP): thận trọng ở bệnh nhân tự thở có tăng ICP; khi đã thông khí kiểm soát PaCO2 kèm Midazolam/Propofol (không dùng N2O), bằng chứng hiện đại cho thấy không làm tăng ICP."
+        ],
+        "adverse": [
+          "Phản ứng thoát mê (ác mộng, ảo giác, cảm giác tách rời cơ thể, kích động) gặp ở 10 – 30% người lớn dùng đơn độc; giảm rõ khi phối hợp Midazolam hoặc Propofol.",
+          "Tăng tiết nước bọt và dịch phế quản nhiều (đặc biệt ở trẻ em → cân nhắc Glycopyrrolate hoặc Atropine tiền mê); vẫn cần bảo vệ đường thở ở bệnh nhân dạ dày đầy dù phản xạ hầu họng còn một phần.",
+          "Tăng HA, nhịp tim nhanh và tăng áp lực ĐM phổi; ngược lại có thể tụt HA do ức chế cơ tim trực tiếp khi dự trữ catecholamine cạn kiệt (sốc giai đoạn cuối) hoặc đang phong bế giao cảm.",
+          "Rung giật nhãn cầu, nhìn đôi, tăng trương lực cơ và làm tăng giả tạo chỉ số BIS; dùng liều cao kéo dài có nguy cơ độc gan và viêm bàng quang loét."
+        ],
+        "dilutionCompat": [
+          "Pha loãng tương hợp với NaCl 0,9% hoặc Glucose 5% (nồng độ truyền thường 1 – 2 mg/mL); chế phẩm đậm đặc 100 mg/mL phải pha loãng ít nhất bằng thể tích tương đương trước khi tiêm IV.",
+          "Thực hành pha chuẩn tại VN (từ lọ 500 mg / 10 mL = 50 mg/mL): rút 1 mL + 4 mL NaCl 0,9% = 10 mg/mL cho bolus IV; hoặc 1 mL (50 mg) pha đủ 50 mL = 1 mg/mL (1000 µg/mL) cho bơm tiêm điện.",
+          "Không trộn chung ống tiêm hoặc đường truyền với Barbiturate (Thiopental) hay Diazepam vì gây kết tủa ngay."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "10",
+        "concentrationLabel": "Pha thực hành VN tiêm IV 10 mg/mL (1 mL lọ 50 mg/mL + 4 mL NaCl 0,9%)",
+        "weightBasis": "IBW",
+        "defaultBolusPerKg": "1.5",
+        "bolusUnit": "mg/kg",
+        "bolusRangeHint": "0,5 – 2 mg/kg (khởi mê) · 0,15 – 0,25 mg/kg (giảm đau đón đầu)",
+        "defaultInfusionRate": "0.25",
+        "infusionUnit": "mg/kg/giờ",
+        "infusionConcMcgPerMl": "1000",
+        "infusionRangeHint": "0,15 – 0,9 mg/kg/giờ (2,5 – 15 µg/kg/phút)",
+        "bolusMinPerKg": "0.15",
+        "bolusMaxPerKg": "2",
+        "maxSingleDoseMg": "200",
+        "infusionMinRate": "0.15",
+        "infusionMaxRate": "0.9",
+        "infusionSteps": [
+          "0.15",
+          "0.25",
+          "0.3",
+          "0.5",
+          "0.9"
+        ],
+        "pediatricPresets": true,
+        "concentrations": [
+          {
+            "label": "10 mg/mL (Bolus IV · Pha thực hành VN) · 1 mg/mL (Truyền)",
+            "mgPerMl": "10",
+            "mcgPerMl": "1000",
+            "prepNote": "Từ lọ 50 mg/mL (VN): 1 mL + 4 mL NaCl 0,9% = 10 mg/mL (bolus IV); 50 mg pha đủ 50 mL = 1 mg/mL (bơm tiêm điện)."
+          },
+          {
+            "label": "1 mg/mL (Pha loãng giảm đau & Truyền)",
+            "mgPerMl": "1",
+            "mcgPerMl": "1000",
+            "prepNote": "50 mg (1 mL lọ 50 mg/mL) pha đủ 50 mL NaCl 0,9% hoặc Glucose 5% = 1 mg/mL (1000 µg/mL) cho chuẩn độ giảm đau."
+          }
+        ]
+      }
+    }
+  }
+}

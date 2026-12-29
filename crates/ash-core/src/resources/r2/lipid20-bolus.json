@@ -1,8 +1,8 @@
 {
   "itemId": "1a4b2bc9-e80f-5ef4-8037-dc645aaf934e",
-  "revisionId": "dcd645c2-ebbf-5dfa-b02a-bd5897e1c6e5",
+  "revisionId": "217a21ef-4361-4012-8d5c-17b78505ed8c",
   "language": "vi",
-  "sha256": "e1c7e8cef9b6c15bcaaca6a247a9a93c7e6a2b2ffd7f168fe7e37ecbe4258255",
+  "sha256": "6ce5388e603df0d54e0062fa023b3f9617a8c3530f347760f2703d45551aed9c",
   "payload": {
     "kind": "formula",
     "title": "Thể tích bolus Nhũ tương Lipid 20% theo cân nặng (<= 70 kg · ASRA 2020)",
@@ -93,8 +93,25 @@
           },
           "expected": "105.0"
         }
+      ],
+      "tiers": [
+        {
+          "min": "4.5",
+          "max": "105.0",
+          "rangeLabel": "Phác đồ <= 70 kg · Bolus 1,5 mL/kg",
+          "summary": "Theo bảng kiểm ASRA 2020 xử trí LAST, bệnh nhân <= 70 kg dùng bolus khởi đầu Nhũ tương Lipid 20% 1,5 mL/kg tiêm tĩnh mạch trong 2–3 phút, tiếp theo truyền duy trì 0,25 mL/kg/phút (non-CDS).",
+          "tone": "high",
+          "source": "S1"
+        },
+        {
+          "rangeLabel": "Đối chiếu người > 70 kg & Trần tổng liều 12 mL/kg",
+          "summary": "Với bệnh nhân > 70 kg, ASRA 2020 dùng mức bolus khởi đầu chuẩn khoảng 100 mL trong 2–3 phút và truyền duy trì ~200–250 mL trong 15–20 phút; trần tổng liều Nhũ tương Lipid 20% tối đa khuyến cáo khoảng 12 mL/kg.",
+          "tone": "critical",
+          "source": "S1"
+        }
       ]
-    }
+    },
+    "category": "dosing_organ"
   },
   "packVersion": "R2",
   "reviewedOn": "2026-12-28",

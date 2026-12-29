@@ -1,8 +1,8 @@
 {
   "itemId": "5a635641-0ca2-5ad5-9d06-37aeb3beb344",
-  "revisionId": "e8803955-15b8-5e4d-bc99-519e24cfbc59",
+  "revisionId": "57ed0c13-3aae-4a1b-b017-95e3b090bd5c",
   "language": "vi",
-  "sha256": "add903323fd8bda919e787e5efa1fbf37dab74750023611acb885f26aadecfb3",
+  "sha256": "7579076ff79338885c8d2bcbe7b607f8b3efed948090465c291f5abe1d721461",
   "payload": {
     "kind": "score",
     "title": "Chỉ số nguy cơ tim mạch sửa đổi RCRI (Lee)",
@@ -265,8 +265,42 @@
           },
           "expected": "3"
         }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "0",
+          "rangeLabel": "0 điểm · Nguy cơ rất thấp",
+          "summary": "Ước tính biến cố tim mạch nặng (MACE) ~0,4% trong đoàn hệ xác thực gốc Lee 1999 cho phẫu thuật ngoài tim không cấp cứu (non-CDS).",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "1",
+          "max": "1",
+          "rangeLabel": "1 điểm · Nguy cơ thấp",
+          "summary": "Ước tính MACE ~0,9% trong đoàn hệ gốc Lee 1999; đối chiếu thêm khả năng gắng sức (METs/DASI) và triệu chứng lâm sàng theo AHA/ACC 2024.",
+          "tone": "low",
+          "source": "S1"
+        },
+        {
+          "min": "2",
+          "max": "2",
+          "rangeLabel": "2 điểm · Nguy cơ tăng cao",
+          "summary": "Ước tính MACE ~6,6% trong đoàn hệ gốc Lee 1999; cần đánh giá dung nạp gắng sức, cân nhắc dấu ấn sinh học (BNP/NT-proBNP, Troponin) và tối ưu nội khoa tiền mê theo AHA/ACC 2024.",
+          "tone": "moderate",
+          "source": "S1"
+        },
+        {
+          "min": "3",
+          "rangeLabel": "≥ 3 điểm · Nguy cơ cao",
+          "summary": "Ước tính MACE ≥ 11% trong đoàn hệ gốc Lee 1999; cần phân tầng tim mạch chu phẫu toàn diện, hội chẩn đa chuyên khoa và lập kế hoạch theo dõi huyết động sát chu phẫu theo AHA/ACC 2024.",
+          "tone": "high",
+          "source": "S1"
+        }
       ]
-    }
+    },
+    "category": "cardio_hemo"
   },
   "packVersion": "R2",
   "reviewedOn": "2026-12-28",

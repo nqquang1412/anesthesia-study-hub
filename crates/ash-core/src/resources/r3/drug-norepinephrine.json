@@ -1,0 +1,185 @@
+{
+  "itemId": "d3683170-9c92-4010-a632-5960ddc34e96",
+  "revisionId": "361a4fc6-b073-40f8-922f-6813a18ff53f",
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "language": "vi",
+  "sha256": "b72cd41535c5d6e704bc47604209b18ac1568320e7c6f19ba4b04aa88fcb9a5c",
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "50",
+    "pageOrTable": "Chương 50, Bảng 50.5, tr. 1601, PDF 2033"
+  },
+  "payload": {
+    "kind": "drug",
+    "category": "vasoactive",
+    "title": "Norepinephrine (Noradrenaline) · 1 mg/mL (pha 16–80 µg/mL)",
+    "scope": "Chuyên khảo đối chiếu thuốc vận mạch hàng đầu trong sốc nhiễm khuẩn và tụt huyết áp giãn mạch chu phẫu, chuẩn pha bơm tiêm điện quốc tế/VN và xử trí thoát mạch trong GMHS. Phục vụ học tập, không thay thế phác đồ lâm sàng (non-CDS).",
+    "tags": "NOREPINEPHRINE NORADRENALINE LEVOPHED VAN MACH SOC NHIEM KHUAN VASOPLEGIA PHENTOLAMINE MAP",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 50, mục Vasoplegia, Bảng 50.5, tr. 1601, PDF 2033",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S2",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 14, mục Norepinephrine, Bảng 14–1, Bảng 14–2, PDF 392",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)",
+        "url": ""
+      },
+      {
+        "sourceId": "S3",
+        "author": "U.S. FDA / NLM DailyMed",
+        "title": "Levophed (Norepinephrine Bitartrate Injection, USP — Prescribing Information)",
+        "version": "Set ID 788b6c64-1b6d-0058-e053-2a91aa0aa99c",
+        "edition": "FDA Label",
+        "location": "Indications, Dosage and Administration, Warnings (Extravasation / Phentolamine, Hypovolemia)",
+        "checked": "2026-12-29",
+        "rights": "Tài liệu công khai chính thức FDA / NLM DailyMed (chỉ phục vụ học tập)",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=788b6c64-1b6d-0058-e053-2a91aa0aa99c"
+      }
+    ],
+    "drug": {
+      "form": "Ống chuẩn 4 mg / 4 mL Norepinephrine base (1 mg/mL base = 2 mg/mL muối bitartrate — luôn tính liều theo base). Nồng độ truyền chuẩn: 16 µg/mL (4 mg / 250 mL), 64 µg/mL (16 mg / 250 mL) hoặc 80 µg/mL (4 mg / 50 mL Glucose 5%, phổ biến tại hồi sức VN/UK); push-dose chu phẫu pha loãng 4 – 8 µg/mL.",
+      "group": "Catecholamine nội sinh — thuốc vận mạch chủ vận α1 trực tiếp rất mạnh kết hợp chủ vận β1 vừa phải (hầu như không có hoạt tính β2 ở liều lâm sàng).",
+      "mechanism": "Kích thích trực tiếp thụ thể α1 gây co mạnh động – tĩnh mạch hệ thống (nâng SVR và áp lực đổ đầy hữu hiệu), đồng thời chủ vận β1 duy trì sức co bóp cơ tim. Nhờ phản xạ áp thụ quan, nhịp tim thường giữ ổn định hoặc chậm nhẹ.",
+      "notes": "Thuốc vận mạch đầu tay trong sốc nhiễm khuẩn và tụt huyết áp giãn mạch chu phẫu. Cần bù đủ thể tích tuần hoàn song song; toan máu nặng (pH < 7,00) làm giảm mạnh đáp ứng catecholamine.",
+      "contexts": "Sốc nhiễm khuẩn (đích MAP ≥ 65 mmHg), liệt mạch sau tuần hoàn ngoài cơ thể (vasoplegia), tụt huyết áp giãn mạch trong đại phẫu và sản khoa."
+    },
+    "drugSpec": {
+      "isoClass": "vasopressor",
+      "highAlert": true,
+      "tallMan": "NORepinephrine",
+      "pk": {
+        "weightBasis": "TBW (chuẩn độ động theo MAP mục tiêu)",
+        "weightNote": "Có thể chỉnh theo tốc độ tuyệt đối (µg/phút) hoặc theo cân nặng (µg/kg/phút); ở béo phì bệnh lý nên khởi đầu theo IBW hoặc liều thấp 2 – 5 µg/phút rồi chuẩn độ theo MAP động mạch xâm lấn.",
+        "onset": "< 1 phút (truyền IV)",
+        "peak": "1 – 2 phút",
+        "duration": "1 – 2 phút sau ngừng truyền (t1/2 huyết tương 0,6 – 2,4 phút)",
+        "elimination": "Tái thu hồi nhanh vào đầu tận thần kinh (uptake-1) và bất hoạt bởi MAO/COMT tại gan, thận và não thải qua nước tiểu (~5% nguyên dạng); Vd 0,09 – 0,4 L/kg, Cl 28 – 100 mL/phút/kg."
+      },
+      "dosing": [
+        {
+          "indication": "Sốc nhiễm khuẩn & Tụt huyết áp giãn mạch chu phẫu (truyền duy trì)",
+          "route": "Bơm tiêm điện / Máy truyền dịch (ưu tiên CVC)",
+          "dose": "0,02 – 0,4 µg/kg/phút (2 – 20 µg/phút; phạm vi tối đa tới 40 µg/phút; mổ tim 0,01 – 0,1 µg/kg/phút)",
+          "notes": "Chuẩn độ đạt MAP ≥ 65 mmHg (cao hơn ở tăng HA mạn). Nếu nhu cầu leo thang nhanh, rà soát bù dịch, siêu âm tim và cân nhắc phối hợp Vasopressin (0,01 – 0,03 UI/phút)."
+        },
+        {
+          "indication": "Truyền nồng độ loãng chu phẫu & sản khoa (ngoại biên ngắn hạn)",
+          "route": "Bơm tiêm điện đường ngoại biên lớn (≤ 16 µg/mL)",
+          "dose": "0,02 – 0,08 µg/kg/phút (hoặc 2 – 5 µg/phút)",
+          "notes": "Chỉ dùng tạm qua tĩnh mạch lớn cẳng tay trên/khuỷu và kiểm tra điểm kim thường xuyên; nồng độ cao (64 – 80 µg/mL) bắt buộc truyền qua CVC."
+        },
+        {
+          "indication": "Bolus cứu nguy pha rất loãng (Push-dose chu phẫu)",
+          "route": "IV bolus (chỉ dùng dung dịch pha 4 – 8 µg/mL)",
+          "dose": "2 – 8 µg IV (sản khoa: 4 – 8 µg)",
+          "notes": "Nâng huyết áp tạm thời trong lúc thiết lập bơm tiêm điện; luôn kiểm tra nhãn tránh nhầm ống gốc 1 mg/mL."
+        }
+      ],
+      "populations": [
+        {
+          "group": "Người cao tuổi / Suy kiệt",
+          "guidance": "Giữ sức co bóp cơ tim tốt hơn Phenylephrine thuần túy ở người giảm dự trữ thất trái; theo dõi thiếu máu cơ tim vì tăng hậu gánh và nhu cầu oxy cơ tim."
+        },
+        {
+          "group": "Béo phì",
+          "guidance": "Khởi đầu theo IBW hoặc liều tuyệt đối thấp (2 – 5 µg/phút) rồi chuẩn độ theo MAP xâm lấn để tránh vọt HA."
+        },
+        {
+          "group": "Suy thận / Suy gan",
+          "guidance": "Không cần chỉnh liều theo độ lọc cầu thận. Ở sốc nhiễm khuẩn, nâng MAP ≥ 65 mmHg sau khi bù đủ dịch giúp cải thiện tưới máu thận và lượng nước tiểu; ngược lại dùng khi còn thiếu dịch gây suy thận thiếu máu nặng."
+        },
+        {
+          "group": "Trẻ em / Sản khoa",
+          "guidance": "Trẻ em: 0,05 – 1,0 µg/kg/phút (tối đa 2 µg/kg/phút) trong sốc nhiễm khuẩn ấm, phản vệ hoặc liệt mạch. Sản khoa: truyền ~0,05 µg/kg/phút hoặc bolus 4 – 8 µg ít gây nhịp chậm mẹ hơn Phenylephrine; thận trọng liều cao làm tăng co bóp tử cung và giảm tưới máu nhau thai."
+        }
+      ],
+      "safety": {
+        "contraindications": [
+          "Sốc giảm thể tích chưa được bù dịch/máu đầy đủ (co mạch trên lòng mạch rỗng gây hoại tử mạc treo, suy thận cấp và thiếu máu đầu chi; chỉ dùng tạm cầu nối trong lúc hồi sức dịch).",
+          "Nhồi máu cơ tim/thiếu máu cơ tim cấp chưa kiểm soát (trừ sốc tim cần nâng áp lực tưới máu vành) và huyết khối mạch mạc treo hoặc ngoại biên.",
+          "Thận trọng tối đa ở bệnh nhân đang dùng IMAO hoặc thuốc chống trầm cảm ba vòng (TCA) do nguy cơ cơn tăng huyết áp quá mức."
+        ],
+        "adverse": [
+          "Thoát mạch gây co mạch dữ dội và hoại tử mô: ngừng truyền, giữ nguyên kim để hút thuốc tồn dư, rồi tiêm thấm ngay Phentolamine 5 – 10 mg pha trong 10 – 15 mL NaCl 0,9% quanh vùng thiếu máu bằng kim 23G.",
+          "Cơn tăng HA hoặc tụt HA dội ngược do kỹ thuật đường truyền: không nối Norepinephrine vào nhánh CVP dùng đo áp lực (tránh bơm vọt khi tráng dây) và dùng kỹ thuật gối 2 bơm khi thay ống liều cao.",
+          "Loạn nhịp tim (nhịp chậm phản xạ, nhịp bộ nối, loạn nhịp thất), tăng nhu cầu oxy cơ tim, tăng PVR và thiếu máu chi/tạng ở liều rất cao kéo dài."
+        ],
+        "dilutionCompat": [
+          "Ưu tiên dung môi Glucose 5% (hoặc Glucose 5% trong NaCl 0,9% để hạn chế oxy hóa; NaCl 0,9% dùng được trong ngắn hạn): 4 mg / 250 mL = 16 µg/mL, 16 mg / 250 mL = 64 µg/mL, hoặc 4 mg / 50 mL = 80 µg/mL.",
+          "Tương kỵ trong môi trường kiềm: không truyền chung dây với Natri Bicarbonate, Thiopental, Furosemide hoặc chế phẩm máu; loại bỏ ngay nếu dung dịch ngả màu hồng hoặc nâu."
+        ]
+      },
+      "quickCalc": {
+        "concentrationMgPerMl": "0.016",
+        "concentrationLabel": "Pha chuẩn 16 µg/mL = 0,016 mg/mL (4 mg / 250 mL; đổi sang 64 hoặc 80 µg/mL qua CVC)",
+        "weightBasis": "TBW",
+        "defaultInfusionRate": "0.05",
+        "infusionUnit": "µg/kg/phút",
+        "infusionConcMcgPerMl": "16",
+        "infusionRangeHint": "0,02 – 0,4 µg/kg/phút (khoảng 2 – 20 µg/phút; tối đa 40 µg/phút)",
+        "infusionMinRate": "0.01",
+        "infusionMaxRate": "0.5",
+        "infusionSteps": [
+          "0.02",
+          "0.05",
+          "0.1",
+          "0.2",
+          "0.4"
+        ],
+        "concentrations": [
+          {
+            "label": "16 µg/mL (Chuẩn loãng · Ngoại biên tạm / CVC)",
+            "mgPerMl": "0.016",
+            "mcgPerMl": "16",
+            "prepNote": "1 ống 4 mg pha trong 250 mL (hoặc 0,8 mg đủ 50 mL) Glucose 5% hoặc NaCl 0,9%."
+          },
+          {
+            "label": "64 µg/mL (Chuẩn ICU · CVC)",
+            "mgPerMl": "0.064",
+            "mcgPerMl": "64",
+            "prepNote": "4 ống (16 mg) pha trong 250 mL (hoặc 3,2 mg đủ 50 mL); bắt buộc truyền qua CVC."
+          },
+          {
+            "label": "80 µg/mL (Chuẩn hồi sức VN/UK · CVC)",
+            "mgPerMl": "0.08",
+            "mcgPerMl": "80",
+            "prepNote": "1 ống 4 mg pha đủ 50 mL Glucose 5% (80 µg/mL); bắt buộc truyền qua CVC riêng."
+          }
+        ]
+      },
+      "receptorProfile": [
+        {
+          "target": "α1",
+          "level": 4,
+          "effect": "Co mạch động – tĩnh mạch rất mạnh → nâng SVR và MAP nhanh"
+        },
+        {
+          "target": "β1",
+          "level": 2,
+          "effect": "Tăng co bóp vừa; nhịp tim giữ ổn định hoặc chậm nhẹ do phản xạ áp thụ quan"
+        },
+        {
+          "target": "β2",
+          "level": 0,
+          "effect": "Không có hoạt tính giãn mạch đáng kể"
+        }
+      ]
+    }
+  }
+}

@@ -1,8 +1,8 @@
 {
   "itemId": "9aed4c9d-caa9-54b2-a4db-a4daf7302e51",
-  "revisionId": "1fe87e84-6172-5482-81d3-ad24ca81ab01",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d506",
   "language": "vi",
-  "sha256": "0cda1f8cf8ec5ead521b7076107580e5c12ef5650ca859778cb7e58f7a8873a2",
+  "sha256": "ed77c5042444c8e9cb15e1ee4428b743eb250ec66e45632f8b9978cf953c47f4",
   "payload": {
     "kind": "osce",
     "title": "Co thắt phế quản nặng trong gây mê",
@@ -34,6 +34,13 @@
             "label": "Xác nhận co thắt phế quản thật",
             "reason": ""
           }
+        ],
+        "title": "100% O₂ · Loại trừ tắc cơ học · Làm sâu mê",
+        "tone": "critical",
+        "chips": [
+          "FiO₂ 100% · Bóp bóng tay",
+          "Loại trừ gập/tắc ống · Đặt sâu 1 phổi · Tràn khí MP",
+          "Sâu mê: Sevoflurane / Propofol / Ketamine"
         ]
       },
       {
@@ -53,6 +60,13 @@
             "label": "Co thắt nặng kháng trị / tụt HA",
             "reason": "Cần leo thang thuốc tĩnh mạch và nghi ngờ phản vệ."
           }
+        ],
+        "title": "Thở chống Auto-PEEP + Salbutamol khí dung",
+        "tone": "decision",
+        "chips": [
+          "Kéo dài thở ra I:E = 1:3–1:4",
+          "Giảm tần số thở",
+          "Salbutamol MDI 8–10 nhát qua buồng đệm"
         ]
       },
       {
@@ -67,6 +81,13 @@
             "label": "Xử trí bẫy khí nguy kịch",
             "reason": ""
           }
+        ],
+        "title": "Thuốc giãn PQ bậc 2 & luôn nghĩ tới PHẢN VỆ",
+        "tone": "critical",
+        "chips": [
+          "Ipratropium + Hydrocortisone 100–200 mg IV",
+          "MgSO₄ 1,2–2 g IV / 20 phút",
+          "Ketamine IV · Epinephrine 10–50 µg IV"
         ]
       },
       {
@@ -81,6 +102,12 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Tụt HA thảm do Auto-PEEP: Tháo ống xả khí bẫy",
+        "tone": "reassess",
+        "chips": [
+          "Tháo rời ống NKQ khỏi dây máy thở 30–60 giây",
+          "Xả khí bẫy phục hồi hồi lưu tĩnh mạch"
         ]
       },
       {
@@ -89,7 +116,34 @@
         "prompt": "Tổng kết trạm co thắt phế quản trong mổ.",
         "answer": "Nêu đủ: 100% O₂ + loại trừ tắc/lệch ống → làm sâu mê + thở chậm kéo dài thì thở ra chống auto-PEEP → Salbutamol MDI → MgSO₄ / Steroid / Ketamine / Epinephrine IV và tầm soát phản vệ.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Tổng kết ổn định thông khí & tầm soát phản vệ",
+        "tone": "end",
+        "chips": [
+          "Duy trì thở ra dài chống bẫy khí",
+          "Đối chiếu nguyên nhân phản vệ chu phẫu"
+        ]
+      }
+    ],
+    "loops": [
+      {
+        "from": "4",
+        "to": "2",
+        "label": "Sau xả bẫy khí · Kết nối lại I:E 1:3–1:4 & đánh giá áp lực",
+        "side": "right"
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-broncho-dose",
+        "tone": "dosing",
+        "title": "Liều thuốc bậc 1–2 & bẫy khí Auto-PEEP",
+        "source": "S1",
+        "items": [
+          "Bước 1: Salbutamol 8–10 nhát MDI qua buồng đệm; cài I:E = 1:3–1:4, chấp nhận tăng CO₂ cho phép",
+          "Bước 2: Hydrocortisone 100–200 mg IV; MgSO₄ 1,2–2 g truyền chậm 20 phút; Ketamine IV",
+          "Kèm tụt HA / kháng trị: Nghĩ ngay PHẢN VỆ (chuẩn độ Epinephrine IV 10–50 µg) hoặc tháo ống 30–60s xả auto-PEEP"
+        ]
       }
     ]
   },

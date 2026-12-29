@@ -1,8 +1,8 @@
 {
   "itemId": "e1ce958a-6456-5281-8b3c-4c9d024f5f5c",
-  "revisionId": "b140830c-07fc-5e9c-b5d4-f6d37818b03c",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d502",
   "language": "vi",
-  "sha256": "e62069d557c1a53e55ac7998aaec8f790ac65b541745057fe2bd338452679e2c",
+  "sha256": "30cadf675655152c69cb22b8c5e89d88b0f8c74b4c304909fe7bfe73c3cf6ca7",
   "payload": {
     "kind": "osce",
     "title": "Tăng thân nhiệt ác tính",
@@ -45,6 +45,13 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "Nhận diện MH sớm (không chờ sốt cao)",
+        "tone": "critical",
+        "chips": [
+          "ETCO₂ tăng dù tăng thông khí",
+          "Nhịp nhanh · Cứng cơ",
+          "Gọi xe cấp cứu MH có Dantrolene"
         ]
       },
       {
@@ -58,6 +65,29 @@
             "target": "3",
             "label": "Tiếp",
             "reason": ""
+          }
+        ],
+        "title": "Cắt tác nhân khởi phát & Dantrolene khẩn",
+        "tone": "parallel",
+        "chips": [
+          "Phối hợp tạm dừng mổ nếu có thể",
+          "Theo dõi nhiệt độ trung tâm"
+        ],
+        "parallel": [
+          {
+            "title": "NGỪNG KHỞI PHÁT",
+            "detail": "Ngừng thuốc mê bay hơi & Succinylcholine",
+            "tone": "critical"
+          },
+          {
+            "title": "OXY 100%",
+            "detail": "Tăng thông khí thải CO₂",
+            "tone": "action"
+          },
+          {
+            "title": "DANTROLENE IV",
+            "detail": "Pha & tiêm tĩnh mạch khẩn trương",
+            "tone": "critical"
           }
         ]
       },
@@ -78,6 +108,12 @@
             "label": "Đáp ứng",
             "reason": "Các chỉ số đang cải thiện."
           }
+        ],
+        "title": "Đánh giá xu hướng chuyển hóa & Kali máu",
+        "tone": "decision",
+        "chips": [
+          "ETCO₂ · Nhịp tim · Trương lực cơ",
+          "Khí máu động mạch · Kali · Nhiệt độ"
         ]
       },
       {
@@ -92,6 +128,13 @@
             "label": "Tiếp",
             "reason": ""
           }
+        ],
+        "title": "Rà soát khởi phát & nhắc lại Dantrolene",
+        "tone": "reassess",
+        "chips": [
+          "Kiểm tra nguồn thuốc khởi phát & thông khí",
+          "Nhắc lại Dantrolene theo hướng dẫn MH",
+          "Xử trí tăng K⁺ · Toan máu · Tăng nhiệt"
         ]
       },
       {
@@ -100,7 +143,34 @@
         "prompt": "Khi ổn định, bàn giao những nguy cơ nào?",
         "answer": "Nguy cơ tái diễn, tổn thương cơ và rối loạn điện giải. Bàn giao diễn biến nhiệt độ, khí máu, kali, CK, nước tiểu và các can thiệp. MHAUS nêu theo dõi ở đơn vị hồi tỉnh hoặc hồi sức tích cực ít nhất 24 giờ sau ổn định.",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Theo dõi ICU >= 24 giờ & bàn giao nguy cơ",
+        "tone": "end",
+        "chips": [
+          "Theo dõi tái diễn >= 24 giờ",
+          "Nhiệt độ · Khí máu · K⁺ · CK · Nước tiểu"
+        ]
+      }
+    ],
+    "loops": [
+      {
+        "from": "4",
+        "to": "3",
+        "label": "ETCO₂ còn tăng / cứng cơ · Đánh giá lại sau can thiệp",
+        "side": "left"
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-mh-watch",
+        "tone": "warning",
+        "title": "Cảnh giới cấp tính & hậu cấp (MHAUS / EMHG)",
+        "source": "S1",
+        "items": [
+          "Không chờ tăng thân nhiệt mới xử trí — sốt cao thường là dấu hiệu muộn",
+          "Kiểm soát đồng thời tăng Kali máu, toan chuyển hóa và tổn thương tiêu cơ vân (CK, nước tiểu)",
+          "Theo dõi tại đơn vị hồi tỉnh hoặc ICU ít nhất 24 giờ sau ổn định đề phòng tái phát"
+        ]
       }
     ]
   },

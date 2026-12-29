@@ -590,8 +590,10 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
     ensure(&mut c).unwrap();
     ensure(&mut c).unwrap();
     let mut examples = 0;
+    let mut drug_specs = 0;
+    let mut tiered_calcs = 0;
     let mut r2_osce_scheduled = 0;
-    for (osce, count) in [(true, 10), (false, 9)] {
+    for (osce, count) in [(true, 10), (false, 41)] {
         let page = call(
             &mut c,
             "resource_list",
@@ -604,7 +606,7 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
             let id = &entry["itemId"];
             let detail = call(&mut c, "resource_get", json!({"itemId":id})).unwrap();
             let meta = &detail["pack"];
-            assert!(matches!(meta["packVersion"].as_str(), Some("R1" | "R2")));
+            assert!(matches!(meta["packVersion"].as_str(), Some("R1" | "R2" | "R3")));
             assert!(meta.get("reviewer").is_none() && meta.get("rightsEvidence").is_none());
             assert_eq!(detail["heads"].as_array().unwrap().len(), 1);
             let head = &detail["heads"][0];
@@ -629,37 +631,71 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
                 }
                 continue;
             }
-            for ex in body["formula"]["examples"].as_array().unwrap() {
-                let mut q =
-                    json!({"itemId":id,"revisionId":meta["revisionId"],"inputs":ex["inputs"]});
-                let result = call(&mut c, "resource_calculate", q.clone()).unwrap();
-                assert_eq!(
-                    result["value"].as_str().unwrap().parse::<f64>().unwrap(),
-                    ex["expected"].as_str().unwrap().parse::<f64>().unwrap()
+            assert!(
+                body["category"].as_str().is_some_and(|s| !s.is_empty()),
+                "every built-in handbook item must carry a clinical/pharmacological category"
+            );
+            if body["kind"] == "drug" {
+                assert!(body["drug"].is_object());
+                assert!(
+                    body["drugSpec"].is_object(),
+                    "built-in drug {id} must carry structured drugSpec"
                 );
-                examples += 1;
-                if body["tags"] == "IBW" {
-                    assert_eq!(meta["inputChoices"]["b"].as_array().unwrap().len(), 2);
-                    for bad in ["45.51", "48", "49,999", "50.1"] {
-                        q["inputs"]["b"]["value"] = json!(bad);
-                        q["inputChoices"] = json!({});
-                        assert_eq!(
-                            call(&mut c, "resource_calculate", q.clone()).unwrap_err(),
-                            "invalid_choice: b"
+                drug_specs += 1;
+            }
+            if let Some(ex_arr) = body["formula"]["examples"].as_array() {
+                let has_tiers = body["formula"]["tiers"]
+                    .as_array()
+                    .is_some_and(|arr| !arr.is_empty());
+                if body["kind"] != "drug" {
+                    assert!(
+                        has_tiers,
+                        "built-in score/formula {id} must include stratification tiers"
+                    );
+                    tiered_calcs += 1;
+                }
+                for ex in ex_arr {
+                    let mut q =
+                        json!({"itemId":id,"revisionId":meta["revisionId"],"inputs":ex["inputs"]});
+                    let result = call(&mut c, "resource_calculate", q.clone()).unwrap();
+                    assert_eq!(
+                        result["value"].as_str().unwrap().parse::<f64>().unwrap(),
+                        ex["expected"].as_str().unwrap().parse::<f64>().unwrap()
+                    );
+                    if has_tiers {
+                        assert!(
+                            result["matchedTier"].is_u64(),
+                            "tiered calculator {id} example must match a FormulaTier"
                         );
                     }
-                    for good in ["45,5", "50.0"] {
-                        q["inputs"]["b"]["value"] = json!(good);
-                        call(&mut c, "resource_calculate", q.clone()).unwrap();
+                    examples += 1;
+                    if body["tags"] == "IBW" {
+                        assert_eq!(meta["inputChoices"]["b"].as_array().unwrap().len(), 2);
+                        for bad in ["45.51", "48", "49,999", "50.1"] {
+                            q["inputs"]["b"]["value"] = json!(bad);
+                            q["inputChoices"] = json!({});
+                            assert_eq!(
+                                call(&mut c, "resource_calculate", q.clone()).unwrap_err(),
+                                "invalid_choice: b"
+                            );
+                        }
+                        for good in ["45,5", "50.0"] {
+                            q["inputs"]["b"]["value"] = json!(good);
+                            call(&mut c, "resource_calculate", q.clone()).unwrap();
+                        }
+                        q["inputs"]["b"] = Value::Null;
+                        assert!(call(&mut c, "resource_calculate", q).is_err());
                     }
-                    q["inputs"]["b"] = Value::Null;
-                    assert!(call(&mut c, "resource_calculate", q).is_err());
                 }
+            } else {
+                assert_eq!(body["kind"], "drug");
             }
         }
     }
     assert_eq!(r2_osce_scheduled, 6);
-    assert!(examples >= 50, "expected >= 50 verified R1+R2 examples, got {examples}");
+    assert_eq!(drug_specs, 21);
+    assert_eq!(tiered_calcs, 20);
+    assert!(examples >= 90, "expected >= 90 verified R1+R2+R3 examples, got {examples}");
     // Bật/tắt lịch ôn FSRS-5 đẩy sự kiện đồng bộ thẻ, nhưng không tạo bản sửa đổi body mới cho R1/R2.
     let custom_bodies: i64 = c
         .query_row(
@@ -726,17 +762,16 @@ fn search_resources_covers_r1_and_custom_vietnamese_diacritics_ranking_and_due()
     assert_eq!(propofol_hits[0].origin, "r1");
     assert!(propofol_hits[0].due_epoch_ms.is_none());
 
-    // Search R1 score ("apfel")
+    // Search R1 score ("apfel") — title prefix ranks R1 Apfel score #1
     let apfel_hits = search_resources(&c, "apfel", Some(10)).unwrap();
-    assert_eq!(apfel_hits.len(), 1);
+    assert!(!apfel_hits.is_empty());
     assert_eq!(apfel_hits[0].kind, "score");
     assert_eq!(apfel_hits[0].origin, "r1");
 
     // Search R1 formula ("devine")
     let ibw_hits = search_resources(&c, "devine", Some(10)).unwrap();
-    assert_eq!(ibw_hits.len(), 1);
-    assert_eq!(ibw_hits[0].kind, "formula");
-    assert_eq!(ibw_hits[0].origin, "r1");
+    assert!(!ibw_hits.is_empty());
+    assert!(ibw_hits.iter().any(|h| h.kind == "formula" && h.origin == "r1"));
 
     // Search R1 OSCE by Vietnamese without diacritics ("ngo doc")
     let last_hits = search_resources(&c, "ngo doc", Some(10)).unwrap();
@@ -745,9 +780,9 @@ fn search_resources_covers_r1_and_custom_vietnamese_diacritics_ranking_and_due()
     assert_eq!(last_hits[0].origin, "r1");
     assert_eq!(last_hits[0].tags, vec!["LAST".to_string()]);
 
-    // Ranking: title prefix ("gây mê") beats scope/tags match ("gây mê" in scope of OSCE)
-    let gm_no_accent = search_resources(&c, "gay me", Some(10)).unwrap();
-    let gm_with_accent = search_resources(&c, "gây mê", Some(10)).unwrap();
+    // Ranking: title prefix ("gây mê") beats scope/tags match ("gây mê" in scope of OSCE/R3)
+    let gm_no_accent = search_resources(&c, "gay me", Some(50)).unwrap();
+    let gm_with_accent = search_resources(&c, "gây mê", Some(50)).unwrap();
     assert_eq!(gm_no_accent, gm_with_accent);
     assert_eq!(gm_no_accent[0].id, custom_drug_id);
     assert_eq!(gm_no_accent[0].origin, "custom");
@@ -770,10 +805,10 @@ fn search_resources_covers_r1_and_custom_vietnamese_diacritics_ranking_and_due()
             .all(|h| h.id != deleted_id)
     );
 
-    // Multi-token across title + scope + tags
+    // Multi-token across title + scope + tags finds both custom drug and built-in R3 Etomidate
     let multi = search_resources(&c, "etomidate huyet dong", Some(10)).unwrap();
-    assert_eq!(multi.len(), 1);
-    assert_eq!(multi[0].id, custom_drug_id);
+    assert!(multi.iter().any(|h| h.id == custom_drug_id));
+    assert!(multi.iter().any(|h| h.origin == "r3" && h.kind == "drug"));
 
     // Limit respected
     assert_eq!(search_resources(&c, "gay me", Some(1)).unwrap().len(), 1);
@@ -796,4 +831,555 @@ fn search_resources_covers_r1_and_custom_vietnamese_diacritics_ranking_and_due()
     assert!(search_resources(&c, "_", Some(20)).unwrap().is_empty());
     assert_eq!(search_resources(&c, "ibw", Some(5)).unwrap()[0].kind, "formula");
     assert_eq!(search_resources(&c, "last", Some(5)).unwrap()[0].kind, "osce");
+}
+
+#[test]
+fn visual_flowchart_metadata_validates_loops_callouts_parallel_and_preserves_dag_runs() {
+    let mut c = open_in_memory_database().unwrap();
+    let mut p = station();
+    p["nodes"][0]["title"] = json!("Đánh giá nhịp & phân nhánh");
+    p["nodes"][0]["tone"] = json!("decision");
+    p["nodes"][0]["chips"] = json!(["O₂ 100%", "Monitor ECG"]);
+    p["nodes"][0]["parallel"] = json!([
+        {"title": "Gọi hỗ trợ", "detail": "Báo động kíp mổ & xe cấp cứu", "tone": "critical"},
+        {"title": "Đường thở", "detail": "Thông khí 100% O₂", "tone": "action"}
+    ]);
+    p["nodes"][1]["title"] = json!("Nhánh B · Cứu nguy");
+    p["nodes"][1]["tone"] = json!("critical");
+    p["nodes"][1]["chips"] = json!(["Bolus 1,5 mL/kg", "Truyền 0,25 mL/kg/phút"]);
+    p["loops"] = json!([
+        {"from": "B", "to": "A", "label": "Chưa ổn định · Lặp lại mỗi 3–5 phút", "side": "left"}
+    ]);
+    p["callouts"] = json!([
+        {
+            "id": "box-a",
+            "tone": "dosing",
+            "title": "Bảng liều tham chiếu",
+            "items": ["> 70 kg: Bolus 100 mL", "<= 70 kg: Bolus 1,5 mL/kg"],
+            "source": "s"
+        }
+    ]);
+
+    let item = id();
+    let rev = save(&mut c, &item, p.clone());
+    let detail = call(&mut c, "resource_get", json!({"itemId": item})).unwrap();
+    assert_eq!(detail["heads"][0]["payload"]["loops"][0]["from"], "B");
+    assert_eq!(detail["heads"][0]["payload"]["callouts"][0]["id"], "box-a");
+    assert_eq!(detail["heads"][0]["payload"]["nodes"][0]["parallel"].as_array().unwrap().len(), 2);
+
+    // Lượt luyện OSCE vẫn giữ nguyên DAG không chu trình (3 bước A -> B -> D)
+    let run = call(&mut c, "osce_start", json!({"itemId": item, "revisionId": rev, "mode": "free"})).unwrap();
+    assert_eq!(run["stepTotal"], 3);
+    assert_eq!(run["stepTotalExact"], true);
+
+    // Chặn vòng lặp xuôi chiều (A -> D), tự lặp (B -> B), tone sai, hoặc callout thiếu nguồn hợp lệ
+    let mut bad_forward_loop = p.clone();
+    bad_forward_loop["loops"] = json!([{"from": "A", "to": "D", "label": "Xuôi chiều"}]);
+    assert!(call(&mut c, "resource_validate", json!({"payload": bad_forward_loop})).unwrap_err().contains("invalid_graph"));
+
+    let mut bad_callout_source = p.clone();
+    bad_callout_source["callouts"][0]["source"] = json!("missing_src");
+    assert!(call(&mut c, "resource_validate", json!({"payload": bad_callout_source})).unwrap_err().contains("invalid_graph"));
+
+    let mut bad_single_parallel = p;
+    bad_single_parallel["nodes"][0]["parallel"] = json!([{"title": "Một ô", "detail": "Không hợp lệ"}]);
+    assert!(call(&mut c, "resource_validate", json!({"payload": bad_single_parallel})).unwrap_err().contains("invalid_graph"));
+}
+
+#[test]
+fn smart_contextual_filters_handbook_kinds_personal_flag_and_due_priority() {
+    let mut c = open_in_memory_database().unwrap();
+    ensure(&mut c).unwrap();
+
+    // 1. Mặc định chỉ có học liệu tích hợp R1/R2 -> hasPersonal = false, dueCount = 0
+    let osce_all = call(&mut c, "resource_list", json!({"osce": true})).unwrap();
+    assert_eq!(osce_all["total"], 10);
+    assert_eq!(osce_all["hasPersonal"], false);
+    assert_eq!(osce_all["dueCount"], 0);
+
+    // 2. Sổ tay lọc theo chuyên môn: Thang điểm (score), Công thức (formula), Thẻ thuốc (drug)
+    let hb_all = call(&mut c, "resource_list", json!({"osce": false})).unwrap();
+    assert_eq!(hb_all["total"], 41);
+    assert_eq!(hb_all["hasPersonal"], false);
+    assert_eq!(hb_all["savedCount"], 0);
+    let mut partitioned = 0usize;
+    for kind in ["score", "formula", "drug"] {
+        let filtered = call(&mut c, "resource_list", json!({"osce": false, "filter": kind})).unwrap();
+        let arr = filtered["items"].as_array().unwrap();
+        assert!(!arr.is_empty(), "kind {kind} must have built-in items");
+        assert!(arr.iter().all(|v| v["kind"] == kind));
+        partitioned += arr.len();
+    }
+    assert_eq!(partitioned, 41);
+
+    // 2b. Lọc theo phân nhóm dược lý / lâm sàng (category) & Ghim nhanh 1 chạm (resource_pin)
+    let vaso = call(
+        &mut c,
+        "resource_list",
+        json!({"osce": false, "filter": "drug", "category": "vasoactive"}),
+    )
+    .unwrap();
+    assert_eq!(vaso["total"], 3);
+    assert!(
+        vaso["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["category"] == "vasoactive" && v["kind"] == "drug")
+    );
+
+    let tail_hb_id = hb_all["items"][40]["itemId"].as_str().unwrap().to_string();
+    call(
+        &mut c,
+        "resource_note",
+        json!({"itemId": tail_hb_id, "payload": {"text": "Ghi chú liều lâm sàng", "saved": false}}),
+    )
+    .unwrap();
+    call(
+        &mut c,
+        "resource_pin",
+        json!({"itemId": tail_hb_id, "saved": true}),
+    )
+    .unwrap();
+    let hb_pinned = call(&mut c, "resource_list", json!({"osce": false})).unwrap();
+    assert_eq!(hb_pinned["savedCount"], 1);
+    assert_eq!(hb_pinned["items"][0]["itemId"], tail_hb_id);
+    assert_eq!(hb_pinned["items"][0]["saved"], true);
+    let pinned_detail = call(&mut c, "resource_get", json!({"itemId": tail_hb_id})).unwrap();
+    assert_eq!(pinned_detail["notes"][0]["payload"]["text"], "Ghi chú liều lâm sàng");
+    assert_eq!(pinned_detail["notes"][0]["payload"]["saved"], true);
+    let saved_only = call(&mut c, "resource_list", json!({"osce": false, "filter": "saved"})).unwrap();
+    assert_eq!(saved_only["total"], 1);
+    assert_eq!(saved_only["items"][0]["itemId"], tail_hb_id);
+
+    // 3. Đưa trạm cuối danh sách vào lịch ôn (đến hạn ngay) -> dueCount = 1 và tự động đẩy lên đầu ở Tất cả
+    let tail_id = osce_all["items"][9]["itemId"].as_str().unwrap().to_string();
+    let tail_detail = call(&mut c, "resource_get", json!({"itemId": tail_id})).unwrap();
+    let tail_rev = tail_detail["heads"][0]["revisionId"].as_str().unwrap();
+    call(
+        &mut c,
+        "resource_schedule",
+        json!({"itemId": tail_id, "baseRevisionId": tail_rev, "enabled": true}),
+    )
+    .unwrap();
+    let osce_with_due = call(&mut c, "resource_list", json!({"osce": true})).unwrap();
+    assert_eq!(osce_with_due["dueCount"], 1);
+    assert_eq!(osce_with_due["items"][0]["itemId"], tail_id);
+
+    // 4. Tạo 1 trạm OSCE cá nhân -> hasPersonal giữ nguyên true kể cả khi lọc sang Đến hạn hay tìm kiếm rỗng
+    let personal_id = id();
+    save(&mut c, &personal_id, station());
+    let due_only = call(&mut c, "resource_list", json!({"osce": true, "filter": "due"})).unwrap();
+    assert_eq!(due_only["total"], 1);
+    assert_eq!(due_only["hasPersonal"], true);
+    assert_eq!(due_only["dueCount"], 1);
+    let empty_search = call(
+        &mut c,
+        "resource_list",
+        json!({"osce": true, "query": "khong_co_tram_nay"}),
+    )
+    .unwrap();
+    assert_eq!(empty_search["total"], 0);
+    assert_eq!(empty_search["hasPersonal"], true);
+    assert_eq!(empty_search["dueCount"], 1);
+}
+
+#[test]
+fn drug_spec_iso26825_guardrails_receptor_and_list_summary_contract() {
+    let mut c = open_in_memory_database().unwrap();
+    ensure(&mut c).unwrap();
+
+    // 1. Toàn bộ 21 chuyên khảo thuốc tích hợp phải trả đủ isoClass & drugSummary qua resource_list
+    let list = call(
+        &mut c,
+        "resource_list",
+        json!({"osce": false, "filter": "drug"}),
+    )
+    .unwrap();
+    let drugs = list["items"].as_array().unwrap();
+    assert_eq!(drugs.len(), 21);
+    for d in drugs {
+        let iso = d["isoClass"].as_str().expect("every built-in drug has isoClass");
+        assert!(!iso.is_empty());
+        let summary = d["drugSummary"].as_object().expect("drugSummary present");
+        assert!(!summary["weightBasis"].as_str().unwrap_or("").is_empty());
+        assert!(!summary["onset"].as_str().unwrap_or("").is_empty());
+        assert!(!summary["duration"].as_str().unwrap_or("").is_empty());
+        assert!(!summary["primaryDose"].as_str().unwrap_or("").is_empty());
+    }
+    // Kiểm tra nhóm đặc trưng: Sugammadex & Neostigmine là nmba_reversal, Norepinephrine & Bupivacaine là highAlert
+    assert!(
+        drugs
+            .iter()
+            .filter(|d| d["isoClass"] == "nmba_reversal")
+            .count()
+            == 2
+    );
+    assert!(
+        drugs
+            .iter()
+            .any(|d| d["title"].as_str().unwrap_or("").contains("Norepinephrine") && d["highAlert"] == true)
+    );
+    assert!(
+        drugs
+            .iter()
+            .any(|d| d["title"].as_str().unwrap_or("").contains("Bupivacaine") && d["highAlert"] == true)
+    );
+
+    // 2. Xác thực chặt các trường mới của DrugSpec (isoClass, receptorProfile, concentrations, laMaxMgPerKg)
+    let valid_drug = json!({
+        "kind": "drug",
+        "category": "vasoactive",
+        "title": "Thuốc thử ISO",
+        "scope": "Phạm vi kiểm thử (non-CDS).",
+        "tags": "ISO",
+        "sources": [{
+            "sourceId": "S1",
+            "author": "QA",
+            "title": "Miller",
+            "version": "2024",
+            "edition": "10",
+            "location": "Ch. 1",
+            "checked": "2026-12-29",
+            "rights": "Học tập",
+            "url": ""
+        }],
+        "drug": {
+            "form": "1 mg/mL",
+            "group": "Vận mạch",
+            "mechanism": "α1",
+            "notes": "Ghi chú",
+            "contexts": "Học tập"
+        },
+        "drugSpec": {
+            "isoClass": "vasopressor",
+            "highAlert": true,
+            "tallMan": "NORepinephrine",
+            "pk": {
+                "weightBasis": "TBW",
+                "onset": "< 1 phút",
+                "peak": "1 phút",
+                "duration": "2 phút",
+                "elimination": "MAO/COMT"
+            },
+            "dosing": [{
+                "indication": "Tụt HA",
+                "route": "IV",
+                "dose": "0,05 µg/kg/phút",
+                "notes": ""
+            }],
+            "safety": {
+                "contraindications": ["Giảm thể tích"],
+                "adverse": [],
+                "dilutionCompat": []
+            },
+            "quickCalc": {
+                "concentrationMgPerMl": "0.016",
+                "concentrationLabel": "16 µg/mL",
+                "infusionMinRate": "0.02",
+                "infusionMaxRate": "0.5",
+                "infusionSteps": ["0.05", "0.1"],
+                "laMaxMgPerKg": "2.5",
+                "concentrations": [{
+                    "label": "16 µg/mL",
+                    "mgPerMl": "0.016",
+                    "mcgPerMl": "16",
+                    "prepNote": "4 mg / 250 mL"
+                }]
+            },
+            "receptorProfile": [
+                {"target": "α1", "level": 4, "effect": "Co mạch"}
+            ]
+        }
+    });
+    assert_eq!(
+        call(&mut c, "resource_validate", json!({"payload": valid_drug})).unwrap(),
+        json!(true)
+    );
+
+    let mut bad_iso = valid_drug.clone();
+    bad_iso["drugSpec"]["isoClass"] = json!("neon_pink");
+    assert!(
+        call(&mut c, "resource_validate", json!({"payload": bad_iso}))
+            .unwrap_err()
+            .contains("drugSpec.isoClass")
+    );
+
+    let mut bad_receptor = valid_drug.clone();
+    bad_receptor["drugSpec"]["receptorProfile"][0]["level"] = json!(5);
+    assert!(
+        call(&mut c, "resource_validate", json!({"payload": bad_receptor}))
+            .unwrap_err()
+            .contains("drugSpec.receptorProfile")
+    );
+
+    let mut bad_conc = valid_drug.clone();
+    bad_conc["drugSpec"]["quickCalc"]["concentrations"][0]["mcgPerMl"] = json!("abc");
+    assert!(
+        call(&mut c, "resource_validate", json!({"payload": bad_conc}))
+            .unwrap_err()
+            .contains("invalid_number")
+    );
+
+    let mut bad_la_max = valid_drug;
+    bad_la_max["drugSpec"]["quickCalc"]["laMaxMgPerKg"] = json!("2..5");
+    assert!(
+        call(&mut c, "resource_validate", json!({"payload": bad_la_max}))
+            .unwrap_err()
+            .contains("invalid_number")
+    );
+}
+
+fn contains_numbered_ref(text: &str, prefix: &str) -> bool {
+    let mut rest = text;
+    while let Some(idx) = rest.find(prefix) {
+        let after = &rest[idx + prefix.len()..];
+        if after.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
+fn assert_clean_clinical_prose(drug_title: &str, path: &str, value: &Value) {
+    match value {
+        Value::String(text) => {
+            const BANNED_SUBSTRINGS: &[&str] = &[
+                "[S1", "[S2", "[S3", "[S4", "DailyMed S",
+                "Miller 10", "Miller ", "Morgan 7", "Morgan ",
+                "Oxford 5e", "Oxford Drugs", "ICU 6e", "ICU Drugs", "MGH 10",
+                "!", "BẮT BUỘC", "TUYỆT ĐỐI", "KHÔNG ", "CẤM ",
+                "4 GIỜ", "24 GIỜ", "5 PHÚT", "7 NGÀY",
+            ];
+            for pat in BANNED_SUBSTRINGS {
+                assert!(
+                    !text.contains(pat),
+                    "drug {drug_title} field {path} leaked mechanical citation/shouting token `{pat}`: {text}"
+                );
+            }
+            for prefix in ["tr. ", "PDF ", "Bảng ", "Hộp ", "Hình "] {
+                assert!(
+                    !contains_numbered_ref(text, prefix),
+                    "drug {drug_title} field {path} leaked numbered ref `{prefix}<N>`: {text}"
+                );
+            }
+        }
+        Value::Array(items) => {
+            for (idx, item) in items.iter().enumerate() {
+                assert_clean_clinical_prose(drug_title, &format!("{path}[{idx}]"), item);
+            }
+        }
+        Value::Object(map) => {
+            for (k, v) in map {
+                assert_clean_clinical_prose(drug_title, &format!("{path}.{k}"), v);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn all_21_builtin_drugs_have_verified_primary_source_citations_and_guardrails() {
+    let mut c = open_in_memory_database().unwrap();
+    ensure(&mut c).unwrap();
+
+    let list = call(
+        &mut c,
+        "resource_list",
+        json!({"osce": false, "filter": "drug"}),
+    )
+    .unwrap();
+    let drugs = list["items"].as_array().unwrap();
+    assert_eq!(drugs.len(), 21);
+
+    for d in drugs {
+        let item_id = d["itemId"].as_str().unwrap();
+        let detail = call(&mut c, "resource_get", json!({"itemId": item_id})).unwrap();
+        let pack_ver = detail["pack"]["packVersion"].as_str().unwrap();
+        let head = &detail["heads"][0];
+        let rev_id = head["revisionId"].as_str().unwrap();
+        let payload = &head["payload"];
+        let title = payload["title"].as_str().unwrap();
+        let scope = payload["scope"].as_str().unwrap();
+        let tags = payload["tags"].as_str().unwrap();
+
+        assert!(
+            !title.contains('_') && !scope.contains('_') && !tags.contains('_'),
+            "built-in drug {title} must not contain underscore in title/scope/tags"
+        );
+        assert_clean_clinical_prose(title, "drugSpec", &payload["drugSpec"]);
+        if pack_ver == "R3" {
+            assert_clean_clinical_prose(title, "drug", &payload["drug"]);
+        }
+
+        let sources = payload["sources"].as_array().unwrap();
+        if pack_ver == "R3" {
+            assert!(
+                sources.len() >= 3,
+                "R3 drug {title} must have >= 3 primary sources (Miller, Morgan, DailyMed)"
+            );
+        } else {
+            assert!(
+                sources.len() >= 2,
+                "R1 drug {title} must have >= 2 primary sources"
+            );
+        }
+
+        let mut textbook_count = 0usize;
+        let mut has_dailymed_setid = false;
+        let tx = c.transaction().unwrap();
+        for s in sources {
+            let sid = s["sourceId"].as_str().unwrap();
+            let stitle = s["title"].as_str().unwrap();
+            let sloc = s["location"].as_str().unwrap();
+            let surl = s["url"].as_str().unwrap_or("");
+
+            if surl.starts_with("https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=") {
+                has_dailymed_setid = true;
+            }
+
+            if stitle.contains("Miller") || stitle.contains("Morgan") {
+                textbook_count += 1;
+                assert!(
+                    !sloc.contains("PDF 1.") && !sloc.contains("PDF 2.") && !sloc.contains("PDF 3."),
+                    "drug {title} source {sid} has thousand-dot in PDF page: {sloc}"
+                );
+                let lookup = prepare_resource_source_lookup(
+                    &tx,
+                    &json!({"itemId": item_id, "revisionId": rev_id, "source": sid}),
+                )
+                .unwrap_or_else(|e| panic!("lookup failed for {title} {sid}: {e}"));
+                let parsed = ash_core::knowledge::parse_reference_source(&lookup.raw_reference);
+                assert!(
+                    !parsed.book_hint.is_empty(),
+                    "empty book_hint for {title} {sid}: {}",
+                    lookup.raw_reference
+                );
+                assert!(
+                    parsed.chapter_hint.is_some(),
+                    "missing chapter_hint for {title} {sid}: {}",
+                    lookup.raw_reference
+                );
+                assert!(
+                    parsed.pdf_page.is_some() || parsed.printed_page.is_some(),
+                    "missing explicit pdf_page/printed_page for {title} {sid}: {}",
+                    lookup.raw_reference
+                );
+            }
+        }
+        tx.commit().unwrap();
+
+        assert!(
+            has_dailymed_setid,
+            "drug {title} must have a verified FDA/NLM DailyMed setid URL"
+        );
+        if pack_ver == "R3" {
+            assert!(
+                textbook_count >= 2,
+                "R3 drug {title} must cite both Miller 10 and Morgan 7 with parseable chapters/pages"
+            );
+        } else {
+            assert!(
+                textbook_count >= 1,
+                "R1 drug {title} must cite at least one textbook with parseable chapter/page"
+            );
+        }
+    }
+}
+
+#[test]
+fn all_12_builtin_r3_calculators_have_verified_primary_sources_and_clean_tiers() {
+    let mut c = open_in_memory_database().unwrap();
+    ensure(&mut c).unwrap();
+
+    let list = call(
+        &mut c,
+        "resource_list",
+        json!({"osce": false, "filter": "builtin"}),
+    )
+    .unwrap();
+    let items = list["items"].as_array().unwrap();
+    let mut r3_calc_count = 0usize;
+
+    for item in items {
+        let item_id = item["itemId"].as_str().unwrap();
+        let detail = call(&mut c, "resource_get", json!({"itemId": item_id})).unwrap();
+        let pack_ver = detail["pack"]["packVersion"].as_str().unwrap();
+        let head = &detail["heads"][0];
+        let rev_id = head["revisionId"].as_str().unwrap();
+        let payload = &head["payload"];
+        if pack_ver != "R3" || payload["kind"].as_str() == Some("drug") {
+            continue;
+        }
+        r3_calc_count += 1;
+        let title = payload["title"].as_str().unwrap();
+        let scope = payload["scope"].as_str().unwrap();
+        let tags = payload["tags"].as_str().unwrap();
+        assert!(
+            !title.contains('_') && !scope.contains('_') && !tags.contains('_'),
+            "R3 calculator {title} must not contain underscore in title/scope/tags"
+        );
+        assert_clean_clinical_prose(title, "scope", &payload["scope"]);
+        assert_clean_clinical_prose(title, "formula.tiers", &payload["formula"]["tiers"]);
+
+        let sources = payload["sources"].as_array().unwrap();
+        assert!(
+            sources.len() >= 3,
+            "R3 calculator {title} must cite >= 3 sources (primary paper + Miller 10 + Morgan 7)"
+        );
+
+        let mut textbook_count = 0usize;
+        let mut has_pubmed = false;
+        let tx = c.transaction().unwrap();
+        for s in sources {
+            let sid = s["sourceId"].as_str().unwrap();
+            let stitle = s["title"].as_str().unwrap();
+            let sloc = s["location"].as_str().unwrap();
+            let surl = s["url"].as_str().unwrap_or("");
+            if surl.starts_with("https://pubmed.ncbi.nlm.nih.gov/") {
+                has_pubmed = true;
+            }
+            if stitle.contains("Miller") || stitle.contains("Morgan") {
+                textbook_count += 1;
+                assert!(
+                    !sloc.contains("PDF 1.") && !sloc.contains("PDF 2.") && !sloc.contains("PDF 3."),
+                    "calculator {title} source {sid} has thousand-dot in PDF page: {sloc}"
+                );
+                let lookup = prepare_resource_source_lookup(
+                    &tx,
+                    &json!({"itemId": item_id, "revisionId": rev_id, "source": sid}),
+                )
+                .unwrap_or_else(|e| panic!("lookup failed for {title} {sid}: {e}"));
+                let parsed = ash_core::knowledge::parse_reference_source(&lookup.raw_reference);
+                assert!(
+                    !parsed.book_hint.is_empty(),
+                    "empty book_hint for {title} {sid}: {}",
+                    lookup.raw_reference
+                );
+                assert!(
+                    parsed.chapter_hint.is_some(),
+                    "missing chapter_hint for {title} {sid}: {}",
+                    lookup.raw_reference
+                );
+                assert!(
+                    parsed.pdf_page.is_some() || parsed.printed_page.is_some(),
+                    "missing explicit pdf_page/printed_page for {title} {sid}: {}",
+                    lookup.raw_reference
+                );
+            }
+        }
+        tx.commit().unwrap();
+
+        assert!(
+            has_pubmed,
+            "R3 calculator {title} must include a verified PubMed URL"
+        );
+        assert!(
+            textbook_count >= 2,
+            "R3 calculator {title} must cite both Miller 10 and Morgan 7 with parseable chapters/pages"
+        );
+    }
+
+    assert_eq!(r3_calc_count, 12, "expected exactly 12 built-in R3 calculators");
 }

@@ -1,8 +1,8 @@
 {
   "itemId": "8beffcd7-681d-5f16-9141-f346614f967d",
-  "revisionId": "9d09d6b2-249e-5942-8b2c-9d70bbf19b17",
+  "revisionId": "b7d51812-3f9a-4c8e-9b11-01a2b3c4d508",
   "language": "vi",
-  "sha256": "f225e79ec1a40f857e8e0ba13444dbaaea13a446e45efe01b28f443e46e0da4d",
+  "sha256": "eddc491c0612ce32404bccf14e10c591ac6b4fd03710a7825831f3aea4658c96",
   "payload": {
     "kind": "osce",
     "title": "Chảy máu lớn & Truyền máu khối lượng lớn chu phẫu",
@@ -34,6 +34,28 @@
             "label": "Chọn mục tiêu huyết áp trước khi cầm được nguồn chảy",
             "reason": ""
           }
+        ],
+        "title": "Báo động chảy máu ồ ạt & kích hoạt gói MTP",
+        "tone": "critical",
+        "chips": [
+          "Phối hợp PTV – Gây mê – Ngân hàng máu"
+        ],
+        "parallel": [
+          {
+            "title": "CẦM MÁU TẠM",
+            "detail": "PTV chèn ép / kẹp mạch máu ngay",
+            "tone": "critical"
+          },
+          {
+            "title": "KÍCH HOẠT MTP",
+            "detail": "Gọi thêm nhân lực & gói máu MTP",
+            "tone": "critical"
+          },
+          {
+            "title": ">= 2 VEN 14–16G",
+            "detail": "Lập đường truyền lớn + Máy làm ấm",
+            "tone": "action"
+          }
         ]
       },
       {
@@ -53,6 +75,11 @@
             "label": "Có kèm chấn thương sọ não nặng",
             "reason": "Ưu tiên duy trì áp lực tưới máu não."
           }
+        ],
+        "title": "Phân tầng mục tiêu HA theo chấn thương sọ não",
+        "tone": "decision",
+        "chips": [
+          "Áp dụng trước khi kiểm soát được nguồn chảy"
         ]
       },
       {
@@ -67,6 +94,13 @@
             "label": "Kiểm soát nội môi & Fibrinogen",
             "reason": ""
           }
+        ],
+        "title": "Hạ HA cho phép + Gói máu 1:1:1 + TXA sớm",
+        "tone": "action",
+        "chips": [
+          "SBP ~80–90 mmHg (MAP 50–60)",
+          "FFP : TC : HC ~ 1:1:1 · Hạn chế tinh thể",
+          "TXA 1 g IV / 10 phút (<= 3 giờ đầu)"
         ]
       },
       {
@@ -81,6 +115,13 @@
             "label": "Kiểm soát nội môi & Fibrinogen",
             "reason": ""
           }
+        ],
+        "title": "CẤM hạ HA cho phép · Bảo vệ tưới máu não",
+        "tone": "critical",
+        "chips": [
+          "MAP >= 80 mmHg (SBP >= 100–110)",
+          "Tiểu cầu > 100 × 10³/µL · TXA <= 3 giờ",
+          "Tránh Ringer Lactate nhược trương lượng lớn"
         ]
       },
       {
@@ -95,6 +136,13 @@
             "label": "Tổng kết",
             "reason": ""
           }
+        ],
+        "title": "Kiểm soát 4 đích sinh hóa–đông máu mỗi 30–60 phút",
+        "tone": "reassess",
+        "chips": [
+          "Nhiệt độ >= 36 °C · pH > 7,2",
+          "iCa²⁺ >= 1,1–1,2 mmol/L (chống độc citrate)",
+          "Fibrinogen >= 1,5–2,0 g/L · Hb 7–9 g/dL"
         ]
       },
       {
@@ -103,7 +151,35 @@
         "prompt": "Tổng kết trạm chảy máu lớn chu phẫu.",
         "answer": "Tóm tắt: Cầm máu cơ học + kích hoạt MTP → phân nhánh mục tiêu HA theo TBI → gói máu 1:1:1 + TXA <= 3h → dẫn đường ROTEM/xét nghiệm (Fibrinogen >= 1,5–2 g/L, iCa²⁺ >= 1,1–1,2 mmol/L, nhiệt độ >= 36 °C).",
         "source": "S1",
-        "edges": []
+        "edges": [],
+        "title": "Tổng kết cầm máu xác định & dẫn đường ROTEM",
+        "tone": "end",
+        "chips": [
+          "Nâng lại HA chuẩn sau khi kẹp mạch",
+          "Điều chỉnh chế phẩm đích theo ROTEM"
+        ]
+      }
+    ],
+    "loops": [
+      {
+        "from": "5",
+        "to": "3",
+        "label": "Còn xuất huyết · Lặp xét nghiệm, bù Ca²⁺ & Fibrinogen mỗi 30–60p",
+        "side": "left"
+      }
+    ],
+    "callouts": [
+      {
+        "id": "box-mtp-goals",
+        "tone": "dosing",
+        "title": "4 đích nội môi & đông máu trong MTP (Miller 2024)",
+        "source": "S1",
+        "items": [
+          "Tranexamic Acid (TXA): 1 g IV trong 10 phút (trong vòng 3 giờ đầu)",
+          "Thân nhiệt >= 36 °C; Bù Calci giữ iCa²⁺ >= 1,1–1,2 mmol/L; giữ pH > 7,2",
+          "Fibrinogen >= 1,5–2,0 g/L (bù Tủa lạnh / Fibrinogen cô đặc); Tiểu cầu > 100 × 10³/µL nếu có TBI",
+          "Sau khi đã cầm máu cơ học: giữ Hb mục tiêu 7–9 g/dL"
+        ]
       }
     ]
   },

@@ -1,0 +1,322 @@
+{
+  "itemId": "26c4db88-c4f9-44d2-ac8c-74334b1402ac",
+  "revisionId": "eac3615b-857a-42af-a561-cb4dcf66bb0b",
+  "language": "vi",
+  "sha256": "96a8500dd7a517761f89bcc7f92a6f93ce97c625847427e3f878678581e067ba",
+  "payload": {
+    "kind": "formula",
+    "title": "Thang điểm hồi tỉnh Aldrete sửa đổi (0–10)",
+    "scope": "Bài tập cộng điểm 5 tiêu chí hồi tỉnh tại PACU (0–10 điểm; mỗi tiêu chí 0/1/2 điểm theo Aldrete 1995). Đạt >= 9 điểm là ngưỡng tham chiếu xem xét rời PACU kèm đánh giá lâm sàng. Phục vụ học tập (non-CDS).",
+    "tags": "ALDRETE PACU HOI TINH XUAT PHONG HOI TINH SPO2",
+    "category": "periop_recovery",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Aldrete JA",
+        "title": "The post-anesthesia recovery score revisited",
+        "version": "1995",
+        "edition": "J Clin Anesth 7(1), 89–91",
+        "location": "Thang điểm Aldrete sửa đổi 5 tiêu chí (bổ sung SpO₂) · PMID 7772368",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/7772368/",
+        "checked": "2026-12-29",
+        "rights": "Biên soạn bài tập thang điểm phục vụ học tập cá nhân"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Gropper MA và cộng sự",
+        "title": "Miller's Anesthesia",
+        "version": "2024",
+        "edition": "10",
+        "location": "Chương 76, mục Postanesthesia Scoring Systems, Bảng 76.3, Hộp 76.10, tr. 2503–2504, PDF 3104",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      },
+      {
+        "sourceId": "S3",
+        "author": "Butterworth JF, Mackey DC, Wasnick JD",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "2022",
+        "edition": "7",
+        "location": "Chương 56, mục Discharge Criteria, Bảng 56–2, PDF 2106",
+        "url": "",
+        "checked": "2026-12-29",
+        "rights": "Đối chiếu nguyên văn giáo trình cá nhân trong kho cục bộ (chỉ phục vụ học tập)"
+      }
+    ],
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "activity",
+          "label": "Vận động chi (tự chủ hoặc theo y lệnh)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "respiration",
+          "label": "Hô hấp",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "circulation",
+          "label": "Tuần hoàn (so với huyết áp động mạch nền trước mê)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "consciousness",
+          "label": "Tri giác",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        },
+        {
+          "id": "spo2",
+          "label": "Độ bão hòa oxy mạch nảy (SpO₂)",
+          "unit": "điểm",
+          "min": "0",
+          "max": "2"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "+",
+            "left": {
+              "op": "var",
+              "id": "activity"
+            },
+            "right": {
+              "op": "var",
+              "id": "respiration"
+            }
+          },
+          "right": {
+            "op": "var",
+            "id": "circulation"
+          }
+        },
+        "right": {
+          "op": "+",
+          "left": {
+            "op": "var",
+            "id": "consciousness"
+          },
+          "right": {
+            "op": "var",
+            "id": "spo2"
+          }
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "activity": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "respiration": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "circulation": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "consciousness": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "spo2": {
+              "value": "2",
+              "unit": "điểm"
+            }
+          },
+          "expected": "10"
+        },
+        {
+          "inputs": {
+            "activity": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "respiration": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "circulation": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "consciousness": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "spo2": {
+              "value": "2",
+              "unit": "điểm"
+            }
+          },
+          "expected": "9"
+        },
+        {
+          "inputs": {
+            "activity": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "respiration": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "circulation": {
+              "value": "2",
+              "unit": "điểm"
+            },
+            "consciousness": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "spo2": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "6"
+        },
+        {
+          "inputs": {
+            "activity": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "respiration": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "circulation": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "consciousness": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "spo2": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        }
+      ],
+      "tiers": [
+        {
+          "min": "0",
+          "max": "8",
+          "rangeLabel": "0 – 8 điểm (< 9 điểm)",
+          "summary": "Chưa đạt ngưỡng bàn giao thường quy; tiếp tục theo dõi tích cực, hỗ trợ hô hấp – tuần hoàn và tìm nguyên nhân hồi tỉnh chậm tại PACU.",
+          "tone": "high",
+          "source": "S1"
+        },
+        {
+          "min": "9",
+          "max": "10",
+          "rangeLabel": "9 – 10 điểm",
+          "summary": "Đạt tiêu chuẩn điểm số Aldrete sửa đổi để xem xét rời PACU; luôn kết hợp đánh giá lâm sàng toàn diện (kiểm soát đau, PONV, chảy máu ngoại khoa, thân nhiệt và hồi phục vận động sau tê trục thần kinh).",
+          "tone": "low",
+          "source": "S2"
+        }
+      ]
+    }
+  },
+  "packVersion": "R3",
+  "reviewedOn": "2026-12-29",
+  "inputChoices": {
+    "activity": [
+      {
+        "value": "2",
+        "label": "Cử động 4 chi · 2đ"
+      },
+      {
+        "value": "1",
+        "label": "Cử động 2 chi · 1đ"
+      },
+      {
+        "value": "0",
+        "label": "Không cử động chi · 0đ"
+      }
+    ],
+    "respiration": [
+      {
+        "value": "2",
+        "label": "Thở sâu & ho tốt · 2đ"
+      },
+      {
+        "value": "1",
+        "label": "Khó thở / thở nông · 1đ"
+      },
+      {
+        "value": "0",
+        "label": "Ngưng thở · 0đ"
+      }
+    ],
+    "circulation": [
+      {
+        "value": "2",
+        "label": "HA lệch <= 20% nền · 2đ"
+      },
+      {
+        "value": "1",
+        "label": "HA lệch 20–49% nền · 1đ"
+      },
+      {
+        "value": "0",
+        "label": "HA lệch >= 50% nền · 0đ"
+      }
+    ],
+    "consciousness": [
+      {
+        "value": "2",
+        "label": "Tỉnh hoàn toàn · 2đ"
+      },
+      {
+        "value": "1",
+        "label": "Đánh thức được khi gọi · 1đ"
+      },
+      {
+        "value": "0",
+        "label": "Không đáp ứng · 0đ"
+      }
+    ],
+    "spo2": [
+      {
+        "value": "2",
+        "label": "SpO₂ > 92% khí trời · 2đ"
+      },
+      {
+        "value": "1",
+        "label": "Cần thở O₂ giữ > 90% · 1đ"
+      },
+      {
+        "value": "0",
+        "label": "SpO₂ < 90% dù có O₂ · 0đ"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller's Anesthesia",
+    "edition": "10",
+    "chapter": "76",
+    "pageOrTable": "Chương 76, Bảng 76.3, Hộp 76.10, tr. 2503–2504, PDF 3104"
+  }
+}

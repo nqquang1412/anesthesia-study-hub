@@ -8,6 +8,30 @@ export const kinds = {
   drug: 'Thẻ thuốc',
 };
 export type Kind = keyof typeof kinds;
+
+export const drugCategories = {
+  iv_anesthetic: 'Thuốc mê & An thần',
+  nmba: 'Giãn cơ & Hóa giải',
+  opioid: 'Opioid',
+  local_anesthetic: 'Thuốc tê',
+  vasoactive: 'Vận mạch & Tim mạch',
+  emergency_adjunct: 'Cấp cứu & Hồi tỉnh',
+} as const;
+
+export const calcCategories = {
+  airway_resp: 'Đường thở & Hô hấp',
+  cardio_hemo: 'Tim mạch & Huyết động',
+  fluid_blood: 'Dịch & Truyền máu',
+  dosing_organ: 'Cân nặng & Thận',
+  periop_recovery: 'Hồi tỉnh & Nguy cơ',
+} as const;
+
+export const allCategories: Record<string, string> = {
+  ...drugCategories,
+  ...calcCategories,
+  crisis_osce: 'Cấp cứu chu phẫu',
+};
+export type ResourceCategory = keyof typeof drugCategories | keyof typeof calcCategories | 'crisis_osce';
 export const sourceFields = {
   author: 'Tác giả hoặc tổ chức',
   title: 'Tên nguồn',
@@ -27,6 +51,16 @@ export const drugFields = {
 };
 export type Source = Record<keyof typeof sourceFields, string> & { sourceId: string };
 export type Edge = { target: string; label: string; reason: string };
+export type NodeTone = 'critical' | 'action' | 'decision' | 'parallel' | 'reassess' | 'end';
+export type ParallelAction = { title: string; detail: string; tone?: NodeTone };
+export type LoopEdge = { from: string; to: string; label: string; side?: '' | 'left' | 'right' };
+export type Callout = {
+  id: string;
+  tone: 'dosing' | 'warning' | 'checklist';
+  title: string;
+  items: string[];
+  source: string;
+};
 export type Step = {
   id: string;
   kind: string;
@@ -34,6 +68,10 @@ export type Step = {
   prompt: string;
   answer: string;
   edges: Edge[];
+  title?: string;
+  chips?: string[];
+  tone?: NodeTone;
+  parallel?: ParallelAction[];
 };
 export type Expr =
   | { op: 'var'; id: string }
@@ -41,6 +79,15 @@ export type Expr =
   | { op: '+' | '-' | '*' | '/'; left: Expr; right: Expr };
 export type Inputs = Record<string, { unit: string; value: string }>;
 export type Variable = { id: string; unit: string; label: string; min: string; max: string };
+export type FormulaTierTone = 'low' | 'moderate' | 'high' | 'critical' | 'neutral';
+export type FormulaTier = {
+  min?: string;
+  max?: string;
+  rangeLabel: string;
+  summary: string;
+  tone?: FormulaTierTone;
+  source: string;
+};
 export type Formula = {
   version: number;
   vars: Variable[];
@@ -48,17 +95,134 @@ export type Formula = {
   digits: number;
   expr: Expr;
   examples: { inputs: Inputs; expected: string }[];
+  tiers?: FormulaTier[];
+};
+export type DrugPk = {
+  weightBasis: string;
+  weightNote?: string;
+  onset: string;
+  peak: string;
+  duration: string;
+  elimination: string;
+};
+export type DrugDoseRow = {
+  indication: string;
+  route: string;
+  dose: string;
+  notes?: string;
+};
+export type DrugPopulationRow = {
+  group: string;
+  guidance: string;
+};
+export type DrugSafety = {
+  contraindications?: string[];
+  adverse?: string[];
+  dilutionCompat?: string[];
+};
+export type IsoDrugClass =
+  | 'induction'
+  | 'opioid'
+  | 'benzo'
+  | 'nmba'
+  | 'nmba_reversal'
+  | 'vasopressor'
+  | 'anticholinergic'
+  | 'local_anesthetic'
+  | 'antiemetic'
+  | 'misc';
+
+export const isoClassMeta: Record<
+  IsoDrugClass,
+  { label: string; shortLabel: string; striped?: boolean }
+> = {
+  induction: { label: 'ISO 26825 · Khởi mê tĩnh mạch (Vàng)', shortLabel: 'Vàng · Khởi mê' },
+  opioid: { label: 'ISO 26825 · Opioid giảm đau (Xanh dương)', shortLabel: 'Xanh dương · Opioid' },
+  benzo: { label: 'ISO 26825 · An thần / Benzodiazepine (Cam)', shortLabel: 'Cam · An thần' },
+  nmba: { label: 'ISO 26825 · Giãn cơ (Đỏ)', shortLabel: 'Đỏ · Giãn cơ' },
+  nmba_reversal: {
+    label: 'ISO 26825 · Hóa giải giãn cơ (Đỏ sọc chéo)',
+    shortLabel: 'Đỏ sọc · Hóa giải',
+    striped: true,
+  },
+  vasopressor: { label: 'ISO 26825 · Vận mạch (Tím)', shortLabel: 'Tím · Vận mạch' },
+  anticholinergic: {
+    label: 'ISO 26825 · Kháng cholinergic (Xanh lá)',
+    shortLabel: 'Xanh lá · Kháng muscarinic',
+  },
+  local_anesthetic: { label: 'ISO 26825 · Thuốc tê (Xám)', shortLabel: 'Xám · Thuốc tê' },
+  antiemetic: { label: 'ISO 26825 · Chống nôn (Cá hồi)', shortLabel: 'Cá hồi · Chống nôn' },
+  misc: { label: 'ISO 26825 · Thuốc phụ trợ (Trắng viền)', shortLabel: 'Trắng viền · Phụ trợ' },
+};
+
+export type DrugConcentrationOption = {
+  label: string;
+  mgPerMl?: string;
+  mcgPerMl?: string;
+  prepNote?: string;
+};
+
+export type DrugReceptorAffinity = {
+  target: string;
+  level: number;
+  effect?: string;
+};
+
+export type DrugSummary = {
+  weightBasis: string;
+  onset: string;
+  duration: string;
+  primaryDose: string;
+};
+
+export type DrugQuickCalc = {
+  concentrationMgPerMl: string;
+  concentrationLabel: string;
+  weightBasis?: string;
+  defaultBolusPerKg?: string;
+  bolusUnit?: string;
+  bolusRangeHint?: string;
+  bolusMinPerKg?: string;
+  bolusMaxPerKg?: string;
+  maxSingleDoseMg?: string;
+  laMaxMgPerKg?: string;
+  laMaxWithEpiMgPerKg?: string;
+  defaultInfusionRate?: string;
+  infusionUnit?: string;
+  infusionConcMcgPerMl?: string;
+  infusionRangeHint?: string;
+  infusionMinRate?: string;
+  infusionMaxRate?: string;
+  infusionSteps?: string[];
+  concentrations?: DrugConcentrationOption[];
+  pediatricPresets?: boolean;
+};
+
+export type DrugSpec = {
+  isoClass?: IsoDrugClass;
+  highAlert?: boolean;
+  tallMan?: string;
+  pk: DrugPk;
+  dosing: DrugDoseRow[];
+  populations?: DrugPopulationRow[];
+  safety: DrugSafety;
+  quickCalc?: DrugQuickCalc;
+  receptorProfile?: DrugReceptorAffinity[];
 };
 export type Body = {
   title: string;
   scope: string;
   kind: Kind;
   tags: string;
+  category?: string;
   sources: Source[];
   nodes: Step[];
+  loops?: LoopEdge[];
+  callouts?: Callout[];
   origin?: string;
   formula?: Formula;
   drug?: Record<keyof typeof drugFields, string>;
+  drugSpec?: DrugSpec;
 };
 export type Draft = { itemId: string; baseRevisionId: string | null; payload: Body };
 export type Head<T> = { revisionId: string; payload: T; deleted: boolean; updated: number };
@@ -77,12 +241,16 @@ export const conflictOf = (d: Detail) =>
 export type Catalog = {
   pending: number;
   packErrors: string[];
+  hasPersonal?: boolean;
+  dueCount?: number;
+  savedCount?: number;
   active?: string;
   drafts: { itemId: string; title: string }[];
   items: {
     builtin: boolean;
     itemId: string;
     kind: Kind;
+    category?: string | null;
     title: string;
     source: string;
     version: string;
@@ -90,6 +258,9 @@ export type Catalog = {
     saved: boolean;
     due: number | null;
     last: number | null;
+    isoClass?: IsoDrugClass;
+    highAlert?: boolean;
+    drugSummary?: DrugSummary;
   }[];
   total: number;
 };

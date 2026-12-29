@@ -803,6 +803,26 @@
   gap: var(--space-6);
 }
 
+.study-mentioned-drugs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.study-drug-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.study-drug-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+  font-weight: 600;
+}
+
 .study-citations-heading {
   color: var(--text-muted);
 }
@@ -925,3 +945,33 @@
 }
 
 .split-body[data-tab="pdf"] { padding: 0; }
+
+.split-drug-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.split-drug-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-10);
+  border-bottom: 1px solid var(--border);
+}
+
+.split-drug-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.split-drug-scope {
+  margin: 0;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+  color: var(--text-secondary);
+}

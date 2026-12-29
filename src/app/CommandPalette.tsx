@@ -365,7 +365,14 @@ export function CommandPalette({
     if (!strictExam) {
       for (const hit of resourceHits) {
         const kindMeta = RESOURCE_KIND_META[hit.kind] ?? { label: 'Sổ tay', icon: Workflow };
-        const originBadge = hit.origin === 'r1' ? 'R1' : hit.origin === 'r2' ? 'R2' : 'Cá nhân';
+        const originBadge =
+          hit.origin === 'r1'
+            ? 'R1'
+            : hit.origin === 'r2'
+              ? 'R2'
+              : hit.origin === 'r3'
+                ? 'R3'
+                : 'Cá nhân';
         result.push({
           id: `resource:${hit.id}`,
           group: kindMeta.label,
@@ -374,7 +381,9 @@ export function CommandPalette({
           subtitle: hit.scope || (hit.tags.length ? hit.tags.join(', ') : undefined),
           originBadge,
           run: () =>
-            onOpenResource ? onOpenResource(hit.id) : onSelectSection('resources'),
+            onOpenResource
+              ? onOpenResource(hit.id)
+              : onSelectSection(hit.kind === 'osce' ? 'resources' : 'handbook'),
         });
       }
     }
