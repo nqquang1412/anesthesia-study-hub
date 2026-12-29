@@ -1,4 +1,6 @@
-use super::{
+//! Dịch vụ chỉ mục nền và các lệnh Tauri tìm kiếm toàn văn xuyên sách PDF.
+
+use crate::commands::{
     current_epoch_ms,
     spike::{AppState, DbManager},
 };
@@ -137,7 +139,7 @@ pub struct Service {
     retry: Mutex<Vec<String>>,
 }
 impl Service {
-    pub fn changing(&self) -> Reply<impl Drop + '_> {
+    pub(crate) fn changing(&self) -> Reply<impl Drop + '_> {
         // Invalidate existing readers before waiting for PDFium. Once the write
         // lock is held, no reader can use the old generation.
         self.pending_changes.fetch_add(1, Ordering::AcqRel);
@@ -241,7 +243,7 @@ fn open_cache(path: &Path) -> Reply<Connection> {
     }
 }
 
-pub fn start(db: Arc<DbManager>, layout: StorageLayout, engine: Arc<PdfEngine>) {
+pub(crate) fn start(db: Arc<DbManager>, layout: StorageLayout, engine: Arc<PdfEngine>) {
     let mut turn = 0usize;
     while Arc::strong_count(&db) > 1 {
         let svc = &db.cross_book;

@@ -849,7 +849,7 @@ describe('PdfReaderPane', () => {
   });
 
   describe('thứ tự lệnh tìm và hủy (#290)', () => {
-    // Backend như library.rs: begin và cancel cùng tăng một bộ đếm, lô mang số cũ bị hủy.
+    // Backend như library/search.rs: begin và cancel cùng tăng một bộ đếm, lô mang số cũ bị hủy.
     // Lệnh cancel tới chậm hơn begin gửi sau nó, như IPC trên Windows.
     function backend(cancelDelay = 60) {
       vi.useFakeTimers();

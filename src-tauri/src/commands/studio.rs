@@ -220,7 +220,7 @@ pub async fn studio_save_image(
      check(c,p)?;
      occlusion::save(c,&layout,group.clone(),png.as_deref(),super::current_epoch_ms()?).map_err(err)
   })?;
-  super::library::refresh_knowledge_index(&db,&knowledge,&lock)?;
+  super::knowledge::refresh_knowledge_index(&db,&knowledge,&lock)?;
   Ok(count)
  }).await.map_err(err)?
 }

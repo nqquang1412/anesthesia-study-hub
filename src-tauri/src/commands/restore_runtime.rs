@@ -191,7 +191,7 @@ impl Drop for RestoreExclusiveLease {
     }
 }
 
-/// Ensures background workers (`ash-daily-auto-backup` + `cross_book::start`) start at most once
+/// Ensures background workers (`ash-daily-auto-backup` + `library::cross_book::start`) start at most once
 /// across the process lifetime — either on healthy startup or upon leaving `RecoveryRequired` (`5.2`, `6.4`, `T40`).
 pub struct BackgroundServicesController {
     started: AtomicBool,
@@ -241,7 +241,7 @@ impl BackgroundServicesController {
             .name("ash-daily-auto-backup".into())
             .spawn(move || {
                 run_daily_auto_backup_serialized(&db, &layout, &pins, now_ms);
-                crate::commands::cross_book::start(db, layout, engine);
+                crate::commands::library::cross_book::start(db, layout, engine);
             });
 
         match spawned {
@@ -1859,7 +1859,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::library::{open_library_book_blocking, refresh_knowledge_index};
+    use crate::commands::knowledge::refresh_knowledge_index;
+    use crate::commands::library::reader::open_library_book_blocking;
     use crate::commands::spike::check_native_pdf_writer_gate;
     use crate::protocols::ashmedia::DEFAULT_MEDIA_CACHE_MAX_BYTES;
     use crate::protocols::ashpdf::handle_ashpdf_request_with_db;

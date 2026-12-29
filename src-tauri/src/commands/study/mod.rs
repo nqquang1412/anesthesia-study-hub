@@ -67,7 +67,7 @@ pub(crate) mod tests {
         sweep_expired_exam_sessions_blocking,
     };
     use crate::commands::SrsRatingParam;
-    use crate::commands::library::refresh_knowledge_index;
+    use crate::commands::knowledge::refresh_knowledge_index;
     use crate::commands::spike::DbManager;
     use ash_core::flashcards::{CreateFlashcardInput, FlashcardCardType, create_flashcard};
     use ash_core::knowledge::KnowledgeIndex;

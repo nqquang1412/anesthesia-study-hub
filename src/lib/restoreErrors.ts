@@ -190,7 +190,7 @@ const APP_VIETNAMESE_MESSAGES = new Set<string>([
   'Drive không xác nhận tải lên.',
   'Kích thước tệp trên Drive không khớp.',
   'Drive trả về phạm vi dữ liệu không hợp lệ.',
-  // src-tauri/src/commands/sync.rs, library.rs, flashcards.rs, spike.rs & ash-android-bridge
+  // src-tauri/src/commands/sync.rs, library/, flashcards.rs, spike.rs & ash-android-bridge
   'Đang chờ một lần đăng nhập khác.',
   'Đã hủy đăng nhập Google.',
   'Đăng nhập Google Drive chỉ hỗ trợ trên Windows và Android',

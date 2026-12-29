@@ -1,4 +1,4 @@
-use crate::commands::library::refresh_knowledge_index;
+use crate::commands::knowledge::refresh_knowledge_index;
 use crate::commands::spike::{AppState, DbManager};
 use crate::commands::{ScopedDirFileCleanupGuard, SrsRatingParam};
 use ash_core::flashcards::{
