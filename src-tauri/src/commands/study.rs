@@ -2,11 +2,10 @@ use crate::commands::SrsRatingParam;
 use crate::commands::spike::{AppState, DbManager};
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::qbank::{
-    CreateStudySessionInput, QBankFilterCatalog, QuestionPoolFilter, StudyMode,
-    StudySessionStateDto, StudySessionSummaryDto, create_study_session,
-    finish_or_abandon_session, get_qbank_filter_catalog, get_study_session_state,
-    list_study_sessions, lock_exam_case_step, observe_session_clock, pause_tutor_session,
-    resume_tutor_session, submit_tutor_item, sweep_expired_exam_sessions,
+    CreateStudySessionInput, QuestionPoolFilter, StudyMode, StudySessionStateDto,
+    StudySessionSummaryDto, create_study_session, finish_or_abandon_session,
+    get_study_session_state, list_study_sessions, lock_exam_case_step, observe_session_clock,
+    pause_tutor_session, resume_tutor_session, submit_tutor_item, sweep_expired_exam_sessions,
     update_session_item_draft,
 };
 use ash_core::srs::{
@@ -223,39 +222,6 @@ pub async fn practice_apply(
     action: PracticeAction,
 ) -> Result<Option<PracticeResponse>, String> {
     run_practice(state, PracticeRequest::Apply(session_id, action)).await
-}
-
-#[tauri::command]
-pub async fn qbank_get_filter_catalog(
-    state: State<'_, AppState>,
-) -> Result<QBankFilterCatalog, String> {
-    let now_ms = super::current_epoch_ms()?;
-    let db_manager = Arc::clone(&state.db_manager);
-    tokio::task::spawn_blocking(move || {
-        db_manager.with_conn(|conn| get_qbank_filter_catalog(conn, now_ms).map_err(|e| e.to_string()))
-    })
-    .await
-    .map_err(|e| format!("join qbank_get_filter_catalog failed: {e}"))?
-}
-
-#[tauri::command]
-pub async fn qbank_count_matching_questions(
-    state: State<'_, AppState>,
-    input: ash_core::qbank::session::QuestionFilters,
-) -> Result<ash_core::qbank::session::MatchingCount, String> {
-    let db_manager = Arc::clone(&state.db_manager);
-    tokio::task::spawn_blocking(move || {
-        db_manager.with_conn(|conn| {
-            ash_core::qbank::session::count_matching_questions(
-                conn,
-                &input,
-                super::current_epoch_ms()?,
-            )
-            .map_err(|e| e.to_string())
-        })
-    })
-    .await
-    .map_err(|e| format!("join qbank_count_matching_questions failed: {e}"))?
 }
 
 #[tauri::command]
@@ -809,7 +775,7 @@ pub(crate) mod tests {
         let tutor = serde_json::from_str(r#"{"mode":"tutor"}"#).unwrap();
         assert!(create_study_session_blocking(&db, &index, tutor, now + 10).is_err());
         assert!(
-            crate::commands::library::get_preview_question_blocking(
+            crate::commands::qbank::preview::get_preview_question_blocking(
                 &db,
                 &index,
                 question_id,
@@ -818,7 +784,7 @@ pub(crate) mod tests {
             .is_err()
         );
         assert!(
-            crate::commands::qbank::search_fts_blocking(
+            crate::commands::qbank::read::search_fts_blocking(
                 &db,
                 "Propofol",
                 Some("qbank_question"),
@@ -829,7 +795,7 @@ pub(crate) mod tests {
             .is_empty()
         );
         assert!(
-            crate::commands::library::get_preview_question_blocking(
+            crate::commands::qbank::preview::get_preview_question_blocking(
                 &db,
                 &index,
                 question_id,
