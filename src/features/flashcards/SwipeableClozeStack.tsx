@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { useScreenChange } from '../../app/screenPause';
+import { useScreenChange } from '../../lib/screenPause';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { tickSwipeThreshold } from '../../lib/androidTouch';
 import { buildFlashcardMediaUrl } from '../../lib/protocol';

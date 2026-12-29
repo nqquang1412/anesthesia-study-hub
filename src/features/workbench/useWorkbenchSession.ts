@@ -14,7 +14,7 @@ import {
 import type { WorkbenchLaunchPreset } from './WorkbenchView';
 import { clampActiveFocusMs, useFocusStopwatch } from '../../lib/useFocusStopwatch';
 import { useConfirm } from '../../app/ConfirmDialog';
-import { screenPause } from '../../app/screenPause';
+import { screenPause } from '../../lib/screenPause';
 import { clearDrafts, flushDrafts, submissionSummary, writeDraft } from './sessionDrafts';
 import { formatActionErrorVi, NO_MATCHING_QUESTIONS_VI } from '../../lib/restoreErrors';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';

@@ -1,6 +1,6 @@
 import { formatVi } from './formatVi';
 import { useConfirm } from '../../app/ConfirmDialog';
-import { desktopHost } from '../../app/layout';
+import { desktopHost } from '../../lib/layout';
 import { useModal } from '../../app/useModal';
 import {
   Archive,

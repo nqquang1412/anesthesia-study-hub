@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { screenPause } from '../../app/screenPause';
+import { screenPause } from '../../lib/screenPause';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import type { FlashcardReviewItem, SrsRatingCode } from '../../lib/tauriApi';
 import { FSRS_RATING_META, getIntervalLabel, useRateLock } from '../flashcards/SwipeableClozeStack';
