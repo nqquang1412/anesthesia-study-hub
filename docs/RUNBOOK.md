@@ -164,13 +164,36 @@ if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra kết quả IME và khôi phục th
 
 ### 2.3 GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 - **Cơ chế billing GitHub Free & kiểm soát ngân sách:** Theo mô hình billing hiện hành của GitHub Free cho repo Private, tài khoản có hạn mức **`$12` compute usage/tháng** (làm tròn lên theo từng phút cho mỗi job; đơn giá chuẩn tham khảo `$0.006`/phút cho Linux 2-core và `$0.010`/phút cho Windows 2-core). Các con số tính từ thời lượng job trong báo cáo là **chi phí ước tính**, khác với **billing thực tế** hiển thị trên `GitHub Settings → Billing` (chỉ có trên giao diện GitHub hoặc API quyền `user` mà workflow/CLI không tự mở rộng). Workflow kiểm soát chi phí bằng `concurrency` (tự hủy lượt chạy cũ trên nhánh/PR, bảo toàn lượt chạy trên `main`), `timeout-minutes` chặt (`5–25` phút), cache `npm`, `gitleaks`, `Cargo`/target, `Gradle`, `PDFium`, và `dorny/paths-filter` để bỏ qua job không liên quan.
-- **Phân bổ `5` job theo chi phí và phụ thuộc nền tảng:**
-  1. `changes` (`ubuntu-latest`): lọc phạm vi thay đổi `frontend`, `kotlin`, `rust`.
+- **Phạm vi của 7 job**
+  1. `changes` (`ubuntu-latest`): lọc phạm vi thay đổi `frontend`, `kotlin`, `rust`, `architecture` và `qa`.
   2. `security` (`ubuntu-latest`): kiểm tra danh sách `git ls-files -z` qua [`scripts/check-tracked-secrets.mjs`](../scripts/check-tracked-secrets.mjs) (chặn `.env*` trừ `.env.example`, `data/**`, `keystore.properties`, `*.jks`/`*.keystore`, `*.sqlite*`) và quét bí mật toàn lịch sử bằng `gitleaks` (`v8.30.1`, đối chiếu SHA-256). **Lưu ý:** Job này chỉ kiểm tra bí mật và tệp bị cấm, **không** thay thế quét lỗ hổng phụ thuộc (`dependency vulnerability audit`).
   3. `frontend` (`ubuntu-latest`): `npm ci`, `npx tsc --noEmit`, `npm test -- --run` với **`CI=true`** (không gỡ biến `CI`), `npm run build` và `Assert-DistOfflineOnly`.
   4. `kotlin-android-bridge` (`ubuntu-latest`): kiểm tra `AndroidManifest.xml` (`allowBackup="false"`, `extractNativeLibs="false"`, `0` quyền cấm), sinh cấu hình Gradle tạm từ `cargo metadata --locked` và chạy `./gradlew :ash-android-bridge:testDebugUnitTest`.
   5. `rust-windows` (`windows-latest`): tải & đối chiếu SHA-256 `PDFium`, dựng `dist/index.html` tối thiểu cho `tauri::generate_context!()`, chạy `cargo clippy --workspace --locked --all-targets -- -D warnings` và `cargo test --workspace --locked`.
+  6. `architecture` (Ubuntu) báo thay đổi phụ thuộc theo SHA khi sửa nguồn frontend, cấu hình, gói npm hoặc script phân tích. Đổi riêng hồ sơ chuyên viên hoặc tài liệu đội cũng kích hoạt kiểm thử frontend.
+  7. `qa` (Windows) chạy `npm ci --prefix scripts/qa --ignore-scripts --include=dev` rồi `npm test --prefix scripts/qa` khi sửa bộ công cụ QA hoặc workflow. Không cần thiết bị. Các ca đối chiếu bản dựng lịch sử chỉ chạy khi có EXE tương ứng. Kết quả bỏ qua không chứng minh bản dựng đạt.
 - **Nguyên tắc tối giản & giới hạn Phase 4B:** Toàn bộ action bên thứ ba đều pin theo commit SHA đầy đủ, `permissions: contents: read` ở cấp workflow, và **0** secrets/signing keystore/`data/` trên GitHub Actions. Kiểm tra lỗ hổng phụ thuộc (`cargo audit`, `npm audit`, Dependabot) **chưa** triển khai trong CI ở Phase 4B và được đưa vào backlog **Phase 6**. Đóng gói Windows Portable (`.exe`), build Android Release APK, kiểm thử trên thiết bị thật và bài test mock `650 MiB` (`--ignored`) tiếp tục chạy cục bộ qua [`verify-slice4-release.ps1`](../scripts/verify-slice4-release.ps1).
+
+#### Đọc báo cáo phụ thuộc
+
+Hai job mới chỉ cảnh báo. Xem phần tóm tắt của **ASH Architecture** trong Actions. Bản PR dùng SHA nền và SHA đầu nhánh. Bản push dùng SHA trước và sau. Chạy thủ công hoặc thiếu SHA nền chỉ cho số đo hiện tại. Nếu SHA không hợp lệ, thiếu lịch sử hoặc phân tích lỗi, kiểm tra lại đầu vào trước khi kết luận.
+
+Tại máy, dùng Node 24 và `npm ci`. Chạy từ gốc kho trong PowerShell. Lệnh đo các blob đã commit, bỏ qua thay đổi chưa commit. Thay `origin/main` bằng commit nền cần so khi cần.
+
+```powershell
+npm run architecture:test
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm thử kiến trúc lỗi' }
+$env:ARCH_BASE_SHA = git rev-parse --verify origin/main
+if ($LASTEXITCODE -ne 0) { throw 'Không tìm thấy mốc nền' }
+$env:ARCH_HEAD_SHA = git rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Không tìm thấy HEAD' }
+npm run architecture:report
+if ($LASTEXITCODE -ne 0) { throw 'Không tạo được báo cáo' }
+```
+
+[dependency-cruiser](../scripts/architecture/scan.mjs) xét import nội bộ TS/TSX dưới `src/`, bỏ tệp `*.test.ts(x)`. So hai cột vòng phụ thuộc riêng. Cột có kiểu bao gồm cả quan hệ bị loại khi biên dịch. Không dùng số này để kết luận có vòng khi chạy. CSS, IPC và package ngoài nằm ngoài phép đo.
+
+[Báo cáo](../scripts/architecture/report.mjs) liệt kê tối đa 20 cạnh mỗi nhóm. Rà các cạnh mới tham gia vòng và chiều `flashcards → workbench` trước. Import chéo có thể cần thiết. Kiểm tra kỹ phần đổi tên hoặc tách tệp vì Git chỉ nhận diện được một số trường hợp. Những kiểm tra này chưa phải điều kiện gộp.
 
 ### 2.4 Local Git Hooks ([`.githooks/`](../.githooks/pre-commit), [`.gitattributes`](../.gitattributes) & [`scripts/manage-git-hooks.ps1`](../scripts/manage-git-hooks.ps1))
 ```powershell

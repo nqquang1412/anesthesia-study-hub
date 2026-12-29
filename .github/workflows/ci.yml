@@ -25,8 +25,10 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      architecture: ${{ steps.filter.outputs.architecture }}
       frontend: ${{ steps.filter.outputs.frontend }}
       kotlin: ${{ steps.filter.outputs.kotlin }}
+      qa: ${{ steps.filter.outputs.qa }}
       rust: ${{ steps.filter.outputs.rust }}
     steps:
       - name: Checkout repository on push events
@@ -61,9 +63,11 @@ jobs:
               - '.githooks/**'
               - '.gitattributes'
               - 'AGENTS.md'
+              - '.agents/agents/**'
               - '.agents/hooks.json'
               - '.agents/rules/**'
               - '.agents/skills/**'
+              - 'docs/team/**'
               - 'scripts/agent-hooks.*'
               - 'scripts/assert-dist-offline.ps1'
             kotlin:
@@ -93,6 +97,131 @@ jobs:
               - 'src-tauri/src/**'
               - 'scripts/fetch-pdfium.ps1'
               - 'scripts/pdfium.lock.json'
+            architecture:
+              - '.github/workflows/ci.yml'
+              - 'package*.json'
+              - 'tsconfig.json'
+              - 'src/**'
+              - 'scripts/architecture/**'
+            qa:
+              - '.github/workflows/ci.yml'
+              - 'scripts/qa/**'
+
+  architecture:
+    name: ASH Architecture
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    env:
+      ARCH_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+      ARCH_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Xác định phạm vi phân tích
+        id: scope
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          FILTER_STATUS: ${{ needs.changes.result }}
+          CHANGED: ${{ needs.changes.outputs.architecture }}
+        run: |
+          if [[ "$FILTER_STATUS" != success || ! "$CHANGED" =~ ^(true|false)$ ]]; then
+            echo "::warning::Không xác định được phạm vi thay đổi. Vẫn chạy ASH Architecture."
+          elif [[ "$CHANGED" == false && -n "$ARCH_BASE_SHA" && ! "$ARCH_BASE_SHA" =~ ^0+$ ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "### ASH Architecture" >> "$GITHUB_STEP_SUMMARY"
+            echo "Bỏ qua phân tích vì không có thay đổi liên quan." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Lấy đúng commit cần phân tích và lịch sử để so sánh
+        id: checkout
+        if: steps.scope.outputs.skip != 'true'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.ARCH_HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Thiết lập Node.js 24
+        id: setup
+        if: steps.checkout.outcome == 'success'
+        continue-on-error: true
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - id: install
+        if: steps.setup.outcome == 'success'
+        continue-on-error: true
+        run: npm ci --ignore-scripts
+
+      - id: test
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
+        run: npm run architecture:test
+
+      - id: report
+        if: steps.test.outcome == 'success'
+        continue-on-error: true
+        run: npm run architecture:report
+
+      - name: Cảnh báo khi không tạo được báo cáo
+        if: steps.scope.outputs.skip != 'true' && steps.report.outcome != 'success'
+        env:
+          STATUS: >-
+            checkout ${{ steps.checkout.outcome }},
+            Node.js ${{ steps.setup.outcome }},
+            npm ci ${{ steps.install.outcome }},
+            architecture:test ${{ steps.test.outcome }},
+            architecture:report ${{ steps.report.outcome }}
+        run: |
+          echo "::warning::ASH Architecture không hoàn tất. $STATUS"
+          echo "### ASH Architecture" >> "$GITHUB_STEP_SUMMARY"
+          echo "⚠️ Không thể kết luận về phụ thuộc. $STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+  qa:
+    name: Kiểm thử script QA bằng dữ liệu giả (Windows)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.qa == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: setup
+        if: steps.checkout.outcome == 'success'
+        continue-on-error: true
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - id: install
+        if: steps.setup.outcome == 'success'
+        continue-on-error: true
+        run: npm ci --prefix scripts/qa --ignore-scripts --include=dev
+
+      - id: test
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
+        run: npm test --prefix scripts/qa
+
+      - name: Cảnh báo khi kiểm thử script QA chưa đạt
+        if: steps.test.outcome != 'success'
+        env:
+          STATUS: >-
+            checkout ${{ steps.checkout.outcome }},
+            Node.js ${{ steps.setup.outcome }},
+            npm ci ${{ steps.install.outcome }},
+            npm test ${{ steps.test.outcome }}
+        run: |
+          Write-Output "::warning::Kiểm thử script QA chưa đạt. $env:STATUS"
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "⚠️ Kiểm thử script QA chưa đạt. $env:STATUS"
 
   security:
     name: Security & Secrets Guard (Ubuntu)
