@@ -2,6 +2,8 @@
 
 Chạy từ gốc worktree bằng PowerShell 5.1, Node.js 24 và Git. Đóng `ash-app.exe` trước khi đo Windows. Cần WebView2 và Android SDK với `adb.exe` và `emulator.exe` trong PATH. Cài phụ thuộc một lần bằng `npm ci --prefix scripts/qa`. Không cần tải trình duyệt Playwright.
 
+Gốc `scripts/qa/` giữ các điểm vào CLI (`run-qa.ps1`, `run.mjs`, `run-stability.ps1`, `compare-stability.ps1`, `build-qa-exe.ps1`, `baseline.mjs`), tài liệu, `package.json` và `fixtures/`; phần triển khai và kiểm thử được tách vào `android/`, `windows/`, `shared/` và `checks/`.
+
 ## Chạy
 
 ```powershell
@@ -100,7 +102,7 @@ foreach ($mode in 'probe','verify') {
 
 Sau khi rà PHI, PII, bản quyền và báo cáo, chỉ đóng băng vào **thư mục chưa tồn tại** trong `artifacts/` hoặc `$audit\baselines\`. Lệnh kiểm bốn manifest, cùng ref, từng cặp cùng môi trường, SHA-256 của manifest và PNG, rồi chép 72 ảnh lượt đầu, báo cáo và `diff/manifest-run2.json`. Lệnh tự xác minh lại bản chép. Mốc lịch sử có manifest lượt hai cạnh manifest lượt đầu vẫn đọc được.
 
-`harnessSha256` ghi dấu các module chụp, các import trực tiếp và gián tiếp trong cùng thư mục, script PowerShell liên quan và `package-lock.json`. `freeze` và `verify` kiểm lại hình học mask giữa hai lượt. Báo cáo mới lưu SHA-256 của `diff.md` và từng bản đồ trong `diff.json`. Với báo cáo cũ thiếu các hash này, `verify` vẫn đọc mốc đã đóng băng và in cảnh báo. Để đóng băng mốc mới từ hai lượt cũ, chạy lại `diff` trước.
+`harnessSha256` ghi dấu các module chụp, các import trực tiếp và gián tiếp dưới `scripts/qa/`, script PowerShell liên quan và `package-lock.json`. `freeze` và `verify` kiểm lại hình học mask giữa hai lượt. Báo cáo mới lưu SHA-256 của `diff.md` và từng bản đồ trong `diff.json`. Với báo cáo cũ thiếu các hash này, `verify` vẫn đọc mốc đã đóng băng và in cảnh báo. Để đóng băng mốc mới từ hai lượt cũ, chạy lại `diff` trước.
 
 Khi đóng băng mốc mới, **ghi bốn SHA-256 mà lệnh in ra vào PR hoặc README** để có căn cứ độc lập khi chạy lại `verify`. Lệnh chỉ kiểm tính nhất quán nội bộ. Đối chiếu thủ công với các giá trị đã lưu bên ngoài bộ ảnh.
 

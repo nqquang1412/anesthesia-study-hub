@@ -740,6 +740,18 @@ test('common · root trỏ đúng gốc repo và qaDir trỏ đúng scripts/qa',
   assert.ok(fs.existsSync(path.join(root, 'package.json')));
   assert.ok(fs.existsSync(path.join(qaDir, 'run.mjs')));
 });
+test('PowerShell · build-qa-exe.ps1 gọi đúng windows/build-qa-exe.mjs kèm Port và Ref',
+  { skip: process.platform !== 'win32' }, t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-build-qa-ps1-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.copyFileSync(path.join(qaDir, 'build-qa-exe.ps1'), path.join(dir, 'build-qa-exe.ps1'));
+    fs.mkdirSync(path.join(dir, 'windows'));
+    fs.writeFileSync(path.join(dir, 'windows', 'build-qa-exe.mjs'),
+      'console.log(JSON.stringify(process.argv.slice(2)));\n');
+    const out = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-File',
+      path.join(dir, 'build-qa-exe.ps1'), '-Port', '9444', '-Ref', 'abc1234']);
+    assert.deepEqual(JSON.parse(out), ['9444', 'abc1234']);
+  });
 
 test('từ chối đích audit cũ, kể cả bên dưới thư mục ảnh', () => {
   assert.throws(() => newRun(old, '1'.repeat(40), 'abcdef', '2026-12-18'), Missing);

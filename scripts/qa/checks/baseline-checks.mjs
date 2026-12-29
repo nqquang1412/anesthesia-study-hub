@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { freezeBaseline, verifyBaseline } from '../baseline.mjs';
 import { digest, newRun, plan, PNG, write } from '../shared/baseline-common.mjs';
 import { fixtureDir } from './baseline-fixture.mjs';
-import { sha256, themes } from '../shared/common.mjs';
+import { qaDir, seed, sha256, themes } from '../shared/common.mjs';
 import { qaPkg } from '../android/android-host.mjs';
 import { avd } from '../android/android-display.mjs';
 
@@ -226,7 +227,52 @@ test('verify · vẫn đọc được mốc đóng băng cũ có khóa harnessSh
     d.head[0].manifestSha256 = sha256(winManifest2);
     fs.writeFileSync(diffJson, JSON.stringify(d));
     assert.equal(verifyBaseline(args.dest), refSha);
+
+    // Xóa cả khóa mới lẫn khóa cũ của common.mjs -> phải bị từ chối
+    for (const file of [winManifest, winManifest2]) {
+      const m = JSON.parse(fs.readFileSync(file));
+      delete m.harnessSha256['common.mjs'];
+      fs.writeFileSync(file, JSON.stringify(m));
+    }
+    d.base[0].manifestSha256 = sha256(winManifest);
+    d.head[0].manifestSha256 = sha256(winManifest2);
+    fs.writeFileSync(diffJson, JSON.stringify(d));
+    assert.throws(() => verifyBaseline(args.dest), /Thiếu thông tin nguồn, seed hoặc harness/);
   } finally {
     for (const [file, bytes] of originals) fs.writeFileSync(file, bytes);
+  }
+});
+
+test('baseline CLI · nạp động capture-win và capture-avd từ thư mục con mới', t => {
+  const cli = path.join(qaDir, 'baseline.mjs');
+  const dir = fixtureDir(t);
+  for (const args of [
+    ['capture-win', '--qa-exe', path.join(dir, 'missing-cdp'), '--dry-run'],
+    ['capture-avd', '--apk', path.join(dir, 'aaaaaaa-w4qa-x86_64.apk'), '--dry-run'],
+  ]) {
+    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 2);
+    assert.doesNotMatch(r.stderr, /ERR_MODULE_NOT_FOUND/);
+  }
+  if (fs.existsSync(seed)) {
+    const sha7 = refSha.slice(0, 7);
+    const apk = path.join(dir, sha7 + '-w4qa-x86_64.apk');
+    const bytes = Buffer.from('PK\x03\x04qa-dry-run-fixture');
+    fs.writeFileSync(apk, bytes);
+    write(dir, 'build-' + sha7 + '.json', {
+      refSha,
+      apkSha256: digest(bytes),
+      abi: 'x86_64',
+      apkAbi: 'x86_64',
+      applicationId: qaPkg,
+    });
+    const ok = spawnSync(process.execPath, [cli, 'capture-avd', '--apk', apk, '--dry-run'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    assert.equal(ok.status, 0, ok.stderr);
+    const lines = ok.stdout.trim().split(/\r?\n/);
+    assert.match(lines[0], new RegExp('DRY RUN · refSha ' + refSha));
+    assert.equal(lines.filter(line => /^avd-[a-z]+-[a-z]+\.png$/.test(line)).length, 36);
   }
 });
