@@ -11,8 +11,6 @@ import {
   useUiPrefs,
 } from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
-import type { OpenQuickLibrary, QuickReturn } from './features/resources/quick/QuickBrowser';
-import type { QuickTarget } from './features/resources/quick/model';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
 import {
   DashboardView,
@@ -53,12 +51,6 @@ import {
   invalidateStoreGeneration,
   isStoreGenerationCurrent,
 } from './lib/storeGeneration';
-
-type QuickLibraryContext = {
-  kind: 'quick';
-  position: QuickReturn;
-  question: WorkbenchReturnContext | null;
-};
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -281,7 +273,7 @@ export function App() {
   const [initialCardSeq, setInitialCardSeq] = useState(0);
   const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
   const [initialSessionOrdinal, setInitialSessionOrdinal] = useState<number | null>(null);
-  const [libraryReturnContext, setLibraryReturnContext] = useState<WorkbenchReturnContext | QuickLibraryContext | null>(null);
+  const [libraryReturnContext, setLibraryReturnContext] = useState<WorkbenchReturnContext | null>(null);
   const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
   const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
   const dashboardStateRef = useRef<DashboardUiState | null>(null);
@@ -823,35 +815,6 @@ export function App() {
     [leaveSection],
   );
 
-  const openQuickLibrary: OpenQuickLibrary = (position, jump) => leaveSection(() => {
-    if (navigationLockedRef.current || activeSectionRef.current !== 'resources') return;
-    // Giữ nơi gọi trước Tra nhanh trong resourceReturnContext.
-    setLibraryReturnContext({
-      kind: 'quick', position,
-      question: libraryReturnContext?.kind === 'quick' ? null : libraryReturnContext,
-    });
-    setActiveBook(null);
-    setInitialBookId(jump?.bookId ?? null);
-    setJumpTarget(jump ? { ...jump, seq: ++jumpSeqRef.current } : null);
-    setLibraryMountKey(k => k + 1);
-    setStation(undefined);
-    setHideMobileChrome(false);
-    setActiveSection('library');
-  });
-
-  // LibraryView đã kiểm tra cả nháp trên trang và nháp thanh bên.
-  const returnToQuick = () => {
-    if (navigationLockedRef.current || libraryReturnContext?.kind !== 'quick') return;
-    const { position, question } = libraryReturnContext;
-    setLibraryReturnContext(question);
-    setStation({ ...position.target, position, seq: ++resourceSeqRef.current });
-    setActiveBook(null);
-    setInitialBookId(null);
-    setJumpTarget(null);
-    setHideMobileChrome(false);
-    setActiveSection('resources');
-  };
-
   const handleJumpToLibraryFromWorkbench = useCallback((
     bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext,
   ) => leaveSection(() => {
@@ -873,7 +836,7 @@ export function App() {
 
   // LibraryView đã kiểm tra bản nháp bằng requestLeave trước khi gọi callback này.
   const handleReturnToQuestionFromLibrary = useCallback(() => {
-    if (navigationLockedRef.current || !libraryReturnContext || libraryReturnContext.kind === 'quick') return;
+    if (navigationLockedRef.current || !libraryReturnContext) return;
     const ctx = libraryReturnContext;
     setLibraryReturnContext(null);
     setResourceReturnContext(null);
@@ -948,13 +911,12 @@ export function App() {
     setIsExamFocused(false);
   }), [leaveSection]);
 
-  const handleOpenResourceFromPalette = useCallback((itemId: string | QuickTarget) => leaveSection(() => {
+  const handleOpenResourceFromPalette = useCallback((itemId: string) => leaveSection(() => {
     if (navigationLockedRef.current) {
       return;
     }
     const currentTab = activeSectionRef.current;
     if (currentTab === 'library') {
-      setLibraryReturnContext(previous => previous?.kind === 'quick' ? null : previous);
       setResourceReturnContext({
         tab: 'library',
         label: 'Quay lại Thư viện',
@@ -1010,8 +972,7 @@ export function App() {
         label: 'Quay lại Hôm nay',
       });
     }
-    const target = typeof itemId === 'string' ? { id: itemId } : itemId;
-    setStation({ ...target, seq: ++resourceSeqRef.current });
+    setStation({ id: itemId, seq: ++resourceSeqRef.current });
     setSelectedQuestionId(null);
     setPreviewInitialChecked(false);
     setSelectedFlashcardId(null);
@@ -1587,7 +1548,6 @@ export function App() {
             onPracticeChange={setPracticingOsce}
             onDataChanged={notifyDataChanged}
             openBook={handleJumpToLibrary}
-            openQuickLibrary={openQuickLibrary}
             exit={() => handleSelectSection('dashboard')}
             returnContextLabel={resourceReturnContext?.label ?? null}
             onReturnToContext={resourceReturnContext ? handleReturnFromResources : undefined}
@@ -1634,8 +1594,7 @@ export function App() {
             key={libraryMountKey}
             initialBookId={initialBookId}
             jumpTarget={jumpTarget}
-            returnToQuestion={libraryReturnContext?.kind === 'quick' ? null : libraryReturnContext}
-            onReturnToQuick={libraryReturnContext?.kind === 'quick' ? returnToQuick : undefined}
+            returnToQuestion={libraryReturnContext}
             onReturnToQuestion={handleReturnToQuestionFromLibrary}
             onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
             onActiveBookChange={setActiveBook}
@@ -1703,7 +1662,6 @@ export function App() {
         onOpenQuestion={handleOpenQuestionFromPalette}
         onOpenFlashcard={handleOpenFlashcardFromPalette}
         onOpenResource={handleOpenResourceFromPalette}
-        onOpenQuick={handleOpenResourceFromPalette}
         onToggleTheme={toggleTheme}
         onToggleSerif={toggleSerifReading}
         theme={theme}

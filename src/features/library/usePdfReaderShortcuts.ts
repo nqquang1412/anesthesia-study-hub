@@ -6,7 +6,6 @@ import type { PdfHistoryEntry } from './pdfHistory';
 
 export interface UsePdfReaderShortcutsOptions {
   readOnly?: boolean;
-  scoped?: boolean;
   disableBookmarkAndUndo?: boolean;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   searchInputRef: RefObject<HTMLInputElement | null>;
@@ -32,7 +31,6 @@ export interface UsePdfReaderShortcutsOptions {
 
 export function usePdfReaderShortcuts({
   readOnly = false,
-  scoped = false,
   disableBookmarkAndUndo = false,
   scrollContainerRef,
   searchInputRef,
@@ -135,8 +133,6 @@ export function usePdfReaderShortcuts({
     const onCompositionEnd = () => setComposingState(false);
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (scoped && (!scrollContainerRef.current?.closest('.pdf-reader')?.contains(document.activeElement)
-          || (event.target instanceof Element && shouldIgnoreGlobalShortcut(event, event.target, false)))) return;
       if (event.defaultPrevented || event.repeat || blocked() ||
           shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) return;
       if (hasHighlightDraft || bookmarkPopoverOpen) return;
@@ -264,7 +260,6 @@ export function usePdfReaderShortcuts({
     openBookmarkPopover,
     redoStackRef,
     readOnly,
-    scoped,
     scalePermilleRef,
     searchInputRef,
     setComposingState,

@@ -69,7 +69,6 @@ export interface PdfReaderToolbarProps {
   extraAction?: ReactNode;
   imageAction?: ReactNode;
   readOnly?: boolean;
-  pdfPageOnly?: boolean;
   standalone?: boolean;
   portraitCompact?: boolean;
   fitMode?: PdfFitMode;
@@ -120,7 +119,6 @@ export function PdfReaderToolbar({
   extraAction,
   imageAction,
   readOnly = false,
-  pdfPageOnly = false,
   standalone = !readOnly,
   portraitCompact = false,
   fitMode = 'page',
@@ -407,7 +405,7 @@ export function PdfReaderToolbar({
               <form onSubmit={onPageJumpSubmit} className="flex items-center gap-1.5">
                 <input
                   type="text"
-                  inputMode={pdfPageOnly ? 'numeric' : 'text'}
+                  inputMode="text"
                   value={pageJumpInput}
                   onChange={(e) => onPageJumpInputChange(e.target.value)}
                   onCompositionStart={() => onSetComposingState(true)}
@@ -426,8 +424,8 @@ export function PdfReaderToolbar({
                       e.currentTarget.blur();
                     }
                   }}
-                  aria-label={pdfPageOnly ? 'Số trang PDF' : 'Nhảy tới số trang hoặc nhãn trang in'}
-                  title={pdfPageOnly ? 'Nhập số trang PDF' : 'Nhập số trang PDF hoặc nhãn trang in (ví dụ: iv, 42)'}
+                  aria-label="Nhảy tới số trang hoặc nhãn trang in"
+                  title="Nhập số trang PDF hoặc nhãn trang in (ví dụ: iv, 42)"
                   className="lib-input num min-h-touch w-16 rounded-lg border px-2 text-center text-label outline-none"
                 />
                 <span className="pdf-page-count lib-text-muted num text-label">

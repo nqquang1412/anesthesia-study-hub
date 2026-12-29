@@ -10,7 +10,7 @@ import {
 } from '../../lib/storeGeneration';
 import { busyButtonProps, useBusyAction } from '../../lib/useDelayedBusy';
 import { useBackLayer } from '../../app/backStack';
-import { Activity, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
 import {
   banner,
@@ -31,15 +31,11 @@ import { Editor, Preview, type OsceViewMode } from './Editor';
 import { Calculate, Citation, Practice } from './Practice';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './resources.css';
-import { QuickBrowser, type QuickPosition, type OpenQuickLibrary, type QuickReturn } from './quick/QuickBrowser';
-import { matchesR1, useQuickCatalog } from './quick/catalog';
-import type { QuickDetail, QuickTarget } from './quick/model';
 
-export type ResourceInitialTarget = string | { id: string; seq?: number } | (QuickTarget & { seq: number; position?: QuickReturn });
+export type ResourceInitialTarget = string | { id: string; seq?: number };
 type Props = {
   initial?: ResourceInitialTarget;
   openBook: (id: string, page: number) => void;
-  openQuickLibrary?: OpenQuickLibrary;
   exit: () => void;
   onPracticeChange?: (active: boolean) => void;
   onDataChanged?: () => void;
@@ -635,12 +631,10 @@ export function Resources({
   exit,
   onPracticeChange,
   onDataChanged,
-  openQuickLibrary,
   returnContextLabel,
   onReturnToContext,
 }: Props) {
-  const initialId = typeof initial === 'string' ? initial : initial && 'id' in initial ? initial.id : undefined;
-  const quickTarget = initial && typeof initial === 'object' && 'kind' in initial ? initial : undefined;
+  const initialId = typeof initial === 'string' ? initial : initial?.id;
   const initialSeq = typeof initial === 'string' ? undefined : initial?.seq;
   const consumedInitial = useRef<{ id: string; seq?: number } | null>(null);
   const confirm = useConfirm();
@@ -681,21 +675,6 @@ export function Resources({
     [practice, run] = useState<Run>(),
     [error, tell] = useState('');
   const [listError, reportListError] = useState('');
-  const [classic, showClassic] = useState(!!initialId);
-  const quick = useQuickCatalog(!practice);
-  const hasQuick = !!quick?.items.length;
-  const checkingQuick = !classic && quick === undefined && !practice;
-  // Luôn cho chọn hai tab cũ. Nếu IPC chậm, mở OSCE và không để kết quả
-  // đến muộn giành lại màn người học đã bắt đầu dùng.
-  useEffect(() => {
-    if (!checkingQuick || quickTarget) return;
-    const timer = setTimeout(() => showClassic(true), 500);
-    return () => clearTimeout(timer);
-  }, [checkingQuick, quickTarget]);
-  const showingQuick = !classic && hasQuick;
-  const quickPosition = useMemo<{ current: QuickPosition }>(() => ({ current: { ...quickTarget?.position, target: quickTarget } }),
-    [quickTarget?.itemId, quickTarget?.revisionId, quickTarget?.seq]);
-  const classicVisible = !checkingQuick && !showingQuick;
   const lastCatalogMetaRef = useRef('10 mục');
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
@@ -733,7 +712,7 @@ export function Resources({
     noteDrafts = useRef(new Map<string, PersonalNote>()),
     menu = useRef<HTMLElement>(null),
     scroll = useRef(0);
-  const focused = (classicVisible && !!detail) || !!draft || !!practice;
+  const focused = !!detail || !!draft || !!practice;
   const leaveSection = useSectionLeave();
   useSectionDraft(() => {
     if (Array.from(noteStates.values()).includes('pending')) return 'busy';
@@ -742,7 +721,6 @@ export function Resources({
   });
   const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!classicVisible) return;
     if (!focused) {
       previousFocus.current?.focus({ preventScroll: true });
       return;
@@ -781,11 +759,10 @@ export function Resources({
     }
   }
   function train(r: Run) {
-    showClassic(true);
     close();
     run(r);
   }
-  async function open(itemId: string, options?: { silentFocus?: boolean; fromQuick?: QuickDetail }) {
+  async function open(itemId: string, options?: { silentFocus?: boolean }) {
     autoSelectPendingRef.current = false;
     suppressFocusRef.current = Boolean(options?.silentFocus);
     if (!options?.silentFocus && menu.current?.contains(document.activeElement))
@@ -797,10 +774,8 @@ export function Resources({
     let opened = false;
     try {
       const d = await request<Detail>('resource_get', { itemId });
-      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) {
-        if (options?.fromQuick && !matchesR1(options.fromQuick, d)) throw 'stale_revision';
+      if (n === seq.current) {
         opened = true;
-        showClassic(true);
         // Vẫn mở đúng mục được yêu cầu nếu bản đọc cũ về sau khi lưu.
         // Không thay một bản mới hơn hoặc trạng thái xung đột đang hiển thị.
         const updated = d.heads.length === 1 && d.notes.length <= 1
@@ -820,7 +795,7 @@ export function Resources({
         reload((x) => x + 1);
       }
     } catch (e) {
-      if (n === seq.current && isStoreGenerationCurrent(mountGen)) tell(message(e));
+      if (n === seq.current) tell(message(e));
     } finally {
       if (!opened && options?.silentFocus) suppressFocusRef.current = false;
       if (opening.current === pending) opening.current = null;
@@ -977,23 +952,15 @@ export function Resources({
   }, []);
   useEffect(() => {
     // Mỗi lệnh mở trạm chỉ đọc một lần, kể cả khi StrictMode chạy lại effect.
-    if (quickTarget) {
-      consumedInitial.current = null;
-      // App đã qua leaveSection (lưu nháp hoặc tạm dừng) trước khi đổi đích.
-      edit(undefined);
-      run(undefined);
-      enterQuick();
-    } else if (!initialId) {
+    if (!initialId) {
       if (consumedInitial.current) seq.current++;
       consumedInitial.current = null;
     } else if (consumedInitial.current?.id !== initialId || consumedInitial.current.seq !== initialSeq) {
       consumedInitial.current = { id: initialId, seq: initialSeq };
-      showClassic(true);
       void open(initialId);
     }
-  }, [initialId, initialSeq, quickPosition]);
+  }, [initialId, initialSeq]);
   useEffect(() => {
-    if (!classicVisible) return;
     const n = ++listSeq.current;
     const timer = setTimeout(
       () =>
@@ -1043,10 +1010,10 @@ export function Resources({
       listSeq.current++;
       clearTimeout(timer);
     };
-  }, [classicVisible, osce, query, filter, offset, epoch]);
+  }, [osce, query, filter, offset, epoch]);
   useEffect(() => {
-    if (classicVisible && menu.current) menu.current.scrollTop = scroll.current;
-  }, [classicVisible, focused]);
+    if (!focused && menu.current) menu.current.scrollTop = scroll.current;
+  }, [focused]);
   const practicing = !!practice;
   useEffect(() => {
     onPracticeChange?.(practicing);
@@ -1054,7 +1021,7 @@ export function Resources({
   }, [practicing, onPracticeChange]);
 
   useBackLayer(!practice, () => {
-    const layer = classicVisible && document.querySelector<HTMLDetailsElement>('.rs-root details[open]:not(.rs-note-details)');
+    const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]:not(.rs-note-details)');
     if (layer) {
       layer.open = false;
       layer.querySelector('summary')?.focus();
@@ -1063,7 +1030,7 @@ export function Resources({
         if (detail) edit(undefined);
         else close();
       });
-    } else if (detail && classicVisible) {
+    } else if (detail) {
       const key = noteKey(detail);
       if (noteStates.get(key) === 'pending') return 'handled';
       if (noteDrafts.current.has(key)) {
@@ -1079,9 +1046,6 @@ export function Resources({
           }
         });
       } else close();
-    } else if (showingQuick) {
-      if (onReturnToContext) leaveSection(onReturnToContext);
-      else exit();
     } else if (noteDrafts.current.size) {
       void confirm({
         title: 'Bỏ ghi chú chưa lưu?',
@@ -1111,20 +1075,7 @@ export function Resources({
     select(nextFilter);
     page(nextOffset);
   }
-  function enterQuick() {
-    seq.current++;
-    listSeq.current++;
-    previousFocus.current = null;
-    tell('');
-    showClassic(false);
-  }
   function changeTab(value: boolean) {
-    showClassic(true);
-    if (showingQuick && value === osce) {
-      seq.current++;
-      tell('');
-      return;
-    }
     autoSelectPendingRef.current = !initialId;
     listSeq.current++;
     checkSelection.current = false;
@@ -1166,8 +1117,8 @@ export function Resources({
       {error && (
         <div role="alert">
           {error}{' '}
-          <button type="button" className="ash-btn" data-variant="secondary" data-size="sm" onClick={showingQuick ? () => tell('') : close}>
-            {showingQuick ? 'Đóng' : 'Về danh mục'}
+          <button type="button" className="ash-btn" data-variant="secondary" data-size="sm" onClick={close}>
+            Về danh mục
           </button>
         </div>
       )}
@@ -1185,30 +1136,19 @@ export function Resources({
         <Practice initial={practice} close={close} open={(id) => void open(id)}
           onBack={() => void open(practice.itemId)} onDataChanged={onDataChanged} />
       ) : (
-        <div className="rs-switches">
-          <div className="rs-panel rs-tabs-bar" data-quick={hasQuick || undefined}>
+        <>
+          <div className="rs-panel rs-tabs-bar">
             <RadioGroup className="rs-tabs" aria-label="Loại học liệu">
-              {hasQuick && (
-                <Radio checked={showingQuick} onClick={enterQuick}>
-                  <Search size={16} aria-hidden="true" />
-                  Tra nhanh
-                </Radio>
-              )}
-              <Radio checked={!showingQuick && osce} onClick={() => changeTab(true)}>
+              <Radio checked={osce} onClick={() => changeTab(true)}>
                 <GitBranch size={16} aria-hidden="true" />
                 Lưu đồ OSCE
               </Radio>
-              <Radio checked={!showingQuick && !osce} onClick={() => changeTab(false)}>
+              <Radio checked={!osce} onClick={() => changeTab(false)}>
                 <BookOpen size={16} aria-hidden="true" />
                 Sổ tay
               </Radio>
             </RadioGroup>
-            {checkingQuick ? null : showingQuick ? quick?.pausedRun && (
-              <button type="button" className="ash-btn" data-variant="secondary" data-size="sm"
-                onClick={() => void resume(quick.pausedRun!)}>
-                Mở lại lượt OSCE
-              </button>
-            ) : <button
+            <button
               type="button"
               className="ash-btn rs-create-btn"
               data-variant={!detail && !catalog?.active ? 'primary' : 'secondary'}
@@ -1217,21 +1157,8 @@ export function Resources({
             >
               <Plus size={16} aria-hidden="true" />
               {osce ? 'Tạo trạm' : 'Thêm mục'}
-            </button>}
+            </button>
           </div>
-          {checkingQuick && <InlineStatus busy busyLabel="Đang tải danh mục…" />}
-          {showingQuick && quick ? (
-            <QuickBrowser
-              key={quickTarget?.seq}
-              catalog={quick}
-              position={quickPosition}
-              onLibrary={openQuickLibrary}
-              onChange={() => { seq.current++; tell(''); }}
-              onOpenR1={(item) => void open(item.r1!.itemId, { fromQuick: item })}
-            />
-          ) : null}
-          {/* Giữ cả giá trị trong bài tập và vị trí đọc khi ghé Tra nhanh. */}
-          {(classicVisible || detail) && <Activity mode={showingQuick ? 'hidden' : 'visible'}>
           <div className={'rs-layout ' + (detail ? 'rs-detail' : '')}>
             <nav
               ref={menu}
@@ -1541,8 +1468,7 @@ export function Resources({
               </section>
             )}
           </div>
-          </Activity>}
-        </div>
+        </>
       )}
     </div>
   );

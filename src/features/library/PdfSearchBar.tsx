@@ -5,7 +5,6 @@ import type { PdfSearchHit } from '../../lib/tauriApi';
 export interface PdfSearchBarProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchOpen: boolean;
-  hideSnippet?: boolean;
   searchQuery: string;
   executedQuery: string;
   isSearching: boolean;
@@ -46,7 +45,6 @@ function SearchAnnouncement({ text }: { text: string }) {
 export function PdfSearchBar({
   searchInputRef,
   searchOpen,
-  hideSnippet = false,
   searchQuery,
   executedQuery,
   isSearching,
@@ -146,7 +144,7 @@ export function PdfSearchBar({
       </form>
       <SearchAnnouncement text={announcement} />
 
-      {activeHit && !hideSnippet && (
+      {activeHit && (
         <div className="lib-surface-card flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-label">
           <span className="lib-text-secondary min-w-0 flex-1 truncate">
             {activeHit.snippet}

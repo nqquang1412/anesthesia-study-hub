@@ -44,7 +44,7 @@ const APPROVED_FILES: &[&str] = &[
     "83a509ed364a4d97a0ea3f4ade9403c38d028a1ecb055c43d43246105be3f9a6",
 ];
 
-pub(super) fn review_date(date: &str) -> Result<()> {
+fn review_date(date: &str) -> Result<()> {
     if date.len() != 10 || crate::time::parse_rfc3339_utc(&format!("{date}T00:00:00Z")).is_none() {
         return Err("invalid_review_date".into());
     }

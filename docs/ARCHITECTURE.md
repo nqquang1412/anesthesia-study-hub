@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TB
     UI["Frontend React 19 + TypeScript + Tailwind v4<br/>8 miền feature trong src/features/"]
-    IPC["Tauri v2 IPC (154 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
+    IPC["Tauri v2 IPC (151 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
     APP["src-tauri (crate ash-app 0.5.2)<br/>commands/, protocols/, platform/"]
     CORE["crates/ash-core (0.1.0)<br/>db, qbank, analytics, srs, flashcards, library, knowledge, svg, backup, resources, studio, cram, insights"]
     STOR["crates/ash-storage (0.1.0)<br/>StorageLayout, Windows DPAPI, path/symlink guards"]
@@ -40,7 +40,7 @@ flowchart TB
 | [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
 | [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
 | [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
-| [`src-tauri`](../src-tauri/Cargo.toml) | `0.5.2` | Host `ash-app` khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày và lập chỉ mục nền `cross_book`. [`lib.rs`](../src-tauri/src/lib.rs) đăng ký `154` lệnh IPC trong `tauri::generate_handler!` và hai giao thức bất đồng bộ `ashpdf://`, `ashmedia://`. Lệnh `set_window_title` đặt tiêu đề cửa sổ. Ba lệnh `ui_prefs_get`, `ui_prefs_set` và `ui_prefs_reset` đọc, ghi và khôi phục tùy chọn giao diện Windows và Android trong `ui-prefs.json` ở gốc dữ liệu. |
+| [`src-tauri`](../src-tauri/Cargo.toml) | `0.5.2` | Host `ash-app` khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày và lập chỉ mục nền `cross_book`. [`lib.rs`](../src-tauri/src/lib.rs) đăng ký `151` lệnh IPC trong `tauri::generate_handler!` và hai giao thức bất đồng bộ `ashpdf://`, `ashmedia://`. Lệnh `set_window_title` đặt tiêu đề cửa sổ. Ba lệnh `ui_prefs_get`, `ui_prefs_set` và `ui_prefs_reset` đọc, ghi và khôi phục tùy chọn giao diện Windows và Android trong `ui-prefs.json` ở gốc dữ liệu. |
 | [`src/`](../package.json) | `0.5.2` | Shell lai tại `src/app/` (`AppShell`, `CommandPalette`, `CrossBookSearch`, `ConfirmDialog`) và `8` miền trong `src/features/` gồm `dashboard`, `workbench`, `library`, `flashcards`, `knowledge`, `studio`, `resources`, `settings`. |
 
 ---
@@ -67,20 +67,6 @@ Khởi tạo với `STRICT`, `WAL`, `FOREIGN KEY` và `FTS5` ([`schema_v1.rs`](.
 - **PDFium ngoài heap:** Thư viện gốc được ghim phiên bản **`chromium/8193`** kèm checksum SHA-256 cho `win-x64`, `android-arm64` và `android-x64` trong [`scripts/pdfium.lock.json`](../scripts/pdfium.lock.json). Worker nền chỉ giữ tối đa pool sách đang đọc, đọc trực tiếp từng trang từ đĩa.
 - **Kênh phát ảnh nhị phân:** `ashpdf://` (render trang/tile) và `ashmedia://` (SVG câu hỏi từ `resvg`, ảnh thẻ) trả HTTP response bất đồng bộ có cache nội bộ; CSP trong [`tauri.conf.json`](../src-tauri/tauri.conf.json) giới hạn chặt nguồn ảnh/kết nối vào `self`, `ashpdf:`, `ashmedia:` và `blob:`.
 - **Gói frontend ngoại tuyến:** Toàn bộ CSS/JS và `8` font `.woff2` nằm trong `dist/` không gọi bất kỳ CDN ngoài nào (kiểm tra tự động bằng [`assert-dist-offline.ps1`](../scripts/assert-dist-offline.ps1)).
-
-### Tra nhanh trong OSCE & Sổ tay
-
-Ba [lệnh Tra nhanh](../src-tauri/src/commands/quick.rs) đọc [gói đã kiểm](../crates/ash-core/src/resources/quick.rs) và kho hiện hành. `quick_list` trả danh sách tìm kiếm và số mục lỗi. `quick_get(itemId, revisionId)` trả nội dung và trích dẫn, chỉ kèm liên kết R1 khi đúng revision, băm và đầu hiện hành. Gói mặc định rỗng nên giao diện vẫn giữ hai tab cũ.
-
-- Khi gói có mục hợp lệ, [Tra nhanh](../src/features/resources/quick/QuickBrowser.tsx) đứng đầu và mở mặc định, trừ khi có đích học liệu cụ thể. Nếu có lượt tạm dừng, `quick_list` kèm `pausedRun` để mở lại mà không truy vấn danh mục trạm. Trong lúc đợi `quick_list` vẫn chọn được hai tab cũ. Sau 500 ms chưa có kết quả thì mở OSCE, phản hồi muộn không đổi tab đang dùng. Tab và Ctrl+K lọc tên, tên khác và nhóm trên máy. Chỉ tải chi tiết theo ID và revision, không đưa nội dung vào chỉ mục tìm sách.
-- Bảng ghép các ô theo `displayGroup` và đối tượng, giữ nguyên bối cảnh từng nguồn. Chuỗi liều chỉ tách số và đơn vị khi gói có `unit`. Trên màn rộng, lọc danh mục giữ nguyên bảng đang đọc. Back lần lượt đóng lớp con, khung đọc, chi tiết rồi trở về nơi gọi. Công thức, thang điểm và lưu đồ chỉ để đọc. Khi chuyển sang Sổ tay hoặc OSCE, giao diện đối chiếu lại ID, revision, băm và loại R1. Xem mục không tự chạy bài tập hay ghi lịch.
-- `quick_get` kèm nhãn trang theo từng `anchorId` và ấn bản từ danh mục đã duyệt, kể cả khi kho chưa có sách. Mỗi nút gửi khóa ấn bản và mốc nguồn tới `quick_source`, sau đó đối chiếu trang được chọn trong kết quả đã xác minh. Mặc định hiện bản Việt nếu có ánh xạ. Chuyển sang bản Anh dùng trang và khung riêng của chính mốc đó. Khung đọc bên cạnh, bên dưới hoặc toàn màn hình dùng chung một reader khi xoay.
-- “Mở trong Thư viện” chuyển UUID sách và trang đang đọc. Chỉ chuyển khung còn hiệu lực trên trang nguồn. Khi không xác minh được tệp, chỉ mở kệ. “Về Tra nhanh” và Back qua chốt nháp, khôi phục mục, revision, từ khóa, nhóm đã mở, vị trí và tiêu điểm từ RAM.
-
-- `quick_source(itemId, revisionId, anchorId)` trả riêng từng bản và từng trang đã duyệt. Chỉ `verified` có `bookId`, băm, số trang, trang PDF từ 1, chỉ số từ 0 và khung riêng của trang đó. Nhiều đích thì để người học chọn. Thiếu bản, khác băm hoặc sai trang thì giữ trích dẫn để tự tìm. Không cộng độ lệch trang in hay suy ra vị trí ở bản dịch.
-- Đối chiếu SHA-256 và số trang với `library_books`. Băm ngoài luồng giao diện và khóa DB, gộp các lượt đọc cùng UUID. Chỉ dùng lại băm trong cùng thế hệ kho khi định danh tệp, kích thước, thời điểm ghi và thời điểm thay đổi trên handle đều khớp. Android bỏ qua bộ đệm nếu tệp vừa thay đổi trong một giây. Windows chỉ dùng lại băm trên NTFS. Dấu thời gian không chống được tiến trình cùng quyền cố ý ghi đè và khôi phục cả `LastWriteTime` lẫn `ChangeTime`.
-- Khi truyền tùy chọn `preview`, `quick_source` hủy lượt xem trước giữa các khối băm. PDFium kiểm trang rồi mở từ bản sao của chính handle đã kiểm. Phiên đọc tạm dùng UUID riêng, tách khỏi UUID sách của Thư viện. Nhiều đích thì chờ người học chọn. Có thể gửi lại khóa ấn bản và sách để giới hạn lượt kiểm tiếp theo. Không nhận đường dẫn, băm hay số trang từ giao diện.
-- Kiểm tra Exam chính thức và nháp, trạm chưa tạm dừng, `image_epoch` và thế hệ kho. Trước khi trả đích, kiểm lại quyền, bản ghi và tệp. [Khung đọc tạm](../src/features/resources/quick/QuickSourcePane.tsx) đối chiếu thế hệ kho, UUID sách, SHA-256 và số trang trước khi vẽ. Dùng lại phiên cùng sách khi PDFium còn giữ đúng `handleId`, thế hệ kho và băm. Đóng cả phiên trả muộn qua `library_close_book(handleId)`. Không gọi `library_open_book`, ghi vị trí, cập nhật thứ tự đọc hay nạp chú thích. Khung tô theo tỷ lệ trang hiển thị sau CropBox và xoay, gốc trên trái.
 
 ---
 
