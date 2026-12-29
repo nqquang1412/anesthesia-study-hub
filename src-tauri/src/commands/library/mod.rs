@@ -4,6 +4,7 @@ pub mod annotations;
 pub mod books;
 pub mod cross_book;
 pub mod import;
+pub mod legacy_pdf;
 pub mod reader;
 pub mod search;
 

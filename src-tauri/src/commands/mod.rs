@@ -1,4 +1,5 @@
 pub mod analytics;
+pub mod android;
 pub mod backup;
 pub mod diagnostics;
 pub mod flashcards;
@@ -12,6 +13,7 @@ pub mod resources;
 pub mod study;
 pub mod sync;
 pub mod ui_prefs;
+pub mod window;
 
 use ash_core::backup::{
     canonical_or_lexical, list_verified_backups, path_starts_with_platform, paths_equal_platform,

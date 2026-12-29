@@ -1,6 +1,7 @@
-//! Các lệnh Tauri tự kiểm tra chẩn đoán (vẽ SVG Arimo và niêm phong bí mật nền tảng).
+//! Các lệnh Tauri thông tin runtime và tự kiểm tra chẩn đoán (vẽ SVG Arimo, niêm phong bí mật nền tảng).
 
 use crate::commands::spike::AppState;
+use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, MAX_OPEN_DOCUMENTS};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use serde::Serialize;
@@ -16,6 +17,16 @@ const SELF_CHECK_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="
   <text x="16" y="54" fill="#f1f5f9" font-family="Arial" font-size="19" font-weight="700">Gây mê hồi sức — GMHS v1</text>
   <text x="16" y="88" fill="#94a3b8" font-family="Arial" font-size="15" font-weight="400">Đường thở khó · EtCO2 35 mmHg</text>
 </svg>"##;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpikeRuntimeInfo {
+    pub platform: String,
+    pub data_root: String,
+    pub books_dir: String,
+    pub max_cache_bytes: usize,
+    pub max_open_docs: usize,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +100,42 @@ fn run_windows_dpapi_self_check(layout: &StorageLayout) -> Result<String, String
         (Ok(_), Err(cleanup_err)) => Err(cleanup_err),
         (Err(err), Ok(())) => Err(err),
         (Err(err), Err(cleanup_err)) => Err(format!("{err}; {cleanup_err}")),
+    }
+}
+
+#[tauri::command]
+pub fn spike_get_runtime_info(state: State<'_, AppState>) -> Result<SpikeRuntimeInfo, String> {
+    Ok(SpikeRuntimeInfo {
+        platform: state.platform.to_string(),
+        data_root: state.storage_layout.root.display().to_string(),
+        books_dir: state.storage_layout.library_books_dir.display().to_string(),
+        max_cache_bytes: DEFAULT_TILE_CACHE_MAX_BYTES,
+        max_open_docs: MAX_OPEN_DOCUMENTS,
+    })
+}
+
+#[tauri::command]
+pub async fn spike_seal_unseal_self_check(app: tauri::AppHandle) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let alias = "ash_spike_keystore_v1";
+        let probe_payload = "ash_slice0_roundtrip_probe";
+        let envelope = ash_android_bridge::seal_secret(&app, alias, probe_payload)
+            .await
+            .map_err(|e| e.to_string())?;
+        let unsealed = ash_android_bridge::unseal_secret(&app, alias, &envelope)
+            .await
+            .map_err(|e| e.to_string())?;
+        if unsealed == probe_payload && envelope.starts_with("v1:") {
+            Ok("PASS (AES-256-GCM round-trip)".into())
+        } else {
+            Err("Keystore round-trip mismatch".into())
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok("Chỉ chạy trên Android (Windows dùng DPAPI ở Slice 1)".into())
     }
 }
 
