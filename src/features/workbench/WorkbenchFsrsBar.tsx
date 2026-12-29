@@ -8,9 +8,10 @@ import type {
 import {
   RATING_LABELS_VI,
   codeToRating,
-  describeAdvisedReason,
+  formatReviewScheduleVi,
   ratingToCode,
-} from './workbenchHelpers';
+} from '../../lib/reviewFormatting';
+import { describeAdvisedReason } from './workbenchHelpers';
 
 export interface WorkbenchFsrsBarProps {
   isStrictExam: boolean;
@@ -21,34 +22,6 @@ export interface WorkbenchFsrsBarProps {
 }
 
 type SrsState = NonNullable<WorkbenchFsrsBarProps['srs']>;
-
-const DUE_DATE_FORMAT = new Intl.DateTimeFormat('vi-VN', {
-  weekday: 'long',
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-});
-const DUE_TIME_FORMAT = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
-
-function capitalizeFirst(text: string): string {
-  return text.charAt(0).toLocaleUpperCase('vi-VN') + text.slice(1);
-}
-
-/** "Thứ Năm, 04/02/2027" from a persisted epoch (device time zone). */
-export function formatDueDateVi(dueEpochMs: number): string {
-  return capitalizeFirst(DUE_DATE_FORMAT.format(new Date(dueEpochMs)));
-}
-
-/** "00:05, Thứ Sáu, 19/12/2026" — used for the 10-minute relearn delay, which can cross midnight. */
-export function formatDueDateTimeVi(dueEpochMs: number): string {
-  return `${DUE_TIME_FORMAT.format(new Date(dueEpochMs))}, ${formatDueDateVi(dueEpochMs)}`;
-}
-
-function describeCardSchedule(srs: SrsState): string {
-  return srs.scheduledDays <= 0
-    ? `ôn lại sau 10 phút — ${formatDueDateTimeVi(srs.dueEpochMs)}`
-    : `ôn lại sau ${srs.scheduledDays} ngày — ${formatDueDateVi(srs.dueEpochMs)}`;
-}
 
 /**
  * Status line text (Truth-telling, ASH-UX-004). Only claims "Đã lưu" for a rating the backend
@@ -69,10 +42,10 @@ export function describeSavedRating(
   const label = RATING_LABELS_VI[srs.currentRating];
   const failedPrefix = saveFailed ? 'Không lưu được mức mới. Vẫn giữ — ' : '';
   if (srs.intervalPreviewsExact === false) {
-    return `${failedPrefix}Đã lưu ${label} cho lượt này. Thẻ đã có lượt ôn khác — lịch hiện tại: ${describeCardSchedule(srs)}`;
+    return `${failedPrefix}Đã lưu ${label} cho lượt này. Thẻ đã có lượt ôn khác — lịch hiện tại: ${formatReviewScheduleVi(srs)}`;
   }
   const prefix = srs.ratingSource === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
-  return `${failedPrefix}${prefix}: ${label}, ${describeCardSchedule(srs)}`;
+  return `${failedPrefix}${prefix}: ${label}, ${formatReviewScheduleVi(srs)}`;
 }
 
 /** Dòng lưu 1 dòng gọn cho điện thoại: "Đã lưu, ôn lại 26/12" (khác năm ghi năm). */
