@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { clean, Missing, need, plain, seedHash, themes } from './common.mjs';
-import { qaPkg } from './android-host.mjs';
-import { avd } from './android-display.mjs';
-import { digest, opaquePng, outputDir, plan } from './baseline-common.mjs';
-import { maskGeometryWarning, validMask, validRect } from './masks.mjs';
-import { runDiff } from './qa-diff.mjs';
+import { clean, Missing, need, plain, seedHash, themes } from './shared/common.mjs';
+import { qaPkg } from './android/android-host.mjs';
+import { avd } from './android/android-display.mjs';
+import { digest, opaquePng, outputDir, plan } from './shared/baseline-common.mjs';
+import { maskGeometryWarning, validMask, validRect } from './shared/masks.mjs';
+import { runDiff } from './shared/qa-diff.mjs';
 
 const platforms = ['win', 'avd'];
 const dimensions = { win: [1280, 820], avd: [1080, 2400] };
@@ -35,7 +35,8 @@ function inventory(dir, files, folders = [], optional = []) {
 
 function checkEnvironment(m) {
   need(m.inputsVerified === true && /^[a-f0-9]{40}$/.test(m.refSha) && m.seedSha256 === seedHash &&
-    m.seed && m.node && m.host && m.appVersion && m.input && m.harnessSha256?.['common.mjs'] &&
+    m.seed && m.node && m.host && m.appVersion && m.input &&
+    (m.harnessSha256?.['shared/common.mjs'] || m.harnessSha256?.['common.mjs']) &&
     Object.values(m.harnessSha256).every(hash), 'Thiếu thông tin nguồn, seed hoặc harness');
   if (m.platform === 'win') {
     need(hash(m.exeSha256) && hash(m.pdfiumSha256) && m.inputProfile && m.webView2Version &&
@@ -215,8 +216,8 @@ export function freezeBaseline(args) {
 
 async function main([action, ...argv]) {
   if (action === 'diff') return runDiff(argv);
-  if (action === 'capture-win') return (await import('./capture-win.mjs')).captureWin(argv);
-  if (action === 'capture-avd') return (await import('./capture-android.mjs')).captureAvd(argv);
+  if (action === 'capture-win') return (await import('./windows/capture-win.mjs')).captureWin(argv);
+  if (action === 'capture-avd') return (await import('./android/capture-android.mjs')).captureAvd(argv);
   need(action === 'verify' || action === 'freeze', 'Dùng baseline capture-win|capture-avd|diff|freeze|verify');
   const names = action === 'verify' ? ['dir'] : ['win1','win2','avd1','avd2','diff-win','diff-avd'];
   const options = Object.fromEntries(names.map(name => [name, { type: 'string' }]));
