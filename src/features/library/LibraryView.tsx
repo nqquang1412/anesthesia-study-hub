@@ -696,6 +696,7 @@ function LibraryContent({
   const leaveSection = useSectionLeave();
   const sidebarGuard = useRef<((leave: () => void) => void) | null>(null);
   const leaveSidebar = useCallback((leave: () => void) => {
+    if (savingBookmarkCountRef.current > 0) return;
     if (sidebarGuard.current) sidebarGuard.current(leave);
     else leave();
   }, []);

@@ -1,6 +1,6 @@
 import { useBackLayer } from '../../lib/backStack';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
-import { useDraftBack, useDraftGuard, useSectionLeave } from '../../components/ConfirmDialog';
+import { useDraftBack, useDraftGuard, useSectionDraft, useSectionLeave } from '../../components/ConfirmDialog';
 import {
   ArrowLeft,
   Bookmark,
@@ -20,6 +20,7 @@ import {
   type FormEvent,
   type Ref,
   type RefObject,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -203,6 +204,12 @@ export function LibrarySidebar({
 
   const [bookmarkDraft, setBookmarkDraft] = useState<{ id: string; label: string } | null>(kept?.bookmark ?? null);
   const [localSavingBookmarkCount, setLocalSavingBookmarkCount] = useState<number>(0);
+  const localSavingBookmarkCountRef = useRef<number>(0);
+  const checkLocalSavingBookmark = useCallback(
+    () => (localSavingBookmarkCountRef.current > 0 ? 'busy' : 'clean'),
+    [],
+  );
+  useSectionDraft(checkLocalSavingBookmark);
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
@@ -262,7 +269,10 @@ export function LibrarySidebar({
     } : null;
   });
   const leaveReader = useSectionLeave();
-  useImperativeHandle(leaveGuardRef, () => guardSidebar);
+  useImperativeHandle(leaveGuardRef, () => (close: () => void) => {
+    if (localSavingBookmarkCountRef.current > 0) return;
+    guardSidebar(close);
+  });
 
   useEffect(() => {
     if (books.length <= 1) {
@@ -360,7 +370,8 @@ export function LibrarySidebar({
     if (!clean) {
       return;
     }
-    setLocalSavingBookmarkCount((count) => count + 1);
+    localSavingBookmarkCountRef.current += 1;
+    setLocalSavingBookmarkCount(localSavingBookmarkCountRef.current);
     try {
       const ok = await onRenameBookmark(bookmarkDraft.id, clean);
       if (ok !== false && mountedRef.current) {
@@ -369,8 +380,9 @@ export function LibrarySidebar({
     } catch {
       // Parent handler populates errorMessage when available
     } finally {
+      localSavingBookmarkCountRef.current = Math.max(0, localSavingBookmarkCountRef.current - 1);
       if (mountedRef.current) {
-        setLocalSavingBookmarkCount((count) => Math.max(0, count - 1));
+        setLocalSavingBookmarkCount(localSavingBookmarkCountRef.current);
       }
     }
   };

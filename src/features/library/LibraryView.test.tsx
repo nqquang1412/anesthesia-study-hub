@@ -46,6 +46,7 @@ vi.mock('../../lib/tauriApi', () => ({
 import { invoke } from '@tauri-apps/api/core';
 import { SectionDrafts, useSectionDrafts } from '../../components/ConfirmDialog';
 import { ashApi, type LibraryBook } from '../../lib/tauriApi';
+import { LibrarySidebar } from './LibrarySidebar';
 import { LibraryView } from './LibraryView';
 
 const mockedApi = vi.mocked(ashApi);
@@ -344,6 +345,92 @@ describe('LibrarySidebar · bảo vệ nháp', () => {
     expect(document.querySelector('.ash-confirm[open]')).not.toBeNull();
     await click('Bỏ thay đổi');
     expect(container!.querySelector('.toc-sheet[open]')).toBeNull();
+  });
+
+  it('LibrarySidebar dựng độc lập và thanh bên ghim chặn đồng bộ ngay trong cùng tick khi lưu dấu trang', async () => {
+    // 1) Dựng độc lập LibrarySidebar không truyền isSavingBookmark -> kiểm tra khóa đồng bộ ngay trong cùng tick submit
+    let standaloneDrafts!: ReturnType<typeof useSectionDrafts>;
+    const standaloneGuard: { current: ((leave: () => void) => void) | null } = { current: null };
+    let resolveStandalone!: (ok: boolean) => void;
+    let stateDuringSubmit: 'clean' | 'dirty' | 'busy' | null = null;
+    const sameTickLeave = vi.fn();
+
+    function StandaloneProbe() {
+      standaloneDrafts = useSectionDrafts();
+      return (
+        <SectionDrafts.Provider value={standaloneDrafts}>
+          <LibrarySidebar
+            leaveGuardRef={standaloneGuard}
+            books={[makeBook('a', 'Sách A')]}
+            selectedBookId="a"
+            currentPageIndex={0}
+            platform="windows"
+            tocItems={[]}
+            bookmarks={[bookmarkA]}
+            highlights={[]}
+            activeHighlightId={null}
+            activeTab="bookmarks"
+            setActiveTab={vi.fn()}
+            highlightCardCounts={{}}
+            loadingCounts={false}
+            retryCounts={vi.fn()}
+            onlyWithoutCard={false}
+            setOnlyWithoutCard={vi.fn()}
+            notesAnnouncement=""
+            statusMessage={null}
+            errorMessage={null}
+            onSelectBook={vi.fn()}
+            onUpdateBookMetadata={vi.fn().mockResolvedValue(true)}
+            onDeleteBook={vi.fn().mockResolvedValue(true)}
+            onJumpToPage={vi.fn()}
+            onRenameBookmark={() => {
+              stateDuringSubmit = standaloneDrafts.checkDrafts();
+              standaloneGuard.current?.(sameTickLeave);
+              return new Promise<boolean>((resolve) => {
+                resolveStandalone = resolve;
+              });
+            }}
+            onDeleteBookmark={vi.fn().mockResolvedValue(true)}
+          />
+        </SectionDrafts.Provider>
+      );
+    }
+
+    await act(async () => root!.render(<StandaloneProbe />));
+    await click('Đổi tên');
+    // Giữ nguyên nhãn (bookmarkDirty = false) rồi gửi lưu -> vẫn phải báo busy và chặn đồng bộ ngay trong cùng tick
+    await click('Lưu nhãn dấu trang');
+    expect(stateDuringSubmit).toBe('busy');
+    expect(sameTickLeave).not.toHaveBeenCalled();
+    expect(standaloneDrafts.checkDrafts()).toBe('busy');
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+
+    await act(async () => resolveStandalone(true));
+    expect(standaloneDrafts.checkDrafts()).toBe('clean');
+    const afterDoneLeave = vi.fn();
+    await act(async () => standaloneGuard.current?.(afterDoneLeave));
+    expect(afterDoneLeave).toHaveBeenCalledTimes(1);
+
+    // 2) Bố cục desktop ghim thanh bên -> chặn cả Ẩn thanh bên và Tủ sách (handleReturnToShelf) trong lúc đang lưu
+    vi.stubGlobal('innerWidth', 1280);
+    await act(async () => root!.render(<LibraryView initialBookId="a" />));
+    await click('Dấu (2)');
+    await click('Đổi tên');
+    let resolvePinned!: (value: typeof bookmarkA) => void;
+    mockedApi.libraryUpdateBookmark.mockReturnValueOnce(new Promise((resolve) => {
+      resolvePinned = resolve;
+    }));
+    await click('Lưu nhãn dấu trang');
+
+    await click('Ẩn thanh bên');
+    expect(container!.querySelector('aside[aria-label="Tủ sách và điều hướng tài liệu"]')).not.toBeNull();
+    const shelfBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-open-shelf-btn"]')!;
+    await act(async () => shelfBtn.click());
+    expect(container!.querySelector('.library-reader-host')).not.toBeNull();
+
+    await act(async () => resolvePinned({ ...bookmarkA, label: 'Mốc A' }));
+    await click('Ẩn thanh bên');
+    expect(container!.querySelector('aside[aria-label="Tủ sách và điều hướng tài liệu"]')).toBeNull();
   });
 });
 
