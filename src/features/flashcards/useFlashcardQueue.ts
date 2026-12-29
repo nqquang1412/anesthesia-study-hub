@@ -76,13 +76,18 @@ export function useFlashcardQueue({
   const isCurrentLoad = useCallback((seq: number) =>
     !unmountedRef.current && seq === latestLoadSeqRef.current, [unmountedRef]);
 
-  const filterSavedSinceLoadStart = useCallback(
+  const notDeletedSince = useCallback((id: string, loadStartSeq: number) =>
+    (deletedSeqByCardRef.current.get(id) ?? 0) <= loadStartSeq, []);
+
+  // Cả lô đầu và lô tiếp đều có thể trả về sau khi người dùng chấm hoặc xóa thẻ.
+  const filterDueBatch = useCallback(
     (items: FlashcardReviewItem[], loadStartSeq: number) =>
       items.filter((item) => {
         const savedSeq = lastSavedSeqByCardRef.current.get(item.card.id);
-        return savedSeq === undefined || savedSeq <= loadStartSeq;
+        return (savedSeq === undefined || savedSeq <= loadStartSeq)
+          && notDeletedSince(item.card.id, loadStartSeq);
       }),
-    [],
+    [notDeletedSince],
   );
 
   // Lượt tải mới nhất hạ mọi cờ, kể cả cờ của lượt bị nó đè lên.
@@ -149,15 +154,12 @@ export function useFlashcardQueue({
         if (!isCurrentLoad(loadStartSeq)) {
           return false;
         }
-        // Kết quả đọc trước lúc xóa không được đưa thẻ đã xóa trở lại.
-        const notDeleted = (id: string) => (deletedSeqByCardRef.current.get(id) ?? 0) <= loadStartSeq;
-        const filteredDue = filterSavedSinceLoadStart(rawNextDue, loadStartSeq)
-          .filter((item) => notDeleted(item.card.id));
+        const filteredDue = filterDueBatch(rawNextDue, loadStartSeq);
         const batchCapped = rawNextDue.length >= DUE_QUEUE_BATCH_SIZE;
         lastAppliedDueLoadSeqRef.current = loadStartSeq;
 
         setDecks(nextDecks);
-        setCards(nextCards.filter((c) => notDeleted(c.id)));
+        setCards(nextCards.filter((c) => notDeletedSince(c.id, loadStartSeq)));
         setHasMoreCards(nextHasMore);
         setScanFailed(false);
         if (currentLimit !== limit) {
@@ -183,7 +185,7 @@ export function useFlashcardQueue({
         finishLoad(loadStartSeq);
       }
     },
-    [applyCounts, filterSavedSinceLoadStart, finishLoad, isCurrentLoad, reviewSessionIdRef, submittingSessionRef, writeStore],
+    [applyCounts, filterDueBatch, finishLoad, isCurrentLoad, notDeletedSince, reviewSessionIdRef, submittingSessionRef, writeStore],
   );
 
   const loadNextDueBatch = useCallback(
@@ -201,8 +203,7 @@ export function useFlashcardQueue({
           countsPromise,
         ]);
         if (!isCurrentLoad(loadStartSeq) || capturedSessionId !== reviewSessionIdRef.current) return;
-        // Lô tiếp chỉ lọc thẻ vừa chấm, không cập nhật danh sách thẻ trong kho.
-        const filteredDue = filterSavedSinceLoadStart(rawNextDue, loadStartSeq);
+        const filteredDue = filterDueBatch(rawNextDue, loadStartSeq);
         lastAppliedDueLoadSeqRef.current = loadStartSeq;
         setDueQueue(filteredDue);
         setDueBatchHasMore(rawNextDue.length >= DUE_QUEUE_BATCH_SIZE && filteredDue.length > 0);
@@ -218,7 +219,7 @@ export function useFlashcardQueue({
         finishLoad(loadStartSeq);
       }
     },
-    [applyCounts, filterSavedSinceLoadStart, finishLoad, isCurrentLoad, reviewSessionIdRef],
+    [applyCounts, filterDueBatch, finishLoad, isCurrentLoad, reviewSessionIdRef],
   );
 
   const scanNextPage = useCallback((selectedDeckId: string | null, loaded: FlashcardRecord[]) => {

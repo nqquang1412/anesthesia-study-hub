@@ -110,6 +110,27 @@ it('lượt đọc cũ không khôi phục thẻ đã chấm, thẻ đã xóa ho
   expect(queue.queueCounts?.flashcardDueCount).toBe(1);
 });
 
+it('lô tiếp trả về sau khi xóa không đưa thẻ đã xóa trở lại hàng đợi', async () => {
+  vi.mocked(ashApi.flashcardListCards).mockResolvedValue(['a', 'b', 'c'].map(card));
+  await act(async () => { await queue.loadWorkspaceData('d'); });
+  const batch = pendingBatch();
+  let load!: Promise<void>;
+  act(() => { load = queue.loadNextDueBatch('d'); });
+  vi.mocked(ashApi.srsGetQueueCounts).mockResolvedValue(counts(2));
+  await act(async () => {
+    queue.recordDeletion('b');
+    queue.dropDeletedCards(new Set(['b']));
+  });
+  await act(async () => {
+    batch.resolve(['a', 'b', 'c'].map(due));
+    await load;
+  });
+  expect(queue.cards.map(c => c.id)).toEqual(['a', 'c']);
+  expect(queue.dueQueue.map(item => item.card.id)).toEqual(['a', 'c']);
+  expect(queue.queueCounts?.flashcardDueCount).toBe(2);
+  expect(queue.isLoadingNextBatch).toBe(false);
+});
+
 it('lỗi lô ôn cũ không báo lỗi hoặc hạ cờ bận khi lượt tải thêm đang chờ', async () => {
   const stale = pendingBatch();
   const latest = pendingBatch();
