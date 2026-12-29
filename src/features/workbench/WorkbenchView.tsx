@@ -21,7 +21,7 @@ import { type InlineClozeDraft, InlineClozeDrawer } from '../flashcards/InlineCl
 import { MobileEvidenceSheet } from '../knowledge/MobileEvidenceSheet';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
-import { findMatchingDrugForTerm } from '../resources/drugMatcher';
+import { findMatchingDrugForTerm } from '../resources/handbook/drugMatcher';
 import { StudySetupPanel } from './StudySetupPanel';
 import { ExamResults } from './ExamResults';
 import { ExamReviewActions, ExamReviewBar } from './ExamReview';

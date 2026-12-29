@@ -6,7 +6,7 @@ import { setSingleKeyShortcuts } from './keyboard';
 import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from './pdfReadingToneContract';
 import { viewportWidth } from './viewportWidth';
 import type { SurfaceMode } from '../app/AppShell';
-import type { OsceViewMode } from '../features/resources/Editor';
+import type { OsceViewMode } from '../features/resources/model';
 
 export const UI_FONT_SCALE_MIN = 100;
 export const UI_FONT_SCALE_MAX = 200;

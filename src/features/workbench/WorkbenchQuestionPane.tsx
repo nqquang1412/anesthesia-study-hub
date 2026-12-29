@@ -25,7 +25,7 @@ import {
   findMentionedDrugs,
   type CatalogDrugEntry,
   type MentionedDrug,
-} from '../resources/drugMatcher';
+} from '../resources/handbook/drugMatcher';
 import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';

@@ -13,8 +13,8 @@ import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from '../library/PdfReaderPane';
-import { DrugMonograph } from '../resources/DrugMonograph';
-import type { MentionedDrug } from '../resources/drugMatcher';
+import { DrugMonograph } from '../resources/handbook/DrugMonograph';
+import type { MentionedDrug } from '../resources/handbook/drugMatcher';
 import type { Detail as ResourceDetail } from '../resources/model';
 
 export interface WorkbenchSplitRightPaneProps {

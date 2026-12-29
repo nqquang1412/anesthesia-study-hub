@@ -41,8 +41,8 @@ import {
   runStoreWrite,
 } from './storeGeneration';
 import { clearAllDrafts, flushDrafts, writeDraft } from '../features/workbench/sessionDrafts';
-import { Editor } from '../features/resources/Editor';
-import { Practice } from '../features/resources/Practice';
+import { Editor } from '../features/resources/editor/Editor';
+import { Practice } from '../features/resources/osce/Practice';
 import { Resources } from '../features/resources/Resources';
 import { create, type Catalog, type Detail, type Draft, type Run } from '../features/resources/model';
 import { usePdfViewportScroll } from '../features/library/usePdfViewportScroll';

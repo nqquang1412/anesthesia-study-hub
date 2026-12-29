@@ -18,7 +18,7 @@ import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriA
 import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { type PdfEvidenceHandle, PdfReaderPane } from '../library/PdfReaderPane';
-import { DrugMonograph } from '../resources/DrugMonograph';
+import { DrugMonograph } from '../resources/handbook/DrugMonograph';
 import type { Detail as ResourceDetail } from '../resources/model';
 import './knowledge.css';
 

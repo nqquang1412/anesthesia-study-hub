@@ -23,7 +23,7 @@ import type { InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import type { PdfHighlightClozeTarget } from '../library/PdfReaderPane';
-import type { CatalogDrugEntry } from '../resources/drugMatcher';
+import type { CatalogDrugEntry } from '../resources/handbook/drugMatcher';
 import {
   message as formatResourceError,
   request as requestResource,

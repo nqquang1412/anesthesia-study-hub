@@ -40,11 +40,16 @@ import {
   type Catalog,
   type Detail,
   type Draft,
+  type OsceViewMode,
   type Run,
 } from './model';
-import { Editor, Preview, splitClinicalBullets, type OsceViewMode } from './Editor';
-import type { SiblingDrugItem } from './DrugMonograph';
-import { Calculate, Citation, Practice } from './Practice';
+import { Citation } from './Citation';
+import { Preview } from './Preview';
+import { Editor } from './editor/Editor';
+import { Calculate } from './handbook/Calculate';
+import type { SiblingDrugItem } from './handbook/DrugMonograph';
+import { splitClinicalBullets } from './osce/OsceRubric';
+import { Practice } from './osce/Practice';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './resources.css';
 
@@ -964,12 +969,17 @@ export function Resources({
     edit(next);
   }
   async function openDraft(item: Catalog['drafts'][number]) {
+    if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     const n = ++seq.current;
     try {
       const next = await request<Draft>('resource_draft_get', item);
-      if (n === seq.current) startEditing(next);
+      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) {
+        startEditing(next);
+      }
     } catch (e) {
-      if (n === seq.current) tell(message(e));
+      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) {
+        tell(message(e));
+      }
     }
   }
   function train(r: Run) {
@@ -977,6 +987,7 @@ export function Resources({
     run(r);
   }
   async function open(itemId: string, options?: { silentFocus?: boolean }) {
+    if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     autoSelectPendingRef.current = false;
     suppressFocusRef.current = Boolean(options?.silentFocus);
     if (!options?.silentFocus && menu.current?.contains(document.activeElement))
@@ -988,7 +999,7 @@ export function Resources({
     let opened = false;
     try {
       const d = await request<Detail>('resource_get', { itemId });
-      if (n === seq.current) {
+      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) {
         opened = true;
         // Vẫn mở đúng mục được yêu cầu nếu bản đọc cũ về sau khi lưu.
         // Không thay một bản mới hơn hoặc trạng thái xung đột đang hiển thị.
@@ -1015,9 +1026,11 @@ export function Resources({
         reload((x) => x + 1);
       }
     } catch (e) {
-      if (n === seq.current) tell(message(e));
+      if (n === seq.current && live.current && isStoreGenerationCurrent(mountGen)) {
+        tell(message(e));
+      }
     } finally {
-      if (!opened && options?.silentFocus) suppressFocusRef.current = false;
+      if (!opened && options?.silentFocus && n === seq.current) suppressFocusRef.current = false;
       if (opening.current === pending) opening.current = null;
     }
   }
@@ -1199,13 +1212,15 @@ export function Resources({
     }
   }, [initialId, initialSeq]);
   useEffect(() => {
+    if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     const n = ++listSeq.current;
     const listArgs = category ? { osce, query, filter, category, offset } : { osce, query, filter, offset };
     const timer = setTimeout(
-      () =>
+      () => {
+        if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
         void request<Catalog>('resource_list', listArgs).then(
           (c) => {
-            if (n !== listSeq.current) return;
+            if (n !== listSeq.current || !live.current || !isStoreGenerationCurrent(mountGen)) return;
             reportListError('');
             list(c);
             if (!osce && !query && !category && (!filter || filter === 'drug' || filter === 'builtin') && offset === 0) {
@@ -1238,7 +1253,7 @@ export function Resources({
             }
           },
           (e) => {
-            if (n !== listSeq.current) return;
+            if (n !== listSeq.current || !live.current || !isStoreGenerationCurrent(mountGen)) return;
             list(undefined);
             reportListError(message(e));
             if (checkSelection.current) {
@@ -1246,7 +1261,8 @@ export function Resources({
               set(undefined);
             }
           },
-        ),
+        );
+      },
       80,
     );
     return () => {

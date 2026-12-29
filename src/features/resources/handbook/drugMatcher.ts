@@ -1,4 +1,4 @@
-import type { IsoDrugClass } from './model';
+import type { IsoDrugClass } from '../model';
 
 export interface CatalogDrugEntry {
   itemId: string;
