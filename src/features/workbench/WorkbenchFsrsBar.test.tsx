@@ -7,9 +7,8 @@ import {
   WorkbenchFsrsBar,
   describeSavedRating,
   describeSavedRatingCompact,
-  formatDueDateTimeVi,
-  formatDueDateVi,
 } from './WorkbenchFsrsBar';
+import { formatDueDateTimeVi, formatDueDateVi } from '../../lib/reviewFormatting';
 import { WorkbenchActionBar } from './WorkbenchActionBar';
 import { makeSrsOverrideKey } from './workbenchHelpers';
 

@@ -4,8 +4,13 @@ import type {
   SrsRatingCode,
   SrsReviewOutcome,
 } from '../../lib/tauriApi';
-import { formatDueDateTimeVi, formatDueDateVi } from '../workbench/WorkbenchFsrsBar';
-import { RATING_LABELS_VI, codeToRating } from '../workbench/workbenchHelpers';
+import {
+  RATING_LABELS_VI,
+  codeToRating,
+  formatDueDateTimeVi,
+  formatDueDateVi,
+  formatReviewScheduleVi,
+} from '../../lib/reviewFormatting';
 import { parseClozeSegments } from './cloze';
 
 export const SWIPE_COMMIT_ANIMATION_MS = 150;
@@ -189,12 +194,6 @@ function formatCompactDateTimeVi(dueEpochMs: number, referenceDate: Date): strin
   return sameDay ? time : `${time}, ${formatCompactDateVi(dueEpochMs, referenceDate)}`;
 }
 
-function describeScheduleFull(schedule: SessionNextDue): string {
-  return schedule.scheduledDays <= 0
-    ? `ôn lại sau 10 phút — ${formatDueDateTimeVi(schedule.dueEpochMs)}`
-    : `ôn lại sau ${schedule.scheduledDays} ngày — ${formatDueDateVi(schedule.dueEpochMs)}`;
-}
-
 function describeScheduleCompact(schedule: SessionNextDue, referenceDate: Date): string {
   return schedule.scheduledDays <= 0
     ? `ôn lại sau 10 phút — ${formatCompactDateTimeVi(schedule.dueEpochMs, referenceDate)}`
@@ -218,7 +217,7 @@ export function describeFlashcardReviewSaved(
   }
   const scheduleText = compact
     ? describeScheduleCompact(schedule, referenceDate)
-    : describeScheduleFull(schedule);
+    : formatReviewScheduleVi(schedule);
   if (outcome?.intervalPreviewsExact === false) {
     return compact
       ? `Đã lưu: ${label}, lịch hiện tại ${scheduleText}`

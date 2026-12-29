@@ -3,10 +3,10 @@ import {
   ashApi,
   type MatchedTermSpan,
   type PreviousAttemptDto,
-  type SrsRating,
-  type SrsRatingCode,
   type StudySessionItemNavDto,
 } from '../../lib/tauriApi';
+
+export { codeToRating, ratingToCode } from '../../lib/reviewFormatting';
 
 export type WorkbenchViewMode = 'setup' | 'session' | 'quickPreview';
 
@@ -286,14 +286,6 @@ export function resolveQuestionNavStatus(
   return 'pending';
 }
 
-export const RATING_ORDER: readonly SrsRating[] = ['again', 'hard', 'good', 'easy'];
-export const RATING_LABELS_VI: Record<SrsRating, string> = {
-  again: 'Lại',
-  hard: 'Khó',
-  good: 'Tốt',
-  easy: 'Dễ',
-};
-
 export const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
 
 export function formatOptionLetter(
@@ -382,23 +374,6 @@ export function splitDiscrepancyNote(
     discrepancyText: discrepancyText || null,
     discrepancySpans,
   };
-}
-
-export function ratingToCode(rating: SrsRating): SrsRatingCode {
-  switch (rating) {
-    case 'again':
-      return 1;
-    case 'hard':
-      return 2;
-    case 'good':
-      return 3;
-    case 'easy':
-      return 4;
-  }
-}
-
-export function codeToRating(code: number): SrsRating {
-  return RATING_ORDER[Math.min(3, Math.max(0, Math.trunc(code) - 1))];
 }
 
 export function describeAdvisedReason(reasonCode: string): string {
