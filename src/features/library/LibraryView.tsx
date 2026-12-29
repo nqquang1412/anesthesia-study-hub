@@ -179,6 +179,13 @@ function LibraryContent({
   selectedBookIdRef.current = selectedBookId;
   const [tocItems, setTocItems] = useState<PdfTocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
+  const [savingBookmarkCount, setSavingBookmarkCount] = useState<number>(0);
+  const savingBookmarkCountRef = useRef<number>(0);
+  const checkSavingBookmarkDraft = useCallback(
+    () => (savingBookmarkCountRef.current > 0 ? 'busy' : 'clean'),
+    [],
+  );
+  useSectionDraft(checkSavingBookmarkDraft);
   const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
   const [highlightCardCounts, setHighlightCardCounts] = useState<Record<string, number> | null>(null);
   const [loadingCounts, setLoadingCounts] = useState(true);
@@ -602,6 +609,8 @@ function LibraryContent({
 
   const handleRenameBookmark = async (bookmarkId: string, label: string): Promise<boolean> => {
     setErrorMessage(null);
+    savingBookmarkCountRef.current += 1;
+    setSavingBookmarkCount(savingBookmarkCountRef.current);
     try {
       const updated = await writeStore(() => ashApi.libraryUpdateBookmark(bookmarkId, label));
       if (!unmountedRef.current) {
@@ -613,6 +622,11 @@ function LibraryContent({
         setErrorMessage(formatRestoreErrorVi(err));
       }
       return false;
+    } finally {
+      savingBookmarkCountRef.current = Math.max(0, savingBookmarkCountRef.current - 1);
+      if (!unmountedRef.current) {
+        setSavingBookmarkCount(savingBookmarkCountRef.current);
+      }
     }
   };
 
@@ -1043,6 +1057,7 @@ function LibraryContent({
         else handleSidebarJump(page, highlight);
       }}
       onRenameBookmark={handleRenameBookmark}
+      isSavingBookmark={savingBookmarkCount > 0}
       onDeleteBookmark={handleDeleteBookmark}
     />
   );

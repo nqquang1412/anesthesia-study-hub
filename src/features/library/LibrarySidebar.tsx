@@ -85,6 +85,7 @@ export interface LibrarySidebarProps {
   onDeleteBook: (bookId: string) => Promise<boolean | void>;
   onJumpToPage: (pageIndex: number, highlightId?: string | null) => void;
   onRenameBookmark: (bookmarkId: string, label: string) => Promise<boolean | void>;
+  isSavingBookmark?: boolean;
   onDeleteBookmark: (bookmarkId: string) => Promise<boolean | void>;
 }
 
@@ -169,8 +170,16 @@ export function LibrarySidebar({
   onDeleteBook,
   onJumpToPage,
   onRenameBookmark,
+  isSavingBookmark = false,
   onDeleteBookmark,
 }: LibrarySidebarProps) {
+  const mountedRef = useRef<boolean>(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const composingRef = useRef<boolean>(false);
   const withoutCard = useMemo(() => highlightCardCounts &&
     highlights.filter(hl => !highlightCardCounts[hl.id]), [highlights, highlightCardCounts]);
@@ -193,6 +202,7 @@ export function LibrarySidebar({
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
 
   const [bookmarkDraft, setBookmarkDraft] = useState<{ id: string; label: string } | null>(kept?.bookmark ?? null);
+  const [localSavingBookmarkCount, setLocalSavingBookmarkCount] = useState<number>(0);
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
@@ -240,7 +250,8 @@ export function LibrarySidebar({
     if (tab !== activeTab) dismissBookmark(() => setActiveTab(tab));
   };
   const hasDraft = metaDirty || bookmarkDirty;
-  const guardSidebar = useDraftGuard(hasDraft, isSavingMeta);
+  const savingBookmark = isSavingBookmark || localSavingBookmarkCount > 0;
+  const guardSidebar = useDraftGuard(hasDraft, isSavingMeta || savingBookmark);
   useEffect(() => { if (hasDraft) onEdit?.(); }, [hasDraft]);
   useLayoutEffect(() => {
     if (!draftRef) return;
@@ -349,13 +360,18 @@ export function LibrarySidebar({
     if (!clean) {
       return;
     }
+    setLocalSavingBookmarkCount((count) => count + 1);
     try {
       const ok = await onRenameBookmark(bookmarkDraft.id, clean);
-      if (ok !== false) {
+      if (ok !== false && mountedRef.current) {
         setBookmarkDraft(current => current === bookmarkDraft ? null : current);
       }
     } catch {
       // Parent handler populates errorMessage when available
+    } finally {
+      if (mountedRef.current) {
+        setLocalSavingBookmarkCount((count) => Math.max(0, count - 1));
+      }
     }
   };
 
