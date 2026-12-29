@@ -1470,7 +1470,7 @@ mod tests {
 
     #[test]
     fn strict_exam_blocks_qbank_fts_and_preview_ipc_until_exam_expires_or_submits() {
-        use crate::commands::slice1::search_fts_blocking;
+        use crate::commands::qbank::search_fts_blocking;
         use ash_core::db::fts::upsert_search_document;
 
         let tmp = tempfile::tempdir().unwrap();
