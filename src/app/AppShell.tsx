@@ -8,6 +8,7 @@ import { LOCKED_TOOLTIP, TopNav, formatNavBadge, navAccessibleName } from './Top
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { SettingsView, type SettingsViewProps } from '../features/settings/SettingsView';
 import {
+  BookMarked,
   BookOpen,
   X,
   Workflow,
@@ -20,7 +21,7 @@ import {
 import { Children, cloneElement, Fragment, isValidElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isEditableTarget, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 
-export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard' | 'resources';
+export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard' | 'resources' | 'handbook';
 export type SurfaceMode = 'hybrid' | 'uniform';
 
 export interface AppShellProps {
@@ -77,9 +78,14 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
     title: 'Thẻ ghi nhớ', meta: 'Thẻ', subtitle: 'Tạo thẻ và ôn tập theo lịch',
   },
   {
-    id: 'resources', label: 'OSCE & Sổ tay', navLabel: 'OSCE', mobileLabel: 'OSCE', icon: Workflow,
-    title: 'OSCE & Sổ tay', meta: 'OSCE', subtitle: 'Lưu đồ, công thức, thang điểm và thuốc',
-    keywords: 'học liệu sổ tay',
+    id: 'resources', label: 'OSCE', navLabel: 'OSCE', mobileLabel: 'OSCE', icon: Workflow,
+    title: 'OSCE', meta: 'OSCE', subtitle: 'Lưu đồ xử trí cấp cứu và luyện chạy trạm vấn đáp',
+    keywords: 'học liệu osce lưu đồ cấp cứu',
+  },
+  {
+    id: 'handbook', label: 'Sổ tay', navLabel: 'Sổ tay', mobileLabel: 'Sổ tay', icon: BookMarked,
+    title: 'Sổ tay', meta: 'Sổ tay', subtitle: 'Tra thuốc GMHS, máy tính công thức và thang điểm MDCalc',
+    keywords: 'sổ tay tra thuốc công thức thang điểm mdcalc',
   },
   {
     id: 'settings', label: 'Cài đặt', navLabel: 'Cài đặt', mobileLabel: 'Cài đặt', icon: Settings,
@@ -363,26 +369,38 @@ export function AppShell({
         inert={hideMobileChrome ? true : undefined}
       >
         {PRIMARY_NAV_ITEMS.slice(0, 5).map(({ id, icon: Icon, label, mobileLabel, badge }, index) => {
-          const isNavLocked = commandPaletteLocked && activeSection !== id;
-          const { display: badgeDisplay, full: badgeFull } = formatNavBadge(navBadges?.[id], badge);
-          const accessibleName = navAccessibleName(label, badgeFull, mobileLabel, badgeDisplay);
+          const isHandbookSlot = id === 'resources' && activeSection === 'handbook';
+          const SlotIcon = isHandbookSlot ? BookMarked : Icon;
+          const slotLabel = isHandbookSlot ? 'Sổ tay' : label;
+          const slotMobileLabel = isHandbookSlot ? 'Sổ tay' : mobileLabel;
+          const isActivePill = activeSection === id || isHandbookSlot;
+          const isNavLocked = commandPaletteLocked && !isActivePill;
+          const { display: badgeDisplay, full: badgeFull } = isHandbookSlot
+            ? { display: undefined, full: undefined }
+            : formatNavBadge(navBadges?.[id], badge);
+          const accessibleName = navAccessibleName(
+            slotLabel,
+            badgeFull,
+            slotMobileLabel,
+            badgeDisplay,
+          );
           return (
             <button
               key={id}
               type="button"
               disabled={isNavLocked}
               aria-disabled={isNavLocked || undefined}
-              onClick={() => navigate(id)}
+              onClick={() => navigate(isHandbookSlot ? 'handbook' : id)}
               title={isNavLocked ? LOCKED_TOOLTIP : `${accessibleName} (Alt+${index + 1})`}
               aria-label={accessibleName}
               aria-keyshortcuts={isNavLocked ? undefined : `Alt+${index + 1}`}
               className="pill-tab min-h-touch disabled:cursor-not-allowed"
-              aria-current={activeSection === id ? 'page' : undefined}
+              aria-current={isActivePill ? 'page' : undefined}
             >
-              <span className="pill-tab-label">{mobileLabel}</span>
+              <span className="pill-tab-label">{slotMobileLabel}</span>
               {badgeDisplay && ' '}
               <span className="pill-tab-icon">
-                <Icon size={20} aria-hidden="true" />
+                <SlotIcon size={20} aria-hidden="true" />
                 {badgeDisplay && (
                   <span className="pill-tab-badge" aria-hidden="true">
                     {badgeDisplay}

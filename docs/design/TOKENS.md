@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 300 token theo giao diện
+## 327 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -137,6 +137,33 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--info-dark` | Trạng thái phản hồi | `#75BDF0` | `#75BDF0` | `#75BDF0` | — | `src/styles/tokens/primitives.css` |
 | `--info-soft` | Trạng thái phản hồi | `rgba(74, 163, 223, 0.10)` | `rgba(74, 163, 223, 0.12)` | `rgba(74, 163, 223, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--inset-top` | Đổ bóng | `0 1px 2px rgba(20, 33, 61, 0.05)` | `inset 0 1px 0 rgba(255, 255, 255, 0.07)` | `inset 0 1px 0 rgba(255, 255, 255, 0.07)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-anticholinergic` | Biến giao diện | `#1D7A4C` | `#34C77B` | `#34C77B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-anticholinergic-dark` | Biến giao diện | `#34C77B` | `#34C77B` | `#34C77B` | — | `src/styles/tokens/primitives.css` |
+| `--iso-anticholinergic-light` | Biến giao diện | `#1D7A4C` | `#1D7A4C` | `#1D7A4C` | — | `src/styles/tokens/primitives.css` |
+| `--iso-antiemetic` | Biến giao diện | `#B85042` | `#F4A593` | `#F4A593` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-antiemetic-dark` | Biến giao diện | `#F4A593` | `#F4A593` | `#F4A593` | — | `src/styles/tokens/primitives.css` |
+| `--iso-antiemetic-light` | Biến giao diện | `#B85042` | `#B85042` | `#B85042` | — | `src/styles/tokens/primitives.css` |
+| `--iso-benzo` | Biến giao diện | `#C2510A` | `#FB8A2E` | `#FB8A2E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-benzo-dark` | Biến giao diện | `#FB8A2E` | `#FB8A2E` | `#FB8A2E` | — | `src/styles/tokens/primitives.css` |
+| `--iso-benzo-light` | Biến giao diện | `#C2510A` | `#C2510A` | `#C2510A` | — | `src/styles/tokens/primitives.css` |
+| `--iso-induction` | Biến giao diện | `#A66F00` | `#EAB308` | `#EAB308` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-induction-dark` | Biến giao diện | `#EAB308` | `#EAB308` | `#EAB308` | — | `src/styles/tokens/primitives.css` |
+| `--iso-induction-light` | Biến giao diện | `#A66F00` | `#A66F00` | `#A66F00` | — | `src/styles/tokens/primitives.css` |
+| `--iso-local` | Biến giao diện | `#5A677A` | `#B8C4D4` | `#B8C4D4` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-local-dark` | Biến giao diện | `#B8C4D4` | `#B8C4D4` | `#B8C4D4` | — | `src/styles/tokens/primitives.css` |
+| `--iso-local-light` | Biến giao diện | `#5A677A` | `#5A677A` | `#5A677A` | — | `src/styles/tokens/primitives.css` |
+| `--iso-misc` | Biến giao diện | `#64748B` | `#CBD5E1` | `#CBD5E1` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-misc-dark` | Biến giao diện | `#CBD5E1` | `#CBD5E1` | `#CBD5E1` | — | `src/styles/tokens/primitives.css` |
+| `--iso-misc-light` | Biến giao diện | `#64748B` | `#64748B` | `#64748B` | — | `src/styles/tokens/primitives.css` |
+| `--iso-nmba` | Biến giao diện | `#C82828` | `#F05252` | `#F05252` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-nmba-dark` | Biến giao diện | `#F05252` | `#F05252` | `#F05252` | — | `src/styles/tokens/primitives.css` |
+| `--iso-nmba-light` | Biến giao diện | `#C82828` | `#C82828` | `#C82828` | — | `src/styles/tokens/primitives.css` |
+| `--iso-opioid` | Biến giao diện | `#1D64B8` | `#60A5FA` | `#60A5FA` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-opioid-dark` | Biến giao diện | `#60A5FA` | `#60A5FA` | `#60A5FA` | — | `src/styles/tokens/primitives.css` |
+| `--iso-opioid-light` | Biến giao diện | `#1D64B8` | `#1D64B8` | `#1D64B8` | — | `src/styles/tokens/primitives.css` |
+| `--iso-vasopressor` | Biến giao diện | `#7E3AF2` | `#C084FC` | `#C084FC` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--iso-vasopressor-dark` | Biến giao diện | `#C084FC` | `#C084FC` | `#C084FC` | — | `src/styles/tokens/primitives.css` |
+| `--iso-vasopressor-light` | Biến giao diện | `#7E3AF2` | `#7E3AF2` | `#7E3AF2` | — | `src/styles/tokens/primitives.css` |
 | `--mark-ink` | Đọc và đánh dấu | `#502A0A` | `#502A0A` | `#502A0A` | — | `src/styles/tokens/primitives.css` |
 | `--mark-paper` | Đọc và đánh dấu | `#FFE2A1` | `#FFE2A1` | `#FFE2A1` | — | `src/styles/tokens/primitives.css` |
 | `--mask-edge` | Che ảnh | `#C8553D` | `#C8553D` | `#C8553D` | — | `src/styles/tokens/primitives.css` |
@@ -348,6 +375,15 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--info` | `#155D89` | `#155D89` |
 | `--info-soft` | `rgba(74, 163, 223, 0.10)` | `rgba(74, 163, 223, 0.10)` |
 | `--inset-top` | `var(--shadow-1)` | `0 1px 2px rgba(20, 33, 61, 0.05)` |
+| `--iso-anticholinergic` | `var(--iso-anticholinergic-light)` | `#1D7A4C` |
+| `--iso-antiemetic` | `var(--iso-antiemetic-light)` | `#B85042` |
+| `--iso-benzo` | `var(--iso-benzo-light)` | `#C2510A` |
+| `--iso-induction` | `var(--iso-induction-light)` | `#A66F00` |
+| `--iso-local` | `var(--iso-local-light)` | `#5A677A` |
+| `--iso-misc` | `var(--iso-misc-light)` | `#64748B` |
+| `--iso-nmba` | `var(--iso-nmba-light)` | `#C82828` |
+| `--iso-opioid` | `var(--iso-opioid-light)` | `#1D64B8` |
+| `--iso-vasopressor` | `var(--iso-vasopressor-light)` | `#7E3AF2` |
 | `--monitor-capno` | `var(--monitor-capno-light)` | `#A8610D` |
 | `--monitor-ecg` | `var(--monitor-ecg-light)` | `#287951` |
 | `--monitor-spo2` | `var(--monitor-spo2-light)` | `#2078AD` |
@@ -439,10 +475,12 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--bg-page` | `--danger` | 6,93:1 | 7,78:1 | 7,78:1 | 6,93:1 |
 | `--bg-page` | `--ok` | 6,89:1 | 8,89:1 | 8,89:1 | 6,89:1 |
 | `--bg-page` | `--text-primary` | 15,55:1 | 16,31:1 | 16,31:1 | 15,55:1 |
+| `--btn-primary-fg` | `--accent` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--btn-primary-fg` | `--accent-active` | 13,47:1 | 7,60:1 | 7,60:1 | 13,47:1 |
 | `--btn-primary-fg` | `--accent-hover` | 10,54:1 | 11,48:1 | 11,48:1 | 10,54:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--btn-primary-fg` | `--due` | 6,85:1 | 9,37:1 | 9,37:1 | 6,85:1 |
+| `--danger` | `--bg-card` | 7,12:1 | 6,97:1 | 6,97:1 | 7,12:1 |
 | `--danger` | `--bg-raised` | 6,51:1 | 6,57:1 | 6,57:1 | 6,51:1 |
 | `--danger` | `--danger-soft` | — | — | — | — |
 | `--danger` | `--surface-active` | 5,83:1 | 5,43:1 | 5,43:1 | 5,83:1 |
@@ -451,7 +489,9 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--danger-action-fg` | `--danger-hover` | 7,42:1 | 7,42:1 | 7,42:1 | 7,42:1 |
 | `--disabled-fg` | `--bg-recessed` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
 | `--disabled-fg` | `--disabled-bg` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
+| `--info` | `--info-soft` | — | — | — | — |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
+| `--ok` | `--bg-card` | 7,08:1 | 7,96:1 | 7,96:1 | 7,08:1 |
 | `--ok` | `--bg-recessed` | 6,30:1 | 8,40:1 | 8,40:1 | 6,30:1 |
 | `--ok` | `--ok-soft` | — | — | — | — |
 | `--surface-paper-bg` | `--warn` | 6,95:1 | 1,82:1 | 8,76:1 | 6,95:1 |
@@ -460,6 +500,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-muted` | `--bg-page` | 5,47:1 | 7,60:1 | 7,60:1 | 5,47:1 |
 | `--text-muted` | `--bg-raised` | 5,14:1 | 6,41:1 | 6,41:1 | 5,14:1 |
 | `--text-muted` | `--bg-recessed` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
+| `--text-muted` | `--bg-sidebar` | 5,00:1 | 7,91:1 | 7,91:1 | 5,00:1 |
 | `--text-primary` | `--accent-soft` | 13,58:1 | 11,66:1 | 11,66:1 | 13,58:1 |
 | `--text-primary` | `--accent-soft-active` | 12,83:1 | 10,05:1 | 10,05:1 | 12,83:1 |
 | `--text-primary` | `--active-pill-bg` | 15,97:1 | 13,76:1 | 13,76:1 | 15,97:1 |
@@ -467,6 +508,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-primary` | `--bg-page` | 15,55:1 | 16,31:1 | 16,31:1 | 15,55:1 |
 | `--text-primary` | `--bg-raised` | 14,60:1 | 13,76:1 | 13,76:1 | 14,60:1 |
 | `--text-primary` | `--bg-recessed` | 14,22:1 | 15,42:1 | 15,42:1 | 14,22:1 |
+| `--text-primary` | `--danger-soft` | — | — | — | — |
 | `--text-primary` | `--ok-soft` | — | — | — | — |
 | `--text-primary` | `--reader-glass-pill-bg` | — | — | — | — |
 | `--text-primary` | `--surface-active` | 13,09:1 | 11,38:1 | 11,38:1 | 13,09:1 |
@@ -475,6 +517,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-secondary` | `--bg-card` | 7,98:1 | 9,61:1 | 9,61:1 | 7,98:1 |
 | `--text-secondary` | `--bg-page` | 7,77:1 | 10,73:1 | 10,73:1 | 7,77:1 |
 | `--text-secondary` | `--bg-recessed` | 7,10:1 | 10,15:1 | 10,15:1 | 7,10:1 |
+| `--warn` | `--bg-card` | 7,14:1 | 8,76:1 | 8,76:1 | 7,14:1 |
 | `--warn` | `--warn-soft` | — | — | — | — |
 
 ## Cách giảm nợ

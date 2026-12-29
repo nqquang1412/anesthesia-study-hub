@@ -9,12 +9,23 @@ import {
 } from '../../lib/storeGeneration';
 import { Calculate, Practice } from './Practice';
 import { Editor } from './Editor';
-import { banner, create, formula, source as makeSource, type Formula, type Run } from './model';
+import {
+  banner,
+  create,
+  formula,
+  source as makeSource,
+  type Body,
+  type Draft,
+  type Formula,
+  type Run,
+} from './model';
 import { Resources } from './Resources';
 import ibw from '../../../crates/ash-core/src/resources/r1/ibw.json';
 import apfel from '../../../crates/ash-core/src/resources/r1/apfel.json';
 import pro from '../../../crates/ash-core/src/resources/r1/pro.json';
 import last from '../../../crates/ash-core/src/resources/r1/last.json';
+import das from '../../../crates/ash-core/src/resources/r1/das.json';
+import mh from '../../../crates/ash-core/src/resources/r1/mh.json';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -675,16 +686,21 @@ it('xếp 2 cột rẽ nhánh Lưu đồ OSCE, bỏ Tiếp → Bước lặp và
       await vi.advanceTimersByTimeAsync(100);
     });
 
-    // Thanh tab giữ đúng 2 tab OSCE / Sổ tay và Filter Chip lọc đúng
+    // Thanh tab giữ đúng 2 tab OSCE / Sổ tay và Filter Chip tinh gọn theo ngữ cảnh (Hướng 1)
     expect(container.querySelector('.rs-tabs')?.querySelectorAll('button')).toHaveLength(2);
-    const builtinChip = container.querySelector<HTMLButtonElement>('[data-filter-chip="builtin"]')!;
-    expect(builtinChip).not.toBeNull();
-    await act(async () => builtinChip.click());
+    expect(
+      Array.from(container.querySelectorAll<HTMLElement>('[data-filter-chip]'), (n) =>
+        n.getAttribute('data-filter-chip'),
+      ),
+    ).toEqual(['all', 'due']);
+    const dueChip = container.querySelector<HTMLButtonElement>('[data-filter-chip="due"]')!;
+    expect(dueChip).not.toBeNull();
+    await act(async () => dueChip.click());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(mock).toHaveBeenCalledWith('resource_list', {
-      request: expect.objectContaining({ filter: 'builtin', osce: true }),
+      request: expect.objectContaining({ filter: 'due', osce: true }),
     });
 
     // Chọn trạm LAST -> mặc định Lưu đồ: có 2 cột nhánh song song & không lặp Tiếp → Bước 2
@@ -1300,7 +1316,8 @@ it('RM-16d2 · Tài liệu/OSCE dùng .ash-btn/.ash-seg/.ash-chip, 0 .rs-primary
 
   expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .segmented-btn, .rs-primary')).toHaveLength(0);
   expect(container.querySelectorAll('[data-testid="osce-view-mode-toggle"].ash-seg-group .ash-seg')).toHaveLength(2);
-  expect(container.querySelectorAll('.rs-filter-chips .ash-chip').length).toBeGreaterThanOrEqual(4);
+  expect(container.querySelectorAll('.rs-filter-chips .ash-chip').length).toBeGreaterThanOrEqual(2);
+  expect(container.querySelector('[data-filter-chip="due"]')?.textContent).toBe('Đến hạn (1)');
   expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
 });
 
@@ -1570,4 +1587,806 @@ it('#320 · Tìm trong Thư viện báo Trang gần đúng khi pageApproximate=t
     el.textContent?.includes('Trang gần đúng'),
   );
   expect(approxStatuses).toHaveLength(1);
+});
+
+it('dựng lưu đồ trực quan kiểu NYSORA/DAS/QRH (T-fan, bậc thang DAS, nhánh tắt MH, hộp tham chiếu, Ẩn liều & ngăn OSCE)', async () => {
+  const docs: Record<string, typeof last | typeof das | typeof mh> = {
+    [last.itemId]: last,
+    [das.itemId]: das,
+    [mh.itemId]: mh,
+  };
+  mock.mockImplementation(async (op, args) => {
+    const req = (args as { request?: { itemId?: string } })?.request;
+    if (op === 'resource_get' && req?.itemId && docs[req.itemId]) {
+      const doc = docs[req.itemId];
+      return {
+        itemId: doc.itemId,
+        heads: [{ revisionId: doc.revisionId, payload: doc.payload, deleted: false, updated: 1 }],
+        notes: [],
+        due: null,
+        history: [],
+        pack: { packVersion: doc.packVersion, reviewedOn: doc.reviewedOn },
+      };
+    }
+    return { items: [], total: 0, pending: 0, drafts: [], packErrors: [] };
+  });
+
+  // 1) Trạm LAST: Chạc 3 đồng thời T-fan + Hộp tham chiếu độc lập + Nút Ẩn liều + Ngăn vấn đáp OSCE
+  await act(async () => root.render(<Resources initial={last.itemId} openBook={vi.fn()} exit={vi.fn()} />));
+  expect(container.querySelectorAll('.rs-tfan-card')).toHaveLength(3);
+  expect(container.querySelector('[data-testid="osce-detached-callout"]')?.textContent).toContain('ASRA 2020');
+  expect(container.querySelectorAll('.rs-loop-badge')).toHaveLength(1);
+
+  const doseToggle = container.querySelector<HTMLButtonElement>('[data-testid="osce-hide-doses-toggle"]')!;
+  expect(doseToggle.getAttribute('aria-pressed')).toBe('false');
+  expect(container.textContent).toContain('Ưu tiên Benzodiazepine');
+
+  // Bật Ẩn liều -> ẩn chip liều trên các nút và ẩn bảng tham chiếu ở cột phải
+  await act(async () => doseToggle.click());
+  expect(doseToggle.getAttribute('aria-pressed')).toBe('true');
+  expect(container.textContent).not.toContain('Ưu tiên Benzodiazepine');
+  expect(container.querySelector('[data-testid="osce-detached-callout"]')?.textContent).toContain('Đang ẩn liều tham chiếu');
+
+  // Bấm nút OSCE trên Bước 3 -> mở ngăn chi tiết vấn đáp ở cột phải và mở riêng liều của Bước 3
+  const step3Inspect = container.querySelector<HTMLButtonElement>('button[aria-label="Chi tiết bước 3"]')!;
+  await act(async () => step3Inspect.click());
+  const inspector = container.querySelector('[data-testid="osce-node-inspector"]')!;
+  expect(inspector).not.toBeNull();
+  expect(inspector.textContent).toContain('Bước 3 · Vấn đáp OSCE');
+  expect(inspector.textContent).toContain(last.payload.nodes[2].prompt);
+
+  // 2) Trạm DAS 2025: Bậc thang leo thang 2 cột (Plan A -> B -> C -> D) giữ nguyên thứ tự huy hiệu 1..8
+  await act(async () => root.render(<Resources initial={das.itemId} openBook={vi.fn()} exit={vi.fn()} />));
+  expect(container.querySelector('[data-testid="osce-escalation-ladder"]')).not.toBeNull();
+  expect(Array.from(container.querySelectorAll('.rs-step-badge'), (n) => n.textContent)).toEqual([
+    '1', '2', '3', '4', '5', '6', '7', '8',
+  ]);
+
+  // 3) Trạm Tăng thân nhiệt ác tính (MH): Nhánh bất đối xứng có làn chuyển thẳng (Express Bypass) giữ thứ tự 1..5
+  await act(async () => root.render(<Resources initial={mh.itemId} openBook={vi.fn()} exit={vi.fn()} />));
+  expect(container.querySelector('[data-testid="osce-asym-branch-grid"]')).not.toBeNull();
+  expect(Array.from(container.querySelectorAll('.rs-step-badge'), (n) => n.textContent)).toEqual([
+    '1', '2', '3', '4', '5',
+  ]);
+});
+
+it('Hướng 1 · bộ lọc ngữ cảnh tinh gọn ở Lưu đồ OSCE (Tất cả · Đến hạn · Cá nhân động) và Sổ tay (Thang điểm · Công thức · Thẻ thuốc)', async () => {
+  vi.useFakeTimers();
+  try {
+    let hasPersonalOsce = false;
+    mock.mockImplementation(async (op, args) => {
+      if (op === 'resource_list') {
+        const req = (args as { request: { osce: boolean; filter: string; query: string } }).request;
+        if (req.osce) {
+          const items =
+            req.filter === 'due'
+              ? []
+              : [
+                  {
+                    builtin: true,
+                    itemId: 'osce-b1',
+                    kind: 'osce',
+                    title: 'Ngộ độc thuốc tê toàn thân',
+                    source: 'ASRA',
+                    version: '2020',
+                    conflict: false,
+                    saved: false,
+                    due: null,
+                    last: null,
+                  },
+                ];
+          return {
+            items,
+            total: items.length,
+            hasPersonal: hasPersonalOsce,
+            dueCount: 0,
+            pending: 0,
+            drafts: [],
+            packErrors: [],
+          };
+        }
+        const hbItems = [
+          {
+            builtin: true,
+            itemId: 'hb-score',
+            kind: 'score',
+            title: 'Apfel rút gọn',
+            source: 'Apfel',
+            version: '1999',
+            conflict: false,
+            saved: false,
+            due: null,
+            last: null,
+          },
+          {
+            builtin: true,
+            itemId: 'hb-formula',
+            kind: 'formula',
+            title: 'Cân nặng lý tưởng Devine',
+            source: 'Devine',
+            version: '1974',
+            conflict: false,
+            saved: false,
+            due: null,
+            last: null,
+          },
+          {
+            builtin: true,
+            itemId: 'hb-drug',
+            kind: 'drug',
+            title: 'Propofol 10 mg/mL',
+            source: 'FDA',
+            version: '2022',
+            conflict: false,
+            saved: false,
+            due: null,
+            last: null,
+          },
+        ].filter((v) => !req.filter || v.kind === req.filter);
+        return {
+          items: hbItems,
+          total: hbItems.length,
+          hasPersonal: false,
+          dueCount: 0,
+          pending: 0,
+          drafts: [],
+          packErrors: [],
+        };
+      }
+      return undefined;
+    });
+
+    const chipKeys = () =>
+      Array.from(container.querySelectorAll<HTMLElement>('[data-filter-chip]'), (el) =>
+        el.getAttribute('data-filter-chip'),
+      );
+
+    await act(async () => root.render(<Resources openBook={vi.fn()} exit={vi.fn()} />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // 1. Lưu đồ OSCE chưa có trạm tự tạo -> chỉ hiện Tất cả & Đến hạn (ẩn Tích hợp, Đã lưu, Cá nhân)
+    expect(chipKeys()).toEqual(['all', 'due']);
+
+    // 2. Khi có ít nhất 1 trạm cá nhân -> chip Cá nhân tự xuất hiện và giữ ổn định kể cả khi bấm Đến hạn (0 mục)
+    hasPersonalOsce = true;
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-filter-chip="due"]')!.click(),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(chipKeys()).toEqual(['all', 'due', 'personal']);
+    expect(container.textContent).toContain('Chưa có trạm OSCE nào đến hạn ôn hôm nay.');
+
+    // 3. Chuyển sang Sổ tay -> hàng chip đổi sang bộ lọc chuyên môn (Tất cả · Thang điểm · Công thức · Thẻ thuốc)
+    await act(async () => button('Sổ tay').click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(chipKeys()).toEqual(['all', 'score', 'formula', 'drug']);
+
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-filter-chip="score"]')!.click(),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(mock).toHaveBeenCalledWith('resource_list', {
+      request: expect.objectContaining({ osce: false, filter: 'score' }),
+    });
+    expect(Array.from(container.querySelectorAll('.rs-entry strong'), (n) => n.textContent)).toEqual([
+      'Apfel rút gọn',
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('Editor Studio · Tạo bản riêng Sổ tay Apfel gập gọn nguồn đã điền, gom 16 ví dụ vào 1 bàn chuyển ca không vỡ lưới và hỗ trợ Xem thử', async () => {
+  const clonedApfel: Draft = {
+    itemId: 'apfel-clone-1',
+    baseRevisionId: null,
+    payload: {
+      ...(structuredClone(apfel.payload) as unknown as Body),
+      nodes: [],
+      title: 'Apfel rút gọn (bản sao)',
+      origin: apfel.revisionId,
+    },
+  };
+
+  await act(async () =>
+    root.render(<Editor initial={clonedApfel} done={vi.fn()} close={vi.fn()} />),
+  );
+
+  // 1. Tiêu đề chính hiển thị tên học liệu, không lộ chuỗi UUID thô "Phiên bản gốc · ee25f503..."
+  expect(container.querySelector('.rs-editor h2')?.textContent).toBe('Apfel rút gọn (bản sao)');
+  expect(container.textContent).not.toContain(apfel.revisionId);
+  expect(container.textContent).toContain('Tạo bản riêng từ học liệu gốc');
+
+  // 2. Hai nguồn đã có dữ liệu sẵn tự thu gọn mặc định; bấm Thêm nguồn mới sẽ tự mở nguồn mới
+  const sourceAccs = () =>
+    Array.from(container.querySelectorAll<HTMLDetailsElement>('details.rs-source-acc'));
+  expect(sourceAccs().map((d) => d.open)).toEqual([false, false]);
+  await act(async () => button('Thêm nguồn').click());
+  expect(sourceAccs().map((d) => d.open)).toEqual([false, false, true]);
+
+  // 3. 16 ví dụ kiểm chứng của Apfel chỉ dựng 1 khung active tại một thời điểm (0 lặp 16 hộp, 0 lưới 210px)
+  expect(container.querySelectorAll('.rs-example-stage')).toHaveLength(1);
+  expect(container.querySelector('.rs-example-stage-head')?.textContent).toContain(
+    'Ví dụ kiểm chứng 1 / 16',
+  );
+  const caseChips = () =>
+    Array.from(container.querySelectorAll<HTMLButtonElement>('.rs-example-chip'));
+  expect(caseChips()).toHaveLength(16);
+  await act(async () => caseChips()[3].click());
+  expect(container.querySelector('.rs-example-stage-head')?.textContent).toContain(
+    'Ví dụ kiểm chứng 4 / 16',
+  );
+
+  // Bấm "Giữ 2 ca chuẩn" -> rút gọn 16 ca xuống còn 2 ca khác nhau để dễ tùy biến tiêu chí
+  await act(async () => button('Giữ 2 ca chuẩn').click());
+  expect(caseChips()).toHaveLength(2);
+  expect(container.querySelector('.rs-example-stage-head')?.textContent).toContain(
+    'Ví dụ kiểm chứng 1 / 2',
+  );
+
+  // 4. Chế độ Xem thử dựng trực tiếp Bài tập giả định (xem thử) cho Thang điểm thay vì trang trống
+  await act(async () => button('Xem thử').click());
+  expect(container.textContent).toContain('Bài tập giả định (xem thử)');
+  expect(container.textContent).toContain('Công thức tham chiếu');
+});
+
+it('Cách B · Sổ tay chuyên khảo thuốc GMHS (DrugMonograph + bàn tính nháp liều/bơm tiêm), MDCalc Live Auto-Calculate + bảng phân tầng và Ghim 1 chạm', async () => {
+  vi.useFakeTimers();
+  try {
+    let pinned = false;
+    const drugBody: Body = {
+      kind: 'drug',
+      category: 'vasoactive',
+      title: 'Norepinephrine · 1 mg/mL (pha 16 µg/mL)',
+      scope: 'Vận mạch hàng đầu sốc nhiễm khuẩn. Phục vụ học tập (non-CDS).',
+      tags: 'NORADRENALINE VAN MACH',
+      nodes: [],
+      sources: [
+        {
+          sourceId: 'S1',
+          author: 'Gropper MA',
+          title: "Miller's Anesthesia",
+          version: '2024',
+          edition: '10',
+          location: 'Chương 25',
+          checked: '2026-12-28',
+          rights: 'Học tập',
+          url: '',
+        },
+      ],
+      drug: {
+        form: 'Ống 4 mg / 4 mL, pha 4 mg trong 250 mL = 16 µg/mL',
+        group: 'Cường giao cảm α1 >> β1',
+        mechanism: 'Co mạch ngoại biên tăng SVR và MAP',
+        notes: 'Ưu tiên đường trung tâm hoặc ngoại biên lớn',
+        contexts: 'Tụt huyết áp giãn mạch chu phẫu',
+      },
+      drugSpec: {
+        pk: {
+          weightBasis: 'TBW',
+          weightNote: 'Chuẩn độ theo đáp ứng MAP',
+          onset: '< 1 phút',
+          peak: '1 – 2 phút',
+          duration: '2 – 5 phút sau ngừng truyền',
+          elimination: 'MAO & COMT',
+        },
+        dosing: [
+          {
+            indication: 'Tụt huyết áp giãn mạch / sốc nhiễm khuẩn',
+            route: 'Bơm tiêm điện',
+            dose: '0,02 – 0,5 µg/kg/phút',
+            notes: 'Đích MAP >= 65 mmHg',
+          },
+        ],
+        populations: [{ group: 'Sản khoa / Suy thận', guidance: 'Chuẩn độ theo huyết áp' }],
+        safety: {
+          contraindications: ['Thiếu dịch lòng mạch chưa bù'],
+          adverse: ['Thiếu máu ngoại vi khi thoát mạch'],
+          dilutionCompat: ['Pha 4 mg / 250 mL D5W hoặc NaCl 0,9% = 16 µg/mL'],
+        },
+        quickCalc: {
+          concentrationMgPerMl: '0.016',
+          concentrationLabel: 'Pha loãng chuẩn 16 µg/mL',
+          weightBasis: 'TBW',
+          defaultBolusPerKg: '0.1',
+          bolusUnit: 'µg/kg',
+          bolusRangeHint: '0,05 – 0,2 µg/kg',
+          defaultInfusionRate: '0.1',
+          infusionUnit: 'µg/kg/phút',
+          infusionConcMcgPerMl: '16',
+          infusionRangeHint: '0,02 – 0,5 µg/kg/phút',
+        },
+      },
+    };
+
+    const scoreWithTiers: Body = {
+      ...(structuredClone(apfel.payload) as unknown as Body),
+      nodes: [],
+      category: 'periop_recovery',
+      formula: {
+        ...(structuredClone(apfel.payload.formula) as unknown as Formula),
+        tiers: [
+          { min: '0', max: '1', rangeLabel: '0 – 1 điểm', summary: 'Nguy cơ thấp (10–21%)', tone: 'low', source: 'S1' },
+          { min: '2', max: '4', rangeLabel: '2 – 4 điểm', summary: 'Nguy cơ trung bình – cao (39–79%)', tone: 'high', source: 'S1' },
+        ],
+      },
+    };
+
+    mock.mockImplementation(async (op, args) => {
+      const req = (args as { request: Record<string, unknown> })?.request ?? {};
+      if (op === 'resource_list') {
+        return {
+          items: [
+            {
+              builtin: true,
+              itemId: 'drug-nor',
+              kind: 'drug',
+              category: 'vasoactive',
+              title: drugBody.title,
+              source: "Miller's Anesthesia",
+              version: '2024',
+              conflict: false,
+              saved: pinned,
+              due: null,
+              last: null,
+            },
+            {
+              builtin: true,
+              itemId: apfel.itemId,
+              kind: 'score',
+              category: 'periop_recovery',
+              title: scoreWithTiers.title,
+              source: 'Apfel',
+              version: '1999',
+              conflict: false,
+              saved: false,
+              due: null,
+              last: null,
+            },
+          ],
+          total: 2,
+          hasPersonal: false,
+          dueCount: 0,
+          savedCount: pinned ? 1 : 0,
+          pending: 0,
+          drafts: [],
+          packErrors: [],
+        };
+      }
+      if (op === 'resource_get') {
+        if (req.itemId === 'drug-nor') {
+          return {
+            itemId: 'drug-nor',
+            heads: [{ revisionId: 'rev-nor-1', payload: drugBody, deleted: false, updated: 1 }],
+            notes: pinned ? [{ revisionId: 'n-pin-1', payload: { text: '', saved: true }, deleted: false, updated: 2 }] : [],
+            due: null,
+            history: [],
+            pack: { packVersion: 'R3', reviewedOn: '2026-12-28' },
+          };
+        }
+        return {
+          itemId: apfel.itemId,
+          heads: [{ revisionId: apfel.revisionId, payload: scoreWithTiers, deleted: false, updated: 1 }],
+          notes: [],
+          due: null,
+          history: [],
+          pack: { packVersion: 'R1', reviewedOn: '2026-12-14' },
+        };
+      }
+      if (op === 'resource_pin') {
+        pinned = Boolean(req.saved);
+        return { itemId: req.itemId, revisionId: 'n-pin-1', saved: pinned };
+      }
+      if (op === 'resource_calculate') {
+        return {
+          revisionId: apfel.revisionId,
+          value: '3',
+          unit: 'điểm',
+          steps: ['3 điểm'],
+          tiers: scoreWithTiers.formula!.tiers,
+          matchedTier: 1,
+        };
+      }
+      return undefined;
+    });
+
+    await act(async () =>
+      root.render(<Resources mode="handbook" initial="drug-nor" openBook={vi.fn()} exit={vi.fn()} />),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // 1. DrugMonograph dựng PK grid + bàn tính nháp liều/bơm tiêm điện: 0.1 µg/kg/phút × 60 kg × 60 / 16 µg/mL = 22,5 mL/giờ
+    expect(container.querySelector('[data-testid="drug-structured-monograph"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="drug-quick-calc"]')?.textContent).toContain('22,5 mL/giờ');
+
+    // 2. Ghim mục 1 chạm -> gọi resource_pin, đổi nhãn sang "Đã ghim" và hiện chip "Đã ghim (1)"
+    const pinBtn = container.querySelector<HTMLButtonElement>('[data-testid="handbook-pin-btn"]')!;
+    expect(pinBtn.textContent).toBe('Ghim mục');
+    await act(async () => pinBtn.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(mock).toHaveBeenCalledWith('resource_pin', {
+      request: expect.objectContaining({ itemId: 'drug-nor', saved: true }),
+    });
+    expect(container.querySelector('[data-testid="handbook-pin-btn"]')?.textContent).toBe('Đã ghim');
+    expect(container.querySelector('[data-filter-chip="saved"]')?.textContent).toBe('Đã ghim (1)');
+
+    // 3. Bấm chip Thẻ thuốc -> hiện hàng chip lọc sâu theo 6 nhóm dược lý
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-filter-chip="drug"]')!.click(),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(container.querySelector('[data-category-chip="vasoactive"]')?.textContent).toBe(
+      'Vận mạch & Tim mạch',
+    );
+
+    // 4. Mở Apfel trên Sổ tay -> chọn Ví dụ 1 -> Auto-Calculate tự tính sau 120ms và tô sáng bậc phân tầng Đang khớp
+    await act(async () =>
+      root.render(<Resources mode="handbook" initial={apfel.itemId} openBook={vi.fn()} exit={vi.fn()} />),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(container.querySelector('[data-testid="mdcalc-tiers-table"]')).not.toBeNull();
+    const exSelect = container.querySelector<HTMLSelectElement>('select.rs-examples')!;
+    act(() => {
+      exSelect.value = '0';
+      exSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('3 điểm');
+    expect(
+      container.querySelector('.rs-tier-row[data-matched="true"]')?.textContent,
+    ).toContain('Đang khớp');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('Nâng cấp Tra thuốc GMHS · ISO 26825, cân nặng phiên RAM, đa nồng độ pha, ma trận chuẩn độ, Soft-Stop LA Max, Active Recall và So sánh cùng nhóm', async () => {
+  vi.useFakeTimers();
+  try {
+    const norBody: Body = {
+      kind: 'drug',
+      category: 'vasoactive',
+      title: 'Norepinephrine (Noradrenaline) · 1 mg/mL',
+      scope: 'Vận mạch hàng đầu. Phục vụ học tập (non-CDS).',
+      tags: 'NORADRENALINE',
+      nodes: [],
+      sources: [
+        {
+          sourceId: 'S1',
+          author: 'Miller',
+          title: "Miller's Anesthesia",
+          version: '2024',
+          edition: '10',
+          location: 'Ch. 25',
+          checked: '2026-12-29',
+          rights: 'Học tập',
+          url: '',
+        },
+      ],
+      drug: {
+        form: 'Ống 4 mg / 4 mL',
+        group: 'Vận mạch',
+        mechanism: 'Chủ vận α1 mạnh, β1 vừa.',
+        notes: 'CVC ưu tiên.',
+        contexts: 'Sốc giãn mạch',
+      },
+      drugSpec: {
+        isoClass: 'vasopressor',
+        highAlert: true,
+        tallMan: 'NORepinephrine',
+        pk: {
+          weightBasis: 'TBW',
+          onset: '< 1 phút',
+          peak: '1 – 2 phút',
+          duration: '2 – 5 phút',
+          elimination: 'MAO & COMT',
+        },
+        dosing: [
+          {
+            indication: 'Sốc nhiễm khuẩn',
+            route: 'Bơm tiêm điện',
+            dose: '0,02 – 0,5 µg/kg/phút',
+            notes: 'Đích MAP ≥ 65 mmHg',
+          },
+        ],
+        populations: [],
+        safety: {
+          contraindications: ['Thiếu dịch'],
+          adverse: ['Hoại tử khi thoát mạch'],
+          dilutionCompat: ['Glucose 5%'],
+        },
+        quickCalc: {
+          concentrationMgPerMl: '0.016',
+          concentrationLabel: '16 µg/mL',
+          weightBasis: 'TBW',
+          defaultInfusionRate: '0.1',
+          infusionUnit: 'µg/kg/phút',
+          infusionConcMcgPerMl: '16',
+          infusionRangeHint: '0,02 – 0,5 µg/kg/phút',
+          infusionMinRate: '0.02',
+          infusionMaxRate: '0.5',
+          infusionSteps: ['0.05', '0.1', '0.2'],
+          concentrations: [
+            {
+              label: '16 µg/mL (Chuẩn)',
+              mgPerMl: '0.016',
+              mcgPerMl: '16',
+              prepNote: '1 ống 4 mg pha trong 250 mL',
+            },
+            {
+              label: '64 µg/mL (ICU · CVC)',
+              mgPerMl: '0.064',
+              mcgPerMl: '64',
+              prepNote: '4 ống 16 mg pha trong 250 mL qua CVC',
+            },
+          ],
+        },
+        receptorProfile: [
+          { target: 'α1', level: 4, effect: 'Co mạch mạnh' },
+          { target: 'β1', level: 2, effect: 'Tăng co bóp vừa' },
+        ],
+      },
+    };
+
+    const bupiBody: Body = {
+      kind: 'drug',
+      category: 'local_anesthetic',
+      title: 'Bupivacaine · 0,5% (5 mg/mL)',
+      scope: 'Thuốc tê nhóm amide. Phục vụ học tập (non-CDS).',
+      tags: 'BUPIVACAINE LAST',
+      nodes: [],
+      sources: norBody.sources,
+      drug: {
+        form: 'Lọ 0,5% · 5 mg/mL',
+        group: 'Thuốc tê',
+        mechanism: 'Chẹn kênh Na+ phụ thuộc điện thế.',
+        notes: 'Cảnh giác độc tính tim.',
+        contexts: 'Tê tủy sống / tê vùng',
+      },
+      drugSpec: {
+        isoClass: 'local_anesthetic',
+        highAlert: true,
+        tallMan: 'BUPIvacaine',
+        pk: {
+          weightBasis: 'IBW',
+          onset: '5 – 10 phút',
+          peak: '30 – 45 phút',
+          duration: '2 – 8 giờ',
+          elimination: 'Gan CYP3A4',
+        },
+        dosing: [
+          {
+            indication: 'Phong bế thần kinh ngoại biên',
+            route: 'Tê vùng',
+            dose: 'Tối đa 2,5 mg/kg',
+            notes: 'Hút kiểm tra mạch máu',
+          },
+        ],
+        populations: [],
+        safety: {
+          contraindications: ['Tiêm tĩnh mạch'],
+          adverse: ['LAST'],
+          dilutionCompat: ['NaCl 0,9%'],
+        },
+        quickCalc: {
+          concentrationMgPerMl: '5',
+          concentrationLabel: '0,5% · 5 mg/mL',
+          weightBasis: 'IBW',
+          defaultBolusPerKg: '2',
+          bolusUnit: 'mg/kg',
+          bolusRangeHint: '0,5 – 2,5 mg/kg',
+          bolusMinPerKg: '0.5',
+          bolusMaxPerKg: '2.5',
+          maxSingleDoseMg: '175',
+          laMaxMgPerKg: '2.5',
+          laMaxWithEpiMgPerKg: '3',
+          pediatricPresets: true,
+        },
+      },
+    };
+
+    mock.mockImplementation(async (op, args) => {
+      const req = (args as { request: Record<string, unknown> })?.request ?? {};
+      if (op === 'resource_list') {
+        return {
+          items: [
+            {
+              builtin: true,
+              itemId: 'drug-nor',
+              kind: 'drug',
+              category: 'vasoactive',
+              title: norBody.title,
+              source: "Miller's Anesthesia",
+              version: '2024',
+              conflict: false,
+              saved: false,
+              due: null,
+              last: null,
+              isoClass: 'vasopressor',
+              highAlert: true,
+              drugSummary: {
+                weightBasis: 'TBW',
+                onset: '< 1 phút',
+                duration: '2 – 5 phút',
+                primaryDose: '0,02 – 0,5 µg/kg/phút',
+              },
+            },
+            {
+              builtin: true,
+              itemId: 'drug-phe',
+              kind: 'drug',
+              category: 'vasoactive',
+              title: 'Phenylephrine · 100 µg/mL',
+              source: "Miller's Anesthesia",
+              version: '2024',
+              conflict: false,
+              saved: false,
+              due: null,
+              last: null,
+              isoClass: 'vasopressor',
+              highAlert: false,
+              drugSummary: {
+                weightBasis: 'TBW',
+                onset: '< 1 phút',
+                duration: '5 – 15 phút',
+                primaryDose: '50 – 100 µg bolus',
+              },
+            },
+            {
+              builtin: true,
+              itemId: 'drug-bupi',
+              kind: 'drug',
+              category: 'local_anesthetic',
+              title: bupiBody.title,
+              source: "Miller's Anesthesia",
+              version: '2024',
+              conflict: false,
+              saved: false,
+              due: null,
+              last: null,
+              isoClass: 'local_anesthetic',
+              highAlert: true,
+              drugSummary: {
+                weightBasis: 'IBW',
+                onset: '5 – 10 phút',
+                duration: '2 – 8 giờ',
+                primaryDose: 'Tối đa 2,5 mg/kg',
+              },
+            },
+          ],
+          total: 3,
+          hasPersonal: false,
+          dueCount: 0,
+          savedCount: 0,
+          pending: 0,
+          drafts: [],
+          packErrors: [],
+        };
+      }
+      if (op === 'resource_get') {
+        if (req.itemId === 'drug-bupi') {
+          return {
+            itemId: 'drug-bupi',
+            heads: [{ revisionId: 'rev-bupi-1', payload: bupiBody, deleted: false, updated: 1 }],
+            notes: [],
+            due: null,
+            history: [],
+            pack: { packVersion: 'R3', reviewedOn: '2026-12-29' },
+          };
+        }
+        return {
+          itemId: 'drug-nor',
+          heads: [{ revisionId: 'rev-nor-1', payload: norBody, deleted: false, updated: 1 }],
+          notes: [],
+          due: null,
+          history: [],
+          pack: { packVersion: 'R3', reviewedOn: '2026-12-29' },
+        };
+      }
+      return undefined;
+    });
+
+    await act(async () =>
+      root.render(<Resources mode="handbook" initial="drug-nor" openBook={vi.fn()} exit={vi.fn()} />),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // 1. Dải ISO 26825 + Tall-Man + High-Alert + Hồ sơ thụ thể + Bảng so sánh cùng nhóm + Khối Tài liệu tham khảo cuối thẻ
+    expect(container.querySelector('[data-testid="drug-iso-bar"]')?.getAttribute('data-iso-class')).toBe('vasopressor');
+    expect(container.querySelector('[data-testid="drug-tallman"]')?.textContent).toContain('NORepinephrine');
+    expect(container.querySelector('[data-testid="drug-high-alert"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="drug-receptor-profile"]')?.textContent).toContain('α1');
+    expect(container.querySelector('[data-testid="drug-peer-compare"]')?.textContent).toContain('Phenylephrine');
+    expect(container.querySelector('.rs-entry[data-iso-class="vasopressor"]')).not.toBeNull();
+    const refsFooter = container.querySelector('[data-testid="drug-references-footer"]');
+    expect(refsFooter?.textContent).toContain('Tài liệu tham khảo');
+    expect(refsFooter?.textContent).toContain("Miller's Anesthesia");
+    const openPdfRefsBtn = Array.from(refsFooter!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Tra cứu sách PDF'),
+    )!;
+    await act(async () => openPdfRefsBtn.click());
+    expect(container.querySelector('dialog.rs-sources')?.hasAttribute('open')).toBe(true);
+    const closeSourcesBtn = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('dialog.rs-sources button'),
+    ).find((b) => b.textContent?.includes('Đóng nguồn'))!;
+    await act(async () => closeSourcesBtn.click());
+
+    // 2. Đổi nồng độ 16 -> 64 µg/mL: tốc độ mL/giờ giảm 4× (22,5 -> 5,6 mL/giờ) + cập nhật Syringe Prep
+    expect(container.querySelector('[data-testid="drug-quick-calc"]')?.textContent).toContain('22,5 mL/giờ');
+    const conc64 = container.querySelector<HTMLButtonElement>('[data-conc-idx="1"]')!;
+    await act(async () => conc64.click());
+    expect(container.querySelector('[data-testid="drug-quick-calc"]')?.textContent).toContain('5,6 mL/giờ');
+    expect(container.querySelector('[data-testid="drug-syringe-prep"]')?.textContent).toContain('qua CVC');
+
+    // 3. Chạm hàng 0,2 µg/kg/phút trong ma trận chuẩn độ -> cập nhật ngay sang 11,3 mL/giờ
+    const gridRows = container.querySelectorAll<HTMLButtonElement>('.rs-titration-row');
+    expect(gridRows.length).toBe(3);
+    await act(async () => gridRows[2].click());
+    expect(container.querySelector('[data-testid="drug-quick-calc"]')?.textContent).toContain('11,3 mL/giờ');
+
+    // 4. Bật chế độ Active Recall (Ẩn liều & PK) -> che Onset và cho lật từng ô
+    const recallBtn = container.querySelector<HTMLButtonElement>('[data-testid="drug-recall-toggle"]')!;
+    await act(async () => recallBtn.click());
+    expect(recallBtn.getAttribute('aria-pressed')).toBe('true');
+    const recallPills = container.querySelectorAll<HTMLButtonElement>('.rs-recall-pill');
+    expect(recallPills.length).toBeGreaterThanOrEqual(3);
+    await act(async () => recallPills[0].click());
+    expect(container.querySelectorAll('.rs-recall-pill').length).toBe(recallPills.length - 1);
+
+    // 5. Đổi cân nặng sang 80 kg rồi mở Bupivacaine -> giữ nguyên 80 kg trong RAM + thử vượt trần LA Max
+    const w80 = Array.from(container.querySelectorAll<HTMLButtonElement>('.rs-weight-chip')).find(
+      (b) => b.textContent?.trim() === '80 kg',
+    )!;
+    await act(async () => w80.click());
+    const bupiEntry = Array.from(container.querySelectorAll<HTMLButtonElement>('.rs-entry')).find(
+      (b) => b.textContent?.includes('Bupivacaine'),
+    )!;
+    await act(async () => bupiEntry.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    const weightInput = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Cân nặng giả định tính liều thuốc"]',
+    )!;
+    expect(weightInput.value).toBe('80');
+    expect(container.querySelector('[data-testid="drug-la-max-strip"]')?.textContent).toMatch(/200\s+mg/);
+
+    // Nhập liều 3.5 mg/kg vượt trần LA Max (kể cả có Adrenaline) -> hiện cảnh báo đỏ Soft-Stop
+    const bolusInput = container.querySelector<HTMLInputElement>('input[id^="bolus-"]')!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(bolusInput, '3.5');
+      bolusInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="drug-guardrail-danger"]')?.textContent).toContain('LA Max');
+
+    // Đặt lại cân nặng phiên về 60 kg để giữ sạch cho các test sau
+    const reset60 = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Đặt lại cân nặng về 60 kg"]',
+    )!;
+    await act(async () => reset60.click());
+    expect(weightInput.value).toBe('60');
+  } finally {
+    vi.useRealTimers();
+  }
 });

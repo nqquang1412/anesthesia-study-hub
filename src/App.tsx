@@ -1474,7 +1474,9 @@ export function App() {
   } else if (activeSection === 'flashcards') {
     breadcrumbTitle = 'Thẻ ghi nhớ';
   } else if (activeSection === 'resources') {
-    breadcrumbTitle = 'OSCE & Sổ tay';
+    breadcrumbTitle = 'Lưu đồ OSCE';
+  } else if (activeSection === 'handbook') {
+    breadcrumbTitle = 'Sổ tay';
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
   } else if (activeSection === 'dashboard') {
@@ -1542,8 +1544,21 @@ export function App() {
       }
     >
       <SectionDrafts.Provider key={restoreMountKey} value={sectionDrafts}>
-        {activeSection === 'resources' && !isExamFocused && (
+        {(activeSection === 'resources' || activeSection === 'handbook') && !isExamFocused && (
           <Resources
+            mode={activeSection === 'handbook' ? 'handbook' : 'osce'}
+            onModeChange={(nextMode) =>
+              handleSelectSection(nextMode === 'handbook' ? 'handbook' : 'resources')
+            }
+            onTabSynced={(resolved) =>
+              setSection((cur) =>
+                cur === 'resources' || cur === 'handbook'
+                  ? resolved === 'handbook'
+                    ? 'handbook'
+                    : 'resources'
+                  : cur,
+              )
+            }
             initial={station}
             onPracticeChange={setPracticingOsce}
             onDataChanged={notifyDataChanged}
@@ -1569,6 +1584,7 @@ export function App() {
             onJumpToLibrary={handleJumpToLibraryFromWorkbench}
             onOpenFlashcard={handleOpenFlashcardFromPalette}
             onOpenLibrary={() => handleSelectSection('library')}
+            onOpenResource={handleOpenResourceFromPalette}
             onOpenSettings={handleOpenContentSettings}
             activeLibraryBookId={activeBook?.id ?? null}
             onSessionModeChange={setSessionActive}

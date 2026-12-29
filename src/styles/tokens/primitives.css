@@ -132,4 +132,23 @@
   --monitor-capno-light: #A8610D;
   --monitor-spo2-light: #2078AD;
   --monitor-alert: #D9534F;
+  /* Hợp đồng phi văn bản chuẩn ISO 26825:2020 cho nhãn thuốc gây mê (>= 3,0:1 trên nền tối và nền giấy sáng; chỉ dùng cho dải màu, viền và swatch). */
+  --iso-induction-dark: #EAB308;
+  --iso-opioid-dark: #60A5FA;
+  --iso-benzo-dark: #FB8A2E;
+  --iso-nmba-dark: #F05252;
+  --iso-vasopressor-dark: #C084FC;
+  --iso-anticholinergic-dark: #34C77B;
+  --iso-local-dark: #B8C4D4;
+  --iso-antiemetic-dark: #F4A593;
+  --iso-misc-dark: #CBD5E1;
+  --iso-induction-light: #A66F00;
+  --iso-opioid-light: #1D64B8;
+  --iso-benzo-light: #C2510A;
+  --iso-nmba-light: #C82828;
+  --iso-vasopressor-light: #7E3AF2;
+  --iso-anticholinergic-light: #1D7A4C;
+  --iso-local-light: #5A677A;
+  --iso-antiemetic-light: #B85042;
+  --iso-misc-light: #64748B;
 }

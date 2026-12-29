@@ -6,7 +6,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 16,
+    "container": 12,
     "radius": 7,
     "duration": 5,
     "easing": 3,
@@ -67,11 +67,6 @@
     },
     "src/features/library/PdfReaderToolbar.tsx": {
       "style": ["dcb89efabbc1fd099315105c"]
-    },
-    "src/features/resources/resources.css": {
-      "@container": ["6aecd847696b6075ce452c98","7abdb754746a061328f63612","9567fc1d1f5420065acc4086","9814583caa76fa560e6763aa","9dbaf3c64a66a6590b52351a"],
-      "spacing": ["e6822ce8bf3d9fc743e282db"],
-      "spacing-mixed": ["9b189e9c99afadcd1eaeb0ff","d74743ac0ceb75fb82fd4efd"]
     },
     "src/features/studio/ImageEditorCanvas.tsx": {
       "hex": ["2028a94374768f81a31eacca","68d85a94e5020e75a06eb911"],
