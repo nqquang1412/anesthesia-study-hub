@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { __resetStoreGenerationForTest, invalidateStoreGeneration } from '../lib/storeGeneration';
+import { __resetStoreGenerationForTest, invalidateStoreGeneration } from './storeGeneration';
 import { screenPause, useScreenChange } from './screenPause';
 
 const host = (ua: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);

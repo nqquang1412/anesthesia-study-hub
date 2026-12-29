@@ -1,8 +1,8 @@
 import { createStoreWriter, StoreChangedError } from '../../lib/storeGeneration';
 import { useBackLayer } from '../../app/backStack';
 import { useDraftBack } from '../../app/ConfirmDialog';
-import { androidHost, desktopHost, viewportWidth } from '../../app/layout';
-import { screenPause, useScreenChange } from '../../app/screenPause';
+import { androidHost, desktopHost, viewportWidth } from '../../lib/layout';
+import { screenPause, useScreenChange } from '../../lib/screenPause';
 import {
   BookOpen,
   Clock,

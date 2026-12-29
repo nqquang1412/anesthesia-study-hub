@@ -7,6 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke }));
 vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({ label: 'legacy-prefs' }) }));
 
 // Bất kỳ import giá trị nào đến các mô-đun này trong cửa sổ di trú đều làm kiểm thử thất bại.
+vi.mock('./layout', () => { throw Error('Đã nạp layout từ lib'); });
 vi.mock('../app/layout', () => { throw Error('Đã nạp layout'); });
 vi.mock('../features/library/pdfReadingTone', () => { throw Error('Đã nạp giao diện đọc PDF'); });
 vi.mock('../features/workbench/studyPresets', () => { throw Error('Đã nạp danh mục mẫu học'); });

@@ -24,7 +24,7 @@ import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { ProgressBar } from '../../components/ProgressBar';
 import { useConfirm } from '../../app/ConfirmDialog';
 import type { SurfaceMode } from '../../app/AppShell';
-import { READING_FONT } from '../../app/readingFont';
+import { READING_FONT } from '../../lib/readingFont';
 import {
   ashApi,
   type ImportSummary,
