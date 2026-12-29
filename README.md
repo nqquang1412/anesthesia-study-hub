@@ -5,6 +5,7 @@
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
 - **Bản đã phát hành gần nhất:** [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) (tag `603c8de6`, Android `versionCode 5002`; bản trước là [`v0.5.1`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.1)). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
+- [Tra mã nguồn theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình) để tìm nơi giữ trạng thái, lệnh IPC, mã Rust và kiểm thử cho từng thao tác.
 - **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquang1412/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquang1412/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 

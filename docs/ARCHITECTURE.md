@@ -114,3 +114,30 @@ Tệp được ghi nguyên tử sau 300 ms ngừng di chuyển hoặc đổi kí
 
 - **Layer 1 (`ash_sync_v1.zip`):** Xuất/nhập gói sự kiện giữa Windows và Android (SAF) với danh sách `required_blob_sha256s_json`. Nếu máy nhận thiếu sách PDF hoặc thiếu gói QBank, sự kiện liên quan được giữ ở trạng thái **hoãn (`Deferred`)** cho đến khi sách/QBank có mặt, **không** mất dữ liệu và **không** áp dụng trùng (`sync_applied_events` theo `(source_device_id, source_device_seq)`).
 - **Layer 2 (Google Drive scope `drive.file`):** Đồng bộ sự kiện học tập theo thư mục cấu hình (`AnesthesiaStudyHub`), đồng thời hỗ trợ tải lên/tải xuống sách PDF dung lượng lớn (`<= 2 GiB`) dạng streaming đĩa và phục hồi khi ngắt mạng; trạng thái `paused_after_restore` yêu cầu người dùng chọn tiếp tục hoặc đặt lại từ Drive sau khi khôi phục ZIP cục bộ.
+
+---
+
+## 7. Tra mã nguồn theo màn hình
+
+Trên Windows và Android, [AppShell](../src/app/AppShell.tsx) dùng nhãn ngắn khi màn hình hẹp. [App.tsx](../src/App.tsx) điều phối chuyển màn hình. Bảng dưới đây chọn một thao tác cho mỗi nhóm nghiệp vụ. Hai nhóm `studio` và `knowledge` mở ngay trong màn hình khác.
+
+| Mở từ giao diện | Nơi giữ trạng thái | Lệnh IPC → Rust trong Tauri → nghiệp vụ trong `ash-core` | Kiểm thử |
+| --- | --- | --- | --- |
+| Hôm nay | [DashboardView](../src/features/dashboard/DashboardView.tsx) · `snapshot` | `dashboard_get_snapshot` → [analytics.rs](../src-tauri/src/commands/analytics.rs) → [dashboard.rs](../crates/ash-core/src/analytics/dashboard.rs) | [Tổng quan](../src/features/dashboard/DashboardView.test.tsx) |
+| Bàn học / Học | [useWorkbenchSession](../src/features/workbench/useWorkbenchSession.ts) · `sessionState` | `study_create_session` → [study.rs](../src-tauri/src/commands/study.rs) → [qbank/session.rs](../crates/ash-core/src/qbank/session.rs) | [Phiên học](../src/features/workbench/WorkbenchView.test.tsx) |
+| Thư viện | [LibraryView](../src/features/library/LibraryView.tsx) · `books` | `library_list_books` → [library.rs](../src-tauri/src/commands/library.rs) → [library/store.rs](../crates/ash-core/src/library/store.rs) | [Danh sách sách](../src/features/library/LibraryView.test.tsx) |
+| Thẻ ghi nhớ / Thẻ | [FlashcardsView](../src/features/flashcards/FlashcardsView.tsx) · `dueQueue` | `flashcard_get_due_queue` → [flashcards.rs](../src-tauri/src/commands/flashcards.rs) → [flashcards/store.rs](../crates/ash-core/src/flashcards/store.rs) | [Hàng đợi ôn](../src/features/flashcards/FlashcardsAndSwipeStack.test.tsx) |
+| OSCE hoặc Sổ tay | [Resources](../src/features/resources/Resources.tsx) · `catalog` | `resource_list` → [resources.rs](../src-tauri/src/commands/resources.rs) → [resources/mod.rs](../crates/ash-core/src/resources/mod.rs) | [Danh mục](../src/features/resources/ResourcesCatalog.test.tsx) |
+| Cài đặt → Bộ câu hỏi | [SettingsView](../src/features/settings/SettingsView.tsx) · `qbankStats` | `qbank_get_stats` → [slice1.rs](../src-tauri/src/commands/slice1.rs) → [qbank/importer.rs](../crates/ash-core/src/qbank/importer.rs) | [Cài đặt](../src/features/settings/SettingsControls.test.tsx) |
+| Hôm nay → Điểm yếu | [Studio](../src/features/studio/Studio.tsx) · `page` | `studio_report` → [commands/studio.rs](../src-tauri/src/commands/studio.rs) → [studio.rs](../crates/ash-core/src/studio.rs) | [Điểm yếu](../src/features/studio/Studio.test.tsx) |
+| Bàn học → chọn thuật ngữ | [useWorkbenchEvidence](../src/features/workbench/useWorkbenchEvidence.ts) · `termEvidence` | `knowledge_lookup_term` → [library.rs](../src-tauri/src/commands/library.rs) → [knowledge/term_index.rs](../crates/ash-core/src/knowledge/term_index.rs) | [Tra thuật ngữ](../src/features/workbench/WorkbenchView.test.tsx) |
+
+Tìm tên lệnh trong [tauriApi.ts](../src/lib/tauriApi.ts) và đối chiếu với `generate_handler!` trong [lib.rs](../src-tauri/src/lib.rs). Riêng `resource_list` đi qua [request](../src/features/resources/model.ts), còn `Studio` gọi `invoke` trực tiếp.
+
+### Ba thao tác thường gặp
+
+1. **Tạo phiên từ [Bàn học](../src/features/workbench/WorkbenchView.tsx).** `useWorkbenchSession` gọi `studyCreateSession` khi tạo phiên học chính thức, dùng `study_get_session_state` khi mở lại. Luyện nháp có cặp lệnh riêng `practice_create_session` và `practice_get_session` trong cùng [study.rs](../src-tauri/src/commands/study.rs). Xem [xử lý phiên nháp](../crates/ash-core/src/qbank/session/practice.rs) và [kiểm thử phiên học](../crates/ash-core/tests/qbank_session_tests.rs).
+2. **Lấy thẻ đến hạn.** `flashcardGetDueQueue` gửi bộ thẻ và giới hạn mỗi đợt. [Hàm `get_due_flashcard_queue`](../crates/ash-core/src/flashcards/store.rs) lấy danh sách để cập nhật `dueQueue`. Nếu số đếm đúng nhưng thiếu thẻ, đối chiếu bộ lọc và lần tải tiếp theo với [kiểm thử hàng đợi](../crates/ash-core/tests/flashcards_store_tests.rs).
+3. **Tra thuật ngữ.** `useWorkbenchEvidence` gọi `knowledgeLookupTerm` với tên chuẩn. Rust tra `KnowledgeIndex` rồi trả kết quả để [TermInspectorCard](../src/features/knowledge/TermInspectorCard.tsx) hiển thị. Khi thiếu kết quả, xem [kiểm thử chỉ mục](../crates/ash-core/tests/knowledge_index_tests.rs).
+
+Khi có dữ liệu nhưng thiếu hình, lần theo [URL tài nguyên](../src/lib/protocol.ts) đến hai giao thức riêng. [`ashpdf`](../src-tauri/src/protocols/ashpdf.rs) phục vụ ảnh bìa và trang PDF. [`ashmedia`](../src-tauri/src/protocols/ashmedia.rs) phục vụ SVG và ảnh thẻ.
