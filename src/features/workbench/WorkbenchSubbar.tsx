@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useBackLayer } from '../../app/backStack';
-import { useViewportWidth } from '../../app/layout';
-import { useModal } from '../../app/useModal';
+import { useBackLayer } from '../../lib/backStack';
+import { useViewportWidth } from '../../lib/layout';
+import { useModal } from '../../lib/useModal';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import {
   ArrowLeft,

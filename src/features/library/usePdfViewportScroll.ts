@@ -18,7 +18,7 @@ import {
   type PdfSearchHit,
 } from '../../lib/tauriApi';
 import { type NavHistoryEntry, clampPage, clampScale } from './PdfReaderToolbar';
-import { viewportWidth } from '../../app/layout';
+import { viewportWidth } from '../../lib/layout';
 import { createStoreWriter, getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 
 // Sequence rapid close/reopen of the same book, including StrictMode remounts.

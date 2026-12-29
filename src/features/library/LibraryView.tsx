@@ -1,7 +1,7 @@
-import { useBackLayer } from '../../app/backStack';
-import { requestLeave, SectionDrafts, useSectionDraft, useSectionDrafts, useSectionLeave } from '../../app/ConfirmDialog';
-import { desktopHost, usePaneWidth, useViewportHeight, useViewportWidth } from '../../app/layout';
-import { useModal } from '../../app/useModal';
+import { useBackLayer } from '../../lib/backStack';
+import { requestLeave, SectionDrafts, useSectionDraft, useSectionDrafts, useSectionLeave } from '../../components/ConfirmDialog';
+import { desktopHost, usePaneWidth, useViewportHeight, useViewportWidth } from '../../lib/layout';
+import { useModal } from '../../lib/useModal';
 import { isAltChordShortcut, isEditableTarget, isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
 import { ArrowLeft, BookOpen, Maximize2, PanelLeft, PanelLeftClose, X } from 'lucide-react';

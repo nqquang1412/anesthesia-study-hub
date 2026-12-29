@@ -1,6 +1,6 @@
 import { createContext, useContext, useRef, useState } from 'react';
-import { usePaneWidth } from '../../app/layout';
-import { useModal } from '../../app/useModal';
+import { usePaneWidth } from '../../lib/layout';
+import { useModal } from '../../lib/useModal';
 import {
   BookOpen,
   Ellipsis,

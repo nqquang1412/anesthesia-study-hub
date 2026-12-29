@@ -1,6 +1,6 @@
-import { useBackLayer } from '../../app/backStack';
+import { useBackLayer } from '../../lib/backStack';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
-import { useDraftBack } from '../../app/ConfirmDialog';
+import { useDraftBack } from '../../components/ConfirmDialog';
 import { X } from 'lucide-react';
 import {
   type FormEvent,

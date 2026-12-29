@@ -1,7 +1,7 @@
 import { useAndroidAxReset } from './app/androidAxReset';
-import { useBackNavigation } from './app/backStack';
+import { useBackNavigation } from './lib/backStack';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SectionDrafts, useSectionDrafts } from './app/ConfirmDialog';
+import { SectionDrafts, useSectionDrafts } from './components/ConfirmDialog';
 import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
 import {
   normalizeUiFontScale,

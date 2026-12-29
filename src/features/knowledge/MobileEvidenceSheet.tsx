@@ -10,9 +10,9 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { requestLeave, useSectionLeave } from '../../app/ConfirmDialog';
+import { requestLeave, useSectionLeave } from '../../components/ConfirmDialog';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
-import { useModal } from '../../app/useModal';
+import { useModal } from '../../lib/useModal';
 import { formatActionErrorVi } from '../../lib/restoreErrors';
 import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriApi';
 import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';

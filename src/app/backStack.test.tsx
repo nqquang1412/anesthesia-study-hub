@@ -2,11 +2,8 @@ import { act, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BackLayersInert, handleBack, registerBackLayer, useBackLayer, useBackNavigation } from '../lib/backStack';
-import { SectionDrafts, useDraftBack } from '../components/ConfirmDialog';
+import { useDraftBack } from '../components/ConfirmDialog';
 import { openModal, useModal } from '../lib/useModal';
-import * as appBack from './backStack';
-import * as appConfirm from './ConfirmDialog';
-import * as appModal from './useModal';
 
 let host: HTMLElement;
 let root: Root;
@@ -24,20 +21,9 @@ afterEach(() => {
   expect(handleBack()).toBe(false);
 });
 
-it('hai đường dẫn dùng chung ngăn xếp Back, hộp thoại và context bản nháp', () => {
-  expect(appBack.BackLayersInert).toBe(BackLayersInert);
-  expect(appBack.handleBack).toBe(handleBack);
-  expect(appBack.registerBackLayer).toBe(registerBackLayer);
-  expect(appBack.useBackNavigation).toBe(useBackNavigation);
-  expect(appModal.openModal).toBe(openModal);
-  expect(appModal.useModal).toBe(useModal);
-  expect(appConfirm.SectionDrafts).toBe(SectionDrafts);
-  expect(appConfirm.useDraftBack).toBe(useDraftBack);
-});
-
-it('mở xen kẽ hai đường dẫn, Back chờ hết ghép chữ và chỉ đóng một lớp mỗi lần', () => {
+it('Back chờ hết ghép chữ và chỉ đóng một lớp mỗi lần khi có hộp thoại lồng nhau', () => {
   const base = vi.fn(() => 'handled' as const);
-  const unregister = appBack.registerBackLayer(base);
+  const unregister = registerBackLayer(base);
   const outer = document.createElement('dialog');
   const inner = document.createElement('dialog');
   const button = document.createElement('button');
@@ -45,7 +31,7 @@ it('mở xen kẽ hai đường dẫn, Back chờ hết ghép chữ và chỉ đ
   outer.append(inner);
   inner.append(button);
   const closeOuter = openModal(outer);
-  const closeInner = appModal.openModal(inner, button);
+  const closeInner = openModal(inner, button);
   try {
     for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
       for (const key of ['Escape', 'Tab']) {
@@ -61,7 +47,7 @@ it('mở xen kẽ hai đường dẫn, Back chờ hết ghép chữ và chỉ đ
     expect(inner.open).toBe(false);
     expect(outer.open).toBe(true);
     closeInner();
-    expect(appBack.handleBack()).toBe(true);
+    expect(handleBack()).toBe(true);
     expect(outer.open).toBe(false);
     expect(base).not.toHaveBeenCalled();
     closeOuter();

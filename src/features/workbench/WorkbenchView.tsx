@@ -1,8 +1,8 @@
 import './workbenchControls.css';
-import { desktopHost, useLargeTextZoom, usePaneWidth, useViewportWidth } from '../../app/layout';
-import { useScreenChange } from '../../app/screenPause';
-import { useBackLayer } from '../../app/backStack';
-import { requestLeave, SectionDrafts, useConfirm, useSectionDraft, useSectionDrafts } from '../../app/ConfirmDialog';
+import { desktopHost, useLargeTextZoom, usePaneWidth, useViewportWidth } from '../../lib/layout';
+import { useScreenChange } from '../../lib/screenPause';
+import { useBackLayer } from '../../lib/backStack';
+import { requestLeave, SectionDrafts, useConfirm, useSectionDraft, useSectionDrafts } from '../../components/ConfirmDialog';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {

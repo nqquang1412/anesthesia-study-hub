@@ -1,8 +1,8 @@
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { DrugMonograph, type SiblingDrugItem } from './DrugMonograph';
 import { VisualFlowchart } from './VisualFlowchart';
-import { useBackLayer } from '../../app/backStack';
-import { useConfirm } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../lib/backStack';
+import { useConfirm } from '../../components/ConfirmDialog';
 import {
   getStoreGeneration,
   isStoreGenerationCurrent,
