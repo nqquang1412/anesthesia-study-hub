@@ -9843,4 +9843,170 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
     });
     expect(mockedApi.libraryCloseBook).not.toHaveBeenCalledWith(BOOK_MILLER.id);
   });
+
+  it('Tra cứu thuốc nội tuyến trong lời giải MCQ mở Thẻ thuốc ở split-pane và bị khóa 100% ở Strict Exam', async () => {
+    setViewportDesktop(true);
+    const onOpenResource = vi.fn();
+    const drugCatalogMock = {
+      items: [
+        {
+          builtin: true,
+          itemId: 'drug-propofol',
+          kind: 'drug',
+          category: 'iv_anesthetic',
+          title: 'Propofol · đọc nhãn 10 mg/mL',
+          source: 'DailyMed',
+          version: '2024',
+          conflict: false,
+          saved: false,
+          due: null,
+          last: null,
+          isoClass: 'induction',
+          highAlert: true,
+        },
+        {
+          builtin: true,
+          itemId: 'drug-rocuronium',
+          kind: 'drug',
+          category: 'nmba',
+          title: 'Rocuronium · 10 mg/mL',
+          source: "Miller's Anesthesia",
+          version: '2024',
+          conflict: false,
+          saved: false,
+          due: null,
+          last: null,
+          isoClass: 'nmba',
+          highAlert: false,
+        },
+      ],
+      total: 2,
+      pending: 0,
+      packErrors: [],
+      drafts: [],
+    };
+    const propofolDetail = {
+      itemId: 'drug-propofol',
+      heads: [
+        {
+          revisionId: 'rev-pro-1',
+          deleted: false,
+          updated: 1,
+          payload: {
+            kind: 'drug',
+            category: 'iv_anesthetic',
+            title: 'Propofol · đọc nhãn 10 mg/mL',
+            scope: 'Thuốc mê tĩnh mạch nhóm phenol. Phục vụ học tập (non-CDS).',
+            tags: 'PRO',
+            nodes: [],
+            sources: [],
+            drug: {
+              form: 'Nhũ tương 1% · 10 mg/mL',
+              group: 'Thuốc mê tĩnh mạch',
+              mechanism: 'Tăng cường GABA-A.',
+              notes: 'Gây hạ huyết áp và ngưng thở.',
+              contexts: 'Khởi mê & TIVA',
+            },
+            drugSpec: {
+              isoClass: 'induction',
+              highAlert: true,
+              pk: {
+                weightBasis: 'LBW',
+                onset: '15 – 45 giây',
+                peak: '1 – 2 phút',
+                duration: '5 – 10 phút',
+                elimination: 'Gan + ngoài gan',
+              },
+              dosing: [
+                {
+                  indication: 'Khởi mê người lớn',
+                  route: 'IV',
+                  dose: '1,5 – 2,5 mg/kg',
+                  notes: 'Chuẩn độ chậm ở người cao tuổi',
+                },
+              ],
+              populations: [],
+              safety: {
+                contraindications: ['Huyết động mất bù'],
+                adverse: ['Hạ huyết áp'],
+                dilutionCompat: ['Nhũ tương 1% nguyên chất'],
+              },
+            },
+          },
+        },
+      ],
+      notes: [],
+      due: null,
+      history: [],
+    };
+
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'resource_list') return drugCatalogMock;
+      if (cmd === 'resource_get') return propofolDetail;
+      return undefined;
+    });
+
+    // 1. Chế độ Strict Exam đang thi: tuyệt đối KHÔNG gọi resource_list và KHÔNG hiển thị chip thuốc
+    const examState = makeTutorState(false, 1);
+    examState.session.id = 'session-strict-exam-drug-test';
+    examState.session.mode = 'exam';
+    examState.session.status = 'inProgress';
+    examState.activeItem.stem = 'Khởi mê chuỗi nhanh bằng Propofol và Rocuronium.';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialSessionId={examState.session.id}
+          onOpenResource={onOpenResource}
+        />,
+      );
+    });
+    expect(container!.querySelector('[data-testid="workbench-mentioned-drugs"]')).toBeNull();
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith('resource_list', expect.anything());
+
+    // 2. Chế độ Gia sư đã trả lời: hiển thị chip thuốc chuẩn ISO, bấm mở ngay tab Thẻ thuốc ở split-pane
+    const tutorState = makeTutorState(true, 1);
+    tutorState.session.id = 'session-tutor-drug-test';
+    tutorState.activeItem.stem = 'Khởi mê bằng Propofol và giãn cơ Rocuronium.';
+    tutorState.activeItem.keyLearningPoint = 'Propofol có khởi phát nhanh qua thụ thể GABA-A.';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorState);
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialSessionId={tutorState.session.id}
+          onOpenResource={onOpenResource}
+        />,
+      );
+    });
+    // Chờ effect nạp danh mục thuốc Sổ tay hoàn tất
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const chipStrip = container!.querySelector('[data-testid="workbench-mentioned-drugs"]');
+    expect(chipStrip).not.toBeNull();
+    expect(chipStrip?.textContent).toContain('Propofol');
+    expect(chipStrip?.textContent).toContain('Rocuronium');
+
+    const propofolChip = container!.querySelector<HTMLButtonElement>(
+      '[data-testid="workbench-drug-chip-drug-propofol"]',
+    )!;
+    await act(async () => {
+      propofolChip.click();
+    });
+    expect(container!.querySelector('[data-testid="split-drug-tab"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container!.querySelector('[data-testid="split-inline-drug-monograph"]')?.textContent).toContain(
+      '15 – 45 giây',
+    );
+
+    const openFullBtn = container!.querySelector<HTMLButtonElement>(
+      '[data-testid="split-open-drug-handbook-btn"]',
+    )!;
+    await act(async () => {
+      openFullBtn.click();
+    });
+    expect(onOpenResource).toHaveBeenCalledWith('drug-propofol');
+  });
 });

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { openModal } from '../../app/useModal';
 import { MIN_QUESTION, type splitLayout } from './workbenchHelpers';
-import { ArrowLeftRight, BookOpen, ExternalLink, X } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, ExternalLink, Pill, X } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type {
   FlashcardRecord,
@@ -13,6 +13,9 @@ import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from '../library/PdfReaderPane';
+import { DrugMonograph } from '../resources/DrugMonograph';
+import type { MentionedDrug } from '../resources/drugMatcher';
+import type { Detail as ResourceDetail } from '../resources/model';
 
 export interface WorkbenchSplitRightPaneProps {
   showDesktopSplit: boolean;
@@ -21,11 +24,16 @@ export interface WorkbenchSplitRightPaneProps {
   onResize: (percent: number) => void;
   splitSwapped: boolean;
   isDraggingSplitter: boolean;
-  rightTab: 'pdf' | 'inspector';
+  rightTab: 'pdf' | 'inspector' | 'drug';
   selectedTerm: string | null;
   termEvidence: TermEvidenceItem[];
   isLoadingTerm: boolean;
   termError: string | null;
+  matchedTermDrug?: MentionedDrug | null;
+  selectedDrugItemId?: string | null;
+  selectedDrugDetail?: ResourceDetail | null;
+  isLoadingDrug?: boolean;
+  drugError?: string | null;
   evidenceTarget: EvidenceTarget | null;
   evidenceBookError: string | null;
   isLoadingEvidenceBook: boolean;
@@ -36,14 +44,17 @@ export interface WorkbenchSplitRightPaneProps {
   draftStore: HighlightDraftStore;
   hasJumpToLibrary: boolean;
   hasOpenLibrary: boolean;
+  hasOpenResource?: boolean;
   onSplitterPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onChangeRightTab: (tab: 'pdf' | 'inspector') => void;
+  onChangeRightTab: (tab: 'pdf' | 'inspector' | 'drug') => void;
   onToggleSplitSwapped: () => void;
   onJumpToLibraryCleanly: (
     bookId: string,
     pageIndex: number,
     highlightId?: string | null,
   ) => void;
+  onOpenInlineDrug?: (itemId: string) => void;
+  onOpenDrugInHandbook?: (itemId: string) => void;
   onCloseSplitPane: () => void;
   onOpenEvidence: (
     bookId: string,
@@ -72,6 +83,11 @@ export function WorkbenchSplitRightPane({
   termEvidence,
   isLoadingTerm,
   termError,
+  matchedTermDrug = null,
+  selectedDrugItemId = null,
+  selectedDrugDetail = null,
+  isLoadingDrug = false,
+  drugError = null,
   evidenceTarget,
   evidenceBookError,
   isLoadingEvidenceBook,
@@ -82,10 +98,13 @@ export function WorkbenchSplitRightPane({
   draftStore,
   hasJumpToLibrary,
   hasOpenLibrary,
+  hasOpenResource = false,
   onSplitterPointerDown,
   onChangeRightTab,
   onToggleSplitSwapped,
   onJumpToLibraryCleanly,
+  onOpenInlineDrug,
+  onOpenDrugInHandbook,
   onCloseSplitPane,
   onOpenEvidence,
   onCreateFlashcardFromTerm,
@@ -210,6 +229,29 @@ export function WorkbenchSplitRightPane({
                 {selectedTerm ? `Thuật ngữ, ${selectedTerm}` : 'Thuật ngữ'}
               </span>
             </button>
+            {selectedDrugItemId && (
+              <button
+                type="button"
+                data-testid="split-drug-tab"
+                title={
+                  selectedDrugDetail?.heads?.[0]?.payload.title
+                    ? `Thẻ thuốc · ${selectedDrugDetail.heads[0].payload.title}`
+                    : 'Thẻ thuốc'
+                }
+                aria-pressed={rightTab === 'drug'}
+                onClick={() => onChangeRightTab('drug')}
+                className={`ash-btn split-drug-tab${rightTab === 'drug' ? ' is-active' : ''}`}
+                data-variant="secondary"
+                data-size="sm"
+              >
+                <Pill size={12} aria-hidden="true" />
+                <span className="truncate">
+                  {selectedDrugDetail?.heads?.[0]?.payload.title
+                    ? selectedDrugDetail.heads[0].payload.title.split('·')[0].trim()
+                    : 'Thẻ thuốc'}
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="split-controls">
@@ -236,6 +278,21 @@ export function WorkbenchSplitRightPane({
                 data-size="sm"
               >
                 <ArrowLeftRight size={12} aria-hidden="true" />
+              </button>
+            )}
+            {rightTab === 'drug' && selectedDrugItemId && hasOpenResource && onOpenDrugInHandbook && (
+              <button
+                type="button"
+                data-testid="split-open-drug-handbook-btn"
+                onClick={() => onOpenDrugInHandbook(selectedDrugItemId)}
+                className="ash-btn"
+                data-variant="secondary"
+                data-size="sm"
+                aria-label="Mở đầy đủ trong Sổ tay"
+                title="Mở đầy đủ chuyên khảo thuốc trong Sổ tay"
+              >
+                <ExternalLink size={12} aria-hidden="true" />
+                <span className="split-library-label">Sổ tay</span>
               </button>
             )}
             {rightTab === 'pdf' && evidenceTarget && hasJumpToLibrary && (
@@ -273,13 +330,43 @@ export function WorkbenchSplitRightPane({
         </div>
 
         <div className="split-body" data-tab={rightTab}>
-          {rightTab === 'inspector' ? (
+          {rightTab === 'drug' ? (
+            drugError ? (
+              <div className="study-alert text-label" role="alert">
+                {drugError}
+              </div>
+            ) : isLoadingDrug || !selectedDrugDetail?.heads?.[0] ? (
+              <div className="study-empty-box text-label" role="status" aria-busy="true">
+                Đang mở chuyên khảo thuốc từ Sổ tay...
+              </div>
+            ) : (
+              <div className="split-drug-pane" data-testid="split-inline-drug-monograph">
+                <header className="split-drug-head">
+                  <h3 className="split-drug-title">
+                    {selectedDrugDetail.heads[0].payload.title}
+                  </h3>
+                  {selectedDrugDetail.heads[0].payload.scope && (
+                    <p className="split-drug-scope">
+                      {selectedDrugDetail.heads[0].payload.scope}
+                    </p>
+                  )}
+                </header>
+                <DrugMonograph
+                  body={selectedDrugDetail.heads[0].payload}
+                  stationKey={`${selectedDrugDetail.itemId}:${selectedDrugDetail.heads[0].revisionId}`}
+                  compact
+                />
+              </div>
+            )
+          ) : rightTab === 'inspector' ? (
             selectedTerm ? (
               <TermInspectorCard
                 term={selectedTerm}
                 items={termEvidence}
                 isLoading={isLoadingTerm}
                 errorMessage={termError}
+                matchedDrug={matchedTermDrug}
+                onOpenDrug={onOpenInlineDrug}
                 onOpenEvidence={(bookId, pageIndex, highlightId) =>
                   onOpenEvidence(bookId, pageIndex, highlightId)
                 }

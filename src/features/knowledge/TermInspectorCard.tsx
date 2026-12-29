@@ -1,5 +1,6 @@
-import { BookOpen, Bookmark, ExternalLink, Highlighter, Layers, X } from 'lucide-react';
+import { BookOpen, Bookmark, ExternalLink, Highlighter, Layers, Pill, X } from 'lucide-react';
 import { type TermEvidenceItem, type TermSourceKind } from '../../lib/tauriApi';
+import type { MentionedDrug } from '../resources/drugMatcher';
 import './knowledge.css';
 
 export interface TermInspectorCardProps {
@@ -8,6 +9,8 @@ export interface TermInspectorCardProps {
   isLoading?: boolean;
   errorMessage?: string | null;
   compact?: boolean;
+  matchedDrug?: MentionedDrug | null;
+  onOpenDrug?: (itemId: string) => void;
   onOpenEvidence: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onOpenInLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onCreateFlashcardFromTerm?: (term: string, item?: TermEvidenceItem) => void;
@@ -65,6 +68,8 @@ export function TermInspectorCard({
   isLoading = false,
   errorMessage = null,
   compact = false,
+  matchedDrug = null,
+  onOpenDrug,
   onOpenEvidence,
   onOpenInLibrary,
   onCreateFlashcardFromTerm,
@@ -106,6 +111,34 @@ export function TermInspectorCard({
       {errorMessage && (
         <div className="term-inspector-alert rounded-lg border px-3 py-2 text-label">
           {errorMessage}
+        </div>
+      )}
+
+      {matchedDrug && onOpenDrug && (
+        <div className="term-inspector-drug-link" data-testid="term-inspector-drug-link">
+          <span className="term-inspector-drug-meta">
+            {matchedDrug.isoClass && (
+              <span
+                className="rs-drug-chip-dot"
+                data-iso-class={matchedDrug.isoClass}
+                data-striped={matchedDrug.isoClass === 'nmba_reversal' ? 'true' : undefined}
+                aria-hidden="true"
+              />
+            )}
+            <span>
+              Sổ tay thuốc: <strong>{matchedDrug.shortName}</strong>
+            </span>
+          </span>
+          <button
+            type="button"
+            className="ash-btn min-h-touch"
+            data-variant="secondary"
+            data-size="sm"
+            onClick={() => onOpenDrug(matchedDrug.itemId)}
+          >
+            <Pill size={12} aria-hidden="true" />
+            <span>Mở thẻ thuốc · Sổ tay</span>
+          </button>
         </div>
       )}
 

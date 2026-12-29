@@ -21,6 +21,7 @@ import { type InlineClozeDraft, InlineClozeDrawer } from '../flashcards/InlineCl
 import { MobileEvidenceSheet } from '../knowledge/MobileEvidenceSheet';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
+import { findMatchingDrugForTerm } from '../resources/drugMatcher';
 import { StudySetupPanel } from './StudySetupPanel';
 import { ExamResults } from './ExamResults';
 import { ExamReviewActions, ExamReviewBar } from './ExamReview';
@@ -65,6 +66,7 @@ export interface WorkbenchViewProps {
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext) => void;
   onOpenFlashcard?: (flashcardId: string) => void;
   onOpenLibrary?: () => void;
+  onOpenResource?: (itemId: string) => void;
   onOpenSettings?: () => void;
   activeLibraryBookId?: string | null;
   onSessionModeChange?: (active: boolean) => void;
@@ -89,6 +91,7 @@ export function WorkbenchView({
   onJumpToLibrary,
   onOpenFlashcard,
   onOpenLibrary,
+  onOpenResource,
   onOpenSettings,
   activeLibraryBookId = null,
   onFocusedModeChange,
@@ -360,6 +363,7 @@ export function WorkbenchView({
     leaveReader,
     leaveSplit,
     onJumpToLibrary: onJumpToLibrary ? handleJumpToLibraryWithContext : undefined,
+    onOpenResource,
     onDataChanged,
   });
 
@@ -1099,6 +1103,8 @@ export function WorkbenchView({
         inlineClozeSeed={evidence.inlineClozeSeed}
         clozeDraftRef={clozeDraftRef}
         linkedCards={evidence.linkedCards}
+        catalogDrugs={isStrictExam ? [] : evidence.catalogDrugs}
+        selectedDrugItemId={isStrictExam ? null : evidence.selectedDrugItemId}
         loadingClozeOrdinal={loadingClozeOrdinal}
         onJumpSessionOrdinal={jump}
         onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
@@ -1108,6 +1114,11 @@ export function WorkbenchView({
         onTogglePreviewOptionStrike={preview.handleTogglePreviewOptionStrike}
         onSelectTerm={(term) => leaveReader(() => void evidence.handleSelectTerm(term))}
         onResolveCitation={(src) => void evidence.handleResolveCitation(src)}
+        onOpenInlineDrug={
+          !isStrictExam
+            ? (itemId) => leaveReader(() => void evidence.handleOpenInlineDrug(itemId))
+            : undefined
+        }
         onOpenCreateCard={!isStrictExam ? openCloze : undefined}
         onOpenLinkedCard={!isStrictExam ? onOpenFlashcard : undefined}
         onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
@@ -1129,6 +1140,15 @@ export function WorkbenchView({
             termEvidence={evidence.termEvidence}
             isLoadingTerm={evidence.isLoadingTerm}
             termError={evidence.termError}
+            matchedTermDrug={
+              isStrictExam
+                ? null
+                : findMatchingDrugForTerm(evidence.selectedTerm, evidence.catalogDrugs)
+            }
+            selectedDrugItemId={isStrictExam ? null : evidence.selectedDrugItemId}
+            selectedDrugDetail={isStrictExam ? null : evidence.selectedDrugDetail}
+            isLoadingDrug={evidence.isLoadingDrug}
+            drugError={evidence.drugError}
             evidenceTarget={evidence.evidenceTarget}
             evidenceBookError={evidence.evidenceBookError}
             isLoadingEvidenceBook={evidence.isLoadingEvidenceBook}
@@ -1139,6 +1159,7 @@ export function WorkbenchView({
             draftStore={draftStore}
             hasJumpToLibrary={Boolean(onJumpToLibrary)}
             hasOpenLibrary={Boolean(onOpenLibrary)}
+            hasOpenResource={Boolean(onOpenResource)}
             onSplitterPointerDown={evidence.handleSplitterPointerDown}
             onChangeRightTab={(tab) => {
               if (tab === evidence.rightTab) return;
@@ -1146,6 +1167,14 @@ export function WorkbenchView({
             }}
             onToggleSplitSwapped={() => setSplitSwapped((prev) => !prev)}
             onJumpToLibraryCleanly={evidence.handleJumpToLibraryCleanly}
+            onOpenInlineDrug={
+              !isStrictExam
+                ? (itemId) => leaveReader(() => void evidence.handleOpenInlineDrug(itemId))
+                : undefined
+            }
+            onOpenDrugInHandbook={
+              !isStrictExam && onOpenResource ? evidence.handleJumpToResourceCleanly : undefined
+            }
             onCloseSplitPane={() => leaveReader(handleCloseSplitPane)}
             onOpenEvidence={openEvidence}
             onCreateFlashcardFromTerm={(...args) =>
@@ -1214,6 +1243,8 @@ export function WorkbenchView({
             isLoading={evidence.isLoadingTerm}
             errorMessage={evidence.termError}
             compact={true}
+            matchedDrug={findMatchingDrugForTerm(evidence.selectedTerm, evidence.catalogDrugs)}
+            onOpenDrug={(itemId) => void evidence.handleOpenInlineDrug(itemId)}
             onOpenEvidence={(bookId, pageIndex, highlightId) =>
               openEvidence(bookId, pageIndex, highlightId)
             }
@@ -1242,6 +1273,13 @@ export function WorkbenchView({
           onRequestClose={leaveSheet}
           onClose={() => evidence.setMobileSheetOpen(false)}
           onOpenInLibrary={onJumpToLibrary ? evidence.handleJumpToLibraryCleanly : undefined}
+          drugMode={evidence.mobileSheetMode === 'drug'}
+          drugDetail={evidence.selectedDrugDetail}
+          isLoadingDrug={evidence.isLoadingDrug}
+          drugError={evidence.drugError}
+          onOpenDrugInHandbook={
+            onOpenResource ? evidence.handleJumpToResourceCleanly : undefined
+          }
         />
         </SectionDrafts.Provider>
       )}

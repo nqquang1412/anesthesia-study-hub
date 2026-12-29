@@ -18,10 +18,18 @@ import {
   type TermEvidenceItem,
 } from '../../lib/tauriApi';
 import { formatActionErrorVi } from '../../lib/restoreErrors';
+import { getStoreGeneration } from '../../lib/storeGeneration';
 import type { InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import type { PdfHighlightClozeTarget } from '../library/PdfReaderPane';
+import type { CatalogDrugEntry } from '../resources/drugMatcher';
+import {
+  message as formatResourceError,
+  request as requestResource,
+  type Catalog as ResourceCatalog,
+  type Detail as ResourceDetail,
+} from '../resources/model';
 import {
   type WorkbenchViewMode,
   closeBookSafely,
@@ -46,6 +54,7 @@ export interface UseWorkbenchEvidenceOptions {
   leaveReader: (next: () => void) => void;
   leaveSplit: (next: () => void) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  onOpenResource?: (itemId: string) => void;
   onDataChanged?: () => void;
 }
 
@@ -65,9 +74,12 @@ export function useWorkbenchEvidence({
   leaveReader,
   leaveSplit,
   onJumpToLibrary,
+  onOpenResource,
   onDataChanged,
 }: UseWorkbenchEvidenceOptions) {
   const termLookupSeqRef = useRef(0);
+  const drugLookupSeqRef = useRef(0);
+  const drugCatalogGenRef = useRef<number | null>(null);
   const citationSeqRef = useRef(0);
   const citationReturn = useRef<{ seq: number; index: number } | null>(null);
   const evidenceBookSeqRef = useRef(0);
@@ -82,7 +94,7 @@ export function useWorkbenchEvidence({
   const [splitPct, setSplitPct] = useState<number>(52);
   const [splitSwapped, setSplitSwapped] = useState<boolean>(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState<boolean>(false);
-  const [rightTab, setRightTab] = useState<'pdf' | 'inspector'>('pdf');
+  const [rightTab, setRightTab] = useState<'pdf' | 'inspector' | 'drug'>('pdf');
   const splitOpenRef = useRef(splitOpen);
   splitOpenRef.current = splitOpen;
   const rightTabRef = useRef(rightTab);
@@ -92,6 +104,13 @@ export function useWorkbenchEvidence({
   const [termEvidence, setTermEvidence] = useState<TermEvidenceItem[]>([]);
   const [isLoadingTerm, setIsLoadingTerm] = useState<boolean>(false);
   const [termError, setTermError] = useState<string | null>(null);
+
+  const [catalogDrugs, setCatalogDrugs] = useState<CatalogDrugEntry[]>([]);
+  const [selectedDrugItemId, setSelectedDrugItemId] = useState<string | null>(null);
+  const [selectedDrugDetail, setSelectedDrugDetail] = useState<ResourceDetail | null>(null);
+  const [isLoadingDrug, setIsLoadingDrug] = useState<boolean>(false);
+  const [drugError, setDrugError] = useState<string | null>(null);
+  const [mobileSheetMode, setMobileSheetMode] = useState<'pdf' | 'drug'>('pdf');
 
   const [citationStatus, setCitationStatus] = useState<string | null>(null);
   const [resolvingCitationSource, setResolvingCitationSource] = useState<string | null>(null);
@@ -142,6 +161,55 @@ export function useWorkbenchEvidence({
         }
       });
   }, [revealedQuestionId, unmountedRef]);
+
+  // Nạp danh mục thuốc Sổ tay nhẹ 1 lần theo storeGeneration khi không ở Strict Exam và đã lộ lời giải/thuật ngữ.
+  useEffect(() => {
+    if (isStrictExam || (revealedQuestionId === null && selectedTerm === null)) {
+      return;
+    }
+    const gen = getStoreGeneration();
+    if (drugCatalogGenRef.current === gen) {
+      return;
+    }
+    drugCatalogGenRef.current = gen;
+    let cancelled = false;
+    void Promise.resolve(
+      requestResource<ResourceCatalog>('resource_list', {
+        osce: false,
+        filter: 'drug',
+        query: '',
+        offset: 0,
+      }),
+    )
+      .then((cat) => {
+        if (cancelled || unmountedRef.current || !cat || !Array.isArray(cat.items)) {
+          return;
+        }
+        const drugs: CatalogDrugEntry[] = cat.items
+          .filter(
+            (item) =>
+              Boolean(item) &&
+              item.kind === 'drug' &&
+              typeof item.itemId === 'string' &&
+              typeof item.title === 'string',
+          )
+          .map((item) => ({
+            itemId: item.itemId,
+            title: item.title,
+            isoClass: item.isoClass,
+            highAlert: item.highAlert,
+          }));
+        setCatalogDrugs(drugs);
+      })
+      .catch(() => {
+        if (!cancelled && drugCatalogGenRef.current === gen) {
+          drugCatalogGenRef.current = null;
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isStrictExam, revealedQuestionId, selectedTerm, unmountedRef]);
 
   const handleInlineCardSaved = useCallback(
     (card: FlashcardRecord) => {
@@ -217,7 +285,11 @@ export function useWorkbenchEvidence({
         return;
       }
       syncEvidencePage();
-      if (mobileSheetOpen && evidenceTarget) {
+      if (mobileSheetOpen && mobileSheetMode === 'drug' && selectedDrugItemId) {
+        setMobileSheetOpen(false);
+        setRightTab('drug');
+        setSplitOpen(true);
+      } else if (mobileSheetOpen && evidenceTarget) {
         setMobileSheetOpen(false);
         setRightTab('pdf');
         setSplitOpen(true);
@@ -228,10 +300,15 @@ export function useWorkbenchEvidence({
       return;
     }
 
-    if (!isStrictExam && splitOpen && rightTab === 'pdf' && evidenceTarget) {
+    if (!isStrictExam && splitOpen && rightTab === 'drug' && selectedDrugItemId) {
+      setSplitOpen(false);
+      setMobileSheetMode('drug');
+      setMobileSheetOpen(true);
+    } else if (!isStrictExam && splitOpen && rightTab === 'pdf' && evidenceTarget) {
       syncEvidencePage();
       preserveDesktopBookRef.current = evidenceTarget.bookId;
       setSplitOpen(false);
+      setMobileSheetMode('pdf');
       setMobileSheetOpen(true);
     } else if (splitOpen) {
       setSplitOpen(false);
@@ -242,6 +319,8 @@ export function useWorkbenchEvidence({
     isStrictExam,
     isWideSplit,
     mobileSheetOpen,
+    mobileSheetMode,
+    selectedDrugItemId,
     evidenceTarget,
     selectedTerm,
     revealedQuestionId,
@@ -412,10 +491,73 @@ export function useWorkbenchEvidence({
         setSplitOpen(true);
         setMobileSheetOpen(false);
       } else {
+        setMobileSheetMode('pdf');
         setMobileSheetOpen(true);
       }
     },
     [isStrictExam, books, isDesktop],
+  );
+
+  const handleOpenInlineDrug = useCallback(
+    async (itemId: string) => {
+      if (isStrictExam || !itemId.trim()) {
+        return;
+      }
+      const seq = ++drugLookupSeqRef.current;
+      setSelectedDrugItemId(itemId);
+      setDrugError(null);
+      setIsLoadingDrug(true);
+
+      if (isDesktop) {
+        setRightTab('drug');
+        setSplitOpen(true);
+        setMobileSheetOpen(false);
+      } else {
+        setSelectedTerm(null);
+        setMobileSheetMode('drug');
+        setMobileSheetOpen(true);
+      }
+
+      try {
+        const detail = await requestResource<ResourceDetail>('resource_get', { itemId });
+        if (unmountedRef.current || drugLookupSeqRef.current !== seq) {
+          return;
+        }
+        if (!detail || !Array.isArray(detail.heads) || !detail.heads[0]?.payload) {
+          setDrugError('Không tìm thấy chuyên khảo thuốc trong Sổ tay.');
+          setSelectedDrugDetail(null);
+        } else {
+          setSelectedDrugDetail(detail);
+        }
+      } catch (err) {
+        if (!unmountedRef.current && drugLookupSeqRef.current === seq) {
+          setDrugError(formatResourceError(err));
+          setSelectedDrugDetail(null);
+        }
+      } finally {
+        if (!unmountedRef.current && drugLookupSeqRef.current === seq) {
+          setIsLoadingDrug(false);
+        }
+      }
+    },
+    [isStrictExam, isDesktop, unmountedRef],
+  );
+
+  const handleJumpToResourceCleanly = useCallback(
+    (itemId: string) => {
+      if (isStrictExam || !onOpenResource) {
+        return;
+      }
+      leaveSplit(() => {
+        flushSync(() => {
+          setSplitOpen(false);
+          setMobileSheetOpen(false);
+          setInlineClozeSeed(null);
+        });
+        onOpenResource(itemId);
+      });
+    },
+    [isStrictExam, leaveSplit, onOpenResource],
   );
 
   const handleResolveCitation = useCallback(
@@ -690,22 +832,38 @@ export function useWorkbenchEvidence({
   const resetForPreviewDetail = useCallback(() => {
     citationSeqRef.current++;
     termLookupSeqRef.current++;
+    drugLookupSeqRef.current++;
     resolvingCitationRef.current = false;
     setResolvingCitationSource(null);
     setInlineClozeSeed(null);
     setCitationStatus(null);
     setSelectedTerm(null);
     setTermEvidence([]);
+    setSelectedDrugItemId(null);
+    setSelectedDrugDetail(null);
+    setDrugError(null);
+    setIsLoadingDrug(false);
+    if (rightTabRef.current === 'drug') {
+      setRightTab('pdf');
+      setSplitOpen(false);
+    }
   }, []);
 
   const resetForStrictExam = useCallback(() => {
     citationSeqRef.current++;
     termLookupSeqRef.current++;
+    drugLookupSeqRef.current++;
     resolvingCitationRef.current = false;
     setResolvingCitationSource(null);
     setSplitOpen(false);
     setMobileSheetOpen(false);
+    setMobileSheetMode('pdf');
+    setRightTab('pdf');
     setSelectedTerm(null);
+    setSelectedDrugItemId(null);
+    setSelectedDrugDetail(null);
+    setDrugError(null);
+    setIsLoadingDrug(false);
     setInlineClozeSeed(null);
     setLinkedCards([]);
   }, []);
@@ -713,20 +871,36 @@ export function useWorkbenchEvidence({
   const resetBeforeSessionOpen = useCallback(() => {
     splitOpenRef.current = false;
     rightTabRef.current = 'pdf';
+    drugLookupSeqRef.current++;
     setSplitOpen(false);
     setRightTab('pdf');
+    setMobileSheetOpen(false);
+    setMobileSheetMode('pdf');
+    setSelectedDrugItemId(null);
+    setSelectedDrugDetail(null);
+    setDrugError(null);
+    setIsLoadingDrug(false);
     setInlineClozeSeed(null);
   }, []);
 
   const syncAfterSessionStateApplied = useCallback((_next: StudySessionStateDto) => {
     citationSeqRef.current++;
     termLookupSeqRef.current++;
+    drugLookupSeqRef.current++;
     resolvingCitationRef.current = false;
     setResolvingCitationSource(null);
     setCitationStatus(null);
     setSelectedTerm(null);
     setTermEvidence([]);
     setTermError(null);
+    setSelectedDrugItemId(null);
+    setSelectedDrugDetail(null);
+    setDrugError(null);
+    setIsLoadingDrug(false);
+    if (rightTabRef.current === 'drug') {
+      setRightTab('pdf');
+      setSplitOpen(false);
+    }
   }, []);
 
   return {
@@ -744,6 +918,12 @@ export function useWorkbenchEvidence({
     termEvidence,
     isLoadingTerm,
     termError,
+    catalogDrugs,
+    selectedDrugItemId,
+    selectedDrugDetail,
+    isLoadingDrug,
+    drugError,
+    mobileSheetMode,
     citationStatus,
     resolvingCitationSource,
     isResolvingCitation,
@@ -761,6 +941,8 @@ export function useWorkbenchEvidence({
     handleInlineCardSaved,
     handleSelectTerm,
     openEvidence,
+    handleOpenInlineDrug,
+    handleJumpToResourceCleanly,
     handleResolveCitation,
     handleCloseSplitPane,
     handleToggleSplitPane,

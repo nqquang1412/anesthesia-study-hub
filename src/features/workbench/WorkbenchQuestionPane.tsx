@@ -21,6 +21,11 @@ import type {
   StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { parseClozeSegments } from '../flashcards/cloze';
+import {
+  findMentionedDrugs,
+  type CatalogDrugEntry,
+  type MentionedDrug,
+} from '../resources/drugMatcher';
 import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
@@ -147,8 +152,11 @@ interface StudyCoreSectionProps {
   selectedTerm: string | null;
   isWrongVerdict: boolean;
   linkedCards: readonly FlashcardRecord[];
+  mentionedDrugs: readonly MentionedDrug[];
+  selectedDrugItemId?: string | null;
   onSelectTerm: (term: string) => void;
   onResolveCitation: (source: string) => void;
+  onOpenInlineDrug?: (itemId: string) => void;
   onOpenCreateCard?: () => void;
   onOpenLinkedCard?: (cardId: string) => void;
 }
@@ -167,8 +175,11 @@ function StudyCoreSection({
   selectedTerm,
   isWrongVerdict,
   linkedCards,
+  mentionedDrugs,
+  selectedDrugItemId,
   onSelectTerm,
   onResolveCitation,
+  onOpenInlineDrug,
   onOpenCreateCard,
   onOpenLinkedCard,
 }: StudyCoreSectionProps) {
@@ -191,10 +202,18 @@ function StudyCoreSection({
   const hasCoreText = Boolean(splitPoint?.mainText?.trim());
   const hasTip = Boolean(attendingTip?.trim());
   const hasDiscrepancy = Boolean(splitPoint?.discrepancyText?.trim());
+  const hasMentionedDrugs = mentionedDrugs.length > 0 && Boolean(onOpenInlineDrug);
   const hasCitations = citationSources.length > 0 || Boolean(citationStatus);
   const hasCardControls = Boolean(onOpenCreateCard) || linkedCards.length > 0;
 
-  if (!hasCoreText && !hasTip && !hasDiscrepancy && !hasCitations && !hasCardControls) {
+  if (
+    !hasCoreText &&
+    !hasTip &&
+    !hasDiscrepancy &&
+    !hasMentionedDrugs &&
+    !hasCitations &&
+    !hasCardControls
+  ) {
     return null;
   }
 
@@ -238,6 +257,37 @@ function StudyCoreSection({
             selectedTerm={selectedTerm}
             onSelectTerm={onSelectTerm}
           />
+        </div>
+      )}
+
+      {hasMentionedDrugs && onOpenInlineDrug && (
+        <div className="study-mentioned-drugs" data-testid="workbench-mentioned-drugs">
+          <span className="study-citations-heading text-label font-medium">
+            Tra nhanh thuốc trong ca này
+          </span>
+          <div className="study-drug-chips">
+            {mentionedDrugs.map((drug) => (
+              <button
+                key={drug.itemId}
+                type="button"
+                className="ash-chip study-drug-chip"
+                data-size="sm"
+                data-testid={`workbench-drug-chip-${drug.itemId}`}
+                aria-pressed={selectedDrugItemId === drug.itemId}
+                onClick={() => onOpenInlineDrug(drug.itemId)}
+              >
+                {drug.isoClass && (
+                  <span
+                    className="rs-drug-chip-dot"
+                    data-iso-class={drug.isoClass}
+                    data-striped={drug.isoClass === 'nmba_reversal' ? 'true' : undefined}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{drug.shortName}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -386,6 +436,8 @@ export interface WorkbenchQuestionPaneProps {
   inlineClozeSeed: InlineClozeSeed | null;
   clozeDraftRef?: RefObject<InlineClozeDraft | null>;
   linkedCards?: readonly FlashcardRecord[];
+  catalogDrugs?: readonly CatalogDrugEntry[];
+  selectedDrugItemId?: string | null;
   loadingClozeOrdinal?: number | null;
   onJumpSessionOrdinal: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
@@ -395,6 +447,7 @@ export interface WorkbenchQuestionPaneProps {
   onTogglePreviewOptionStrike: (optionOrdinal: number) => void;
   onSelectTerm: (term: string) => void;
   onResolveCitation: (source: string) => void;
+  onOpenInlineDrug?: (itemId: string) => void;
   onOpenCreateCard?: () => void;
   onOpenLinkedCard?: (cardId: string) => void;
   onCloseInlineCloze: () => void;
@@ -439,6 +492,8 @@ export function WorkbenchQuestionPane({
   inlineClozeSeed,
   clozeDraftRef,
   linkedCards = [],
+  catalogDrugs = [],
+  selectedDrugItemId = null,
   loadingClozeOrdinal = null,
   onJumpSessionOrdinal,
   onPauseOrResumeTutor,
@@ -448,6 +503,7 @@ export function WorkbenchQuestionPane({
   onTogglePreviewOptionStrike,
   onSelectTerm,
   onResolveCitation,
+  onOpenInlineDrug,
   onOpenCreateCard,
   onOpenLinkedCard,
   onCloseInlineCloze,
@@ -546,6 +602,36 @@ export function WorkbenchQuestionPane({
     if (!previewDetail) return [];
     return [...previewDetail.stemTermSpans, ...previewDetail.keyLearningTermSpans];
   }, [previewDetail]);
+
+  const sessionMentionedDrugs = useMemo<MentionedDrug[]>(() => {
+    if (isStrictExam || !revealSessionAnswers || !activeItem || catalogDrugs.length === 0) {
+      return [];
+    }
+    return findMentionedDrugs(
+      [
+        activeItem.stem,
+        activeItem.keyLearningPoint,
+        activeItem.attendingTip,
+        ...activeItem.options.flatMap((o) => [o.optionText, o.rationale]),
+      ],
+      catalogDrugs,
+    );
+  }, [isStrictExam, revealSessionAnswers, activeItem, catalogDrugs]);
+
+  const previewMentionedDrugs = useMemo<MentionedDrug[]>(() => {
+    if (isStrictExam || !previewChecked || !previewDetail || catalogDrugs.length === 0) {
+      return [];
+    }
+    return findMentionedDrugs(
+      [
+        previewDetail.stem,
+        previewDetail.keyLearningPoint,
+        previewDetail.attendingTip,
+        ...previewDetail.options.flatMap((o) => [o.optionText, o.rationale]),
+      ],
+      catalogDrugs,
+    );
+  }, [isStrictExam, previewChecked, previewDetail, catalogDrugs]);
 
   const renderVerdictAndHistory = (params: {
     options: readonly DeskOption[];
@@ -954,8 +1040,11 @@ export function WorkbenchQuestionPane({
                       selectedTerm={selectedTerm}
                       isWrongVerdict={activeItem.isCorrect === false}
                       linkedCards={linkedCards}
+                      mentionedDrugs={sessionMentionedDrugs}
+                      selectedDrugItemId={selectedDrugItemId}
                       onSelectTerm={onSelectTerm}
                       onResolveCitation={onResolveCitation}
+                      onOpenInlineDrug={onOpenInlineDrug}
                       onOpenCreateCard={onOpenCreateCard}
                       onOpenLinkedCard={onOpenLinkedCard}
                     />
@@ -1056,8 +1145,11 @@ export function WorkbenchQuestionPane({
                         )
                       }
                       linkedCards={linkedCards}
+                      mentionedDrugs={previewMentionedDrugs}
+                      selectedDrugItemId={selectedDrugItemId}
                       onSelectTerm={onSelectTerm}
                       onResolveCitation={onResolveCitation}
+                      onOpenInlineDrug={onOpenInlineDrug}
                       onOpenCreateCard={onOpenCreateCard}
                       onOpenLinkedCard={onOpenLinkedCard}
                     />

@@ -1,4 +1,4 @@
-import { BookOpen, ExternalLink, X } from 'lucide-react';
+import { BookOpen, ExternalLink, Pill, X } from 'lucide-react';
 import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -18,6 +18,8 @@ import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriA
 import { type InlineClozeDraft, InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import type { HighlightDraftStore } from '../library/PdfAnnotationSidebar';
 import { type PdfEvidenceHandle, PdfReaderPane } from '../library/PdfReaderPane';
+import { DrugMonograph } from '../resources/DrugMonograph';
+import type { Detail as ResourceDetail } from '../resources/model';
 import './knowledge.css';
 
 export interface EvidenceTarget {
@@ -45,6 +47,11 @@ export interface MobileEvidenceSheetProps {
   onRequestClose?: (close: () => void) => void;
   onClose: () => void;
   onOpenInLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  drugMode?: boolean;
+  drugDetail?: ResourceDetail | null;
+  isLoadingDrug?: boolean;
+  drugError?: string | null;
+  onOpenDrugInHandbook?: (itemId: string) => void;
 }
 
 const DRAG_DISMISS_THRESHOLD_PX = 80;
@@ -71,6 +78,11 @@ export function MobileEvidenceSheet({
   onRequestClose,
   onClose,
   onOpenInLibrary,
+  drugMode = false,
+  drugDetail = null,
+  isLoadingDrug = false,
+  drugError = null,
+  onOpenDrugInHandbook,
 }: MobileEvidenceSheetProps) {
   const titleId = useId();
   const reader = useRef<PdfEvidenceHandle>(null);
@@ -167,7 +179,7 @@ export function MobileEvidenceSheet({
       setInlineClozeSeed(null);
     }
     setStatusNotice(null);
-    if (!isOpen || !target) {
+    if (!isOpen || drugMode || !target) {
       setBookError(null);
       return;
     }
@@ -211,7 +223,7 @@ export function MobileEvidenceSheet({
   // Manage PDFium open document lifecycle to respect 2-document cap cleanly
   useEffect(() => {
     const prevBookId = openedBookIdRef.current;
-    if (!isOpen || !target) {
+    if (!isOpen || drugMode || !target) {
       if (prevBookId) {
         openedBookIdRef.current = null;
         if (
@@ -348,8 +360,10 @@ export function MobileEvidenceSheet({
     });
   };
 
-  const sheetTitle =
-    resolvedBook?.title ?? target?.bookTitle ?? 'Bằng chứng sách gốc';
+  const activeDrugHead = drugDetail?.heads?.[0];
+  const sheetTitle = drugMode
+    ? (activeDrugHead?.payload.title ?? 'Thẻ thuốc GMHS')
+    : (resolvedBook?.title ?? target?.bookTitle ?? 'Bằng chứng sách gốc');
 
   return (
       <dialog
@@ -422,11 +436,15 @@ export function MobileEvidenceSheet({
           <div className="sheet-handle" />
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="evidence-sheet-title-wrap flex min-w-0 flex-1 items-center gap-2">
-              <BookOpen
-                size={16}
-                className="evidence-sheet-icon"
-                aria-hidden="true"
-              />
+              {drugMode ? (
+                <Pill size={16} className="evidence-sheet-icon" aria-hidden="true" />
+              ) : (
+                <BookOpen
+                  size={16}
+                  className="evidence-sheet-icon"
+                  aria-hidden="true"
+                />
+              )}
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
@@ -434,7 +452,7 @@ export function MobileEvidenceSheet({
                 >
                   {sheetTitle}
                 </h2>
-                {target && (
+                {!drugMode && target && (
                   <p className="evidence-sheet-page num">
                     Trang {(currentPage ?? target.pageIndex) + 1}
                   </p>
@@ -443,7 +461,30 @@ export function MobileEvidenceSheet({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              {target && onOpenInLibrary && (
+              {drugMode && drugDetail && onOpenDrugInHandbook && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = drugDetail.itemId;
+                    runWithLeaveCheck(() => {
+                      flushSync(() => {
+                        setInlineClozeSeed(null);
+                        setStatusNotice(null);
+                        onClose();
+                      });
+                      onOpenDrugInHandbook(id);
+                    });
+                  }}
+                  className="ash-btn min-h-touch shrink-0"
+                  data-variant="ghost"
+                  data-size="sm"
+                  aria-label="Mở đầy đủ trong Sổ tay"
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  <span>Sổ tay</span>
+                </button>
+              )}
+              {!drugMode && target && onOpenInLibrary && (
                 <button
                   type="button"
                   onClick={handleOpenInLibraryClick}
@@ -473,7 +514,28 @@ export function MobileEvidenceSheet({
         </div>
 
         <div className="evidence-body evidence-sheet-body flex min-h-0 flex-1 flex-col overflow-hidden">
-          {!isOpen || !target ? null : bookError ? (
+          {!isOpen ? null : drugMode ? (
+            drugError ? (
+              <div className="evidence-alert rounded-lg border p-3 text-label" role="alert">
+                {drugError}
+              </div>
+            ) : isLoadingDrug || !activeDrugHead ? (
+              <div className="evidence-placeholder flex h-48 items-center justify-center rounded-lg border border-dashed text-label">
+                <span role="status" aria-busy="true">Đang mở chuyên khảo thuốc...</span>
+              </div>
+            ) : (
+              <div className="evidence-drug-scroll" data-testid="mobile-inline-drug-monograph">
+                {activeDrugHead.payload.scope && (
+                  <p className="evidence-drug-scope">{activeDrugHead.payload.scope}</p>
+                )}
+                <DrugMonograph
+                  body={activeDrugHead.payload}
+                  stationKey={`${drugDetail!.itemId}:${activeDrugHead.revisionId}`}
+                  compact
+                />
+              </div>
+            )
+          ) : !target ? null : bookError ? (
             <div className="evidence-alert rounded-lg border p-3 text-label">
               <p role="alert">{bookError}</p>
               <button
