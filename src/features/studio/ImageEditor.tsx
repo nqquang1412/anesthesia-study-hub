@@ -4,7 +4,7 @@ import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/ta
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { useBusyAction } from '../../lib/useDelayedBusy';
-import { useModal } from '../../app/useModal';
+import { useModal } from '../../lib/useModal';
 import { buildPdfTileUrl } from '../../lib/protocol';
 import './studio.css';
 import './image.css';

@@ -1,6 +1,6 @@
 import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
-import { useBackLayer } from '../../app/backStack';
+import { useBackLayer } from '../../lib/backStack';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import type { FlashcardRecord } from '../../lib/tauriApi';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';

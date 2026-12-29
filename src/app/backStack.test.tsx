@@ -1,9 +1,12 @@
 import { act, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { BackLayersInert, handleBack, registerBackLayer, useBackLayer, useBackNavigation } from './backStack';
-import { useDraftBack } from './ConfirmDialog';
-import { openModal, useModal } from './useModal';
+import { BackLayersInert, handleBack, registerBackLayer, useBackLayer, useBackNavigation } from '../lib/backStack';
+import { SectionDrafts, useDraftBack } from '../components/ConfirmDialog';
+import { openModal, useModal } from '../lib/useModal';
+import * as appBack from './backStack';
+import * as appConfirm from './ConfirmDialog';
+import * as appModal from './useModal';
 
 let host: HTMLElement;
 let root: Root;
@@ -19,6 +22,58 @@ afterEach(() => {
   vi.unstubAllGlobals();
   expect(window.__ashHandleBack).toBeUndefined();
   expect(handleBack()).toBe(false);
+});
+
+it('hai đường dẫn dùng chung ngăn xếp Back, hộp thoại và context bản nháp', () => {
+  expect(appBack.BackLayersInert).toBe(BackLayersInert);
+  expect(appBack.handleBack).toBe(handleBack);
+  expect(appBack.registerBackLayer).toBe(registerBackLayer);
+  expect(appBack.useBackNavigation).toBe(useBackNavigation);
+  expect(appModal.openModal).toBe(openModal);
+  expect(appModal.useModal).toBe(useModal);
+  expect(appConfirm.SectionDrafts).toBe(SectionDrafts);
+  expect(appConfirm.useDraftBack).toBe(useDraftBack);
+});
+
+it('mở xen kẽ hai đường dẫn, Back chờ hết ghép chữ và chỉ đóng một lớp mỗi lần', () => {
+  const base = vi.fn(() => 'handled' as const);
+  const unregister = appBack.registerBackLayer(base);
+  const outer = document.createElement('dialog');
+  const inner = document.createElement('dialog');
+  const button = document.createElement('button');
+  host.append(outer);
+  outer.append(inner);
+  inner.append(button);
+  const closeOuter = openModal(outer);
+  const closeInner = appModal.openModal(inner, button);
+  try {
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      for (const key of ['Escape', 'Tab']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        expect(button.dispatchEvent(event)).toBe(true);
+      }
+    }
+    button.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    expect(handleBack()).toBe(true);
+    expect(inner.open).toBe(true);
+    button.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    expect(inner.open).toBe(false);
+    expect(outer.open).toBe(true);
+    closeInner();
+    expect(appBack.handleBack()).toBe(true);
+    expect(outer.open).toBe(false);
+    expect(base).not.toHaveBeenCalled();
+    closeOuter();
+    expect(handleBack()).toBe(true);
+    expect(base).toHaveBeenCalledOnce();
+  } finally {
+    closeInner();
+    closeOuter();
+    unregister();
+  }
+  expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(true);
+  expect(base).toHaveBeenCalledOnce();
 });
 
 it('LIFO, pass, gỡ giữa ngăn xếp và không đóng lớp vừa mở trong cùng một lần Back', () => {

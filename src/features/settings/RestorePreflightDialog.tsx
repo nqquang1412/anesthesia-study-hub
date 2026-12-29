@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, CheckCircle2, FileArchive, HardDrive, RefreshCw, ShieldAlert } from 'lucide-react';
-import { openModal } from '../../app/useModal';
+import { openModal } from '../../lib/useModal';
 import { androidHost, useViewportWidth } from '../../lib/layout';
 import { formatBytesVi } from '../../lib/restoreErrors';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';

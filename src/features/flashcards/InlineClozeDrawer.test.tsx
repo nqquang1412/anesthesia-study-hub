@@ -17,7 +17,7 @@ import {
   beginStoreRestore,
   invalidateStoreGeneration,
 } from '../../lib/storeGeneration';
-import { requestLeave } from '../../app/ConfirmDialog';
+import { requestLeave } from '../../components/ConfirmDialog';
 import { type InlineClozeDraft, InlineClozeDrawer } from './InlineClozeDrawer';
 
 const mockedApi = vi.mocked(ashApi);

@@ -22,7 +22,7 @@ import {
 } from '../../lib/storeGeneration';
 import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { ProgressBar } from '../../components/ProgressBar';
-import { useConfirm } from '../../app/ConfirmDialog';
+import { useConfirm } from '../../components/ConfirmDialog';
 import type { SurfaceMode } from '../../app/AppShell';
 import { READING_FONT } from '../../lib/readingFont';
 import {
