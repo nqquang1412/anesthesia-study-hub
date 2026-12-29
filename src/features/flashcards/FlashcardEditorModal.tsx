@@ -14,8 +14,8 @@ import {
   type FlashcardImageRef,
   type FlashcardRecord,
 } from '../../lib/tauriApi';
-import { useDraftDismiss } from '../../app/ConfirmDialog';
-import { useModal } from '../../app/useModal';
+import { useDraftDismiss } from '../../components/ConfirmDialog';
+import { useModal } from '../../lib/useModal';
 import { createStoreWriter, StoreChangedError } from '../../lib/storeGeneration';
 import { hasValidClozeMarkup, wrapSelectionAsCloze } from './cloze';
 import { ClozeContentText, safeBuildFlashcardMediaUrl } from './SwipeableClozeStack';

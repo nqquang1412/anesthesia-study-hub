@@ -1,6 +1,6 @@
-import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
-import { desktopHost } from '../../app/layout';
-import { useBackLayer } from '../../app/backStack';
+import { requestLeave, useConfirm } from '../../components/ConfirmDialog';
+import { desktopHost } from '../../lib/layout';
+import { useBackLayer } from '../../lib/backStack';
 import { Layers, X } from 'lucide-react';
 import { type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {

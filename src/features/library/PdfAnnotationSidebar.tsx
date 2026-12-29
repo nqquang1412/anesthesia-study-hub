@@ -1,6 +1,6 @@
 import { Highlighter, Plus, Trash2, X } from 'lucide-react';
-import { useBackLayer } from '../../app/backStack';
-import { useDraftGuard } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../lib/backStack';
+import { useDraftGuard } from '../../components/ConfirmDialog';
 import { useImperativeHandle, type MutableRefObject, type Ref } from 'react';
 import type { LibraryHighlight, NormalizedRect } from '../../lib/tauriApi';
 import { HIGHLIGHT_COLOR_OPTIONS, type HighlightColorKey } from './PdfPageCanvas';

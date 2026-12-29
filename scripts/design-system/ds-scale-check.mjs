@@ -1,7 +1,7 @@
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
 import ts from 'typescript';
-import { isMainEntry } from './check-tracked-secrets.mjs';
+import { isMainEntry } from '../check-tracked-secrets.mjs';
 import { parseSources, readSources, splitTopLevel } from './ds-source.mjs';
 import { resolveForSite, tokens } from './ds-tokens.mjs';
 

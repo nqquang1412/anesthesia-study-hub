@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, ChevronDown, X } from 'lucide-react';
-import { useBackLayer } from '../../app/backStack';
-import { useModal } from '../../app/useModal';
-import { requestLeave } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../lib/backStack';
+import { useModal } from '../../lib/useModal';
+import { requestLeave } from '../../components/ConfirmDialog';
 import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
 import { formatActionErrorVi } from '../../lib/restoreErrors';
 import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';

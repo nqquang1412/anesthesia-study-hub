@@ -7,7 +7,7 @@ import {
   Type,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useBackLayer } from './backStack';
+import { useBackLayer } from '../lib/backStack';
 import { ashApi, type SyncStatusKind } from '../lib/tauriApi';
 import type { AppSection, NavItemConfig } from './AppShell';
 import { Radio, RadioGroup } from '../components/RadioGroup';
