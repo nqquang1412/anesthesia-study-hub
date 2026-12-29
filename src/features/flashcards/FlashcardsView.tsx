@@ -1,8 +1,8 @@
 import { createStoreWriter, StoreChangedError } from '../../lib/storeGeneration';
-import { useBackLayer } from '../../app/backStack';
-import { useDraftBack } from '../../app/ConfirmDialog';
-import { androidHost, desktopHost, viewportWidth } from '../../app/layout';
-import { screenPause, useScreenChange } from '../../app/screenPause';
+import { useBackLayer } from '../../lib/backStack';
+import { useDraftBack } from '../../components/ConfirmDialog';
+import { androidHost, desktopHost, viewportWidth } from '../../lib/layout';
+import { screenPause, useScreenChange } from '../../lib/screenPause';
 import {
   BookOpen,
   Clock,
@@ -26,11 +26,9 @@ import {
   ashApi,
   type FlashcardDeckRecord,
   type FlashcardRecord,
-  type FlashcardReviewItem,
-  type SrsQueueCounts,
   type SrsRatingCode,
 } from '../../lib/tauriApi';
-import { clampActiveFocusMs, useFocusStopwatch } from '../workbench/useFocusStopwatch';
+import { clampActiveFocusMs, useFocusStopwatch } from '../../lib/useFocusStopwatch';
 import { ImageReview, isImage } from '../studio/ImageReview';
 import { ImageEditor } from '../studio/ImageEditor';
 import { CompactCardList, cardFrontText, cardTypeLabel, stationId } from './CompactCardList';
@@ -47,7 +45,6 @@ import {
   useRatingsFocus,
 } from './SwipeableClozeStack';
 import {
-  DUE_QUEUE_BATCH_SIZE,
   SWIPE_COMMIT_ANIMATION_MS,
   computeReviewProgress,
   describeClozeCardLabel,
@@ -62,6 +59,8 @@ import {
   type FlashcardSessionStats,
 } from './reviewFeedback';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
+import { BROWSE_PAGE_SIZE } from './flashcardPages';
+import { useFlashcardQueue } from './useFlashcardQueue';
 
 export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
@@ -89,22 +88,7 @@ function resolveDeckColorVar(token: string | null | undefined): string {
   return DECK_COLOR_OPTIONS.find((item) => item.token === token)?.cssVar ?? 'var(--accent)';
 }
 
-const BROWSE_PAGE_SIZE = 200;
-// Bằng MAX_LIST_LIMIT của ash-core: mỗi lượt đọc trả tối đa từng này thẻ.
-const LIST_READ_MAX = 500;
 const COMPACT_LIST_KEY = 'ash-flashcards-compact';
-
-async function readCards(deckId: string | null, count: number): Promise<FlashcardRecord[]> {
-  const cards = new Map<string, FlashcardRecord>();
-  for (let offset = 0; cards.size < count;) {
-    const size = Math.min(count - cards.size, LIST_READ_MAX);
-    const page = await ashApi.flashcardListCards(deckId, size, offset);
-    for (const card of page) cards.set(card.id, card);
-    if (page.length < size) break;
-    offset += page.length;
-  }
-  return [...cards.values()];
-}
 
 function readCompactList(): boolean {
   try {
@@ -257,16 +241,9 @@ export function FlashcardsView({
 }: FlashcardsViewProps) {
   const unmountedRef = useRef<boolean>(false);
   const [writeStore] = useState(createStoreWriter);
-  // Một trục thời gian chung cho lượt tải, lượt lưu và số đếm.
-  const timelineSeqRef = useRef<number>(0);
-  const latestLoadSeqRef = useRef<number>(0);
-  const countsSeqRef = useRef<number>(0);
   const reviewSessionIdRef = useRef<number>(1);
-  const lastSavedSeqByCardRef = useRef<Map<string, number>>(new Map());
   const inFlightReviewCardIdsRef = useRef<Set<string>>(new Set());
   const submittingSessionRef = useRef<number | null>(null);
-  const lastAppliedDueLoadSeqRef = useRef<number>(0);
-  const deletedSeqByCardRef = useRef<Map<string, number>>(new Map());
   const bulkDeletingRef = useRef(false);
   const consumedCard = useRef(initialCardId ? { id: initialCardId, seq: initialCardSeq } : null);
   const swipeCommittingRef = useRef(false);
@@ -287,7 +264,14 @@ export function FlashcardsView({
   const [mode, setMode] = useState<FlashcardTabMode>(() =>
     initialCardId ? 'browse' : 'review',
   );
-  const [decks, setDecks] = useState<FlashcardDeckRecord[]>([]);
+  const queue = useFlashcardQueue({ writeStore, unmountedRef, reviewSessionIdRef, submittingSessionRef });
+  const {
+    decks, cards, dueQueue, queueCounts, browseLimit, hasMoreCards, dueBatchHasMore,
+    isLoading, isLoadingMore, isLoadingNextBatch, scanFailed, nextBatchError,
+    errorMessage, setErrorMessage, isRevealed, setIsRevealed,
+    loadWorkspaceData, loadNextDueBatch, scanNextPage, resetDueBatch,
+    recordReviewSave, refreshCountsSilently, dropDeletedCards,
+  } = queue;
   const [browseRequest, setBrowseRequest] = useState<{ deckId: string | null; targetCardId: string | null }>({
     deckId: null, targetCardId: initialCardId,
   });
@@ -299,24 +283,12 @@ export function FlashcardsView({
   const [compactList, setCompactList] = useState<boolean>(readCompactList);
   const compact = compactList && isDesktop && !android;
   const [deleteProgress, setDeleteProgress] = useState<{ done: number; total: number } | null>(null);
-  const [cards, setCards] = useState<FlashcardRecord[]>([]);
-  const [dueQueue, setDueQueue] = useState<FlashcardReviewItem[]>([]);
-  const [queueCounts, setQueueCounts] = useState<SrsQueueCounts | null>(null);
   useEffect(() => {
     if (queueCounts) {
       onDueCountChange?.(queueCounts.flashcardDueCount);
     }
   }, [queueCounts, onDueCountChange]);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(initialCardId);
-  const [browseLimit, setBrowseLimit] = useState<number>(BROWSE_PAGE_SIZE);
-  const [hasMoreCards, setHasMoreCards] = useState<boolean>(false);
-
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
-  const [isLoadingNextBatch, setIsLoadingNextBatch] = useState<boolean>(false);
-  const [dueBatchHasMore, setDueBatchHasMore] = useState<boolean>(false);
-  const [nextBatchError, setNextBatchError] = useState<string | null>(null);
-  const [isRevealed, setIsRevealed] = useState<boolean>(false);
   const ratingsFocus = useRatingsFocus();
   const changeScreen = useScreenChange([mode, isLoading, dueQueue[0]?.card.id].join());
   const [submittingRating, setSubmittingRating] = useState<SrsRatingCode | null>(null);
@@ -330,11 +302,9 @@ export function FlashcardsView({
     | { kind: 'saving' }
     | { kind: 'saved'; text: string; compactText: string }
   >(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<CardStatusFilter>('all');
-  const [scanFailed, setScanFailed] = useState<boolean>(false);
 
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [editingCard, setEditingCard] = useState<FlashcardRecord | null>(null);
@@ -395,10 +365,8 @@ export function FlashcardsView({
     setIsSwipeCommitting(false);
     setSessionStats(emptySessionStats());
     setReviewFeedback(null);
-    setNextBatchError(null);
-    setDueBatchHasMore(false);
-    setIsLoadingNextBatch(false);
-  }, [cancelSwipeExitTimer]);
+    resetDueBatch();
+  }, [cancelSwipeExitTimer, resetDueBatch]);
 
   const isFocusInsideReviewOrBody = useCallback((el: Element | null): boolean => {
     if (!el || el === document.body || el === document.documentElement) {
@@ -556,178 +524,10 @@ export function FlashcardsView({
         beginNewReviewSession();
       }
       setBrowseRequest({ deckId: null, targetCardId: initialCardId });
-      setBrowseLimit(BROWSE_PAGE_SIZE);
-      setHasMoreCards(false);
+      queue.resetBrowse();
       setMode('browse');
     }
   }, [initialCardId, initialCardSeq]);
-
-  const filterSavedSinceLoadStart = useCallback(
-    (items: FlashcardReviewItem[], loadStartSeq: number) =>
-      items.filter((item) => {
-        const savedSeq = lastSavedSeqByCardRef.current.get(item.card.id);
-        return savedSeq === undefined || savedSeq <= loadStartSeq;
-      }),
-    [],
-  );
-
-  // Lượt tải mới nhất hạ mọi cờ, kể cả cờ của lượt bị nó đè lên.
-  const finishLoad = useCallback((loadStartSeq: number) => {
-    if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
-      return;
-    }
-    setIsLoading(false);
-    setIsLoadingMore(false);
-    setIsLoadingNextBatch(false);
-  }, []);
-
-  const loadWorkspaceData = useCallback(
-    async (
-      deckFilter: string | null,
-      limit: number = BROWSE_PAGE_SIZE,
-      targetCardId: string | null = null,
-      isLoadMore: boolean = false,
-    ): Promise<boolean> => {
-      const loadStartSeq = ++timelineSeqRef.current;
-      latestLoadSeqRef.current = loadStartSeq;
-      const capturedSessionId = reviewSessionIdRef.current;
-      if (isLoadMore) {
-        setIsLoadingMore(true);
-      } else {
-        setIsLoading(true);
-        setNextBatchError(null);
-      }
-      setErrorMessage(null);
-      try {
-        const countsPromise =
-          typeof ashApi.srsGetQueueCounts === 'function'
-            ? ashApi.srsGetQueueCounts()
-            : Promise.resolve(null);
-
-        const [nextDecks, initialBatch, rawNextDue, nextCounts] = await Promise.all([
-          // Rust khởi tạo bộ mặc định nếu thiếu khi lấy danh sách.
-          writeStore(() => ashApi.flashcardListDecks()),
-          readCards(deckFilter, limit + 1),
-          ashApi.flashcardGetDueQueue(deckFilter, DUE_QUEUE_BATCH_SIZE),
-          countsPromise,
-        ]);
-
-        let currentLimit = limit;
-        let nextHasMore = initialBatch.length > currentLimit;
-        let nextCards = nextHasMore ? initialBatch.slice(0, currentLimit) : initialBatch;
-
-        while (
-          targetCardId &&
-          !nextCards.some((c) => c.id === targetCardId) &&
-          nextHasMore &&
-          currentLimit < LIST_READ_MAX
-        ) {
-          const prevCount = nextCards.length;
-          currentLimit += BROWSE_PAGE_SIZE;
-          const expandedBatch = await readCards(deckFilter, currentLimit + 1);
-          if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
-            return false;
-          }
-          nextHasMore = expandedBatch.length > currentLimit;
-          nextCards = nextHasMore ? expandedBatch.slice(0, currentLimit) : expandedBatch;
-          if (nextCards.length <= prevCount) {
-            nextHasMore = false;
-            break;
-          }
-        }
-
-        if (unmountedRef.current || loadStartSeq !== latestLoadSeqRef.current) {
-          return false;
-        }
-        // Kết quả đọc trước lúc xóa không được đưa thẻ đã xóa trở lại.
-        const notDeleted = (id: string) => (deletedSeqByCardRef.current.get(id) ?? 0) <= loadStartSeq;
-        const filteredDue = filterSavedSinceLoadStart(rawNextDue, loadStartSeq)
-          .filter((item) => notDeleted(item.card.id));
-        const batchCapped = rawNextDue.length >= DUE_QUEUE_BATCH_SIZE;
-        lastAppliedDueLoadSeqRef.current = loadStartSeq;
-
-        setDecks(nextDecks);
-        setCards(nextCards.filter((c) => notDeleted(c.id)));
-        setHasMoreCards(nextHasMore);
-        setScanFailed(false);
-        if (currentLimit !== limit) {
-          setBrowseLimit(currentLimit);
-        }
-        if (capturedSessionId === reviewSessionIdRef.current) {
-          setDueQueue(filteredDue);
-          setDueBatchHasMore(batchCapped && filteredDue.length > 0);
-          setNextBatchError(null);
-        }
-        if (nextCounts && loadStartSeq >= countsSeqRef.current) {
-          countsSeqRef.current = loadStartSeq;
-          setQueueCounts(nextCounts);
-        }
-        if (!isLoadMore && submittingSessionRef.current !== reviewSessionIdRef.current) {
-          setIsRevealed(false);
-        }
-        return true;
-      } catch (err) {
-        if (!unmountedRef.current && loadStartSeq === latestLoadSeqRef.current) {
-          setErrorMessage(formatActionErrorVi(err, 'Chưa tải được thẻ. Hãy thử lại.'));
-          setScanFailed(true);
-        }
-        return false;
-      } finally {
-        finishLoad(loadStartSeq);
-      }
-    },
-    [filterSavedSinceLoadStart, finishLoad, writeStore],
-  );
-
-  const loadNextDueBatch = useCallback(
-    async (deckFilter: string | null) => {
-      const loadStartSeq = ++timelineSeqRef.current;
-      latestLoadSeqRef.current = loadStartSeq;
-      const capturedSessionId = reviewSessionIdRef.current;
-      setIsLoadingNextBatch(true);
-      setNextBatchError(null);
-      setErrorMessage(null);
-      try {
-        const countsPromise =
-          typeof ashApi.srsGetQueueCounts === 'function'
-            ? ashApi.srsGetQueueCounts()
-            : Promise.resolve(null);
-        const [rawNextDue, nextCounts] = await Promise.all([
-          ashApi.flashcardGetDueQueue(deckFilter, DUE_QUEUE_BATCH_SIZE),
-          countsPromise,
-        ]);
-        if (
-          unmountedRef.current ||
-          loadStartSeq !== latestLoadSeqRef.current ||
-          capturedSessionId !== reviewSessionIdRef.current
-        ) {
-          return;
-        }
-        const filteredDue = filterSavedSinceLoadStart(rawNextDue, loadStartSeq);
-        lastAppliedDueLoadSeqRef.current = loadStartSeq;
-        setDueQueue(filteredDue);
-        setDueBatchHasMore(rawNextDue.length >= DUE_QUEUE_BATCH_SIZE && filteredDue.length > 0);
-        setIsRevealed(false);
-        if (nextCounts && loadStartSeq >= countsSeqRef.current) {
-          countsSeqRef.current = loadStartSeq;
-          setQueueCounts(nextCounts);
-        }
-      } catch (err) {
-        if (
-          !unmountedRef.current &&
-          loadStartSeq === latestLoadSeqRef.current &&
-          capturedSessionId === reviewSessionIdRef.current
-        ) {
-          const msg = formatActionErrorVi(err, 'Chưa tải được thẻ đến hạn tiếp theo. Hãy thử lại.');
-          setNextBatchError(msg);
-          setErrorMessage(msg);
-        }
-      } finally {
-        finishLoad(loadStartSeq);
-      }
-    },
-    [filterSavedSinceLoadStart, finishLoad],
-  );
 
   useEffect(() => {
     void loadWorkspaceData(browseRequest.deckId, BROWSE_PAGE_SIZE, browseRequest.targetCardId);
@@ -739,31 +539,8 @@ export function FlashcardsView({
   const scanning = mode === 'browse' && filtering && hasMoreCards && !scanFailed;
   const canScan = scanning && !isLoading && !isLoadingMore && deleteProgress === null;
   useEffect(() => {
-    if (!canScan) return;
-    let current = true;
-    // Đọc lùi một thẻ. Không gặp lại thẻ cuối nghĩa là kho vừa đổi, đọc lại để không sót.
-    const last = cards.at(-1);
-    void ashApi.flashcardListCards(selectedDeckId, LIST_READ_MAX, Math.max(0, cards.length - 1))
-      .then((page) => {
-        if (!current) return;
-        const known = new Set(cards.map((c) => c.id));
-        const fresh = page.filter((c) => !known.has(c.id));
-        if (last && (page[0]?.id !== last.id || fresh.length !== page.length - 1)) {
-          void loadWorkspaceData(selectedDeckId, cards.length, null, true);
-          return;
-        }
-        setCards((prev) => [...prev, ...fresh]);
-        setHasMoreCards(page.length === LIST_READ_MAX);
-      })
-      .catch((err) => {
-        if (!current) return;
-        setErrorMessage(formatActionErrorVi(err, 'Chưa tìm hết kho thẻ. Hãy thử lại.'));
-        setScanFailed(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [canScan, cards.length, selectedDeckId, loadWorkspaceData]);
+    if (canScan) return scanNextPage(selectedDeckId, cards);
+  }, [canScan, cards.length, selectedDeckId, scanNextPage]);
 
   useEffect(() => {
     if (
@@ -797,22 +574,6 @@ export function FlashcardsView({
     }
   }, [mode, focusedCardId, isLoading]);
 
-  const refreshCountsSilently = useCallback(() => {
-    if (typeof ashApi.srsGetQueueCounts !== 'function') {
-      return;
-    }
-    const countsReqSeq = ++timelineSeqRef.current;
-    void Promise.resolve(ashApi.srsGetQueueCounts())
-      .then((counts) => {
-        if (unmountedRef.current || !counts || countsReqSeq < countsSeqRef.current) {
-          return;
-        }
-        countsSeqRef.current = countsReqSeq;
-        setQueueCounts(counts);
-      })
-      .catch(() => {});
-  }, []);
-
   const handleSubmitReview = useCallback(
     async (cardId: string, rating: SrsRatingCode): Promise<boolean> => {
       const capturedSessionId = reviewSessionIdRef.current;
@@ -839,8 +600,7 @@ export function FlashcardsView({
           idempotencyKey,
           elapsedMs,
         ));
-        const saveFinishSeq = ++timelineSeqRef.current;
-        lastSavedSeqByCardRef.current.set(cardId, saveFinishSeq);
+        const saved = recordReviewSave(cardId);
         inFlightReviewCardIdsRef.current.delete(cardId);
         if (unmountedRef.current) {
           return true;
@@ -855,14 +615,7 @@ export function FlashcardsView({
         const sameSession = reviewSessionIdRef.current === capturedSessionId;
         if (!sameSession) {
           // Đã đổi bộ thẻ/phiên trong lúc lưu: không làm bẩn thống kê, trạng thái hay lật thẻ phiên mới.
-          // Nếu phiên mới vừa tải lại cùng bộ thẻ trước khi lưu xong, vẫn loại thẻ đã lưu khỏi hàng đợi cũ.
-          if (lastAppliedDueLoadSeqRef.current < saveFinishSeq) {
-            setDueQueue((prev) =>
-              prev.some((item) => item.card.id === cardId)
-                ? prev.filter((item) => item.card.id !== cardId)
-                : prev,
-            );
-          }
+          saved.dropFromOlderQueue();
           return true;
         }
 
@@ -872,16 +625,7 @@ export function FlashcardsView({
           text: describeFlashcardReviewSaved(outcome, rating, false),
           compactText: describeFlashcardReviewSaved(outcome, rating, true),
         });
-        countsSeqRef.current = Math.max(countsSeqRef.current, saveFinishSeq);
-        setQueueCounts((prev) =>
-          prev
-            ? {
-                ...prev,
-                flashcardDueCount: Math.max(0, prev.flashcardDueCount - 1),
-                totalDueCount: Math.max(0, prev.totalDueCount - 1),
-              }
-            : prev,
-        );
+        saved.countReview();
 
         if (fromSwipe && !prefersReducedMotion()) {
           const remainingMs = SWIPE_COMMIT_ANIMATION_MS - (performance.now() - startedAt);
@@ -902,7 +646,7 @@ export function FlashcardsView({
           return true;
         }
         pendingFocusRef.current ??= 'lost';
-        setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
+        saved.removeFromQueue();
         setIsRevealed(false);
         return true;
       } catch (err) {
@@ -922,7 +666,7 @@ export function FlashcardsView({
         }
       }
     },
-    [focusStopwatch, onDataChanged, refreshCountsSilently, writeStore],
+    [focusStopwatch, onDataChanged, recordReviewSave, refreshCountsSilently, setErrorMessage, setIsRevealed, writeStore],
   );
 
   // Chuyển focus sau khi chấm: tới nút lật của thẻ kế (thẻ ảnh còn đang tải thì tới câu hỏi),
@@ -1072,9 +816,7 @@ export function FlashcardsView({
         ? ashApi.flashcardUpdateDeck(originalDeck.id, trimmedName, trimmedDesc, deckColorInput, originalDeck.sortOrder)
         : ashApi.flashcardCreateDeck(trimmedName, trimmedDesc, deckColorInput));
       if (unmountedRef.current) return;
-      setDecks(prev => originalDeck
-        ? prev.map(deck => deck.id === saved.id ? saved : deck)
-        : [...prev, saved]);
+      queue.applySavedDeck(saved, !!originalDeck);
       if (deckSaveRef.current === save) {
         // Nếu đang gõ tiếp, lần lưu sau phải sửa đúng bộ vừa tạo.
         setDeckForm(save.edited ? saved : null);
@@ -1098,11 +840,10 @@ export function FlashcardsView({
       if (unmountedRef.current) {
         return;
       }
-      setDecks((prev) => prev.filter((d) => d.id !== selectedDeck.id));
+      queue.applyDeletedDeck(selectedDeck.id);
       restoreFocus.current = 'decks';
       setConfirmDeleteDeckId(null);
-      setBrowseLimit(BROWSE_PAGE_SIZE);
-      setHasMoreCards(false);
+      queue.resetBrowse();
       beginNewReviewSession();
       setBrowseRequest({ deckId: null, targetCardId: null });
       if (deckSaveRef.current?.deckId === selectedDeck.id) clearDeckSave();
@@ -1122,30 +863,7 @@ export function FlashcardsView({
       if (unmountedRef.current) {
         return;
       }
-      setCards((prev) =>
-        prev.map((c) =>
-          c.id === card.id ? { ...c, isSuspended: updatedSrs.isSuspended } : c,
-        ),
-      );
-      setDueQueue((prev) =>
-        updatedSrs.isSuspended ? prev.filter((item) => item.card.id !== card.id) : prev,
-      );
-      setQueueCounts((prev) =>
-        prev
-          ? {
-              ...prev,
-              flashcardSuspendedCount:
-                prev.flashcardSuspendedCount !== undefined
-                  ? Math.max(0, prev.flashcardSuspendedCount + (updatedSrs.isSuspended ? 1 : -1))
-                  : undefined,
-              suspendedCount: Math.max(
-                0,
-                prev.suspendedCount + (updatedSrs.isSuspended ? 1 : -1),
-              ),
-            }
-          : prev,
-      );
-      refreshCountsSilently();
+      queue.applySuspension(card.id, updatedSrs.isSuspended);
       onDataChanged?.();
     } catch (err) {
       if (!unmountedRef.current) {
@@ -1154,24 +872,11 @@ export function FlashcardsView({
     }
   };
 
-  const dropDeletedCards = (ids: ReadonlySet<string>) => {
-    const perDeck = new Map<string, number>();
-    for (const card of cards) {
-      if (ids.has(card.id)) perDeck.set(card.deckId, (perDeck.get(card.deckId) ?? 0) + 1);
-    }
-    setCards((prev) => prev.filter((c) => !ids.has(c.id)));
-    setDueQueue((prev) => prev.filter((item) => !ids.has(item.card.id)));
-    setDecks((prev) => prev.map((d) => perDeck.has(d.id)
-      ? { ...d, cardCount: Math.max(0, d.cardCount - perDeck.get(d.id)!) }
-      : d));
-    refreshCountsSilently();
-  };
-
   const handleDeleteCard = async (cardId: string) => {
     setErrorMessage(null);
     try {
       await writeStore(() => ashApi.flashcardDeleteCard(cardId));
-      deletedSeqByCardRef.current.set(cardId, ++timelineSeqRef.current);
+      queue.recordDeletion(cardId);
       if (unmountedRef.current) {
         return;
       }
@@ -1206,7 +911,7 @@ export function FlashcardsView({
       if (!unmountedRef.current) setDeleteProgress({ done, total: ids.length });
       try {
         await writeStore(() => ashApi.flashcardDeleteCard(id));
-        deletedSeqByCardRef.current.set(id, ++timelineSeqRef.current);
+        queue.recordDeletion(id);
         deleted.add(id);
       } catch (err) {
         if (err instanceof StoreChangedError) {
@@ -1278,8 +983,7 @@ export function FlashcardsView({
   const handleSelectDeck = (nextDeckId: string | null) => {
     setConfirmDeleteDeckId(null);
     setConfirmDeleteCardId(null);
-    setBrowseLimit(BROWSE_PAGE_SIZE);
-    setHasMoreCards(false);
+    queue.resetBrowse();
     if (nextDeckId !== selectedDeckId) {
       beginNewReviewSession();
     }
@@ -1305,10 +1009,7 @@ export function FlashcardsView({
   const changeFilter = (query: string, status: CardStatusFilter) => {
     setSearchQuery(query);
     setStatusFilter(status);
-    if (scanFailed) {
-      setErrorMessage(null);
-      setScanFailed(false);
-    }
+    if (scanFailed) queue.retryScan();
   };
 
   const scanStatus = scanning ? (
@@ -1321,10 +1022,7 @@ export function FlashcardsView({
         className="ash-btn min-h-touch"
         data-variant="secondary"
         data-size="sm"
-        onClick={() => {
-          setErrorMessage(null);
-          setScanFailed(false);
-        }}
+        onClick={queue.retryScan}
       >
         Tìm tiếp
       </button>
@@ -1443,13 +1141,7 @@ export function FlashcardsView({
         type="button"
         disabled={isLoadingMore || deleteProgress !== null}
         {...busyButtonProps(showLoadMoreBusy)}
-        onClick={() => {
-          const nextLimit = browseLimit + BROWSE_PAGE_SIZE;
-          setBrowseLimit(nextLimit);
-          if (!filtering && hasMoreCards && cards.length < nextLimit) {
-            void loadWorkspaceData(selectedDeckId, nextLimit, null, true);
-          }
-        }}
+        onClick={() => queue.loadMore(selectedDeckId, filtering)}
         className="ash-btn min-h-touch"
         data-variant="secondary"
         data-size="sm"
@@ -1779,7 +1471,7 @@ export function FlashcardsView({
                   type="button"
                   className="ash-btn min-h-touch"
                   data-variant="ghost"
-                  onClick={() => {setIsRevealed(false); setDueQueue(q => q.slice(1));}}
+                  onClick={() => {setIsRevealed(false); queue.skipCard();}}
                 >
                   Bỏ qua
                 </button>
@@ -1799,7 +1491,7 @@ export function FlashcardsView({
                 id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
                 front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isReviewBusy} pressedRating={submittingRating}
                 rate={(rating) => void handleSubmitReview(activeReviewItem.card.id, rating)}
-                skip={() => { setDueQueue(prev => prev.slice(1)); setIsRevealed(false); }} />
+                skip={() => { queue.skipCard(); setIsRevealed(false); }} />
             </>
           ) : isDesktop ? (
             <section

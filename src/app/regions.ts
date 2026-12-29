@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { isEditableTarget, isGlobalChordShortcut, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
-import { tabStops } from './useModal';
+import { tabStops } from '../lib/useModal';
 
 const MAIN = 'main.main-stage';
 // Thứ tự F6 trên màn hình. Mỗi dòng là một loại vùng, màn không có thì bỏ qua.

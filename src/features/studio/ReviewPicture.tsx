@@ -1,6 +1,6 @@
 import { Expand, Minus, Plus, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useModal } from '../../app/useModal';
+import { useModal } from '../../lib/useModal';
 
 export function fitImageWidth(w: number, h: number, width: number, height: number, zoom = 1) {
   if (Math.min(w, h, width, height) <= 0) return 0;

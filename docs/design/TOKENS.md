@@ -530,7 +530,7 @@ Tỷ lệ spacing D2 tính mọi khai báo margin, padding và gap trong CSS, k�
 
 Mẫu số vùng chạm gồm min-height 48 px trong CSS, style và utility tương đương, kể cả min-h-12 và min-h-[48px]. Chỉ lớp min-h-touch được dùng thật mới tính vào tử số.
 
-Xem vị trí bằng `node scripts/ds-metrics.mjs --details`. Sau khi xóa nợ, chạy `node scripts/ds-metrics.mjs --prune` để thu hẹp mốc đã đối chiếu với Git.
+Xem vị trí bằng `node scripts/design-system/ds-metrics.mjs --details`. Sau khi xóa nợ, chạy `node scripts/design-system/ds-metrics.mjs --prune` để thu hẹp mốc đã đối chiếu với Git.
 
 ## Trần và ngoại lệ bề rộng
 

@@ -1,7 +1,7 @@
 import './workbenchControls.css';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useModal } from '../../app/useModal';
+import { useModal } from '../../lib/useModal';
 import { InlineStatus } from '../../components/InlineStatus';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { createStoreWriter } from '../../lib/storeGeneration';

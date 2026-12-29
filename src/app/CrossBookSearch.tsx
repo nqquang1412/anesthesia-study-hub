@@ -5,7 +5,7 @@ import type { LibraryBook, NormalizedRect } from '../lib/tauriApi';
 import { bookEditions } from '../lib/bookEditions';
 import { busyButtonProps, useDelayedBusy } from '../lib/useDelayedBusy';
 import { InlineStatus } from '../components/InlineStatus';
-import { viewportWidth } from './layout';
+import { viewportWidth } from '../lib/layout';
 import { clipParts } from './excerpt';
 import { Radio, RadioGroup } from '../components/RadioGroup';
 import './crossBook.css';

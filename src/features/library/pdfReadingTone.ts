@@ -1,8 +1,8 @@
+import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from '../../lib/pdfReadingToneContract';
 import type { PdfTocItem } from '../../lib/tauriApi';
 
-export type PdfReadingTone = 'original' | 'sepia' | 'night';
+export { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone };
 
-export const PDF_READING_TONE_KEY = 'ash-pdf-reading-tone';
 export const PDF_READING_TONE_EVENT = 'ash-pdf-reading-tone-change';
 
 export interface PdfReadingToneOption {
@@ -95,10 +95,6 @@ export function resolveActiveTocTitle(
   };
   visit(tocItems);
   return bestTitle;
-}
-
-export function isPdfReadingTone(value: unknown): value is PdfReadingTone {
-  return value === 'original' || value === 'sepia' || value === 'night';
 }
 
 export function readSavedPdfReadingTone(): PdfReadingTone | null {

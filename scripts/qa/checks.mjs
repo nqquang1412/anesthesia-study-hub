@@ -37,6 +37,10 @@ import { PNG } from 'pngjs';
 
 const read = file => fs.readFileSync(old + '/' + file);
 const offline = { skip: !fs.existsSync(old) };
+// Bản dựng QA có thể đã được dọn trong khi thư mục và biên nhận vẫn còn.
+const requiresQaExe = dir => ({
+  skip: fs.existsSync(path.join(dir, 'ash-app.exe')) ? false : 'Thiếu bản dựng ash-app.exe để đối chiếu',
+});
 
 test('V2 · phân biệt Enter CDP, mã 229 và isComposing mô phỏng với mã 13', async () => {
   const state = { count:4, selected:-1, submitted:false, section:'Bàn học', focus:'BODY. ' };
@@ -222,7 +226,9 @@ test('QaExe · ràng buộc thư mục, SHA, cổng và marker của bản sao',
   const dir = path.join(base, 'c3bde5e-cdp');
   fs.mkdirSync(dir);
   const exe = path.join(dir, 'ash-app.exe');
+  assert.match(requiresQaExe(dir).skip, /Thiếu bản dựng/);
   fs.writeFileSync(exe, 'fixture');
+  assert.equal(requiresQaExe(dir).skip, false);
   const build = { exeKind: 'qa-cdp-build', refSha: 'c3bde5e' + 'a'.repeat(33), port: 9444,
     version: '0.3.0', exeSha256: sha256(exe) };
   const manifest = { ...build, pdfiumSha256: pdfiumHash, overlay: qaOverlay({ app: { windows: [{}] } }, 9444) };
@@ -282,7 +288,7 @@ test('QaExe · prepare chọn EXE và DLL cùng bản, vẫn kiểm marker trư�
 
 for (const short of ['c3bde5e', 'b9a98e9']) {
   const dir = path.join(builds, short + '-cdp');
-  test('QaExe · xác minh EXE và PDFium đã build ' + short, { skip: !fs.existsSync(dir) }, () => {
+  test('QaExe · xác minh EXE và PDFium đã build ' + short, requiresQaExe(dir), () => {
     const build = readQaBuild(dir);
     marker(dir, qa + '/qa-root', build.exeSha256);
     assert.ok(fs.readFileSync(path.join(dir, 'ash-app.exe')).includes('--remote-debugging-port=' + build.port));
@@ -733,7 +739,7 @@ test('từ chối đích audit cũ, kể cả bên dưới thư mục ảnh', ()
   assert.throws(() => newRun(old, '1'.repeat(40), 'abcdef', '2026-12-18'), Missing);
   assert.throws(() => newRun(old + '/sub', '1'.repeat(40), 'abcdef', '2026-12-18'), Missing);
 });
-test('marker phải trỏ đúng thư mục QA', offline, () => {
+test('marker phải trỏ đúng thư mục QA', requiresQaExe(qa + '/app'), () => {
   assert.throws(() => marker(qa + '/app', qa + '/app'), Missing);
   marker(qa + '/app', qa + '/qa-root');
 });

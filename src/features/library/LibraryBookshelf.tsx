@@ -1,5 +1,5 @@
-import { useBackLayer } from '../../app/backStack';
-import { useConfirm, useDraftBack } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../lib/backStack';
+import { useConfirm, useDraftBack } from '../../components/ConfirmDialog';
 import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { StudySessionStatus } from '../../lib/tauriApi';
+import type { StudySessionStatus } from './tauriApi';
 
 export const MAX_ACTIVE_FOCUS_MS = 300_000;
 
