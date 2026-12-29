@@ -433,19 +433,19 @@ pub fn run() {
             });
         })
         .invoke_handler(restrict_legacy_ipc(tauri::generate_handler![
-            commands::spike::set_system_bar_theme,
-            commands::spike::set_window_title,
+            commands::window::set_system_bar_theme,
+            commands::window::set_window_title,
             commands::ui_prefs::ui_prefs_get,
             commands::ui_prefs::ui_prefs_set,
             commands::ui_prefs::ui_prefs_reset,
-            commands::spike::spike_get_runtime_info,
-            commands::spike::spike_open_pdf_path,
-            commands::spike::spike_get_page_text_layout,
-            commands::spike::spike_get_pdf_metrics,
-            commands::spike::spike_close_book,
-            commands::spike::android_take_pending_saf_notice,
-            commands::spike::spike_pick_and_import_pdf,
-            commands::spike::spike_seal_unseal_self_check,
+            commands::diagnostics::spike_get_runtime_info,
+            commands::library::legacy_pdf::spike_open_pdf_path,
+            commands::library::legacy_pdf::spike_get_page_text_layout,
+            commands::library::legacy_pdf::spike_get_pdf_metrics,
+            commands::library::legacy_pdf::spike_close_book,
+            commands::android::android_take_pending_saf_notice,
+            commands::android::spike_pick_and_import_pdf,
+            commands::diagnostics::spike_seal_unseal_self_check,
             commands::qbank::import::gmhs_builtin_qbank_info,
             commands::qbank::import::gmhs_import_builtin_qbank,
             commands::qbank::import::qbank_import_gmhs_zip,
@@ -648,7 +648,7 @@ fn reopening_checks_verified_auto_backups_at_the_utc_day_boundary() {
 #[test]
 fn contextual_picker_rejection_or_cancellation_allows_restore() {
     use ash_android_bridge::BridgeError;
-    use commands::spike::pick_pdf_with_lease;
+    use commands::android::pick_pdf_with_lease;
 
     let tmp = tempfile::tempdir().unwrap();
     let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();
@@ -686,7 +686,7 @@ fn rejected_android_request_releases_writer_before_restore() {
     let gate = &db.activity_gate;
     let request = |saf: bool, response: Result<(), String>| -> Result<(), String> {
         let _writer_lease = if saf {
-            commands::spike::check_native_pdf_writer_gate(&db, 1_000)?
+            commands::android::check_native_pdf_writer_gate(&db, 1_000)?
         } else {
             gate.try_acquire_writer()?
         };

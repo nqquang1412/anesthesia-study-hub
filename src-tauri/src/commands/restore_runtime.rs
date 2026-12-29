@@ -1861,7 +1861,7 @@ mod tests {
     use super::*;
     use crate::commands::knowledge::refresh_knowledge_index;
     use crate::commands::library::reader::open_library_book_blocking;
-    use crate::commands::spike::check_native_pdf_writer_gate;
+    use crate::commands::android::check_native_pdf_writer_gate;
     use crate::protocols::ashmedia::DEFAULT_MEDIA_CACHE_MAX_BYTES;
     use crate::protocols::ashpdf::handle_ashpdf_request_with_db;
     use crate::test_support::{acquire_test_pdf_engine, build_single_page_pdf};
