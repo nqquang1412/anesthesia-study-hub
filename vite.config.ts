@@ -11,7 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    // Cargo's output also holds isolated QA copies of previous builds.
-    exclude: [...configDefaults.exclude, 'target/**'],
+    // Cả hai thư mục có thể chứa bản sao mã nguồn từ các lần kiểm thử trước.
+    exclude: [...configDefaults.exclude, 'target/**', 'artifacts/**'],
   },
 });
