@@ -80,6 +80,7 @@ export function useWorkbenchEvidence({
   const termLookupSeqRef = useRef(0);
   const drugLookupSeqRef = useRef(0);
   const drugCatalogGenRef = useRef<number | null>(null);
+  const drugCatalogReqSeqRef = useRef(0);
   const citationSeqRef = useRef(0);
   const citationReturn = useRef<{ seq: number; index: number } | null>(null);
   const evidenceBookSeqRef = useRef(0);
@@ -171,8 +172,10 @@ export function useWorkbenchEvidence({
     if (drugCatalogGenRef.current === gen) {
       return;
     }
+    const reqSeq = ++drugCatalogReqSeqRef.current;
     drugCatalogGenRef.current = gen;
     let cancelled = false;
+    let completed = false;
     void Promise.resolve(
       requestResource<ResourceCatalog>('resource_list', {
         osce: false,
@@ -182,7 +185,13 @@ export function useWorkbenchEvidence({
       }),
     )
       .then((cat) => {
-        if (cancelled || unmountedRef.current || !cat || !Array.isArray(cat.items)) {
+        if (cancelled || unmountedRef.current || drugCatalogReqSeqRef.current !== reqSeq) {
+          return;
+        }
+        if (!cat || !Array.isArray(cat.items)) {
+          if (drugCatalogGenRef.current === gen) {
+            drugCatalogGenRef.current = null;
+          }
           return;
         }
         const drugs: CatalogDrugEntry[] = cat.items
@@ -199,15 +208,23 @@ export function useWorkbenchEvidence({
             isoClass: item.isoClass,
             highAlert: item.highAlert,
           }));
+        completed = true;
         setCatalogDrugs(drugs);
       })
       .catch(() => {
-        if (!cancelled && drugCatalogGenRef.current === gen) {
+        if (drugCatalogReqSeqRef.current === reqSeq && drugCatalogGenRef.current === gen) {
           drugCatalogGenRef.current = null;
         }
       });
     return () => {
       cancelled = true;
+      if (
+        !completed &&
+        drugCatalogReqSeqRef.current === reqSeq &&
+        drugCatalogGenRef.current === gen
+      ) {
+        drugCatalogGenRef.current = null;
+      }
     };
   }, [isStrictExam, revealedQuestionId, selectedTerm, unmountedRef]);
 

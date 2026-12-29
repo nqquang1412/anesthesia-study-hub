@@ -981,7 +981,11 @@ export function App() {
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setActiveSection('resources');
+    if (currentTab !== 'resources' && currentTab !== 'handbook') {
+      setActiveSection('resources');
+    } else {
+      setSettingsOpen(false);
+    }
   }), [leaveSection]);
 
   const handleOpenOsceFromDashboard = useCallback((stationId?: string) => leaveSection(() => {

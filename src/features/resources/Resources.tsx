@@ -1184,6 +1184,11 @@ export function Resources({
     };
   }, []);
   useEffect(() => {
+    if (!mode || prevModeRef.current === mode) return;
+    prevModeRef.current = mode;
+    changeTab(mode === 'osce', true);
+  }, [mode]);
+  useEffect(() => {
     // Mỗi lệnh mở trạm chỉ đọc một lần, kể cả khi StrictMode chạy lại effect.
     if (!initialId) {
       if (consumedInitial.current) seq.current++;
@@ -1345,11 +1350,6 @@ export function Resources({
     search('');
     scroll.current = 0;
   }
-  useEffect(() => {
-    if (!mode || prevModeRef.current === mode) return;
-    prevModeRef.current = mode;
-    changeTab(mode === 'osce', true);
-  }, [mode]);
   const name = osce ? 'Lưu đồ OSCE' : 'Sổ tay';
   const normalizedReturnLabel = returnContextLabel
     ? returnContextLabel.startsWith('Quay lại')

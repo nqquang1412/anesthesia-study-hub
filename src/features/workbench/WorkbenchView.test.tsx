@@ -10028,4 +10028,133 @@ describe('isOverridingSrs theo từng câu (#129)', () => {
     expect(container!.querySelector('[data-testid="split-inline-drug-monograph"]')).toBeNull();
     expect(container!.querySelector('[data-testid="workbench-mentioned-drugs"]')).toBeNull();
   });
+
+  it('StrictMode và đổi câu khi resource_list đang chờ không làm kẹt rỗng chip thuốc, đồng thời thuốc cá nhân không drugSpec vẫn hiện banner non-CDS', async () => {
+    setViewportDesktop(true);
+    const onOpenResource = vi.fn();
+    let resolveCatalog!: (value: unknown) => void;
+    let listCalls = 0;
+    const personalDrugCatalog = {
+      items: [
+        {
+          builtin: false,
+          itemId: 'drug-personal-lidocaine',
+          kind: 'drug',
+          category: 'local_anesthetic',
+          title: 'Lidocaine · ghi chú cá nhân',
+          source: 'Cá nhân',
+          version: '1',
+          conflict: false,
+          saved: false,
+          due: null,
+          last: null,
+        },
+      ],
+      total: 1,
+      pending: 0,
+      packErrors: [],
+      drafts: [],
+    };
+    const personalDrugDetail = {
+      itemId: 'drug-personal-lidocaine',
+      heads: [
+        {
+          revisionId: 'rev-lido-personal-1',
+          deleted: false,
+          updated: 1,
+          payload: {
+            kind: 'drug',
+            category: 'local_anesthetic',
+            title: 'Lidocaine · ghi chú cá nhân',
+            scope: 'Ghi chú ôn tập riêng về thuốc tê.',
+            tags: 'LIDOCAINE',
+            nodes: [],
+            sources: [],
+            drug: {
+              form: 'Ống 2% 20 mg/mL',
+              group: 'Thuốc tê amide',
+              mechanism: 'Chẹn kênh Na+.',
+              notes: 'Không tiêm IV có Adrenaline.',
+              contexts: 'Tê thấm & cắt phản xạ NKQ',
+            },
+          },
+        },
+      ],
+      notes: [],
+      due: null,
+      history: [],
+    };
+
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'resource_list') {
+        listCalls += 1;
+        return new Promise((resolve) => {
+          resolveCatalog = resolve;
+        });
+      }
+      if (cmd === 'resource_get') return personalDrugDetail;
+      return undefined;
+    });
+
+    const tutorState = makeTutorState(true, 1);
+    tutorState.session.id = 'session-strictmode-drug-test';
+    tutorState.activeItem.stem = 'Dùng Lidocaine giảm phản xạ đặt nội khí quản.';
+    tutorState.activeItem.keyLearningPoint = 'Lidocaine nhóm amide.';
+
+    const tutorStateQ2 = makeTutorState(true, 2);
+    tutorStateQ2.session.id = 'session-strictmode-drug-test-2';
+    tutorStateQ2.activeItem.questionId = 202;
+    tutorStateQ2.activeItem.stem = 'Câu 2: Lidocaine 1,5 mg/kg tiêm tĩnh mạch chậm.';
+    tutorStateQ2.activeItem.keyLearningPoint = 'Lidocaine nhóm amide (câu 2).';
+
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(tutorState)
+      .mockResolvedValueOnce(tutorStateQ2);
+
+    await act(async () => {
+      root!.render(
+        <StrictMode>
+          <WorkbenchView
+            initialSessionId={tutorState.session.id}
+            onOpenResource={onOpenResource}
+          />
+        </StrictMode>,
+      );
+    });
+    expect(listCalls).toBe(1);
+    const resolveFirstCatalog = resolveCatalog;
+
+    // Chuyển sang câu/phiên khác khi resource_list lần đầu CHƯA trả về -> effect cleanup chạy!
+    await act(async () => {
+      root!.render(
+        <StrictMode>
+          <WorkbenchView
+            initialSessionId={tutorStateQ2.session.id}
+            onOpenResource={onOpenResource}
+          />
+        </StrictMode>,
+      );
+    });
+
+    await act(async () => {
+      resolveFirstCatalog(personalDrugCatalog);
+      resolveCatalog(personalDrugCatalog);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const chip = container!.querySelector<HTMLButtonElement>(
+      '[data-testid="workbench-drug-chip-drug-personal-lidocaine"]',
+    );
+    expect(chip).not.toBeNull();
+
+    await act(async () => {
+      chip!.click();
+      await Promise.resolve();
+    });
+
+    const monograph = container!.querySelector('[data-testid="split-inline-drug-monograph"]');
+    expect(monograph).not.toBeNull();
+    expect(monograph?.textContent).toContain('Phục vụ học tập, không thay thế phác đồ lâm sàng');
+  });
 });

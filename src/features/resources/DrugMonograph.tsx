@@ -1266,6 +1266,9 @@ function StructuredDrugMonograph({
           </ol>
         </section>
       )}
+      {compact && !spec.quickCalc && (
+        <p className="rs-drug-calc-foot">{banner}</p>
+      )}
     </div>
   );
 }
@@ -1303,13 +1306,16 @@ export function DrugMonograph({
   }
   if (!body.drug) return null;
   return (
-    <div className="rs-drug-grid">
-      {keys(drugFields).map((k) => (
-        <article className="rs-drug-card" key={k}>
-          <h3>{drugFields[k]}</h3>
-          <p>{body.drug![k]}</p>
-        </article>
-      ))}
-    </div>
+    <>
+      <div className="rs-drug-grid">
+        {keys(drugFields).map((k) => (
+          <article className="rs-drug-card" key={k}>
+            <h3>{drugFields[k]}</h3>
+            <p>{body.drug![k]}</p>
+          </article>
+        ))}
+      </div>
+      {compact && <p className="rs-drug-calc-foot">{banner}</p>}
+    </>
   );
 }

@@ -2553,3 +2553,66 @@ it('PR #388 review hồi quy · togglePin giữ nguyên nháp ghi chú không r�
     vi.useRealTimers();
   }
 });
+
+it('PR #388 hồi quy · đổi đồng thời mode và initial không hủy phiên open(initial) đang chạy', async () => {
+  vi.useFakeTimers();
+  try {
+    const drugBody = create('drug').payload;
+    drugBody.title = 'Rocuronium · 10 mg/mL';
+    const onTabSynced = vi.fn();
+
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_list') {
+        return {
+          items: [],
+          total: 0,
+          hasPersonal: false,
+          dueCount: 0,
+          savedCount: 0,
+          pending: 0,
+          drafts: [],
+          packErrors: [],
+        };
+      }
+      if (op === 'resource_get') {
+        await Promise.resolve();
+        return {
+          itemId: 'drug-roc',
+          heads: [{ revisionId: 'rev-roc-1', payload: drugBody, deleted: false, updated: 1 }],
+          notes: [],
+          due: null,
+          history: [],
+        };
+      }
+      return undefined;
+    });
+
+    await act(async () =>
+      root.render(<Resources mode="handbook" onTabSynced={onTabSynced} openBook={vi.fn()} exit={vi.fn()} />),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // Giả lập đổi đồng thời mode ('handbook' -> 'osce') và initial mới trong cùng một render
+    await act(async () =>
+      root.render(
+        <Resources
+          mode="osce"
+          initial={{ id: 'drug-roc', seq: 1 }}
+          onTabSynced={onTabSynced}
+          openBook={vi.fn()}
+          exit={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(container.querySelector('.rs-article-heading h2')?.textContent).toBe('Rocuronium · 10 mg/mL');
+    expect(onTabSynced).toHaveBeenLastCalledWith('handbook');
+  } finally {
+    vi.useRealTimers();
+  }
+});
