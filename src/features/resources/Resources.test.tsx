@@ -915,134 +915,384 @@ it('open() bỏ qua phản hồi resource_get về muộn sau khi đổi thế h
   const drugBody = create('drug').payload;
   drugBody.title = 'Thuốc thế hệ cũ';
   const onTabSynced = vi.fn();
+  const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
   let resolveGet!: (value: unknown) => void;
   let rejectGet!: (reason?: unknown) => void;
 
-  // 1) Đổi thế hệ kho (invalidateStoreGeneration) khi resource_get đang chờ -> bỏ qua cả resolve lẫn reject
-  mock.mockImplementation((op) => {
-    if (op === 'resource_get') {
-      return new Promise((resolve, reject) => {
-        resolveGet = resolve;
-        rejectGet = reject;
-      });
-    }
-    return Promise.resolve({ items: [], total: 0, drafts: [], pending: 0, packErrors: [] });
-  });
-
-  await act(async () =>
-    root.render(
-      <Resources
-        mode="osce"
-        initial={{ id: 'drug-stale-ok', seq: 1 }}
-        onTabSynced={onTabSynced}
-        openBook={vi.fn()}
-        exit={vi.fn()}
-      />,
-    ),
-  );
-  invalidateStoreGeneration();
-  await act(async () => {
-    resolveGet({
-      itemId: 'drug-stale-ok',
-      heads: [{ revisionId: 'rev-1', payload: drugBody, deleted: false, updated: 1 }],
-      notes: [],
-      due: null,
-      history: [],
+  try {
+    // 1) Đổi thế hệ kho (invalidateStoreGeneration) khi resource_get đang chờ -> bỏ qua cả resolve lẫn reject
+    mock.mockImplementation((op) => {
+      if (op === 'resource_get') {
+        return new Promise((resolve, reject) => {
+          resolveGet = resolve;
+          rejectGet = reject;
+        });
+      }
+      return Promise.resolve({ items: [], total: 0, drafts: [], pending: 0, packErrors: [] });
     });
-    await Promise.resolve();
-  });
-  expect(container.querySelector('.rs-article-heading')).toBeNull();
-  expect(onTabSynced).not.toHaveBeenCalled();
 
-  // Gọi open() mới sau khi thế hệ kho đã đổi trên cùng mount -> chặn ngay, không bắn thêm resource_get
-  const callsAfterInvalidate = mock.mock.calls.filter(([op]) => op === 'resource_get').length;
-  await act(async () =>
-    root.render(
-      <Resources
-        mode="osce"
-        initial={{ id: 'drug-stale-after', seq: 2 }}
-        onTabSynced={onTabSynced}
-        openBook={vi.fn()}
-        exit={vi.fn()}
-      />,
-    ),
-  );
-  expect(mock.mock.calls.filter(([op]) => op === 'resource_get').length).toBe(callsAfterInvalidate);
-
-  // 2) Reject về muộn sau invalidateStoreGeneration -> không hiển thị alert lỗi cũ
-  __resetStoreGenerationForTest();
-  await act(async () =>
-    root.render(
-      <Resources
-        key="stale-err"
-        mode="osce"
-        initial={{ id: 'drug-stale-err', seq: 1 }}
-        onTabSynced={onTabSynced}
-        openBook={vi.fn()}
-        exit={vi.fn()}
-      />,
-    ),
-  );
-  invalidateStoreGeneration();
-  await act(async () => {
-    rejectGet('stale');
-    await Promise.resolve();
-  });
-  expect(container.querySelector('[role="alert"]')).toBeNull();
-
-  // 3) Unmount thực sự khi resource_get đang chờ -> bỏ qua, không gọi onTabSynced
-  __resetStoreGenerationForTest();
-  await act(async () =>
-    root.render(
-      <Resources
-        key="unmount-open"
-        mode="osce"
-        initial={{ id: 'drug-unmounted', seq: 1 }}
-        onTabSynced={onTabSynced}
-        openBook={vi.fn()}
-        exit={vi.fn()}
-      />,
-    ),
-  );
-  await act(async () => root.render(null));
-  await act(async () => {
-    resolveGet({
-      itemId: 'drug-unmounted',
-      heads: [{ revisionId: 'rev-2', payload: drugBody, deleted: false, updated: 1 }],
-      notes: [],
-      due: null,
-      history: [],
-    });
-    await Promise.resolve();
-  });
-  expect(onTabSynced).not.toHaveBeenCalled();
-
-  // 4) StrictMode double-invoke mount effect vẫn mở trạm bình thường khi live.current=true và thế hệ còn hiệu lực
-  await act(async () =>
-    root.render(
-      <StrictMode>
+    await act(async () =>
+      root.render(
         <Resources
-          key="strict-open"
           mode="osce"
-          initial={{ id: 'drug-strict', seq: 1 }}
+          initial={{ id: 'drug-stale-ok', seq: 1 }}
           onTabSynced={onTabSynced}
           openBook={vi.fn()}
           exit={vi.fn()}
-        />
-      </StrictMode>,
-    ),
-  );
-  await act(async () => {
-    resolveGet({
-      itemId: 'drug-strict',
-      heads: [{ revisionId: 'rev-3', payload: drugBody, deleted: false, updated: 1 }],
-      notes: [],
-      due: null,
-      history: [],
+        />,
+      ),
+    );
+    act(() => {
+      invalidateStoreGeneration();
     });
-    await Promise.resolve();
+    await act(async () => {
+      resolveGet({
+        itemId: 'drug-stale-ok',
+        heads: [{ revisionId: 'rev-1', payload: drugBody, deleted: false, updated: 1 }],
+        notes: [],
+        due: null,
+        history: [],
+      });
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.rs-article-heading')).toBeNull();
+    expect(onTabSynced).not.toHaveBeenCalled();
+
+    // Gọi open() mới sau khi thế hệ kho đã đổi trên cùng mount -> chặn ngay, không bắn thêm resource_get
+    const callsAfterInvalidate = mock.mock.calls.filter(([op]) => op === 'resource_get').length;
+    await act(async () =>
+      root.render(
+        <Resources
+          mode="osce"
+          initial={{ id: 'drug-stale-after', seq: 2 }}
+          onTabSynced={onTabSynced}
+          openBook={vi.fn()}
+          exit={vi.fn()}
+        />,
+      ),
+    );
+    expect(mock.mock.calls.filter(([op]) => op === 'resource_get').length).toBe(callsAfterInvalidate);
+
+    // 2) Reject về muộn sau invalidateStoreGeneration -> không hiển thị alert lỗi cũ
+    act(() => {
+      __resetStoreGenerationForTest();
+    });
+    await act(async () =>
+      root.render(
+        <Resources
+          key="stale-err"
+          mode="osce"
+          initial={{ id: 'drug-stale-err', seq: 1 }}
+          onTabSynced={onTabSynced}
+          openBook={vi.fn()}
+          exit={vi.fn()}
+        />,
+      ),
+    );
+    act(() => {
+      invalidateStoreGeneration();
+    });
+    await act(async () => {
+      rejectGet('stale');
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    // 3a) Unmount thực sự khi resource_get đang chờ (resolve) -> bỏ qua, không gọi onTabSynced
+    act(() => {
+      __resetStoreGenerationForTest();
+    });
+    await act(async () =>
+      root.render(
+        <Resources
+          key="unmount-open-resolve"
+          mode="osce"
+          initial={{ id: 'drug-unmounted', seq: 1 }}
+          onTabSynced={onTabSynced}
+          openBook={vi.fn()}
+          exit={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => root.render(null));
+    await act(async () => {
+      resolveGet({
+        itemId: 'drug-unmounted',
+        heads: [{ revisionId: 'rev-2', payload: drugBody, deleted: false, updated: 1 }],
+        notes: [],
+        due: null,
+        history: [],
+      });
+      await Promise.resolve();
+    });
+    expect(onTabSynced).not.toHaveBeenCalled();
+
+    // 3b) Unmount thực sự khi resource_get đang chờ (reject) -> bỏ qua sạch, không lỗi/không setState sau unmount
+    await act(async () =>
+      root.render(
+        <Resources
+          key="unmount-open-reject"
+          mode="osce"
+          initial={{ id: 'drug-unmounted-err', seq: 1 }}
+          onTabSynced={onTabSynced}
+          openBook={vi.fn()}
+          exit={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => root.render(null));
+    await act(async () => {
+      rejectGet('stale');
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(onTabSynced).not.toHaveBeenCalled();
+
+    // 4) StrictMode double-invoke mount effect vẫn mở trạm bình thường khi live.current=true và thế hệ còn hiệu lực
+    await act(async () =>
+      root.render(
+        <StrictMode>
+          <Resources
+            key="strict-open"
+            mode="osce"
+            initial={{ id: 'drug-strict', seq: 1 }}
+            onTabSynced={onTabSynced}
+            openBook={vi.fn()}
+            exit={vi.fn()}
+          />
+        </StrictMode>,
+      ),
+    );
+    await act(async () => {
+      resolveGet({
+        itemId: 'drug-strict',
+        heads: [{ revisionId: 'rev-3', payload: drugBody, deleted: false, updated: 1 }],
+        notes: [],
+        due: null,
+        history: [],
+      });
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.rs-article-heading h2')?.textContent).toBe('Thuốc thế hệ cũ');
+    expect(onTabSynced).toHaveBeenLastCalledWith('handbook');
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  } finally {
+    consoleErrorSpy.mockRestore();
+  }
+});
+
+it('openDraft() và resource_list bỏ qua kết quả/lỗi về muộn hoặc chặn gọi mới sau khi đổi thế hệ kho', async () => {
+  vi.useFakeTimers();
+  const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let resolveDraft!: (value: unknown) => void;
+  let rejectDraft!: (reason?: unknown) => void;
+  let resolveList!: (value: unknown) => void;
+
+  try {
+    // 1) openDraft(): đổi thế hệ kho khi resource_draft_get đang chờ -> không mở Editor
+    mock.mockImplementation((op) => {
+      if (op === 'resource_list') {
+        return Promise.resolve({
+          items: [],
+          total: 0,
+          drafts: [{ itemId: 'draft-1', title: 'Nháp thế hệ cũ' }],
+          pending: 0,
+          packErrors: [],
+        });
+      }
+      if (op === 'resource_draft_get') {
+        return new Promise((resolve, reject) => {
+          resolveDraft = resolve;
+          rejectDraft = reject;
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    await act(async () => root.render(<Resources key="draft-ok" openBook={vi.fn()} exit={vi.fn()} />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    await act(async () => button('Nháp thế hệ cũ').click());
+    act(() => {
+      invalidateStoreGeneration();
+    });
+    await act(async () => {
+      resolveDraft(create('osce'));
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.rs-editor')).toBeNull();
+
+    // Bấm mở nháp lần nữa sau khi đã đổi thế hệ kho -> chặn ngay, không gọi thêm resource_draft_get
+    const draftCallsAfterInvalidate = mock.mock.calls.filter(([op]) => op === 'resource_draft_get').length;
+    await act(async () => button('Nháp thế hệ cũ').click());
+    expect(mock.mock.calls.filter(([op]) => op === 'resource_draft_get').length).toBe(
+      draftCallsAfterInvalidate,
+    );
+
+    // 2) openDraft() reject về muộn sau đổi thế hệ kho -> không hiện alert cũ
+    act(() => {
+      __resetStoreGenerationForTest();
+    });
+    await act(async () => root.render(<Resources key="draft-err" openBook={vi.fn()} exit={vi.fn()} />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    await act(async () => button('Nháp thế hệ cũ').click());
+    act(() => {
+      invalidateStoreGeneration();
+    });
+    await act(async () => {
+      rejectDraft('stale');
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    // 3) resource_list đang bay mà đổi thế hệ kho -> bỏ kết quả về muộn, không đổ danh mục cũ
+    act(() => {
+      __resetStoreGenerationForTest();
+    });
+    mock.mockImplementation((op) => {
+      if (op === 'resource_list') {
+        return new Promise((resolve) => {
+          resolveList = resolve;
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    await act(async () => root.render(<Resources key="list-stale" openBook={vi.fn()} exit={vi.fn()} />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    act(() => {
+      invalidateStoreGeneration();
+    });
+    await act(async () => {
+      resolveList({
+        items: [
+          {
+            itemId: 'stale-item',
+            title: 'Mục thế hệ cũ',
+            source: 'QA',
+            version: '1',
+            kind: 'osce',
+            builtin: false,
+            saved: false,
+            conflict: false,
+            due: null,
+            last: null,
+          },
+        ],
+        total: 1,
+        drafts: [],
+        pending: 0,
+        packErrors: [],
+      });
+      await Promise.resolve();
+    });
+    expect(container.querySelectorAll('.rs-entry')).toHaveLength(0);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  } finally {
+    consoleErrorSpy.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it('open() silentFocus bị thay thế không xóa cờ suppressFocus của lượt silentFocus mới hơn', async () => {
+  vi.useFakeTimers();
+  const layoutWidthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).classList?.contains('rs-layout') ? 1000 : 0;
+    },
   });
-  expect(container.querySelector('.rs-article-heading h2')?.textContent).toBe('Thuốc thế hệ cũ');
-  expect(onTabSynced).toHaveBeenLastCalledWith('handbook');
+  const pendingGets = new Map<string, (value: unknown) => void>();
+  const osceBody = create('osce').payload;
+  osceBody.title = 'Trạm A';
+  const handbookBody = create('drug').payload;
+  handbookBody.title = 'Thuốc B';
+
+  mock.mockImplementation((op, args) => {
+    const req = (args as { request?: { osce?: boolean; itemId?: string } })?.request;
+    if (op === 'resource_list') {
+      const isOsce = req?.osce !== false;
+      return Promise.resolve({
+        items: [
+          {
+            itemId: isOsce ? 'osce-a' : 'drug-b',
+            title: isOsce ? 'Trạm A' : 'Thuốc B',
+            source: 'QA',
+            version: '1',
+            kind: isOsce ? 'osce' : 'drug',
+            builtin: false,
+            saved: false,
+            conflict: false,
+            due: null,
+            last: null,
+          },
+        ],
+        total: 1,
+        drafts: [],
+        pending: 0,
+        packErrors: [],
+      });
+    }
+    if (op === 'resource_get' && req?.itemId) {
+      return new Promise((resolve) => {
+        pendingGets.set(req.itemId!, resolve);
+      });
+    }
+    return Promise.resolve(undefined);
+  });
+
+  try {
+    await act(async () => root.render(<Resources openBook={vi.fn()} exit={vi.fn()} />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(pendingGets.has('osce-a')).toBe(true);
+
+    // Chuyển sang tab Sổ tay khi osce-a (silentFocus) chưa trả về -> tự chọn drug-b (silentFocus mới)
+    const handbookTab = button('Sổ tay');
+    await act(async () => handbookTab.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(pendingGets.has('drug-b')).toBe(true);
+
+    // Đặt tiêu điểm về tab Sổ tay trước khi lượt cũ (osce-a) kết thúc trước lượt mới (drug-b)
+    handbookTab.focus();
+    expect(document.activeElement).toBe(handbookTab);
+
+    await act(async () => {
+      pendingGets.get('osce-a')!({
+        itemId: 'osce-a',
+        heads: [{ revisionId: 'r-a', payload: osceBody, deleted: false, updated: 1 }],
+        notes: [],
+        due: null,
+        history: [],
+      });
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      pendingGets.get('drug-b')!({
+        itemId: 'drug-b',
+        heads: [{ revisionId: 'r-b', payload: handbookBody, deleted: false, updated: 1 }],
+        notes: [],
+        due: null,
+        history: [],
+      });
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('.rs-reading h2')?.textContent).toBe('Thuốc B');
+    expect(document.activeElement).not.toBe(container.querySelector('.rs-reading h2'));
+  } finally {
+    if (layoutWidthDesc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', layoutWidthDesc);
+    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+    vi.useRealTimers();
+  }
 });
