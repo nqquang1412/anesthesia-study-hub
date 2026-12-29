@@ -1,12 +1,12 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { loadCustomStudyPresets, type StudyPreset } from './customStudyPresets';
 import { setSingleKeyShortcuts } from './keyboard';
+import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from './pdfReadingToneContract';
+import { viewportWidth } from './viewportWidth';
 import type { SurfaceMode } from '../app/AppShell';
-import { viewportWidth } from '../app/layout';
-import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from '../features/library/pdfReadingTone';
 import type { OsceViewMode } from '../features/resources/Editor';
-import { loadCustomStudyPresets, type StudyPreset } from '../features/workbench/studyPresets';
 
 export const UI_FONT_SCALE_MIN = 100;
 export const UI_FONT_SCALE_MAX = 200;

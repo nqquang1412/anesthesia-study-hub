@@ -1,18 +1,13 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
+import { viewportWidth } from '../lib/viewportWidth';
+
+export { viewportWidth };
 
 export const LARGE_TEXT_ZOOM_THRESHOLD = 1.5;
 const BASE_FONT_SIZE_PX = 16;
 
 export function androidHost() {
   return /Android/i.test(navigator.userAgent);
-}
-
-export function viewportWidth() {
-  const w = window.innerWidth;
-  if (typeof window.matchMedia === 'function' && window.matchMedia(`(width < ${w}px)`)?.matches) {
-    return w - 0.5;
-  }
-  return w;
 }
 
 export function viewportHeight() {
