@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { isMainEntry } from './check-tracked-secrets.mjs';
+import { isMainEntry } from '../check-tracked-secrets.mjs';
 import { measure } from './ds-measure.mjs';
 import { readSources } from './ds-source.mjs';
 import { definition, namesIn, resolve, themes, variant } from './ds-tokens.mjs';
@@ -130,8 +130,8 @@ export function catalog(data) {
     'CI đối chiếu SHA nền của PR hoặc SHA trước push. Khi chạy thủ công, cục bộ hoặc không có SHA hợp lệ, bộ kiểm tìm tổ tiên chung với origin/main. Nếu tổ tiên là HEAD, bộ kiểm dùng cha thứ nhất. Thiếu lịch sử tin cậy sẽ làm kiểm tra thất bại. Lần khởi tạo #181 dùng cây src đã xác minh của RM-15b.',
     'Tỷ lệ spacing D2 tính mọi khai báo margin, padding và gap trong CSS, kể cả reset. Trần vẫn là 20%. Khai báo có cả biến và số được báo riêng. Mốc theo vị trí bỏ qua reset như 0, auto, inherit, env(safe-area-inset-top, 0px) và 0 var(--space-4). Số đo khác 0 trong hàm hoặc fallback vẫn bị kiểm.',
     'Mẫu số vùng chạm gồm min-height 48 px trong CSS, style và utility tương đương, kể cả min-h-12 và min-h-[48px]. Chỉ lớp min-h-touch được dùng thật mới tính vào tử số.',
-    'Xem vị trí bằng ' + code('node scripts/ds-metrics.mjs --details') + '. Sau khi xóa nợ, chạy ' +
-    code('node scripts/ds-metrics.mjs --prune') + ' để thu hẹp mốc đã đối chiếu với Git.',
+    'Xem vị trí bằng ' + code('node scripts/design-system/ds-metrics.mjs --details') + '. Sau khi xóa nợ, chạy ' +
+    code('node scripts/design-system/ds-metrics.mjs --prune') + ' để thu hẹp mốc đã đối chiếu với Git.',
     '## Trần và ngoại lệ bề rộng',
     'Trần theo D2 cho width @media là 6 (đạt #186), radius là 7 (đạt #226) và duration là 5 (đạt RM-19); @container có trần riêng 24. Mục tiêu tối đa 60 style động và min-h-touch ≥ 90% khai báo 48 px đã đạt trong W3.',
     'Danh sách cho phép dùng chung cho ' + code('@media') + ' (thang 6 mốc ' + code('{375,480,600,768,900,1024}px') + ') và ' + code('@container') + ' (thang 3 mốc ' + code('{17,36,50}rem') + '): chỉ miễn nợ khi nguồn là tệp CSS viết thường, không chú thích chen, mọi tổ tiên ' + code('@media') + '/' + code('@container') + ' có bề rộng đều chuẩn, và biểu thức bề rộng đúng dạng khoảng không hở ' + code('width < N') + ', ' + code('width >= N') + ' hoặc ' + code('N <= width < M') + ' (' + code('N < M') + '). Riêng ' + code('@media') + ' cho phép một hay nhiều vế cách nhau bằng dấu phẩy, mỗi vế nối bằng ' + code('and') + ' với tối đa một biểu thức ' + code('width') + ' (ít nhất một vế có ' + code('width') + ') và phần còn lại chỉ gồm ' + code('pointer') + ', ' + code('any-pointer') + ', ' + code('hover') + ', ' + code('any-hover') + ', ' + code('orientation') + ', ' + code('prefers-*') + ' (không media type, ' + code('not') + ', ' + code('only') + ', ' + code('or') + '); riêng ' + code('@container') + ' chỉ gồm tên tùy chọn và đúng một biểu thức ' + code('width') + ' (không ' + code('style()') + ', ' + code('not') + ', ' + code('or') + ', ' + code('and') + '). Mọi dạng khác (gồm ' + code('sm:') + '/' + code('max-sm:') + '/' + code('xl:') + '/' + code('2xl:') + ', biến thể Tailwind tùy ý, ' + code('@xs:') + '..' + code('@7xl:') + ', ' + code('@import') + ' kèm width và ' + code('inline-size') + ') vẫn bị tính là nợ và chặn; trần 6 mốc ' + code('@media') + ' và 24 mốc ' + code('@container') + ' giữ nguyên.',

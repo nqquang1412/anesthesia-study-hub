@@ -122,5 +122,5 @@ test('CI nhận thay đổi đơn lẻ của mã, luật, script QA và tài li�
   covers('architecture', [a, 'package.json', 'package-lock.json', 'tsconfig.json',
     '.github/workflows/ci.yml', 'scripts/architecture/report.mjs']);
   covers('qa', ['scripts/qa/checks.mjs', 'scripts/qa/package-lock.json']);
-  covers('frontend', ['.agents/agents/ash-po.md', 'docs/team/TEAM_CHARTER.md', 'tests/tooling/agentHooks.test.ts']);
+  covers('frontend', ['.agents/agents/ash-po.md', 'docs/team/TEAM_CHARTER.md', 'tests/tooling/agentHooks.test.ts', 'scripts/design-system/ds-test.mjs']);
 });

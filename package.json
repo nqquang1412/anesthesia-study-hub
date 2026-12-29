@@ -8,8 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node scripts/run-vitest.mjs",
-    "ds:check": "node scripts/ds-metrics.mjs && node scripts/ds-scale-check.mjs && node --test scripts/ds-test.mjs && node scripts/ds-catalog.mjs --check",
-    "ds:catalog": "node scripts/ds-catalog.mjs",
+    "ds:check": "node scripts/design-system/ds-metrics.mjs && node scripts/design-system/ds-scale-check.mjs && node --test scripts/design-system/ds-test.mjs && node scripts/design-system/ds-catalog.mjs --check",
+    "ds:catalog": "node scripts/design-system/ds-catalog.mjs",
     "tauri": "tauri",
     "architecture:report": "node scripts/architecture/report.mjs",
     "architecture:test": "node --test scripts/architecture/checks.mjs"
