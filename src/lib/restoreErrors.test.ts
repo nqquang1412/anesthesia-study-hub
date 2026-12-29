@@ -788,7 +788,10 @@ it('câu tiếng Việt Rust trả về khi học đều được giữ nguyên 
     'crates/ash-core/src/qbank/session/practice.rs',
     'crates/ash-core/src/flashcards/store.rs',
     'crates/ash-core/src/flashcards/occlusion.rs',
-    'src-tauri/src/commands/study.rs',
+    'src-tauri/src/commands/study/mod.rs',
+    'src-tauri/src/commands/study/sessions.rs',
+    'src-tauri/src/commands/study/practice.rs',
+    'src-tauri/src/commands/study/srs.rs',
     'src-tauri/src/commands/studio.rs',
   ];
   const thrown = /(?:Err|InvalidInput|InvalidImage|ok_or|ok_or_else)\(\s*(?:\|\|\s*)?"([^"]*[À-ỹ][^"]*)"/g;

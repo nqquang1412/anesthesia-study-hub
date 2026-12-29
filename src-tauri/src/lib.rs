@@ -292,8 +292,11 @@ pub fn run() {
             // (`RecoveryRequired` / `UnsupportedFutureSchema`), keep `conn = None` & empty index
             // while still mounting `AppState` and main window so Rescue UI stays usable.
             let initial_knowledge = if db_manager.is_ready() {
-                commands::study::sweep_expired_exam_sessions_blocking(&db_manager, startup_now_ms)
-                    .map_err(|e| format!("sweep expired exam sessions failed: {e}"))?;
+                commands::study::sessions::sweep_expired_exam_sessions_blocking(
+                    &db_manager,
+                    startup_now_ms,
+                )
+                .map_err(|e| format!("sweep expired exam sessions failed: {e}"))?;
                 db_manager.with_conn(|conn| {
                     ash_core::db::ensure_sync_device_state(conn, startup_now_ms)
                         .map(|_| ())
@@ -499,22 +502,22 @@ pub fn run() {
             commands::qbank::preview::qbank_get_preview_question,
             commands::qbank::filters::qbank_get_filter_catalog,
             commands::qbank::filters::qbank_count_matching_questions,
-            commands::study::study_list_sessions,
-            commands::study::practice_create_session,
-            commands::study::practice_cram_questions,
-            commands::study::practice_get_session,
-            commands::study::practice_apply,
-            commands::study::study_create_session,
-            commands::study::study_get_session_state,
-            commands::study::study_observe_clock,
-            commands::study::study_update_item_draft,
-            commands::study::study_lock_exam_case_step,
-            commands::study::study_submit_tutor_item,
-            commands::study::study_pause_tutor_session,
-            commands::study::study_resume_tutor_session,
-            commands::study::study_finish_or_abandon_session,
-            commands::study::srs_override_review,
-            commands::study::srs_get_queue_counts,
+            commands::study::sessions::study_list_sessions,
+            commands::study::practice::practice_create_session,
+            commands::study::practice::practice_cram_questions,
+            commands::study::practice::practice_get_session,
+            commands::study::practice::practice_apply,
+            commands::study::sessions::study_create_session,
+            commands::study::sessions::study_get_session_state,
+            commands::study::sessions::study_observe_clock,
+            commands::study::sessions::study_update_item_draft,
+            commands::study::sessions::study_lock_exam_case_step,
+            commands::study::sessions::study_submit_tutor_item,
+            commands::study::sessions::study_pause_tutor_session,
+            commands::study::sessions::study_resume_tutor_session,
+            commands::study::sessions::study_finish_or_abandon_session,
+            commands::study::srs::srs_override_review,
+            commands::study::srs::srs_get_queue_counts,
             commands::flashcards::flashcard_list_decks,
             commands::flashcards::flashcard_create_deck,
             commands::flashcards::flashcard_update_deck,

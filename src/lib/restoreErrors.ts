@@ -211,7 +211,7 @@ const APP_VIETNAMESE_MESSAGES = new Set<string>([
   'Hãy sửa thẻ trong trình chỉnh vùng che.',
   'Hãy lật lại thẻ trước khi chấm.',
   'Hãy kết thúc bài thi thử nháp trước khi mở phiên khác.',
-  // src-tauri/src/commands/study.rs, studio.rs & crates/ash-core/src/flashcards
+  // src-tauri/src/commands/study/, studio.rs & crates/ash-core/src/flashcards
   'Hãy kết thúc hoặc đóng phiên luyện nháp trước.',
   'Hãy nộp bài thi thử trước khi luyện nháp.',
   'Không thể tạo phiên nháp.',
