@@ -12,6 +12,11 @@ export function commit(ref) {
   return git(['rev-parse', '--verify', ref + '^{commit}']).toString().trim();
 }
 
+export function mergeBase(a, b) {
+  const sha = git(['merge-base', commit(a), commit(b)]).toString().trim();
+  return commit(sha);
+}
+
 export function renames(base, head) {
   const fields = git(['diff', '--name-status', '-z', '-M', '--diff-filter=R', base, head, '--', 'src/'])
     .toString().split('\0');

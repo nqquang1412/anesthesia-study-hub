@@ -115,10 +115,10 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     env:
       ARCH_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
       ARCH_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      ARCH_REQUIRE_BASE: ${{ github.event_name == 'pull_request' }}
     steps:
       - name: Xác định phạm vi phân tích
         id: scope
@@ -168,9 +168,10 @@ jobs:
         continue-on-error: true
         run: npm run architecture:report
 
-      - name: Cảnh báo khi không tạo được báo cáo
+      - name: Chặn khi vi phạm luật hoặc không đo được
         if: steps.scope.outputs.skip != 'true' && steps.report.outcome != 'success'
         env:
+          VERDICT: ${{ steps.report.outputs.verdict }}
           STATUS: >-
             checkout ${{ steps.checkout.outcome }},
             Node.js ${{ steps.setup.outcome }},
@@ -178,9 +179,14 @@ jobs:
             architecture:test ${{ steps.test.outcome }},
             architecture:report ${{ steps.report.outcome }}
         run: |
-          echo "::warning::ASH Architecture không hoàn tất. $STATUS"
-          echo "### ASH Architecture" >> "$GITHUB_STEP_SUMMARY"
-          echo "⚠️ Không thể kết luận về phụ thuộc. $STATUS" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$VERDICT" == block ]]; then
+            echo "::error::ASH Architecture chặn PR vì có vi phạm luật bắt buộc. Xem phần tóm tắt."
+          else
+            echo "::error::ASH Architecture không hoàn tất. $STATUS"
+            echo "### ASH Architecture" >> "$GITHUB_STEP_SUMMARY"
+            echo "⛔ Không thể kết luận về phụ thuộc. $STATUS" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 1
 
   qa:
     name: Kiểm thử script QA bằng dữ liệu giả (Windows)
