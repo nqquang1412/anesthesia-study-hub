@@ -6,7 +6,7 @@ import {
   type LibraryHighlight,
   type NormalizedRect,
 } from '../../lib/tauriApi';
-import { useSectionDraft } from '../../app/ConfirmDialog';
+import { useSectionDraft } from '../../components/ConfirmDialog';
 import type { HighlightDraft, HighlightDraftState, HighlightDraftStore, HighlightEditor, HighlightWrite } from './PdfAnnotationSidebar';
 import {
   type HighlightColorKey,

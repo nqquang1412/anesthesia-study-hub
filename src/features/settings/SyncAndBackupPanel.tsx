@@ -1,7 +1,7 @@
 import { formatVi } from './formatVi';
-import { useConfirm } from '../../app/ConfirmDialog';
+import { useConfirm } from '../../components/ConfirmDialog';
 import { desktopHost } from '../../lib/layout';
-import { useModal } from '../../app/useModal';
+import { useModal } from '../../lib/useModal';
 import {
   Archive,
   ChevronDown,

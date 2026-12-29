@@ -1,6 +1,6 @@
 import { createStoreWriter, StoreChangedError } from '../../lib/storeGeneration';
-import { useBackLayer } from '../../app/backStack';
-import { useDraftBack } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../lib/backStack';
+import { useDraftBack } from '../../components/ConfirmDialog';
 import { androidHost, desktopHost, viewportWidth } from '../../lib/layout';
 import { screenPause, useScreenChange } from '../../lib/screenPause';
 import {

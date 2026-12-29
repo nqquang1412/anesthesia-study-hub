@@ -1,7 +1,7 @@
 import './workbenchControls.css';
 import { Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useModal } from '../../app/useModal';
+import { useModal } from '../../lib/useModal';
 import { buildSvgMediaUrl } from '../../lib/protocol';
 import { safeBuildSvgUrl } from './workbenchHelpers';
 
