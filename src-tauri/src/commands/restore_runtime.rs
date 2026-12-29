@@ -283,7 +283,7 @@ pub fn run_daily_auto_backup_serialized(
         now_ms,
         ash_core::backup::AUTO_BACKUP_KEEP_COUNT,
         &pins,
-        |snap_path| crate::commands::slice1::snapshot_db_for_auto_backup(db_manager, snap_path),
+        |snap_path| crate::commands::backup::snapshot_db_for_auto_backup(db_manager, snap_path),
     );
 }
 

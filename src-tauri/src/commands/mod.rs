@@ -1,10 +1,11 @@
 pub mod analytics;
+pub mod backup;
+pub mod diagnostics;
 pub mod flashcards;
 pub mod knowledge;
 pub mod library;
 pub mod qbank;
 pub mod restore_runtime;
-pub mod slice1;
 pub mod spike;
 pub mod studio;
 pub mod resources;

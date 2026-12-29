@@ -1,3 +1,6 @@
+//! Các lệnh Tauri sao lưu, kiểm tra tự động hằng ngày và khôi phục kho dữ liệu.
+
+#[cfg(target_os = "android")]
 use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::restore_runtime::{
     PendingRestoreStore, RestorePreflightDto, RestoreRuntimeContext, RestoreTransactionRequest,
@@ -6,7 +9,6 @@ use crate::commands::restore_runtime::{
 };
 use crate::commands::spike::{AppState, DbManager};
 use crate::protocols::ashmedia::MediaTileCache;
-use crate::qbank_pin::{PRIVATE_LEN, PRIVATE_SHA256};
 use ash_core::backup::{
     AUTO_BACKUP_KEEP_COUNT, AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions,
     RestoreSourceKind, StoreCountsSummary, create_backup_zip,
@@ -17,34 +19,11 @@ use ash_core::backup::{
 use ash_core::backup::restore_backup_zip;
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::PdfEngine;
-use ash_core::qbank::builtin::{BuiltinCatalog, BuiltinQbank, BuiltinStatus};
-use ash_core::qbank::{ImportSummary, QBankImportError, import_gmhs_zip};
-use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
-use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::Instant;
 use tauri::State;
-
-const SELF_CHECK_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120" role="img" aria-label="Kiểm tra vẽ SVG Arimo">
-  <rect x="0" y="0" width="320" height="120" rx="8" fill="#0f2532"/>
-  <rect x="8" y="8" width="304" height="10" rx="4" fill="#147d73"/>
-  <text x="16" y="54" fill="#f1f5f9" font-family="Arial" font-size="19" font-weight="700">Gây mê hồi sức — GMHS v1</text>
-  <text x="16" y="88" fill="#94a3b8" font-family="Arial" font-size="15" font-weight="400">Đường thở khó · EtCO2 35 mmHg</text>
-</svg>"##;
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SvgSelfCheckResult {
-    pub sha256: String,
-    pub width: u32,
-    pub height: u32,
-    pub png_bytes: usize,
-    pub render_ms: f64,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +53,7 @@ pub struct RestoreResultDto {
     pub restored_counts: Option<StoreCountsSummary>,
 }
 
+#[cfg(target_os = "android")]
 type TempZipCleanupGuard = ScopedDirFileCleanupGuard;
 
 #[cfg(test)]
@@ -86,287 +66,6 @@ fn should_prune_backups(archive_path: &Path, backups_dir: &Path) -> Result<bool,
         &abs_archive,
         &abs_backups,
     ))
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(64);
-    for b in digest {
-        let _ = write!(&mut out, "{b:02x}");
-    }
-    out
-}
-
-fn import_gmhs_zip_blocking(
-    db_manager: &DbManager,
-    layout: &StorageLayout,
-    renderer: &AshSvgRenderer,
-    zip_path: &Path,
-) -> Result<ImportSummary, String> {
-    let now_ms = super::current_epoch_ms()?;
-    db_manager.with_conn_mut(|conn| {
-        import_gmhs_zip(conn, layout, renderer, zip_path, now_ms).map_err(|e| e.to_string())
-    })
-}
-
-pub fn run_svg_render_self_check(
-    layout: &StorageLayout,
-    renderer: &AshSvgRenderer,
-) -> Result<SvgSelfCheckResult, String> {
-    let svg_bytes = SELF_CHECK_SVG.as_bytes();
-    let sha256 = sha256_hex(svg_bytes);
-    ash_storage::atomic::write_svg_blob(layout, &sha256, svg_bytes).map_err(|e| e.to_string())?;
-
-    let started = Instant::now();
-    let rendered = renderer
-        .render_svg_to_png(svg_bytes, 1500)
-        .map_err(|e| e.to_string())?;
-    let render_ms = started.elapsed().as_secs_f64() * 1000.0;
-
-    Ok(SvgSelfCheckResult {
-        sha256,
-        width: rendered.width,
-        height: rendered.height,
-        png_bytes: rendered.png_bytes.len(),
-        render_ms,
-    })
-}
-
-#[cfg(windows)]
-pub fn run_windows_dpapi_self_check(layout: &StorageLayout) -> Result<String, String> {
-    let alias = format!("ash_slice1_probe_{}", uuid::Uuid::new_v4().simple());
-    let secret = b"ash_slice1_dpapi_roundtrip_probe";
-    let sealed_path = ash_storage::secrets::write_sealed_secret(layout, &alias, secret)
-        .map_err(|e| e.to_string())?;
-
-    let check_res = (|| -> Result<String, String> {
-        let envelope = std::fs::read_to_string(&sealed_path)
-            .map_err(|e| format!("read sealed DPAPI file failed: {e}"))?;
-        if !envelope.starts_with(ash_storage::secrets::DPAPI_ENVELOPE_PREFIX) {
-            return Err("DPAPI envelope prefix mismatch".into());
-        }
-        let unsealed =
-            ash_storage::secrets::read_sealed_secret(layout, &alias).map_err(|e| e.to_string())?;
-        if unsealed == secret {
-            Ok("PASS (Windows DPAPI CRYPTPROTECT_UI_FORBIDDEN round-trip)".into())
-        } else {
-            Err("Windows DPAPI round-trip mismatch".into())
-        }
-    })();
-
-    let cleanup_res = ash_storage::secrets::delete_sealed_secret(layout, &alias)
-        .map_err(|e| format!("cleanup sealed secret failed: {e}"));
-
-    match (check_res, cleanup_res) {
-        (Ok(status), Ok(())) => Ok(status),
-        (Ok(_), Err(cleanup_err)) => Err(cleanup_err),
-        (Err(err), Ok(())) => Err(err),
-        (Err(err), Err(cleanup_err)) => Err(format!("{err}; {cleanup_err}")),
-    }
-}
-
-#[cfg(feature = "private-qa-qbank")]
-const BUILTIN: Option<&[u8]> = Some(include_bytes!(concat!(
-    env!("OUT_DIR"),
-    "/private-qbank.bin"
-)));
-#[cfg(not(feature = "private-qa-qbank"))]
-const BUILTIN: Option<&[u8]> = None;
-
-const BUILTIN_QUESTIONS: usize = 6_741;
-static BUILTIN_CATALOG: std::sync::OnceLock<Result<BuiltinCatalog, ()>> =
-    std::sync::OnceLock::new();
-// Bound the peak memory of concurrent renderer requests to one decoded package.
-static BUILTIN_JOB: Mutex<()> = Mutex::new(());
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BuiltinInfo {
-    status: &'static str,
-    question_count: usize,
-    sha256: Option<&'static str>,
-}
-
-fn verify_builtin(bytes: &[u8], renderer: &AshSvgRenderer) -> Result<BuiltinQbank, ()> {
-    BuiltinQbank::verify(
-        bytes,
-        PRIVATE_LEN,
-        PRIVATE_SHA256,
-        BUILTIN_QUESTIONS,
-        renderer,
-    )
-    .map_err(|_| ())
-}
-
-#[tauri::command]
-pub async fn gmhs_builtin_qbank_info(state: State<'_, AppState>) -> Result<BuiltinInfo, String> {
-    let Some(bytes) = BUILTIN else {
-        return Ok(BuiltinInfo {
-            status: "unavailable",
-            question_count: 0,
-            sha256: None,
-        });
-    };
-    let db = Arc::clone(&state.db_manager);
-    let renderer = Arc::clone(&state.svg_renderer);
-    tokio::task::spawn_blocking(move || {
-        let _job = BUILTIN_JOB.lock().map_err(|_| "builtin_failed")?;
-        // Cache the identity, never the decoded content or mutable database status.
-        let catalog = BUILTIN_CATALOG
-            .get_or_init(|| verify_builtin(bytes, &renderer).map(|bank| bank.catalog()))
-            .as_ref()
-            .map_err(|_| "builtin_invalid")?;
-        let status = db
-            .with_conn(|conn| catalog.status(conn).map_err(|_| String::new()))
-            .map_err(|_| "builtin_failed")?;
-        Ok(BuiltinInfo {
-            status: match status {
-                BuiltinStatus::Available => "available",
-                BuiltinStatus::Installed => "installed",
-                BuiltinStatus::Conflict => "conflict",
-            },
-            question_count: BUILTIN_QUESTIONS,
-            sha256: Some(PRIVATE_SHA256),
-        })
-    })
-    .await
-    .map_err(|_| "builtin_failed")?
-}
-
-#[tauri::command]
-pub async fn gmhs_import_builtin_qbank(
-    state: State<'_, AppState>,
-) -> Result<ImportSummary, String> {
-    let bytes = BUILTIN.ok_or("builtin_unavailable")?;
-    let db = Arc::clone(&state.db_manager);
-    let layout = state.storage_layout.clone();
-    let renderer = Arc::clone(&state.svg_renderer);
-    tokio::task::spawn_blocking(move || {
-        let _job = BUILTIN_JOB.lock().map_err(|_| "builtin_failed")?;
-        let bank = verify_builtin(bytes, &renderer).map_err(|_| "builtin_invalid")?;
-        let now = super::current_epoch_ms().map_err(|_| "builtin_failed")?;
-        let result = db
-            .with_conn_mut(|conn| Ok(bank.install(conn, &layout, now)))
-            .map_err(|_| "builtin_failed")?;
-        result.map_err(|err| {
-            match err {
-                QBankImportError::AlreadyInstalled => "builtin_installed",
-                QBankImportError::EditionConflict(_)
-                | QBankImportError::EditionDowngrade { .. } => "builtin_conflict",
-                _ => "builtin_failed",
-            }
-            .to_owned()
-        })
-    })
-    .await
-    .map_err(|_| "builtin_failed")?
-}
-
-#[tauri::command]
-pub async fn qbank_pick_gmhs_zip_windows() -> Result<Option<String>, String> {
-    #[cfg(windows)]
-    {
-        let picked = tokio::task::spawn_blocking(crate::platform::win_dialog::pick_zip_open_dialog)
-            .await
-            .map_err(|e| format!("join pick_zip_open_dialog failed: {e}"))??;
-        Ok(picked.map(|path| path.display().to_string()))
-    }
-    #[cfg(not(windows))]
-    Err("Chỉ hỗ trợ chọn đường dẫn GMHS trên Windows".into())
-}
-
-#[tauri::command]
-pub async fn qbank_import_gmhs_zip(
-    state: State<'_, AppState>,
-    path: String,
-) -> Result<ImportSummary, String> {
-    let zip_path = super::validate_input_file_path(&path, Some(&state.storage_layout.root))?;
-    let db_manager = Arc::clone(&state.db_manager);
-    let layout = state.storage_layout.clone();
-    let renderer = Arc::clone(&state.svg_renderer);
-
-    tokio::task::spawn_blocking(move || {
-        import_gmhs_zip_blocking(&db_manager, &layout, &renderer, &zip_path)
-    })
-    .await
-    .map_err(|e| format!("join qbank_import_gmhs_zip failed: {e}"))?
-}
-
-#[tauri::command]
-pub async fn qbank_pick_and_import_gmhs_zip_android(
-    webview: tauri::Webview,
-    state: State<'_, AppState>,
-) -> Result<ImportSummary, String> {
-    let picked = ash_android_bridge::pick_and_import_zip(&webview, "qbank_import")
-        .await
-        .map_err(|e| e.to_string())?;
-    let cleanup_guard =
-        TempZipCleanupGuard::new(&picked.dest_path, &state.storage_layout.tmp_dir);
-    let zip_path = super::validate_input_file_path(
-        &picked.dest_path,
-        Some(&state.storage_layout.tmp_dir),
-    )?;
-
-    let db_manager = Arc::clone(&state.db_manager);
-    let layout = state.storage_layout.clone();
-    let renderer = Arc::clone(&state.svg_renderer);
-
-    tokio::task::spawn_blocking(move || {
-        let _guard = cleanup_guard;
-        import_gmhs_zip_blocking(&db_manager, &layout, &renderer, &zip_path)
-    })
-    .await
-    .map_err(|e| format!("join qbank_pick_and_import_gmhs_zip_android failed: {e}"))?
-}
-
-#[tauri::command]
-pub async fn svg_render_self_check(
-    state: State<'_, AppState>,
-) -> Result<SvgSelfCheckResult, String> {
-    let layout = state.storage_layout.clone();
-    let renderer = Arc::clone(&state.svg_renderer);
-    tokio::task::spawn_blocking(move || run_svg_render_self_check(&layout, &renderer))
-        .await
-        .map_err(|e| format!("join svg_render_self_check failed: {e}"))?
-}
-
-#[tauri::command]
-pub async fn secret_sealer_self_check(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        let _ = app;
-        let layout = state.storage_layout.clone();
-        tokio::task::spawn_blocking(move || run_windows_dpapi_self_check(&layout))
-            .await
-            .map_err(|e| format!("join secret_sealer_self_check failed: {e}"))?
-    }
-
-    #[cfg(target_os = "android")]
-    {
-        let _ = state;
-        let alias = "ash_slice1_keystore_v1";
-        let secret = "ash_slice1_keystore_roundtrip_probe";
-        let envelope = ash_android_bridge::seal_secret(&app, alias, secret)
-            .await
-            .map_err(|e| e.to_string())?;
-        let unsealed = ash_android_bridge::unseal_secret(&app, alias, &envelope)
-            .await
-            .map_err(|e| e.to_string())?;
-        if unsealed == secret && envelope.starts_with("v1:") {
-            Ok("PASS (AndroidKeyStore AES-256-GCM round-trip)".into())
-        } else {
-            Err("AndroidKeyStore round-trip mismatch".into())
-        }
-    }
-
-    #[cfg(all(not(windows), not(target_os = "android")))]
-    {
-        let _ = (app, state);
-        Err("secret_sealer_self_check is only supported on Windows and Android".into())
-    }
 }
 
 fn format_utc_timestamps(epoch_ms: i64) -> (String, String) {
@@ -972,58 +671,8 @@ mod tests {
     use super::*;
     use crate::commands::{validate_input_file_path, validate_output_file_path};
     use crate::protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
-    use ash_core::svg::AshSvgRenderer;
     use ash_storage::resolve_windows_data_root;
     use std::sync::Mutex;
-
-    #[test]
-    fn svg_render_self_check_produces_valid_arimo_png_metrics() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = resolve_windows_data_root(tmp.path()).unwrap();
-        let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
-
-        let res = run_svg_render_self_check(&layout, &renderer)
-            .expect("svg render self check must succeed");
-        assert_eq!(res.sha256.len(), 64);
-        assert!(
-            res.sha256
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        );
-        assert!(res.width > 0);
-        assert!(res.height > 0);
-        assert!(res.png_bytes > 0);
-        assert!(res.render_ms >= 0.0);
-        assert!(
-            layout
-                .media_svg_dir
-                .join(format!("{}.svg", res.sha256))
-                .is_file()
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_dpapi_self_check_round_trips_in_secrets_dir() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = resolve_windows_data_root(tmp.path()).unwrap();
-
-        let status =
-            run_windows_dpapi_self_check(&layout).expect("Windows DPAPI self check must succeed");
-        assert_eq!(
-            status,
-            "PASS (Windows DPAPI CRYPTPROTECT_UI_FORBIDDEN round-trip)"
-        );
-
-        let remaining: Vec<_> = std::fs::read_dir(&layout.secrets_dir)
-            .unwrap()
-            .filter_map(Result::ok)
-            .collect();
-        assert!(
-            remaining.is_empty(),
-            "self-check must clean up probe secret"
-        );
-    }
 
     #[test]
     fn db_manager_releases_lock_during_restore_and_clears_media_cache() {
@@ -1097,68 +746,6 @@ mod tests {
             })
             .unwrap();
         assert_eq!(deck_count, 1);
-    }
-
-    #[test]
-    fn rejects_invalid_and_traversal_user_paths() {
-        for bad in ["", "   ", "foo\0bar.zip", r"\\server\share\a.zip", "../a.zip"] {
-            assert!(
-                validate_input_file_path(bad, None).is_err(),
-                "input validator should reject {bad:?}"
-            );
-            assert!(
-                validate_output_file_path(bad, None).is_err(),
-                "output validator should reject {bad:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn temp_zip_cleanup_guard_never_deletes_parent_traversal_or_outside_files() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = resolve_windows_data_root(tmp.path()).unwrap();
-
-        let victim_file = layout.secrets_dir.join("keep_me.txt");
-        std::fs::write(&victim_file, b"must survive").unwrap();
-
-        // Both forward-slash and backslash traversal strings pointing out of tmp_dir must be disarmed.
-        let slash_traversal = format!("{}/../secrets/keep_me.txt", layout.tmp_dir.display());
-        drop(TempZipCleanupGuard::new(&slash_traversal, &layout.tmp_dir));
-        assert!(
-            victim_file.is_file(),
-            "TempZipCleanupGuard must never delete tmp/../victim"
-        );
-
-        let backslash_traversal = format!("{}\\..\\secrets\\keep_me.txt", layout.tmp_dir.display());
-        drop(TempZipCleanupGuard::new(
-            &backslash_traversal,
-            &layout.tmp_dir,
-        ));
-        assert!(
-            victim_file.is_file(),
-            "TempZipCleanupGuard must never delete tmp\\..\\victim"
-        );
-
-        // Passing tmp_dir itself or an adjacent directory prefix must also do nothing.
-        drop(TempZipCleanupGuard::new(
-            &layout.tmp_dir.display().to_string(),
-            &layout.tmp_dir,
-        ));
-        assert!(layout.tmp_dir.is_dir());
-
-        // A valid temporary ZIP strictly inside tmp_dir IS removed on Drop.
-        let valid_tmp_zip = layout.tmp_dir.join("picked_import.zip");
-        std::fs::write(&valid_tmp_zip, b"PK\x05\x06").unwrap();
-        #[cfg(windows)]
-        let valid_raw = valid_tmp_zip.display().to_string().to_uppercase();
-        #[cfg(not(windows))]
-        let valid_raw = valid_tmp_zip.display().to_string();
-
-        drop(TempZipCleanupGuard::new(&valid_raw, &layout.tmp_dir));
-        assert!(
-            !valid_tmp_zip.exists(),
-            "valid temporary ZIP inside tmp_dir should be cleaned up on Drop"
-        );
     }
 
     #[test]
