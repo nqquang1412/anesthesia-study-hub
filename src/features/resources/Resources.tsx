@@ -1383,6 +1383,7 @@ export function Resources({
     : null;
   return (
     <div className="rs-root">
+      <h1 className="sr-only">{name}</h1>
       <div className="rs-banner">
         <ShieldCheck size={16} aria-hidden="true" />
         <span>{banner}</span>

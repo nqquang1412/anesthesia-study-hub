@@ -793,6 +793,8 @@ it('dựng lưu đồ trực quan kiểu NYSORA/DAS/QRH (T-fan, bậc thang DAS,
 
   // 1) Trạm LAST: Chạc 3 đồng thời T-fan + Hộp tham chiếu độc lập + Nút Ẩn liều + Ngăn vấn đáp OSCE
   await act(async () => root.render(<Resources initial={last.itemId} openBook={vi.fn()} exit={vi.fn()} />));
+  expect(container.querySelectorAll('h1')).toHaveLength(1);
+  expect(container.querySelector('h1')?.textContent).toBe('Lưu đồ OSCE');
   expect(container.querySelectorAll('.rs-tfan-card')).toHaveLength(3);
   expect(container.querySelector('[data-testid="osce-detached-callout"]')?.textContent).toContain('ASRA 2020');
   expect(container.querySelectorAll('.rs-loop-badge')).toHaveLength(1);
@@ -808,8 +810,13 @@ it('dựng lưu đồ trực quan kiểu NYSORA/DAS/QRH (T-fan, bậc thang DAS,
   expect(container.querySelector('[data-testid="osce-detached-callout"]')?.textContent).toContain('Đang ẩn liều tham chiếu');
 
   // Bấm nút OSCE trên Bước 3 -> mở ngăn chi tiết vấn đáp ở cột phải và mở riêng liều của Bước 3
-  const step3Inspect = container.querySelector<HTMLButtonElement>('button[aria-label="Chi tiết bước 3"]')!;
+  const step3Inspect = container.querySelector<HTMLButtonElement>('button[aria-label="OSCE · Chi tiết bước 3"]')!;
+  expect(step3Inspect.textContent).toBe('OSCE');
+  expect(step3Inspect.getAttribute('aria-expanded')).toBe('false');
   await act(async () => step3Inspect.click());
+  expect(step3Inspect.textContent).toBe('Đóng');
+  expect(step3Inspect.getAttribute('aria-label')).toBe('Đóng chi tiết bước 3');
+  expect(step3Inspect.getAttribute('aria-expanded')).toBe('true');
   const inspector = container.querySelector('[data-testid="osce-node-inspector"]')!;
   expect(inspector).not.toBeNull();
   expect(inspector.textContent).toContain('Bước 3 · Vấn đáp OSCE');

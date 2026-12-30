@@ -915,8 +915,8 @@ export function VisualFlowchart({
               data-variant="ghost"
               data-size="sm"
               aria-expanded={isSelected}
-              aria-label={`Chi tiết bước ${stepIdx + 1}`}
-              title="Xem câu hỏi giám khảo & đáp án OSCE đầy đủ"
+              aria-label={isSelected ? `Đóng chi tiết bước ${stepIdx + 1}` : `OSCE · Chi tiết bước ${stepIdx + 1}`}
+              title={isSelected ? 'Đóng chi tiết bước' : 'Xem câu hỏi giám khảo & đáp án OSCE đầy đủ'}
               onClick={() => onSelectNode(isSelected ? null : n.id)}
             >
               <Info size={16} aria-hidden="true" />
