@@ -108,6 +108,16 @@ export const deviceLogdDisabled = 'DEVICE_LOGD_DISABLED_NOT_TESTED';
 export const eventsOnly = 'EVENTS_ONLY';
 export const crashExitReasons = Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 12, 14]);
 
+export function hasRealLogcatLines(raw) {
+  if (raw == null) return false;
+  return String(raw)
+    .split(/\r?\n/)
+    .some(line => {
+      const trimmed = line.trim();
+      return trimmed.length > 0 && !/^-{3,}\s*beginning of\b/i.test(trimmed);
+    });
+}
+
 export function deviceClock(a) {
   const time = a.shell('date', '+%Y-%m-%dT%H:%M:%S').replace('T', ' ');
   return need(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(time) && time, 'Thiếu mốc thời gian thiết bị thật');
@@ -233,25 +243,26 @@ export function deviceCrashEvidence(a, since, until, pid, reopenedPid, exitCrash
   return { ...result, status:'PASS' };
 }
 
-// ROM thiết bị thật (ví dụ ZTE NP05J persist.sys.ztelog.enable=0) có thể trả 0 byte cho logcat -b main.
-// Chỉ xét nguồn thay thế khi đã xác minh main rỗng trên máy thật. AVD giữ nguyên lỗi.
+// ROM thiết bị thật (ví dụ ZTE NP05J persist.sys.ztelog.enable=0) có thể trả 0 byte hoặc chỉ có header cho logcat -b main.
+// Chỉ xét nguồn thay thế khi đã xác minh main không có dòng log thật trên máy thật. AVD giữ nguyên lỗi.
 export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since, extra) {
   const stopped = Number.isSafeInteger(trial.forceStopEpochMs);
   const pidChanged = Boolean(!stopped && reopenedPid && reopenedPid !== pid);
   try {
     const log = captureLog(a, c, key, trial, mark, pid, reopenedPid, extra);
-    return { log, logdDisabled: false, exitCrash: false, pidChanged };
+    return { log, logdDisabled: false, eventsOnly: false, exitCrash: false, eventsCrash: false, pidChanged };
   } catch (e) {
     const isDevice = Boolean(a.usb && typeof a.verifyDevice === 'function');
     if (!isDevice || !(e instanceof Missing) || !/^Thiếu mốc .+ trong logcat$/.test(e.message)) throw e;
     const mainRaw = a.adb(['logcat', '-b', 'main', '-d', '-v', 'threadtime'], true);
-    if (mainRaw == null || String(mainRaw).trim().length > 0) throw e;
+    if (mainRaw == null || hasRealLogcatLines(mainRaw)) throw e;
     const until = deviceClock(a);
+    const supportsEventsFallback = mark.tag === 'ASH_QA_V9' || mark.tag === 'ASH_QA_PBACK';
     let events;
-    if (mark.tag === 'ASH_QA_V9') {
+    if (supportsEventsFallback) {
       need(a.name === qaPkg, 'Chỉ đọc events của gói QA');
       a.verifyDevice();
-      const start = trial.tap?.epochMs;
+      const start = trial.tap?.epochMs ?? trial.gestureEpochMs;
       if (Number.isSafeInteger(start)) {
         const from = (start/1000).toFixed(3);
         try {
@@ -268,7 +279,7 @@ export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedP
     let exitRaw;
     try { exitRaw = a.adb(['shell', 'dumpsys', 'activity', 'exit-info', a.name], true); }
     catch (failure) {
-      if (failure instanceof DeviceGuardError || mark.tag !== 'ASH_QA_V9') throw failure;
+      if (failure instanceof DeviceGuardError || !supportsEventsFallback) throw failure;
       exitRaw = '';
     }
     const exitReadable = /ACTIVITY MANAGER PROCESS EXIT INFO|ApplicationExitInfo/i.test(String(exitRaw)) &&
@@ -277,6 +288,14 @@ export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedP
       .map(id => exitRecord(exitRaw,id,a.name,since,until)).filter(Boolean);
     const crash = records.find(r => crashExitReasons.includes(r.reason));
     const exitCrash = !!crash;
+    const eventsCrash = Boolean(
+      events && (
+        events.counts.am_crash ||
+        events.counts.am_anr ||
+        events.counts.am_kill ||
+        (!stopped && events.counts.am_proc_died)
+      ),
+    );
     const anchored = events?.counts.anchors > 0;
     trial.logcatStatus = anchored ? eventsOnly : deviceLogdDisabled;
     trial.exitInfo = c.log(key + '-exit-info', redactLog(records.map(r => r.text).join('\n') || (exitReadable
@@ -294,13 +313,13 @@ export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedP
       trial.logcat.died = events.counts.am_proc_died;
       trial.logcat.ANR = events.counts.am_anr;
     }
-    if (mark.tag === 'ASH_QA_V9') {
+    if (supportsEventsFallback) {
       trial.crashEvidence = deviceCrashEvidence(a,since,until,pid,reopenedPid,exitCrash,stopped);
       if (!exitReadable && trial.crashEvidence.status === 'PASS') {
         Object.assign(trial.crashEvidence,{ status:'NOT_TESTED', reason:'Không xác minh được exit-info' });
       }
     }
-    return { log:events?.log ?? null, logdDisabled:!anchored, eventsOnly:anchored, exitCrash, pidChanged };
+    return { log:events?.log ?? null, logdDisabled:!anchored, eventsOnly:anchored, exitCrash, eventsCrash, pidChanged };
   }
 }
 
