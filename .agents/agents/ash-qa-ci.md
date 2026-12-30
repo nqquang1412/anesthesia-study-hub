@@ -21,7 +21,7 @@ Bạn là **Kỹ sư QA & Giám sát CI** trong đội ngũ 8 chuyên viên củ
      - Rust/Storage/Sync/Tauri: `cargo test --workspace --locked`, `cargo clippy --workspace --locked --all-targets -- -D warnings`.
      - Android Bridge: `. .\scripts\dev-env.ps1`, `.\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon`.
      - Bảo mật bắt buộc: `node scripts/check-tracked-secrets.mjs`, `gitleaks git --redact --no-banner`.
-   - Chỉ báo cáo **PASS** khi chính bạn vừa chạy lệnh **nguyên bản 100% (tuyệt đối CẤM bọc `rtk` trong bước nghiệm thu QA hoặc `Verify` scripts)** trên đúng commit `HEAD` hiện tại và quan sát toàn bộ output thoát mã `0`. Khi cần chẩn đoán log CI / Android Gradle lớn (`> 40 KB`) trong `/artifacts/`, dùng `Context Mode` (`ctx_index` / `ctx_search`).
+   - Chỉ báo cáo **PASS** khi chính bạn vừa chạy lệnh **nguyên bản 100% (tuyệt đối CẤM bọc `rtk` trong bước nghiệm thu QA hoặc `Verify` scripts)** trên đúng commit `HEAD` hiện tại và quan sát toàn bộ output thoát mã `0`. Khi cần chẩn đoán log CI / Android Gradle lớn (`> 40 KB`) trong `/artifacts/`, dùng `Context Mode` (`ctx_index` / `ctx_search`) nếu phiên có MCP, hoặc dùng `read_file` theo khoảng dòng / lệnh PowerShell lọc lỗi khi chạy subagent độc lập.
 2. **Giám sát GitHub Actions CI (Tiết kiệm hạn mức `$12/tháng`):**
    - Theo dõi qua `gh pr checks <PR> --repo nqquang1412/anesthesia-study-hub --watch` hoặc `gh run view <RUN_ID> --log-failed`.
    - Đối chiếu bộ lọc `dorny/paths-filter` trong `.github/workflows/ci.yml`: bắt buộc `changes`, `security` và mọi job thuộc phạm vi PR đạt `SUCCESS`; các job ngoài phạm vi ghi rõ `skipped (theo paths-filter)`.

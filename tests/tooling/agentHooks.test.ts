@@ -910,6 +910,125 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       'send_message',
     ]);
 
+    const stripYamlInlineComment = (raw: string): string => {
+      let inSingle = false;
+      let inDouble = false;
+      for (let i = 0; i < raw.length; i += 1) {
+        const ch = raw[i];
+        if (ch === "'" && !inDouble) {
+          inSingle = !inSingle;
+        } else if (ch === '"' && !inSingle) {
+          inDouble = !inDouble;
+        } else if (ch === '#' && !inSingle && !inDouble && (i === 0 || /\s/.test(raw[i - 1]))) {
+          return raw.slice(0, i).trim();
+        }
+      }
+      return raw.trim();
+    };
+
+    const unquoteYamlScalar = (token: string): string => {
+      const trimmed = token.trim();
+      if (
+        (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+        (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+      ) {
+        return trimmed.slice(1, -1).trim();
+      }
+      return trimmed;
+    };
+
+    const parseAgentFrontmatterTools = (
+      markdown: string,
+      label: string,
+    ): { frontmatter: string; tools: string[] } => {
+      const fmMatch = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+      if (!fmMatch) {
+        throw new Error(`Missing or malformed YAML frontmatter in ${label}`);
+      }
+      const frontmatter = fmMatch[1];
+      const lines = frontmatter.split(/\r?\n/);
+      const toolsKeyIndices: number[] = [];
+      for (let i = 0; i < lines.length; i += 1) {
+        if (/^tools\s*:/.test(lines[i])) {
+          toolsKeyIndices.push(i);
+        }
+      }
+      if (toolsKeyIndices.length !== 1) {
+        throw new Error(
+          `Expected exactly 1 top-level "tools:" key in ${label}, found ${toolsKeyIndices.length}`,
+        );
+      }
+
+      const startIdx = toolsKeyIndices[0];
+      const afterColon = stripYamlInlineComment(lines[startIdx].replace(/^tools\s*:/, ''));
+      const tools: string[] = [];
+
+      if (afterColon.length > 0) {
+        if (!afterColon.startsWith('[') || !afterColon.endsWith(']')) {
+          throw new Error(`Unsupported inline "tools:" value "${afterColon}" in ${label}`);
+        }
+        const inner = afterColon.slice(1, -1).trim();
+        if (inner.length > 0) {
+          for (const part of inner.split(',')) {
+            const cleaned = unquoteYamlScalar(part);
+            if (!cleaned) {
+              throw new Error(`Empty tool entry in inline "tools:" array in ${label}`);
+            }
+            tools.push(cleaned);
+          }
+        }
+      } else {
+        for (let i = startIdx + 1; i < lines.length; i += 1) {
+          const line = lines[i];
+          if (/^[A-Za-z_][A-Za-z0-9_-]*\s*:/.test(line)) {
+            break;
+          }
+          if (/^\s*(?:#.*)?$/.test(line)) {
+            continue;
+          }
+          const itemMatch = line.match(/^\s+-\s+(.+)$/);
+          if (!itemMatch) {
+            throw new Error(`Malformed entry "${line}" inside "tools:" block in ${label}`);
+          }
+          const cleaned = unquoteYamlScalar(stripYamlInlineComment(itemMatch[1]));
+          if (!cleaned) {
+            throw new Error(`Empty tool entry "${line}" inside "tools:" block in ${label}`);
+          }
+          tools.push(cleaned);
+        }
+      }
+
+      if (tools.length === 0) {
+        throw new Error(`Empty "tools:" list in ${label}`);
+      }
+      return { frontmatter, tools };
+    };
+
+    const assertValidAgentFrontmatterTools = (
+      markdown: string,
+      label: string,
+      expectedTools?: string[],
+    ): string[] => {
+      const { frontmatter, tools } = parseAgentFrontmatterTools(markdown, label);
+      // Defense-in-depth across entire frontmatter: forbid MCP tool names anywhere in frontmatter
+      expect(frontmatter, `Forbidden call_mcp_tool in frontmatter of ${label}`).not.toMatch(
+        /\bcall_mcp_tool\b/i,
+      );
+      expect(frontmatter, `Forbidden mcp_* tool name in frontmatter of ${label}`).not.toMatch(
+        /\bmcp_[a-z0-9_-]+\b/i,
+      );
+      for (const toolName of tools) {
+        expect(
+          allowedBuiltinSubagentTools.has(toolName),
+          `Unregistered subagent tool "${toolName}" in ${label}`,
+        ).toBe(true);
+      }
+      if (expectedTools) {
+        expect(tools, `Unexpected tools list in ${label}`).toEqual(expectedTools);
+      }
+      return tools;
+    };
+
     for (const af of agentFiles) {
       const agentName = af.replace(/\.md$/, '');
       const content: string = fs.readFileSync(
@@ -926,24 +1045,8 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
 
       // Antigravity subagent `tools:` only resolves built-in registered tools; MCP tool names
       // (`call_mcp_tool`, `mcp_*`) cause executor startup failures (`unknown component`).
-      const frontmatter = content.split('---')[1] ?? '';
-      const toolsBlockMatch = frontmatter.match(/^tools:\r?\n((?:\s+-\s+\S+\r?\n?)+)/m);
-      expect(toolsBlockMatch, `Missing YAML tools list in ${af}`).toBeTruthy();
-      const declaredTools = (toolsBlockMatch?.[1] ?? '')
-        .split(/\r?\n/)
-        .map((line: string) => line.match(/^\s+-\s+(\S+)/)?.[1])
-        .filter((tool): tool is string => Boolean(tool));
-      for (const toolName of declaredTools) {
-        expect(
-          allowedBuiltinSubagentTools.has(toolName),
-          `Unregistered subagent tool "${toolName}" in ${af}`,
-        ).toBe(true);
-        expect(toolName).not.toBe('call_mcp_tool');
-        expect(toolName.startsWith('mcp_')).toBe(false);
-      }
-      expect(declaredTools, `Unexpected tools list in ${af}`).toEqual(
-        expectedToolsByAgent[agentName],
-      );
+      const { frontmatter } = parseAgentFrontmatterTools(content, af);
+      assertValidAgentFrontmatterTools(content, af, expectedToolsByAgent[agentName]);
 
       if (['ash-po', 'ash-ui-ux', 'ash-auditor', 'ash-reviewer'].includes(agentName)) {
         expect(frontmatter).not.toContain('- edit_file');
@@ -954,6 +1057,76 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
         }
       }
     }
+
+    // Self-test parser against regression edge cases (comments, inline comments, inline arrays, duplicate keys, quoted MCP names)
+    expect(() =>
+      assertValidAgentFrontmatterTools(
+        [
+          '---',
+          'name: sample',
+          'tools:',
+          '  - read_file',
+          '  # MCP tools',
+          '  - call_mcp_tool',
+          '---',
+        ].join('\n'),
+        'comment-between-tools',
+      ),
+    ).toThrow();
+    expect(() =>
+      assertValidAgentFrontmatterTools(
+        [
+          '---',
+          'name: sample',
+          'tools:',
+          '  - read_file # built-in',
+          '  - mcp_graphify_query_graph',
+          '---',
+        ].join('\n'),
+        'inline-comment-before-mcp',
+      ),
+    ).toThrow();
+    expect(() =>
+      assertValidAgentFrontmatterTools(
+        ['---', 'name: sample', 'tools: [read_file, call_mcp_tool]', '---'].join('\n'),
+        'inline-array-mcp',
+      ),
+    ).toThrow();
+    expect(() =>
+      assertValidAgentFrontmatterTools(
+        [
+          '---',
+          'name: sample',
+          'tools:',
+          '  - read_file',
+          'tools:',
+          '  - mcp_graphify_affected',
+          '---',
+        ].join('\n'),
+        'duplicate-tools-key',
+      ),
+    ).toThrow(/Expected exactly 1/);
+    expect(() =>
+      assertValidAgentFrontmatterTools(
+        ['---', 'name: sample', 'tools:', '  - "unknown_tool"', '---'].join('\n'),
+        'quoted-unknown-tool',
+      ),
+    ).toThrow();
+    expect(
+      assertValidAgentFrontmatterTools(
+        [
+          '---',
+          'name: sample',
+          'tools:',
+          '  - read_file # ok',
+          '  # comment',
+          '  - send_message',
+          '---',
+        ].join('\n'),
+        'valid-with-comments',
+        ['read_file', 'send_message'],
+      ),
+    ).toEqual(['read_file', 'send_message']);
 
     // Living governance, team, .agents and .github files must point to official Dots repo name
     const legacyRepoSlug = ['anesthesia-study-hub', 'rs-dots'].join('-');
