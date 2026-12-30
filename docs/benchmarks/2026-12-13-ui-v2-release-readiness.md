@@ -1,6 +1,6 @@
 # UI v2 · Biên bản phát hành 0.2.0 R1
 
-**[GitHub Release v0.2.0](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0)** · 14/12/2026. Bộ R1 được dựng từ `9b84ea3` và giữ nguyên mã phiên bản Android 2000. Xem [HANDOFF](../HANDOFF.md).
+**Release v0.2.0 trên kho kế thừa đã gỡ** · 14/12/2026. Bộ R1 được dựng từ `9b84ea3` và giữ nguyên mã phiên bản Android 2000. Xem [HANDOFF](../HANDOFF.md).
 
 ## Bộ phân phối 0.2.0 R1 · 14/12/2026 · `9b84ea3`
 

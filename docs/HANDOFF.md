@@ -31,7 +31,7 @@
 | Điểm vào chuẩn hóa cho AI Agent & kỹ sư | [`AGENTS.md`](../AGENTS.md) |
 
 ## 4. Hồ sơ Lịch sử & Neo Tương thích Ngược *(Giữ nguyên tại chỗ)*
-- **Bản `HANDOFF.md` đầy đủ trước tái tổ chức (`458` dòng tại `9f08b81a`):** [Xem permalink lịch sử trên GitHub](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/blob/9f08b81ae0df6585a0fcbd5c6219179db4633d73/docs/HANDOFF.md).
+- **Bản `HANDOFF.md` đầy đủ trước tái tổ chức (`458` dòng tại `9f08b81a`):** [Xem permalink lịch sử trên GitHub](https://github.com/nqquang1412/anesthesia-study-hub/blob/9f08b81ae0df6585a0fcbd5c6219179db4633d73/docs/HANDOFF.md).
 - **Đặc tả & Kế hoạch:** [Đặc tả gốc `2026-12-09`](./specs/2026-12-09-anesthesia-study-hub-rs-design.md) · [Lộ trình hậu-v1 `2026-12-11`](./specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) · [Chặng 2 FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) · [Chặng 3 Studio](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) · [Chặng 4 OSCE](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) · [Thiết kế UI v2](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md).
 - **Biên bản kiểm chứng & Hướng dẫn:** [Gate v0.2.1](./benchmarks/2026-12-14-ui-v2.1-release.md) · [Gate v0.2.0](./benchmarks/2026-12-13-ui-v2-release-readiness.md) · [Content R1](./benchmarks/2026-12-13-ui-v2-content-review.md) · [Gate v1.0.x](./benchmarks/v1.0.x-hardening-gate-report.md) · [Bằng chứng Wave 6](./design/ui-v2.1/codex/wave-6/REPORT.md) · [Hướng dẫn OAuth](./guides/google-drive-oauth-setup.md).
 

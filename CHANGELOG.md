@@ -174,16 +174,16 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 > Các mục kế tiếp là lịch sử kế thừa. Số PR, dự án, cấu hình GitHub và kết quả kiểm thử cũ không xác nhận trạng thái của kho thử nghiệm.
 
 ### Đã thêm / Chuẩn hóa (Quy trình, CI/CD, Bảo vệ Cục bộ & Tài liệu)
-- Thiết lập nền tảng quản trị GitHub: bật `delete_branch_on_merge`, bộ `19` Labels tiếng Việt, Project [`ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) (`6` cột), Milestone `#1` `Project Reorganization & Hardening` và bộ Issue/PR Templates trong `.github/` ([PR #3](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/3)).
-- Thiết lập hệ thống `8` tài liệu sống (`README.md`, `CHANGELOG.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `RUNBOOK.md`, rút gọn `HANDOFF.md`) và chính sách quản lý QA artifacts mới (`/artifacts/` ngoài Git) ([PR #5](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/5)).
-- Khắc phục nguyên nhân gốc lỗi `Vitest v5.1.2` trên Windows với `cwd` ổ đĩa thường bằng launcher [`scripts/run-vitest.mjs`](./scripts/run-vitest.mjs) giữ nguyên biến môi trường `CI` ([PR #7](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/7)).
-- Thiết lập GitHub Actions CI tinh gọn (`changes`, `security` với `gitleaks`, `frontend` `CI=true`, `kotlin-android-bridge`, `rust-windows`), pin commit SHA hành động bên thứ ba và đối chiếu SHA-256 công cụ tải về ([PR #9](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/9)).
-- Thiết lập Local Git Hooks (`.githooks/pre-commit`, `.githooks/pre-push`, `.gitattributes`, `scripts/manage-git-hooks.ps1`) chặn lộ bí mật, QA artifacts nặng và push trực tiếp vào `main` ([PR #11](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/11)).
-- Chuẩn hóa điểm vào `AGENTS.md`, `3` conditional rules, `4` skills và Antigravity lifecycle hooks (`.agents/hooks.json` → `scripts/agent-hooks.mjs`), hoàn tất kiểm chứng & nạp backlog GitHub Issues ([PR #13](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/13)).
+- Thiết lập nền tảng quản trị GitHub: bật `delete_branch_on_merge`, bộ `19` Labels tiếng Việt, Project `ASH RS — Development` của kho kế thừa (đã gỡ) (`6` cột), Milestone `#1` `Project Reorganization & Hardening` và bộ Issue/PR Templates trong `.github/` (PR #3 của kho kế thừa, đã gỡ).
+- Thiết lập hệ thống `8` tài liệu sống (`README.md`, `CHANGELOG.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `RUNBOOK.md`, rút gọn `HANDOFF.md`) và chính sách quản lý QA artifacts mới (`/artifacts/` ngoài Git) (PR #5 của kho kế thừa, đã gỡ).
+- Khắc phục nguyên nhân gốc lỗi `Vitest v5.1.2` trên Windows với `cwd` ổ đĩa thường bằng launcher [`scripts/run-vitest.mjs`](./scripts/run-vitest.mjs) giữ nguyên biến môi trường `CI` (PR #7 của kho kế thừa, đã gỡ).
+- Thiết lập GitHub Actions CI tinh gọn (`changes`, `security` với `gitleaks`, `frontend` `CI=true`, `kotlin-android-bridge`, `rust-windows`), pin commit SHA hành động bên thứ ba và đối chiếu SHA-256 công cụ tải về (PR #9 của kho kế thừa, đã gỡ).
+- Thiết lập Local Git Hooks (`.githooks/pre-commit`, `.githooks/pre-push`, `.gitattributes`, `scripts/manage-git-hooks.ps1`) chặn lộ bí mật, QA artifacts nặng và push trực tiếp vào `main` (PR #11 của kho kế thừa, đã gỡ).
+- Chuẩn hóa điểm vào `AGENTS.md`, `3` conditional rules, `4` skills và Antigravity lifecycle hooks (`.agents/hooks.json` → `scripts/agent-hooks.mjs`), hoàn tất kiểm chứng & nạp backlog GitHub Issues (PR #13 của kho kế thừa, đã gỡ).
 
 ---
 
-## [0.2.1] — 2026-12-14 ([Release v0.2.1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1))
+## [0.2.1] — 2026-12-14 (Release v0.2.1 trên kho kế thừa đã gỡ)
 
 - **Tag:** `v0.2.1` (`8f29b2a4` → commit `d87642de`; mã ứng dụng `f60bdeb`, hồ sơ Wave 0–6 `733538b`; Android `versionCode 2001`).
 - **Tài liệu kèm theo:** [Báo cáo kiểm chứng phát hành](./docs/benchmarks/2026-12-14-ui-v2.1-release.md) · [Hướng dẫn cài đặt & nâng cấp](./docs/guides/2026-12-14-ui-v2.1-0.2.1.md).
@@ -202,7 +202,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ---
 
-## [0.2.0] — 2026-12-14 ([Release v0.2.0](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0))
+## [0.2.0] — 2026-12-14 (Release v0.2.0 trên kho kế thừa đã gỡ)
 
 - **Tag:** `v0.2.0` (`121df7f8` → commit `fd165ea`; mã ứng dụng `9b84ea3`; Android `versionCode 2000`; phát hành `2026-12-13T18:29:54Z` / `2026-12-14` giờ Việt Nam).
 - **Tài liệu kèm theo:** [Biên bản sẵn sàng phát hành](./docs/benchmarks/2026-12-13-ui-v2-release-readiness.md) · [Hồ sơ học liệu R1](./docs/benchmarks/2026-12-13-ui-v2-content-review.md) · [Hướng dẫn cài đặt 0.2.0](./docs/guides/2026-12-14-ui-v2-0.2.0.md).
@@ -216,7 +216,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ---
 
-## [0.1.0] — 2026-12-11 ([Release v0.1.0](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.1.0))
+## [0.1.0] — 2026-12-11 (Release v0.1.0 trên kho kế thừa đã gỡ)
 
 - **Tag:** `v0.1.0` (`a167934d` → commit `1985d2c`).
 - **Tài liệu kèm theo:** [Báo cáo Slice 4](./docs/benchmarks/slice-4-gate-report.md) · [Báo cáo Chặng 1 v1.0.x](./docs/benchmarks/v1.0.x-hardening-gate-report.md).
