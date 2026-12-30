@@ -1,6 +1,6 @@
 # Kiến trúc Hệ thống Sống (`ARCHITECTURE.md`) — Anesthesia Study Hub RS
 
-> Tài liệu này mô tả kiến trúc của bản `v0.6.0` đang chuẩn bị phát hành ([#477](https://github.com/nqquang1412/anesthesia-study-hub/issues/477); Android `versionCode 6000`, `152` lệnh IPC với `resource_pin` sau [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) và [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388)). Bản phát hành chính thức gần nhất là [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) tại `603c8de6` (`151` lệnh IPC).
+> Tài liệu này mô tả kiến trúc của bản [`v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) (tag `v0.6.0` tại `fc78dde5`, Android `versionCode 6000`, `152` lệnh IPC với `resource_pin` sau [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) và [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388)). Bản trước đó là [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) tại `603c8de6` (`151` lệnh IPC).
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TB
 
 | Crate / Thư mục | Phiên bản | Vai trò chính & Điểm neo trong mã nguồn |
 | :--- | :---: | :--- |
-| [`crates/ash-core`](../crates/ash-core/Cargo.toml) | `0.1.0` | Nghiệp vụ thuần Rust (`67` tệp `.rs`): SQLite `Schema v1` (`schema_v1.rs`), `qbank/`, `srs/` (FSRS-5), `analytics/`, `flashcards/` (Cloze & media `<= 5 MiB`), `library/` (`PdfEngine` + `cross_book.rs`), `knowledge/` (`aho-corasick`), `svg/` (`resvg` + font `Arimo`), `backup/`, `resources/` (`51` mục `R1`/`R2`/`R3` & OSCE/Sổ tay), `cram.rs`, `insights.rs`, `studio.rs`. |
+| [`crates/ash-core`](../crates/ash-core/Cargo.toml) | `0.1.0` | Nghiệp vụ thuần Rust (`54` tệp `.rs` trong `src/`): SQLite `Schema v1` (`schema_v1.rs`), `qbank/`, `srs/` (FSRS-5), `analytics/`, `flashcards/` (Cloze & media `<= 5 MiB`), `library/` (`PdfEngine` + `cross_book.rs`), `knowledge/` (`aho-corasick`), `svg/` (`resvg` + font `Arimo`), `backup/`, `resources/` (`51` mục `R1`/`R2`/`R3` & OSCE/Sổ tay), `cram.rs`, `insights.rs`, `studio.rs`. |
 | [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
 | [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
 | [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
@@ -54,7 +54,7 @@ Khởi tạo với `STRICT`, `WAL`, `FOREIGN KEY` và `FTS5` ([`schema_v1.rs`](.
 - **Nhóm C — Thư viện PDF & Ghi chú (4 bảng):** `library_books` (`created_ms` ghi nhận nhập tệp, `updated_ms` chỉ cập nhật khi sửa metadata hoặc `> 0`), `reading_positions`, `library_bookmarks`, `library_highlights`.
 - **Nhóm D — FSRS-5 & Flashcards (5 bảng):** `flashcard_decks`, `flashcards`, `flashcard_media_blobs` (`PNG`/`JPEG`/`WebP` tối đa `5 MiB`), `srs_cards` (`scheduler_version = 'fsrs-5'`), `srs_review_logs` (chỉ thêm mới, bất biến với `no_update`/`no_delete`).
 - **Nhóm E — Tìm kiếm & Đồng bộ (5 bảng):** `search_fts` (`unicode61 remove_diacritics 0`), `sync_device_state`, `sync_outbox`, `sync_applied_events`, `sync_tombstones`.
-- **Phân hệ Học liệu & OSCE (9 bảng trong [`schema.sql`](../crates/ash-core/src/resources/schema.sql)):** `study_resource_revisions`, `study_resource_heads`, `study_resource_drafts`, `study_resource_outbox`, `study_resource_applied`, `resource_receipts`, `osce_runs`, `osce_run_steps`, `study_resource_identity`. Bộ học liệu **`R1`** tích hợp qua `crates/ash-core/src/resources/pack.rs` được ghim allowlist `7` mã SHA-256 toàn tệp.
+- **Phân hệ Học liệu & OSCE (9 bảng trong [`schema.sql`](../crates/ash-core/src/resources/schema.sql)):** `study_resource_revisions`, `study_resource_heads`, `study_resource_drafts`, `study_resource_outbox`, `study_resource_applied`, `resource_receipts`, `osce_runs`, `osce_run_steps`, `study_resource_identity`. Bộ học liệu **`R1`/`R2`/`R3`** tích hợp qua `crates/ash-core/src/resources/pack.rs` được ghim allowlist `51` mã SHA-256 toàn tệp.
 
 ### 3.2 CSDL Cache Tìm Xuyên Sách (`pdf_search_cache.sqlite`, `user_version = 3`)
 - Định nghĩa tại [`crates/ash-core/src/library/cross_book.rs`](../crates/ash-core/src/library/cross_book.rs) (`index_books`, `index_pages`, `page_fts`, `changeset`).
