@@ -1,6 +1,6 @@
 # Kiến trúc Hệ thống Sống (`ARCHITECTURE.md`) — Anesthesia Study Hub RS
 
-> Tài liệu này mô tả kiến trúc của bản [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) (Android `versionCode 5002`).
+> Tài liệu này mô tả mã nguồn trên nhánh `main`. Bản phát hành [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) tại `603c8de6` có 151 lệnh IPC. Sau [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) và [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388), `main` có thêm `resource_pin` so với bản phát hành. Đối chiếu theo SHA vì phiên bản ứng dụng và Android `versionCode` vẫn giữ nguyên.
 
 ---
 

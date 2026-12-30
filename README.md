@@ -35,7 +35,7 @@ Chỉ dùng `nqquang1412/anesthesia-study-hub`. Trước khi ghi, kiểm tra `gi
    - Tìm kiếm xuyên nhiều sách (`Cross-Book FTS5` qua `Ctrl+K`) có/không dấu tiếng Việt trên cache tái tạo riêng `pdf_search_cache.sqlite`.
 4. **Flashcards, Che vùng ảnh & OSCE/Sổ tay (`Studio` & `Resources`):**
    - Thẻ *Basic*, *Cloze*, thẻ che vùng ảnh trực tiếp từ PDF (`Image Occlusion`) đồng bộ lịch `FSRS-5`.
-   - Bộ học liệu tích hợp **`R1`** (`7` mục đã đối chiếu: `4` lưu đồ OSCE khủng hoảng và `3` mục Sổ tay công thức/thuốc) cùng khả năng tự tạo/chỉnh sửa cá nhân.
+   - Bản phát hành `v0.5.2` có 7 mục tích hợp R1 cùng khả năng tự tạo và chỉnh sửa cá nhân. Trên `main`, OSCE và Sổ tay có lối vào riêng, gồm lưu đồ, thẻ thuốc và máy tính học tập. Xem [phạm vi chưa phát hành](./CHANGELOG.md#unreleased).
 5. **Sao lưu & Đồng bộ Hai lớp (`Backup` & `Sync`):**
    - Tự động sao lưu ZIP định kỳ hằng ngày (giữ 7 bản) kèm kiểm tra toàn vẹn SQLite.
    - Đồng bộ hai chiều qua gói cục bộ **Layer 1 (`ash_sync_v1.zip`)** hoặc **Layer 2 (Google Drive scope `drive.file`)** — dữ liệu PDF gốc và QBank tách riêng khỏi luồng sự kiện để gói đồng bộ luôn gọn nhẹ.
