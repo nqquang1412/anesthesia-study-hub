@@ -6,7 +6,7 @@ import { pkg, qaPkg } from '../android/android-host.mjs';
 import { ForegroundError } from '../android/android-foreground.mjs';
 import { parse } from '../shared/measure.mjs';
 import { manageCards } from '../android/android.mjs';
-import { destination, runV11, selectCard, v11ImagesComplete } from '../android/android-v11.mjs';
+import { destination, runV11, selectCard, settingsInTopbar, v11ImagesComplete } from '../android/android-v11.mjs';
 
 test('V11 · bỏ qua hai tóm tắt trùng, không chạm khi hết thẻ duy nhất', async () => {
   const list = [node('Danh sách thẻ ghi nhớ'),node('Quản lý thẻ (3)'),
@@ -30,6 +30,18 @@ const node = (label, cls = 'Button', parent = '') => ({
 const text = label => node(label,'TextView');
 const edit = (value, parent) => ({ ...node(value,'EditText',parent), value });
 const title = label => node(label,'TextView',bar);
+test('V11 · nhận cặp Cài đặt và Tìm nhanh của Bàn học khi WebView bỏ tên thanh trên', () => {
+  const heading = { ...text('Bàn học'), b:[70,99,340,160] };
+  const settings = { ...node('Cài đặt'), b:[1251,81,1361,189] };
+  const search = { ...node('Tìm nhanh'), b:[1368,81,1478,189] };
+  assert.equal(settingsInTopbar([heading,settings,search]),settings);
+  for (const items of [[heading,settings],[settings,search],[heading,settings,settings,search],
+    [heading,settings,search,search],[heading,{ ...settings,b:[100,550,200,658] },search],
+    [heading,{ ...settings,parent:'Điều hướng di động' },search],
+    [heading,{ ...settings,b:[1300,81,1400,189] },search]]) {
+    assert.equal(settingsInTopbar(items),undefined);
+  }
+});
 test('V11 · phân biệt tiêu đề học liệu với nhãn nút điều hướng', () => {
   for (const label of ['OSCE & Sổ tay', 'Lưu đồ OSCE', 'Sổ tay']) {
     assert.equal(destination([title(label)]), 'resources');

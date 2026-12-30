@@ -60,14 +60,46 @@ export function imeCsv(rows) {
   return '\ufeff' + keys.join(',') + '\r\n' + rows.map(row => keys.map(k => cell(row[k])).join(',')).join('\r\n') + '\r\n';
 }
 
+// Editor mới đổi thứ tự thông tin và nguồn, chỉ dựng hai ô của ca đang chọn.
+// Giữ chỉ số báo cáo cũ. Hai ô thuộc ca kia phải vắng cho tới khi chuyển ca.
+function tabbedEditor(nodes, fields) {
+  const stage = nodes.slice(nodes.indexOf(fields[14])+1,nodes.indexOf(fields[15]));
+  const tabs = stage.filter(n => ['Button','ToggleButton'].includes(n.cls) && /^Ca \d+/.test(n.label));
+  const headings = stage.filter(n => /^Ví dụ kiểm chứng/.test(n.label));
+  const active = Number(headings[0]?.label.match(/^Ví dụ kiểm chứng ([12]) \/ 2$/)?.[1]);
+  // WebView có thể bỏ cờ checked của aria-pressed. Nếu có, cờ phải khớp với tiêu đề.
+  need(tabs.length === 2 && tabs[0].label === 'Ca 1' && tabs[1].label === 'Ca 2' &&
+    headings.length === 1 && active && tabs.every((tab,i) => !tab.checked || i+1 === active) &&
+    stage.indexOf(tabs[1]) < stage.indexOf(headings[0]),
+    'Không xác định được ca kiểm chứng đang mở');
+  const first = active === 1 ? 15 : 17;
+  const order = [0,2,1,4,3,5,6,8,7,9,10,11,12,13,14,first,first+1];
+  const logical = Array(forms.editor.fields.length).fill(null);
+  for (const [i,id] of order.entries()) {
+    const previous = i === 15 ? headings[0] : fields[i-1];
+    const label = id === 11 ? 'Tên biến' : forms.editor.fields[id].replace(/^Ví dụ [12] · /,'');
+    const labels = nodes.slice(previous ? nodes.indexOf(previous)+1 : 0,nodes.indexOf(fields[i]));
+    need(labels.some(n => ['TextView','View'].includes(n.cls) &&
+      (n.label === label || (i >= 15 && n.label === label+' · 1'))),
+      'Sai thứ tự ô ' + forms.editor.fields[id]);
+    logical[id] = fields[i];
+  }
+  return { fields:logical, tabs };
+}
+
 // Giữ thứ tự cả các ô ngoài màn hình có bounds bằng 0 trong WebView.
-export function inputNodes(nodes, flow) {
+function formInputs(nodes, flow) {
   const index = label => nodes.findIndex(n => n.label === label);
   const start = flow === 'reader' ? index('Đóng khung ghi chú highlight')
     : flow === 'editor' ? index('Tên học liệu') : index('Chiều cao');
   const end = index(forms[flow].action);
   need(start >= 0, 'Không xác định được form ' + flow);
-  const fields = nodes.slice(start,end > start ? end : undefined).filter(n => n.cls === 'EditText');
+  const form = nodes.slice(start,end > start ? end : undefined);
+  const fields = form.filter(n => n.cls === 'EditText');
+  if (flow === 'editor' && fields.length === 17) {
+    need(end > start && nodes[end].cls === 'Button','Thiếu nút Lưu và kích hoạt');
+    return tabbedEditor(form,fields);
+  }
   need(fields.length === forms[flow].fields.length, 'Số ô thay đổi · ' + flow + ' · ' + fields.length);
   if (flow === 'editor') {
     for (const i of [0,1,2,3,4,5,6,7,8,9,10,12,13,14]) {
@@ -76,7 +108,17 @@ export function inputNodes(nodes, flow) {
         label < nodes.indexOf(fields[i]), 'Sai thứ tự ô ' + forms.editor.fields[i]);
     }
   }
-  return flow === 'reader' ? fields.reverse() : fields;
+  return { fields:flow === 'reader' ? fields.reverse() : fields };
+}
+
+export function inputNodes(nodes, flow) {
+  return formInputs(nodes,flow).fields;
+}
+
+export function editorExampleTab(nodes, index) {
+  need([15,16,17,18].includes(index),'Sai ô kiểm chứng');
+  const { fields, tabs } = formInputs(nodes,'editor');
+  return fields[index] ? null : tabs[index < 17 ? 0 : 1];
 }
 
 export function imeFrame(method, windows, { width, height }) {
@@ -115,7 +157,7 @@ export function unobstructed(b, nodes, profile, bottom) {
 
 export function geometry(row, nodes, frame, initial) {
   const field = inputNodes(nodes,row.flow)[row.index];
-  need(field.focused && nodes.filter(n => n.cls === 'EditText' && n.focused).length === 1, 'Chưa xác minh đúng ô focus');
+  need(field?.focused && nodes.filter(n => n.cls === 'EditText' && n.focused).length === 1, 'Chưa xác minh đúng ô focus');
   need(valid(field.b) && valid(initial), 'Thiếu bounds ô nhập');
   const { imeTopPx, source } = frame;
   need(frame.open && Number.isInteger(imeTopPx) && imeTopPx > 0 && imeTopPx < row.height &&
