@@ -1410,6 +1410,7 @@ fn tutor_final_item_enqueues_completed_session_and_syncs_imported_srs() {
             pool: QuestionPoolFilter::All,
             module_external_ids: Vec::new(),
             lesson_external_ids: Vec::new(),
+            lesson_keys: Vec::new(),
             difficulties: Vec::new(),
             question_limit: Some(1),
             keep_case_order: false,

@@ -232,6 +232,14 @@ const fn default_true() -> bool {
     true
 }
 
+/// Module-scoped lesson identifier avoiding collisions when multiple modules share a lesson ID.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QBankLessonKey {
+    pub module_external_id: String,
+    pub lesson_external_id: String,
+}
+
 /// Filter and timing configuration for creating a new persistent study session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -244,6 +252,8 @@ pub struct CreateStudySessionInput {
     pub module_external_ids: Vec<String>,
     #[serde(default)]
     pub lesson_external_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lesson_keys: Vec<QBankLessonKey>,
     #[serde(default)]
     pub difficulties: Vec<i32>,
     pub question_limit: Option<u32>,
@@ -886,12 +896,14 @@ pub fn has_active_in_progress_exam(
     Ok(exists != 0)
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct QuestionFilters {
     pub pool: QuestionPoolFilter,
     pub module_external_ids: Vec<String>,
     pub lesson_external_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lesson_keys: Vec<QBankLessonKey>,
     pub difficulties: Vec<i32>,
     pub question_ids: Vec<i64>,
     pub quick_mode: bool,
@@ -903,6 +915,7 @@ impl From<&CreateStudySessionInput> for QuestionFilters {
             pool: value.pool,
             module_external_ids: value.module_external_ids.clone(),
             lesson_external_ids: value.lesson_external_ids.clone(),
+            lesson_keys: value.lesson_keys.clone(),
             difficulties: value.difficulties.clone(),
             question_ids: value.question_ids.clone(),
             quick_mode: value.quick_mode,
@@ -928,6 +941,7 @@ fn filter_sql(
     }
     let modules = normalize_external_filter_ids(&input.module_external_ids, "module_external_ids")?;
     let lessons = normalize_external_filter_ids(&input.lesson_external_ids, "lesson_external_ids")?;
+    let lesson_keys = normalize_lesson_keys(&input.lesson_keys)?;
     let difficulties: Vec<i32> = input
         .difficulties
         .iter()
@@ -937,7 +951,7 @@ fn filter_sql(
         .collect();
     let question_ids = normalize_question_ids(&input.question_ids);
 
-    let lesson_join = if lessons.is_empty() {
+    let lesson_join = if lessons.is_empty() && lesson_keys.is_empty() {
         "LEFT JOIN"
     } else {
         "JOIN"
@@ -995,7 +1009,11 @@ fn filter_sql(
     }
 
     append_text_in_clause(&mut sql, "r.module_external_id", &modules, &mut bind_params);
-    append_text_in_clause(&mut sql, "r.lesson_external_id", &lessons, &mut bind_params);
+    if !lesson_keys.is_empty() {
+        append_lesson_keys_in_clause(&mut sql, &lesson_keys, &mut bind_params);
+    } else {
+        append_text_in_clause(&mut sql, "r.lesson_external_id", &lessons, &mut bind_params);
+    }
     append_int_in_clause(&mut sql, "r.difficulty", &difficulties, &mut bind_params);
     append_i64_in_clause(&mut sql, "qh.question_id", &question_ids, &mut bind_params);
     Ok((sql, bind_params))
@@ -1810,6 +1828,45 @@ fn normalize_external_filter_ids(
         set.insert(trimmed.to_string());
     }
     Ok(set.into_iter().collect())
+}
+
+fn normalize_lesson_keys(
+    raw: &[QBankLessonKey],
+) -> Result<Vec<(String, String)>, StudySessionError> {
+    let mut set = BTreeSet::new();
+    for entry in raw {
+        let module_id = entry.module_external_id.trim();
+        let lesson_id = entry.lesson_external_id.trim();
+        if module_id.is_empty() || lesson_id.is_empty() {
+            return Err(StudySessionError::InvalidInput(
+                "filter identifiers must not be empty",
+            ));
+        }
+        set.insert((module_id.to_string(), lesson_id.to_string()));
+    }
+    Ok(set.into_iter().collect())
+}
+
+fn append_lesson_keys_in_clause(
+    sql: &mut String,
+    keys: &[(String, String)],
+    bind_params: &mut Vec<SqlValue>,
+) {
+    if keys.is_empty() {
+        return;
+    }
+    sql.push_str(" AND (r.module_external_id, r.lesson_external_id) IN (VALUES ");
+    for (idx, (module_id, lesson_id)) in keys.iter().enumerate() {
+        if idx > 0 {
+            sql.push_str(", ");
+        }
+        bind_params.push(SqlValue::Text(module_id.clone()));
+        let mod_param = bind_params.len();
+        bind_params.push(SqlValue::Text(lesson_id.clone()));
+        let les_param = bind_params.len();
+        sql.push_str(&format!("(?{mod_param}, ?{les_param})"));
+    }
+    sql.push(')');
 }
 
 fn append_text_in_clause(
@@ -3324,6 +3381,7 @@ mod tests {
                 pool: QuestionPoolFilter::DueSrs,
                 module_external_ids: vec![],
                 lesson_external_ids: vec![],
+                lesson_keys: vec![],
                 difficulties: vec![],
                 question_limit: None,
                 keep_case_order: false,
@@ -3467,6 +3525,7 @@ mod tests {
                 pool: QuestionPoolFilter::DueSrs,
                 module_external_ids: vec![],
                 lesson_external_ids: vec![],
+                lesson_keys: vec![],
                 difficulties: vec![],
                 question_limit: None,
                 keep_case_order: false,

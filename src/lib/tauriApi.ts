@@ -787,12 +787,18 @@ export interface PracticeResponse {
   state: StudySessionStateDto;
 }
 
+export interface QBankLessonKey {
+  moduleExternalId: string;
+  lessonExternalId: string;
+}
+
 export interface StudyCreateSessionInput {
   mode: StudyMode;
   title?: string | null;
   pool?: QuestionPoolFilter;
   moduleExternalIds?: string[];
   lessonExternalIds?: string[];
+  lessonKeys?: QBankLessonKey[];
   difficulties?: number[];
   questionLimit?: number | null;
   keepCaseOrder?: boolean;
@@ -1179,7 +1185,7 @@ export const ashApi = {
     invoke<QBankPreviewDetail | null>('qbank_get_preview_question', { questionId }),
 
   qbankCountMatchingQuestions: (input: Pick<StudyCreateSessionInput,
-    'pool' | 'moduleExternalIds' | 'lessonExternalIds' | 'difficulties' | 'quickMode'>) =>
+    'pool' | 'moduleExternalIds' | 'lessonExternalIds' | 'lessonKeys' | 'difficulties' | 'quickMode'>) =>
     invoke<{ matchedCount: number; asOfEpochMs: number }>('qbank_count_matching_questions', { input }),
   qbankGetFilterCatalog: () => invoke<QBankFilterCatalog>('qbank_get_filter_catalog'),
   studyListSessions: (limit?: number | null) =>

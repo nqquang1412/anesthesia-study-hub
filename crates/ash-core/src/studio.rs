@@ -2,7 +2,7 @@
 pub use crate::cram::{Action, CardCram, CardView, Plan, exam_open};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const DAY: i64 = 86_400_000;
 #[derive(Deserialize, Default)]
@@ -144,6 +144,9 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
         return Ok(page);
     }
     let mut insufficient = HashSet::new();
+    let mut topic_releases: HashMap<String, i64> = HashMap::new();
+    let mut lesson_releases: HashMap<String, i64> = HashMap::new();
+    let mut row_keys: Vec<(String, String)> = Vec::new();
     let mut stmt=tx.prepare("WITH history AS (
       SELECT a.*,row_number() OVER(PARTITION BY a.question_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS pos,
         row_number() OVER(PARTITION BY a.question_id,a.question_revision_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS rev_pos
@@ -154,17 +157,20 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
         MAX(CASE WHEN is_correct=0 THEN submitted_epoch_ms ELSE 0 END) AS last_miss
       FROM history WHERE rev_pos<=5 GROUP BY question_revision_id
     ), latest AS (
-      SELECT h.*,r.stem,r.module_external_id AS mid,r.lesson_external_id AS lid,
-        m.name AS topic,l.name AS lesson,q.active_revision_id,
-        r.source_id||'/'||r.module_external_id AS mk, r.source_id||'/'||r.lesson_external_id AS lk
+      SELECT h.*,r.stem,r.origin_release_id,
+        m.name AS topic,COALESCE(l.name, '') AS lesson,q.active_revision_id,
+        r.module_external_id AS mk, r.module_external_id||'/'||r.lesson_external_id AS lk
       FROM history h JOIN question_revisions r ON r.id=h.question_revision_id
       JOIN question_heads q ON q.question_id=h.question_id AND q.availability='active'
       JOIN qbank_modules m ON m.release_id=r.origin_release_id AND m.external_id=r.module_external_id
-      JOIN qbank_lessons l ON l.release_id=r.origin_release_id AND l.external_id=r.lesson_external_id
+      LEFT JOIN qbank_lessons l ON l.release_id=r.origin_release_id
+        AND l.module_external_id=r.module_external_id
+        AND l.external_id=r.lesson_external_id
       WHERE h.pos=1
     ) SELECT question_id,stem,mk,topic,lk,lesson,question_revision_id,active_revision_id,
       is_correct,active_focus_ms,selected_option_ordinal,correct_option_ordinal,
-      SUM(is_correct) OVER(PARTITION BY mk),COUNT(*) OVER(PARTITION BY mk),tries,misses,last_miss
+      SUM(is_correct) OVER(PARTITION BY mk),COUNT(*) OVER(PARTITION BY mk),tries,misses,last_miss,
+      origin_release_id
       FROM latest JOIN repeated USING(question_revision_id)")?;
     let mut rows = stmt.query(params![end - 30 * DAY, end])?;
     while let Some(r) = rows.next()? {
@@ -172,18 +178,25 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
         let lk: String = r.get(4)?;
         let topic: String = r.get(3)?;
         let lesson: String = r.get(5)?;
-        page.topics.insert(mk.clone(), topic.clone());
+        let release_id: i64 = r.get(17)?;
+        if topic_releases.get(&mk).is_none_or(|&prev| release_id > prev) {
+            topic_releases.insert(mk.clone(), release_id);
+            page.topics.insert(mk.clone(), topic.clone());
+        }
         if !f.module.is_empty() && f.module != mk {
             continue;
         }
-        page.lessons.insert(lk.clone(), lesson.clone());
+        if !lesson.is_empty() && lesson_releases.get(&lk).is_none_or(|&prev| release_id > prev) {
+            lesson_releases.insert(lk.clone(), release_id);
+            page.lessons.insert(lk.clone(), lesson.clone());
+        }
         if !f.lesson.is_empty() && f.lesson != lk {
             continue;
         }
         page.samples += 1;
         let (good, n): (i64, i64) = (r.get(12)?, r.get(13)?);
         if n < 5 {
-            insufficient.insert(mk);
+            insufficient.insert(mk.clone());
         }
         let time: i64 = r.get(9)?;
         let correct: bool = r.get(8)?;
@@ -212,6 +225,7 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
         let revision = r.get(6)?;
         let question_id: i64 = r.get(0)?;
         let letter = |i: u8| char::from(b'A' + i - 1);
+        row_keys.push((mk, lk));
         page.rows.push(Row {
             id: question_id.to_string(),
             question_id: Some(question_id),
@@ -231,10 +245,20 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
             tie,
         });
     }
+    for (row, (mk, lk)) in page.rows.iter_mut().zip(row_keys) {
+        if let Some(canonical_topic) = page.topics.get(&mk) {
+            row.topic = canonical_topic.clone();
+        }
+        if !row.lesson.is_empty()
+            && let Some(canonical_lesson) = page.lessons.get(&lk)
+        {
+            row.lesson = canonical_lesson.clone();
+        }
+    }
     page.skipped=tx.query_row("SELECT COUNT(*) FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
       JOIN question_revisions r ON r.id=a.question_revision_id JOIN question_heads q ON q.question_id=a.question_id AND q.availability='active'
       WHERE s.status='submitted' AND a.is_unanswered=1 AND a.submitted_epoch_ms BETWEEN ?1 AND ?2
-      AND (?3='' OR r.source_id||'/'||r.module_external_id=?3) AND (?4='' OR r.source_id||'/'||r.lesson_external_id=?4)",
+      AND (?3='' OR r.module_external_id=?3) AND (?4='' OR r.module_external_id||'/'||r.lesson_external_id=?4)",
       params![end-30*DAY,end,f.module,f.lesson],|r|r.get(0))?;
     page.under_sampled = insufficient.len();
     Ok(page)

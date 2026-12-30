@@ -87,7 +87,8 @@ pub struct Item {
 pub fn exam_report(c: &Connection, session: &str) -> rusqlite::Result<ExamReport> {
     let mut s = c.prepare(
         "SELECT a.session_item_id,a.selected_option_ordinal,a.correct_option_ordinal,
- x.first_choice,x.change_count,x.error_tag,a.active_focus_ms,m.name,x.last_choice
+ x.first_choice,x.change_count,x.error_tag,a.active_focus_ms,m.name,x.last_choice,
+ q.module_external_id,q.origin_release_id
  FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
  JOIN question_revisions q ON q.id=a.question_revision_id
  JOIN qbank_modules m ON m.external_id=q.module_external_id AND m.release_id=q.origin_release_id
@@ -96,6 +97,7 @@ pub fn exam_report(c: &Connection, session: &str) -> rusqlite::Result<ExamReport
     )?;
     let mut rows = s.query([session])?;
     let mut report = ExamReport::default();
+    let mut times_by_module: BTreeMap<String, (i64, String, i64, i64)> = BTreeMap::new();
     while let Some(r) = rows.next()? {
         let choice: Option<i64> = r.get(1)?;
         let correct: i64 = r.get(2)?;
@@ -103,10 +105,19 @@ pub fn exam_report(c: &Connection, session: &str) -> rusqlite::Result<ExamReport
         let changes: Option<i64> = r.get(4)?;
         let tag: Option<String> = r.get(5)?;
         let ms: i64 = r.get(6)?;
+        let mod_name: String = r.get(7)?;
+        let mod_ext: String = r.get(9)?;
+        let release_id: i64 = r.get(10)?;
+        let acc = times_by_module
+            .entry(mod_ext)
+            .or_insert_with(|| (release_id, mod_name.clone(), 0, 0));
+        if release_id > acc.0 {
+            acc.0 = release_id;
+            acc.1 = mod_name;
+        }
         if ms > 0 {
-            let t = report.times.entry(r.get(7)?).or_default();
-            t.0 += ms;
-            t.1 += 1
+            acc.2 += ms;
+            acc.3 += 1;
         }
         let wrong = choice.is_some_and(|v| v != correct);
         if wrong {
@@ -142,6 +153,13 @@ pub fn exam_report(c: &Connection, session: &str) -> rusqlite::Result<ExamReport
                 first: first.filter(|_| valid),
             },
         );
+    }
+    for (_, (_, name, total_ms, count)) in times_by_module {
+        if count > 0 {
+            let entry = report.times.entry(name).or_default();
+            entry.0 += total_ms;
+            entry.1 += count;
+        }
     }
     Ok(report)
 }

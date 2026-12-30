@@ -110,7 +110,7 @@ pub fn list_active_questions_preview(
             qh.question_id,
             q.external_id,
             m.name,
-            l.name,
+            COALESCE(l.name, ''),
             r.stem,
             r.reference_source,
             EXISTS (
@@ -127,12 +127,12 @@ pub fn list_active_questions_preview(
          JOIN qbank_modules AS m
              ON r.origin_release_id = m.release_id
             AND r.module_external_id = m.external_id
-         JOIN qbank_lessons AS l
+         LEFT JOIN qbank_lessons AS l
              ON r.origin_release_id = l.release_id
             AND r.module_external_id = l.module_external_id
             AND r.lesson_external_id = l.external_id
          WHERE qh.availability = 'active'
-         ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC
+         ORDER BY m.order_index ASC, CASE WHEN l.order_index IS NULL THEN 1 ELSE 0 END ASC, l.order_index ASC, q.external_id ASC, q.id ASC
          LIMIT ?1 OFFSET ?2",
     )?;
 
@@ -167,7 +167,7 @@ pub fn get_active_question_preview(
                 r.id,
                 q.external_id,
                 m.name,
-                l.name,
+                COALESCE(l.name, ''),
                 r.difficulty,
                 r.stem,
                 r.attending_tip,
@@ -181,7 +181,7 @@ pub fn get_active_question_preview(
              JOIN qbank_modules AS m
                  ON r.origin_release_id = m.release_id
                 AND r.module_external_id = m.external_id
-             JOIN qbank_lessons AS l
+             LEFT JOIN qbank_lessons AS l
                  ON r.origin_release_id = l.release_id
                 AND r.module_external_id = l.module_external_id
                 AND r.lesson_external_id = l.external_id

@@ -4,15 +4,15 @@ pub mod practice;
 pub mod sessions;
 pub mod srs;
 
-use ash_core::qbank::{CreateStudySessionInput, QuestionPoolFilter, StudyMode};
-use serde::Deserialize;
+use ash_core::qbank::{CreateStudySessionInput, QBankLessonKey, QuestionPoolFilter, StudyMode};
+use serde::{Deserialize, Serialize};
 
 const fn default_true() -> bool {
     true
 }
 
 /// CamelCase IPC payload for creating a study session with safe defaults for omitted fields.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StudyCreateSessionInput {
     pub mode: StudyMode,
@@ -24,6 +24,8 @@ pub struct StudyCreateSessionInput {
     pub module_external_ids: Vec<String>,
     #[serde(default)]
     pub lesson_external_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lesson_keys: Vec<QBankLessonKey>,
     #[serde(default)]
     pub difficulties: Vec<i32>,
     #[serde(default)]
@@ -48,6 +50,7 @@ impl From<StudyCreateSessionInput> for CreateStudySessionInput {
             pool: value.pool,
             module_external_ids: value.module_external_ids,
             lesson_external_ids: value.lesson_external_ids,
+            lesson_keys: value.lesson_keys,
             difficulties: value.difficulties,
             question_limit: value.question_limit,
             keep_case_order: value.keep_case_order,
@@ -430,14 +433,24 @@ pub(crate) mod tests {
         let minimal: StudyCreateSessionInput =
             serde_json::from_str(r#"{"mode":"tutor"}"#).unwrap();
         assert!(minimal.question_ids.is_empty());
+        assert!(minimal.lesson_keys.is_empty());
         assert!(!minimal.quick_mode);
         assert!(minimal.keep_case_order);
+        let serialized_minimal = serde_json::to_string(&minimal).unwrap();
+        assert!(!serialized_minimal.contains("lessonKeys"));
 
         let full: StudyCreateSessionInput = serde_json::from_str(
-            r#"{"mode":"tutor","pool":"dueSrs","questionIds":[10,20],"quickMode":true,"questionLimit":5}"#,
+            r#"{"mode":"tutor","pool":"dueSrs","lessonKeys":[{"moduleExternalId":"M1","lessonExternalId":"L1"}],"questionIds":[10,20],"quickMode":true,"questionLimit":5}"#,
         )
         .unwrap();
         assert_eq!(full.question_ids, vec![10, 20]);
+        assert_eq!(
+            full.lesson_keys,
+            vec![ash_core::qbank::QBankLessonKey {
+                module_external_id: "M1".into(),
+                lesson_external_id: "L1".into(),
+            }]
+        );
         assert!(full.quick_mode);
         assert_eq!(full.question_limit, Some(5));
     }
