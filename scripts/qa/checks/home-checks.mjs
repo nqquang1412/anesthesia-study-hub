@@ -48,6 +48,7 @@ function fixture(...pages) {
     if (i + 1 < pages.length) i++;
   };
   const a = {
+    info:{ width:2400, height:1504 },
     dump:() => pages[i],
     tapXY(b) {
       const hit = pages[i].find(n => n.b === b);
@@ -100,6 +101,20 @@ for (const [name,pages,expected] of [
     assert.deepEqual(h.evidence,{});
   });
 }
+
+test('Tổng quan · Astra ngang cuộn để lộ nút giữ nháp dưới thanh điều hướng rồi đọc lại',async () => {
+  const today = { ...node('Hôm nay'), b:[175,72,387,180] };
+  const editor = b => [today, { ...node('Đóng và giữ nháp'), b }, node('Lưu và kích hoạt')];
+  const clipped = editor([72,0,432,24]);
+  const h = fixture(clipped, editor([72,308,432,418]), [today], home);
+  await h.run(() => {});
+  assert.deepEqual(h.actions,[
+    ['input','swipe',720,526,720,1128,450], 'Đóng và giữ nháp', 'Hôm nay',
+  ]);
+  const stuck = fixture(clipped);
+  await assert.rejects(stuck.run(() => {}), /Không về được Tổng quan/);
+  assert.ok(stuck.actions.length > 0 && stuck.actions.every(a => a[1] === 'swipe'));
+});
 
 test('Tổng quan · phoneS không back-stack, nút đóng có bounds nhưng ở trên sheet',async () => {
   const page = draft('qaime');
