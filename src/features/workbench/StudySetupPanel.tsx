@@ -35,6 +35,16 @@ import {
   saveCustomStudyPresets,
   type StudyPreset,
 } from './studyPresets';
+import {
+  EMPTY_LESSON_SELECTION,
+  collectDuplicateLessonNames,
+  createLessonSelection,
+  lessonPairKey,
+  materializeLessonSelection,
+  resolveLessonSelection,
+  toggleLessonSelection,
+  type LessonSelection,
+} from './lessonSelection';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 
 export interface StudySetupPanelProps {
@@ -91,14 +101,32 @@ function PresetChoice({ preset, catalog, loading, selectedMatch, onApply }: {
     lessonExternalIds: preset.lessonExternalIds ?? [],
   }), [preset, custom, catalog.modules]);
   const { pool, moduleExternalIds, lessonExternalIds, difficulties } = resolved;
+  const resolvedLessons = useMemo(() => {
+    const allLessons = catalog.modules.flatMap((m) => m.lessons);
+    const availableLessons = catalog.modules
+      .filter((m) => !moduleExternalIds.length || moduleExternalIds.includes(m.externalId))
+      .flatMap((m) => m.lessons);
+    return resolveLessonSelection(
+      createLessonSelection({ lessonExternalIds }),
+      availableLessons,
+      allLessons,
+    );
+  }, [catalog.modules, moduleExternalIds, lessonExternalIds]);
   // Khi đã chọn mẫu, dùng chung kết quả với tóm tắt, kể cả sau khi thử đếm lại.
   const preview = useMatchingCount(
-    catalog, pool, moduleExternalIds, lessonExternalIds, difficulties, loading || !!selectedMatch, null,
+    catalog,
+    pool,
+    moduleExternalIds,
+    resolvedLessons.lessonExternalIds,
+    difficulties,
+    loading || !!selectedMatch,
+    null,
+    resolvedLessons.lessonKeys,
   );
   const matching = selectedMatch ?? preview;
   const option = POOL_OPTIONS.find((item) => item.id === pool)!;
   // Với bản cũ, chỉ số toàn nhóm là chính xác khi không có bộ lọc bổ sung.
-  const wholePool = !moduleExternalIds.length && !lessonExternalIds.length && !difficulties.length;
+  const wholePool = !moduleExternalIds.length && !resolvedLessons.lessonExternalIds.length && !difficulties.length;
   const count = matching.supported ? matching.count : wholePool ? catalog[option.countKey] ?? null : null;
   return (
     <button
@@ -198,7 +226,9 @@ export function StudySetupPanel({
   const [selectedModules, setSelectedModules] = useState<string[]>(
     () => initialPreset?.moduleExternalIds ?? [],
   );
-  const [selectedLessons, setSelectedLessons] = useState<string[]>(() => initialPreset?.lessonExternalIds ?? []);
+  const [lessonSelection, setLessonSelection] = useState<LessonSelection>(() =>
+    createLessonSelection(initialPreset),
+  );
   const [selectedDifficulties, setSelectedDifficulties] = useState<number[]>(
     () => initialPreset?.difficulties ?? [],
   );
@@ -221,12 +251,42 @@ export function StudySetupPanel({
   );
   const examMinutes = Number(minutesText);
   const invalidMinutes = !Number.isInteger(examMinutes) || examMinutes < 1 || examMinutes > 240;
-  const matching = useMatchingCount(catalog, pool, selectedModules, selectedLessons, selectedDifficulties, isLoading, errorMessage);
-  const availableLessons = (catalog?.modules ?? [])
-    .filter((m) => !selectedModules.length || selectedModules.includes(m.externalId))
-    .flatMap((m) => m.lessons);
-  const unavailable = selectedLessons.filter((id) => !availableLessons.some((l) => l.externalId === id));
-  const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
+  const moduleNameById = useMemo(
+    () => new Map((catalog?.modules ?? []).map((m) => [m.externalId, m.name])),
+    [catalog],
+  );
+  const allCatalogLessons = useMemo(
+    () => (catalog?.modules ?? []).flatMap((m) => m.lessons),
+    [catalog],
+  );
+  const availableLessons = useMemo(
+    () =>
+      (catalog?.modules ?? [])
+        .filter((m) => !selectedModules.length || selectedModules.includes(m.externalId))
+        .flatMap((m) => m.lessons),
+    [catalog, selectedModules],
+  );
+  const duplicateAvailableNames = useMemo(
+    () => collectDuplicateLessonNames(availableLessons),
+    [availableLessons],
+  );
+  const resolvedLessons = useMemo(
+    () => resolveLessonSelection(lessonSelection, availableLessons, allCatalogLessons, moduleNameById),
+    [lessonSelection, availableLessons, allCatalogLessons, moduleNameById],
+  );
+  const matching = useMatchingCount(
+    catalog,
+    pool,
+    selectedModules,
+    resolvedLessons.lessonExternalIds,
+    selectedDifficulties,
+    isLoading,
+    errorMessage,
+    resolvedLessons.lessonKeys,
+  );
+  const unavailable = resolvedLessons.unavailableLabels;
+  const selectedLessonCount = resolvedLessons.selectedCount;
+  const unsupported = !matching.supported && (pool === 'mastered' || selectedLessonCount > 0);
   const practiceBusy = !!practice && (practiceOnly || mode === 'exam' ||
     (practice.mode === 'exam' && practice.status === 'inProgress'));
   const inProgressExam =
@@ -298,6 +358,7 @@ export function StudySetupPanel({
 
   const toggleModule = (externalId: string) => {
     markEdited();
+    setLessonSelection((prev) => materializeLessonSelection(prev, availableLessons));
     setSelectedModules((prev) =>
       prev.includes(externalId) ? prev.filter((id) => id !== externalId) : [...prev, externalId],
     );
@@ -314,11 +375,16 @@ export function StudySetupPanel({
 
   const applyStudyPreset = (preset: StudyPreset) => {
     onClearError();
+    const presetAvailableLessons = (catalog?.modules ?? [])
+      .filter((m) => !preset.moduleExternalIds.length || preset.moduleExternalIds.includes(m.externalId))
+      .flatMap((m) => m.lessons);
     setActivePresetId(preset.id);
     setMode(preset.mode);
     setPool(preset.pool);
     setSelectedModules([...preset.moduleExternalIds]);
-    setSelectedLessons([...(preset.lessonExternalIds ?? [])]);
+    setLessonSelection(
+      materializeLessonSelection(createLessonSelection(preset), presetAvailableLessons),
+    );
     setSelectedDifficulties([...preset.difficulties]);
     setLimitText(preset.questionLimit === null ? null : String(preset.questionLimit));
     setMinutesText(String(preset.examMinutes));
@@ -347,7 +413,7 @@ export function StudySetupPanel({
       mode,
       pool,
       moduleExternalIds: [...selectedModules],
-      lessonExternalIds: [...selectedLessons],
+      lessonExternalIds: [...resolvedLessons.lessonExternalIds],
       difficulties: [...selectedDifficulties],
       questionLimit,
       examMinutes: safeMinutes,
@@ -379,7 +445,7 @@ export function StudySetupPanel({
     setActivePresetId(null);
     setPool('all');
     setSelectedModules([]);
-    setSelectedLessons([]);
+    setLessonSelection(EMPTY_LESSON_SELECTION);
     setSelectedDifficulties([]);
     setLimitText('10');
     setMinutesText('15');
@@ -396,7 +462,8 @@ export function StudySetupPanel({
       title: customTitle.trim() || null,
       pool,
       moduleExternalIds: selectedModules,
-      lessonExternalIds: selectedLessons,
+      lessonExternalIds: resolvedLessons.lessonExternalIds,
+      ...(resolvedLessons.lessonKeys.length > 0 ? { lessonKeys: resolvedLessons.lessonKeys } : {}),
       difficulties: selectedDifficulties,
       questionLimit,
       keepCaseOrder,
@@ -714,6 +781,7 @@ export function StudySetupPanel({
                         type="button"
                         onClick={() => {
                           markEdited();
+                          setLessonSelection((prev) => materializeLessonSelection(prev, availableLessons));
                           setSelectedModules([]);
                         }}
                         className="ash-btn setup-text-primary min-h-touch min-w-12 px-2 font-medium num"
@@ -760,36 +828,50 @@ export function StudySetupPanel({
               {matching.supported && (
                 <details className="setup-lessons">
                   <summary>
-                    <span>Chọn bài · {selectedLessons.length || 'Tất cả'}</span>
+                    <span>Chọn bài · {selectedLessonCount || 'Tất cả'}</span>
                     <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
                   </summary>
-                  {selectedLessons.length > 0 && <button className="ash-btn" data-variant="ghost" data-size="sm" type="button" onClick={() => {
+                  {selectedLessonCount > 0 && <button className="ash-btn" data-variant="ghost" data-size="sm" type="button" onClick={() => {
                     markEdited();
-                    setSelectedLessons([]);
+                    setLessonSelection(EMPTY_LESSON_SELECTION);
                   }}>Bỏ chọn bài</button>}
                   <div className="setup-module-grid" role="group" aria-label="Danh sách bài">
-                    {availableLessons.map((lesson) => (
-                      <button type="button" className="setup-module-row" key={lesson.moduleExternalId + '/' + lesson.externalId}
-                        aria-pressed={selectedLessons.includes(lesson.externalId)} onClick={() => {
-                          markEdited();
-                          setSelectedLessons((ids) => ids.includes(lesson.externalId)
-                            ? ids.filter((id) => id !== lesson.externalId) : [...ids, lesson.externalId]);
-                        }}>
-                        <span className="setup-check-box" aria-hidden="true">
-                          {selectedLessons.includes(lesson.externalId) && <Check size={12} />}
-                        </span>
-                        <span className="leading-snug">{lesson.name}</span>
-                        <span className="setup-module-count num">{formatViNumber(lesson.questionCount)}</span>
-                      </button>
-                    ))}
+                    {availableLessons.map((lesson) => {
+                      const pairId = lessonPairKey(lesson.moduleExternalId, lesson.externalId);
+                      const active = resolvedLessons.selectedKeySet.has(pairId);
+                      const moduleName = moduleNameById.get(lesson.moduleExternalId);
+                      return (
+                        <button
+                          type="button"
+                          className="setup-module-row"
+                          key={pairId}
+                          data-module-id={lesson.moduleExternalId}
+                          data-lesson-id={lesson.externalId}
+                          aria-pressed={active}
+                          onClick={() => {
+                            markEdited();
+                            setLessonSelection((prev) => toggleLessonSelection(prev, lesson, availableLessons));
+                          }}
+                        >
+                          <span className="setup-check-box" aria-hidden="true">
+                            {active && <Check size={12} />}
+                          </span>
+                          <span className="leading-snug">
+                            <span>{lesson.name}</span>
+                            {duplicateAvailableNames.has(lesson.name) && moduleName && (
+                              <span className="setup-meta-text ml-1.5">· {moduleName}</span>
+                            )}
+                          </span>
+                          <span className="setup-module-count num">{formatViNumber(lesson.questionCount)}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </details>
               )}
               {unavailable.length > 0 && (
                 <p role="alert">
-                  Bài ngoài phạm vi đã chọn · {unavailable.map((id) =>
-                    catalog.modules.flatMap((m) => m.lessons).find((l) => l.externalId === id)?.name ?? id
-                  ).join(', ')}. Hãy bỏ chọn bài hoặc đổi chuyên đề.
+                  Bài ngoài phạm vi đã chọn · {unavailable.join(', ')}. Hãy bỏ chọn bài hoặc đổi chuyên đề.
                 </p>
               )}
               <h3>Số lượng câu</h3>
@@ -1041,7 +1123,7 @@ export function StudySetupPanel({
                   </strong>
                   <p className="setup-summary-row m-0">
                     {selectedPool.label} · {scopeSummary}
-                    {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
+                    {selectedLessonCount > 0 && ` · ${selectedLessonCount} bài`}
                     {difficultySummary} · {limitSummary}
                     {shuffle && ' · Trộn'}
                   </p>

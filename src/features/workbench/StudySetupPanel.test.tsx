@@ -900,4 +900,367 @@ describe('StudySetupPanel (#85 compact setup)', () => {
     const ck2Chips = Array.from(ck2Card.querySelectorAll('.setup-preset-chips > span')).map((s) => s.textContent?.trim());
     expect(ck2Chips).toContain('Độ khó 4–5');
   });
+
+  describe('#463 · lọc bài học theo cặp (moduleExternalId, lessonExternalId)', () => {
+    const SHARED_LESSON_CATALOG: QBankFilterCatalog = {
+      totalQuestions: 30,
+      unansweredCount: 20,
+      dueSrsCount: 8,
+      incorrectCount: 4,
+      flaggedCount: 2,
+      masteredCount: 6,
+      modules: [
+        {
+          externalId: 'M1',
+          code: 1,
+          name: 'Gây mê cơ sở',
+          orderIndex: 1,
+          questionCount: 15,
+          lessons: [
+            {
+              moduleExternalId: 'M1',
+              externalId: 'SHARED-L1',
+              name: 'Đường thở cơ sở',
+              orderIndex: 1,
+              questionCount: 9,
+            },
+            {
+              moduleExternalId: 'M1',
+              externalId: 'L-ONLY-A',
+              name: 'Dược lý A',
+              orderIndex: 2,
+              questionCount: 6,
+            },
+          ],
+        },
+        {
+          externalId: 'M2',
+          code: 2,
+          name: 'Hồi sức chuyên ngành',
+          orderIndex: 2,
+          questionCount: 15,
+          lessons: [
+            {
+              moduleExternalId: 'M2',
+              externalId: 'SHARED-L1',
+              name: 'Đường thở hồi sức',
+              orderIndex: 1,
+              questionCount: 8,
+            },
+            {
+              moduleExternalId: 'M2',
+              externalId: 'L-ONLY-B',
+              name: 'Huyết động B',
+              orderIndex: 2,
+              questionCount: 7,
+            },
+          ],
+        },
+      ],
+    };
+
+    const lessonChip = (moduleId: string, lessonId: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `.setup-lessons button[data-module-id="${moduleId}"][data-lesson-id="${lessonId}"]`,
+      )!;
+
+    const moduleChip = (name: string) =>
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>('[aria-label="Danh sách chuyên đề"] button'),
+      ).find((b) => b.textContent?.includes(name))!;
+
+    it('chọn đúng từng cặp trùng externalId, gửi lessonKeys chính xác, không kéo lọt bài M2 và báo ngoài phạm vi đúng tên M1', async () => {
+      const onStartSession = vi.fn();
+      mockedCount.mockImplementation(async (input) => {
+        const pairs = (input.lessonKeys ?? [])
+          .map((k) => `${k.moduleExternalId}:${k.lessonExternalId}`)
+          .sort()
+          .join(',');
+        if (pairs === 'M1:SHARED-L1') return { matchedCount: 9, asOfEpochMs: 1 };
+        if (pairs === 'M2:SHARED-L1') return { matchedCount: 8, asOfEpochMs: 1 };
+        if (pairs === 'M1:SHARED-L1,M2:L-ONLY-B') return { matchedCount: 16, asOfEpochMs: 1 };
+        return { matchedCount: 30, asOfEpochMs: 1 };
+      });
+
+      await act(async () => {
+        root.render(
+          <StudySetupPanel
+            catalog={SHARED_LESSON_CATALOG}
+            sessions={[]}
+            practice={null}
+            isLoading={false}
+            isSubmitting={false}
+            errorMessage={null}
+            onStartSession={onStartSession}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={vi.fn()}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
+
+      await click(
+        Array.from(container.querySelectorAll<HTMLButtonElement>('.setup-switch [role="radio"]')).find((b) =>
+          b.textContent?.includes('Bộ lọc'),
+        )!,
+      );
+
+      // 1. Chọn (M1, SHARED-L1): chỉ chip M1 bật aria-pressed="true", chip M2 vẫn false.
+      await click(lessonChip('M1', 'SHARED-L1'));
+      expect(lessonChip('M1', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('false');
+      expect(mockedCount).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          lessonKeys: [{ moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' }],
+        }),
+      );
+      expect(container.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 9 câu');
+
+      // Giữ nguyên trạng thái chọn bài khi xoay kích thước màn hình (Dọc <-> Ngang).
+      await act(async () => {
+        setViewport(900, 1280);
+        setViewport(1280, 900);
+      });
+      expect(lessonChip('M1', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('false');
+
+      // 2. Khởi chạy phiên chỉ chọn (M1, SHARED-L1).
+      await click(container.querySelector<HTMLButtonElement>('.setup-launch-submit')!);
+      expect(onStartSession).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          lessonKeys: [{ moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' }],
+        }),
+        false,
+      );
+
+      // 3. Chọn thêm (M2, L-ONLY-B): gửi đúng 2 cặp, tuyệt đối không kéo lọt (M2, SHARED-L1).
+      await click(lessonChip('M2', 'L-ONLY-B'));
+      expect(lessonChip('M1', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(lessonChip('M2', 'L-ONLY-B').getAttribute('aria-pressed')).toBe('true');
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('false');
+      expect(mockedCount).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          lessonKeys: [
+            { moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' },
+            { moduleExternalId: 'M2', lessonExternalId: 'L-ONLY-B' },
+          ],
+        }),
+      );
+      expect(container.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 16 câu');
+      await click(container.querySelector<HTMLButtonElement>('.setup-launch-submit')!);
+      expect(onStartSession).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          lessonKeys: [
+            { moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' },
+            { moduleExternalId: 'M2', lessonExternalId: 'L-ONLY-B' },
+          ],
+        }),
+        false,
+      );
+
+      // 4. Lọc chỉ còn chuyên đề M2: (M1, SHARED-L1) báo ngoài phạm vi bằng tên của M1, chip (M2, SHARED-L1) vẫn false.
+      await click(moduleChip('Hồi sức chuyên ngành'));
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('false');
+      const alertsText = Array.from(container.querySelectorAll('[role="alert"]'))
+        .map((el) => el.textContent ?? '')
+        .join(' ');
+      expect(alertsText).toContain('Đường thở cơ sở');
+      expect(alertsText).not.toContain('Đường thở hồi sức');
+      expect(container.querySelector<HTMLButtonElement>('.setup-launch-submit')!.disabled).toBe(true);
+
+      // 5. Bỏ chọn chuyên đề + bài rồi chọn riêng (M2, SHARED-L1): khóa khử trùng useMatchingCount phải phân biệt với M1.
+      await click(
+        Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+          (b) => b.textContent?.trim() === 'Bỏ chọn bài',
+        )!,
+      );
+      await click(moduleChip('Hồi sức chuyên ngành'));
+      await click(lessonChip('M2', 'SHARED-L1'));
+      expect(lessonChip('M1', 'SHARED-L1').getAttribute('aria-pressed')).toBe('false');
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 8 câu');
+    });
+
+    it('tương thích ngược initialPreset chỉ có lessonExternalIds (kể cả khi catalog tải sau) và cho phép thu hẹp cặp', async () => {
+      const onStartSession = vi.fn();
+      mockedCount.mockImplementation(async (input) => ({
+        matchedCount: input.lessonKeys?.length === 2 ? 17 : input.lessonKeys?.length === 1 ? 9 : 30,
+        asOfEpochMs: 1,
+      }));
+
+      // Render ban đầu khi catalog chưa tải xong (null) với initialPreset cũ chỉ có lessonExternalIds.
+      await act(async () => {
+        root.render(
+          <StudySetupPanel
+            catalog={null}
+            sessions={[]}
+            practice={null}
+            isLoading={true}
+            isSubmitting={false}
+            errorMessage={null}
+            initialPreset={{ mode: 'tutor', pool: 'all', lessonExternalIds: ['SHARED-L1'] }}
+            onStartSession={onStartSession}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={vi.fn()}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
+
+      // Khi catalog tải xong, cả hai bài khớp SHARED-L1 đều được ánh xạ không mất bài.
+      await act(async () => {
+        root.render(
+          <StudySetupPanel
+            catalog={SHARED_LESSON_CATALOG}
+            sessions={[]}
+            practice={null}
+            isLoading={false}
+            isSubmitting={false}
+            errorMessage={null}
+            initialPreset={{ mode: 'tutor', pool: 'all', lessonExternalIds: ['SHARED-L1'] }}
+            onStartSession={onStartSession}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={vi.fn()}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
+
+      expect(lessonChip('M1', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 17 câu');
+
+      await click(container.querySelector<HTMLButtonElement>('.setup-launch-submit')!);
+      expect(onStartSession).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          lessonExternalIds: ['SHARED-L1'],
+          lessonKeys: [
+            { moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' },
+            { moduleExternalId: 'M2', lessonExternalId: 'SHARED-L1' },
+          ],
+        }),
+        false,
+      );
+
+      // Bỏ chọn riêng (M2, SHARED-L1) sẽ giữ lại đúng (M1, SHARED-L1).
+      await click(lessonChip('M2', 'SHARED-L1'));
+      expect(lessonChip('M1', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('false');
+      expect(container.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 9 câu');
+    });
+
+    it('tương thích ngược customStudyPresets cũ chỉ có lessonExternalIds trong localStorage và giữ phạm vi chuyên đề khi áp dụng', async () => {
+      const onStartSession = vi.fn();
+      window.localStorage.setItem(
+        'ash.study.customPresets.v2',
+        JSON.stringify([
+          {
+            id: 'custom-legacy-m1',
+            category: 'custom',
+            name: 'Mẫu cũ M1 · SHARED-L1',
+            subtitle: 'Gia sư · 1 bài',
+            mode: 'tutor',
+            pool: 'all',
+            moduleExternalIds: ['M1'],
+            lessonExternalIds: ['SHARED-L1'],
+            difficulties: [],
+            questionLimit: 10,
+            examMinutes: 15,
+            keepCaseOrder: true,
+            shuffle: false,
+          },
+        ]),
+      );
+      mockedCount.mockImplementation(async (input) => {
+        const onlyM1Shared =
+          input.lessonKeys?.length === 1 &&
+          input.lessonKeys[0].moduleExternalId === 'M1' &&
+          input.lessonKeys[0].lessonExternalId === 'SHARED-L1';
+        return { matchedCount: onlyM1Shared ? 9 : 30, asOfEpochMs: 1 };
+      });
+
+      await act(async () => {
+        root.render(
+          <StudySetupPanel
+            catalog={SHARED_LESSON_CATALOG}
+            sessions={[]}
+            practice={null}
+            isLoading={false}
+            isSubmitting={false}
+            errorMessage={null}
+            onStartSession={onStartSession}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={vi.fn()}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
+
+      await click(
+        Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+          b.textContent?.includes('Của tôi (1)'),
+        )!,
+      );
+      const presetCard = container.querySelector<HTMLButtonElement>(
+        '[data-testid="study-preset-custom-legacy-m1"]',
+      )!;
+      expect(presetCard.textContent).toContain('Khớp 9 câu');
+
+      await click(presetCard);
+      await click(container.querySelector<HTMLButtonElement>('.setup-launch-submit')!);
+      expect(onStartSession).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          moduleExternalIds: ['M1'],
+          lessonExternalIds: ['SHARED-L1'],
+          lessonKeys: [{ moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' }],
+        }),
+        false,
+      );
+
+      // Khi người học bỏ chọn chuyên đề M1 sau khi áp mẫu cũ, bài vẫn ghim ở (M1, SHARED-L1), không nhảy sang M2.
+      await click(
+        Array.from(container.querySelectorAll<HTMLButtonElement>('.setup-switch [role="radio"]')).find((b) =>
+          b.textContent?.includes('Bộ lọc'),
+        )!,
+      );
+      await click(
+        Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+          b.textContent?.includes('Bỏ chọn (1)'),
+        )!,
+      );
+      expect(lessonChip('M1', 'SHARED-L1').getAttribute('aria-pressed')).toBe('true');
+      expect(lessonChip('M2', 'SHARED-L1').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('báo lỗi rõ ràng khi initialPreset cũ chứa lessonExternalId không có trong catalog', async () => {
+      await act(async () => {
+        root.render(
+          <StudySetupPanel
+            catalog={SHARED_LESSON_CATALOG}
+            sessions={[]}
+            practice={null}
+            isLoading={false}
+            isSubmitting={false}
+            errorMessage={null}
+            initialPreset={{ mode: 'tutor', pool: 'all', lessonExternalIds: ['MISSING-LEGACY-L'] }}
+            onStartSession={vi.fn()}
+            onResumeOrOpenSession={vi.fn()}
+            onOpenQuickPreview={vi.fn()}
+            onRefresh={vi.fn()}
+            onClearError={vi.fn()}
+          />,
+        );
+      });
+
+      const alertsText = Array.from(container.querySelectorAll('[role="alert"]'))
+        .map((el) => el.textContent ?? '')
+        .join(' ');
+      expect(alertsText).toContain('MISSING-LEGACY-L');
+      expect(container.querySelector<HTMLButtonElement>('.setup-launch-submit')!.disabled).toBe(true);
+    });
+  });
 });
