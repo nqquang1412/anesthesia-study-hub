@@ -5,9 +5,9 @@ import { PNG } from 'pngjs';
 import { artifacts, Missing, old } from '../shared/common.mjs';
 import { ForegroundError } from '../android/android-foreground.mjs';
 import { displayState, setDisplay, withDisplay } from '../android/android-display.mjs';
-import { adjustedClosedBlank, blankBand, forms, geometry, imeCsv, imeFrame, imeReport, imeSummary, inputNodes, profiles } from '../shared/ime-measure.mjs';
+import { adjustedClosedBlank, blankBand, editorExampleTab, forms, geometry, imeCsv, imeFrame, imeReport, imeSummary, inputNodes, profiles } from '../shared/ime-measure.mjs';
 import { parse } from '../shared/measure.mjs';
-import { closeIme, enableSave, runIme } from '../android/android-ime.mjs';
+import { closeIme, enableSave, findEditorVerifyCheckbox, runIme, selectEditorExample } from '../android/android-ime.mjs';
 
 const pause = async () => {};
 const large = profiles[2];
@@ -120,6 +120,108 @@ test('IME · nhận đúng ô trong XML audit, tách số trang, ghi chú, thẻ
     const row = imeReport().rows.find(r => r.key === large.key && r.flow === 'devine');
     assert.equal(geometry(row,devine,imeFrame(method,inset,row),field.b).fieldPass,false);
   });
+
+// Thứ tự DOM của Editor.tsx. Tọa độ x nhận diện ô theo chỉ số báo cáo, kể cả khi đổi ca.
+function editorNodes(active, focused = null, checked = false) {
+  const node = (label,cls,x,clickable = true) => ({ label,cls,clickable,visible:true,b:[x,500,x+15,590] });
+  const text = label => node(label,'TextView',5,false);
+  const field = (index,...labels) => [
+    ...(labels.length ? labels : [forms.editor.fields[index]]).map(text),
+    { ...node('','EditText',100+20*index),focused:focused === index },
+  ];
+  const first = active === 1 ? 15 : 17;
+  return [
+    ...[0,2,1,4,3,5,6,8,7,9,10].flatMap(i => field(i)), ...field(11,'Tên biến'),
+    ...field(12), ...field(13), ...field(14),
+    ...[1,2].map(i => ({ ...node('Ca '+i,'ToggleButton',80+i),checked:active === i })),
+    text('Ví dụ kiểm chứng '+active+' / 2'),
+    ...field(first,'x','· 1'), ...field(first+1,'Kết quả mong đợi · 1'),
+    node('','CheckBox',50), text('Tôi đã đối chiếu nội dung với nguồn.'),
+    node('Kiểm tra','Button',60), node(forms.editor.action,'Button',70,checked),
+  ];
+}
+
+test('IME · giữ 19 chỉ số qua hai ca, từ chối đo ô của ca chưa mở', () => {
+  for (const active of [1,2]) {
+    const hidden = active === 1 ? [17,18] : [15,16];
+    const nodes = editorNodes(active,active === 1 ? 15 : 17);
+    const fields = inputNodes(nodes,'editor');
+    assert.equal(fields.length,19);
+    assert.equal(fields.filter(Boolean).length,17);
+    for (const [i,field] of fields.entries()) {
+      if (hidden.includes(i)) assert.equal(field,null);
+      else assert.equal(field.b[0],100+20*i);
+      if (i >= 15) assert.equal(editorExampleTab(nodes,i),hidden.includes(i)
+        ? nodes.find(n => n.label === 'Ca '+(3-active)) : null);
+    }
+    const row = { ...large,flow:'editor',index:hidden[0],action:forms.editor.action };
+    assert.throws(() => geometry(row,nodes,imeFrame(method,inset,row),fields[0].b),Missing);
+  }
+});
+
+test('IME · không đo khi thiếu nhãn, sai thứ tự, lẫn ca hoặc thiếu bằng chứng chọn ca', () => {
+  const nodes = editorNodes(1);
+  const replace = (label,props) => nodes.map(n => n.label === label ? { ...n,...props } : n);
+  for (const invalid of [
+    replace('Tên nguồn',{ label:'Tác giả hoặc tổ chức' }), replace('Tên biến',{ label:'Biến khác' }),
+    replace('x',{ label:'y' }), replace('Kết quả mong đợi · 1',{ label:'Kết quả' }),
+    replace('Ca 2',{ label:'Ca 1' }), replace('Ca 1',{ cls:'TextView' }),
+    replace('Ví dụ kiểm chứng 1 / 2',{ label:'Ví dụ kiểm chứng 1 / 3' }),
+    replace('Ví dụ kiểm chứng 1 / 2',{ label:'Ví dụ kiểm chứng 2 / 2' }),
+    replace(forms.editor.action,{ cls:'TextView' }), nodes.filter(n => n.label !== forms.editor.action),
+  ]) assert.throws(() => editorExampleTab(invalid,17),Missing);
+});
+
+test('IME · chỉ chuyển ca khi đã đóng IME, xác minh ca mới sau chạm', async () => {
+  const row = { ...large,flow:'editor',index:15 };
+  for (const state of ['đã chọn','IME mở','IME mở lại','vô hiệu','không chuyển','đổi ca']) {
+    let active = state === 'đã chọn' ? 1 : 2;
+    let reads = 0, taps = 0;
+    const a = {
+      info:large,
+      dump() {
+        const nodes = editorNodes(active);
+        if (state === 'vô hiệu') nodes.find(n => n.label === 'Ca 1').clickable = false;
+        return nodes;
+      },
+      shell(cmd,key) {
+        assert.equal(cmd,'dumpsys');
+        if (key === 'window') return '';
+        reads++;
+        return 'mInputShown='+(state === 'IME mở' || (state === 'IME mở lại' && reads > 1));
+      },
+      tapXY([x]) {
+        assert.equal(x,81);
+        taps++;
+        if (state === 'đổi ca') active = 1;
+      },
+    };
+    if (state === 'đã chọn' || state === 'đổi ca') await selectEditorExample(a,row,pause);
+    else await assert.rejects(selectEditorExample(a,row,pause),Missing);
+    assert.equal(taps,state === 'đổi ca' || state === 'không chuyển' ? 1 : 0);
+  }
+});
+
+test('IME · checkbox không nhãn chỉ chấp nhận đúng một câu xác nhận không bấm được', () => {
+  const nodes = editorNodes(1);
+  const box = nodes.find(n => n.cls === 'CheckBox');
+  const label = nodes[nodes.indexOf(box)+1];
+  assert.equal(findEditorVerifyCheckbox(nodes),box);
+  for (const invalid of [
+    { ...label,clickable:true }, { ...label,cls:'Button' }, { ...label,label:'Nhãn khác' },
+  ]) assert.equal(findEditorVerifyCheckbox(nodes.map(n => n === label ? invalid : n)),undefined);
+  assert.equal(findEditorVerifyCheckbox(nodes.flatMap(n => n === label ? [n,n] : n)),undefined);
+  assert.equal(findEditorVerifyCheckbox([...nodes,nodes.at(-1)]),undefined);
+});
+
+test('IME · từ chối thao tác lưu với tiêu đề có sẵn, kể cả khi nút đã bật', async () => {
+  for (const checked of [true,false]) {
+    const nodes = editorNodes(2,null,checked);
+    nodes.find(n => n.cls === 'EditText').value = 'QA synthetic';
+    const a = { dump:() => nodes, tapXY:() => assert.fail('Không được chạm') };
+    await assert.rejects(enableSave(a,{ ...large,flow:'editor',index:18 },pause),/Không phải mục QA trống/);
+  }
+});
 
 test('IME · ảnh cùng hệ px, so dải trống mới trong viewport và loại vùng bàn phím', () => {
   const p = { width:160,height:320,densityDpi:160 };
@@ -291,6 +393,7 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
   const pixels = Buffer.alloc(1080*2400*4);
   t.mock.method(PNG.sync,'read',image => image);
   let flow, focused, text, checked, response, taps = 0, scrolled, hidden = false, swipes = 0;
+  let active, tabTaps = 0;
   const open = name => { flow = name; focused = null; text = ''; checked = response = scrolled = false; };
   const node = (label,cls,x) => ({ label,cls,visible:true,clickable:true,b:[x,500,x+15,590] });
   Object.assign(a,{
@@ -323,6 +426,7 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
       }
       if (rx.test('Thêm mục')) {
         assert.equal(flow, 'handbook');
+        active = 1;
         open('editor');
       }
     },
@@ -358,6 +462,14 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
         return open('devine');
       }
       if (x === 50) { checked = true; return; }
+      if (x === 81 || x === 82) {
+        assert.equal(flow,'editor');
+        assert.equal(focused,null);
+        assert.equal(x,82);
+        active = x - 80;
+        tabTaps++;
+        return;
+      }
       if (x === 70) {
         assert.notEqual(focused,null);
         assert.ok(flow !== 'editor' || checked);
@@ -367,6 +479,7 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
         return;
       }
       focused = (x-100)/20;
+      if (flow === 'editor' && !hidden && focused >= 15) assert.equal(active,focused < 17 ? 1 : 2);
     },
     dump() {
       const nodes = [node('Tổng quan','Button',10),node('Cân nặng lý tưởng theo Devine','Button',30)];
@@ -378,6 +491,9 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
       if (response && flow === 'reader') return [...nodes,node('Nội dung PDF: QA synthetic','View',20),
         node('Về tủ sách','Button',16)];
       if (flow === 'reader') nodes.push(node('Đóng khung ghi chú highlight','Button',8));
+      // Lượt đầu đo Editor theo ca, lượt sau kiểm lại form cũ có đủ 19 ô.
+      if (flow === 'editor' && !hidden) return [...nodes,...editorNodes(active,focused,checked),
+        ...(response ? [node('Còn thiếu · b','TextView',90)] : [])];
       const { fields,action } = forms[flow];
       const inputs = fields.map((name,i) => [
         node(name,'TextView',5),{ ...node(i === fields.length-1 ? text : '','EditText',100+i*20),focused:focused === i },
@@ -394,6 +510,11 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
   });
   assert.equal(await runIme(a,c,pause),false);
   assert.equal(taps,12);
+  assert.equal(tabTaps,profiles.length);
+  for (const row of ime.rows.filter(r => r.flow === 'editor' && r.index === 0)) {
+    assert.equal(row.switchMeasurement.field,'Viết tắt và thẻ chủ đề');
+    assert.equal(row.switchMeasurement.bounds[0],140);
+  }
   assert.deepEqual(exits,profiles.flatMap(() => ['Về tủ sách','Tổng quan']));
   exits.length = 0;
   assert.equal(ime.rows.filter(row => row.switched).length,8);
@@ -405,6 +526,10 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
   c.result.ime = imeReport();
   assert.equal(await runIme(a,c,pause),true);
   const { rows } = c.result.ime;
+  assert.equal(tabTaps,profiles.length);
+  for (const row of rows.filter(r => r.flow === 'editor' && r.index === 0)) {
+    assert.equal(row.switchMeasurement.field,'Phạm vi và tình huống giả định');
+  }
   assert.ok(rows.every(row => row.fieldStatus === 'PASS' && row.status === 'PRODUCT_BUG_REPRODUCED' &&
     row.buttonState === 'ngoài màn hình' && row.buttonAbove === false));
   assert.equal(taps,12);

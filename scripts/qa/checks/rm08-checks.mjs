@@ -9,9 +9,18 @@ import { qaDir } from '../shared/common.mjs';
 import { parse } from '../shared/measure.mjs';
 import { qaPkg } from '../android/android-host.mjs';
 import {
-  configure, confirmLaunch, examMode, failureRecorder, inspectFrame, minuteField, readMinutes, reveal, runAndroidRm08, systemInsets, touchArea,
+  configure, confirmLaunch, examChoiceText, examMode, failureRecorder, inspectFrame, minuteField, readMinutes, reveal, runAndroidRm08, systemInsets, touchArea,
 } from '../android/android-rm08.mjs';
 import { assess, contrast } from '../windows/rm08-win.mjs';
+
+test('RM08 · nhận dạng nội dung phương án trên WebView trước khi đối chiếu seed', () => {
+  const n = { visible:true, clickable:true, parent:'Các lựa chọn trả lời', label:'Phương án D: QA synthetic' };
+  assert.equal(examChoiceText(n),'QA synthetic');
+  assert.equal(examChoiceText({ ...n,label:'A   QA synthetic' }),'QA synthetic');
+  for (const wrong of [{ parent:'' },{ label:'Phương án D' },{ visible:false },{ clickable:false }]) {
+    assert.equal(examChoiceText({ ...n,...wrong }),undefined);
+  }
+});
 
 const avd = { width: 1080, height: 2400, dpi: 440 };
 const tablet = { width: 1504, height: 2400, dpi: 360 };

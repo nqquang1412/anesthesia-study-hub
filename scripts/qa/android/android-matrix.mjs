@@ -3,7 +3,7 @@ import { qaPkg } from './android-host.mjs';
 import { waitDeviceOrientation } from './android-device.mjs';
 import { closeIme } from './android-ime.mjs';
 import { goHome, openResources } from './android-home.mjs';
-import { setupButton } from './android-v5.mjs';
+import { activeQuestion, firstAnswer, setupButton } from './android-v5.mjs';
 import { find } from '../shared/measure.mjs';
 
 export const androidMatrixOrder = Object.freeze(Object.keys(screens));
@@ -100,12 +100,12 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
     await setupButton(a, /^Bắt đầu phiên Gia sư$/, pause);
     await pause(750);
     const nodes = await a.dump();
-    need(find(nodes, /^Câu \d+\/\d+(?:$|, )/), 'Chưa vào màn câu hỏi Gia sư');
+    need(activeQuestion(nodes,1), 'Chưa vào màn câu hỏi Gia sư');
   });
 
   await snap('explanation', async () => {
     const nodes = await a.dump();
-    const opt = nodes.find(n => n.visible && n.clickable && /^A\s/.test(n.label) && n.parent === 'Các lựa chọn trả lời');
+    const opt = activeQuestion(nodes,1) && firstAnswer(nodes);
     need(opt, 'Thiếu đáp án A để chụp Giải thích');
     a.tapXY(opt.b);
     await pause(500);

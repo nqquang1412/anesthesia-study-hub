@@ -11,7 +11,7 @@ import { dumpUi, screen } from '../android/android.mjs';
 import { exitAppForRetention, observeSave } from '../android/retention.mjs';
 import { readReadingFontUi, runColdStart } from '../android/android-cold-start.mjs';
 import { parse } from '../shared/measure.mjs';
-import { fsrsDock, runV5, savedSchedule } from '../android/android-v5.mjs';
+import { activeQuestion, firstAnswer, fsrsDock, runV5, savedSchedule, setupButton } from '../android/android-v5.mjs';
 
 const main = qaPkg + '/' + pkg + '.MainActivity';
 const fullscreen = [
@@ -166,6 +166,16 @@ test('V5 AVD · đọc ToggleButton đúng nhóm và nhận lựa chọn trong X
   assert.throws(() => fsrsDock(nodes.filter(n => !n.label.startsWith('Dễ '))), Missing);
 });
 
+test('V5 · chấp nhận một thông báo trợ năng giống lịch đã lưu, chặn lịch xung đột', () => {
+  const parent = 'Mức nhớ FSRS-5 cho câu này';
+  const nodes = [{ label:parent,visible:true }, ...['Lại 10 phút','Khó 2 ngày','Tốt 4 ngày','Dễ 6 ngày']
+    .map(label => ({ parent,label,cls:'Button',visible:true,clickable:true }))];
+  const saved = { visible:true,label:'Đã lưu, ôn lại 5/2/2027' };
+  assert.equal(fsrsDock([...nodes,saved,saved]).status,saved.label);
+  assert.throws(() => fsrsDock([...nodes,saved,{ ...saved,label:'Đã lưu, ôn lại 6/2/2027' }]),Missing);
+  assert.throws(() => fsrsDock([...nodes,saved,saved,saved]),Missing);
+});
+
 test('V5 AVD · theo ngày AVD qua năm mới, sai số tối đa một đơn vị và đúng mức vừa chấm', () => {
   const status = 'Đã lưu: Tốt, ôn lại sau 49 ngày — Thứ Sáu, 05/02/2027';
   const check = (label, s = status) => savedSchedule(label,s,'2026-12-18');
@@ -179,6 +189,46 @@ test('V5 AVD · theo ngày AVD qua năm mới, sai số tối đa một đơn v�
   for (const bad of [null, 'Đang lưu…', status.replace('Tốt','Dễ'), status.replace('Đã lưu','Đã lưu (tự chấm)')]) {
     assert.throws(() => check('Tốt 49 ngày',bad), Missing);
   }
+});
+
+test('Thiết lập Android · thanh ghim không đảo hướng cuộn khi tìm số lượng câu', async () => {
+  const all = { label:'Tất cả',parent:'Số lượng câu',clickable:true,visible:false,b:[0,0,0,0] };
+  const footer = { label:'Thiết lập phiên học mới',visible:true,b:[0,1820,1080,2170] };
+  const button = { label:'Bắt đầu phiên Gia sư',visible:true,clickable:true,b:[470,2013,987,2150] };
+  const other = { ...all,visible:true,parent:'Độ khó',b:[30,650,120,760] };
+  const ready = { ...all,visible:true,b:[250,1050,470,1180] };
+  for (const above of [false,true]) {
+    const pages = [[all,...(above ? [other] : []),footer,button],[ready,other,footer,button]];
+    const taps=[],swipes=[];
+    await setupButton({ dump:() => pages.shift(),tapXY:b => taps.push(b),
+      shell:(_cmd,_op,_x,y1,_x2,y2) => swipes.push(y1 < y2) },/^Tất cả$/,()=>{},'Số lượng câu');
+    assert.deepEqual(swipes,[above]);
+    assert.deepEqual(taps,[ready.b]);
+  }
+});
+
+test('Gia sư · nhận bộ đếm hoặc option hiện tại, bỏ qua nút của các câu khác', () => {
+  const item = { label:'Câu 1: Chưa trả lời', cls:'View', visible:true, clickable:true };
+  const other = { ...item, label:'Câu 2: Chưa trả lời' };
+  const old = { ...item, label:'Câu 1/50, Chưa trả lời', cls:'Spinner' };
+  assert.equal(activeQuestion([item,{ ...other,cls:'Button' }],1),item);
+  assert.equal(activeQuestion([old],1,50),old);
+  assert.equal(activeQuestion([old],1,4),undefined);
+  assert.equal(activeQuestion([other],1),undefined);
+  for (const nodes of [[item,other],[{ ...item,visible:false }],[{ ...item,clickable:false }],
+      [{ ...item,label:'Câu 1: đề bài' }],[{ ...item,cls:'Button' }]]) {
+    assert.equal(activeQuestion(nodes,1),undefined);
+  }
+});
+
+test('Gia sư · chỉ chọn duy nhất phương án A thuộc nhóm trả lời', () => {
+  const a = { visible:true, clickable:true, label:'Phương án A: synthetic', parent:'Các lựa chọn trả lời' };
+  const b = { ...a,label:'Phương án B: synthetic' };
+  const old = { ...a,label:'A synthetic' };
+  assert.equal(firstAnswer([b,a]),a);
+  assert.equal(firstAnswer([old,b]),old);
+  for (const nodes of [[a,old],[b],[{ ...a,parent:'Câu hỏi khác' }],[{ ...a,visible:false }],
+      [{ ...a,clickable:false }]]) assert.equal(firstAnswer(nodes),undefined);
 });
 
 function tutor({ baseline, drift, missing, wrongDate, wrongLabel, badWarmup, confirmLeave } = {}) {

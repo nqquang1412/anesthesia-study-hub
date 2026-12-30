@@ -5,6 +5,7 @@ import { androidMatrixOrder, visitPortraitTheme } from './android-matrix.mjs';
 import { bug, checkTheme, collect, verdict, verifyTarget, withObsidian, withPreflight, withStudio } from './android-rm07.mjs';
 import { appearance, barFrames, measureBars, scoreBars, surfaceTone } from '../shared/sysbar-measure.mjs';
 import { find } from '../shared/measure.mjs';
+import { activeQuestion } from './android-v5.mjs';
 
 const rm07 = ['dashboard','reader','studio','preflight'];
 const missingBarEvidence = 'Thiếu cờ, frame hoặc điểm ảnh hợp lệ';
@@ -27,14 +28,14 @@ export function readerState(nodes) {
 }
 
 function verifyScreen(screen,nodes,mode) {
-  if (screen === 'general') checkTheme(nodes,mode);
+  if (screen === 'question') need(activeQuestion(nodes,1), 'Thiếu dấu hiệu nhận dạng màn question');
+  else if (screen === 'general') checkTheme(nodes,mode);
   else if (screen === 'dashboard' || screen === 'paletteClosed') {
     need(dashboard(nodes) && !find(nodes,/^Đóng bảng lệnh nhanh$/), 'Chưa về Tổng quan');
   } else if (screen === 'reader') return readerState(nodes);
   else {
     const marker = {
       setup:/^(Thiết lập phiên học|Mẫu đề và bộ lọc|Bắt đầu phiên Gia sư|Bộ lọc)$/,
-      question:/^Câu \d+\/\d+(?:$|, )/,
       explanation:/^(Mức nhớ FSRS-5 cho câu này|Đánh giá FSRS-5 sau câu hỏi|Bạn nhớ câu này ở mức nào\?|Đúng rồi|Chưa đúng, đáp án là |Chưa trả lời, đáp án là |Bạn chọn |Đáp án (chưa )?chính xác)/,
       shelf:/^Mở sách (?:Tr\. [\d.]+ )?Giáo trình.*QA synthetic/,
       front:/^Hiện đáp án/,

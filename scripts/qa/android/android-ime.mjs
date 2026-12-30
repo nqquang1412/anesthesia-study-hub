@@ -4,12 +4,12 @@ import { waitDeviceOrientation } from './android-device.mjs';
 import { find } from '../shared/measure.mjs';
 import { goHome, openResources } from './android-home.mjs';
 import { setDisplay, withDisplay } from './android-display.mjs';
-import { adjustedClosedBlank, blankBand, deviceProfiles, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from '../shared/ime-measure.mjs';
+import { adjustedClosedBlank, blankBand, deviceProfiles, editorExampleTab, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from '../shared/ime-measure.mjs';
 
 const bug = 'PRODUCT_BUG_REPRODUCED';
 const keyboard = a => a.shell('settings','get','secure','default_input_method').trim();
 const frame = a => imeFrame(a.shell('dumpsys','input_method'),a.shell('dumpsys','window'),a.info);
-const input = (nodes,row) => inputNodes(nodes,row.flow)[row.index];
+const input = (nodes,row) => need(inputNodes(nodes,row.flow)[row.index],'Ô chưa hiển thị · ' + row.field);
 
 export async function closeIme(a, pause) {
   const state = frame(a);
@@ -73,38 +73,55 @@ async function openForm(a, row, pause) {
   await pause(850);
 }
 
+function uniqueButton(nodes, label) {
+  const matches = nodes.filter(n => n.cls === 'Button' && n.label === label);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function findEditorVerifyCheckbox(nodes) {
-  const labeled = nodes.find(n => n.cls === 'CheckBox' && n.label === 'Tôi đã đối chiếu nội dung với nguồn.');
-  if (labeled) return labeled;
+  const confirmation = 'Tôi đã đối chiếu nội dung với nguồn.';
+  const boxes = nodes.filter(n => n.cls === 'CheckBox');
+  const labeled = boxes.filter(n => n.label === confirmation);
+  if (labeled.length === 1) return labeled[0];
   // WebView 159 trên Android 16 xuất <label className="rs-check"><input type="checkbox"/>...</label>
   // thành CheckBox nhãn rỗng duy nhất ngay trước nút "Kiểm tra" và "Lưu và kích hoạt".
-  const checkIdx = nodes.findIndex(n => n.cls === 'Button' && n.label === 'Kiểm tra');
-  const saveIdx = nodes.findIndex(n => n.cls === 'Button' && n.label === forms.editor.action);
+  const checkIdx = nodes.indexOf(uniqueButton(nodes,'Kiểm tra'));
+  const saveIdx = nodes.indexOf(uniqueButton(nodes,forms.editor.action));
   if (checkIdx < 0 || saveIdx <= checkIdx) return undefined;
-  const boxes = nodes.filter(n => n.cls === 'CheckBox');
   if (boxes.length !== 1 || boxes[0].label) return undefined;
   const idx = nodes.indexOf(boxes[0]);
   if (idx < 0 || idx >= checkIdx) return undefined;
-  const betweenCheck = nodes.slice(idx + 1, checkIdx);
-  const betweenSave = nodes.slice(checkIdx + 1, saveIdx);
+  // Editor mới bọc câu xác nhận bằng span, có thể tạo một TextView riêng.
   const inert = n => n.cls === 'View' && !n.label && !n.clickable;
-  return betweenCheck.every(inert) && betweenSave.every(inert) ? boxes[0] : undefined;
+  const betweenCheck = nodes.slice(idx + 1, checkIdx).filter(n => !inert(n));
+  const betweenSave = nodes.slice(checkIdx + 1, saveIdx);
+  const standalone = betweenCheck.length === 1 && betweenCheck[0].cls === 'TextView' &&
+    betweenCheck[0].label === confirmation && !betweenCheck[0].clickable;
+  return (!betweenCheck.length || standalone) && betweenSave.every(inert) ? boxes[0] : undefined;
+}
+
+function requireEmptyEditor(nodes) {
+  const [title] = inputNodes(nodes,'editor');
+  need((title.value ?? title.label) === '', 'Không phải mục QA trống');
 }
 
 export async function enableSave(a, row, pause) {
   // src/features/resources/editor/Editor.tsx chỉ bật "Lưu và kích hoạt" khi checkbox được tick (editorAction.buttonProps('save', !checked)).
   // Không dựa vào node.checked của WebView (có thể luôn trả false và gây bỏ tick khi gọi lần hai).
-  const saveBtn = list => list.find(n => n.cls === 'Button' && n.label === forms.editor.action);
+  const saveBtn = list => need(uniqueButton(list,forms.editor.action),'Thiếu hoặc trùng nút Lưu và kích hoạt');
   const current = await a.dump();
-  if (saveBtn(current)?.clickable) return;
+  requireEmptyEditor(current);
+  if (saveBtn(current).clickable) return;
   const { node, nodes } = await reveal(a,row,findEditorVerifyCheckbox,pause);
-  if (saveBtn(nodes)?.clickable) return;
+  const save = saveBtn(nodes);
+  if (save.clickable) return;
   // Form mới trống trên overlay QA. Chỉ thử phản hồi validation, không tạo học liệu hợp lệ.
-  need(!inputNodes(nodes,'editor')[0].label && node.clickable, 'Không phải mục QA trống');
+  requireEmptyEditor(nodes);
+  need(save.clickable === false && node.clickable, 'Chưa thể chọn ô xác nhận');
   a.tapXY(node.b);
   await pause(450);
   const after = await a.dump();
-  need(saveBtn(after)?.clickable, 'Đã tick xác nhận nhưng nút Lưu và kích hoạt vẫn chưa bật');
+  need(saveBtn(after).clickable, 'Đã tick xác nhận nhưng nút Lưu và kích hoạt vẫn chưa bật');
 }
 
 function capture(a,c,row,phase) {
@@ -159,6 +176,7 @@ async function probeButton(a,c,row,sample,pause) {
   need(buttonBounds,'Thiếu bounds nút ' + row.action);
   if (!buttonAbove) { row.tapStatus = bug; return; }
   need(clickable,'Nút chưa bật · ' + row.action);
+  if (row.flow === 'editor') requireEmptyEditor(sample.nodes);
   need(frame(a).imeTopPx === imeTopPx,'IME đã đổi trước khi chạm');
   a.tapXY(buttonBounds);
   await pause(800);
@@ -179,7 +197,15 @@ async function switchField(a,c,row,second,pause) {
   const bottom = second.measured.imeTopPx;
   row.switchStatus = 'NOT_TESTED';
   for (let i = 0; i <= 3; i++) {
-    const [current,next] = inputNodes(nodes,row.flow);
+    const fields = inputNodes(nodes,row.flow);
+    const current = fields[row.index];
+    // Editor đổi thứ tự trên màn hình nhưng chỉ số trong báo cáo phải ổn định.
+    // Với Reader, vẫn chuyển từ thẻ thuật ngữ sang ghi chú đứng trước nó trong DOM.
+    const next = row.flow === 'editor'
+      ? nodes.slice(nodes.indexOf(current)+1).find(n => n.cls === 'EditText')
+      : fields[1];
+    const index = fields.indexOf(next);
+    need(current && next && index > 0,'Chưa xác định được ô kế tiếp');
     need(current.focused && frame(a).imeTopPx === bottom, 'Đổi focus hoặc mép IME trước khi chuyển ô');
     if (unobstructed(next.b,nodes,row,bottom)) {
       a.tapXY(next.b);
@@ -187,7 +213,7 @@ async function switchField(a,c,row,second,pause) {
       nodes = await a.dump();
       const state = frame(a);
       const image = capture(a,c,row,'switched');
-      row.switchMeasurement = { field:forms[row.flow].fields[1], ...geometry({ ...row,index:1 },nodes,state,next.b) };
+      row.switchMeasurement = { field:forms[row.flow].fields[index], ...geometry({ ...row,index },nodes,state,next.b) };
       compare(row,second.image,image,Math.min(bottom,state.imeTopPx));
       row.switchStatus = row.switchMeasurement.fieldPass ? 'PASS' : bug;
       return;
@@ -205,8 +231,20 @@ async function switchField(a,c,row,second,pause) {
   row.switchReason = 'Ô kế tiếp ngoài vùng chạm khi IME mở';
 }
 
+export async function selectEditorExample(a,row,pause) {
+  const tab = nodes => editorExampleTab(nodes,row.index);
+  if (!tab(await a.dump())) return;
+  need(frame(a).open === false,'Chưa đóng IME trước khi chuyển ca kiểm chứng');
+  const { node } = await reveal(a,row,tab,pause);
+  need(node.clickable && frame(a).open === false,'Không thể chọn ca kiểm chứng');
+  a.tapXY(node.b);
+  await pause(650);
+  need(!tab(await a.dump()),'Chưa chuyển đúng ca kiểm chứng');
+}
+
 async function measureField(a,c,row,pause) {
   const last = row.index === forms[row.flow].fields.length-1;
+  if (row.flow === 'editor' && row.index >= 15) await selectEditorExample(a,row,pause);
   if (last && row.flow === 'editor') await enableSave(a,row,pause);
   const select = nodes => input(nodes,row);
   const { node } = await reveal(a,row,select,pause);
