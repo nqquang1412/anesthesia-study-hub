@@ -148,7 +148,14 @@ export async function goHome(a, c, pause = delay, closeKeyboard) {
         }
       }
       if (step === maxSteps) break;
-      if (hit) a.tapXY(hit.b);
+      // Astra ngang sau khi đóng IME có thể còn 24 px của nút Editor ở mép
+      // trên, phía sau thanh hệ thống. Cuộn cột nhập rồi đọc lại bounds.
+      if (hit?.label === 'Đóng và giữ nháp' && home && !dialog &&
+          home.b[3] < a.info.height / 2 && hit.b[1] < home.b[3]) {
+        const { width, height } = a.info;
+        const x = Math.round(width * .3);
+        a.shell('input','swipe',x,Math.round(height * .35),x,Math.round(height * .75),450);
+      } else if (hit) a.tapXY(hit.b);
       else if (note && dialog) {
         const [l,t,r,b] = dialog.b;
         const x = Math.floor((l+r)/2);
