@@ -6,7 +6,8 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
-- Chưa có thay đổi mới.
+### Sửa lỗi
+- Quay lại **Bàn học** từ thanh điều hướng khi đang có phiên **Gia sư** dang dở (kể cả Luyện nháp RAM còn mở) nay xác minh trạng thái phiên và mở thẳng đúng câu đang làm thay vì rơi về màn **Thiết lập**. [#461](https://github.com/nqquang1412/anesthesia-study-hub/issues/461)
 
 ---
 
