@@ -5,7 +5,7 @@ import { d2, measure } from './ds-measure.mjs';
 import { productFile } from './ds-source.mjs';
 
 export const debtFile = 'scripts/ds-debt.json';
-const lockVersion = 4;
+const lockVersion = 5;
 const bootstrapTree = '4fbbdc5d1d3ccbc2b5bb3e84b8d30fd7dee25d62';
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ordered = obj => Object.fromEntries(Object.keys(obj).sort().map(k => [k, obj[k]]));
@@ -128,6 +128,22 @@ export function advance(previous, signals) {
   return [...started];
 }
 
+// #454 · v4 → v5 chỉ đổi định danh hai style con khi lớp chữ và lớp
+// liên kết PDF nhận role="group". Không cộng thêm suất, không bỏ role khỏi context.
+const pdfGroupSites = new Map([
+  ['6aad564562b2105bf93ec891', '9fd3c875fe9888469ed77354'],
+  ['8e2f48ed2dca4e6a1c132cfd', '2c45572bb53dbb1f660340b8'],
+]);
+
+export function allowedSites(previous) {
+  const allowed = structuredClone(previous.sites);
+  const pdf = allowed['src/features/library/PdfPageCanvas.tsx'];
+  if (previous.version === 4 && pdf?.style) {
+    pdf.style = pdf.style.map(key => pdfGroupSites.get(key) ?? key);
+  }
+  return allowed;
+}
+
 export function check(result, lock, previous, signals = new Set()) {
   const issues = [...result.issues];
   const fail = value => issues.push({ file: debtFile, rule: 'mốc nợ', value });
@@ -154,9 +170,9 @@ export function check(result, lock, previous, signals = new Set()) {
     if (!previous.exceptions.some(old => isDeepStrictEqual(entry, old))) fail(`Tái xuất hiện ${entry.context}`);
   }
   // Mỗi dấu vết chỉ được dùng một lần, không bù từ nơi khác.
-  // v2→v4 bỏ trị số width giữ chiều biên; v3→v4 chuẩn hóa riêng rounded-md/sm/lg trong ngữ cảnh JSX; v4→v4 khớp chính xác.
+  // v2 và v3 giữ cách đối chiếu lịch sử. Từ v5 mỗi vị trí phải khớp chính xác.
   const siteId = previous.version === 2 ? migrationId : previous.version === 3 ? migrationIdV3 : id;
-  const allowed = structuredClone(previous.sites);
+  const allowed = allowedSites(previous);
   for (const site of result.debts) {
     const group = allowed[site.file]?.[site.rule];
     const index = group?.indexOf(siteId(site)) ?? -1;
@@ -234,7 +250,7 @@ export async function trustedLock() {
   const base = selectBase(process.env);
   if (git('ls-tree', '--name-only', base, '--', debtFile)) {
     const saved = JSON.parse(git('show', `${base}:${debtFile}`));
-    if (saved.version === lockVersion) return saved;
+    if (saved.version === lockVersion || saved.version === 4) return saved;
     if (saved.version === 3) {
       const rebuilt = snapshot(await measure(readGitSources(base)), saved.started, 3);
       if (!sameSiteShape(saved.sites, rebuilt.sites)) throw Error('Mốc nền phiên bản 3 không khớp mã nguồn Git');
