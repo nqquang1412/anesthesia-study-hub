@@ -54,6 +54,12 @@ export type WorkbenchReturnContext =
   | { kind: 'session'; sessionId: string; itemOrdinal: number; externalId?: string | null }
   | { kind: 'preview'; questionId: number; externalId?: string | null };
 
+export interface ActiveTutorSession {
+  sessionId: string;
+  itemOrdinal: number;
+  isPractice: boolean;
+}
+
 export interface WorkbenchViewProps {
   qbankRevision?: number | null;
   selectedQuestionId?: number | null;
@@ -74,6 +80,7 @@ export interface WorkbenchViewProps {
   onSessionOpeningChange?: (opening: boolean) => void;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
   onReturnContextChange?: (context: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
+  onActiveTutorSessionChange?: (session: ActiveTutorSession | null) => void;
   onDataChanged?: () => void;
   onAutoStartShortfall?: (actualCount: number) => void;
   onAutoStartEmpty?: () => void;
@@ -99,6 +106,7 @@ export function WorkbenchView({
   onActiveSessionTitleChange,
   onSessionOpeningChange,
   onReturnContextChange,
+  onActiveTutorSessionChange,
   onDataChanged,
   onAutoStartShortfall,
   onAutoStartEmpty,
@@ -157,6 +165,7 @@ export function WorkbenchView({
     onSessionViewEntered: () => setViewMode('session'),
     onSetupViewAbandon: () => {
       onAbandonResetEvidenceRef.current();
+      onActiveTutorSessionChange?.(null);
       setViewMode('setup');
     },
     onBeforeSessionOpen: () => onBeforeSessionOpenRef.current(),
@@ -257,6 +266,43 @@ export function WorkbenchView({
       onReturnContextChange?.(null, false);
     };
   }, [onReturnContextChange]);
+
+  // Báo phiên Gia sư đang mở (cả bền vững lẫn luyện nháp RAM) để App nhớ trong phiên React;
+  // cố ý không xóa lúc unmount để quay lại Bàn học từ thanh điều hướng mở đúng phiên đó.
+  useEffect(() => {
+    if (viewMode === 'session') {
+      if (!session.currentSession) {
+        if (session.sessionError) {
+          onActiveTutorSessionChange?.(null);
+        }
+        return;
+      }
+      if (
+        session.currentSession.mode === 'tutor' &&
+        (session.currentSession.status === 'inProgress' ||
+          session.currentSession.status === 'paused') &&
+        session.activeItem
+      ) {
+        onActiveTutorSessionChange?.({
+          sessionId: session.currentSession.id,
+          itemOrdinal: session.activeItem.itemOrdinal,
+          isPractice: session.currentSession.id.startsWith('practice:'),
+        });
+        return;
+      }
+      onActiveTutorSessionChange?.(null);
+      return;
+    }
+    onActiveTutorSessionChange?.(null);
+  }, [
+    viewMode,
+    session.currentSession?.id,
+    session.currentSession?.mode,
+    session.currentSession?.status,
+    session.activeItem?.itemOrdinal,
+    session.sessionError,
+    onActiveTutorSessionChange,
+  ]);
 
   const handleJumpToLibraryWithContext = useCallback(
     (bookId: string, pageIndex: number, highlightId?: string | null) => {
@@ -687,6 +733,7 @@ export function WorkbenchView({
     handleCloseSplitPane();
     evidence.setMobileSheetOpen(false);
     if (viewMode === 'quickPreview') onSelectQuestionId?.(null);
+    onActiveTutorSessionChange?.(null);
     setViewMode('setup');
     void loadSetupData();
   };

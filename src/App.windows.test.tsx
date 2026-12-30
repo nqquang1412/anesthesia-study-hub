@@ -27,6 +27,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import { App } from './App';
+import { __resetStoreGenerationForTest, invalidateStoreGeneration } from './lib/storeGeneration';
 
 const BOOK_MILLER: LibraryBook = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -427,6 +428,7 @@ async function flushUi() {
 }
 
 beforeEach(() => {
+  __resetStoreGenerationForTest();
   invokeMock.mockReset();
   isTauriMock.mockReturnValue(true);
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
@@ -455,6 +457,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  __resetStoreGenerationForTest();
   container.remove();
   document.documentElement.style.removeProperty('font-size');
   document.title = 'Anesthesia Study Hub';
@@ -724,5 +727,652 @@ describe('RM-27 + RM-33 · Component thật (LibraryView, WorkbenchView, Flashca
     expect(dispatchKey({ key: 'k', ctrlKey: true }).defaultPrevented).toBe(true);
     await flushUi();
     expect(container.querySelector('dialog[open][data-palette]')).not.toBeNull();
+  });
+});
+
+function makeTwoItemTutorState(options: {
+  id?: string;
+  mode?: 'tutor' | 'exam';
+  status?: 'inProgress' | 'paused' | 'submitted' | 'abandoned';
+  ordinal?: 1 | 2;
+  title?: string;
+} = {}): StudySessionStateDto {
+  const {
+    id = 'sess-tutor-461',
+    mode = 'tutor',
+    status = 'inProgress',
+    ordinal = 1,
+    title = 'Gia sư đường thở 2 câu',
+  } = options;
+  const submitted = status === 'submitted';
+  const items = [
+    {
+      sessionItemId: 201,
+      itemOrdinal: 1,
+      questionId: 201,
+      questionRevisionId: 2001,
+      externalId: 'MH-01',
+      stem: 'Câu 1: Tăng thân nhiệt ác tính cần truyền Dantrolene ngay.',
+      optA: 'Dantrolene 2,5 mg/kg IV',
+      optB: 'Succinylcholine',
+    },
+    {
+      sessionItemId: 202,
+      itemOrdinal: 2,
+      questionId: 202,
+      questionRevisionId: 2002,
+      externalId: 'AIR-02',
+      stem: 'Câu 2: Phân độ Cormack-Lehane độ 3 chỉ thấy nắp thanh môn.',
+      optA: 'Nắp thanh môn',
+      optB: 'Toàn bộ dây thanh',
+    },
+  ] as const;
+  const active = items[ordinal - 1];
+  return {
+    session: {
+      id,
+      mode,
+      status,
+      title,
+      keepCaseOrder: false,
+      totalItems: 2,
+      currentItemOrdinal: ordinal,
+      timeLimitSeconds: mode === 'exam' ? 600 : null,
+      startedEpochMs: 1_765_324_800_000,
+      deadlineEpochMs: mode === 'exam' ? 1_765_325_400_000 : null,
+      lastObservedEpochMs: 1_765_324_801_000,
+      remainingMs: mode === 'exam' ? 599_000 : null,
+      pausedEpochMs: status === 'paused' ? 1_765_324_805_000 : null,
+      submittedEpochMs: submitted ? 1_765_324_810_000 : null,
+      abandonedEpochMs: status === 'abandoned' ? 1_765_324_810_000 : null,
+      submissionReason: submitted ? 'manual' : null,
+      answeredCount: submitted ? 2 : 0,
+      correctCount: submitted ? 2 : 0,
+      incorrectCount: 0,
+      unansweredCount: submitted ? 0 : 2,
+      scorePercent: submitted ? 100 : null,
+      createdAtUtc: '2026-12-30T08:00:00Z',
+      updatedAtUtc: '2026-12-30T08:01:00Z',
+    },
+    navItems: items.map((it) => ({
+      sessionItemId: it.sessionItemId,
+      itemOrdinal: it.itemOrdinal,
+      questionId: it.questionId,
+      externalId: it.externalId,
+      isLocked: false,
+      isFlagged: false,
+      isSubmitted: submitted,
+      hasDraft: false,
+      draftOptionOrdinal: null,
+      isCorrect: submitted ? true : null,
+      isUnanswered: submitted ? false : null,
+      caseStepOrdinal: null,
+      caseTotalSteps: null,
+    })),
+    activeItem: {
+      sessionItemId: active.sessionItemId,
+      itemOrdinal: active.itemOrdinal,
+      questionId: active.questionId,
+      questionRevisionId: active.questionRevisionId,
+      externalId: active.externalId,
+      moduleExternalId: 'MOD-1',
+      moduleName: 'Cấp cứu Gây mê',
+      lessonExternalId: 'LES-1',
+      lessonName: 'Sốt cao ác tính',
+      difficulty: 3,
+      isLocked: false,
+      isFlagged: false,
+      isSubmitted: submitted,
+      draftOptionOrdinal: null,
+      selectedOptionOrdinal: null,
+      isCorrect: submitted ? true : null,
+      isUnanswered: submitted ? false : null,
+      activeFocusMs: null,
+      stem: active.stem,
+      keyInfoPhrases: [],
+      stemTermSpans: [],
+      vitals: null,
+      media: [],
+      options: [
+        {
+          ordinal: 1,
+          optionLabel: 'A',
+          optionText: active.optA,
+          isCorrect: submitted ? true : null,
+          rationale: submitted ? 'Chính xác.' : null,
+        },
+        {
+          ordinal: 2,
+          optionLabel: 'B',
+          optionText: active.optB,
+          isCorrect: submitted ? false : null,
+          rationale: submitted ? 'Sai.' : null,
+        },
+      ],
+      attendingTip: submitted ? 'Ghi nhớ mốc giải phẫu.' : null,
+      keyLearningPoint: submitted ? 'Điểm cốt lõi.' : null,
+      keyLearningTermSpans: [],
+      referenceSource: submitted ? 'Miller 9th' : null,
+      caseContext: null,
+      srs: null,
+      previousAttempt: null,
+    },
+  };
+}
+
+describe('Issue #461 · Quay lại Bàn học từ thanh điều hướng vào thẳng phiên Gia sư đang mở', () => {
+  const WRITE_OR_GRADE_COMMANDS = new Set([
+    'study_submit_tutor_item',
+    'study_finish_or_abandon_session',
+    'study_update_item_draft',
+    'srs_override_review',
+    'study_create_session',
+    'study_lock_exam_case_step',
+    'practice_create_session',
+  ]);
+
+  function setupTutorSessionIpc(opts: {
+    sessionId?: string;
+    otherSessionId?: string;
+    initialStatus?: 'inProgress' | 'paused';
+  } = {}) {
+    const sessionId = opts.sessionId ?? 'sess-tutor-461';
+    const otherSessionId = opts.otherSessionId ?? 'sess-other-461';
+    let sessionStatus: 'inProgress' | 'paused' | 'submitted' | 'abandoned' =
+      opts.initialStatus ?? 'inProgress';
+    let currentOrdinal: 1 | 2 = 1;
+    let sessionStateError: string | null = null;
+    let pendingStateGate: { promise: Promise<void>; resolve: () => void } | null = null;
+
+    let practiceSession: StudySessionStateDto | null = null;
+    let practiceOrdinal: 1 | 2 = 1;
+    let practiceStatus: 'inProgress' | 'paused' | 'submitted' = 'inProgress';
+
+    const snapshot = makeAppSmokeSnapshot();
+    snapshot.resumableSessions = [
+      {
+        id: otherSessionId,
+        mode: 'tutor',
+        status: 'inProgress',
+        title: 'Phiên khác từ Hôm nay',
+        totalItems: 2,
+        answeredCount: 0,
+        currentItemOrdinal: 1,
+        remainingMs: null,
+        updatedAtUtc: '2026-12-30T08:05:00Z',
+      },
+    ];
+
+    const baseImpl = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      switch (cmd) {
+        case 'dashboard_get_snapshot':
+          return snapshot;
+        case 'qbank_get_filter_catalog':
+          return { ...FILTER_CATALOG, masteredCount: 0 };
+        case 'qbank_count_matching_questions':
+          return { matchedCount: 2 };
+        case 'study_create_session': {
+          const input = args?.input as { mode?: 'tutor' | 'exam' } | undefined;
+          if (input?.mode === 'exam') {
+            return makeTwoItemTutorState({
+              id: 'sess-exam-461',
+              mode: 'exam',
+              status: 'inProgress',
+              ordinal: 1,
+              title: 'Thi thử nghiêm 461',
+            });
+          }
+          sessionStatus = 'inProgress';
+          currentOrdinal = 1;
+          return makeTwoItemTutorState({ id: sessionId, status: sessionStatus, ordinal: currentOrdinal });
+        }
+        case 'study_get_session_state': {
+          const reqId = args?.sessionId as string | undefined;
+          const reqOrd = args?.itemOrdinal as number | null | undefined;
+          if (reqId === otherSessionId) {
+            return makeTwoItemTutorState({
+              id: otherSessionId,
+              status: 'inProgress',
+              ordinal: 1,
+              title: 'Phiên khác từ Hôm nay',
+            });
+          }
+          if (pendingStateGate) {
+            const gate = pendingStateGate;
+            pendingStateGate = null;
+            await gate.promise;
+          }
+          if (sessionStateError) {
+            throw new Error(sessionStateError);
+          }
+          if (reqOrd === 1 || reqOrd === 2) {
+            currentOrdinal = reqOrd;
+          }
+          return makeTwoItemTutorState({ id: sessionId, status: sessionStatus, ordinal: currentOrdinal });
+        }
+        case 'study_pause_tutor_session': {
+          sessionStatus = 'paused';
+          return makeTwoItemTutorState({ id: sessionId, status: 'paused', ordinal: currentOrdinal }).session;
+        }
+        case 'study_resume_tutor_session': {
+          sessionStatus = 'inProgress';
+          return makeTwoItemTutorState({ id: sessionId, status: 'inProgress', ordinal: currentOrdinal });
+        }
+        case 'study_finish_or_abandon_session': {
+          const abandon = Boolean(args?.abandon);
+          sessionStatus = abandon ? 'abandoned' : 'submitted';
+          return makeTwoItemTutorState({ id: sessionId, status: sessionStatus, ordinal: currentOrdinal });
+        }
+        case 'practice_create_session': {
+          practiceStatus = 'inProgress';
+          practiceOrdinal = 1;
+          practiceSession = makeTwoItemTutorState({
+            id: 'practice:tutor-461',
+            status: 'inProgress',
+            ordinal: 1,
+            title: 'Luyện nháp Gia sư 2 câu',
+          });
+          return { kind: 'practice', state: practiceSession };
+        }
+        case 'practice_get_session': {
+          if (!practiceSession) return null;
+          practiceSession = makeTwoItemTutorState({
+            id: practiceSession.session.id,
+            status: practiceStatus,
+            ordinal: practiceOrdinal,
+            title: practiceSession.session.title,
+          });
+          return { kind: 'practice', state: practiceSession };
+        }
+        case 'practice_apply': {
+          if (!practiceSession) throw new Error('Phiên luyện nháp không còn khả dụng.');
+          const action = args?.action as { type?: string; itemOrdinal?: number } | undefined;
+          if (action?.type === 'openItem' && (action.itemOrdinal === 1 || action.itemOrdinal === 2)) {
+            practiceOrdinal = action.itemOrdinal;
+          } else if (action?.type === 'pause') {
+            practiceStatus = 'paused';
+          } else if (action?.type === 'resume') {
+            practiceStatus = 'inProgress';
+          } else if (action?.type === 'finish') {
+            practiceStatus = 'submitted';
+          } else if (action?.type === 'abandon' || action?.type === 'dismiss') {
+            practiceSession = null;
+            return null;
+          }
+          practiceSession = makeTwoItemTutorState({
+            id: practiceSession.session.id,
+            status: practiceStatus,
+            ordinal: practiceOrdinal,
+            title: practiceSession.session.title,
+          });
+          return { kind: 'practice', state: practiceSession };
+        }
+        default:
+          return baseImpl(cmd, args);
+      }
+    });
+
+    return {
+      setStatus(next: 'inProgress' | 'paused' | 'submitted' | 'abandoned') {
+        sessionStatus = next;
+      },
+      setError(err: string | null) {
+        sessionStateError = err;
+      },
+      holdNextSessionState() {
+        let resolve!: () => void;
+        const promise = new Promise<void>((r) => {
+          resolve = r;
+        });
+        pendingStateGate = { promise, resolve };
+        return resolve;
+      },
+      clearPracticeInRam() {
+        practiceSession = null;
+      },
+    };
+  }
+
+  const navBtn = (label: string) =>
+    container.querySelector<HTMLButtonElement>(`header.top-nav button[aria-label^="${label}"]`)!;
+
+  const findButton = (text: string, scope: ParentNode = container) =>
+    [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes(text),
+    );
+
+  async function startTutorAtQuestion2() {
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    const startBtn = findButton('Bắt đầu phiên Gia sư')!;
+    expect(startBtn).toBeDefined();
+    await act(async () => startBtn.click());
+    await flushUi();
+    expect(container.textContent).toContain('Câu 1: Tăng thân nhiệt ác tính');
+
+    const q2Btn = container.querySelector<HTMLButtonElement>('button[aria-label^="Câu 2:"]')!;
+    expect(q2Btn).toBeDefined();
+    await act(async () => q2Btn.click());
+    await flushUi();
+    expect(container.textContent).toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+  }
+
+  it('phiên Gia sư dang dở ở câu 2 -> sang Thẻ ghi nhớ -> bấm Bàn học mở thẳng câu 2, không gọi ghi/chấm và giữ nguyên khi bấm lại Bàn học', async () => {
+    setupTutorSessionIpc();
+    await act(async () => root.render(<App />));
+    await flushUi();
+
+    await startTutorAtQuestion2();
+
+    // Rời Bàn học sang Thẻ ghi nhớ
+    const callsBeforeLeave = invokeMock.mock.calls.length;
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    expect(container.textContent).toContain('Bộ thẻ đường thở');
+
+    // Bấm lại Bàn học -> xác minh chỉ đọc và mở thẳng câu 2 (không rơi về StudySetupPanel)
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(container.textContent).toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeUndefined();
+    expect(document.title).toBe('Gia sư đường thở 2 câu — Anesthesia Study Hub');
+
+    const roundTripCalls = invokeMock.mock.calls.slice(callsBeforeLeave);
+    expect(
+      roundTripCalls.some(
+        ([cmd, args]) =>
+          cmd === 'study_get_session_state' &&
+          (args as { sessionId?: string; itemOrdinal?: number | null })?.sessionId === 'sess-tutor-461' &&
+          (args as { itemOrdinal?: number | null })?.itemOrdinal === null,
+      ),
+    ).toBe(true);
+    expect(
+      roundTripCalls.some(
+        ([cmd, args]) =>
+          cmd === 'study_get_session_state' &&
+          (args as { sessionId?: string; itemOrdinal?: number | null })?.sessionId === 'sess-tutor-461' &&
+          (args as { itemOrdinal?: number | null })?.itemOrdinal === 2,
+      ),
+    ).toBe(true);
+    // Tuyệt đối 0 lệnh ghi/chấm mới (0 review_log / answer_attempt)
+    expect(roundTripCalls.filter(([cmd]) => WRITE_OR_GRADE_COMMANDS.has(cmd as string))).toEqual([]);
+    expect(roundTripCalls.filter(([cmd]) => cmd === 'study_resume_tutor_session')).toEqual([]);
+
+    // Đang ở sẵn trong phiên Gia sư mà bấm lại Bàn học -> giữ nguyên câu 2, không reset hay tải lại
+    const stateReadsBeforeSameTab = invokeMock.mock.calls.filter(
+      ([cmd]) => cmd === 'study_get_session_state',
+    ).length;
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(container.textContent).toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === 'study_get_session_state').length,
+    ).toBe(stateReadsBeforeSameTab);
+
+    // Tạm dừng phiên Gia sư ở câu 2 -> sang Thư viện -> bấm Bàn học vẫn quay lại đúng câu 2
+    const pauseBtn = container.querySelector<HTMLButtonElement>('button[title="Tạm dừng"]')!;
+    expect(pauseBtn).toBeDefined();
+    await act(async () => pauseBtn.click());
+    await flushUi();
+    await act(async () => navBtn('Thư viện').click());
+    await flushUi();
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(container.textContent).toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+  });
+
+  it('Luyện nháp Gia sư trong RAM ở câu 2 -> sang Thẻ ghi nhớ -> bấm Bàn học mở lại đúng câu 2; nếu phiên RAM biến mất thì rơi về Thiết lập', async () => {
+    const ctrl = setupTutorSessionIpc();
+    await act(async () => root.render(<App />));
+    await flushUi();
+
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+
+    // Mở Tùy chọn nâng cao -> bật Luyện nháp -> Bắt đầu luyện nháp
+    const advSummary = [...container.querySelectorAll<HTMLElement>('summary')].find((el) =>
+      el.textContent?.includes('Tùy chọn nâng cao'),
+    )!;
+    expect(advSummary).toBeDefined();
+    await act(async () => advSummary.click());
+    await flushUi();
+    const practiceCheckbox = [...container.querySelectorAll<HTMLLabelElement>('label')]
+      .find((l) => l.textContent?.includes('Luyện nháp'))
+      ?.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(practiceCheckbox).toBeDefined();
+    await act(async () => practiceCheckbox.click());
+    await flushUi();
+
+    const startPracticeBtn = findButton('Bắt đầu luyện nháp')!;
+    expect(startPracticeBtn).toBeDefined();
+    await act(async () => startPracticeBtn.click());
+    await flushUi();
+    expect(container.textContent).toContain('Câu 1: Tăng thân nhiệt ác tính');
+
+    const q2Btn = container.querySelector<HTMLButtonElement>('button[aria-label^="Câu 2:"]')!;
+    await act(async () => q2Btn.click());
+    await flushUi();
+    expect(container.textContent).toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+
+    const callsBeforeLeave = invokeMock.mock.calls.length;
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+
+    expect(container.textContent).toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeUndefined();
+
+    const roundTripCalls = invokeMock.mock.calls.slice(callsBeforeLeave);
+    expect(roundTripCalls.some(([cmd]) => cmd === 'practice_get_session')).toBe(true);
+    expect(roundTripCalls.filter(([cmd]) => WRITE_OR_GRADE_COMMANDS.has(cmd as string))).toEqual([]);
+    expect(
+      roundTripCalls.filter(
+        ([cmd, args]) =>
+          cmd === 'practice_apply' &&
+          ['submitTutor', 'finish', 'abandon', 'updateDraft'].includes(
+            ((args as { action?: { type?: string } })?.action?.type ?? ''),
+          ),
+      ),
+    ).toEqual([]);
+
+    // Khi phiên RAM không còn trong bộ nhớ -> rời sang Thẻ ghi nhớ rồi bấm Bàn học phải về Thiết lập
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    ctrl.clearPracticeInRam();
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+  });
+
+  it('phiên Gia sư đã nộp (submitted), đã hủy (abandoned), hoặc đã chủ động bấm Thiết lập -> rời đi rồi bấm Bàn học về màn Thiết lập', async () => {
+    const ctrl = setupTutorSessionIpc();
+    await act(async () => root.render(<App />));
+    await flushUi();
+
+    // 1. Kết thúc phiên (submitted)
+    await startTutorAtQuestion2();
+    const finishBtn = findButton('Kết thúc phiên')!;
+    expect(finishBtn).toBeDefined();
+    await act(async () => finishBtn.click());
+    await flushUi();
+    const confirmFinish = findButton('Kết thúc phiên', document.querySelector('dialog[open]')!)!;
+    await act(async () => confirmFinish.click());
+    await flushUi();
+
+    const readsAfterSubmit = invokeMock.mock.calls.filter(([cmd]) => cmd === 'study_get_session_state').length;
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === 'study_get_session_state').length).toBe(
+      readsAfterSubmit,
+    );
+
+    // 2. Phiên bị hủy (abandoned) trong lúc đang ở mục khác
+    await startTutorAtQuestion2();
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    ctrl.setStatus('abandoned');
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+    expect(container.textContent).not.toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+
+    // Lần sau chuyển đi rồi quay lại không gọi đọc lại phiên đã bị xóa nhớ
+    const readsAfterCleared = invokeMock.mock.calls.filter(([cmd]) => cmd === 'study_get_session_state').length;
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === 'study_get_session_state').length).toBe(
+      readsAfterCleared,
+    );
+
+    // 3. Người học chủ động bấm nút Thiết lập trong thanh công cụ phiên -> xóa phiên đang nhớ
+    await startTutorAtQuestion2();
+    const backSetupBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Thiết lập"]')!;
+    expect(backSetupBtn).toBeDefined();
+    await act(async () => backSetupBtn.click());
+    await flushUi();
+    const confirmLeaveSetup = findButton('Về thiết lập', document.querySelector('dialog[open]')!)!;
+    expect(confirmLeaveSetup).toBeDefined();
+    await act(async () => confirmLeaveSetup.click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+  });
+
+  it('storeGeneration tăng, phiên lỗi/không tồn tại, và chuyển tab giữa chừng đều rơi an toàn không rò bất đồng bộ', async () => {
+    const ctrl = setupTutorSessionIpc();
+    await act(async () => root.render(<App />));
+    await flushUi();
+
+    // 1. Khi khôi phục dữ liệu (storeGeneration tăng) -> xóa nhớ ngay, về Thiết lập không gọi IPC cũ
+    await startTutorAtQuestion2();
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    const readsBeforeRestore = invokeMock.mock.calls.filter(([cmd]) => cmd === 'study_get_session_state').length;
+    act(() => {
+      invalidateStoreGeneration();
+    });
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === 'study_get_session_state').length).toBe(
+      readsBeforeRestore,
+    );
+
+    // 2. Khi IPC xác minh phiên trả lỗi / không tồn tại -> xóa nhớ và rơi về Thiết lập an toàn
+    await startTutorAtQuestion2();
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    ctrl.setError('SessionNotFound');
+    await act(async () => navBtn('Bàn học').click());
+    await flushUi();
+    expect(findButton('Bắt đầu phiên Gia sư')).toBeDefined();
+    expect(navBtn('Thẻ ghi nhớ').disabled).toBe(false);
+    ctrl.setError(null);
+
+    // 3. Chống rò bất đồng bộ: bấm Bàn học lúc IPC đang chờ rồi chuyển sang Thư viện -> không bị kéo lại Bàn học
+    await startTutorAtQuestion2();
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+    const releaseVerify = ctrl.holdNextSessionState();
+    await act(async () => navBtn('Bàn học').click());
+    await act(async () => navBtn('Thư viện').click());
+    await flushUi();
+    expect(container.textContent).toContain('Tủ sách của bạn');
+
+    await act(async () => {
+      releaseVerify();
+      await Promise.resolve();
+    });
+    await flushUi();
+    expect(container.textContent).toContain('Tủ sách của bạn');
+    expect(container.textContent).not.toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+  });
+
+  it('tôn trọng đích mở mới từ Hôm nay, giữ khóa Thi thử nghiêm, bền vững khi xoay màn hình và an toàn IME với Alt+2', async () => {
+    setupTutorSessionIpc();
+    await act(async () => root.render(<App />));
+    await flushUi();
+
+    await startTutorAtQuestion2();
+    await act(async () => navBtn('Thẻ ghi nhớ').click());
+    await flushUi();
+
+    // Xoay kích thước màn hình (Dọc <-> Ngang trên tablet) vẫn giữ phiên Gia sư đang nhớ
+    act(() => {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 800 });
+      window.dispatchEvent(new Event('resize'));
+    });
+    act(() => {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
+      window.dispatchEvent(new Event('resize'));
+    });
+    await flushUi();
+
+    // Alt+2 lúc đang gõ Telex/VNI (isComposing / keyCode 229) phải bị bỏ qua
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '2', altKey: true, isComposing: true, bubbles: true, cancelable: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '2', altKey: true, keyCode: 229, bubbles: true, cancelable: true }),
+      );
+    });
+    await flushUi();
+    expect(container.textContent).toContain('Bộ thẻ đường thở');
+
+    // Alt+2 bình thường -> quay thẳng vào câu 2 của phiên Gia sư
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '2', altKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    await flushUi();
+    expect(container.textContent).toContain('Câu 2: Phân độ Cormack-Lehane độ 3');
+
+    // Mở phiên khác từ Hôm nay phải tôn trọng đích mới, không bị phiên nhớ cũ ghi đè
+    await act(async () => navBtn('Hôm nay').click());
+    await flushUi();
+    const resumeOtherBtn = container.querySelector<HTMLButtonElement>('button[aria-label^="Tiếp tục:"]')!;
+    expect(resumeOtherBtn).toBeDefined();
+    await act(async () => resumeOtherBtn.click());
+    await flushUi();
+    expect(document.title).toBe('Phiên khác từ Hôm nay — Anesthesia Study Hub');
+    expect(container.textContent).toContain('Câu 1: Tăng thân nhiệt ác tính');
+
+    // Bắt đầu Thi thử nghiêm -> thanh điều hướng và phím Alt+1 vẫn bị khóa nghiêm ngặt
+    const backSetupBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Thiết lập"]')!;
+    await act(async () => backSetupBtn.click());
+    await flushUi();
+    const examRadio = container.querySelector<HTMLInputElement>('input[name="study-mode"][value="exam"]')!;
+    expect(examRadio).toBeDefined();
+    await act(async () => examRadio.click());
+    await flushUi();
+    const startExamBtn = findButton('Bắt đầu thi thử')!;
+    expect(startExamBtn).toBeDefined();
+    await act(async () => startExamBtn.click());
+    await flushUi();
+    expect(navBtn('Thẻ ghi nhớ').disabled).toBe(true);
+    expect(navBtn('Hôm nay').disabled).toBe(true);
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '1', altKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    await flushUi();
+    expect(navBtn('Hôm nay').disabled).toBe(true);
+    expect(container.textContent).toContain('Câu 1: Tăng thân nhiệt ác tính');
   });
 });

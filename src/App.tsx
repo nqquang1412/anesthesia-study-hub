@@ -24,6 +24,7 @@ import { SettingsView, type SettingsTab } from './features/settings/SettingsView
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import {
   WorkbenchView,
+  type ActiveTutorSession,
   type WorkbenchLaunchPreset,
   type WorkbenchReturnContext,
 } from './features/workbench/WorkbenchView';
@@ -50,7 +51,13 @@ import {
   getStoreGeneration,
   invalidateStoreGeneration,
   isStoreGenerationCurrent,
+  runStoreWrite,
+  subscribeStoreGeneration,
 } from './lib/storeGeneration';
+
+interface RememberedTutorSession extends ActiveTutorSession {
+  storeGeneration: number;
+}
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -196,6 +203,10 @@ export function App() {
   const [safInterruptedNotice, setSafInterruptedNotice] = useState<string | null>(null);
   const [activeSection, setSection] = useState<AppSection>('dashboard');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
+  const activeTutorSessionRef = useRef<RememberedTutorSession | null>(null);
+  const workbenchReturnSeqRef = useRef<number>(0);
   const hasBlockingProgress = () =>
     document.querySelector('dialog[data-blocking-progress][open]') !== null;
   const closeSettings = useCallback(() => {
@@ -203,9 +214,31 @@ export function App() {
     setSettingsOpen(false);
   }, []);
   const setActiveSection = useCallback((section: AppSection) => {
+    workbenchReturnSeqRef.current += 1;
     setSettingsOpen(false);
     setSection(section);
   }, []);
+  const clearActiveTutorSession = useCallback(() => {
+    workbenchReturnSeqRef.current += 1;
+    activeTutorSessionRef.current = null;
+  }, []);
+  const handleActiveTutorSessionChange = useCallback((session: ActiveTutorSession | null) => {
+    if (!session) {
+      activeTutorSessionRef.current = null;
+      return;
+    }
+    activeTutorSessionRef.current = {
+      ...session,
+      storeGeneration: getStoreGeneration(),
+    };
+  }, []);
+  useEffect(
+    () =>
+      subscribeStoreGeneration(() => {
+        clearActiveTutorSession();
+      }),
+    [clearActiveTutorSession],
+  );
   const sectionDrafts = useSectionDrafts();
   const { leaveSection } = sectionDrafts;
   const [practicingOsce, setPracticingOsce] = useState(false);
@@ -637,12 +670,12 @@ export function App() {
     }
   }, [navigationLocked, isExamFocused]);
 
-  const handleSelectSection = useCallback((nextSection: AppSection, tab: SettingsTab = 'general') => {
-    if (hasBlockingProgress()) return;
-    leaveSection(() => {
-      if (navigationLockedRef.current || hasBlockingProgress()) {
-        return;
-      }
+  const applySelectSection = useCallback(
+    (
+      nextSection: AppSection,
+      tab: SettingsTab,
+      resumeTutor: { sessionId: string; itemOrdinal: number } | null = null,
+    ) => {
       setStation(undefined);
       setActiveSection(nextSection);
       if (nextSection === 'settings') {
@@ -652,8 +685,14 @@ export function App() {
       setSelectedQuestionId(null);
       setPreviewInitialChecked(false);
       setSelectedFlashcardId(null);
-      setInitialSessionId(null);
-      setInitialSessionOrdinal(null);
+      if (nextSection === 'workbench' && resumeTutor) {
+        setInitialSessionId(resumeTutor.sessionId);
+        setInitialSessionOrdinal(resumeTutor.itemOrdinal);
+        setInitialSessionSeq(++sessionSeqRef.current);
+      } else {
+        setInitialSessionId(null);
+        setInitialSessionOrdinal(null);
+      }
       setLibraryReturnContext(null);
       setResourceReturnContext(null);
       setLaunchPreset(null);
@@ -669,8 +708,124 @@ export function App() {
         setIsExamFocused(false);
         setActiveSessionTitle(null);
       }
+    },
+    [setActiveSection],
+  );
+
+  const verifyRememberedTutorSession = useCallback(
+    async (
+      remembered: RememberedTutorSession,
+      seq: number,
+    ): Promise<{ sessionId: string; itemOrdinal: number } | null> => {
+      const gen = remembered.storeGeneration;
+      const isStillCurrent = () =>
+        !appUnmountedRef.current &&
+        workbenchReturnSeqRef.current === seq &&
+        isStoreGenerationCurrent(gen);
+      if (!isStillCurrent()) return null;
+
+      try {
+        if (remembered.isPractice) {
+          if (typeof ashApi.practiceGetSession !== 'function') return null;
+          const res = await ashApi.practiceGetSession();
+          if (!isStillCurrent()) return null;
+          if (
+            res?.kind !== 'practice' ||
+            res.state.session.id !== remembered.sessionId ||
+            res.state.session.mode !== 'tutor' ||
+            (res.state.session.status !== 'inProgress' &&
+              res.state.session.status !== 'paused')
+          ) {
+            return null;
+          }
+          const total = res.state.session.totalItems;
+          const ordinal =
+            remembered.itemOrdinal >= 1 && remembered.itemOrdinal <= total
+              ? remembered.itemOrdinal
+              : res.state.session.currentItemOrdinal;
+          return { sessionId: res.state.session.id, itemOrdinal: ordinal };
+        }
+
+        if (typeof ashApi.studyGetSessionState !== 'function') return null;
+        // Chỉ đọc trạng thái phiên Gia sư không kèm itemOrdinal để không ghi DB;
+        // đi qua cổng thế hệ kho để tránh đọc trễ sau khi khôi phục dữ liệu.
+        const res = await runStoreWrite(
+          gen,
+          () => ashApi.studyGetSessionState(remembered.sessionId),
+          isStillCurrent,
+        );
+        if (!res.executed || !isStillCurrent()) return null;
+        const dto = res.value;
+        if (
+          !dto ||
+          dto.session.id !== remembered.sessionId ||
+          dto.session.mode !== 'tutor' ||
+          (dto.session.status !== 'inProgress' && dto.session.status !== 'paused')
+        ) {
+          return null;
+        }
+        const total = dto.session.totalItems;
+        const ordinal =
+          remembered.itemOrdinal >= 1 && remembered.itemOrdinal <= total
+            ? remembered.itemOrdinal
+            : dto.session.currentItemOrdinal;
+        return { sessionId: dto.session.id, itemOrdinal: ordinal };
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  const handleSelectSection = useCallback((nextSection: AppSection, tab: SettingsTab = 'general') => {
+    if (hasBlockingProgress()) return;
+    if (
+      nextSection === 'workbench' &&
+      activeSectionRef.current === 'workbench' &&
+      !settingsOpenRef.current &&
+      activeTutorSessionRef.current !== null &&
+      isStoreGenerationCurrent(activeTutorSessionRef.current.storeGeneration)
+    ) {
+      workbenchReturnSeqRef.current += 1;
+      return;
+    }
+    leaveSection(() => {
+      if (navigationLockedRef.current || hasBlockingProgress()) {
+        return;
+      }
+      const seq = ++workbenchReturnSeqRef.current;
+      if (nextSection === 'workbench' && activeSectionRef.current !== 'workbench') {
+        const remembered = activeTutorSessionRef.current;
+        if (remembered) {
+          if (!isStoreGenerationCurrent(remembered.storeGeneration)) {
+            activeTutorSessionRef.current = null;
+          } else {
+            void verifyRememberedTutorSession(remembered, seq).then((verified) => {
+              if (
+                appUnmountedRef.current ||
+                workbenchReturnSeqRef.current !== seq ||
+                !isStoreGenerationCurrent(remembered.storeGeneration) ||
+                navigationLockedRef.current ||
+                hasBlockingProgress()
+              ) {
+                return;
+              }
+              if (!verified) {
+                if (activeTutorSessionRef.current?.sessionId === remembered.sessionId) {
+                  activeTutorSessionRef.current = null;
+                }
+                applySelectSection('workbench', tab, null);
+                return;
+              }
+              applySelectSection('workbench', tab, verified);
+            });
+            return;
+          }
+        }
+      }
+      applySelectSection(nextSection, tab, null);
     });
-  }, [leaveSection]);
+  }, [applySelectSection, leaveSection, verifyRememberedTutorSession]);
 
   const handleOpenContentSettings = useCallback(() => {
     handleSelectSection('settings', 'content');
@@ -851,17 +1006,19 @@ export function App() {
       setInitialSessionOrdinal(ctx.itemOrdinal);
       setInitialSessionSeq(++sessionSeqRef.current);
     } else {
+      clearActiveTutorSession();
       setInitialSessionId(null);
       setInitialSessionOrdinal(null);
       setSelectedQuestionId(ctx.questionId);
     }
     setActiveSection('workbench');
-  }, [libraryReturnContext]);
+  }, [clearActiveTutorSession, libraryReturnContext, setActiveSection]);
 
   const handleOpenQuestionFromPalette = useCallback((questionId: number) => leaveSection(() => {
     if (activeSectionRef.current === 'workbench' && navigationLockedRef.current) {
       return;
     }
+    clearActiveTutorSession();
     setSelectedQuestionId(questionId);
     setPreviewInitialChecked(false);
     setSelectedFlashcardId(null);
@@ -875,12 +1032,13 @@ export function App() {
     }
     setActiveSection('workbench');
     setHideMobileChrome(false);
-  }), [leaveSection]);
+  }), [clearActiveTutorSession, leaveSection, setActiveSection]);
 
   const handleOpenQuestionFromStudio = useCallback((questionId: number) => leaveSection(() => {
     if (navigationLockedRef.current) {
       return;
     }
+    clearActiveTutorSession();
     setSelectedQuestionId(questionId);
     setPreviewInitialChecked(true);
     setSelectedFlashcardId(null);
@@ -892,7 +1050,7 @@ export function App() {
     setIsExamFocused(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
-  }), [leaveSection]);
+  }), [clearActiveTutorSession, leaveSection, setActiveSection]);
 
   const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => leaveSection(() => {
     if (navigationLockedRef.current) {
@@ -984,9 +1142,10 @@ export function App() {
     if (currentTab !== 'resources' && currentTab !== 'handbook') {
       setActiveSection('resources');
     } else {
+      workbenchReturnSeqRef.current += 1;
       setSettingsOpen(false);
     }
-  }), [leaveSection]);
+  }), [leaveSection, setActiveSection]);
 
   const handleOpenOsceFromDashboard = useCallback((stationId?: string) => leaveSection(() => {
     if (navigationLockedRef.current) {
@@ -1043,6 +1202,7 @@ export function App() {
         setInitialSessionOrdinal(ctx.sessionOrdinal);
         setInitialSessionSeq(++sessionSeqRef.current);
       } else {
+        clearActiveTutorSession();
         setInitialSessionId(null);
         setInitialSessionOrdinal(null);
         setSelectedQuestionId(ctx.questionId);
@@ -1081,7 +1241,7 @@ export function App() {
     setInitialSessionOrdinal(null);
     setLaunchPreset(null);
     setActiveSection('dashboard');
-  }, [resourceReturnContext]);
+  }, [clearActiveTutorSession, resourceReturnContext, setActiveSection]);
 
   const launchDashboardQbankSession = useCallback(
     async (spec: {
@@ -1150,6 +1310,7 @@ export function App() {
         }
       }
 
+      clearActiveTutorSession();
       setSelectedQuestionId(null);
       setPreviewInitialChecked(false);
       setSelectedFlashcardId(null);
@@ -1176,7 +1337,7 @@ export function App() {
         showAppNotice(shortfallNotice);
       }
     },
-    [notifyDataChanged, showAppNotice],
+    [clearActiveTutorSession, notifyDataChanged, setActiveSection, showAppNotice],
   );
 
   const handleStartMcqDue = useCallback(
@@ -1212,6 +1373,7 @@ export function App() {
     if (navigationLockedRef.current) {
       return;
     }
+    clearActiveTutorSession();
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -1222,9 +1384,10 @@ export function App() {
     setIsExamFocused(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
-  }, []);
+  }, [clearActiveTutorSession, setActiveSection]);
 
   const handleResumeSessionFromDashboard = useCallback((sessionId: string) => {
+    clearActiveTutorSession();
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setLaunchPreset(null);
@@ -1236,12 +1399,13 @@ export function App() {
     setIsExamFocused(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
-  }, []);
+  }, [clearActiveTutorSession, setActiveSection]);
 
   const handleOpenModuleFromDashboard = useCallback((moduleExternalId: string) => {
     if (navigationLockedRef.current) {
       return;
     }
+    clearActiveTutorSession();
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -1261,7 +1425,7 @@ export function App() {
     setIsExamFocused(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
-  }, []);
+  }, [clearActiveTutorSession, setActiveSection]);
 
   const handleStartLessonFromDashboard = useCallback(
     (request: LessonLaunchRequest) => {
@@ -1322,6 +1486,7 @@ export function App() {
         return;
       }
       const nextGeneration = invalidateStoreGeneration();
+      clearActiveTutorSession();
       clearAllDrafts();
       activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
       dashboardStateRef.current = null;
@@ -1367,14 +1532,15 @@ export function App() {
         }
       }
     },
-    [clearSafInterruptedNotice, notifyDataChanged],
+    [clearActiveTutorSession, clearSafInterruptedNotice, notifyDataChanged, setActiveSection],
   );
 
   const handleRecoveryRequired = useCallback((errMsg: string) => {
+    clearActiveTutorSession();
     setStoreLockError(formatRestoreErrorVi(errMsg, { startupContext: true }));
     setSettingsTab('sync');
     setActiveSection('settings');
-  }, []);
+  }, [clearActiveTutorSession, setActiveSection]);
 
   useBackNavigation(() => {
     if (navigationLocked || storeLockError) return true;
@@ -1596,11 +1762,13 @@ export function App() {
             onSessionOpeningChange={setSessionOpening}
             onFocusedModeChange={setIsExamFocused}
             onReturnContextChange={handleWorkbenchReturnContextChange}
+            onActiveTutorSessionChange={handleActiveTutorSessionChange}
             onDataChanged={notifyDataChanged}
             onAutoStartShortfall={(actualCount) => {
               showAppNotice(`Hiện còn ${actualCount.toLocaleString('vi-VN')} câu`);
             }}
             onAutoStartEmpty={() => {
+              clearActiveTutorSession();
               setLaunchPreset(null);
               setActiveSection('dashboard');
               notifyDataChanged();
