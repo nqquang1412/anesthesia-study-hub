@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { readSourceCss } from '../../../styles/testCss';
 import { create, type Body, type Draft } from '../model';
 import { Editor } from './Editor';
 import apfel from '../../../../crates/ash-core/src/resources/r1/apfel.json';
@@ -22,6 +23,41 @@ afterEach(() => {
 });
 const button = (text: string) =>
   Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text)!;
+
+it('#449 · chỉ ghim Kiểm tra và Lưu vào toàn bộ trình soạn khi mở IME', async () => {
+  container.className = 'rs-root';
+  await act(async () => root.render(
+    <>
+      <style>{readSourceCss('src/styles/components/ime.css')}</style>
+      <style>{readSourceCss('src/features/resources/resources.css')}</style>
+      <Editor initial={create('formula')} done={vi.fn()} close={vi.fn()} />
+    </>,
+  ));
+  const actions = container.querySelector('.rs-editor .ime-actions')!;
+  const save = button('Lưu và kích hoạt');
+  expect([...actions.querySelectorAll('button')]).toEqual([button('Kiểm tra'), save]);
+  expect(getComputedStyle(actions).flexDirection).toBe('column');
+  expect(save.disabled).toBe(true);
+  await act(async () => container.querySelector<HTMLInputElement>('.rs-editor-confirm input')!.click());
+  document.documentElement.setAttribute('data-ime-open', '');
+  try {
+    // Mọi hộp giữa hàng nút và tờ biên soạn đều có thể giới hạn phạm vi sticky.
+    const sheet = actions.closest('.rs-editor-sheet')!;
+    expect(getComputedStyle(sheet).display).toBe('flex');
+    for (let parent = actions.parentElement!; parent !== sheet; parent = parent.parentElement!) {
+      expect(getComputedStyle(parent).display).toBe('contents');
+    }
+    expect(getComputedStyle(actions).position).toBe('sticky');
+    expect(getComputedStyle(actions).bottom).toBe('0px');
+    expect(getComputedStyle(actions).flexDirection).toBe('row');
+    expect(save.disabled).toBe(false);
+  } finally {
+    document.documentElement.removeAttribute('data-ime-open');
+  }
+  expect(getComputedStyle(actions).position).not.toBe('sticky');
+  expect(getComputedStyle(actions).flexDirection).toBe('column');
+  expect(getComputedStyle(actions.parentElement!).display).toBe('flex');
+});
 
 it('invalidates author confirmation on changes and preserves stable node IDs on undo', async () => {
   const initial = create('osce');

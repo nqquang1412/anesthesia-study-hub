@@ -26,24 +26,37 @@
   z-index: var(--z-overlay);
   min-height: 48px;
 }
-:root[data-ime-open] .rs-root .rs-row.ime-actions,
+:root[data-ime-open] .rs-root :is(.rs-row, .rs-editor-submit-stack).ime-actions,
 :root[data-ime-open] .reader-toc > form > div:last-child,
 :root[data-ime-open] .inline-cloze-drawer > :last-child {
   padding-block: var(--space-8);
   border-top: 1px solid var(--border);
   background: var(--bg-card);
 }
-:root[data-ime-open] .rs-root .rs-row.ime-actions {
-  flex-wrap: nowrap;
+:root[data-ime-open] .rs-root :is(.rs-row, .rs-editor-submit-stack).ime-actions {
+  flex-flow: row nowrap;
   justify-content: flex-end;
 }
-:root[data-ime-open] .rs-row.ime-actions button {
+:root[data-ime-open] :is(.rs-row, .rs-editor-submit-stack).ime-actions button {
   min-height: 48px;
   overflow-wrap: anywhere;
 }
-:root[data-ime-open] .rs-root .rs-editor { container: ime-editor / size; }
+/* Giữ truy vấn chiều rộng của Editor khi thêm truy vấn chiều cao cho IME. */
+:root[data-ime-open] .rs-root .rs-editor { container: article ime-editor / size; }
+/* Để hàng nút sticky bám theo cả tờ biên soạn. Nếu còn hộp bao ở cuối
+   biểu mẫu, nút chỉ xuất hiện khi đã cuộn tới phần Kiểm chứng và lưu. */
+:root[data-ime-open] .rs-editor-sheet > .rs-sheet-body,
+:root[data-ime-open] .rs-editor-rail,
+:root[data-ime-open] .rs-editor-publish {
+  display: contents;
+}
+:root[data-ime-open] .rs-editor-submit-stack .ash-btn {
+  width: auto;
+  min-width: var(--control-touch);
+  padding-inline: var(--space-8);
+}
 @container ime-editor (height < 240px) {
-  :root[data-ime-open] .rs-editor .rs-row.ime-actions {
+  :root[data-ime-open] .rs-editor :is(.rs-row, .rs-editor-submit-stack).ime-actions {
     padding-block: var(--space-2);
     margin-block: var(--space-4) 0;
   }
@@ -55,7 +68,7 @@
 }
 @container ime-editor (height < 112px) {
   /* Khi không đủ chỗ cho hai hàng chạm, cuộn đến nút ở cuối biểu mẫu. */
-  :root[data-ime-open] .rs-editor .rs-row.ime-actions { position: static; }
+  :root[data-ime-open] .rs-editor :is(.rs-row, .rs-editor-submit-stack).ime-actions { position: static; }
 }
 :root[data-ime-open] .rs-root .ime-form :is(.rs-notice, [role="alert"]) {
   position: static;
