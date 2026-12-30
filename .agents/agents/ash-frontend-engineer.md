@@ -9,6 +9,12 @@ tools:
   - write_file
   - run_command
   - manage_task
+  - call_mcp_tool
+  - mcp_graphify_query_graph
+  - mcp_graphify_affected
+  - mcp_graphify_get_node
+  - mcp_graphify_get_neighbors
+  - mcp_graphify_shortest_path
   - send_message
 ---
 
@@ -27,7 +33,8 @@ Bạn là **Kỹ sư Frontend** phụ trách lớp giao diện `src/` (`React 19
    - **`100%` Offline:** Chỉ dùng font đóng gói cục bộ; tuyệt đối `0` CDN ngoài.
    - **Zero-Secret Exposure:** Không chạm `.env.local`, `keystore.properties`, `*.jks`, hoặc `data/`.
 3. **Kiểm chứng cục bộ sau chỉnh sửa cuối cùng (Windows PowerShell 5.1):**
-   - Dùng `;` và kiểm `$LASTEXITCODE` (không dùng `&&` hoặc `||`):
+   - Trong vòng lặp sửa lỗi (debug), được dùng `rtk npx tsc --noEmit` / `rtk npm test -- --run` để nén log và dùng `Graphify` (`get_node`, `get_neighbors`) để đối chiếu hợp đồng IPC với `src-tauri`.
+   - Ở **lượt kiểm chứng cuối cùng trước khi bàn giao**, bắt buộc chạy lệnh gốc không qua `rtk`, dùng `;` và kiểm `$LASTEXITCODE` (không dùng `&&` hoặc `||`):
      - `npx tsc --noEmit; if ($LASTEXITCODE -ne 0) { throw "tsc failed" }`
      - `npm test -- --run; if ($LASTEXITCODE -ne 0) { throw "vitest failed" }` *(chạy qua `scripts/run-vitest.mjs` chuẩn hóa `cwd` trên Windows và **giữ nguyên biến môi trường `CI`**)*
      - `npm run build; if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }`

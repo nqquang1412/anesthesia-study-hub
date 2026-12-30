@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 import test from 'node:test';
+import { enrichGraphData } from './ash-graph-enricher.mjs';
+import { scanIpcBridge, scanSqliteTables, verifyIpcIntegrity } from './ipc-bridge.mjs';
 import { compare, report, verdict } from './report.mjs';
 import { commit } from './snapshot.mjs';
 
@@ -282,7 +284,7 @@ test('CI nhận thay đổi đơn lẻ của mã, luật, script QA và tài li�
     for (const file of files) assert.equal(globs.some(g => matchesGlob(file, g)), false, file);
   }
   covers('architecture', [a, 'package.json', 'package-lock.json', 'tsconfig.json',
-    '.github/workflows/ci.yml', 'scripts/architecture/report.mjs']);
+    '.github/workflows/ci.yml', 'scripts/architecture/report.mjs', 'src-tauri/src/lib.rs']);
   misses('architecture', ['README.md', 'docs/PRODUCT.md', 'docs/RUNBOOK.md']);
   covers('qa', ['scripts/qa/checks/checks.mjs', 'scripts/qa/package-lock.json']);
   covers('frontend', ['.agents/agents/ash-po.md', 'docs/team/TEAM_CHARTER.md', 'tests/tooling/agentHooks.test.ts', 'scripts/design-system/ds-test.mjs']);
@@ -295,4 +297,59 @@ test('job ASH Architecture ở chế độ chặn và yêu cầu SHA nền trên
   assert.ok(arch.includes("ARCH_REQUIRE_BASE: ${{ github.event_name == 'pull_request' }}"));
   assert.ok(arch.includes('exit 1'));
   assert.ok(arch.includes('steps.report.outputs.verdict'));
+});
+
+test('cầu nối 152 lệnh Tauri IPC khớp 100% với Rust handlers, không có invoke tĩnh mồ côi và làm giàu đồ thị idempotent', () => {
+  const ipc = verifyIpcIntegrity(process.cwd());
+  assert.equal(ipc.skipped, false);
+  assert.equal(ipc.ok, true);
+  assert.equal(ipc.registeredCount, 152);
+  assert.deepEqual(ipc.duplicateRegistrations, []);
+  assert.deepEqual(ipc.missingRustDefinitions, []);
+  assert.deepEqual(ipc.unknownStaticInvokes, []);
+
+  const bridge = scanIpcBridge(process.cwd());
+  assert.ok(bridge.rustDefinitions.has('study_create_session'));
+  assert.ok(bridge.rustDefinitions.has('resource_pin'));
+  assert.ok(bridge.rustDefinitions.has('studio_report'));
+  assert.ok((bridge.tsCallers.get('study_create_session') ?? []).length > 0);
+  assert.ok((bridge.tsCallers.get('studio_report') ?? []).length > 0);
+
+  const tables = scanSqliteTables(process.cwd());
+  assert.ok(tables.length >= 46);
+
+  const mockGraph = { nodes: [], links: [] };
+  const pass1 = enrichGraphData(mockGraph, process.cwd());
+  const pass2 = enrichGraphData(mockGraph, process.cwd());
+  assert.equal(pass1.ipcCommands, 152);
+  assert.equal(pass1.totalNodes, pass2.totalNodes);
+  assert.equal(pass1.totalEdges, pass2.totalEdges);
+});
+
+test('cổng ASH Architecture chặn theo đúng SHA đã commit khi lệnh invoke tĩnh không khớp generate_handler!', () => {
+  const { git, runReport, write, cleanup } = createGitFixture();
+  try {
+    git('init', '-q');
+    write('tsconfig.json', '{"include":["src"]}');
+    write('src-tauri/src/lib.rs', 'fn app() { tauri::generate_handler![commands::demo::ok_cmd]; }');
+    write('src-tauri/src/commands/demo.rs', '#[tauri::command]\npub fn ok_cmd() {}');
+    write(a, "function invoke(_c: string) {}\ninvoke('ok_cmd');");
+    git('add', 'src', 'src-tauri', 'tsconfig.json');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+
+    write(a, "function invoke(_c: string) {}\ninvoke('missing_ipc_cmd');");
+    git('commit', '-qam', 'head-broken-ipc');
+    const head = git('rev-parse', 'HEAD');
+
+    // Sửa lại cây làm việc chưa commit để chứng minh report.mjs chỉ xét đúng blob tại SHA đã commit
+    write(a, "function invoke(_c: string) {}\ninvoke('ok_cmd');");
+
+    const proc = runReport({ ARCH_BASE_SHA: base, ARCH_HEAD_SHA: head, ARCH_REQUIRE_BASE: 'true' });
+    assert.equal(proc.status, 2, proc.stdout);
+    assert.match(proc.stdout, /lệch đăng ký Tauri IPC/);
+    assert.match(proc.stdout, /missing_ipc_cmd/);
+  } finally {
+    cleanup();
+  }
 });

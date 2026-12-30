@@ -11,6 +11,7 @@ const REASON_LABELS = {
   circular: 'vòng import giá trị mới',
   reverse: 'import mới Thẻ ghi nhớ → Bàn học',
   'missing-base': 'PR thiếu SHA nền',
+  'ipc-contract': 'lệch đăng ký Tauri IPC giữa src/ và src-tauri/',
 };
 
 export function compare(base, head, renamed = new Map()) {
@@ -102,7 +103,24 @@ if (import.meta.main) {
     const base = baseSha ? { sha: baseSha, ...measure(baseSha) } : null;
     const renamed = base ? renames(baseSha, sha) : undefined;
     const result = verdict(base, head, renamed, { requireBase });
-    publish(report(head, base, renamed, tip && tip !== baseSha ? { ...result, baseTip: tip } : result));
+    const ipcCheck = head.ipc ?? { skipped: true, ok: true };
+    if (!ipcCheck.skipped && !ipcCheck.ok) {
+      result.block = true;
+      result.reasons = [...result.reasons, 'ipc-contract'];
+    }
+    let summaryText = report(
+      head,
+      base,
+      renamed,
+      tip && tip !== baseSha ? { ...result, baseTip: tip } : result,
+    );
+    if (!ipcCheck.skipped) {
+      const ipcLine = ipcCheck.ok
+        ? `**Cầu nối Tauri IPC:** ✅ \`${ipcCheck.registeredCount}\` lệnh đã đăng ký khớp handler Rust (\`${ipcCheck.tsCoveredCount}\` lệnh gọi tĩnh từ \`src/\`, \`0\` lệnh mồ côi).`
+        : `**Cầu nối Tauri IPC:** ⛔ Lỗi hợp đồng — trùng: \`${ipcCheck.duplicateRegistrations.length}\`, thiếu Rust handler: \`${ipcCheck.missingRustDefinitions.join(', ') || '0'}\`, gọi IPC không tồn tại: \`${ipcCheck.unknownStaticInvokes.map((u) => `${u.file}:${u.line}(${u.command})`).join(', ') || '0'}\`.`;
+      summaryText = `${summaryText}\n${ipcLine}\n`;
+    }
+    publish(summaryText);
     setOutput('verdict', result.block ? 'block' : 'pass');
     if (result.block) {
       console.log('::error::ASH Architecture chặn: có vi phạm luật bắt buộc. Xem phần tóm tắt.');

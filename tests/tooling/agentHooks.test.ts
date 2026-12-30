@@ -708,13 +708,14 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       expect(content).not.toContain(forbiddenLegacyVitest);
     }
 
-    // Skills (exactly 6 expected in .agents/skills/, zero workspace unslop)
+    // Skills (exactly 7 expected in .agents/skills/, zero workspace unslop)
     const skillDirs = fs
       .readdirSync(path.join(repoRoot, '.agents', 'skills'), { withFileTypes: true })
       .filter((d: { isDirectory: () => boolean }) => d.isDirectory())
       .map((d: { name: string }) => d.name)
       .sort();
     expect(skillDirs).toEqual([
+      'ash-archify',
       'ash-campaign',
       'ash-feature-delivery',
       'ash-pr-review',
@@ -760,6 +761,12 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       expect(content).toContain('tools:');
       expect(content.toLowerCase()).not.toContain(forbiddenAgyFast);
       expect(content).not.toContain(forbiddenLegacyVitest);
+
+      if (['ash-po', 'ash-ui-ux', 'ash-auditor', 'ash-reviewer'].includes(agentName)) {
+        const frontmatter = content.split('---')[1] ?? '';
+        expect(frontmatter).not.toContain('- edit_file');
+        expect(frontmatter).not.toContain('- write_file');
+      }
     }
 
     // Living governance, team, .agents and .github files must point to official Dots repo name
