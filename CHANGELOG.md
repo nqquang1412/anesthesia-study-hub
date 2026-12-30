@@ -6,7 +6,8 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
-*(Chưa có thay đổi mới sau `0.6.0`.)*
+### Bảo trì & Công cụ
+- **Khôi phục khởi tạo 7 chuyên viên AI (`.agents/agents/*.md`):** Gỡ `call_mcp_tool` và các tên tool MCP động (`mcp_graphify_*`, `mcp_context-mode_*`) không tồn tại trong static component registry khỏi YAML frontmatter `tools:` của cả `7` chuyên viên, giữ nguyên phân quyền built-in tối thiểu theo vai trò và khóa regression test allowlist trong `tests/tooling/agentHooks.test.ts`. [#480](https://github.com/nqquang1412/anesthesia-study-hub/issues/480)
 
 ---
 
