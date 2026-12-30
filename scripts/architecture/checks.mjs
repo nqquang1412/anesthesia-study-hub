@@ -186,6 +186,43 @@ test('đọc đúng SHA đã commit kể cả khi cây làm việc thay đổi',
   }
 });
 
+test('báo lỗi khi import nội bộ thiếu đích, kể cả kiểu và alias, trước khi lọc đồ thị', () => {
+  const { git, runReport, write, cleanup } = createGitFixture();
+  try {
+    git('init', '-q');
+    write('tsconfig.json', JSON.stringify({
+      compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/*'] } }, include: ['src'],
+    }));
+    write(a, [
+      "import 'react'; import '@tauri-apps/api/core';",
+      "import './styles.css'; import '../assets/icon.svg?raw'; import './fixture.json';",
+      "export { value } from '@/features/resources/c';",
+    ].join('\n'));
+    write(c, 'export const value = 1;');
+    write('src/ignored.test.ts', "import './missing';");
+    git('add', 'src', 'tsconfig.json');
+    git('commit', '-qm', 'valid');
+    const base = git('rev-parse', 'HEAD');
+    const valid = runReport({ ARCH_BASE_SHA: '', ARCH_HEAD_SHA: base, ARCH_REQUIRE_BASE: 'false' });
+    assert.equal(valid.status, 0, valid.stdout);
+    assert.ok(valid.stdout.includes('| 2 | 1 | 1 | 0 | 0 |'));
+
+    for (const specifier of ['../workbench/missing', './missing.ts', './missing.tsx', '@/missing']) {
+      write(a, specifier.startsWith('@')
+        ? `import type { T } from '${specifier}'; export type U = T;`
+        : `export { value } from '${specifier}';`);
+      git('commit', '-qam', 'missing');
+      const proc = runReport({ ARCH_BASE_SHA: base, ARCH_HEAD_SHA: git('rev-parse', 'HEAD'), ARCH_REQUIRE_BASE: 'true' });
+      assert.equal(proc.status, 1, proc.stdout);
+      assert.match(proc.stdout, /Không phân giải được import nội bộ/);
+      assert.ok(proc.stdout.includes(a + ' → ' + specifier.replace('@', '_')), proc.stdout);
+      assert.doesNotMatch(proc.stdout, /Đạt luật bắt buộc/);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 test('nhánh cũ tách trước khi dọn import ngược so theo merge-base nên không bị chặn nhầm', () => {
   const { git, runReport, write, cleanup } = createGitFixture();
   try {

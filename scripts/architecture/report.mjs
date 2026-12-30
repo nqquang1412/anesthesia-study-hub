@@ -113,7 +113,9 @@ if (import.meta.main) {
   } catch (error) {
     // Không in stdout, stderr hay mã nguồn do tiến trình con trả về.
     setOutput('verdict', 'error');
-    publish('**ASH Architecture chưa đo được.** Kiểm tra SHA, lịch sử Git, tsconfig và bước cài công cụ.');
+    publish(error.unresolved
+      ? `**ASH Architecture chưa đo được.** Không phân giải được import nội bộ tại \`${label(error.sha)}\` · \`${describe(error.unresolved)}\`.`
+      : '**ASH Architecture chưa đo được.** Kiểm tra SHA, lịch sử Git, tsconfig và bước cài công cụ.');
     console.error('Lỗi phân tích', error.code ?? error.status ?? error.name);
     process.exitCode = 1;
   }

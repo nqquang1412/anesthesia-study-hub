@@ -59,7 +59,11 @@ export function measure(sha) {
     const json = execFileSync(process.execPath, [join(import.meta.dirname, 'scan.mjs')], {
       cwd: dir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: 'pipe',
     });
-    return JSON.parse(json);
+    const result = JSON.parse(json);
+    if (result.unresolved) {
+      throw Object.assign(new Error('Không phân giải được import nội bộ'), { sha, unresolved: result.unresolved });
+    }
+    return result;
   } finally {
     if (dirname(resolve(dir)) === root) rmSync(dir, { recursive: true, force: true });
   }
