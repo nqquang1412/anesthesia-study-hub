@@ -7,6 +7,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 ## [Unreleased]
 
 ### Sửa lỗi
+- **Hộp thoại khôi phục dữ liệu:** Bổ sung đệm trên `var(--space-4)` cho `dialog.restore-preflight.overlay-fullscreen` (và giảm `max-height` tương ứng) để bù làm tròn subpixel trên màn hình Android mật độ cao (`440 dpi`) và giữ mép trên cách thanh trạng thái `>= 8 dp`. [#464](https://github.com/nqquang1412/anesthesia-study-hub/issues/464)
 - **QBank nhiều nguồn:** Gom nhất quán thống kê chuyên đề giữa nhiều nguồn trong `studio::report` và `insights::exam_report`, giữ câu thiếu dòng `qbank_lessons` trong `preview` / `studio`, và nối bộ lọc bài học theo cặp chuyên đề–bài `lessonKeys` từ giao diện **Thiết lập phiên học** xuống bộ lọc phiên (giữ tương thích ngược `lessonExternalIds` / preset cũ). [#463](https://github.com/nqquang1412/anesthesia-study-hub/issues/463)
 - Quay lại **Bàn học** từ thanh điều hướng khi đang có phiên **Gia sư** dang dở (kể cả Luyện nháp RAM còn mở) nay xác minh trạng thái phiên và mở thẳng đúng câu đang làm thay vì rơi về màn **Thiết lập**. [#461](https://github.com/nqquang1412/anesthesia-study-hub/issues/461)
 
