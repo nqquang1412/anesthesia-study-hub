@@ -29,5 +29,5 @@ Sử dụng kỹ năng này khi Chủ dự án phát lệnh mở một đợt t�
    - Mỗi Pitch `<= 20` dòng, có **Phương án nhỏ hơn**, **Ngoài phạm vi**, ước lượng `1–3` PR, đánh giá Cổng 2 và `2` tiêu chí tự kiểm (kèm ca lỗi / xoay màn hình).
    - Nếu là chuyên đề **Đại tu Giao diện**, trình kèm bản phác UI trực quan để Chủ dự án phản hồi ngay trên thiết kế.
 5. **Trình Cổng 1 & đồng bộ GitHub:**
-   - Trình danh sách `3–5` Pitch ngay trong khung Chat **và** mở phiếu `[Chờ duyệt] [Ý tưởng] v1 · ...` trên GitHub bằng tài khoản `jimmyngo1412-sv` (theo `.github/ISSUE_TEMPLATE/decision.yml`).
+   - Trình danh sách `3–5` Pitch ngay trong khung Chat **và** mở phiếu `[Chờ duyệt] [Ý tưởng] v1 · ...` trên GitHub bằng tài khoản `nqquang1412` kèm dấu `🤖 AI soạn` (theo `.github/ISSUE_TEMPLATE/decision.yml`).
    - Dừng tuyệt đối ở Cổng 1 — không tạo Issue thực thi, không tách nhánh, không viết code trước khi `nqquang1412` chốt chọn.

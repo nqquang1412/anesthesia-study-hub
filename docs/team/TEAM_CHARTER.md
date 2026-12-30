@@ -4,20 +4,26 @@
 
 ---
 
-## 1. Phân tách `2` Danh tính GitHub & Cách Chốt Quyết định
+## 1. Danh tính GitHub & Cách Chốt Quyết định
 
 | Danh tính GitHub | Vai trò thực tế | Thẩm quyền & Ranh giới |
 | :--- | :--- | :--- |
-| **`nqquang1412`** | **Chủ dự án (`Final PO`)** | Chủ sở hữu kho. Duy nhất có hiệu lực phê duyệt **Cổng 1** và **Cổng 2** (qua bình luận lệnh trên GitHub hoặc ra lệnh trực tiếp cho Tổng Quản trong Chat để ghi nhận liên kết quyết định lên Issue). Không phải đọc spec dài hay làm thao tác kỹ thuật. |
-| **`jimmyngo1412-sv`** | **Đội ngũ AI (`8` chuyên viên)** | Mở phiếu `[Chờ duyệt]`, tách Milestone/Issue thực thi, đẩy nhánh, mở PR, đăng báo cáo QA/CI và Biên bản Đánh giá Độc lập. Được phép gộp **PR thông thường** sau khi đủ `4` chốt kiểm soát; tuyệt đối không tự duyệt Cổng 1/Cổng 2. |
+| **`nqquang1412`** | **Chủ dự án (`Final PO`)** & tài khoản thao tác GitHub duy nhất của **Đội ngũ AI (`8` chuyên viên)** từ `30/12/2026` | **Chủ dự án** duy nhất có hiệu lực phê duyệt **Cổng 1** và **Cổng 2** (trực tiếp trong Chat để Tổng Quản ghi liên kết/trích nguyên văn lên Issue, hoặc qua bình luận lệnh trên GitHub **không** có dấu `🤖`). **Đội AI** dùng `nqquang1412` để mở phiếu `[Chờ duyệt]`, tách Milestone/Issue, đẩy nhánh, mở PR, đăng báo cáo QA/CI và Biên bản Đánh giá Độc lập — mọi nội dung do AI đăng bắt buộc mở đầu bằng `🤖 AI soạn`; Tổng Quản (AI) được gộp **PR thông thường** sau đủ `4` chốt kiểm soát, còn PR chạm Cổng 2 hoặc phát hành chờ PO. |
 
-| Lệnh của Chủ dự án *(trên GitHub Issue hoặc Chat)* | Tác dụng | Hành động tiếp theo của Tổng Quản |
+**Quy tắc phân biệt bắt buộc trên cùng tài khoản `nqquang1412`:**
+1. **Dấu nhận diện `🤖 AI soạn`:** Mọi Issue, PR, bình luận và biên bản do AI tạo/đăng phải mở đầu dòng đầu bằng `🤖 AI soạn (<vai trò>) — ...`.
+2. **Hiệu lực quyết định Cổng 1 & Cổng 2:** Chỉ hợp lệ khi Chủ dự án ra lệnh trực tiếp trong Chat (Tổng Quản ghi liên kết và trích nguyên văn lên Issue) hoặc bình luận lệnh từ `nqquang1412` **không** mang dấu `🤖`.
+3. **Giới hạn của AI:** AI tuyệt đối không đăng lệnh quyết định (`/duyet`, `/sua`, `/hoan`, `/loai`, `/chap-thuan`) và không bấm GitHub Approve.
+4. **Cổng 2 & Phát hành:** Mọi PR chạm Cổng 2 hoặc thao tác tăng phiên bản, gắn tag, cắt phát hành phải chờ Chủ dự án chấp thuận/gộp.
+5. **Tài khoản đội AI cũ:** Đã xóa hoàn toàn từ `30/12/2026` theo lệnh Chủ dự án và không sử dụng lại.
+
+| Lệnh của Chủ dự án *(bình luận không có dấu `🤖` trên GitHub Issue hoặc trong Chat)* | Tác dụng | Hành động tiếp theo của Tổng Quản |
 | :--- | :--- | :--- |
 | `/duyet vN` *(hoặc chốt số Pitch trong Chat)* | Chọn phạm vi **Cổng 1** ở đúng phiên bản `vN` | Xác nhận Cổng 2 → lập Milestone & tách `1–3` Issue thực thi |
 | `/sua vN <nội dung cần sửa>` | Thu gọn hoặc chỉnh lại đề xuất | Giao `ash-po` / `ash-ui-ux` đăng bản `v(N+1)` mới cùng Issue |
 | `/hoan vN <lý do>` | Tạm để lại phiên sau | Đóng phiếu `[Hoãn]`, ghi điều kiện xem lại |
 | `/loai vN <lý do>` | Dừng hẳn hướng này | Đóng phiếu `[Loại]`, giữ lý do tránh đề xuất lặp |
-| `/chap-thuan vN` *(hoặc GitHub Approve PR)* | Chấp thuận **Cổng 2** (vùng nhạy cảm / phát hành) | Chỉ cho phép thực thi / gộp đúng hành động & SHA đã nêu |
+| `/chap-thuan vN` *(bình luận không có dấu `🤖` hoặc trong Chat)* | Chấp thuận **Cổng 2** (vùng nhạy cảm / phát hành) | Chỉ cho phép thực thi / gộp đúng hành động & SHA đã nêu |
 
 ---
 
@@ -51,7 +57,7 @@ Bắt buộc dừng mở `[Chờ duyệt] [Ngoại lệ] vN · ...` xin `nqquang
 6. Tăng version ứng dụng/crates, gắn Git tag hoặc cắt GitHub Release (`ash-release-cut`, bắt buộc ghi rõ version + SHA + đích phát hành).
 
 ### Cổng gộp PR thông thường (`4` điều kiện đồng thời)
-Tổng Quản (`jimmyngo1412-sv`) chỉ gộp PR thường khi đạt đủ: **(1)** Quyết định Cổng 1 hợp lệ *(nếu là tính năng)* → **(2)** Không chạm Cổng 2 *(hoặc đã có chấp thuận `nqquang1412`)* → **(3)** GitHub Actions CI xanh trên đúng `HEAD` cuối → **(4)** Biên bản Đánh giá Độc lập (`ash-reviewer`, chỉ đọc; ưu tiên khác họ mô hình trên Antigravity) kết luận `APPROVE` khớp đúng SHA 40 ký tự kèm `Reviewer Model`, `Chế độ review` và `Conversation / Subagent ID` *(nếu có)*.
+Tổng Quản (AI, tài khoản `nqquang1412`, dấu `🤖`) chỉ gộp PR thường khi đạt đủ: **(1)** Quyết định Cổng 1 hợp lệ *(nếu là tính năng)* → **(2)** Không chạm Cổng 2 *(hoặc đã có chấp thuận `nqquang1412` trong Chat / bình luận không có dấu `🤖`)* → **(3)** GitHub Actions CI xanh trên đúng `HEAD` cuối → **(4)** Biên bản Đánh giá Độc lập (`ash-reviewer`, chỉ đọc; ưu tiên khác họ mô hình trên Antigravity) kết luận `APPROVE` khớp đúng SHA 40 ký tự kèm `Reviewer Model`, `Chế độ review` và `Conversation / Subagent ID` *(nếu có)*. PR chạm Cổng 2 hoặc phát hành vẫn chờ Chủ dự án chấp thuận/gộp.
 
 ---
 

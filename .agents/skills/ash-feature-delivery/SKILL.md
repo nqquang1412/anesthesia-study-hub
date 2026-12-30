@@ -20,5 +20,5 @@ description: Deliver a change in anesthesia-study-hub using an Issue, branch, PR
    - Tạo PR liên kết `Closes #<ISSUE_ID>` theo [PULL_REQUEST_TEMPLATE.md](../../../.github/PULL_REQUEST_TEMPLATE.md). Ghi rõ kết quả kiểm thử cục bộ, tách riêng CI / giả lập / thiết bị thật.
    - Theo dõi GitHub Actions CI (`gh pr checks <PR> --watch`) và kích hoạt [`ash-pr-review`](../ash-pr-review/SKILL.md) qua `ash-reviewer` ở chế độ chỉ đọc trên đúng SHA `HEAD` mới nhất (ưu tiên khác họ mô hình trên Antigravity hoặc ghi rõ chế độ subagent độc lập).
 5. **Duyệt và gộp trên Dots:**
-   - Sau khi CI xanh và có Biên bản Đánh giá Độc lập `APPROVE` ghi rõ `Reviewer Model` cùng `Chế độ review` khớp đúng SHA cuối, Tổng Quản (`jimmyngo1412-sv`) chốt duyệt và gộp thay đổi thông thường vào `main`.
+   - Sau khi CI xanh và có Biên bản Đánh giá Độc lập `APPROVE` ghi rõ `Reviewer Model` cùng `Chế độ review` khớp đúng SHA cuối, Tổng Quản (AI, tài khoản `nqquang1412`, dấu `🤖`) chốt duyệt và gộp thay đổi thông thường vào `main`.
    - Nếu chạm Cổng 2 hoặc thiếu chấp thuận từ Chủ dự án (`nqquang1412`), dừng chờ phê duyệt trước khi thực hiện/gộp. Không tự đồng bộ hay ghi vào kho gốc.

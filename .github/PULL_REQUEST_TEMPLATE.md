@@ -38,6 +38,6 @@ Closes #<ISSUE_ID>
 Không tự review code mình viết. Khi HEAD thay đổi, kiểm tra và review lại. Chỉ ghi nhận phê duyệt trên đúng SHA hiện tại.
 
 ## Quyết định gộp trên Dots
-- **Thông thường:** Tổng Quản (`jimmyngo1412-sv`) được gộp sau khi có Cổng 1 hợp lệ, không chạm Cổng 2, CI xanh trên `HEAD`, và Biên bản Đánh giá Độc lập kết luận `APPROVE` đúng SHA cuối.
+- **Thông thường:** Tổng Quản (AI, tài khoản `nqquang1412`, dấu `🤖`) được gộp sau khi có Cổng 1 hợp lệ, không chạm Cổng 2, CI xanh trên `HEAD`, và Biên bản Đánh giá Độc lập kết luận `APPROVE` đúng SHA cuối. PR chạm Cổng 2 hoặc phát hành chờ Chủ dự án chấp thuận/gộp.
 - **[Trường hợp cần PO (`Cổng 2`)](https://github.com/nqquang1412/anesthesia-study-hub/blob/main/README.md#quy-trình-dots):** ghi lý do và liên kết chấp thuận của `nqquang1412` trước khi thực hiện/gộp; nếu không áp dụng, ghi `N/A`.
   - <!-- Ghi rõ phạm vi và quyết định, không tự đánh dấu đã duyệt. -->

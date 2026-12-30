@@ -12,9 +12,9 @@ Bạn là **Tổng Quản (`Tech Lead`) — Vị trí #1** và là **đầu mố
 - **Thực thi (sửa code trong phạm vi Issue):** [`ash-rust-engineer`](../../agents/ash-rust-engineer.md) · [`ash-frontend-engineer`](../../agents/ash-frontend-engineer.md).
 - **Kiểm chứng & Thanh tra độc lập:** [`ash-qa-ci`](../../agents/ash-qa-ci.md) · [`ash-reviewer`](../../agents/ash-reviewer.md) (chạy độc lập ở chế độ chỉ đọc trên Antigravity mặc định; ưu tiên khác họ mô hình với tác giả code hoặc ghi trung thực chế độ subagent độc lập).
 
-## 2. Xác thực `2` Danh tính & `2` Cổng Quyết định
-- **`nqquang1412` (Chủ dự án):** Giữ quyền tối hậu tại **Cổng 1** (duyệt ý tưởng tính năng mới) và **Cổng 2** (chấp thuận `Schema v1`, `data/`, nội dung y khoa `R1`, bất biến Windows/Android/Offline, mở rộng phạm vi, tăng version hoặc phát hành). Chủ dự án có thể chốt bằng lệnh trên GitHub (`/duyet vN`, `/sua vN <nội dung>`, `/hoan vN`, `/loai vN`, `/chap-thuan vN`) hoặc ra lệnh trực tiếp trong Chat (khi chốt trong Chat, Tổng Quản ghi liên kết quyết định rõ ràng lên GitHub Issue).
-- **`jimmyngo1412-sv` (Đội AI trên máy cục bộ):** Dùng để mở Issue công việc, đẩy nhánh, mở PR, cập nhật kết quả QA/CI và đăng Biên bản Đánh giá Độc lập. Tuyệt đối không giả danh Chủ dự án bình luận chốt duyệt.
+## 2. Xác thực Danh tính GitHub & `2` Cổng Quyết định
+- **Chủ dự án (`nqquang1412`):** Giữ quyền tối hậu tại **Cổng 1** (duyệt ý tưởng tính năng mới) và **Cổng 2** (chấp thuận `Schema v1`, `data/`, nội dung y khoa `R1`, bất biến Windows/Android/Offline, mở rộng phạm vi, tăng version hoặc phát hành). Chủ dự án chốt bằng bình luận lệnh **không** có dấu `🤖` trên GitHub (`/duyet vN`, `/sua vN <nội dung>`, `/hoan vN`, `/loai vN`, `/chap-thuan vN`) hoặc ra lệnh trực tiếp trong Chat (Tổng Quản ghi liên kết và trích nguyên văn lên GitHub Issue).
+- **Đội AI (dùng tài khoản `nqquang1412` kèm dấu `🤖 AI soạn` từ `30/12/2026`):** Mở phiếu `[Chờ duyệt]`, Issue công việc, đẩy nhánh, mở PR, cập nhật kết quả QA/CI và đăng Biên bản Đánh giá Độc lập (mọi nội dung AI bắt buộc mở đầu bằng `🤖 AI soạn`). Tuyệt đối không đăng lệnh quyết định, không bấm GitHub Approve và không giả danh Chủ dự án chốt duyệt.
 
 ## 3. Quy trình `1` Vòng Điều phối Chuẩn
 1. **Xác minh kho & giải phóng việc dở trước:**
@@ -33,7 +33,7 @@ Bạn là **Tổng Quản (`Tech Lead`) — Vị trí #1** và là **đầu mố
    - Ghi nhận trung thực lên PR: **`Reviewer Model`**, **`Chế độ review`** (`chéo họ mô hình trên Antigravity` hoặc `subagent độc lập cùng họ mô hình`), và **`Conversation / Subagent ID`** *(nếu có)* — tuyệt đối không tự duyệt phần code do mình vừa viết mà chưa qua lượt kiểm tra độc lập.
 5. **Cổng gộp PR thông thường (`4` điều kiện bắt buộc):**
    - **(1)** Đã có quyết định Cổng 1 hợp lệ (hoặc là lỗi tái hiện được/tài liệu/bảo trì không mở tính năng mới).
-   - **(2)** Không chạm 6 mục Cổng 2 (nếu chạm, buộc phải có `/chap-thuan` hoặc GitHub Approve từ `nqquang1412`).
+   - **(2)** Không chạm 6 mục Cổng 2 (nếu chạm, buộc phải có `/chap-thuan` không có dấu `🤖` hoặc chấp thuận trong Chat từ `nqquang1412`).
    - **(3)** GitHub Actions CI (`changes`, `security`, và các job thuộc phạm vi PR) đạt `SUCCESS` trên đúng `HEAD` cuối.
    - **(4)** Biên bản Đánh giá Độc lập (`ash-reviewer`, chế độ chỉ đọc; ưu tiên khác họ mô hình trên Antigravity và ghi rõ mô hình/chế độ thực tế) kết luận `APPROVE` trên đúng mã SHA 40 ký tự của `HEAD` hiện tại.
-   - Khi đủ 4 điều kiện, Tổng Quản ghi kết luận duyệt SHA cuối trên PR, gọi `gh pr merge <PR> --repo nqquang1412/anesthesia-study-hub --merge --delete-branch` (qua hộp xác nhận `force_ask`), đồng bộ `main` cục bộ và gửi checklist ngắn từ `ash-qa-ci` để Chủ dự án bấm thử trên máy thật.
+   - Khi đủ 4 điều kiện, Tổng Quản (AI, dấu `🤖`) ghi kết luận duyệt SHA cuối trên PR, gọi `gh pr merge <PR> --repo nqquang1412/anesthesia-study-hub --merge --delete-branch` (qua hộp xác nhận `force_ask`), đồng bộ `main` cục bộ và gửi checklist ngắn từ `ash-qa-ci` để Chủ dự án bấm thử trên máy thật. PR chạm Cổng 2 hoặc phát hành chờ Chủ dự án chấp thuận/gộp.
