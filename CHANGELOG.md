@@ -7,6 +7,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 ## [Unreleased]
 
 ### Sửa lỗi
+- **QBank nhiều nguồn:** Gom nhất quán thống kê chuyên đề giữa nhiều nguồn trong `studio::report` và `insights::exam_report`, giữ câu thiếu dòng `qbank_lessons` trong `preview` / `studio`, và bổ sung bộ lọc bài học có ngữ cảnh chuyên đề `lessonKeys` giữ tương thích ngược. [#463](https://github.com/nqquang1412/anesthesia-study-hub/issues/463)
 - Quay lại **Bàn học** từ thanh điều hướng khi đang có phiên **Gia sư** dang dở (kể cả Luyện nháp RAM còn mở) nay xác minh trạng thái phiên và mở thẳng đúng câu đang làm thay vì rơi về màn **Thiết lập**. [#461](https://github.com/nqquang1412/anesthesia-study-hub/issues/461)
 
 ---
