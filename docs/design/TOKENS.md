@@ -55,7 +55,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--control-compact` | Kích thước điều khiển | `32px` | `32px` | `32px` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
 | `--control-gap` | Kích thước điều khiển | `8px` | `8px` | `8px` | `gap-(--control-gap)` | `src/styles/tokens/primitives.css` |
 | `--control-label` | Kích thước điều khiển | `0.8125rem` | `0.8125rem` | `0.8125rem` | — | `src/styles/tokens/primitives.css` |
-| `--control-min` | Kích thước điều khiển | `36px` | `36px` | `36px` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
+| `--control-min` | Kích thước điều khiển | `36px` | `36px` | `36px` | — | `src/styles/components/control-states.css`<br>`src/styles/components/ime.css`<br>`src/styles/tokens/primitives.css` |
 | `--control-radius` | Kích thước điều khiển | `8px` | `8px` | `8px` | — | `src/styles/tokens/primitives.css` |
 | `--control-touch` | Kích thước điều khiển | `48px` | `48px` | `48px` | `min-h-touch` | `src/styles/tokens/primitives.css` |
 | `--coral` | Màu nhấn | `#AF3834` | `#D9534F` | `#D9534F` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -407,6 +407,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--btn-primary-bg` | `@media (prefers-contrast: more) > :where(:root), [data-theme], [data-surface-mode="hybrid"] .ash-paper-surface` | `var(--accent-hover)` |
 | `--control-compact` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
 | `--control-min` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
+| `--control-min` | `:root[data-ime-open] .rs-editor-submit-stack .ash-btn` | `var(--control-touch)` |
 | `--dialog-bottom` | `:root[data-ime-open] dialog.overlay-fullscreen` | `8px` |
 | `--dialog-limit` | `@media (width < 768px) > dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)))` |
 | `--dialog-limit` | `:root[data-ime-open] dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--space-8))` |
