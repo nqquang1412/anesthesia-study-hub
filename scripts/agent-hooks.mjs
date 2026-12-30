@@ -88,7 +88,17 @@ const DIR_CREATE_VERBS = new Set([
   'tee',
 ]);
 
-const COPY_DEST_VERBS = new Set(['copy-item', 'cpi', 'cp', 'copy', 'robocopy', 'xcopy']);
+const COPY_DEST_VERBS = new Set([
+  'copy-item',
+  'cpi',
+  'cp',
+  'copy',
+  'robocopy',
+  'xcopy',
+  'move-item',
+  'mi',
+  'mv',
+]);
 
 const DIR_CREATE_NON_PATH_VALUE_FLAGS = new Set([
   '-itemtype',
@@ -358,6 +368,7 @@ function getWorkspaceParentAndWorktreeRoot(repoRoot) {
 }
 
 function checkDisallowedSprawlPath(rawPath, context = {}) {
+  if (!rawPath) return null;
   const absTarget = resolveAbsoluteNormalizedPath(rawPath, context.workspaceRoot, context.baseCwd);
   if (!absTarget) return null;
 
@@ -393,7 +404,7 @@ function checkDisallowedWorktreeAdd(args, context = {}) {
     return null;
   }
 
-  const valueFlags = new Set(['-b', '-B', '--orphan', '--reason']);
+  const valueFlags = new Set(['-b', '-B', '--reason']);
   let targetPath = '';
   let afterDoubleDash = false;
   for (let i = subIdx + 1; i < args.length; i += 1) {
@@ -459,7 +470,7 @@ function evaluateDirCreateSprawlPaths(args, context) {
     }
     if (!afterDoubleDash && tok.startsWith('-')) {
       const lower = tok.toLowerCase();
-      const inlinePath = tok.match(/^--?(?:path|literalpath)[:=](.+)$/i);
+      const inlinePath = tok.match(/^--?(?:path|literalpath|filepath)[:=](.+)$/i);
       if (inlinePath) {
         explicitPath = inlinePath[1];
         candidates.push(inlinePath[1]);
@@ -470,7 +481,7 @@ function evaluateDirCreateSprawlPaths(args, context) {
         explicitName = inlineName[1];
         continue;
       }
-      if (lower === '-path' || lower === '-literalpath') {
+      if (lower === '-path' || lower === '-literalpath' || lower === '-filepath') {
         if (args[i + 1]) {
           explicitPath = args[i + 1];
           candidates.push(args[i + 1]);
@@ -507,9 +518,10 @@ function evaluateDirCreateSprawlPaths(args, context) {
   return null;
 }
 
-function evaluateCopyDestSprawlPaths(args, context) {
+function evaluateCopyDestSprawlPaths(args, context, cmd = '') {
   const explicitDests = [];
   const positionals = [];
+  let hasExplicitSource = false;
   let afterDoubleDash = false;
 
   for (let i = 0; i < args.length; i += 1) {
@@ -525,12 +537,21 @@ function evaluateCopyDestSprawlPaths(args, context) {
         explicitDests.push(inlineDest[1]);
         continue;
       }
+      if (/^--?(?:path|literalpath)[:=].+$/i.test(tok)) {
+        hasExplicitSource = true;
+        continue;
+      }
       if (lower === '-destination' || lower === '-destinationpath' || lower === '-t' || lower === '--target-directory') {
         if (args[i + 1]) explicitDests.push(args[i + 1]);
         i += 1;
         continue;
       }
-      if (lower === '-path' || lower === '-literalpath' || COPY_NON_PATH_VALUE_FLAGS.has(lower)) {
+      if (lower === '-path' || lower === '-literalpath') {
+        hasExplicitSource = true;
+        i += 1;
+        continue;
+      }
+      if (COPY_NON_PATH_VALUE_FLAGS.has(lower)) {
         i += 1;
         continue;
       }
@@ -542,12 +563,16 @@ function evaluateCopyDestSprawlPaths(args, context) {
     positionals.push(tok);
   }
 
-  const dests =
-    explicitDests.length > 0
-      ? explicitDests
-      : positionals.length >= 2
-        ? [positionals[positionals.length - 1]]
-        : [];
+  let dests = [];
+  if (explicitDests.length > 0) {
+    dests = explicitDests;
+  } else if (cmd === 'robocopy' && positionals.length >= 2) {
+    dests = [positionals[1]];
+  } else if (hasExplicitSource && positionals.length >= 1) {
+    dests = [positionals[0]];
+  } else if (positionals.length >= 2) {
+    dests = [positionals[positionals.length - 1]];
+  }
 
   for (const dest of dests) {
     const verdict = checkDisallowedSprawlPath(dest, context);
@@ -1106,6 +1131,11 @@ function unwrapGitCommand(tokens) {
       idx += 2;
       continue;
     }
+    if (tok.startsWith('-C') && tok.length > 2) {
+      gitDirOverride = tok.slice(2);
+      idx += 1;
+      continue;
+    }
     if (tok === '-c' || tok === '--git-dir' || tok === '--work-tree' || tok === '--namespace') {
       idx += 2;
       continue;
@@ -1626,7 +1656,7 @@ function evaluateNonGitSegment(tokens, context = {}) {
   }
 
   if (COPY_DEST_VERBS.has(cmd)) {
-    const sprawlVerdict = evaluateCopyDestSprawlPaths(inner.slice(1), context);
+    const sprawlVerdict = evaluateCopyDestSprawlPaths(inner.slice(1), context, cmd);
     if (sprawlVerdict) return sprawlVerdict;
   }
 
@@ -1690,7 +1720,11 @@ export function evaluatePreToolUse(payload, options = {}) {
   const toolBaseCwd = argsCwd || payload?.cwd || workspaceRoot;
 
   // 1. Check candidate file/directory paths and glob patterns via single-source-of-truth rules.
-  const isWriteTool = WRITE_TOOL_NAME_RE.test(toolName);
+  const nestedMcpToolName =
+    toolName === 'call_mcp_tool' && typeof (args?.ToolName ?? args?.toolName) === 'string'
+      ? String(args.ToolName ?? args.toolName)
+      : '';
+  const isWriteTool = WRITE_TOOL_NAME_RE.test(toolName) || WRITE_TOOL_NAME_RE.test(nestedMcpToolName);
   for (const rawPath of extractCandidatePaths(args, toolName)) {
     const normalized = normalizeCandidatePath(rawPath, workspaceRoot, toolBaseCwd);
     const forbiddenReason = isForbiddenTrackedPath(normalized);

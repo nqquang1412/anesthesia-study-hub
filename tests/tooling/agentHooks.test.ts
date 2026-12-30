@@ -555,7 +555,9 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       'git worktree add ..\\ash-wt-473 -b chore/473 origin/main',
       'git worktree add D:\\Dev\\ash-wt-473 -b chore/473 origin/main',
       'git worktree add -b chore/473 D:\\ASH-QA origin/main',
+      'git worktree add --orphan D:\\ASH-QA',
       'git -C D:\\Dev\\anesthesia-study-hub worktree add ..\\ash-wt-bad HEAD',
+      'git -CD:\\Dev\\anesthesia-study-hub worktree add ..\\ash-wt-attached HEAD',
       'rtk git worktree add ..\\ash-wt-rtk -b chore/473 origin/main',
       'git worktree add ..\\_ash-worktrees origin/main',
     ];
@@ -571,6 +573,7 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
     // 2. Valid `git worktree add` inside `_ash-worktrees/` (from main repo or another worktree) & maintenance cmds allowed
     const goodWorktrees = [
       { cmd: 'git worktree add ..\\_ash-worktrees\\wt-473-hygiene -b chore/473 origin/main', cwd: repoRoot },
+      { cmd: 'git worktree add --orphan -b test-orphan ..\\_ash-worktrees\\wt-orphan', cwd: repoRoot },
       { cmd: 'git worktree add D:\\Dev\\_ash-worktrees\\wt-473-hygiene -b chore/473 origin/main', cwd: repoRoot },
       {
         cmd: 'git worktree add ..\\wt-474-next -b feat/474 origin/main',
@@ -588,17 +591,29 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       expect(verdict.decision, `Expected allow for: ${cmd} (cwd=${cwd})`).toBe('allow');
     }
 
-    // 3. Drive-root ASH-* and sibling ash-wt*/ASH-* creation/copy/write must be denied
+    // 3. Drive-root ASH-* and sibling ash-wt*/ASH-* creation/copy/move/write must be denied
     const badCreates = [
       { name: 'run_command', args: { CommandLine: 'mkdir D:\\ASH-Usability-5P-R3' } },
       { name: 'run_command', args: { CommandLine: 'New-Item -ItemType Directory -Path D:\\ASH-QA\\empty' } },
       { name: 'run_command', args: { CommandLine: 'New-Item -ItemType Directory -Path D:\\Dev -Name ash-wt-temp' } },
       { name: 'run_command', args: { CommandLine: 'Copy-Item .\\dist\\index.html -Destination D:\\ASH-QA\\index.html' } },
+      { name: 'run_command', args: { CommandLine: 'Copy-Item -Path .\\dist\\index.html D:\\ASH-QA\\index.html' } },
+      { name: 'run_command', args: { CommandLine: 'robocopy .\\dist D:\\ASH-QA\\out *.* /E' } },
+      { name: 'run_command', args: { CommandLine: 'Move-Item .\\artifacts\\tmp D:\\ASH-QA\\tmp' } },
       { name: 'run_command', args: { CommandLine: 'cp README.md D:\\Dev\\ash-wt-copy\\README.md' } },
       { name: 'run_command', args: { CommandLine: 'echo ok > D:\\ASH-QA\\note.txt' } },
       { name: 'run_command', args: { CommandLine: 'Set-Content -Path D:\\ASH-QA\\note.txt -Value ok' } },
+      { name: 'run_command', args: { CommandLine: 'echo hi | Out-File -FilePath:D:\\ASH-QA\\out.txt' } },
       { name: 'write_file', args: { Path: 'D:\\ASH-Usability-Test\\DOC.txt' } },
       { name: 'write_file', args: { Path: 'D:\\Dev\\ash-wt-stray\\note.md' } },
+      {
+        name: 'call_mcp_tool',
+        args: {
+          ServerName: 'agy-fast_fast',
+          ToolName: 'apply_edits',
+          Arguments: { edits: [{ path: 'D:\\ASH-QA\\x.txt', create: 'x' }] },
+        },
+      },
     ];
     for (const toolCall of badCreates) {
       const verdict = evaluatePreToolUse({ toolCall }, { cwd: repoRoot });
@@ -610,7 +625,9 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       { name: 'run_command', args: { CommandLine: 'New-Item -ItemType Directory -Path D:\\Dev\\_ash-worktrees\\_sandbox\\private-qbank' } },
       { name: 'run_command', args: { CommandLine: 'mkdir D:\\Dev\\anesthesia-study-hub\\artifacts\\work\\tmp-1' } },
       { name: 'run_command', args: { CommandLine: 'Copy-Item D:\\ASH-Usability-5P\\DOC-TRUOC.txt D:\\Dev\\anesthesia-study-hub\\artifacts\\handoff\\DOC.txt' } },
+      { name: 'run_command', args: { CommandLine: 'Move-Item D:\\ASH-Usability-5P\\old.txt D:\\Dev\\anesthesia-study-hub\\artifacts\\handoff\\old.txt' } },
       { name: 'run_command', args: { CommandLine: 'Remove-Item -LiteralPath D:\\ASH-Usability-5P -Recurse -Force' } },
+      { name: 'run_command', args: { CommandLine: 'echo hi >' } },
       { name: 'read_file', args: { Path: 'D:\\ASH-Usability-5P\\DOC-TRUOC.txt' } },
       { name: 'write_file', args: { Path: 'D:\\Dev\\ash-local-archives\\audit-note.md' } },
       { name: 'write_file', args: { Path: 'D:\\Dev\\ash-content-factory\\notes.md' } },
@@ -984,7 +1001,7 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
     expect(releaseVerifySkill).toContain('chỉ dùng `-Qa` trên bản sao QA đã cô lập sẵn `w4qa`');
   });
 
-  it('runs_manage_workspace_hygiene_ps1_audit_and_guards_staged_worktrees_on_windows', async () => {
+  it('runs_manage_workspace_hygiene_ps1_audit_and_guards_staged_dist_portable_and_locked_worktrees_on_windows', async () => {
     const proc = getNodeProcess();
     if (proc.platform !== 'win32') return;
     const cp = await loadBuiltin('child_process');
@@ -996,7 +1013,10 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
     const scriptPath = path.join(repoRoot, 'scripts', 'manage-workspace-hygiene.ps1');
     const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-hygiene-test-'));
     const mainDir = path.join(sandbox, 'repo');
-    const wtDir = path.join(sandbox, '_ash-worktrees', 'wt-staged');
+    const wtStaged = path.join(sandbox, '_ash-worktrees', 'wt-staged');
+    const wtPortable = path.join(sandbox, '_ash-worktrees', 'wt-portable');
+    const wtLocked = path.join(sandbox, '_ash-worktrees', 'wt-locked');
+    const wtClean = path.join(sandbox, '_ash-worktrees', 'wt-clean');
 
     try {
       fs.mkdirSync(mainDir, { recursive: true });
@@ -1006,6 +1026,7 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
         cwd: mainDir,
         encoding: 'utf8',
       });
+      fs.writeFileSync(path.join(mainDir, '.gitignore'), '/dist-portable/\n');
       fs.writeFileSync(path.join(mainDir, 'README.md'), '# test\n');
       cp.spawnSync('git', ['add', '--all'], { cwd: mainDir, encoding: 'utf8' });
       cp.spawnSync('git', ['commit', '-m', 'chore: init'], { cwd: mainDir, encoding: 'utf8' });
@@ -1014,25 +1035,66 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
         encoding: 'utf8',
       });
 
-      fs.mkdirSync(path.dirname(wtDir), { recursive: true });
-      cp.spawnSync('git', ['worktree', 'add', '-b', 'chore/staged', wtDir, 'origin/main'], {
+      fs.mkdirSync(path.dirname(wtStaged), { recursive: true });
+
+      // 1. Staged-only diff (working tree matches HEAD, index differs) -> ineligible
+      cp.spawnSync('git', ['worktree', 'add', '-b', 'chore/staged', wtStaged, 'origin/main'], {
         cwd: mainDir,
         encoding: 'utf8',
       });
-      fs.writeFileSync(path.join(wtDir, 'README.md'), '# staged change\n');
-      cp.spawnSync('git', ['add', 'README.md'], { cwd: wtDir, encoding: 'utf8' });
+      fs.writeFileSync(path.join(wtStaged, 'README.md'), '# staged only\n');
+      cp.spawnSync('git', ['add', 'README.md'], { cwd: wtStaged, encoding: 'utf8' });
+      fs.writeFileSync(path.join(wtStaged, 'README.md'), '# test\n');
 
-      const res = cp.spawnSync(
+      // 2. Gitignored dist-portable/ present -> ineligible (AGENTS.md §3.2)
+      cp.spawnSync('git', ['worktree', 'add', '-b', 'chore/portable', wtPortable, 'origin/main'], {
+        cwd: mainDir,
+        encoding: 'utf8',
+      });
+      fs.mkdirSync(path.join(wtPortable, 'dist-portable'), { recursive: true });
+      fs.writeFileSync(path.join(wtPortable, 'dist-portable', 'keep.txt'), 'keep');
+
+      // 3. Locked worktree -> ineligible
+      cp.spawnSync('git', ['worktree', 'add', '-b', 'chore/locked', wtLocked, 'origin/main'], {
+        cwd: mainDir,
+        encoding: 'utf8',
+      });
+      cp.spawnSync('git', ['worktree', 'lock', wtLocked], { cwd: mainDir, encoding: 'utf8' });
+
+      // 4. Clean merged worktree -> eligible & branch deleted in same pass
+      cp.spawnSync('git', ['worktree', 'add', '-b', 'chore/clean', wtClean, 'origin/main'], {
+        cwd: mainDir,
+        encoding: 'utf8',
+      });
+
+      const auditRes = cp.spawnSync(
         'powershell.exe',
         ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, '-Action', 'audit', '-RepoRoot', mainDir],
         { cwd: mainDir, encoding: 'utf8' },
       );
-      expect(res.status, res.stderr).toBe(0);
-      expect(res.stdout).toContain('EXTRA_WORKTREE_COUNT=1');
-      expect(res.stdout).toContain('OUTSIDE_STANDARD_WORKTREES=0');
-      expect(res.stdout).toContain('diff=True | untracked=0 | eligible=False');
+      expect(auditRes.status, auditRes.stderr).toBe(0);
+      expect(auditRes.stdout).toContain('EXTRA_WORKTREE_COUNT=4');
+      expect(auditRes.stdout).toContain('wt-staged | standard=True | merged=True | locked=False | diff=True | untracked=0 | data=False | distPortable=False | eligible=False');
+      expect(auditRes.stdout).toContain('wt-portable | standard=True | merged=True | locked=False | diff=False | untracked=0 | data=False | distPortable=True | eligible=False');
+      expect(auditRes.stdout).toContain('wt-locked | standard=True | merged=True | locked=True | diff=False | untracked=0 | data=False | distPortable=False | eligible=False');
+      expect(auditRes.stdout).toContain('wt-clean | standard=True | merged=True | locked=False | diff=False | untracked=0 | data=False | distPortable=False | eligible=True');
+
+      const cleanRes = cp.spawnSync(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, '-Action', 'clean-worktrees', '-Apply', '-RepoRoot', mainDir],
+        { cwd: mainDir, encoding: 'utf8' },
+      );
+      expect(cleanRes.status, cleanRes.stderr).toBe(0);
+      expect(cleanRes.stdout).toContain('CLEAN_WORKTREES_DONE worktrees_removed=1 worktrees_failed=0 branches_deleted=1');
+      expect(fs.existsSync(wtClean)).toBe(false);
+      expect(fs.existsSync(wtStaged)).toBe(true);
+      expect(fs.existsSync(wtPortable)).toBe(true);
+      expect(fs.existsSync(wtLocked)).toBe(true);
     } finally {
-      cp.spawnSync('git', ['worktree', 'remove', '--force', wtDir], { cwd: mainDir, encoding: 'utf8' });
+      cp.spawnSync('git', ['worktree', 'unlock', wtLocked], { cwd: mainDir, encoding: 'utf8' });
+      for (const wt of [wtStaged, wtPortable, wtLocked, wtClean]) {
+        cp.spawnSync('git', ['worktree', 'remove', '--force', wt], { cwd: mainDir, encoding: 'utf8' });
+      }
       try {
         fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       } catch {

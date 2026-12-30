@@ -72,19 +72,50 @@ function Test-ReparsePoint {
     return ($null -ne $item) -and (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 }
 
+function Test-ContainsReparsePoint {
+    param([string]$TargetPath)
+    if (-not (Test-Path -LiteralPath $TargetPath)) { return $false }
+    if (Test-ReparsePoint -TargetPath $TargetPath) { return $true }
+    $rootItem = Get-Item -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue
+    if ($null -eq $rootItem -or -not $rootItem.PSIsContainer) { return $false }
+    $queue = New-Object 'System.Collections.Generic.Queue[System.IO.DirectoryInfo]'
+    $queue.Enqueue([System.IO.DirectoryInfo]::new($TargetPath))
+    while ($queue.Count -gt 0) {
+        $dir = $queue.Dequeue()
+        try {
+            foreach ($entry in $dir.EnumerateFileSystemInfos()) {
+                if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    return $true
+                }
+                if ($entry -is [System.IO.DirectoryInfo]) {
+                    $queue.Enqueue($entry)
+                }
+            }
+        } catch {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Remove-SafeItem {
     param([string]$TargetPath)
     if (-not (Test-Path -LiteralPath $TargetPath)) { return $true }
-    if (Test-ReparsePoint -TargetPath $TargetPath) {
-        Write-Warning "Skipping symlink/junction: $TargetPath"
+    if (Test-ContainsReparsePoint -TargetPath $TargetPath) {
+        Write-Warning "Skipping path containing symlink/junction (or unreadable dir): $TargetPath"
         return $false
     }
+    $item = Get-Item -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        Remove-Item -LiteralPath $TargetPath -Recurse -Force -ErrorAction SilentlyContinue
-        if (Test-Path -LiteralPath $TargetPath) {
+        if ($item -and $item.PSIsContainer) {
             & cmd.exe /c "rmdir /s /q `"$TargetPath`" 2>nul" | Out-Null
+            if (Test-Path -LiteralPath $TargetPath) {
+                Remove-Item -LiteralPath $TargetPath -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        } else {
+            Remove-Item -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue
         }
     }
     finally {
@@ -108,12 +139,15 @@ function Get-RegisteredWorktrees {
             $current['Head'] = ''
             $current['Branch'] = '(detached)'
             $current['Prunable'] = $false
+            $current['Locked'] = $false
         } elseif ($line -match '^HEAD (.+)$') {
             $current['Head'] = $Matches[1]
         } elseif ($line -match '^branch (.+)$') {
             $current['Branch'] = $Matches[1]
         } elseif ($line -match '^prunable') {
             $current['Prunable'] = $true
+        } elseif ($line -match '^locked') {
+            $current['Locked'] = $true
         }
     }
     if ($current.Count -gt 0) { $list += [PSCustomObject]$current }
@@ -142,6 +176,7 @@ foreach ($wt in $extraWorktrees) {
     $wtKey = Normalize-PathKey $wt.Path
     $insideStandard = $wtKey.StartsWith("$allowedWorktreeKey/")
     $hasData = $exists -and (Test-Path -LiteralPath (Join-Path $wt.Path 'data'))
+    $hasDistPortable = $exists -and (Test-Path -LiteralPath (Join-Path $wt.Path 'dist-portable'))
     $isMerged = $false
     $hasRealDiff = $false
     $untrackedCount = 0
@@ -149,25 +184,28 @@ foreach ($wt in $extraWorktrees) {
     if ($exists -and $wt.Head) {
         $anc = Invoke-GitQuery -WorkDir $mainRoot -GitArgs @('merge-base', '--is-ancestor', $wt.Head, 'origin/main')
         $isMerged = ($anc.ExitCode -eq 0)
-        $diffRes = Invoke-GitQuery -WorkDir $wt.Path -GitArgs @('diff', 'HEAD', '--quiet')
-        $hasRealDiff = ($diffRes.ExitCode -ne 0)
+        $diffUnstaged = Invoke-GitQuery -WorkDir $wt.Path -GitArgs @('diff', '--quiet')
+        $diffStaged = Invoke-GitQuery -WorkDir $wt.Path -GitArgs @('diff', '--cached', '--quiet')
         $stRes = Invoke-GitQuery -WorkDir $wt.Path -GitArgs @('status', '--porcelain')
-        if ($stRes.Output) {
+        $hasRealDiff = ($diffUnstaged.ExitCode -ne 0) -or ($diffStaged.ExitCode -ne 0) -or ($stRes.ExitCode -ne 0)
+        if ($stRes.ExitCode -eq 0 -and $stRes.Output) {
             $untrackedCount = @($stRes.Output -split '\r?\n' | Where-Object { $_ -match '^\?\?' }).Count
         }
     }
 
-    $eligibleClean = (-not $exists) -or ($isMerged -and (-not $hasRealDiff) -and ($untrackedCount -eq 0) -and (-not $hasData))
+    $eligibleClean = (-not $wt.Locked) -and ((-not $exists) -or ($isMerged -and (-not $hasRealDiff) -and ($untrackedCount -eq 0) -and (-not $hasData) -and (-not $hasDistPortable)))
     $worktreeReports += [PSCustomObject]@{
-        Path           = $wt.Path
-        Branch         = $wt.Branch
-        Exists         = $exists
-        InsideStandard = $insideStandard
-        MergedIntoMain = $isMerged
-        HasRealDiff    = $hasRealDiff
-        UntrackedCount = $untrackedCount
-        HasDataDir     = $hasData
-        EligibleClean  = $eligibleClean
+        Path            = $wt.Path
+        Branch          = $wt.Branch
+        Exists          = $exists
+        Locked          = $wt.Locked
+        InsideStandard  = $insideStandard
+        MergedIntoMain  = $isMerged
+        HasRealDiff     = $hasRealDiff
+        UntrackedCount  = $untrackedCount
+        HasDataDir      = $hasData
+        HasDistPortable = $hasDistPortable
+        EligibleClean   = $eligibleClean
     }
 }
 
@@ -211,8 +249,17 @@ $protectedArtifactTop = @('release-0.6.0', 'post-overhaul', 'ash-handoff-4-phase
 if (Test-Path -LiteralPath $artifactsDir) {
     $emptyArtifactDirs = @(Get-ChildItem -LiteralPath $artifactsDir -Directory -Force -ErrorAction SilentlyContinue |
         Where-Object {
-            ($protectedArtifactTop -notcontains $_.Name) -and
-            (@(Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue).Count -eq 0)
+            if ($protectedArtifactTop -contains $_.Name) { return $false }
+            try {
+                $enum = [System.IO.Directory]::EnumerateFileSystemEntries($_.FullName).GetEnumerator()
+                try {
+                    return (-not $enum.MoveNext())
+                } finally {
+                    $enum.Dispose()
+                }
+            } catch {
+                return $false
+            }
         } |
         Select-Object -ExpandProperty FullName)
 }
@@ -229,7 +276,7 @@ $tempAshItems = @()
 if ($env:TEMP -and (Test-Path -LiteralPath $env:TEMP)) {
     $tempAshItems = @(Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue |
         Where-Object {
-            ($_.Name -match '^(?:ash-hooks-e2e-|ash-wv-step6-|ash-ax-|ash-window-|ash-profile-|ash-pdfium-|ash-session-hook-|ash-353-qa-local$|ash-remove-|ash-chot12-\d+\.png$)') -and
+            ($_.Name -match '^(?:ash-hooks-e2e-|ash-hygiene-test-|ash-wv-step6-|ash-ax-|ash-window-|ash-profile-|ash-pdfium-|ash-session-hook-|ash-353-qa-local$|ash-remove-|ash-chot12-\d+\.png$)') -and
             ($_.LastWriteTime -lt $tempCutoff)
         } |
         Select-Object -ExpandProperty FullName)
@@ -261,7 +308,7 @@ if ($Action -eq 'audit') {
     if ($worktreeReports.Count -gt 0) {
         Write-Output "--- Worktrees ---"
         foreach ($r in $worktreeReports) {
-            Write-Output ("  {0} | standard={1} | merged={2} | diff={3} | untracked={4} | eligible={5}" -f $r.Path, $r.InsideStandard, $r.MergedIntoMain, $r.HasRealDiff, $r.UntrackedCount, $r.EligibleClean)
+            Write-Output ("  {0} | standard={1} | merged={2} | locked={3} | diff={4} | untracked={5} | data={6} | distPortable={7} | eligible={8}" -f $r.Path, $r.InsideStandard, $r.MergedIntoMain, $r.Locked, $r.HasRealDiff, $r.UntrackedCount, $r.HasDataDir, $r.HasDistPortable, $r.EligibleClean)
         }
     }
     foreach ($d in $sprawlDriveDirs) { Write-Output "  SPRAWL_DRIVE: $d" }
@@ -332,18 +379,25 @@ if ($Action -eq 'clean-worktrees') {
         $rmRes = Invoke-GitQuery -WorkDir $mainRoot -GitArgs @('worktree', 'remove', '--force', $r.Path)
         if ($rmRes.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $r.Path)) {
             $wtRemoved += 1
-        } elseif (Remove-SafeItem -TargetPath $r.Path) {
-            $wtRemoved += 1
         } else {
-            Write-Warning "Failed to remove worktree: $($r.Path)"
+            Write-Warning "Failed to remove worktree via git worktree remove: $($r.Path)"
             $wtFailed += 1
         }
     }
     $pruneRes = Invoke-GitQuery -WorkDir $mainRoot -GitArgs @('worktree', 'prune')
     if ($pruneRes.ExitCode -ne 0) { throw "git worktree prune failed." }
 
+    $postWorktrees = @(Get-RegisteredWorktrees -MainRoot $mainRoot)
+    $postCheckedOut = @($postWorktrees | ForEach-Object { $_.Branch -replace '^refs/heads/', '' })
+    $postMergedRes = Invoke-GitQuery -WorkDir $mainRoot -GitArgs @('branch', '--merged', 'origin/main', '--format=%(refname:short)')
+    $postMergedBranches = @()
+    if ($postMergedRes.ExitCode -eq 0 -and $postMergedRes.Output) {
+        $postMergedBranches = @($postMergedRes.Output -split '\r?\n' |
+            Where-Object { $_ -and $_ -ne 'main' -and ($postCheckedOut -notcontains $_) })
+    }
+
     $brDeleted = 0
-    foreach ($b in $mergedBranches) {
+    foreach ($b in $postMergedBranches) {
         $delRes = Invoke-GitQuery -WorkDir $mainRoot -GitArgs @('branch', '-d', $b)
         if ($delRes.ExitCode -eq 0) { $brDeleted += 1 }
     }
