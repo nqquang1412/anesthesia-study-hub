@@ -37,7 +37,7 @@
   flex-flow: row nowrap;
   justify-content: flex-end;
 }
-:root[data-ime-open] :is(.rs-row, .rs-editor-submit-stack).ime-actions button {
+:root[data-ime-open] .rs-row.ime-actions button {
   min-height: 48px;
   overflow-wrap: anywhere;
 }
@@ -51,9 +51,11 @@
   display: contents;
 }
 :root[data-ime-open] .rs-editor-submit-stack .ash-btn {
+  --control-min: var(--control-touch);
   width: auto;
   min-width: var(--control-touch);
   padding-inline: var(--space-8);
+  overflow-wrap: anywhere;
 }
 @container ime-editor (height < 240px) {
   :root[data-ime-open] .rs-editor :is(.rs-row, .rs-editor-submit-stack).ime-actions {
