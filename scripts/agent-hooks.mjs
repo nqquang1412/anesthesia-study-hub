@@ -22,8 +22,15 @@ const PATH_ARGUMENT_KEYS = new Set([
 
 const COMMAND_ARGUMENT_KEYS = new Set(['commandline', 'command', 'cmd', 'verify']);
 
+const MCP_CODE_ARGUMENT_KEYS = new Set(['code', 'script']);
+
+const RTK_VALUE_FLAGS = new Set(['--config', '--max-lines', '--max-width', '--format']);
+
 const SECRET_COMMAND_TOKEN_RE =
   /(?:^|[\s"'`=:(<,/\\])(?:\.env(?:\.(?!example(?=$|[\s"'`),;|&<>]))[A-Za-z0-9_.-]+)?|keystore\.properties|[^"'`\s;|&<>]+\.(?:jks|keystore)|data[\\/]+secrets(?:[\\/][^\s"'`),;|&<>]*)?)(?=$|[\s"'`),;|&<>])/i;
+
+const MCP_FORBIDDEN_DATA_CODE_RE =
+  /(?:^|[\s"'`=(\[,/\\])(?:\.[\\/])?data[\\/]|(?:\b(?:join|resolve|Path)\s*\([^)]*['"`]data['"`])|[A-Za-z0-9_.-]+\.sqlite(?:-(?:wal|shm|journal))?\b/i;
 
 const DESTRUCTIVE_FILE_VERBS = new Set([
   'remove-item',
@@ -41,6 +48,31 @@ const DESTRUCTIVE_FILE_VERBS = new Set([
   'rename-item',
   'rni',
 ]);
+
+const DATA_READ_VERBS = new Set([
+  'get-content',
+  'gc',
+  'cat',
+  'type',
+  'more',
+  'less',
+  'head',
+  'tail',
+  'get-childitem',
+  'gci',
+  'dir',
+  'ls',
+  'select-string',
+  'sls',
+  'grep',
+  'rg',
+  'findstr',
+  'sqlite3',
+]);
+
+function normalizeArgKey(key) {
+  return String(key).toLowerCase().replace(/[_-]/g, '');
+}
 
 const ISSUE_BRANCH_RE = /^(?:feat|fix|chore|docs|ci|refactor|test|hotfix)\/(\d+)(?:-|$)/i;
 
@@ -158,14 +190,31 @@ function tryParseJson(val) {
   }
 }
 
+function extractApplyPatchPaths(rawPatch) {
+  if (typeof rawPatch !== 'string' || !rawPatch) {
+    return [];
+  }
+  const found = [];
+  const headerRe = /^\*\*\*\s+(?:(?:Add|Update|Delete)\s+File|Move to):\s+(.+?)\s*$/gm;
+  let match;
+  while ((match = headerRe.exec(rawPatch)) !== null) {
+    if (match[1]) {
+      found.push(match[1].trim());
+    }
+  }
+  return found;
+}
+
 /**
  * Recursively collect candidate filesystem path strings from structured tool args
- * (including JSON-string `Arguments`/`edits` in lazy MCP mode while ignoring prose fields).
+ * (including JSON-string `Arguments`/`edits` in lazy MCP mode and Codex `apply_patch`
+ * file headers while ignoring prose fields).
  *
  * @param {unknown} args
+ * @param {string} [toolName]
  * @returns {string[]}
  */
-export function extractCandidatePaths(args) {
+export function extractCandidatePaths(args, toolName = '') {
   const paths = [];
   const seen = new Set();
 
@@ -180,6 +229,20 @@ export function extractCandidatePaths(args) {
     }
   };
 
+  if (String(toolName).toLowerCase() === 'apply_patch') {
+    if (typeof args === 'string') {
+      for (const p of extractApplyPatchPaths(args)) pushPath(p);
+      return paths;
+    }
+    if (args && typeof args === 'object' && !Array.isArray(args)) {
+      for (const key of ['patch', 'input', 'diff', 'raw']) {
+        if (typeof args[key] === 'string') {
+          for (const p of extractApplyPatchPaths(args[key])) pushPath(p);
+        }
+      }
+    }
+  }
+
   const visit = (node) => {
     if (!node || typeof node !== 'object') {
       return;
@@ -192,7 +255,7 @@ export function extractCandidatePaths(args) {
     }
 
     for (const [key, val] of Object.entries(node)) {
-      const lower = key.toLowerCase();
+      const lower = normalizeArgKey(key);
       if (PATH_ARGUMENT_KEYS.has(lower)) {
         pushPath(val);
         continue;
@@ -272,7 +335,7 @@ export function extractCandidateCommands(args) {
       return;
     }
     for (const [key, val] of Object.entries(node)) {
-      const lower = key.toLowerCase();
+      const lower = normalizeArgKey(key);
       if (COMMAND_ARGUMENT_KEYS.has(lower)) {
         pushCmd(val);
         continue;
@@ -290,6 +353,37 @@ export function extractCandidateCommands(args) {
 
   visit(args);
   return cmds;
+}
+
+function extractMcpCodeSnippets(toolName, args) {
+  if (!/^(?:mcp_|mcp__|call_mcp_tool$)/i.test(String(toolName))) {
+    return [];
+  }
+  const snippets = [];
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+      return;
+    }
+    for (const [key, val] of Object.entries(node)) {
+      const lower = normalizeArgKey(key);
+      if (MCP_CODE_ARGUMENT_KEYS.has(lower) && typeof val === 'string' && val.trim()) {
+        snippets.push(val);
+        continue;
+      }
+      if (lower === 'arguments') {
+        if (typeof val === 'string') {
+          const parsed = tryParseJson(val);
+          if (parsed) visit(parsed);
+        } else if (typeof val === 'object' && val !== null) {
+          visit(val);
+        }
+      }
+    }
+  };
+  visit(args);
+  return snippets;
 }
 
 function splitShellSegments(commandLine) {
@@ -385,23 +479,88 @@ function baseCommandName(token) {
   return path.posix.basename(token.replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
 }
 
-function unwrapGitCommand(tokens) {
-  if (tokens.length === 0) return null;
-  let idx = 0;
+function skipEnvPrefixes(tokens, startIdx = 0) {
+  let idx = startIdx;
   while (idx < tokens.length) {
-    const base = baseCommandName(tokens[idx]);
-    if (base === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]) || /^\$env:/i.test(tokens[idx])) {
+    const tok = tokens[idx];
+    const base = baseCommandName(tok);
+    if (base === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tok) || /^\$env:/i.test(tok)) {
       idx += 1;
       continue;
     }
     break;
   }
-  if (idx >= tokens.length || baseCommandName(tokens[idx]) !== 'git') {
+  return idx;
+}
+
+function isForbiddenRtkShellHookInstall(tokens) {
+  const idx = skipEnvPrefixes(tokens, 0);
+  if (idx >= tokens.length || baseCommandName(tokens[idx]) !== 'rtk') {
+    return false;
+  }
+  for (let i = idx + 1; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (tok === '--') break;
+    if (RTK_VALUE_FLAGS.has(tok)) {
+      i += 1;
+      continue;
+    }
+    if (tok.startsWith('-')) continue;
+    const sub = tok.toLowerCase();
+    return sub === 'init' || sub === 'hook';
+  }
+  return false;
+}
+
+/**
+ * Strip leading environment assignments and transparent CLI wrappers (such as `rtk`)
+ * so wrapped `git`, `gh`, `adb`, and file commands cannot bypass `PreToolUse` guards.
+ *
+ * @param {readonly string[]} tokens
+ * @returns {string[]}
+ */
+function unwrapCommandTokens(tokens) {
+  if (tokens.length === 0) return [];
+  let idx = 0;
+  while (idx < tokens.length) {
+    idx = skipEnvPrefixes(tokens, idx);
+    if (idx >= tokens.length) break;
+    if (baseCommandName(tokens[idx]) === 'rtk') {
+      idx += 1;
+      while (idx < tokens.length) {
+        const rtkTok = tokens[idx];
+        if (rtkTok === '--') {
+          idx += 1;
+          break;
+        }
+        if (RTK_VALUE_FLAGS.has(rtkTok)) {
+          idx += 2;
+          continue;
+        }
+        if (rtkTok.startsWith('-')) {
+          idx += 1;
+          continue;
+        }
+        if (rtkTok.toLowerCase() === 'proxy') {
+          idx += 1;
+        }
+        break;
+      }
+      continue;
+    }
+    break;
+  }
+  return tokens.slice(idx);
+}
+
+function unwrapGitCommand(tokens) {
+  const inner = unwrapCommandTokens(tokens);
+  if (inner.length === 0 || baseCommandName(inner[0]) !== 'git') {
     return null;
   }
-  idx += 1;
-  while (idx < tokens.length) {
-    const tok = tokens[idx];
+  let idx = 1;
+  while (idx < inner.length) {
+    const tok = inner[idx];
     if (tok === '-C' || tok === '-c' || tok === '--git-dir' || tok === '--work-tree' || tok === '--namespace') {
       idx += 2;
       continue;
@@ -410,7 +569,7 @@ function unwrapGitCommand(tokens) {
       idx += 1;
       continue;
     }
-    return { subcommand: tok.toLowerCase(), args: tokens.slice(idx + 1) };
+    return { subcommand: tok.toLowerCase(), args: inner.slice(idx + 1) };
   }
   return null;
 }
@@ -453,20 +612,12 @@ function filterNonProseTokens(tokens) {
     return kept;
   }
 
-  let idx = 0;
-  while (idx < tokens.length) {
-    const base = baseCommandName(tokens[idx]);
-    if (base === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]) || /^\$env:/i.test(tokens[idx])) {
-      idx += 1;
-      continue;
-    }
-    break;
-  }
-  if (idx < tokens.length && baseCommandName(tokens[idx]) === 'gh') {
+  const inner = unwrapCommandTokens(tokens);
+  if (inner.length > 0 && baseCommandName(inner[0]) === 'gh') {
     const ghProseFlags = new Set(['--title', '-t', '--body', '-b', '--notes', '-n', '--reason']);
     const kept = [];
-    for (let i = idx + 1; i < tokens.length; i += 1) {
-      const a = tokens[i];
+    for (let i = 1; i < inner.length; i += 1) {
+      const a = inner[i];
       if (ghProseFlags.has(a)) {
         i += 1;
         continue;
@@ -479,7 +630,7 @@ function filterNonProseTokens(tokens) {
     return kept;
   }
 
-  return [...tokens];
+  return [...inner];
 }
 
 function runQuickGit(cwd, args) {
@@ -652,14 +803,24 @@ function evaluateGitSubcommand(subcommand, args, context = {}) {
   return null;
 }
 
-function evaluateNonGitSegment(tokens) {
+function evaluateNonGitSegment(tokens, context = {}) {
   if (tokens.length === 0) return null;
-  const cmd = baseCommandName(tokens[0]);
+  if (isForbiddenRtkShellHookInstall(tokens)) {
+    return {
+      decision: 'deny',
+      reason:
+        'Chặn cài đặt shell-interception hook của RTK (rtk init/hook); chỉ gọi rtk tường minh cho build/test trên PowerShell 5.1.',
+    };
+  }
+
+  const inner = unwrapCommandTokens(tokens);
+  if (inner.length === 0) return null;
+  const cmd = baseCommandName(inner[0]);
 
   if (cmd === 'adb') {
     const rest = [];
-    for (let i = 1; i < tokens.length; i += 1) {
-      const t = tokens[i];
+    for (let i = 1; i < inner.length; i += 1) {
+      const t = inner[i];
       if (t === '-s' || t === '-t' || t === '-H' || t === '-P') {
         i += 1;
         continue;
@@ -696,8 +857,8 @@ function evaluateNonGitSegment(tokens) {
       '-t',
     ]);
     const nonFlags = [];
-    for (let i = 1; i < tokens.length; i += 1) {
-      const t = tokens[i];
+    for (let i = 1; i < inner.length; i += 1) {
+      const t = inner[i];
       if (ghValueFlags.has(t)) {
         i += 1;
         continue;
@@ -721,8 +882,22 @@ function evaluateNonGitSegment(tokens) {
     }
   }
 
+  if (DATA_READ_VERBS.has(cmd)) {
+    for (const rawArg of inner.slice(1)) {
+      if (rawArg.startsWith('-')) continue;
+      const normalized = normalizeCandidatePath(rawArg, context.workspaceRoot, context.baseCwd);
+      const forbiddenReason = isForbiddenTrackedPath(normalized);
+      if (forbiddenReason !== null) {
+        return {
+          decision: 'deny',
+          reason: formatForbiddenPathReason(normalized || rawArg, forbiddenReason),
+        };
+      }
+    }
+  }
+
   if (DESTRUCTIVE_FILE_VERBS.has(cmd)) {
-    const targetDataOrPortable = tokens.slice(1).some((rawArg) => {
+    const targetDataOrPortable = inner.slice(1).some((rawArg) => {
       if (rawArg.startsWith('-')) return false;
       const norm = normalizeSlashes(rawArg).toLowerCase();
       return /(?:^|\/)(?:data|dist-portable)(?:\/|$)/.test(norm);
@@ -754,8 +929,8 @@ function resolveWorkspaceRoot(payload, cwdOverride) {
 }
 
 /**
- * Evaluate Antigravity `PreToolUse` stdin payload and return a strict
- * `{ decision, reason? }` object matching Antigravity protojson.
+ * Evaluate Antigravity (`toolCall.{name,args}`) or OpenAI Codex (`tool_name`, `tool_input`)
+ * `PreToolUse` stdin payload and return a strict `{ decision, reason? }` object.
  *
  * @param {Record<string, unknown>} payload
  * @param {{ cwd?: string; currentBranch?: string }} [options]
@@ -763,17 +938,22 @@ function resolveWorkspaceRoot(payload, cwdOverride) {
  */
 export function evaluatePreToolUse(payload, options = {}) {
   const workspaceRoot = resolveWorkspaceRoot(payload, options.cwd);
-  const args = payload?.toolCall?.args ?? {};
+  const toolName = String(payload?.toolCall?.name ?? payload?.tool_name ?? '');
+  const rawInput = payload?.toolCall?.args ?? payload?.tool_input ?? {};
+  const args =
+    typeof rawInput === 'string' ? (tryParseJson(rawInput) ?? { patch: rawInput }) : rawInput;
   const argsCwd =
     typeof args?.cwd === 'string'
       ? args.cwd
       : typeof args?.Cwd === 'string'
         ? args.Cwd
-        : undefined;
+        : typeof args?.workdir === 'string'
+          ? args.workdir
+          : undefined;
   const toolBaseCwd = argsCwd || payload?.cwd || workspaceRoot;
 
   // 1. Check candidate file/directory paths via single-source-of-truth rules.
-  for (const rawPath of extractCandidatePaths(args)) {
+  for (const rawPath of extractCandidatePaths(args, toolName)) {
     const normalized = normalizeCandidatePath(rawPath, workspaceRoot, toolBaseCwd);
     const forbiddenReason = isForbiddenTrackedPath(normalized);
     if (forbiddenReason !== null) {
@@ -784,9 +964,31 @@ export function evaluatePreToolUse(payload, options = {}) {
     }
   }
 
-  // 2. Check shell commands (`deny` strictly precedes `force_ask`).
+  // 2. Check dynamic code/script snippets passed to MCP execution tools (e.g., Context Mode).
+  for (const snippet of extractMcpCodeSnippets(toolName, args)) {
+    if (SECRET_COMMAND_TOKEN_RE.test(snippet) || MCP_FORBIDDEN_DATA_CODE_RE.test(snippet)) {
+      return {
+        decision: 'deny',
+        reason:
+          'Chặn thực thi mã qua MCP truy cập tệp bí mật, CSDL SQLite hoặc thư mục data/ theo Zero-Secret Exposure.',
+      };
+    }
+  }
+
+  // 3. Check shell commands (`deny` strictly precedes `force_ask`).
   let pendingForceAsk = null;
   for (const cmdLine of extractCandidateCommands(args)) {
+    for (const patchedPath of extractApplyPatchPaths(cmdLine)) {
+      const normalized = normalizeCandidatePath(patchedPath, workspaceRoot, toolBaseCwd);
+      const forbiddenReason = isForbiddenTrackedPath(normalized);
+      if (forbiddenReason !== null) {
+        return {
+          decision: 'deny',
+          reason: formatForbiddenPathReason(normalized || patchedPath, forbiddenReason),
+        };
+      }
+    }
+
     for (const seg of splitShellSegments(cmdLine)) {
       const tokens = tokenizeSegment(seg);
       for (const tok of filterNonProseTokens(tokens)) {
@@ -805,7 +1007,10 @@ export function evaluatePreToolUse(payload, options = {}) {
             repoRoot: toolBaseCwd,
             currentBranch: options.currentBranch,
           })
-        : evaluateNonGitSegment(tokens);
+        : evaluateNonGitSegment(tokens, {
+            workspaceRoot,
+            baseCwd: toolBaseCwd,
+          });
       if (!verdict) continue;
       if (verdict.decision === 'deny') {
         return verdict;
@@ -821,6 +1026,26 @@ export function evaluatePreToolUse(payload, options = {}) {
   }
 
   return { decision: 'allow' };
+}
+
+/**
+ * Format a `PreToolUse` verdict into OpenAI Codex strict `hookSpecificOutput` JSON.
+ *
+ * @param {{ decision: 'allow' | 'deny' | 'force_ask'; reason?: string }} verdict
+ * @returns {Record<string, unknown>}
+ */
+export function formatCodexPreToolUseResult(verdict) {
+  if (!verdict || verdict.decision === 'allow') {
+    return {};
+  }
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: verdict.decision === 'force_ask' ? 'ask' : 'deny',
+      permissionDecisionReason:
+        verdict.reason ?? 'Chặn bởi chính sách bảo mật PreToolUse của Anesthesia Study Hub.',
+    },
+  };
 }
 
 /**
@@ -885,7 +1110,11 @@ export function runAgentHooksCli(argv = process.argv.slice(2), options = {}) {
       payload = JSON.parse(rawStdin);
     } catch (err) {
       stderr.write(`[agent-hooks] Invalid JSON on stdin: ${String(err)}\n`);
-      stdout.write(mode === 'session-start' ? '{}\n' : '{"decision":"allow"}\n');
+      stdout.write(
+        mode === 'session-start' || mode === 'codex-pre-tool-use'
+          ? '{}\n'
+          : '{"decision":"allow"}\n',
+      );
       return 0;
     }
   }
@@ -896,13 +1125,21 @@ export function runAgentHooksCli(argv = process.argv.slice(2), options = {}) {
     return 0;
   }
 
+  if (mode === 'codex-pre-tool-use') {
+    const out = formatCodexPreToolUseResult(evaluatePreToolUse(payload, { cwd: options.cwd }));
+    stdout.write(`${JSON.stringify(out)}\n`);
+    return 0;
+  }
+
   if (mode === 'session-start') {
     const out = buildSessionStartResult(payload, { cwd: options.cwd });
     stdout.write(`${JSON.stringify(out)}\n`);
     return 0;
   }
 
-  stderr.write(`Usage: node scripts/agent-hooks.mjs <pre-tool-use|session-start> (got: ${String(mode)})\n`);
+  stderr.write(
+    `Usage: node scripts/agent-hooks.mjs <pre-tool-use|codex-pre-tool-use|session-start> (got: ${String(mode)})\n`,
+  );
   stdout.write('{}\n');
   return 0;
 }

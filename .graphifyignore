@@ -1,0 +1,57 @@
+# .graphifyignore — Rào chắn AST & Tài liệu cục bộ cho Graphify (Zero-Secret Exposure)
+
+# 1. Zero-Secret & Dữ liệu học tập người dùng (BẮT BUỘC)
+/data/
+.env
+.env.*
+!.env.example
+local.properties
+src-tauri/gen/android/keystore.properties
+*.jks
+*.keystore
+*.dpapi
+*.sqlite
+*.sqlite-*
+**/private-qa-app/
+**/private-qbank.bin
+
+# 2. Build artifacts, Vendored binaries & QA dumps
+/target/
+/node_modules/
+/scripts/qa/node_modules/
+/dist/
+/dist-win/
+/dist-portable/
+/build/
+**/build/
+.gradle/
+.kotlin/
+/src-tauri/vendor/pdfium/
+/src-tauri/gen/android/app/src/main/jniLibs/
+/crates/ash-android-bridge/android/.tauri/
+/artifacts/
+/docs/design/ui-v2.1/codex/
+
+# 3. Đệm công cụ AI, Lockfiles & Tài nguyên nhị phân
+.claude/
+.codex/
+.superpowers/
+.graphify/
+graphify-out/
+.archify/
+.context-mode/
+.rtk/
+package-lock.json
+scripts/qa/package-lock.json
+Cargo.lock
+*.pdf
+*.zip
+*.apk
+*.aab
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.woff2
+*.ttf
+*.otf

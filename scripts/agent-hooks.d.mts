@@ -26,13 +26,21 @@ export interface RunAgentHookCliOptions extends EvaluateHookOptions {
   stderr?: AgentHookStream;
 }
 
+export interface CodexPreToolUseHookResult {
+  hookSpecificOutput?: {
+    hookEventName: 'PreToolUse';
+    permissionDecision: 'deny' | 'ask';
+    permissionDecisionReason: string;
+  };
+}
+
 export function normalizeCandidatePath(
   rawPath: string,
   repoRoot?: string,
   baseCwd?: string,
 ): string;
 
-export function extractCandidatePaths(args: unknown): string[];
+export function extractCandidatePaths(args: unknown, toolName?: string): string[];
 
 export function extractCandidateCommands(args: unknown): string[];
 
@@ -40,6 +48,10 @@ export function evaluatePreToolUse(
   payload: Record<string, unknown>,
   options?: EvaluateHookOptions,
 ): PreToolUseDecision;
+
+export function formatCodexPreToolUseResult(
+  verdict: PreToolUseDecision,
+): CodexPreToolUseHookResult;
 
 export function buildSessionStartResult(
   payload: Record<string, unknown>,

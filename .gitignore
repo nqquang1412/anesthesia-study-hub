@@ -28,3 +28,10 @@ src-tauri/gen/android/keystore.properties
 /artifacts/
 **/private-qa-app/
 **/private-qbank.bin
+.claude/
+.codex/
+.graphify/
+graphify-out/
+.archify/
+.context-mode/
+.rtk/

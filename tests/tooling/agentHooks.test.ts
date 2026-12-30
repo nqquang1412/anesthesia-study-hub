@@ -4,6 +4,7 @@ import {
   evaluatePreToolUse,
   extractCandidateCommands,
   extractCandidatePaths,
+  formatCodexPreToolUseResult,
   normalizeCandidatePath,
   runAgentHooksCli,
 } from '../../scripts/agent-hooks.mjs';
@@ -297,6 +298,171 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       );
       expect(verdict.decision, `Expected allow on feature branch for "${bareCmd}"`).toBe('allow');
     }
+  });
+
+  it('unwraps_rtk_cli_wrappers_blocks_rtk_hooks_and_denies_direct_shell_data_reads', () => {
+    const repoRoot = 'd:\\Dev\\anesthesia-study-hub';
+
+    const deniedWrapped = [
+      'rtk init',
+      'rtk --quiet init --global',
+      'rtk git push origin main',
+      'rtk -q git push --force origin feat/471-test',
+      'rtk proxy git reset --hard HEAD~1',
+      'rtk git commit --no-verify -m "bypass"',
+      'rtk git commit -F .env.local',
+      'Get-Content data/ui-prefs.json',
+      'Get-ChildItem d:\\Dev\\anesthesia-study-hub\\data',
+      'sqlite3 data/db/anesthesia.sqlite ".tables"',
+      'rtk rg token ./data',
+    ];
+    for (const cmdLine of deniedWrapped) {
+      const verdict = evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: { name: 'run_command', args: { CommandLine: cmdLine } },
+      });
+      expect(verdict.decision, `Expected deny for "${cmdLine}"`).toBe('deny');
+    }
+
+    const forceAskWrapped = [
+      'rtk gh pr merge 471 --merge --delete-branch',
+      'rtk gh release create v0.6.0',
+      'rtk adb -s fc1221ce shell pm clear app.anesthesiastudyhub.rs',
+      'rtk Remove-Item -Recurse -Force data',
+    ];
+    for (const cmdLine of forceAskWrapped) {
+      const verdict = evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: { name: 'run_command', args: { CommandLine: cmdLine } },
+      });
+      expect(verdict.decision, `Expected force_ask for "${cmdLine}"`).toBe('force_ask');
+    }
+
+    const allowedWrapped = [
+      'rtk cargo test --workspace --locked',
+      'rtk cargo clippy --workspace --locked --all-targets -- -D warnings',
+      'rtk npx tsc --noEmit',
+      'rtk npm test -- --run',
+      'rtk git commit -m "docs: mention .env.local rule"',
+    ];
+    for (const cmdLine of allowedWrapped) {
+      const verdict = evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: { name: 'run_command', args: { CommandLine: cmdLine } },
+      });
+      expect(verdict.decision, `Expected allow for "${cmdLine}"`).toBe('allow');
+    }
+  });
+
+  it('guards_context_mode_mcp_code_and_codex_pre_tool_use_contract', () => {
+    const repoRoot = 'd:\\Dev\\anesthesia-study-hub';
+
+    // 1. Context Mode / MCP snake_case `file_path` and dynamic `code` execution guards
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: {
+          name: 'mcp_context-mode_index',
+          args: { file_path: `${repoRoot}\\data\\ui-prefs.json` },
+        },
+      }).decision,
+    ).toBe('deny');
+
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: {
+          name: 'mcp_context-mode_execute',
+          args: { language: 'python', code: "print(open('.env.local').read())" },
+        },
+      }).decision,
+    ).toBe('deny');
+
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: {
+          name: 'call_mcp_tool',
+          args: {
+            ServerName: 'context-mode',
+            ToolName: 'execute',
+            Arguments: JSON.stringify({ code: "fs.readdirSync('./data/secrets')" }),
+          },
+        },
+      }).decision,
+    ).toBe('deny');
+
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: {
+          name: 'mcp_context-mode_execute',
+          args: {
+            language: 'javascript',
+            code: "const data = fs.readFileSync('artifacts/gradle.log', 'utf8'); console.log(data.length);",
+          },
+        },
+      }).decision,
+    ).toBe('allow');
+
+    // 2. OpenAI Codex PreToolUse payload (`tool_name`, `tool_input`, `apply_patch`) + CLI mode
+    expect(
+      evaluatePreToolUse({
+        hook_event_name: 'PreToolUse',
+        cwd: repoRoot,
+        tool_name: 'apply_patch',
+        tool_input: {
+          patch: '*** Begin Patch\n*** Update File: .env.local\n@@\n-A=1\n+A=2\n*** End Patch',
+        },
+      }).decision,
+    ).toBe('deny');
+
+    expect(
+      evaluatePreToolUse({
+        hook_event_name: 'PreToolUse',
+        cwd: repoRoot,
+        tool_name: 'apply_patch',
+        tool_input: {
+          patch:
+            '*** Begin Patch\n*** Update File: docs/RUNBOOK.md\n@@\n+Never read .env.local or data/secrets\n*** End Patch',
+        },
+      }).decision,
+    ).toBe('allow');
+
+    const codexDenyOuts: string[] = [];
+    expect(
+      runAgentHooksCli(['codex-pre-tool-use'], {
+        cwd: repoRoot,
+        stdinText: JSON.stringify({
+          hook_event_name: 'PreToolUse',
+          cwd: repoRoot,
+          tool_name: 'Bash',
+          tool_input: { command: 'rtk git push origin main' },
+        }),
+        stdout: { write: (c: string) => codexDenyOuts.push(c) },
+        stderr: { write: () => undefined },
+      }),
+    ).toBe(0);
+    expect(JSON.parse(codexDenyOuts.join('').trim())).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining('main'),
+      },
+    });
+
+    const codexAsk = formatCodexPreToolUseResult({
+      decision: 'force_ask',
+      reason: 'PO approval required',
+    });
+    expect(codexAsk).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'ask',
+        permissionDecisionReason: 'PO approval required',
+      },
+    });
+    expect(formatCodexPreToolUseResult({ decision: 'allow' })).toEqual({});
   });
 });
 
