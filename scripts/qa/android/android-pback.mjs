@@ -174,7 +174,10 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   );
   if (overlayEv.logdDisabled && !(allowStableOverlay && overlayEval.status === 'PASS')) {
     report.logcatStatus = deviceLogdDisabled;
-  } else if ((overlayEv.eventsOnly || allowStableOverlay) && !report.logcatStatus) {
+  } else if (allowStableOverlay && overlayEval.status === 'PASS') {
+    report.overlay.logcatStatus = eventsOnly;
+    if (!report.logcatStatus) report.logcatStatus = eventsOnly;
+  } else if (overlayEv.eventsOnly && !report.logcatStatus) {
     report.logcatStatus = eventsOnly;
   }
   Object.assign(report.overlay, {

@@ -254,7 +254,7 @@ export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedP
   } catch (e) {
     const isDevice = Boolean(a.usb && typeof a.verifyDevice === 'function');
     if (!isDevice || !(e instanceof Missing) || !/^Thiếu mốc .+ trong logcat$/.test(e.message)) throw e;
-    const mainRaw = a.adb(['logcat', '-b', 'main', '-d', '-v', 'threadtime'], true);
+    const mainRaw = a.adb(['logcat', '-b', 'main', '-d', '-v', 'threadtime', '-T', mark.since], true);
     if (mainRaw == null || hasRealLogcatLines(mainRaw)) throw e;
     const until = deviceClock(a);
     const supportsEventsFallback = mark.tag === 'ASH_QA_V9' || mark.tag === 'ASH_QA_PBACK';

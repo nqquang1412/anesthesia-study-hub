@@ -1458,7 +1458,7 @@ test('captureDeviceExitEvidence và v9Summary · chỉ fallback exit-info khi th
   const devNonEmpty = {
     ...devEmpty,
     adb(args) {
-      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'main' && args.length === 6) {
+      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'main' && args[6] === '-T' && args[7] === mark.since && args.length === 8) {
         return '12-19 22:35:01.000 100 100 I Tag: line';
       }
       return '';
@@ -1694,7 +1694,13 @@ test('PBACK #458 · fallback events + exit-info + DropBox khi ROM ZTE chỉ tr�
     },
     adb(args) {
       assertDeviceCommand(args, {});
-      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'main' && args.length === 6) return mainOutput;
+      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'main' && args[6] === '-T' && args[7] === mark.since && args.length === 8) {
+        return mainOutput;
+      }
+      // Nếu thiếu -T mark.since, mô phỏng ROM ZTE giữ >1 MB log boot cũ (02-24) để chặn hồi quy thiếu -T.
+      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'main' && args.length === 6) {
+        return '02-24 12:51:58.517 950 950 W linker : stale boot log';
+      }
       if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'events') return eventsOutput;
       if (args[0] === 'logcat') return mainOutput;
       if (args[0] === 'shell' && args[3] === 'exit-info') return cleanExitDump;
@@ -1919,6 +1925,7 @@ test('PBACK #458 · runPredictiveBack đầu-cuối đạt cả đường LOGCAT
   assert.equal(zte.result.home.status, 'PASS');
   assert.equal(zte.result.overlay.status, 'PASS');
   assert.equal(zte.result.logcatStatus, eventsOnly);
+  assert.equal(zte.result.overlay.logcatStatus, eventsOnly);
 
   // (c) Pha overlay gặp lỗi đọc buffer events -> fail-closed ném Missing (NOT_TESTED), không tự chấm PASS.
   await assert.rejects(
