@@ -1,6 +1,6 @@
 # Kiến trúc Hệ thống Sống (`ARCHITECTURE.md`) — Anesthesia Study Hub RS
 
-> Tài liệu này mô tả mã nguồn trên nhánh `main`. Bản phát hành [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) tại `603c8de6` có 151 lệnh IPC. Sau [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) và [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388), `main` có thêm `resource_pin` (152 lệnh IPC) và hiện mang số ứng viên `0.6.0` (Android `versionCode 6000`), chưa phát hành. Đối chiếu theo SHA và mốc phát hành chính thức gần nhất là `v0.5.2`.
+> Tài liệu này mô tả kiến trúc của bản `v0.6.0` đang chuẩn bị phát hành ([#477](https://github.com/nqquang1412/anesthesia-study-hub/issues/477); Android `versionCode 6000`, `152` lệnh IPC với `resource_pin` sau [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) và [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388)). Bản phát hành chính thức gần nhất là [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) tại `603c8de6` (`151` lệnh IPC).
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TB
 
 | Crate / Thư mục | Phiên bản | Vai trò chính & Điểm neo trong mã nguồn |
 | :--- | :---: | :--- |
-| [`crates/ash-core`](../crates/ash-core/Cargo.toml) | `0.1.0` | Nghiệp vụ thuần Rust (`67` tệp `.rs`): SQLite `Schema v1` (`schema_v1.rs`), `qbank/`, `srs/` (FSRS-5), `analytics/`, `flashcards/` (Cloze & media `<= 5 MiB`), `library/` (`PdfEngine` + `cross_book.rs`), `knowledge/` (`aho-corasick`), `svg/` (`resvg` + font `Arimo`), `backup/`, `resources/` (`R1` pack & OSCE/Handbook), `cram.rs`, `insights.rs`, `studio.rs`. |
+| [`crates/ash-core`](../crates/ash-core/Cargo.toml) | `0.1.0` | Nghiệp vụ thuần Rust (`67` tệp `.rs`): SQLite `Schema v1` (`schema_v1.rs`), `qbank/`, `srs/` (FSRS-5), `analytics/`, `flashcards/` (Cloze & media `<= 5 MiB`), `library/` (`PdfEngine` + `cross_book.rs`), `knowledge/` (`aho-corasick`), `svg/` (`resvg` + font `Arimo`), `backup/`, `resources/` (`51` mục `R1`/`R2`/`R3` & OSCE/Sổ tay), `cram.rs`, `insights.rs`, `studio.rs`. |
 | [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
 | [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
 | [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
