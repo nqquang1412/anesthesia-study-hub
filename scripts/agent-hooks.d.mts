@@ -29,7 +29,7 @@ export interface RunAgentHookCliOptions extends EvaluateHookOptions {
 export interface CodexPreToolUseHookResult {
   hookSpecificOutput?: {
     hookEventName: 'PreToolUse';
-    permissionDecision: 'deny' | 'ask';
+    permissionDecision: 'deny';
     permissionDecisionReason: string;
   };
 }

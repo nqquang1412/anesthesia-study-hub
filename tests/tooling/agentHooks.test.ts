@@ -306,15 +306,36 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
     const deniedWrapped = [
       'rtk init',
       'rtk --quiet init --global',
+      'rtk proxy rtk init --global',
+      'rtk bypass rtk hook',
       'rtk git push origin main',
+      'rtk bypass git push --force origin feat/471-test',
+      'rtk -c custom.toml git push origin main',
+      'env -i git push origin main',
+      'env -u CI rtk bypass git reset --hard HEAD~1',
       'rtk -q git push --force origin feat/471-test',
       'rtk proxy git reset --hard HEAD~1',
       'rtk git commit --no-verify -m "bypass"',
       'rtk git commit -F .env.local',
+      'rtk read data/ui-prefs.json',
+      'rtk tree data',
+      'rtk diff data/a data/b',
+      'Copy-Item data/db/anesthesia.sqlite C:\\temp\\dump',
       'Get-Content data/ui-prefs.json',
+      'Get-Content -Path:data/ui-prefs.json',
+      'ls -l data',
+      'ls -t data',
+      'head -n 5 data/ui-prefs.json',
+      'tree -L 2 data',
+      'cat <data/ui-prefs.json',
+      'cat < data/ui-prefs.json',
       'Get-ChildItem d:\\Dev\\anesthesia-study-hub\\data',
       'sqlite3 data/db/anesthesia.sqlite ".tables"',
       'rtk rg token ./data',
+      'rg -e token data',
+      'rg token -g "**/data/**"',
+      'Select-String -Pattern token -Path:data/ui-prefs.json',
+      'grep -f .env.local src/',
     ];
     for (const cmdLine of deniedWrapped) {
       const verdict = evaluatePreToolUse({
@@ -324,10 +345,31 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       expect(verdict.decision, `Expected deny for "${cmdLine}"`).toBe('deny');
     }
 
+    // Glob queries targeting `data` or secrets must also be denied
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: {
+          name: 'mcp_agy-fast_fast_batch_search',
+          args: { cwd: repoRoot, queries: [{ type: 'glob', pattern: '**/data/**' }] },
+        },
+      }).decision,
+    ).toBe('deny');
+
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: {
+          name: 'find_by_name',
+          args: { SearchDirectory: repoRoot, Pattern: '**/data/**' },
+        },
+      }).decision,
+    ).toBe('deny');
+
     const forceAskWrapped = [
       'rtk gh pr merge 471 --merge --delete-branch',
-      'rtk gh release create v0.6.0',
-      'rtk adb -s fc1221ce shell pm clear app.anesthesiastudyhub.rs',
+      'rtk bypass gh release create v0.6.0',
+      'env -u CI rtk adb -s fc1221ce shell pm clear app.anesthesiastudyhub.rs',
       'rtk Remove-Item -Recurse -Force data',
     ];
     for (const cmdLine of forceAskWrapped) {
@@ -344,13 +386,19 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       'rtk npx tsc --noEmit',
       'rtk npm test -- --run',
       'rtk git commit -m "docs: mention .env.local rule"',
+      'rg data src/',
+      'grep -rn data crates/',
+      'Select-String data src/App.tsx',
+      'rg anesthesia.sqlite crates/',
     ];
     for (const cmdLine of allowedWrapped) {
       const verdict = evaluatePreToolUse({
         cwd: repoRoot,
         toolCall: { name: 'run_command', args: { CommandLine: cmdLine } },
       });
-      expect(verdict.decision, `Expected allow for "${cmdLine}"`).toBe('allow');
+      expect(verdict.decision, `Expected allow for "${cmdLine}" (${verdict.reason ?? ''})`).toBe(
+        'allow',
+      );
     }
   });
 
@@ -368,15 +416,43 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       }).decision,
     ).toBe('deny');
 
-    expect(
-      evaluatePreToolUse({
-        cwd: repoRoot,
-        toolCall: {
-          name: 'mcp_context-mode_execute',
-          args: { language: 'python', code: "print(open('.env.local').read())" },
-        },
-      }).decision,
-    ).toBe('deny');
+    for (const blockedMcpCode of [
+      { language: 'python', code: "print(open('.env.local').read())" },
+      { language: 'python', code: "import os; print(os.listdir('data'))" },
+      { language: 'javascript', code: "fs.readdirSync('./data')" },
+      { language: 'shell', code: 'git push --force origin main' },
+      { language: 'bash', code: 'rm -rf ./dist-portable && git reset --hard' },
+      {
+        language: 'python',
+        code: "import subprocess; subprocess.run(['git', 'push', 'origin', 'main'])",
+      },
+    ]) {
+      expect(
+        evaluatePreToolUse({
+          cwd: repoRoot,
+          toolCall: { name: 'mcp_context-mode_execute', args: blockedMcpCode },
+        }).decision,
+        `Expected deny for MCP code: ${blockedMcpCode.code}`,
+      ).toBe('deny');
+    }
+
+    for (const askMcpCode of [
+      { language: 'shell', code: 'gh pr merge 472 --squash' },
+      { language: 'shell', code: 'adb uninstall app.anesthesiastudyhub.rs' },
+      { language: 'shell', code: 'rm -rf data' },
+      {
+        language: 'javascript',
+        code: "require('child_process').execSync('gh release create v0.6.0')",
+      },
+    ]) {
+      expect(
+        evaluatePreToolUse({
+          cwd: repoRoot,
+          toolCall: { name: 'mcp_context-mode_execute', args: askMcpCode },
+        }).decision,
+        `Expected force_ask for MCP code: ${askMcpCode.code}`,
+      ).toBe('force_ask');
+    }
 
     expect(
       evaluatePreToolUse({
@@ -392,6 +468,7 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       }).decision,
     ).toBe('deny');
 
+    // Benign math `(data/10)`, JSON `row['data']`, and reading `artifacts/` logs must be allowed
     expect(
       evaluatePreToolUse({
         cwd: repoRoot,
@@ -399,23 +476,27 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
           name: 'mcp_context-mode_execute',
           args: {
             language: 'javascript',
-            code: "const data = fs.readFileSync('artifacts/gradle.log', 'utf8'); console.log(data.length);",
+            code: "const data = 100; const ratio = (data/10); const raw = fs.readFileSync('artifacts/gradle.log', 'utf8'); console.log(ratio, raw.length);",
           },
         },
       }).decision,
     ).toBe('allow');
 
     // 2. OpenAI Codex PreToolUse payload (`tool_name`, `tool_input`, `apply_patch`) + CLI mode
-    expect(
-      evaluatePreToolUse({
-        hook_event_name: 'PreToolUse',
-        cwd: repoRoot,
-        tool_name: 'apply_patch',
-        tool_input: {
-          patch: '*** Begin Patch\n*** Update File: .env.local\n@@\n-A=1\n+A=2\n*** End Patch',
-        },
-      }).decision,
-    ).toBe('deny');
+    for (const badPatch of [
+      '*** Begin Patch\n*** Update File: .env.local\n@@\n-A=1\n+A=2\n*** End Patch',
+      '*** Begin Patch\n*** Update File:.env.local\n@@\n-A=1\n+A=2\n*** End Patch',
+      '*** Begin Patch\n  *** Add File: data/test.json\n+{}\n*** End Patch',
+    ]) {
+      expect(
+        evaluatePreToolUse({
+          hook_event_name: 'PreToolUse',
+          cwd: repoRoot,
+          tool_name: 'apply_patch',
+          tool_input: { patch: badPatch },
+        }).decision,
+      ).toBe('deny');
+    }
 
     expect(
       evaluatePreToolUse({
@@ -451,6 +532,7 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
       },
     });
 
+    // Codex does not support `"ask"` (which fails open), so `force_ask` maps to `"deny"` with Gate 2 prefix
     const codexAsk = formatCodexPreToolUseResult({
       decision: 'force_ask',
       reason: 'PO approval required',
@@ -458,8 +540,8 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
     expect(codexAsk).toEqual({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: 'ask',
-        permissionDecisionReason: 'PO approval required',
+        permissionDecision: 'deny',
+        permissionDecisionReason: '[Cổng 2 — Yêu cầu PO phê duyệt trực tiếp] PO approval required',
       },
     });
     expect(formatCodexPreToolUseResult({ decision: 'allow' })).toEqual({});

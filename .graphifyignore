@@ -7,6 +7,7 @@
 !.env.example
 local.properties
 src-tauri/gen/android/keystore.properties
+**/keystore.properties
 *.jks
 *.keystore
 *.dpapi
