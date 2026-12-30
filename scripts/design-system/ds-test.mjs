@@ -7,7 +7,7 @@ import ts from 'typescript';
 import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
-import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
+import { advance, allowedSites, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
 import { analyzeTypography, ENFORCED_SURFACES, EXISTING_FONT_SHORTHAND_DEBT, SETTINGS_SURFACES, STUDIO_SURFACES, STUDY_SETUP_SURFACES, TYPE_ROLES } from './ds-scale-check.mjs';
 import { deck, imeFile, imeNames, productFile, readSources } from './ds-source.mjs';
 
@@ -47,6 +47,30 @@ test('phạm vi bao gồm src/features và tách test, helper, fixture', () => {
   for (const file of [css, tsx, imeFile, 'src/testimonials.ts']) assert.ok(productFile(file));
   for (const file of ['src/__tests__/a.ts', 'src/a.spec.tsx', 'src/test/s.css', 'src/x.test.ts',
     'src/fixtures/f.ts', 'src/app/appSmokeFixture.ts', 'src/styles/testCss.ts']) assert.ok(!productFile(file));
+});
+
+test('v4 → v5 chỉ chuyển đúng hai style PDF sang nhóm có tên, vẫn khóa vị trí khác', async () => {
+  const pdf = 'src/features/library/PdfPageCanvas.tsx';
+  const old = ['6aad564562b2105bf93ec891', '8e2f48ed2dca4e6a1c132cfd'];
+  const current = ['9fd3c875fe9888469ed77354', '2c45572bb53dbb1f660340b8'];
+  const other = '117251ac049c05934cfaf3dc';
+  const sites = {
+    [pdf]: { style: [...old, other], 'style-expression': old },
+    [tsx]: { style: old },
+  };
+  const migrated = allowedSites({ version: 4, sites });
+  assert.deepEqual(migrated[pdf].style, [...current, other]);
+  assert.deepEqual(migrated[pdf]['style-expression'], old);
+  assert.deepEqual(migrated[tsx].style, old);
+  assert.deepEqual(sites[pdf].style, [...old, other]);
+  assert.deepEqual(allowedSites({ version: 5, sites }), sites);
+  assert.deepEqual(allowedSites({ version: 4, sites: { [pdf]: { style: [old[0]] } } })[pdf].style, [current[0]]);
+
+  const moved = await changed(tsx, s => s.replace('className="min-h-touch', 'role="group" className="min-h-touch'));
+  for (const version of [4, 5]) {
+    const issues = check(moved, snapshot(moved), snapshot(original, ['RM-15'], version));
+    assert.ok(issues.some(d => d.rule === 'style'));
+  }
 });
 
 test('đổi thứ tự đọc, import, dòng và chú thích không chuyển nợ', async () => {
@@ -1825,7 +1849,7 @@ test('#228 · ds-tokens quy đổi rounded-* có tên và chặn tiền tố not
     rejects(bad, '@media');
   }
 
-  // Nâng mốc v3→v4: đổi riêng rounded-md sang rounded-lg/sm trên tổ tiên nợ cũ được chấp nhận; v4→v4 vẫn khóa chặt.
+  // Chỉ khi nâng từ v3 mới cho đổi rounded-md sang rounded-lg/sm trên tổ tiên nợ cũ.
   const v3Before = await changed(tsx, s => s.replace('className="min-h-touch', 'className="rounded-md min-h-touch'));
   const v3After = await changed(tsx, s => s.replace('className="min-h-touch', 'className="rounded-lg min-h-touch'));
   assert.deepEqual(check(v3After, snapshot(v3After), snapshot(v3Before, ['RM-15'], 3)), []);
