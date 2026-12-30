@@ -1,8 +1,37 @@
 import { clean, delay, Missing, need } from '../shared/common.mjs';
 import { pkg, qaPkg } from './android-host.mjs';
-import { appPid, captureDeviceExitEvidence, deviceClock, deviceLogdDisabled, markLog } from './android-exit.mjs';
+import { appPid, captureDeviceExitEvidence, deviceClock, deviceLogdDisabled, eventsOnly, markLog } from './android-exit.mjs';
 import { dashboard, goHome } from './android-home.mjs';
 import { find } from '../shared/measure.mjs';
+
+export function evaluatePbackPhase(conditionOk, ev, trial) {
+  if (ev.logdDisabled || ev.eventsOnly) {
+    const crash = Boolean(
+      ev.exitCrash ||
+      ev.eventsCrash ||
+      ev.pidChanged ||
+      trial.crashEvidence?.status === 'PRODUCT_BUG_REPRODUCED',
+    );
+    if (crash || !conditionOk) {
+      return { crash, status: 'PRODUCT_BUG_REPRODUCED', reason: null };
+    }
+    if (ev.eventsOnly && trial.crashEvidence?.status === 'PASS') {
+      return { crash: false, status: 'PASS', reason: null };
+    }
+    return {
+      crash: false,
+      status: 'NOT_TESTED',
+      reason: trial.crashEvidence?.reason || 'Thiếu đối chứng events/DropBox khi logd tắt',
+    };
+  }
+  const lc = trial.logcat;
+  const crash = Boolean(lc?.FORTIFY || lc?.fatal || lc?.died || lc?.ANR);
+  return {
+    crash,
+    status: conditionOk && !crash ? 'PASS' : 'PRODUCT_BUG_REPRODUCED',
+    reason: null,
+  };
+}
 
 export function isNonAppActivity(topComponent) {
   if (!topComponent || typeof topComponent !== 'string') return false;
@@ -56,6 +85,7 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   const homePidBefore = appPid(a);
   const homeSince = deviceClock(a);
   const homeMark = markLog(a, 'ASH_QA_PBACK');
+  report.home.gestureEpochMs = Number(homeMark.since.split('.')[0]) * 1000;
   await swipeBackFromLeftEdge(a, c, 'home', pause, report);
   await pause(1500);
   const homeTopAfter = a.top();
@@ -64,24 +94,28 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   const homePidAfter = appPid(a);
   const homeEv = captureDeviceExitEvidence(a, c, 'pback-home', report.home, homeMark, homePidBefore, homePidAfter, homeSince);
   if (homeEv.logdDisabled) report.logcatStatus = deviceLogdDisabled;
-  const homeLc = report.home.logcat;
-  const homeCrash = homeEv.logdDisabled
-    ? Boolean(homeEv.exitCrash || homeEv.pidChanged)
-    : Boolean(homeLc?.FORTIFY || homeLc?.fatal || homeLc?.died || homeLc?.ANR);
+  else if (homeEv.eventsOnly && !report.logcatStatus) report.logcatStatus = eventsOnly;
+  const homeEval = evaluatePbackPhase(homeExited, homeEv, report.home);
   Object.assign(report.home, {
     pidBefore: homePidBefore,
     pidAfter: homePidAfter,
     topAfter: homeTopAfter,
     exitedToLauncher: homeExited,
-    crash: homeCrash,
-    status: homeExited && !homeCrash ? 'PASS' : 'PRODUCT_BUG_REPRODUCED',
+    crash: homeEval.crash,
+    status: homeEval.status,
+    ...(homeEval.reason && { reason: homeEval.reason }),
   });
   c.step('pback-home', {
     exitedToLauncher: homeExited,
-    crash: homeCrash,
+    crash: homeEval.crash,
     topAfter: homeTopAfter,
     previewVisual: 'MANUAL_REVIEW',
-    ...(homeEv.logdDisabled && { logcatStatus: deviceLogdDisabled, exitReason: report.home.exitReason ?? null }),
+    ...((homeEv.logdDisabled || homeEv.eventsOnly) && {
+      logcatStatus: report.home.logcatStatus,
+      exitReason: report.home.exitReason ?? null,
+      crashEvidence: report.home.crashEvidence?.status ?? null,
+    }),
+    ...(homeEval.reason && { reason: homeEval.reason }),
     status: report.home.status,
   });
 
@@ -101,6 +135,7 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   const overlayPidBefore = appPid(a);
   const overlaySince = deviceClock(a);
   const overlayMark = markLog(a, 'ASH_QA_PBACK');
+  report.overlay.gestureEpochMs = Number(overlayMark.since.split('.')[0]) * 1000;
   await swipeBackFromLeftEdge(a, c, 'overlay', pause, report);
   await pause(1200);
   const stayedInApp = a.active();
@@ -117,31 +152,42 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   const overlayPidAfter = appPid(a);
   const overlayEv = captureDeviceExitEvidence(a, c, 'pback-overlay', report.overlay, overlayMark, overlayPidBefore, overlayPidAfter, overlaySince);
   if (overlayEv.logdDisabled) report.logcatStatus = deviceLogdDisabled;
-  const ovLc = report.overlay.logcat;
-  const overlayCrash = overlayEv.logdDisabled
-    ? Boolean(overlayEv.exitCrash || overlayEv.pidChanged)
-    : Boolean(ovLc?.FORTIFY || ovLc?.fatal || ovLc?.died || ovLc?.ANR);
+  else if (overlayEv.eventsOnly && !report.logcatStatus) report.logcatStatus = eventsOnly;
+  const overlayEval = evaluatePbackPhase(stayedInApp && overlayDismissed && returnedDashboard, overlayEv, report.overlay);
   Object.assign(report.overlay, {
     kind: overlayKind,
     stayedInApp,
     overlayDismissed,
     returnedDashboard,
-    crash: overlayCrash,
-    status: stayedInApp && overlayDismissed && returnedDashboard && !overlayCrash ? 'PASS' : 'PRODUCT_BUG_REPRODUCED',
+    crash: overlayEval.crash,
+    status: overlayEval.status,
+    ...(overlayEval.reason && { reason: overlayEval.reason }),
   });
   c.step('pback-overlay', {
     kind: overlayKind,
     stayedInApp,
     overlayDismissed,
     returnedDashboard,
-    crash: overlayCrash,
+    crash: overlayEval.crash,
     previewVisual: 'MANUAL_REVIEW',
-    ...(overlayEv.logdDisabled && { logcatStatus: deviceLogdDisabled, exitReason: report.overlay.exitReason ?? null }),
+    ...((overlayEv.logdDisabled || overlayEv.eventsOnly) && {
+      logcatStatus: report.overlay.logcatStatus,
+      exitReason: report.overlay.exitReason ?? null,
+      crashEvidence: report.overlay.crashEvidence?.status ?? null,
+    }),
+    ...(overlayEval.reason && { reason: overlayEval.reason }),
     status: report.overlay.status,
   });
 
   try { await goHome(a, c, pause); }
   catch (e) { report.cleanupNote = clean(e); }
 
-  return report.home.status !== 'PASS' || report.overlay.status !== 'PASS';
+  if (report.home.status === 'PRODUCT_BUG_REPRODUCED' || report.overlay.status === 'PRODUCT_BUG_REPRODUCED') {
+    return true;
+  }
+  need(
+    report.home.status === 'PASS' && report.overlay.status === 'PASS',
+    report.home.reason || report.overlay.reason || 'PBACK thiếu bằng chứng xác minh khi logd tắt',
+  );
+  return false;
 }

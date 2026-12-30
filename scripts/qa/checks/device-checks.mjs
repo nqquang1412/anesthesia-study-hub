@@ -31,13 +31,13 @@ import { readUiPrefsFile, runColdStart } from '../android/android-cold-start.mjs
 import { findEditorVerifyCheckbox } from '../android/android-ime.mjs';
 import { deviceProfiles, imeReport } from '../shared/ime-measure.mjs';
 import { evaluateViField, parseImeLayout, viFields, viTargetText } from '../android/android-ime-vi.mjs';
-import { isNonAppActivity, runPredictiveBack, swipeBackFromLeftEdge } from '../android/android-pback.mjs';
+import { evaluatePbackPhase, isNonAppActivity, runPredictiveBack, swipeBackFromLeftEdge } from '../android/android-pback.mjs';
 import { findSafFileNode, restoreSeedDevice, seedPreflight } from '../android/android-seed.mjs';
 import { destination, findBookMenuButton, title, v11ImagesComplete } from '../android/android-v11.mjs';
 import { requireAvdSeed, screen, stopQaIfRunning } from '../android/android.mjs';
 import { installHelper } from '../android/ax-hold.mjs';
 import { measure, parse, v9Summary } from '../shared/measure.mjs';
-import { captureDeviceExitEvidence, deviceCrashEvidence, deviceLogdDisabled, parseExitEvents } from '../android/android-exit.mjs';
+import { captureDeviceExitEvidence, deviceCrashEvidence, deviceLogdDisabled, eventsOnly, hasRealLogcatLines, parseExitEvents } from '../android/android-exit.mjs';
 
 test('Seed NP05J · WebView 159 tách nhãn CheckBox trong preflight ZIP ngoài', () => {
   const header = ['Kiểm tra & xác nhận khôi phục dữ liệu','Tệp ZIP ngoài:', 'ash_ui_audit_seed.zip',
@@ -1659,4 +1659,105 @@ test('clean và dumpAx · không cắt cụt CLASSPATH ax.jar:/system, retry l�
     }),
   });
   await assert.rejects(() => sFg.dump(), /ASH_FOREGROUND_ERROR/);
+});
+
+test('PBACK #458 · fallback events + exit-info + DropBox khi ROM ZTE chỉ trả header logcat và giữ nguyên chốt chặn chặt', () => {
+  assert.equal(hasRealLogcatLines(''), false);
+  assert.equal(hasRealLogcatLines('--------- beginning of main\n'), false);
+  assert.equal(hasRealLogcatLines('--------- beginning of system\r\n--------- beginning of main\r\n  '), false);
+  assert.equal(hasRealLogcatLines('--------- beginning of main\n12-30 10:00:00.000 100 100 I Tag: real'), true);
+
+  const logs = {};
+  const c = { log(k, v) { logs[k] = v; return k + '.txt'; } };
+  const mark = { since: '1700000000.000', marker: '11111111-2222-4333-8444-555555555555', tag: 'ASH_QA_PBACK' };
+  const emptyDropbox = (date, tag) =>
+    `Drop box contents: 0 entries\nSearching for: ${date} ${tag}\n(No entries found.)\n`;
+  const cleanExitDump = [
+    'ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)',
+    '  package: ' + qaPkg,
+  ].join('\n');
+  const anchorEvent = `1700000001.100  1000  1000 I wm_on_paused_called: [0,${qaPkg}/app.anesthesiastudyhub.rs.MainActivity,performPause,0]`;
+  const crashEvent = `1700000001.200  1000  1000 I am_crash: [0,501,${qaPkg},0,RuntimeException]`;
+
+  const makeDevice = ({ mainOutput, eventsOutput, dropboxClean = true }) => ({
+    usb: true,
+    name: qaPkg,
+    verifyDevice() {},
+    shell(...args) {
+      assertDeviceCommand(['shell', ...args], {});
+      if (args[0] === 'date' && args[1] === '+%Y-%m-%dT%H:%M:%S') return '2026-12-30T10:00:05';
+      if (args[0] === 'date' && args[1] === '+%s') return '1700000005';
+      if (args[0] === 'dumpsys' && args[1] === 'dropbox') {
+        return dropboxClean ? emptyDropbox(args[2], args[3]) : 'Permission Denial';
+      }
+      return '';
+    },
+    adb(args) {
+      assertDeviceCommand(args, {});
+      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'main' && args.length === 6) return mainOutput;
+      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'events') return eventsOutput;
+      if (args[0] === 'logcat') return mainOutput;
+      if (args[0] === 'shell' && args[3] === 'exit-info') return cleanExitDump;
+      return '';
+    },
+  });
+
+  // 1. ROM ZTE chỉ trả header beginning of main + events có anchor + exit-info & DropBox sạch -> EVENTS_ONLY & PASS.
+  const trialPass = { gestureEpochMs: 1700000000000 };
+  const evPass = captureDeviceExitEvidence(
+    makeDevice({ mainOutput: '--------- beginning of main\n', eventsOutput: anchorEvent }),
+    c, 'pback-home', trialPass, mark, '501', '501', '2026-12-30 10:00:00',
+  );
+  assert.equal(evPass.eventsOnly, true);
+  assert.equal(evPass.logdDisabled, false);
+  assert.equal(evPass.eventsCrash, false);
+  assert.equal(trialPass.logcatStatus, eventsOnly);
+  assert.equal(trialPass.crashEvidence.status, 'PASS');
+  assert.deepEqual(evaluatePbackPhase(true, evPass, trialPass), { crash: false, status: 'PASS', reason: null });
+
+  // 2. Không có anchor events (hoặc DropBox thiếu quyền) -> NOT_TESTED, không tự chấm PASS.
+  const trialNoAnchor = { gestureEpochMs: 1700000000000 };
+  const evNoAnchor = captureDeviceExitEvidence(
+    makeDevice({ mainOutput: '--------- beginning of main\n', eventsOutput: '' }),
+    c, 'pback-no-anchor', trialNoAnchor, mark, '501', '501', '2026-12-30 10:00:00',
+  );
+  assert.equal(evNoAnchor.logdDisabled, true);
+  assert.equal(evaluatePbackPhase(true, evNoAnchor, trialNoAnchor).status, 'NOT_TESTED');
+
+  const trialBadDropbox = { gestureEpochMs: 1700000000000 };
+  const evBadDropbox = captureDeviceExitEvidence(
+    makeDevice({ mainOutput: '--------- beginning of main\n', eventsOutput: anchorEvent, dropboxClean: false }),
+    c, 'pback-bad-dropbox', trialBadDropbox, mark, '501', '501', '2026-12-30 10:00:00',
+  );
+  assert.equal(trialBadDropbox.crashEvidence.status, 'NOT_TESTED');
+  assert.equal(evaluatePbackPhase(true, evBadDropbox, trialBadDropbox).status, 'NOT_TESTED');
+
+  // 3. Có am_crash trong events -> eventsCrash=true và PRODUCT_BUG_REPRODUCED.
+  const trialEventsCrash = { gestureEpochMs: 1700000000000 };
+  const evCrash = captureDeviceExitEvidence(
+    makeDevice({ mainOutput: '--------- beginning of main\n', eventsOutput: `${anchorEvent}\n${crashEvent}` }),
+    c, 'pback-crash', trialEventsCrash, mark, '501', '501', '2026-12-30 10:00:00',
+  );
+  assert.equal(evCrash.eventsCrash, true);
+  assert.equal(evaluatePbackPhase(true, evCrash, trialEventsCrash).status, 'PRODUCT_BUG_REPRODUCED');
+
+  // 4. Có dòng log thật trong main -> vẫn ném Missing (không che lỗi).
+  assert.throws(
+    () => captureDeviceExitEvidence(
+      makeDevice({ mainOutput: '--------- beginning of main\n12-30 10:00:01.000 100 100 I System: ok', eventsOutput: anchorEvent }),
+      c, 'pback-real-main', { gestureEpochMs: 1700000000000 }, mark, '501', '501', '2026-12-30 10:00:00',
+    ),
+    /Thiếu mốc PBACK trong logcat/,
+  );
+
+  // 5. Trên AVD (usb=false), kể cả chỉ có header beginning of main vẫn giữ nguyên ném lỗi.
+  const avdHeaderOnly = {
+    usb: false, name: qaPkg,
+    shell() { return ''; },
+    adb() { return '--------- beginning of main\n'; },
+  };
+  assert.throws(
+    () => captureDeviceExitEvidence(avdHeaderOnly, c, 'pback-avd', { gestureEpochMs: 1700000000000 }, mark, '501', '501', '2026-12-30 10:00:00'),
+    /Thiếu mốc PBACK trong logcat/,
+  );
 });
