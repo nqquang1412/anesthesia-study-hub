@@ -698,8 +698,7 @@ export function PdfPageCanvas({
       {/* Transparent PDFium line-aligned character/word selection layer */}
       <div
         ref={textLayerRef}
-        role="group"
-        aria-label={`Lớp chữ chọn văn bản trang ${pageIndex + 1}`}
+        role="group" aria-label={`Lớp chữ chọn văn bản trang ${pageIndex + 1}`}
         className="absolute inset-0 z-(--z-content) overflow-hidden"
       >
         {textLines.map((line, idx) => {
@@ -733,8 +732,7 @@ export function PdfPageCanvas({
       {pageLinks.length > 0 && !disableSelection && hasActivateLinkHandler && (
         <div
           className="pdf-link-layer pointer-events-none absolute inset-0 z-(--z-toolbar)"
-          role="group"
-          aria-label={`Liên kết trong trang ${pageIndex + 1}`}
+          role="group" aria-label={`Liên kết trong trang ${pageIndex + 1}`}
         >
           {pageLinks.map((link, idx) => {
             const label =
