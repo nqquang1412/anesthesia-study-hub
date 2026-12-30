@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ashApi, type QBankFilterCatalog, type QuestionPoolFilter } from '../../lib/tauriApi';
+import {
+  ashApi,
+  type QBankFilterCatalog,
+  type QBankLessonKey,
+  type QuestionPoolFilter,
+} from '../../lib/tauriApi';
+
+const EMPTY_LESSON_KEYS: readonly QBankLessonKey[] = [];
 
 type SharedCountEntry = {
   promise: Promise<number>;
@@ -53,16 +60,31 @@ function subscribeDueSrsTick(listener: () => void): () => void {
   };
 }
 
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function normalizeCountInput(
   pool: QuestionPoolFilter,
   moduleExternalIds: string[],
   lessonExternalIds: string[],
   difficulties: number[],
+  lessonKeys: readonly QBankLessonKey[] = EMPTY_LESSON_KEYS,
 ) {
   return {
     pool,
     moduleExternalIds: [...moduleExternalIds].sort(),
     lessonExternalIds: [...lessonExternalIds].sort(),
+    lessonKeys: [...lessonKeys]
+      .map((item) => ({
+        moduleExternalId: item.moduleExternalId,
+        lessonExternalId: item.lessonExternalId,
+      }))
+      .sort(
+        (a, b) =>
+          compareCodeUnits(a.moduleExternalId, b.moduleExternalId) ||
+          compareCodeUnits(a.lessonExternalId, b.lessonExternalId),
+      ),
     difficulties: [...difficulties].sort((a, b) => a - b),
   };
 }
@@ -90,6 +112,7 @@ function subscribeMatchingCount(
     pool: QuestionPoolFilter;
     moduleExternalIds: string[];
     lessonExternalIds: string[];
+    lessonKeys?: QBankLessonKey[];
     difficulties: number[];
   },
 ): { entry: SharedCountEntry; release: () => void } {
@@ -121,6 +144,7 @@ export function useMatchingCount(
   catalog: QBankFilterCatalog | null, pool: QuestionPoolFilter,
   moduleExternalIds: string[], lessonExternalIds: string[], difficulties: number[],
   loading: boolean, creationError: string | null,
+  lessonKeys: readonly QBankLessonKey[] = EMPTY_LESSON_KEYS,
 ) {
   const [manualRevision, setManualRevision] = useState(0);
   const [sharedEpoch, setSharedEpoch] = useState(() => visibilityEpoch);
@@ -128,17 +152,23 @@ export function useMatchingCount(
   const refresh = () => setManualRevision((value) => value + 1);
   const supported = catalog?.masteredCount !== undefined;
   const normalizedInput = useMemo(
-    () => normalizeCountInput(pool, moduleExternalIds, lessonExternalIds, difficulties),
-    [pool, moduleExternalIds, lessonExternalIds, difficulties],
+    () => normalizeCountInput(pool, moduleExternalIds, lessonExternalIds, difficulties, lessonKeys),
+    [pool, moduleExternalIds, lessonExternalIds, difficulties, lessonKeys],
   );
   const filterKey = useMemo(
     () => buildFilterKey(normalizedInput, sharedEpoch, sharedDueTick, manualRevision, creationError),
     [normalizedInput, sharedEpoch, sharedDueTick, manualRevision, creationError],
   );
   const request = useMemo(() => ({
-    input: { pool, moduleExternalIds, lessonExternalIds, difficulties },
+    input: {
+      pool,
+      moduleExternalIds,
+      lessonExternalIds,
+      ...(lessonKeys.length > 0 ? { lessonKeys: [...lessonKeys] } : {}),
+      difficulties,
+    },
     filterKey, catalog, loading,
-  }), [pool, moduleExternalIds, lessonExternalIds, difficulties, filterKey, catalog, loading]);
+  }), [pool, moduleExternalIds, lessonExternalIds, lessonKeys, difficulties, filterKey, catalog, loading]);
   const [result, setResult] = useState<{ request: typeof request; count: number | null }>();
 
   useEffect(() => {

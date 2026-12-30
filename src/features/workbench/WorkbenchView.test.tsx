@@ -5517,13 +5517,127 @@ describe('WorkbenchView', () => {
       await click(button('Thử đếm lại'));
       expect(container!.textContent).toContain('Khớp 1 câu');
       expect(mockedApi.qbankCountMatchingQuestions).toHaveBeenLastCalledWith(expect.objectContaining({
-        pool: 'mastered', lessonExternalIds: ['LES-1'],
+        pool: 'mastered',
+        lessonExternalIds: ['LES-1'],
+        lessonKeys: [{ moduleExternalId: 'MOD-1', lessonExternalId: 'LES-1' }],
       }));
       mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false));
       await click(launch());
       expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(expect.objectContaining({
-        pool: 'mastered', lessonExternalIds: ['LES-1'],
+        pool: 'mastered',
+        lessonExternalIds: ['LES-1'],
+        lessonKeys: [{ moduleExternalId: 'MOD-1', lessonExternalId: 'LES-1' }],
       }));
+    });
+
+    it('#463 · gửi đúng lessonKeys qua cả studyCreateSession, practiceCreateSession và autoStart khi hai chuyên đề trùng lesson.externalId', async () => {
+      const multiModuleCatalog: QBankFilterCatalog = {
+        ...FILTER_CATALOG,
+        totalQuestions: 20,
+        masteredCount: 5,
+        modules: [
+          {
+            externalId: 'M1',
+            code: 1,
+            name: 'Chuyên đề M1',
+            orderIndex: 1,
+            questionCount: 10,
+            lessons: [
+              {
+                moduleExternalId: 'M1',
+                externalId: 'SHARED-L1',
+                name: 'Bài chung M1',
+                orderIndex: 1,
+                questionCount: 10,
+              },
+            ],
+          },
+          {
+            externalId: 'M2',
+            code: 2,
+            name: 'Chuyên đề M2',
+            orderIndex: 2,
+            questionCount: 10,
+            lessons: [
+              {
+                moduleExternalId: 'M2',
+                externalId: 'SHARED-L1',
+                name: 'Bài chung M2',
+                orderIndex: 1,
+                questionCount: 4,
+              },
+              {
+                moduleExternalId: 'M2',
+                externalId: 'L-ONLY-B',
+                name: 'Bài riêng B',
+                orderIndex: 2,
+                questionCount: 6,
+              },
+            ],
+          },
+        ],
+      };
+
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue(multiModuleCatalog);
+      mockedApi.qbankCountMatchingQuestions.mockResolvedValue({ matchedCount: 6, asOfEpochMs: 10 });
+      mockedApi.practiceCreateSession.mockResolvedValueOnce({ kind: 'practice', state: makeTutorState(false) });
+
+      await act(async () => {
+        root!.render(<WorkbenchView />);
+      });
+      await click(button('Bộ lọc', '.setup-switch'));
+      const chipM1 = container!.querySelector<HTMLButtonElement>(
+        '.setup-lessons button[data-module-id="M1"][data-lesson-id="SHARED-L1"]',
+      )!;
+      const chipM2Shared = container!.querySelector<HTMLButtonElement>(
+        '.setup-lessons button[data-module-id="M2"][data-lesson-id="SHARED-L1"]',
+      )!;
+      const chipM2Only = container!.querySelector<HTMLButtonElement>(
+        '.setup-lessons button[data-module-id="M2"][data-lesson-id="L-ONLY-B"]',
+      )!;
+
+      await click(chipM1);
+      await click(chipM2Only);
+      expect(chipM1.getAttribute('aria-pressed')).toBe('true');
+      expect(chipM2Only.getAttribute('aria-pressed')).toBe('true');
+      expect(chipM2Shared.getAttribute('aria-pressed')).toBe('false');
+
+      // Bật Luyện nháp và khởi chạy -> practiceCreateSession nhận đủ 2 cặp lessonKeys.
+      const practiceCheckbox = Array.from(
+        container!.querySelectorAll<HTMLInputElement>('details.setup-advanced input[type="checkbox"]'),
+      )[0]!;
+      await click(practiceCheckbox);
+      await click(launch());
+      expect(mockedApi.practiceCreateSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lessonKeys: [
+            { moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' },
+            { moduleExternalId: 'M2', lessonExternalId: 'L-ONLY-B' },
+          ],
+        }),
+      );
+
+      // Kiểm autoStart với initialLaunchPreset.lessonKeys -> studyCreateSession nhận nguyên lessonKeys.
+      mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false));
+      await act(async () => {
+        root!.render(
+          <WorkbenchView
+            key="autostart-lesson-keys"
+            initialLaunchPreset={{
+              mode: 'tutor',
+              pool: 'all',
+              lessonKeys: [{ moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' }],
+              autoStart: true,
+              seq: 463,
+            }}
+          />,
+        );
+      });
+      expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lessonKeys: [{ moduleExternalId: 'M1', lessonExternalId: 'SHARED-L1' }],
+        }),
+      );
     });
 
     it('uses only known upper bounds and retains filters after a no-match response', async () => {

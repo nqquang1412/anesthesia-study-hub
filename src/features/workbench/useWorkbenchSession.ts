@@ -574,6 +574,7 @@ export function useWorkbenchSession({
         pool: initialLaunchPreset.pool ?? 'all',
         moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
         lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
+        ...(initialLaunchPreset.lessonKeys?.length ? { lessonKeys: initialLaunchPreset.lessonKeys } : {}),
         difficulties: initialLaunchPreset.difficulties ?? [],
         questionLimit: resolvedLimit,
         keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
