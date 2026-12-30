@@ -10,6 +10,27 @@ const names = ['Lại','Khó','Tốt','Dễ'];
 const normalize = text => text.replace(/\s+/g, ' ').trim();
 const interval = /^(Lại|Khó|Tốt|Dễ) (\d+) (phút|giờ|ngày|tháng|năm)$/;
 
+// Trên WebView mới, ô chọn câu có thể chỉ xuất text của option đang chọn.
+// Không dùng một nút bất kỳ của thanh điều hướng làm vị trí hiện tại.
+export function activeQuestion(nodes, ordinal, total) {
+  const hits = nodes.filter(n => n.visible && (
+    /^Câu [1-9]\d*\/[1-9]\d*(?:$|, )/.test(n.label) ||
+    (n.clickable && ['View','Spinner','ComboBox'].includes(n.cls) &&
+      /^Câu [1-9]\d*: (?:Chưa trả lời|Đã trả lời(?: \(nháp\))?|Đang nháp|Đúng|Sai|Bỏ trống|Đã khóa)(?:, Đã gắn cờ)?$/.test(n.label))
+  ));
+  if (hits.length !== 1) return;
+  const hit = hits[0];
+  const [, position, count] = hit.label.match(/^Câu (\d+)(?:\/(\d+))?/);
+  if ((ordinal && Number(position) !== ordinal) || (count && total && Number(count) !== total)) return;
+  return hit;
+}
+
+export function firstAnswer(nodes) {
+  const matches = nodes.filter(n => n.visible && n.clickable && n.parent === 'Các lựa chọn trả lời' &&
+    /^(?:A\s|Phương án A:\s)/.test(n.label));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function fsrsDock(nodes) {
   const groups = nodes.filter(n => n.visible && [original,current].includes(n.label));
   need(groups.length === 1, 'Thiếu hoặc trùng nhóm FSRS-5 Gia sư');
@@ -20,7 +41,8 @@ export function fsrsDock(nodes) {
   need(labels.length === 4 && names.every((name,i) => labels[i].match(interval)?.[1] === name),
     'Thiếu bốn nhãn và khoảng ôn FSRS-5');
   const status = nodes.filter(n => n.visible && /^Đã lưu/.test(n.label)).map(n => normalize(n.label));
-  need(status.length <= 1, 'Nhiều dòng lịch đã lưu');
+  // SavedRatingAnnouncement lặp lại nguyên văn lịch cho trình đọc màn hình trong 3 giây.
+  need(status.length <= 2 && new Set(status).size <= 1, 'Nhiều dòng lịch đã lưu không nhất quán');
   return { group, labels, buttons, status: status[0] ?? null };
 }
 
@@ -81,7 +103,12 @@ export async function setupButton(a, rx, pause, parent) {
     }
     need(i < 14, 'Thiếu nút Thiết lập · ' + rx.source);
     const index = nodes.findIndex(wanted);
-    const above = hit ? hit.b[1] < minY : index >= 0 && nodes.slice(index+1).some(n =>
+    // Thanh tóm tắt luôn ghim dưới màn hình phoneL, kể cả lúc cả nhóm số
+    // lượng còn ở dưới vùng nhìn. Chỉ lấy mốc trong phần cuộn của bộ lọc.
+    const footer = nodes.findIndex((n,j) => j > index &&
+      /^(?:Thiết lập phiên học mới|Tóm tắt phiên học|(?:Xem )?[Tt]óm tắt · |Bắt đầu phiên )/.test(n.label));
+    const after = nodes.slice(index+1,footer < 0 ? undefined : footer);
+    const above = hit ? hit.b[1] < minY : index >= 0 && after.some(n =>
       n.visible && n.b[1] >= minY && n.b[3] <= maxY && n.label);
     const x = Math.round(w * 0.5);
     const yTop = Math.round(h * 0.383);
@@ -99,14 +126,13 @@ async function submit(a, c, tag, pause) {
   await setupButton(a,/^Bắt đầu phiên Gia sư$/,pause);
   for (let index = 1; index <= 50; index++) {
     const nodes = await a.dump();
-    const counter = find(nodes,/^Câu \d+\/\d+(?:$|, )/)?.label;
-    need(counter?.startsWith('Câu ' + index + '/'), 'Không xác nhận được vị trí trong phiên Gia sư');
+    const counter = activeQuestion(nodes,index)?.label;
+    need(counter, 'Không xác nhận được vị trí trong phiên Gia sư');
     const code = find(nodes,/^QA-Q\d+$/);
     const hit = code ? code.label === 'QA-Q001' : nodes.some(n => n.visible && normalize(n.label) === stem);
     if (hit) {
       c.step(tag + '-question', { question:'QA-Q001', counter, identifiedBy:code ? 'external_id' : 'stem synthetic' });
-      const option = nodes.find(n => n.visible && n.clickable && /^A\s/.test(n.label) &&
-        n.parent === 'Các lựa chọn trả lời');
+      const option = firstAnswer(nodes);
       a.tapXY(need(option, 'Thiếu lựa chọn A của QA-Q001').b);
       await pause(600);
       const today = a.shell('date','+%Y-%m-%d');

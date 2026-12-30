@@ -38,6 +38,22 @@ export function title(nodes) {
   })?.label;
 }
 
+export function settingsInTopbar(nodes) {
+  const buttons = nodes.filter(n => n.visible && n.clickable && n.label === 'Cài đặt');
+  if (buttons.length !== 1) return;
+  const [button] = buttons;
+  if (button.parent === 'Thanh tiêu đề di động') return button;
+  // WebView trên NP05J có thể bỏ nhãn của header. Xác nhận cùng hàng với
+  // Tìm nhanh ở đầu Bàn học, không dùng nút trong nội dung hay thanh dưới.
+  if (button.parent || button.cls !== 'Button' || !button.b || title(nodes) !== 'Bàn học') return;
+  const search = nodes.filter(n => n.visible && n.clickable && !n.parent && n.cls === 'Button' &&
+    n.label === 'Tìm nhanh' && n.b);
+  if (search.length !== 1) return;
+  const [,top,right,bottom] = button.b;
+  const [left,y1,,y2] = search[0].b;
+  if (right <= left && top >= 0 && top < bottom && top === y1 && bottom === y2) return button;
+}
+
 const hasHighlightSheet = nodes =>
   Boolean(find(nodes, sheet) || (find(nodes, /^Đóng khung ghi chú highlight$/) && nodes.some(n => n.label === 'Lưu highlight')));
 
@@ -175,7 +191,7 @@ async function prepare(a, row, shot, pause) {
     row.sessionBefore = find(session,summary)?.label;
     need(destination(session) === 'workbench' && row.sessionBefore?.endsWith('· ' + limit + ' câu'),
       'Chưa xác nhận số câu đã đổi');
-    const topbarSettings = session.find(n => n.visible && n.clickable && n.label === 'Cài đặt' && n.parent === 'Thanh tiêu đề di động');
+    const topbarSettings = settingsInTopbar(session);
     const navSettings = topbarSettings
       ? null
       : session.find(n => n.visible && n.clickable && n.label === 'Cài đặt' && n.parent === 'Điều hướng di động');

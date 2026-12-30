@@ -11,10 +11,18 @@ import { imeFrame } from '../shared/ime-measure.mjs';
 import { ivoryHint } from './android-v9.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { parse } from '../shared/measure.mjs';
+import { activeQuestion } from './android-v5.mjs';
 
 const now = () => new Date().toISOString();
 const norm = s => (s ?? '').normalize('NFC').replace(/\s+/gu, ' ').trim();
 const hashText = s => createHash('sha256').update(norm(s)).digest('hex').slice(0, 32);
+export function examChoiceText(n) {
+  if (!n.visible || !n.clickable) return;
+  const text = norm(n.label);
+  const legacy = text.match(/^[A-D] (.+)$/);
+  if (legacy) return legacy[1];
+  if (n.parent === 'Các lựa chọn trả lời') return text.match(/^Phương án [A-D]: (.+)$/)?.[1];
+}
 const rows = [
   ['Đường thở', '0/1 câu đúng (0,0%)'],
   ['Hồi sức cấp cứu', '1/2 câu đúng (50,0%)'],
@@ -400,8 +408,8 @@ async function exam(a, launch, report) {
     await press(a, launch, 850);
     for (let i = 1; i <= plan.length; i++) {
       report.stage = 'Đối chiếu câu ' + i;
-      const counter = new RegExp('^Câu ' + i + '/4(?:$|, )');
-      let ns = await waitNodes(live, nodes => has(nodes, counter) && !!button(nodes, /^Nộp bài thi$/),
+      // confirmLaunch đã kiểm tra đủ bốn câu, kể cả khi ô chọn chỉ đọc vị trí.
+      let ns = await waitNodes(live, nodes => activeQuestion(nodes,i,plan.length) && !!button(nodes, /^Nộp bài thi$/),
         'Thiếu số thứ tự hoặc nút Nộp bài thi');
       const codes = ns.filter(n => n.visible && /^QA-Q\d+$/.test(n.label)).map(n => n.label);
       const fingerprints = new Set(ns.filter(n => n.visible && n.label).map(n => hashText(n.label)));
@@ -411,9 +419,11 @@ async function exam(a, launch, report) {
       seen.add(q.id);
       if (q.choice) {
         const choice = list => {
-          need(has(list, counter), 'Đã chuyển câu khi tìm phương án');
-          const matches = list.filter(n => n.visible && n.clickable && /^[A-D]\s/.test(norm(n.label)) &&
-            hashText(norm(n.label).slice(1)) === q.choice);
+          need(activeQuestion(list,i,plan.length), 'Đã chuyển câu khi tìm phương án');
+          const matches = list.filter(n => {
+            const text = examChoiceText(n);
+            return text && hashText(text) === q.choice;
+          });
           need(matches.length <= 1, 'Phương án synthetic không duy nhất');
           return matches[0];
         };
