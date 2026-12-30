@@ -4,12 +4,12 @@
 >
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
-- **Bản đã phát hành gần nhất:** [`v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) (tag `fc78dde5`, Android `versionCode 6000`; bản trước là [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2)). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
+- **Bản đã phát hành gần nhất:** [`v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) (tag `fc78dde5`, Android `versionCode 6000`; bản trước là [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2)). `anesthesia-study-hub` là kho phát triển chính thức độc lập, không tự đồng bộ với kho gốc.
 - [Tra mã nguồn theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình) để tìm nơi giữ trạng thái, lệnh IPC, mã Rust và kiểm thử cho từng thao tác.
 - **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquang1412/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquang1412/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
-## Quy trình Dots
+## Quy trình phát triển
 
 Chỉ dùng `nqquang1412/anesthesia-study-hub`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
 
@@ -17,9 +17,9 @@ Chỉ dùng `nqquang1412/anesthesia-study-hub`. Trước khi ghi, kiểm tra `gi
 
 1. Mở Issue mô tả vấn đề, cách tái hiện và điều kiện đạt. Tách một nhánh từ `main` của kho này cho mỗi thay đổi có thể kiểm tra và hoàn tác riêng.
 2. Tạo PR theo [mẫu](./.github/PULL_REQUEST_TEMPLATE.md), liên kết Issue và ghi rõ kết quả kiểm tra trên commit mới nhất. Tách kết quả chạy trên cloud khỏi kết quả trên thiết bị thật.
-3. Với thay đổi thông thường, trưởng nhóm được gộp PR vào `main` của Dots khi CI đạt, đã có đánh giá độc lập và trưởng nhóm đã duyệt đúng SHA cuối. Không tự duyệt PR của mình. Nếu HEAD đổi, kiểm tra và duyệt lại.
+3. Với thay đổi thông thường, trưởng nhóm được gộp PR vào `main` của `anesthesia-study-hub` khi CI đạt, đã có đánh giá độc lập và trưởng nhóm đã duyệt đúng SHA cuối. Không tự duyệt PR của mình. Nếu HEAD đổi, kiểm tra và duyệt lại.
 
-**Cần chủ dự án (PO) chấp thuận trước:** thay đổi nhạy cảm hoặc khó đảo ngược; kiến trúc; lược đồ hay lưu trữ dữ liệu; nội dung y khoa; các bất biến Windows, Android hoặc ngoại tuyến; phát hành. Không ghi vào kho gốc, không đưa bí mật hoặc dữ liệu đang sử dụng vào Dots.
+**Cần chủ dự án (PO) chấp thuận trước:** thay đổi nhạy cảm hoặc khó đảo ngược; kiến trúc; lược đồ hay lưu trữ dữ liệu; nội dung y khoa; các bất biến Windows, Android hoặc ngoại tuyến; phát hành. Không ghi vào kho gốc, không đưa bí mật hoặc dữ liệu đang sử dụng vào `anesthesia-study-hub`.
 
 ---
 
@@ -78,7 +78,7 @@ npm run build
 
 ## Bản đồ Hệ thống Tài liệu
 
-Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát triển. Trong Dots, Issues là nơi ghi nhận trạng thái công việc; [TODO.md](./TODO.md) chỉ liệt kê các bước nghiệm thu.
+Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát triển. Trong `anesthesia-study-hub`, Issues là nơi ghi nhận trạng thái công việc; [TODO.md](./TODO.md) chỉ liệt kê các bước nghiệm thu.
 
 | Tài liệu | Vai trò | Liên kết |
 | :--- | :--- | :--- |

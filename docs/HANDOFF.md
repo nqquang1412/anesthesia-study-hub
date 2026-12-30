@@ -1,6 +1,6 @@
 # Handoff Sống — Anesthesia Study Hub RS
 
-> **Theo dõi công việc:** [Issues của Dots](https://github.com/nqquang1412/anesthesia-study-hub/issues) là nơi duy nhất cập nhật tiến độ. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR.
+> **Theo dõi công việc:** [Issues của `anesthesia-study-hub`](https://github.com/nqquang1412/anesthesia-study-hub/issues) là nơi duy nhất cập nhật tiến độ. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR.
 >
 > **Lưu ý quy ước (`PO-20`):** Tài liệu bàn giao ngắn gọn (`< 80` dòng). Không sao chép TODO hay nhật ký dài dòng vào đây; xem chi tiết kỹ thuật tại hệ thống `8` tài liệu sống hoặc kho tài liệu lịch sử bên dưới.
 
@@ -9,13 +9,13 @@
 
 - **Bản đã phát hành gần nhất:** [`v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) (tag `v0.6.0` tại `fc78dde5`, ngày `2026-12-30`; app `0.6.0`, Android `versionCode 6000`, bốn crate nội bộ `0.1.0`, `152` lệnh IPC, `51` mục tích hợp `non-CDS` và `SQLite Schema v1`).
 - **Mốc đối chiếu nâng cấp trước đó:** [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) (Android `versionCode 5002`, `151` IPC), [`v0.5.1`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.1) (Android `versionCode 5001`), [`v0.5.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.0) (Android `versionCode 5000`), [`v0.4.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.4.0) (Android `versionCode 4000`), [`v0.3.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.3.0) (Android `versionCode 3000`) và mốc kế thừa `v0.2.1` tại [`d87642de`](https://github.com/nqquang1412/anesthesia-study-hub/commit/d87642def32bfd07f45ef3fce66693eebdfc6f1c).
-- **Mã nguồn hiện tại:** Xem [bản đồ theo màn hình](./ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình), [kế hoạch đại tu](./plans/overhaul/README.md) và [theo dõi thiết bị thật `#458`](https://github.com/nqquang1412/anesthesia-study-hub/issues/458). Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquang1412/anesthesia-study-hub/tree/main).
+- **Mã nguồn hiện tại:** Xem [bản đồ theo màn hình](./ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình), [kế hoạch đại tu](./plans/overhaul/README.md) và [theo dõi thiết bị thật `#458`](https://github.com/nqquang1412/anesthesia-study-hub/issues/458). Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của `anesthesia-study-hub`](https://github.com/nqquang1412/anesthesia-study-hub/tree/main).
 
 ## 2. Quy trình Đầu Phiên cho Kỹ sư & AI Agent
 1. Xác minh cả đích đọc (`fetch`), đích ghi (`push`) và kho đích của PR đều là `nqquang1412/anesthesia-study-hub`. Nếu sai hoặc chưa rõ, dừng lại.
-2. Chọn hoặc mở Issue trên Dots. Tạo nhánh riêng từ `main` của Dots và liên kết [PR](https://github.com/nqquang1412/anesthesia-study-hub/pulls) với Issue đó.
+2. Chọn hoặc mở Issue trên `anesthesia-study-hub`. Tạo nhánh riêng từ `main` của `anesthesia-study-hub` và liên kết [PR](https://github.com/nqquang1412/anesthesia-study-hub/pulls) với Issue đó.
 3. Đọc [Sổ tay Vận hành (`docs/RUNBOOK.md`)](./RUNBOOK.md) trước khi chạy `Vitest`, build Android (`--features tauri/custom-protocol`), chạm `adb` hoặc thao tác QA artifacts (`/artifacts/` ngoài Git).
-4. Giữ **Zero-Secret** (`.env.local`, `keystore.properties`, `*.jks`), bảo toàn `data/` và `Schema v1`. Với [trường hợp cần PO](../README.md#quy-trình-dots), phải có chấp thuận trước khi thực hiện.
+4. Giữ **Zero-Secret** (`.env.local`, `keystore.properties`, `*.jks`), bảo toàn `data/` và `Schema v1`. Với [trường hợp cần PO](../README.md#quy-trình-phát-triển), phải có chấp thuận trước khi thực hiện.
 5. Chỉ gộp thay đổi thông thường khi CI đạt, có đánh giá độc lập và trưởng nhóm đã duyệt đúng SHA cuối của PR. Không tự duyệt. Nếu `HEAD` đổi, kiểm tra và duyệt lại.
 
 ## 3. Bản đồ Hệ thống Tài liệu Sống (`8` tệp)

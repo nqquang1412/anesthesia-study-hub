@@ -1,6 +1,6 @@
 ---
 name: ash-pr-review
-description: Independently review each current Dots PR head in read-only mode using native Antigravity models/subagents before lead approval. Require PO approval for reserved changes.
+description: Independently review each current anesthesia-study-hub PR head in read-only mode using native Antigravity models/subagents before lead approval. Require PO approval for reserved changes.
 ---
 
 # Quy trình Đánh giá Độc lập Pull Request (`anesthesia-study-hub`)
