@@ -878,6 +878,38 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       'ash-rust-engineer.md',
       'ash-ui-ux.md',
     ]);
+    const expectedToolsByAgent: Record<string, string[]> = {
+      'ash-auditor': ['read_file', 'run_command', 'send_message'],
+      'ash-frontend-engineer': [
+        'read_file',
+        'edit_file',
+        'write_file',
+        'run_command',
+        'manage_task',
+        'send_message',
+      ],
+      'ash-po': ['read_file', 'send_message'],
+      'ash-qa-ci': ['read_file', 'run_command', 'manage_task', 'send_message'],
+      'ash-reviewer': ['read_file', 'run_command', 'send_message'],
+      'ash-rust-engineer': [
+        'read_file',
+        'edit_file',
+        'write_file',
+        'run_command',
+        'manage_task',
+        'send_message',
+      ],
+      'ash-ui-ux': ['read_file', 'send_message'],
+    };
+    const allowedBuiltinSubagentTools = new Set([
+      'read_file',
+      'edit_file',
+      'write_file',
+      'run_command',
+      'manage_task',
+      'send_message',
+    ]);
+
     for (const af of agentFiles) {
       const agentName = af.replace(/\.md$/, '');
       const content: string = fs.readFileSync(
@@ -892,8 +924,28 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       expect(content.toLowerCase()).not.toContain(forbiddenAgyFast);
       expect(content).not.toContain(forbiddenLegacyVitest);
 
+      // Antigravity subagent `tools:` only resolves built-in registered tools; MCP tool names
+      // (`call_mcp_tool`, `mcp_*`) cause executor startup failures (`unknown component`).
+      const frontmatter = content.split('---')[1] ?? '';
+      const toolsBlockMatch = frontmatter.match(/^tools:\r?\n((?:\s+-\s+\S+\r?\n?)+)/m);
+      expect(toolsBlockMatch, `Missing YAML tools list in ${af}`).toBeTruthy();
+      const declaredTools = (toolsBlockMatch?.[1] ?? '')
+        .split(/\r?\n/)
+        .map((line: string) => line.match(/^\s+-\s+(\S+)/)?.[1])
+        .filter((tool): tool is string => Boolean(tool));
+      for (const toolName of declaredTools) {
+        expect(
+          allowedBuiltinSubagentTools.has(toolName),
+          `Unregistered subagent tool "${toolName}" in ${af}`,
+        ).toBe(true);
+        expect(toolName).not.toBe('call_mcp_tool');
+        expect(toolName.startsWith('mcp_')).toBe(false);
+      }
+      expect(declaredTools, `Unexpected tools list in ${af}`).toEqual(
+        expectedToolsByAgent[agentName],
+      );
+
       if (['ash-po', 'ash-ui-ux', 'ash-auditor', 'ash-reviewer'].includes(agentName)) {
-        const frontmatter = content.split('---')[1] ?? '';
         expect(frontmatter).not.toContain('- edit_file');
         expect(frontmatter).not.toContain('- write_file');
         expect(frontmatter).not.toContain('ctx_execute');

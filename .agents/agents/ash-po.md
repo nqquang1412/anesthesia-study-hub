@@ -5,12 +5,6 @@ subagent: true
 mainAgent: false
 tools:
   - read_file
-  - call_mcp_tool
-  - mcp_graphify_query_graph
-  - mcp_graphify_get_node
-  - mcp_graphify_get_neighbors
-  - mcp_graphify_shortest_path
-  - mcp_graphify_get_section
   - send_message
 ---
 

@@ -7,10 +7,6 @@ tools:
   - read_file
   - run_command
   - manage_task
-  - call_mcp_tool
-  - mcp_context-mode_ctx_index
-  - mcp_context-mode_ctx_search
-  - mcp_context-mode_ctx_execute
   - send_message
 ---
 

@@ -9,14 +9,6 @@ tools:
   - write_file
   - run_command
   - manage_task
-  - call_mcp_tool
-  - mcp_graphify_query_graph
-  - mcp_graphify_affected
-  - mcp_graphify_get_node
-  - mcp_graphify_get_neighbors
-  - mcp_graphify_shortest_path
-  - mcp_context-mode_ctx_index
-  - mcp_context-mode_ctx_search
   - send_message
 ---
 
