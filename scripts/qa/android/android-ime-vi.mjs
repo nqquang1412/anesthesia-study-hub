@@ -3,7 +3,7 @@ import path from 'node:path';
 import { clean, delay, Missing, need } from '../shared/common.mjs';
 import { qaPkg } from './android-host.mjs';
 import { closeIme } from './android-ime.mjs';
-import { goHome } from './android-home.mjs';
+import { goHome, openResources } from './android-home.mjs';
 import { imeFrame, inputNodes, unobstructed } from '../shared/ime-measure.mjs';
 import { find } from '../shared/measure.mjs';
 import { gboardProfile, typeGboard } from './gboard-typer.mjs';
@@ -116,17 +116,7 @@ async function openViField(a, field, pause) {
     return;
   }
   if (field.flow === 'editor') {
-    const navNodes = await a.dump();
-    const directOsce = navNodes.find(n => n.visible && n.clickable &&
-      (/^(OSCE|OSCE & Sổ tay)$/.test(n.label) || /^(OSCE|OSCE & Sổ tay)$/.test(n.desc || '')));
-    if (directOsce) {
-      a.tapXY(directOsce.b);
-      await pause(650);
-    } else {
-      await a.tap(/^Thêm$/, navNodes);
-      await a.tap(/^OSCE & Sổ tay$/);
-    }
-    await a.tap(/^Sổ tay$/);
+    await openResources(a, pause, 'handbook');
     await a.tap(/^Thêm mục$/);
     await pause(500);
     return;

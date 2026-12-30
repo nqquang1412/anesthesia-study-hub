@@ -1,5 +1,5 @@
-import { clean, delay, Missing } from '../shared/common.mjs';
-import { find } from '../shared/measure.mjs';
+import { clean, delay, Missing, need } from '../shared/common.mjs';
+import { find, osceNavRx } from '../shared/measure.mjs';
 
 const nav = 'Điều hướng di động';
 const bar = 'Thanh tiêu đề di động';
@@ -11,6 +11,24 @@ const closeNote = /^Đóng khung ghi chú highlight$/;
 const close = /^Đóng(?:\s|$|…)/;
 const button = (nodes, rx, parent) => nodes.find(n => n.visible && n.clickable && n.cls !== 'EditText' &&
   (!parent || n.parent === parent) && (rx.test(n.label) || rx.test(n.desc)));
+
+export async function openResources(a, pause, section) {
+  const handbook = /^Sổ tay$/;
+  const target = nodes => (section === 'handbook' && button(nodes, handbook)) || button(nodes, osceNavRx);
+  const nodes = await a.dump();
+  let item = target(nodes);
+  if (!item) {
+    await a.tap(/^Thêm$/, nodes);
+    item = target(await a.dump());
+  }
+  need(item, 'Thiếu mục điều hướng học liệu');
+  a.tapXY(item.b);
+  await pause(650);
+  // Trên màn hình hẹp hoặc bản cũ, Sổ tay là tab nằm trong OSCE.
+  if (section === 'handbook' && !handbook.test(item.label) && !handbook.test(item.desc)) {
+    await a.tap(handbook);
+  }
+}
 
 export function dashboard(nodes) {
   const title = nodes.find(n => n.visible && n.cls === 'TextView' && n.parent === bar);

@@ -2,7 +2,7 @@ import { clean, delay, Missing, need } from '../shared/common.mjs';
 import { qaPkg, readDeviceFontScale, setDeviceFontScale } from './android-host.mjs';
 import { waitDeviceOrientation } from './android-device.mjs';
 import { find } from '../shared/measure.mjs';
-import { goHome } from './android-home.mjs';
+import { goHome, openResources } from './android-home.mjs';
 import { setDisplay, withDisplay } from './android-display.mjs';
 import { adjustedClosedBlank, blankBand, deviceProfiles, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from '../shared/ime-measure.mjs';
 
@@ -56,17 +56,7 @@ async function openForm(a, row, pause) {
     await a.draft({ allowScroll:true });
     return;
   }
-  const navNodes = await a.dump();
-  const directOsce = navNodes.find(n => n.visible && n.clickable &&
-    (/^(OSCE|OSCE & Sổ tay)$/.test(n.label) || /^(OSCE|OSCE & Sổ tay)$/.test(n.desc || '')));
-  if (directOsce) {
-    a.tapXY(directOsce.b);
-    await pause(650);
-  } else {
-    await a.tap(/^Thêm$/, navNodes);
-    await a.tap(/^OSCE & Sổ tay$/);
-  }
-  await a.tap(/^Sổ tay$/);
+  await openResources(a, pause, 'handbook');
   if (row.flow === 'editor') {
     await a.tap(/^Thêm mục$/);
     try { await enableSave(a,row,pause); }

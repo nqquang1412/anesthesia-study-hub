@@ -4,12 +4,34 @@ import fs from 'node:fs';
 import { Missing, old } from '../shared/common.mjs';
 import { pkg } from '../android/android-host.mjs';
 import { parse } from '../shared/measure.mjs';
-import { goHome } from '../android/android-home.mjs';
+import { goHome, openResources } from '../android/android-home.mjs';
 
 const node = (label,cls = 'Button',parent = '') => ({
   label, cls, parent, visible:true, clickable:cls === 'Button', b:[0,20,100,50],
 });
 const title = label => node(label,'TextView','Thanh tiêu đề di động');
+test('Matrix và IME · chọn đúng OSCE hoặc Sổ tay trên thanh riêng, tab hẹp và menu Thêm cũ', async () => {
+  async function visit(section, ...pages) {
+    const taps = [];
+    const a = {
+      dump: () => pages[taps.length],
+      tapXY: b => taps.push(pages[taps.length].find(n => n.b === b).label),
+      tap: rx => a.tapXY(pages[taps.length].find(n => rx.test(n.label)).b),
+    };
+    await openResources(a, () => {}, section);
+    return taps;
+  }
+  const badge = 'OSCE 99+, 119 đến hạn';
+  const tabs = [node('Sổ tay'), node(badge)];
+  assert.deepEqual(await visit('osce', tabs), [badge]);
+  assert.deepEqual(await visit('handbook', tabs), ['Sổ tay']);
+  const narrow = [{ ...node('Sổ tay'), visible:false }, { ...node('Trạm'), desc:'OSCE 2 đến hạn' }];
+  assert.deepEqual(await visit('handbook', narrow, [node('Sổ tay')]), ['Trạm', 'Sổ tay']);
+  const old = 'OSCE 2 đến hạn, OSCE & Sổ tay';
+  assert.deepEqual(await visit('handbook', [node('Thêm')], [node(old)], [node('Sổ tay')]),
+    ['Thêm', old, 'Sổ tay']);
+  await assert.rejects(visit('osce', [node('Thêm')], [node('Sổ tay')]), Missing);
+});
 const tab = node('Tổng quan','Button','Điều hướng di động');
 const home = [title('Tổng quan'),tab];
 const settings = [title('Cài đặt'),node('Cài đặt'),tab,node('Thêm')];

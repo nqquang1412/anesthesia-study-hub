@@ -2,7 +2,7 @@ import { clean, delay, Missing, need, screens, themes } from '../shared/common.m
 import { qaPkg } from './android-host.mjs';
 import { waitDeviceOrientation } from './android-device.mjs';
 import { closeIme } from './android-ime.mjs';
-import { goHome } from './android-home.mjs';
+import { goHome, openResources } from './android-home.mjs';
 import { setupButton } from './android-v5.mjs';
 import { find } from '../shared/measure.mjs';
 
@@ -136,20 +136,7 @@ export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
   });
   await goHome(a, c, pause, closeIme);
 
-  await snap('osce', async () => {
-    const navNodes = await a.dump();
-    const osceRx = /^(?:OSCE|OSCE & Sổ tay)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*OSCE & Sổ tay)?$)/;
-    const directOsce = navNodes.find(n => n.visible && n.clickable &&
-      (osceRx.test(n.label) || osceRx.test(n.desc || '')));
-    if (directOsce) {
-      a.tapXY(directOsce.b);
-      await pause(600);
-    } else {
-      await a.tap(/^Thêm$/, navNodes);
-      await a.tap(osceRx);
-      await pause(600);
-    }
-  });
+  await snap('osce', () => openResources(a, pause, 'osce'));
   await goHome(a, c, pause, closeIme);
 }
 

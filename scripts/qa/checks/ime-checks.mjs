@@ -316,7 +316,16 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
     },
     back() { assert.notEqual(focused,null); focused = null; },
     reader() {}, draft() { open('reader'); },
-    tap(rx) { if (rx.test('Thêm mục')) open('editor'); },
+    tap(rx) {
+      if (rx.test('Sổ tay')) {
+        assert.equal(flow, 'osce');
+        open('handbook');
+      }
+      if (rx.test('Thêm mục')) {
+        assert.equal(flow, 'handbook');
+        open('editor');
+      }
+    },
     tapXY([x]) {
       if (x === 10) {
         assert.ok(!['reader','confirm'].includes(flow));
@@ -343,7 +352,11 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
         exits.push('Về tủ sách');
         return open('shelf');
       }
-      if (x === 30) return open('devine');
+      if (x === 18) return open('osce');
+      if (x === 30) {
+        assert.equal(flow, 'handbook');
+        return open('devine');
+      }
       if (x === 50) { checked = true; return; }
       if (x === 70) {
         assert.notEqual(focused,null);
@@ -357,7 +370,8 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
     },
     dump() {
       const nodes = [node('Tổng quan','Button',10),node('Cân nặng lý tưởng theo Devine','Button',30)];
-      if (!flow) return [...nodes,node('Tổng quan học tập','TextView',5)];
+      if (!flow) return [...nodes,node('Tổng quan học tập','TextView',5),node('OSCE 2 đến hạn','Button',18)];
+      if (flow === 'handbook') return nodes;
       if (flow === 'shelf') return nodes;
       if (flow === 'confirm') return [node('Bỏ thay đổi chưa lưu?','Dialog',1),
         node('Ở lại','Button',2),node('Bỏ thay đổi','Button',14)];

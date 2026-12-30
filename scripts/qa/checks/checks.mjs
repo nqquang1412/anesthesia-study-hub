@@ -899,7 +899,16 @@ function matrixHarness(t, missing) {
     let mode;
     const getByRole = (role, { name }) => { checkRole(role, name); return locator(name); };
     const locator = name => ({
-      getByRole, first() { return this; }, isVisible: () => name === 'Gia sư',
+      getByRole(role, opts) {
+        if (name === 'header.top-nav nav') {
+          assert.equal(role, 'button');
+          const label = { ivory:'OSCE', hybrid:'OSCE & Sổ tay', obsidian:'OSCE 99+, 119 đến hạn' }[mode];
+          assert.deepEqual(['Sổ tay', label, 'OSCE khác'].filter(s => opts.name.test(s)), [label]);
+          events.push('mở ' + label);
+        }
+        return getByRole(role, opts);
+      },
+      first() { return this; }, isVisible: () => name === 'Gia sư',
       fill() {}, press() {},
       click() {
         if (name === 'Sáng') mode = 'ivory';
@@ -909,6 +918,7 @@ function matrixHarness(t, missing) {
         if (name instanceof RegExp && name.test('Kiểm tra')) events.push('nộp');
       },
       waitFor() {
+        if (name === 'main input[aria-label="Tìm trong Lưu đồ OSCE"]') events.push('đúng danh mục OSCE');
         if (mode === 'hybrid' && name === '.pdf-text-span' && missing === 'reader') throw new Missing('KHONG_LUU');
         if (name === 'button.option-btn:enabled' && missing === 'question') throw new Missing('Thiếu câu hỏi');
         if (name === '.option-card.is-done .option-rationale') {
@@ -960,6 +970,10 @@ test('Matrix Windows · seed riêng cho mỗi theme, chụp trước khi chọn 
   for (const [i, mode] of ['ivory', 'hybrid', 'obsidian'].entries()) {
     const events = h.copies[i];
     assert.equal(events.filter(x => x === 'Control+k').length, 1);
+    const osce = events.indexOf(mode + '-osce');
+    assert.deepEqual(events.slice(osce - 2, osce), [
+      'mở ' + ['OSCE', 'OSCE & Sổ tay', 'OSCE 99+, 119 đến hạn'][i], 'đúng danh mục OSCE',
+    ]);
     assert.deepEqual(events.slice(-7), [mode + '-setup', 'Bắt đầu phiên Gia sư', mode + '-question',
       'button.option-btn:enabled', 'nộp', 'thấy lời giải', mode + '-explanation']);
   }

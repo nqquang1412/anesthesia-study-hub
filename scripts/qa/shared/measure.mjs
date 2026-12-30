@@ -50,6 +50,8 @@ export function parse(xml, pkg) {
 }
 
 export const flashcardNavRx = /^(?:Thẻ|Thẻ ghi nhớ)(?:$|\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*Thẻ ghi nhớ)?$)/;
+// Trước #388, nhãn đầy đủ "OSCE & Sổ tay" có thể nằm sau số trạm đến hạn.
+export const osceNavRx = /^OSCE(?: & Sổ tay)?(?:\s+\d+\+?(?:,\s*\d+)?\s+đến hạn(?:,\s*OSCE & Sổ tay)?)?$/;
 
 export function find(nodes, regex, cls) {
   return nodes.find(n => n.visible && (!cls || n.cls === cls) && regex.test(n.label));
