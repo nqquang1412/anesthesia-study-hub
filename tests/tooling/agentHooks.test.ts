@@ -1128,13 +1128,25 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       ),
     ).toEqual(['read_file', 'send_message']);
 
-    // Living governance, team, .agents and .github files must point to official Dots repo name
-    const legacyRepoSlug = ['anesthesia-study-hub', 'rs-dots'].join('-');
+    // Living governance, team, .agents and .github files must point to official anesthesia-study-hub repo name and never use legacy moniker
+    const legacyMonikerWord = ['do', 'ts'].join('');
+    const legacyRepoSlug = ['anesthesia-study-hub', 'rs', legacyMonikerWord].join('-');
+    const legacyAnchorSlug = ['quy-trình', legacyMonikerWord].join('-');
+    const legacyMonikerRe = new RegExp(
+      `(?<![A-Za-z0-9-])${legacyMonikerWord}(?![A-Za-z0-9-])`,
+      'i',
+    );
+    expect(`Quy trình ${legacyMonikerWord}`).toMatch(legacyMonikerRe);
+    expect(legacyRepoSlug).not.toMatch(legacyMonikerRe);
     const governedFiles: string[] = [
       'AGENTS.md',
       'README.md',
+      'TODO.md',
+      'docs/ARCHITECTURE.md',
+      'docs/DECISIONS.md',
       'docs/HANDOFF.md',
       'docs/PRODUCT.md',
+      'docs/RUNBOOK.md',
       'docs/team/OPERATIONS.md',
       'docs/team/PITCH_TEMPLATE.md',
       'docs/team/TEAM_CHARTER.md',
@@ -1149,6 +1161,8 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
     for (const relPath of governedFiles) {
       const text: string = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
       expect(text, `Found legacy repo slug in ${relPath}`).not.toContain(legacyRepoSlug);
+      expect(text, `Found legacy anchor slug in ${relPath}`).not.toContain(legacyAnchorSlug);
+      expect(text, `Found legacy moniker in ${relPath}`).not.toMatch(legacyMonikerRe);
     }
 
     // hooks.json exact top-level structure check

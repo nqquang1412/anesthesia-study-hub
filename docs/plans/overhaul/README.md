@@ -53,6 +53,6 @@ Giữ 5 crate và các đường dẫn gắn với công cụ. Đặt bản đ�
 
 ## Điều kiện triển khai
 
-**Phiên bản thực thi.** Máy ở `308c320`, sau `main` của Dots tại `4102885` tám commit khi kiểm tra. #386 và #388 còn mở. Trước mỗi đợt, xác nhận lại nền, đo trên cùng SHA và tránh vùng đang sửa. Không cố định số IPC hay số mục menu. Giữ nguyên thay đổi cục bộ của chủ dự án.
+**Phiên bản thực thi.** Máy ở `308c320`, sau `main` của `anesthesia-study-hub` tại `4102885` tám commit khi kiểm tra. #386 và #388 còn mở. Trước mỗi đợt, xác nhận lại nền, đo trên cùng SHA và tránh vùng đang sửa. Không cố định số IPC hay số mục menu. Giữ nguyên thay đổi cục bộ của chủ dự án.
 
 **Quyền và điểm dừng.** Khi khảo sát, `main` chưa được bảo vệ. Quy trình hiện yêu cầu CI xanh. Để GitHub ngăn gộp, cần thử và cấu hình [kiểm tra bắt buộc](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) cho `main`. Hành động đổi kiến trúc tổng thể hoặc quyền tự động hóa cần chủ dự án duyệt đúng phạm vi theo Cổng 2. Kế hoạch này chưa thay đổi mã hay cấu hình GitHub.

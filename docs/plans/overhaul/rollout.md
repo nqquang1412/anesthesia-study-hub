@@ -21,7 +21,7 @@ Giữ 8 nhóm nghiệp vụ ở frontend. Chốt hợp đồng dùng chung trư�
 
 **Đầu ra.** Bản đồ theo màn hình bao phủ cả 8 nhóm, gồm tên trên Windows và Android, thao tác, nơi sở hữu trạng thái, nơi gọi IPC, nơi đăng ký, hàm Rust và test. Đề xuất đặt trong `docs/ARCHITECTURE.md` với liên kết từ README. Đối chiếu `docs/HANDOFF.md` với phiên bản đã chọn.
 
-1. Kiểm tra trạng thái #386 và #388, cả đích đọc và ghi của repo Dots, rồi lấy SHA của `main` đã chọn. Đo lại trên bản sao lọc cùng cách. Ghi riêng số lệnh, số cạnh giữa tính năng, vòng có và không có kiểu. Nếu một PR còn mở, tránh chạm vùng chồng lấn.
+1. Kiểm tra trạng thái #386 và #388, cả đích đọc và ghi của kho `anesthesia-study-hub`, rồi lấy SHA của `main` đã chọn. Đo lại trên bản sao lọc cùng cách. Ghi riêng số lệnh, số cạnh giữa tính năng, vòng có và không có kiểu. Nếu một PR còn mở, tránh chạm vùng chồng lấn.
 
 2. Lần theo ba thao tác là tạo phiên học, lấy thẻ đến hạn và tra thuật ngữ. Phân biệt tạo phiên, luyện nháp và mở lại. Khi tra thuật ngữ, chỉ ra cả `workbench/useWorkbenchEvidence.ts`, `knowledge/TermInspectorCard.tsx` và nơi xử lý trong `commands/library.rs`. Ghi đường đi của tài nguyên `ashpdf` và `ashmedia` riêng với IPC.
 
@@ -122,7 +122,7 @@ Xem riêng phương án tách `runtime/`, dịch vụ tìm xuyên sách và tr�
 
 ## Nghiệm thu và hoàn tác xuyên suốt
 
-Mỗi thay đổi bắt đầu bằng Issue thật, nhánh riêng từ `main` của Dots và PR liên kết `Closes #<ID>`. Các đợt phụ thuộc làm nối tiếp. Giữ dữ liệu thật, Schema v1, định dạng đồng bộ, non-CDS, Zero-PHI, đóng gói Windows và Android, bộ gõ và ngoại tuyến. Đối chiếu quyết định Cổng 1 nếu có tính năng và xin chủ dự án duyệt phần thuộc Cổng 2 trước khi thực hiện.
+Mỗi thay đổi bắt đầu bằng Issue thật, nhánh riêng từ `main` của `anesthesia-study-hub` và PR liên kết `Closes #<ID>`. Các đợt phụ thuộc làm nối tiếp. Giữ dữ liệu thật, Schema v1, định dạng đồng bộ, non-CDS, Zero-PHI, đóng gói Windows và Android, bộ gõ và ngoại tuyến. Đối chiếu quyết định Cổng 1 nếu có tính năng và xin chủ dự án duyệt phần thuộc Cổng 2 trước khi thực hiện.
 
 - Frontend dùng `npx tsc --noEmit`, `npm test -- --run` qua launcher hiện có và `npm run build`. Kiểm tra `Assert-DistOfflineOnly` theo RUNBOOK.
 

@@ -115,14 +115,14 @@ D:\Dev\ash-content-factory\
 
 ---
 
-### Task 0: Đồng bộ `origin/main`, Tạo Worktree Sạch & Khởi tạo Milestone / Issues Thực thi trên Dots
+### Task 0: Đồng bộ `origin/main`, Tạo Worktree Sạch & Khởi tạo Milestone / Issues Thực thi trên `anesthesia-study-hub`
 
 **Files:**
 - Create (trong worktree nhánh tài liệu tách từ `origin/main`):
   - `docs/specs/2026-12-28-guideline-update-and-qbank-expansion-design.md`
   - `docs/plans/2026-12-28-guideline-update-and-qbank-expansion-plan.md`
 
-- [ ] **Step 1: Xác minh remote Dots, trạng thái PR mở `#375–#377` và fetch `origin/main` mới nhất**
+- [ ] **Step 1: Xác minh remote `anesthesia-study-hub`, trạng thái PR mở `#375–#377` và fetch `origin/main` mới nhất**
 
 ```powershell
 git remote -v
