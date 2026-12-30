@@ -274,26 +274,36 @@ export function runGraphBuildCli(argv = process.argv.slice(2)) {
     return 1;
   }
 
-  const graphObj = JSON.parse(fs.readFileSync(graphPath, 'utf8'));
-  const stats = enrichGraphData(graphObj, repoRoot);
-
-  // Verify zero secret or production `data/` paths in final graph
-  for (const n of graphObj.nodes) {
-    const sf = typeof n?.source_file === 'string' ? n.source_file.replace(/\\/g, '/') : '';
-    if (sf && isForbiddenTrackedPath(sf) !== null) {
-      console.error(`[ash-graph-enricher] Phát hiện đường dẫn bị cấm trong graph.json: ${sf}`);
-      return 1;
-    }
-  }
-
   const tmpPath = `${graphPath}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(graphObj), 'utf8');
-  fs.renameSync(tmpPath, graphPath);
+  try {
+    const graphObj = JSON.parse(fs.readFileSync(graphPath, 'utf8'));
+    const stats = enrichGraphData(graphObj, repoRoot);
+    const edgesKey = Array.isArray(graphObj.links) ? 'links' : 'edges';
 
-  console.log(
-    `ASH_GRAPH_ENRICH_PASS=True nodes=${stats.totalNodes} (+${stats.addedNodes}) edges=${stats.totalEdges} (+${stats.addedEdges}) ipc=${stats.ipcCommands} tsCovered=${stats.ipcTsCovered} sqliteTables=${stats.sqliteTables} docLinks=${stats.docLinks}`,
-  );
-  return 0;
+    // Verify zero secret or production `data/` paths across BOTH nodes and edges
+    for (const item of [...(graphObj.nodes || []), ...(graphObj[edgesKey] || [])]) {
+      const sf = typeof item?.source_file === 'string' ? item.source_file.replace(/\\/g, '/') : '';
+      if (sf && isForbiddenTrackedPath(sf) !== null) {
+        fs.rmSync(graphPath, { force: true });
+        console.error(`[ash-graph-enricher] Phát hiện đường dẫn bị cấm trong graph.json: ${sf}`);
+        return 1;
+      }
+    }
+
+    fs.writeFileSync(tmpPath, JSON.stringify(graphObj), 'utf8');
+    fs.renameSync(tmpPath, graphPath);
+
+    console.log(
+      `ASH_GRAPH_ENRICH_PASS=True nodes=${stats.totalNodes} (+${stats.addedNodes}) edges=${stats.totalEdges} (+${stats.addedEdges}) ipc=${stats.ipcCommands} tsCovered=${stats.ipcTsCovered} sqliteTables=${stats.sqliteTables} docLinks=${stats.docLinks}`,
+    );
+    return 0;
+  } catch (err) {
+    fs.rmSync(graphPath, { force: true });
+    console.error('[ash-graph-enricher] Lỗi làm giàu đồ thị:', err?.message ?? String(err));
+    return 1;
+  } finally {
+    fs.rmSync(tmpPath, { force: true });
+  }
 }
 
 if (import.meta.main) {

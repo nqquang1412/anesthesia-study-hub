@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 import test from 'node:test';
 import { enrichGraphData } from './ash-graph-enricher.mjs';
-import { scanIpcBridge, scanSqliteTables, verifyIpcIntegrity } from './ipc-bridge.mjs';
+import {
+  scanIpcBridge,
+  scanMarkdownCodeLinks,
+  scanSqliteTables,
+  scanTsStaticIpcCalls,
+  stripCommentsPreservingNewlines,
+  verifyIpcIntegrity,
+} from './ipc-bridge.mjs';
 import { compare, report, verdict } from './report.mjs';
 import { commit } from './snapshot.mjs';
 
@@ -53,8 +60,22 @@ test('thiếu mốc chỉ báo số đo hiện tại, SHA sai không được co
 });
 
 test('báo cáo không chèn Markdown hoặc lệnh Actions từ tên tệp', () => {
-  const msg = report(graph(edge(a, b + '\n::warning::[x](url)')), graph());
-  assert.doesNotMatch(msg, /::warning::|\[x\]/);
+  const dirtyHead = {
+    ...graph(edge(a, b + '\n::warning::[x](url)')),
+    ipc: {
+      skipped: false,
+      ok: false,
+      registeredCount: 1,
+      tsCoveredCount: 0,
+      duplicateRegistrations: ['dup`\r::error::[pwn](https://evil.invalid)'],
+      missingRustDefinitions: ['miss`<img src=x>'],
+      unknownStaticInvokes: [
+        { file: 'src/bad`\n::warning::[y](url)', line: 9, command: 'cmd\r##[error]inject' },
+      ],
+    },
+  };
+  const msg = report(dirtyHead, graph());
+  assert.doesNotMatch(msg, /::warning::|::error::|##\[error\]|\[x\]|\[y\]|\[pwn\]|<img|\r/);
 });
 
 test('phân tích thực tách vòng kiểu, vòng giá trị và tệp kiểm thử', () => {
@@ -351,5 +372,92 @@ test('cổng ASH Architecture chặn theo đúng SHA đã commit khi lệnh invo
     assert.match(proc.stdout, /missing_ipc_cmd/);
   } finally {
     cleanup();
+  }
+});
+
+test('parser IPC và Markdown chống sibling-prefix traversal, comment block, #[cfg] và phép so sánh < xuyên dòng', () => {
+  const root = resolve(tmpdir());
+  const baseDir = mkdtempSync(join(root, 'ash-ipc-edge-'));
+  const repoDir = join(baseDir, 'repo');
+  const siblingDir = join(baseDir, 'repo-secrets');
+  try {
+    mkdirSync(join(repoDir, 'src-tauri', 'src', 'commands'), { recursive: true });
+    mkdirSync(join(repoDir, 'src'), { recursive: true });
+    mkdirSync(join(repoDir, 'docs'), { recursive: true });
+    mkdirSync(siblingDir, { recursive: true });
+
+    writeFileSync(join(siblingDir, 'leak.rs'), 'pub fn leaked() {}');
+    writeFileSync(join(repoDir, 'keystore.properties'), 'storePassword=dummy');
+    writeFileSync(
+      join(repoDir, 'docs', 'GUIDE.md'),
+      [
+        '[Ngoài repo anh em](../../repo-secrets/leak.rs)',
+        '[Tệp bí mật nội bộ](../keystore.properties)',
+        '[Tệp hợp lệ](../src/ok.ts)',
+      ].join('\n'),
+    );
+
+    writeFileSync(
+      join(repoDir, 'src-tauri', 'src', 'lib.rs'),
+      [
+        '/* tauri::generate_handler![commands::fake::commented_out] */',
+        'fn run() {',
+        '  tauri::generate_handler![',
+        '    // chú thích có ngoặc vuông [docs]',
+        '    #[cfg(target_os = "android")]',
+        '    commands::demo::android_cmd,',
+        '    commands::demo::alpha_cmd, commands::demo::beta_cmd',
+        '  ];',
+        '}',
+      ].join('\n'),
+    );
+
+    writeFileSync(
+      join(repoDir, 'src-tauri', 'src', 'commands', 'demo.rs'),
+      [
+        '/* #[tauri::command] pub fn ghost_cmd() {} */',
+        '#[tauri::command]',
+        '// gọi fn helper_not_a_cmd trước hàm thật',
+        'pub async fn android_cmd() {}',
+        '#[tauri::command]',
+        'pub fn alpha_cmd() {}',
+        'command!(beta_cmd);',
+      ].join('\n'),
+    );
+
+    writeFileSync(
+      join(repoDir, 'src', 'ok.ts'),
+      [
+        "// Legacy: invoke('removed_old_cmd');",
+        "/* request('commented_block_cmd'); */",
+        "const api = { request: (_x: string) => {} }; api.request('not_tauri_ipc');",
+        'const request = 1; const max = 5;',
+        "if (request < max) { const fn = () => ('dark_mode'); void fn; }",
+        'function invoke<T>(_c: string): T { return undefined as unknown as T; }',
+        "invoke<Record<string, Array<{ a: number; cb: () => void }>>>(\n  'alpha_cmd'\n);",
+      ].join('\n'),
+    );
+
+    const links = scanMarkdownCodeLinks(repoDir);
+    assert.deepEqual(
+      links.map((l) => l.targetFile),
+      ['src/ok.ts'],
+    );
+
+    const ipc = verifyIpcIntegrity(repoDir);
+    assert.equal(ipc.ok, true, JSON.stringify(ipc));
+    assert.equal(ipc.registeredCount, 3);
+    assert.equal(ipc.tsCoveredCount, 1);
+    assert.deepEqual(ipc.unknownStaticInvokes, []);
+
+    const cleanTs = stripCommentsPreservingNewlines(
+      readFileSync(join(repoDir, 'src', 'ok.ts'), 'utf8'),
+      'ts',
+    );
+    const hits = scanTsStaticIpcCalls(cleanTs);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].command, 'alpha_cmd');
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
   }
 });

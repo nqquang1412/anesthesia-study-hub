@@ -79,7 +79,20 @@ export function report(head, base, renamed, result) {
       if (group.length > 20) rows.push(`… còn ${group.length - 20} cạnh.`);
     }
   }
-  rows.push('', 'Chỉ xét mã ứng dụng trong src. Import chéo có thể hợp lệ. Không cộng hai cột vòng.', '');
+  rows.push('', 'Chỉ xét mã ứng dụng trong src. Import chéo có thể hợp lệ. Không cộng hai cột vòng.');
+  const ipcCheck = head?.ipc;
+  if (ipcCheck && !ipcCheck.skipped) {
+    const dupList = (ipcCheck.duplicateRegistrations ?? []).map(label);
+    const missingList = (ipcCheck.missingRustDefinitions ?? []).map(label);
+    const unknownList = (ipcCheck.unknownStaticInvokes ?? []).map(
+      (u) => `${label(String(u.file ?? ''))}:${Number(u.line) || 0}(${label(String(u.command ?? ''))})`,
+    );
+    const ipcLine = ipcCheck.ok
+      ? `**Cầu nối Tauri IPC:** ✅ \`${Number(ipcCheck.registeredCount) || 0}\` lệnh đã đăng ký khớp handler Rust (\`${Number(ipcCheck.tsCoveredCount) || 0}\` lệnh gọi tĩnh từ \`src/\`, \`0\` lệnh mồ côi).`
+      : `**Cầu nối Tauri IPC:** ⛔ Lỗi hợp đồng — trùng: \`${dupList.join(', ') || '0'}\`, thiếu Rust handler: \`${missingList.join(', ') || '0'}\`, gọi IPC không tồn tại: \`${unknownList.join(', ') || '0'}\`.`;
+    rows.push('', ipcLine);
+  }
+  rows.push('');
   return rows.join('\n');
 }
 
@@ -108,19 +121,14 @@ if (import.meta.main) {
       result.block = true;
       result.reasons = [...result.reasons, 'ipc-contract'];
     }
-    let summaryText = report(
-      head,
-      base,
-      renamed,
-      tip && tip !== baseSha ? { ...result, baseTip: tip } : result,
+    publish(
+      report(
+        head,
+        base,
+        renamed,
+        tip && tip !== baseSha ? { ...result, baseTip: tip } : result,
+      ),
     );
-    if (!ipcCheck.skipped) {
-      const ipcLine = ipcCheck.ok
-        ? `**Cầu nối Tauri IPC:** ✅ \`${ipcCheck.registeredCount}\` lệnh đã đăng ký khớp handler Rust (\`${ipcCheck.tsCoveredCount}\` lệnh gọi tĩnh từ \`src/\`, \`0\` lệnh mồ côi).`
-        : `**Cầu nối Tauri IPC:** ⛔ Lỗi hợp đồng — trùng: \`${ipcCheck.duplicateRegistrations.length}\`, thiếu Rust handler: \`${ipcCheck.missingRustDefinitions.join(', ') || '0'}\`, gọi IPC không tồn tại: \`${ipcCheck.unknownStaticInvokes.map((u) => `${u.file}:${u.line}(${u.command})`).join(', ') || '0'}\`.`;
-      summaryText = `${summaryText}\n${ipcLine}\n`;
-    }
-    publish(summaryText);
     setOutput('verdict', result.block ? 'block' : 'pass');
     if (result.block) {
       console.log('::error::ASH Architecture chặn: có vi phạm luật bắt buộc. Xem phần tóm tắt.');

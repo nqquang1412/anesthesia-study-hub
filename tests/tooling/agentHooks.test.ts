@@ -766,6 +766,10 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
         const frontmatter = content.split('---')[1] ?? '';
         expect(frontmatter).not.toContain('- edit_file');
         expect(frontmatter).not.toContain('- write_file');
+        expect(frontmatter).not.toContain('ctx_execute');
+        if (['ash-po', 'ash-ui-ux'].includes(agentName)) {
+          expect(frontmatter).not.toContain('- run_command');
+        }
       }
     }
 
