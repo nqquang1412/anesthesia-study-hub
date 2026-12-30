@@ -6,7 +6,7 @@ import { pkg, qaPkg } from '../android/android-host.mjs';
 import { ForegroundError } from '../android/android-foreground.mjs';
 import { parse } from '../shared/measure.mjs';
 import { manageCards } from '../android/android.mjs';
-import { runV11, selectCard, v11ImagesComplete } from '../android/android-v11.mjs';
+import { destination, runV11, selectCard, v11ImagesComplete } from '../android/android-v11.mjs';
 
 test('V11 · bỏ qua hai tóm tắt trùng, không chạm khi hết thẻ duy nhất', async () => {
   const list = [node('Danh sách thẻ ghi nhớ'),node('Quản lý thẻ (3)'),
@@ -30,6 +30,12 @@ const node = (label, cls = 'Button', parent = '') => ({
 const text = label => node(label,'TextView');
 const edit = (value, parent) => ({ ...node(value,'EditText',parent), value });
 const title = label => node(label,'TextView',bar);
+test('V11 · phân biệt tiêu đề học liệu với nhãn nút điều hướng', () => {
+  for (const label of ['OSCE & Sổ tay', 'Lưu đồ OSCE', 'Sổ tay']) {
+    assert.equal(destination([title(label)]), 'resources');
+    assert.equal(destination([node(label)]), null);
+  }
+});
 const book = 'Giáo trình (QA synthetic)';
 const dialog = 'Tạo hoặc chỉnh sửa highlight và ghi chú lề';
 const settings = node('Cài đặt','Button',bar);

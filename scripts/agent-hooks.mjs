@@ -834,24 +834,24 @@ export function evaluatePreToolUse(payload, options = {}) {
 export function buildSessionStartResult(payload, options = {}) {
   const startCwd = resolveWorkspaceRoot(payload, options.cwd);
   const repoRoot = runQuickGit(startCwd, ['rev-parse', '--show-toplevel']) || startCwd;
-  const branch = runQuickGit(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'unknown';
+  // Đọc nhánh và số thay đổi trong một lần, kể cả khi kho chưa có commit.
+  const status = runQuickGit(repoRoot, ['status', '--porcelain=v2', '--branch', '--no-ahead-behind']);
+  const branch = status.match(/^# branch\.head (.+)$/m)?.[1] || 'unknown';
+  const dirtyCount = status ? status.split(/\r?\n/).filter(line => !line.startsWith('# ')).length : 'chưa xác định';
   const lastCommit = runQuickGit(repoRoot, ['log', '-1', '--format=%h %s']) || 'unknown';
-  const latestTag = runQuickGit(repoRoot, ['describe', '--tags', '--abbrev=0']) || 'v0.2.1';
-  const hooksPath = runQuickGit(repoRoot, ['config', '--local', '--get', 'core.hooksPath']) || 'unset';
-
-  const statusOut = runQuickGit(repoRoot, ['status', '--porcelain=v1']);
-  const dirtyCount = statusOut ? statusOut.split(/\r?\n/).filter(Boolean).length : 0;
+  const latestTag = runQuickGit(repoRoot, ['describe', '--tags', '--abbrev=0']) || 'chưa xác định';
+  const hooksPath = runQuickGit(repoRoot, ['config', '--get', 'core.hooksPath']) || 'unset';
 
   const issueMatch = branch.match(ISSUE_BRANCH_RE);
   const issueNote = issueMatch
     ? `Issue #${issueMatch[1]} (suy từ nhánh ${branch})`
-    : 'Xem thẻ Ready / In Progress trên Project ASH RS — Development';
+    : 'Xem Issues đang mở tại https://github.com/nqquang1412/anesthesia-study-hub/issues';
 
   const summary = [
     `[ASH SessionStart] Nhánh: ${branch} | ${issueNote}`,
     `HEAD: ${lastCommit} | Tag: ${latestTag} | Thay đổi chưa commit: ${dirtyCount} | core.hooksPath: ${hooksPath}`,
     'Đọc đầu phiên: docs/HANDOFF.md và docs/RUNBOOK.md (tham chiếu thêm: docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/DECISIONS.md).',
-    'Ràng buộc: PO-20 tiếng Việt, Zero-Secret (.env.local/keystore.properties/*.jks), bảo toàn data/ & Schema v1, dừng PR tại PO Acceptance.',
+    'Ràng buộc: PO-20 tiếng Việt, Zero-Secret (.env.local/keystore.properties/*.jks), bảo toàn data/ & Schema v1. Kiểm tra Cổng 1 và Cổng 2, CI và đánh giá độc lập trên SHA cuối trước khi gộp.',
   ].join('\n');
 
   return {

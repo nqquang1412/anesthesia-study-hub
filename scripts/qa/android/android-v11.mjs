@@ -49,7 +49,7 @@ export function destination(nodes) {
   if (find(nodes,/^Tủ sách của bạn$/) && find(nodes,book)) return 'shelf';
   if (find(nodes,/^Danh sách thẻ ghi nhớ$/) || find(nodes,/^Quản lý thẻ \(0\)$/)) return 'cards';
   if ((title(nodes) === 'Bàn học' || title(nodes) === 'Luyện câu hỏi') && find(nodes,/^Thiết lập phiên học$/)) return 'workbench';
-  if (title(nodes) === 'OSCE & Sổ tay') return 'resources';
+  if (['OSCE & Sổ tay', 'Lưu đồ OSCE', 'Sổ tay'].includes(title(nodes))) return 'resources';
   return null;
 }
 

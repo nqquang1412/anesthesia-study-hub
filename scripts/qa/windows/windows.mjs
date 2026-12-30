@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import { checkPortFlag, freePort, launchOptions, tauriPage, waitForTauri, withCdpPolicy } from '../shared/cdp.mjs';
 import { artifacts, checkRun, command, delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from '../shared/common.mjs';
 import { checkPdfium } from './qa-exe.mjs';
+import { osceNavRx } from '../shared/measure.mjs';
 import { runRm08Win } from './rm08-win.mjs';
 
 export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
@@ -276,6 +277,11 @@ const button = byRole('button');
 const radio = byRole('radio');
 async function click(loc, ms = 500) { await loc.click(); await delay(ms); }
 export const nav = (p, name) => click(desktopNavButton(p, name), 750);
+export async function openDesktopOsce(p) {
+  await click(p.locator(desktopNavSelector).getByRole('button', { name: osceNavRx }), 750);
+  // Tab "Lưu đồ OSCE" bị ẩn khi đã có mục riêng trên thanh điều hướng.
+  return p.locator('main input[aria-label="Tìm trong Lưu đồ OSCE"]');
+}
 const shot = async (p, c, id) => c.shot(id, await p.screenshot());
 const theme = p => p.evaluate(() => {
   const d = document.documentElement.dataset;
@@ -765,8 +771,7 @@ export async function captureMatrix(c, run, withSeed, measure) {
       await snap('back', button(p, /Tốt/));
     });
     await section('osce', async () => {
-      await nav(p, 'OSCE & Sổ tay');
-      await snap('osce', p.getByText('Lưu đồ OSCE', { exact: true }).first());
+      await snap('osce', await openDesktopOsce(p));
     });
     await section('palette', async () => {
       await palette(p, false);

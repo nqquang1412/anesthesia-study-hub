@@ -6,7 +6,7 @@ import { checkRun, delay, need, sha256, themes, watchSignals } from '../shared/c
 import { digest, newRun, now, outputDir, PNG, savePng, write } from '../shared/baseline-common.mjs';
 import { captureCell, emulate, readLayout, screenshot, verifyWindowsInputs, webViewVersion } from './capture-win.mjs';
 import { readQaBuild } from './qa-exe.mjs';
-import { chooseTheme, desktopNavButton, palette, withWindowsSeed } from './windows.mjs';
+import { chooseTheme, openDesktopOsce, palette, withWindowsSeed } from './windows.mjs';
 
 // Băm toàn dải ngang, kể cả viền. Băm riêng cả PNG để phát hiện thay đổi
 // ở caret hoặc phần khác. Không dùng vùng này làm mask hay chọn ảnh.
@@ -144,8 +144,7 @@ async function main(argv) {
         const cdp = await page.context().newCDPSession(page);
         await emulate(cdp);
         await chooseTheme(page, theme);
-        await desktopNavButton(page, 'OSCE & Sổ tay').click();
-        await page.getByText('Lưu đồ OSCE', { exact: true }).first().waitFor();
+        await (await openDesktopOsce(page)).waitFor({ state: 'visible' });
         await delay(1200);
         let tree = [];
         if (mode === 'probe') {

@@ -6,6 +6,9 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
+- [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) gỡ Tra nhanh. [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388) tách OSCE và Sổ tay trên thanh điều hướng, bổ sung 21 thẻ thuốc, 12 máy tính học tập và lệnh ghim học liệu `resource_pin`. Các gợi ý thuốc trong Gia sư chỉ xuất hiện sau khi trả lời. Thi nghiêm vẫn khóa tra cứu.
+- [Đại tu cấu trúc](./docs/plans/overhaul/README.md) tách mã dùng chung, hàng đợi thẻ, lệnh Tauri và dịch vụ nền. [Bản đồ theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình) nối từng thao tác với mã và kiểm thử. Kiểm tra kiến trúc phát hiện import nội bộ thiếu đích. Công cụ QA nhận diện điều hướng OSCE và Sổ tay mới.
+
 ---
 
 ## [0.5.2] — 2026-12-26 ([Release v0.5.2](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2))
