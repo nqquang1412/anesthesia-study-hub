@@ -22,8 +22,40 @@ const PATH_ARGUMENT_KEYS = new Set([
 
 const COMMAND_ARGUMENT_KEYS = new Set(['commandline', 'command', 'cmd', 'verify']);
 
+const MCP_CODE_ARGUMENT_KEYS = new Set(['code', 'script']);
+
+const RTK_VALUE_FLAGS = new Set(['-c', '--config', '--max-lines', '--max-width', '--format']);
+
+const ENV_VALUE_FLAGS = new Set([
+  '-u',
+  '--unset',
+  '-C',
+  '--chdir',
+  '-S',
+  '--split-string',
+  '-P',
+  '--altpath',
+]);
+
 const SECRET_COMMAND_TOKEN_RE =
   /(?:^|[\s"'`=:(<,/\\])(?:\.env(?:\.(?!example(?=$|[\s"'`),;|&<>]))[A-Za-z0-9_.-]+)?|keystore\.properties|[^"'`\s;|&<>]+\.(?:jks|keystore)|data[\\/]+secrets(?:[\\/][^\s"'`),;|&<>]*)?)(?=$|[\s"'`),;|&<>])/i;
+
+const MCP_FORBIDDEN_DATA_CODE_RE =
+  /['"`](?:(?:\.\.?[\\/])+|\.[\\/]|[\\/])data(?:[\\/][^'"`]*)?['"`]|['"`]data[\\/][^'"`]*['"`]|\b(?:listdir|scandir|walk|chdir|Path|open|readdir|readdirSync|readFile|readFileSync|stat|statSync|lstat|lstatSync|exists|existsSync|opendir|opendirSync|rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|copyFile|copyFileSync|rename|renameSync|join|resolve)\s*\([^)\r\n]*['"`](?:\.[\\/])?data['"`]|[A-Za-z0-9_.-]+\.sqlite(?:-(?:wal|shm|journal))?\b/i;
+
+const MCP_SHELL_LANGUAGES = new Set([
+  '',
+  'sh',
+  'bash',
+  'zsh',
+  'shell',
+  'powershell',
+  'pwsh',
+  'ps1',
+  'cmd',
+  'bat',
+  'fish',
+]);
 
 const DESTRUCTIVE_FILE_VERBS = new Set([
   'remove-item',
@@ -41,6 +73,97 @@ const DESTRUCTIVE_FILE_VERBS = new Set([
   'rename-item',
   'rni',
 ]);
+
+const DATA_READ_VERBS = new Set([
+  'get-content',
+  'gc',
+  'cat',
+  'type',
+  'more',
+  'less',
+  'head',
+  'tail',
+  'get-childitem',
+  'gci',
+  'dir',
+  'ls',
+  'sqlite3',
+  'read',
+  'smart',
+  'tree',
+  'diff',
+  'find',
+  'copy-item',
+  'cpi',
+  'cp',
+  'copy',
+]);
+
+const DATA_READ_NON_PATH_VALUE_FLAGS = new Set([
+  '-totalcount',
+  '-head',
+  '-tail',
+  '-last',
+  '-first',
+  '-encoding',
+  '-filter',
+  '-include',
+  '-exclude',
+  '-depth',
+  '-n',
+  '-c',
+  '--lines',
+  '--bytes',
+  '--max-depth',
+  '-name',
+  '-iname',
+]);
+
+const SEARCH_PATTERN_VERBS = new Set([
+  'rg',
+  'grep',
+  'egrep',
+  'fgrep',
+  'findstr',
+  'select-string',
+  'sls',
+]);
+
+const SEARCH_NON_PATH_VALUE_FLAGS = new Set([
+  '-g',
+  '--glob',
+  '--iglob',
+  '-t',
+  '--type',
+  '-T',
+  '--type-not',
+  '-A',
+  '-B',
+  '-C',
+  '--context',
+  '-m',
+  '--max-count',
+  '--max-depth',
+  '--max-filesize',
+  '--threads',
+  '-j',
+  '--color',
+  '--colors',
+  '--encoding',
+  '--dfa-size-limit',
+  '--regex-size-limit',
+  '--replace',
+  '-r',
+  '-d',
+  '-include',
+  '-exclude',
+  '-context',
+  '-culture',
+]);
+
+function normalizeArgKey(key) {
+  return String(key).toLowerCase().replace(/[_-]/g, '');
+}
 
 const ISSUE_BRANCH_RE = /^(?:feat|fix|chore|docs|ci|refactor|test|hotfix)\/(\d+)(?:-|$)/i;
 
@@ -158,14 +281,112 @@ function tryParseJson(val) {
   }
 }
 
+function extractApplyPatchPaths(rawPatch) {
+  if (typeof rawPatch !== 'string' || !rawPatch) {
+    return [];
+  }
+  const found = [];
+  const headerRe = /^[ \t]*\*\*\*\s+(?:(?:Add|Update|Delete)\s+File|Move to):\s*(.+?)\s*$/gm;
+  let match;
+  while ((match = headerRe.exec(rawPatch)) !== null) {
+    if (match[1]) {
+      found.push(match[1].trim());
+    }
+  }
+  return found;
+}
+
+function extractCandidateGlobs(args, toolName = '') {
+  const globs = [];
+  const seen = new Set();
+  const pushGlob = (val) => {
+    if (typeof val !== 'string') return;
+    const trimmed = val.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      globs.push(trimmed);
+    }
+  };
+
+  const lowerTool = String(toolName).toLowerCase();
+  if (lowerTool === 'find_by_name' || lowerTool === 'glob') {
+    if (args && typeof args === 'object' && !Array.isArray(args)) {
+      for (const [k, v] of Object.entries(args)) {
+        if (normalizeArgKey(k) === 'pattern') pushGlob(v);
+      }
+    }
+  }
+
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+      return;
+    }
+    const nodeType = typeof node.type === 'string' ? node.type.trim().toLowerCase() : '';
+    for (const [key, val] of Object.entries(node)) {
+      const lower = normalizeArgKey(key);
+      if (lower === 'glob' && typeof val === 'string') {
+        pushGlob(val);
+        continue;
+      }
+      if (lower === 'pattern' && nodeType === 'glob' && typeof val === 'string') {
+        pushGlob(val);
+        continue;
+      }
+      if (lower === 'queries' || lower === 'arguments') {
+        if (typeof val === 'string') {
+          const parsed = tryParseJson(val);
+          if (parsed) visit(parsed);
+        } else if (typeof val === 'object' && val !== null) {
+          visit(val);
+        }
+      }
+    }
+  };
+
+  visit(args);
+  return globs;
+}
+
+function checkForbiddenGlobPattern(rawGlob, repoRoot, baseCwd) {
+  const norm = normalizeSlashes(rawGlob);
+  if (!norm) return null;
+
+  const directNorm = normalizeCandidatePath(norm, repoRoot, baseCwd);
+  const directReason = isForbiddenTrackedPath(directNorm);
+  if (directReason !== null) {
+    return { path: directNorm || rawGlob, reason: directReason };
+  }
+
+  const stripped = norm.replace(/^(?:\*\*\/|\*\/|\.\/)+/, '');
+  const strippedReason = isForbiddenTrackedPath(stripped);
+  if (strippedReason !== null) {
+    return { path: stripped, reason: strippedReason };
+  }
+  if (/^data(?:\/|\*|$)/i.test(stripped) || /(?:^|\/)data(?:\/|\*|$)/i.test(norm)) {
+    // Only flag repo-root `data` globs (when baseCwd resolves inside repo root or glob uses `**/data`).
+    const baseRel = normalizeCandidatePath(baseCwd || '', repoRoot);
+    if (!baseRel || /^\*\*\//.test(norm) || /^data(?:\/|\*|$)/i.test(norm)) {
+      return { path: rawGlob, reason: 'production-data-dir' };
+    }
+  }
+  if (/\.sqlite(?:\*|$|-(?:wal|shm|journal))/i.test(stripped)) {
+    return { path: rawGlob, reason: 'sqlite-database-file' };
+  }
+  return null;
+}
+
 /**
  * Recursively collect candidate filesystem path strings from structured tool args
- * (including JSON-string `Arguments`/`edits` in lazy MCP mode while ignoring prose fields).
+ * (including JSON-string `Arguments`/`edits` in lazy MCP mode and Codex `apply_patch`
+ * file headers while ignoring prose fields).
  *
  * @param {unknown} args
+ * @param {string} [toolName]
  * @returns {string[]}
  */
-export function extractCandidatePaths(args) {
+export function extractCandidatePaths(args, toolName = '') {
   const paths = [];
   const seen = new Set();
 
@@ -180,6 +401,20 @@ export function extractCandidatePaths(args) {
     }
   };
 
+  if (String(toolName).toLowerCase() === 'apply_patch') {
+    if (typeof args === 'string') {
+      for (const p of extractApplyPatchPaths(args)) pushPath(p);
+      return paths;
+    }
+    if (args && typeof args === 'object' && !Array.isArray(args)) {
+      for (const key of ['patch', 'input', 'diff', 'raw']) {
+        if (typeof args[key] === 'string') {
+          for (const p of extractApplyPatchPaths(args[key])) pushPath(p);
+        }
+      }
+    }
+  }
+
   const visit = (node) => {
     if (!node || typeof node !== 'object') {
       return;
@@ -192,7 +427,7 @@ export function extractCandidatePaths(args) {
     }
 
     for (const [key, val] of Object.entries(node)) {
-      const lower = key.toLowerCase();
+      const lower = normalizeArgKey(key);
       if (PATH_ARGUMENT_KEYS.has(lower)) {
         pushPath(val);
         continue;
@@ -272,7 +507,7 @@ export function extractCandidateCommands(args) {
       return;
     }
     for (const [key, val] of Object.entries(node)) {
-      const lower = key.toLowerCase();
+      const lower = normalizeArgKey(key);
       if (COMMAND_ARGUMENT_KEYS.has(lower)) {
         pushCmd(val);
         continue;
@@ -290,6 +525,89 @@ export function extractCandidateCommands(args) {
 
   visit(args);
   return cmds;
+}
+
+function extractSubprocessCommandsFromCode(code) {
+  const extracted = [];
+  // 1. String commands passed to exec/execSync/system/popen/spawn(..., { shell: true })
+  const strExecRe =
+    /\b(?:exec|execSync|system|popen)\s*\(\s*(['"`])([\s\S]*?)\1/g;
+  let m;
+  while ((m = strExecRe.exec(code)) !== null) {
+    if (m[2] && m[2].trim()) {
+      extracted.push(m[2].trim());
+    }
+  }
+
+  // 2. Array commands like subprocess.run(['git', 'push', 'origin', 'main'])
+  const arrExecRe =
+    /\b(?:run|Popen|call|check_call|check_output)\s*\(\s*\[([^\]]+)\]/g;
+  while ((m = arrExecRe.exec(code)) !== null) {
+    const tokens = [];
+    const litRe = /(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
+    let tm;
+    while ((tm = litRe.exec(m[1])) !== null) {
+      tokens.push(tm[2]);
+    }
+    if (tokens.length > 0) {
+      extracted.push(tokens.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(' '));
+    }
+  }
+
+  // 3. Node spawn/spawnSync/execFile/execFileSync('cmd', ['arg1', 'arg2'])
+  const nodeSpawnRe =
+    /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*(['"`])([^'"`]+)\1\s*(?:,\s*\[([^\]]*)\])?/g;
+  while ((m = nodeSpawnRe.exec(code)) !== null) {
+    const tokens = [m[2]];
+    if (m[3]) {
+      const litRe = /(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
+      let tm;
+      while ((tm = litRe.exec(m[3])) !== null) {
+        tokens.push(tm[2]);
+      }
+    }
+    extracted.push(tokens.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(' '));
+  }
+
+  return extracted;
+}
+
+function extractMcpCodePayloads(toolName, args) {
+  if (!/^(?:mcp_|mcp__|call_mcp_tool$)/i.test(String(toolName))) {
+    return [];
+  }
+  const payloads = [];
+  const visit = (node, inheritedLang = '') => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, inheritedLang);
+      return;
+    }
+    let localLang = inheritedLang;
+    for (const [k, v] of Object.entries(node)) {
+      const lk = normalizeArgKey(k);
+      if ((lk === 'language' || lk === 'lang' || lk === 'runtime') && typeof v === 'string') {
+        localLang = v.trim().toLowerCase();
+      }
+    }
+    for (const [key, val] of Object.entries(node)) {
+      const lower = normalizeArgKey(key);
+      if (MCP_CODE_ARGUMENT_KEYS.has(lower) && typeof val === 'string' && val.trim()) {
+        payloads.push({ code: val, language: localLang });
+        continue;
+      }
+      if (lower === 'arguments') {
+        if (typeof val === 'string') {
+          const parsed = tryParseJson(val);
+          if (parsed) visit(parsed, localLang);
+        } else if (typeof val === 'object' && val !== null) {
+          visit(val, localLang);
+        }
+      }
+    }
+  };
+  visit(args, '');
+  return payloads;
 }
 
 function splitShellSegments(commandLine) {
@@ -385,23 +703,104 @@ function baseCommandName(token) {
   return path.posix.basename(token.replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
 }
 
-function unwrapGitCommand(tokens) {
-  if (tokens.length === 0) return null;
-  let idx = 0;
+function skipEnvPrefixes(tokens, startIdx = 0) {
+  let idx = startIdx;
   while (idx < tokens.length) {
-    const base = baseCommandName(tokens[idx]);
-    if (base === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]) || /^\$env:/i.test(tokens[idx])) {
+    const tok = tokens[idx];
+    const base = baseCommandName(tok);
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok) || /^\$env:/i.test(tok)) {
       idx += 1;
+      continue;
+    }
+    if (base === 'env') {
+      idx += 1;
+      while (idx < tokens.length) {
+        const et = tokens[idx];
+        if (et === '--') {
+          idx += 1;
+          break;
+        }
+        if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(et)) {
+          idx += 1;
+          continue;
+        }
+        if (ENV_VALUE_FLAGS.has(et)) {
+          idx += 2;
+          continue;
+        }
+        if (et.startsWith('-')) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
       continue;
     }
     break;
   }
-  if (idx >= tokens.length || baseCommandName(tokens[idx]) !== 'git') {
+  return idx;
+}
+
+/**
+ * Strip leading environment assignments (`env -i -u VAR FOO=1`) and transparent CLI
+ * wrappers (`rtk`, `rtk bypass`, `rtk proxy`, including nested layers), while flagging
+ * any attempt to install RTK's shell-interception hook (`rtk init` / `rtk hook`).
+ *
+ * @param {readonly string[]} tokens
+ * @returns {{ tokens: string[]; forbiddenRtkHook: boolean }}
+ */
+function inspectAndUnwrapCommandTokens(tokens) {
+  if (tokens.length === 0) return { tokens: [], forbiddenRtkHook: false };
+  let idx = 0;
+  while (idx < tokens.length) {
+    idx = skipEnvPrefixes(tokens, idx);
+    if (idx >= tokens.length) break;
+    if (baseCommandName(tokens[idx]) === 'rtk') {
+      idx += 1;
+      while (idx < tokens.length) {
+        const rtkTok = tokens[idx];
+        if (rtkTok === '--') {
+          idx += 1;
+          break;
+        }
+        if (RTK_VALUE_FLAGS.has(rtkTok)) {
+          idx += 2;
+          continue;
+        }
+        if (rtkTok.startsWith('-')) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      if (idx < tokens.length) {
+        const sub = tokens[idx].toLowerCase();
+        if (sub === 'init' || sub === 'hook') {
+          return { tokens: [], forbiddenRtkHook: true };
+        }
+        if (sub === 'proxy' || sub === 'bypass') {
+          idx += 1;
+        }
+      }
+      continue;
+    }
+    break;
+  }
+  return { tokens: tokens.slice(idx), forbiddenRtkHook: false };
+}
+
+function unwrapCommandTokens(tokens) {
+  return inspectAndUnwrapCommandTokens(tokens).tokens;
+}
+
+function unwrapGitCommand(tokens) {
+  const inner = unwrapCommandTokens(tokens);
+  if (inner.length === 0 || baseCommandName(inner[0]) !== 'git') {
     return null;
   }
-  idx += 1;
-  while (idx < tokens.length) {
-    const tok = tokens[idx];
+  let idx = 1;
+  while (idx < inner.length) {
+    const tok = inner[idx];
     if (tok === '-C' || tok === '-c' || tok === '--git-dir' || tok === '--work-tree' || tok === '--namespace') {
       idx += 2;
       continue;
@@ -410,7 +809,7 @@ function unwrapGitCommand(tokens) {
       idx += 1;
       continue;
     }
-    return { subcommand: tok.toLowerCase(), args: tokens.slice(idx + 1) };
+    return { subcommand: tok.toLowerCase(), args: inner.slice(idx + 1) };
   }
   return null;
 }
@@ -453,20 +852,12 @@ function filterNonProseTokens(tokens) {
     return kept;
   }
 
-  let idx = 0;
-  while (idx < tokens.length) {
-    const base = baseCommandName(tokens[idx]);
-    if (base === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]) || /^\$env:/i.test(tokens[idx])) {
-      idx += 1;
-      continue;
-    }
-    break;
-  }
-  if (idx < tokens.length && baseCommandName(tokens[idx]) === 'gh') {
+  const inner = unwrapCommandTokens(tokens);
+  if (inner.length > 0 && baseCommandName(inner[0]) === 'gh') {
     const ghProseFlags = new Set(['--title', '-t', '--body', '-b', '--notes', '-n', '--reason']);
     const kept = [];
-    for (let i = idx + 1; i < tokens.length; i += 1) {
-      const a = tokens[i];
+    for (let i = 1; i < inner.length; i += 1) {
+      const a = inner[i];
       if (ghProseFlags.has(a)) {
         i += 1;
         continue;
@@ -479,7 +870,7 @@ function filterNonProseTokens(tokens) {
     return kept;
   }
 
-  return [...tokens];
+  return [...inner];
 }
 
 function runQuickGit(cwd, args) {
@@ -652,14 +1043,190 @@ function evaluateGitSubcommand(subcommand, args, context = {}) {
   return null;
 }
 
-function evaluateNonGitSegment(tokens) {
+function checkShellPathCandidate(rawArg, context) {
+  if (!rawArg) return null;
+  const normalized = normalizeCandidatePath(rawArg, context.workspaceRoot, context.baseCwd);
+  const forbiddenReason = isForbiddenTrackedPath(normalized);
+  if (forbiddenReason !== null) {
+    return {
+      decision: 'deny',
+      reason: formatForbiddenPathReason(normalized || rawArg, forbiddenReason),
+    };
+  }
+  const globHit = checkForbiddenGlobPattern(rawArg, context.workspaceRoot, context.baseCwd);
+  if (globHit !== null) {
+    return {
+      decision: 'deny',
+      reason: formatForbiddenPathReason(globHit.path, globHit.reason),
+    };
+  }
+  return null;
+}
+
+function evaluateSearchVerbPaths(args, context) {
+  let hasExplicitPattern = false;
+  let afterDoubleDash = false;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i];
+    if (!afterDoubleDash && tok === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && tok.startsWith('-')) {
+      const lower = tok.toLowerCase();
+      if (lower === '-e' || lower === '--regexp' || lower === '-pattern') {
+        hasExplicitPattern = true;
+        i += 1;
+        continue;
+      }
+      if (/^(?:--regexp=|-pattern[:=])/i.test(tok) || (/^-e.+/i.test(tok) && !lower.startsWith('-enc') && !lower.startsWith('-exc'))) {
+        hasExplicitPattern = true;
+        continue;
+      }
+      if (lower === '-f' || lower === '--file' || lower === '-path' || lower === '-literalpath') {
+        if (lower === '-f' || lower === '--file') hasExplicitPattern = true;
+        const verdict = checkShellPathCandidate(args[i + 1], context);
+        if (verdict) return verdict;
+        i += 1;
+        continue;
+      }
+      const inlinePathMatch = tok.match(/^--?(?:file|path|literalpath)[:=](.+)$/i);
+      if (inlinePathMatch) {
+        if (/^--?file[:=]/i.test(tok)) hasExplicitPattern = true;
+        const verdict = checkShellPathCandidate(inlinePathMatch[1], context);
+        if (verdict) return verdict;
+        continue;
+      }
+      if (lower === '-g' || lower === '--glob' || lower === '--iglob') {
+        const globVal = args[i + 1];
+        if (globVal && !globVal.startsWith('!')) {
+          const globHit = checkForbiddenGlobPattern(globVal, context.workspaceRoot, context.baseCwd);
+          if (globHit) {
+            return {
+              decision: 'deny',
+              reason: formatForbiddenPathReason(globHit.path, globHit.reason),
+            };
+          }
+        }
+        i += 1;
+        continue;
+      }
+      const inlineGlobMatch = tok.match(/^--?i?glob=(.+)$/i);
+      if (inlineGlobMatch && !inlineGlobMatch[1].startsWith('!')) {
+        const globHit = checkForbiddenGlobPattern(inlineGlobMatch[1], context.workspaceRoot, context.baseCwd);
+        if (globHit) {
+          return {
+            decision: 'deny',
+            reason: formatForbiddenPathReason(globHit.path, globHit.reason),
+          };
+        }
+        continue;
+      }
+      if (SEARCH_NON_PATH_VALUE_FLAGS.has(tok) || SEARCH_NON_PATH_VALUE_FLAGS.has(lower)) {
+        i += 1;
+        continue;
+      }
+      continue;
+    }
+
+    if (!hasExplicitPattern) {
+      hasExplicitPattern = true;
+      continue;
+    }
+    const verdict = checkShellPathCandidate(tok, context);
+    if (verdict) return verdict;
+  }
+
+  return null;
+}
+
+function evaluateDataReadVerbPaths(args, context) {
+  let afterDoubleDash = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i];
+    if (!afterDoubleDash && tok === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && tok.startsWith('-')) {
+      const lower = tok.toLowerCase();
+      const inlinePathMatch = tok.match(
+        /^--?(?:path|literalpath|filepath|sourcepath|destination|destinationpath|file|f)[:=](.+)$/i,
+      );
+      if (inlinePathMatch) {
+        const verdict = checkShellPathCandidate(inlinePathMatch[1], context);
+        if (verdict) return verdict;
+        continue;
+      }
+      if (
+        lower === '-path' ||
+        lower === '-literalpath' ||
+        lower === '-filepath' ||
+        lower === '-sourcepath' ||
+        lower === '-destination' ||
+        lower === '-destinationpath' ||
+        lower === '--file' ||
+        lower === '-f'
+      ) {
+        const verdict = checkShellPathCandidate(args[i + 1], context);
+        if (verdict) return verdict;
+        i += 1;
+        continue;
+      }
+      if (tok === '-L') {
+        i += 1;
+        continue;
+      }
+      if (DATA_READ_NON_PATH_VALUE_FLAGS.has(lower)) {
+        i += 1;
+        continue;
+      }
+      continue;
+    }
+
+    const verdict = checkShellPathCandidate(tok, context);
+    if (verdict) return verdict;
+  }
+  return null;
+}
+
+function evaluateNonGitSegment(tokens, context = {}) {
   if (tokens.length === 0) return null;
-  const cmd = baseCommandName(tokens[0]);
+  const unwrapped = inspectAndUnwrapCommandTokens(tokens);
+  if (unwrapped.forbiddenRtkHook) {
+    return {
+      decision: 'deny',
+      reason:
+        'Chặn cài đặt shell-interception hook của RTK (rtk init/hook); chỉ gọi rtk tường minh cho build/test trên PowerShell 5.1.',
+    };
+  }
+
+  const inner = unwrapped.tokens;
+  if (inner.length === 0) return null;
+
+  // Check shell input redirections (`<data/ui-prefs.json` or `< data/ui-prefs.json`) across any command.
+  for (let i = 0; i < inner.length; i += 1) {
+    const tok = inner[i];
+    if (tok === '<' || tok === '0<') {
+      const verdict = checkShellPathCandidate(inner[i + 1], context);
+      if (verdict) return verdict;
+      i += 1;
+      continue;
+    }
+    const redirMatch = tok.match(/^0?<(?![<=&])(.+)$/);
+    if (redirMatch) {
+      const verdict = checkShellPathCandidate(redirMatch[1], context);
+      if (verdict) return verdict;
+    }
+  }
+
+  const cmd = baseCommandName(inner[0]);
 
   if (cmd === 'adb') {
     const rest = [];
-    for (let i = 1; i < tokens.length; i += 1) {
-      const t = tokens[i];
+    for (let i = 1; i < inner.length; i += 1) {
+      const t = inner[i];
       if (t === '-s' || t === '-t' || t === '-H' || t === '-P') {
         i += 1;
         continue;
@@ -696,8 +1263,8 @@ function evaluateNonGitSegment(tokens) {
       '-t',
     ]);
     const nonFlags = [];
-    for (let i = 1; i < tokens.length; i += 1) {
-      const t = tokens[i];
+    for (let i = 1; i < inner.length; i += 1) {
+      const t = inner[i];
       if (ghValueFlags.has(t)) {
         i += 1;
         continue;
@@ -721,10 +1288,23 @@ function evaluateNonGitSegment(tokens) {
     }
   }
 
+  if (SEARCH_PATTERN_VERBS.has(cmd)) {
+    const verdict = evaluateSearchVerbPaths(inner.slice(1), context);
+    if (verdict) return verdict;
+  }
+
+  if (DATA_READ_VERBS.has(cmd)) {
+    const verdict = evaluateDataReadVerbPaths(inner.slice(1), context);
+    if (verdict) return verdict;
+  }
+
   if (DESTRUCTIVE_FILE_VERBS.has(cmd)) {
-    const targetDataOrPortable = tokens.slice(1).some((rawArg) => {
-      if (rawArg.startsWith('-')) return false;
-      const norm = normalizeSlashes(rawArg).toLowerCase();
+    const targetDataOrPortable = inner.slice(1).some((rawArg) => {
+      const candidate = rawArg.startsWith('-')
+        ? (rawArg.match(/^--?(?:path|literalpath)[:=](.+)$/i)?.[1] ?? '')
+        : rawArg;
+      if (!candidate) return false;
+      const norm = normalizeSlashes(candidate).toLowerCase();
       return /(?:^|\/)(?:data|dist-portable)(?:\/|$)/.test(norm);
     });
     if (targetDataOrPortable) {
@@ -754,8 +1334,8 @@ function resolveWorkspaceRoot(payload, cwdOverride) {
 }
 
 /**
- * Evaluate Antigravity `PreToolUse` stdin payload and return a strict
- * `{ decision, reason? }` object matching Antigravity protojson.
+ * Evaluate Antigravity (`toolCall.{name,args}`) or OpenAI Codex (`tool_name`, `tool_input`)
+ * `PreToolUse` stdin payload and return a strict `{ decision, reason? }` object.
  *
  * @param {Record<string, unknown>} payload
  * @param {{ cwd?: string; currentBranch?: string }} [options]
@@ -763,17 +1343,22 @@ function resolveWorkspaceRoot(payload, cwdOverride) {
  */
 export function evaluatePreToolUse(payload, options = {}) {
   const workspaceRoot = resolveWorkspaceRoot(payload, options.cwd);
-  const args = payload?.toolCall?.args ?? {};
+  const toolName = String(payload?.toolCall?.name ?? payload?.tool_name ?? '');
+  const rawInput = payload?.toolCall?.args ?? payload?.tool_input ?? {};
+  const args =
+    typeof rawInput === 'string' ? (tryParseJson(rawInput) ?? { patch: rawInput }) : rawInput;
   const argsCwd =
     typeof args?.cwd === 'string'
       ? args.cwd
       : typeof args?.Cwd === 'string'
         ? args.Cwd
-        : undefined;
+        : typeof args?.workdir === 'string'
+          ? args.workdir
+          : undefined;
   const toolBaseCwd = argsCwd || payload?.cwd || workspaceRoot;
 
-  // 1. Check candidate file/directory paths via single-source-of-truth rules.
-  for (const rawPath of extractCandidatePaths(args)) {
+  // 1. Check candidate file/directory paths and glob patterns via single-source-of-truth rules.
+  for (const rawPath of extractCandidatePaths(args, toolName)) {
     const normalized = normalizeCandidatePath(rawPath, workspaceRoot, toolBaseCwd);
     const forbiddenReason = isForbiddenTrackedPath(normalized);
     if (forbiddenReason !== null) {
@@ -784,9 +1369,50 @@ export function evaluatePreToolUse(payload, options = {}) {
     }
   }
 
-  // 2. Check shell commands (`deny` strictly precedes `force_ask`).
+  for (const rawGlob of extractCandidateGlobs(args, toolName)) {
+    const globHit = checkForbiddenGlobPattern(rawGlob, workspaceRoot, toolBaseCwd);
+    if (globHit !== null) {
+      return {
+        decision: 'deny',
+        reason: formatForbiddenPathReason(globHit.path, globHit.reason),
+      };
+    }
+  }
+
+  // 2. Check dynamic code/script snippets passed to MCP execution tools (e.g., Context Mode)
+  //    and route shell/subprocess code through full Step 3 command evaluation.
+  const candidateCommands = extractCandidateCommands(args);
+  for (const { code, language } of extractMcpCodePayloads(toolName, args)) {
+    if (SECRET_COMMAND_TOKEN_RE.test(code) || MCP_FORBIDDEN_DATA_CODE_RE.test(code)) {
+      return {
+        decision: 'deny',
+        reason:
+          'Chặn thực thi mã qua MCP truy cập tệp bí mật, CSDL SQLite hoặc thư mục data/ theo Zero-Secret Exposure.',
+      };
+    }
+    if (MCP_SHELL_LANGUAGES.has(language)) {
+      candidateCommands.push(code);
+    } else {
+      for (const subCmd of extractSubprocessCommandsFromCode(code)) {
+        candidateCommands.push(subCmd);
+      }
+    }
+  }
+
+  // 3. Check shell commands (`deny` strictly precedes `force_ask`).
   let pendingForceAsk = null;
-  for (const cmdLine of extractCandidateCommands(args)) {
+  for (const cmdLine of candidateCommands) {
+    for (const patchedPath of extractApplyPatchPaths(cmdLine)) {
+      const normalized = normalizeCandidatePath(patchedPath, workspaceRoot, toolBaseCwd);
+      const forbiddenReason = isForbiddenTrackedPath(normalized);
+      if (forbiddenReason !== null) {
+        return {
+          decision: 'deny',
+          reason: formatForbiddenPathReason(normalized || patchedPath, forbiddenReason),
+        };
+      }
+    }
+
     for (const seg of splitShellSegments(cmdLine)) {
       const tokens = tokenizeSegment(seg);
       for (const tok of filterNonProseTokens(tokens)) {
@@ -805,7 +1431,10 @@ export function evaluatePreToolUse(payload, options = {}) {
             repoRoot: toolBaseCwd,
             currentBranch: options.currentBranch,
           })
-        : evaluateNonGitSegment(tokens);
+        : evaluateNonGitSegment(tokens, {
+            workspaceRoot,
+            baseCwd: toolBaseCwd,
+          });
       if (!verdict) continue;
       if (verdict.decision === 'deny') {
         return verdict;
@@ -821,6 +1450,34 @@ export function evaluatePreToolUse(payload, options = {}) {
   }
 
   return { decision: 'allow' };
+}
+
+/**
+ * Format a `PreToolUse` verdict into OpenAI Codex strict `hookSpecificOutput` JSON.
+ * Note: OpenAI Codex CLI (`codex-rs/hooks`) only accepts `permissionDecision: "deny"`
+ * (or `"allow"`); `"ask"` is rejected as unsupported and fails open. Therefore both
+ * `'deny'` and `'force_ask'` map to `'deny'` on Codex with an explicit Gate 2 reason.
+ *
+ * @param {{ decision: 'allow' | 'deny' | 'force_ask'; reason?: string }} verdict
+ * @returns {Record<string, unknown>}
+ */
+export function formatCodexPreToolUseResult(verdict) {
+  if (!verdict || verdict.decision === 'allow') {
+    return {};
+  }
+  const baseReason =
+    verdict.reason ?? 'Chặn bởi chính sách bảo mật PreToolUse của Anesthesia Study Hub.';
+  const reason =
+    verdict.decision === 'force_ask'
+      ? `[Cổng 2 — Yêu cầu PO phê duyệt trực tiếp] ${baseReason}`
+      : baseReason;
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: reason,
+    },
+  };
 }
 
 /**
@@ -885,7 +1542,11 @@ export function runAgentHooksCli(argv = process.argv.slice(2), options = {}) {
       payload = JSON.parse(rawStdin);
     } catch (err) {
       stderr.write(`[agent-hooks] Invalid JSON on stdin: ${String(err)}\n`);
-      stdout.write(mode === 'session-start' ? '{}\n' : '{"decision":"allow"}\n');
+      stdout.write(
+        mode === 'session-start' || mode === 'codex-pre-tool-use'
+          ? '{}\n'
+          : '{"decision":"allow"}\n',
+      );
       return 0;
     }
   }
@@ -896,13 +1557,21 @@ export function runAgentHooksCli(argv = process.argv.slice(2), options = {}) {
     return 0;
   }
 
+  if (mode === 'codex-pre-tool-use') {
+    const out = formatCodexPreToolUseResult(evaluatePreToolUse(payload, { cwd: options.cwd }));
+    stdout.write(`${JSON.stringify(out)}\n`);
+    return 0;
+  }
+
   if (mode === 'session-start') {
     const out = buildSessionStartResult(payload, { cwd: options.cwd });
     stdout.write(`${JSON.stringify(out)}\n`);
     return 0;
   }
 
-  stderr.write(`Usage: node scripts/agent-hooks.mjs <pre-tool-use|session-start> (got: ${String(mode)})\n`);
+  stderr.write(
+    `Usage: node scripts/agent-hooks.mjs <pre-tool-use|codex-pre-tool-use|session-start> (got: ${String(mode)})\n`,
+  );
   stdout.write('{}\n');
   return 0;
 }
