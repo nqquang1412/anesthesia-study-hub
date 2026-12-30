@@ -11,6 +11,7 @@ const REASON_LABELS = {
   circular: 'vòng import giá trị mới',
   reverse: 'import mới Thẻ ghi nhớ → Bàn học',
   'missing-base': 'PR thiếu SHA nền',
+  'ipc-contract': 'lệch đăng ký Tauri IPC giữa src/ và src-tauri/',
 };
 
 export function compare(base, head, renamed = new Map()) {
@@ -78,7 +79,20 @@ export function report(head, base, renamed, result) {
       if (group.length > 20) rows.push(`… còn ${group.length - 20} cạnh.`);
     }
   }
-  rows.push('', 'Chỉ xét mã ứng dụng trong src. Import chéo có thể hợp lệ. Không cộng hai cột vòng.', '');
+  rows.push('', 'Chỉ xét mã ứng dụng trong src. Import chéo có thể hợp lệ. Không cộng hai cột vòng.');
+  const ipcCheck = head?.ipc;
+  if (ipcCheck && !ipcCheck.skipped) {
+    const dupList = (ipcCheck.duplicateRegistrations ?? []).map(label);
+    const missingList = (ipcCheck.missingRustDefinitions ?? []).map(label);
+    const unknownList = (ipcCheck.unknownStaticInvokes ?? []).map(
+      (u) => `${label(String(u.file ?? ''))}:${Number(u.line) || 0}(${label(String(u.command ?? ''))})`,
+    );
+    const ipcLine = ipcCheck.ok
+      ? `**Cầu nối Tauri IPC:** ✅ \`${Number(ipcCheck.registeredCount) || 0}\` lệnh đã đăng ký khớp handler Rust (\`${Number(ipcCheck.tsCoveredCount) || 0}\` lệnh gọi tĩnh từ \`src/\`, \`0\` lệnh mồ côi).`
+      : `**Cầu nối Tauri IPC:** ⛔ Lỗi hợp đồng — trùng: \`${dupList.join(', ') || '0'}\`, thiếu Rust handler: \`${missingList.join(', ') || '0'}\`, gọi IPC không tồn tại: \`${unknownList.join(', ') || '0'}\`.`;
+    rows.push('', ipcLine);
+  }
+  rows.push('');
   return rows.join('\n');
 }
 
@@ -102,7 +116,19 @@ if (import.meta.main) {
     const base = baseSha ? { sha: baseSha, ...measure(baseSha) } : null;
     const renamed = base ? renames(baseSha, sha) : undefined;
     const result = verdict(base, head, renamed, { requireBase });
-    publish(report(head, base, renamed, tip && tip !== baseSha ? { ...result, baseTip: tip } : result));
+    const ipcCheck = head.ipc ?? { skipped: true, ok: true };
+    if (!ipcCheck.skipped && !ipcCheck.ok) {
+      result.block = true;
+      result.reasons = [...result.reasons, 'ipc-contract'];
+    }
+    publish(
+      report(
+        head,
+        base,
+        renamed,
+        tip && tip !== baseSha ? { ...result, baseTip: tip } : result,
+      ),
+    );
     setOutput('verdict', result.block ? 'block' : 'pass');
     if (result.block) {
       console.log('::error::ASH Architecture chặn: có vi phạm luật bắt buộc. Xem phần tóm tắt.');

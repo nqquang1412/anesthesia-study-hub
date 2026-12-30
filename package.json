@@ -12,7 +12,8 @@
     "ds:catalog": "node scripts/design-system/ds-catalog.mjs",
     "tauri": "tauri",
     "architecture:report": "node scripts/architecture/report.mjs",
-    "architecture:test": "node --test scripts/architecture/checks.mjs"
+    "architecture:test": "node --test scripts/architecture/checks.mjs",
+    "graph:build": "node scripts/architecture/ash-graph-enricher.mjs --extract"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

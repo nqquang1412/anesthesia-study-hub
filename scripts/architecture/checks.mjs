@@ -4,6 +4,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 import test from 'node:test';
+import { enrichGraphData } from './ash-graph-enricher.mjs';
+import {
+  scanIpcBridge,
+  scanMarkdownCodeLinks,
+  scanSqliteTables,
+  scanTsStaticIpcCalls,
+  stripCommentsPreservingNewlines,
+  verifyIpcIntegrity,
+} from './ipc-bridge.mjs';
 import { compare, report, verdict } from './report.mjs';
 import { commit } from './snapshot.mjs';
 
@@ -51,8 +60,22 @@ test('thiếu mốc chỉ báo số đo hiện tại, SHA sai không được co
 });
 
 test('báo cáo không chèn Markdown hoặc lệnh Actions từ tên tệp', () => {
-  const msg = report(graph(edge(a, b + '\n::warning::[x](url)')), graph());
-  assert.doesNotMatch(msg, /::warning::|\[x\]/);
+  const dirtyHead = {
+    ...graph(edge(a, b + '\n::warning::[x](url)')),
+    ipc: {
+      skipped: false,
+      ok: false,
+      registeredCount: 1,
+      tsCoveredCount: 0,
+      duplicateRegistrations: ['dup`\r::error::[pwn](https://evil.invalid)'],
+      missingRustDefinitions: ['miss`<img src=x>'],
+      unknownStaticInvokes: [
+        { file: 'src/bad`\n::warning::[y](url)', line: 9, command: 'cmd\r##[error]inject' },
+      ],
+    },
+  };
+  const msg = report(dirtyHead, graph());
+  assert.doesNotMatch(msg, /::warning::|::error::|##\[error\]|\[x\]|\[y\]|\[pwn\]|<img|\r/);
 });
 
 test('phân tích thực tách vòng kiểu, vòng giá trị và tệp kiểm thử', () => {
@@ -282,7 +305,7 @@ test('CI nhận thay đổi đơn lẻ của mã, luật, script QA và tài li�
     for (const file of files) assert.equal(globs.some(g => matchesGlob(file, g)), false, file);
   }
   covers('architecture', [a, 'package.json', 'package-lock.json', 'tsconfig.json',
-    '.github/workflows/ci.yml', 'scripts/architecture/report.mjs']);
+    '.github/workflows/ci.yml', 'scripts/architecture/report.mjs', 'src-tauri/src/lib.rs']);
   misses('architecture', ['README.md', 'docs/PRODUCT.md', 'docs/RUNBOOK.md']);
   covers('qa', ['scripts/qa/checks/checks.mjs', 'scripts/qa/package-lock.json']);
   covers('frontend', ['.agents/agents/ash-po.md', 'docs/team/TEAM_CHARTER.md', 'tests/tooling/agentHooks.test.ts', 'scripts/design-system/ds-test.mjs']);
@@ -295,4 +318,146 @@ test('job ASH Architecture ở chế độ chặn và yêu cầu SHA nền trên
   assert.ok(arch.includes("ARCH_REQUIRE_BASE: ${{ github.event_name == 'pull_request' }}"));
   assert.ok(arch.includes('exit 1'));
   assert.ok(arch.includes('steps.report.outputs.verdict'));
+});
+
+test('cầu nối 152 lệnh Tauri IPC khớp 100% với Rust handlers, không có invoke tĩnh mồ côi và làm giàu đồ thị idempotent', () => {
+  const ipc = verifyIpcIntegrity(process.cwd());
+  assert.equal(ipc.skipped, false);
+  assert.equal(ipc.ok, true);
+  assert.equal(ipc.registeredCount, 152);
+  assert.deepEqual(ipc.duplicateRegistrations, []);
+  assert.deepEqual(ipc.missingRustDefinitions, []);
+  assert.deepEqual(ipc.unknownStaticInvokes, []);
+
+  const bridge = scanIpcBridge(process.cwd());
+  assert.ok(bridge.rustDefinitions.has('study_create_session'));
+  assert.ok(bridge.rustDefinitions.has('resource_pin'));
+  assert.ok(bridge.rustDefinitions.has('studio_report'));
+  assert.ok((bridge.tsCallers.get('study_create_session') ?? []).length > 0);
+  assert.ok((bridge.tsCallers.get('studio_report') ?? []).length > 0);
+
+  const tables = scanSqliteTables(process.cwd());
+  assert.ok(tables.length >= 46);
+
+  const mockGraph = { nodes: [], links: [] };
+  const pass1 = enrichGraphData(mockGraph, process.cwd());
+  const pass2 = enrichGraphData(mockGraph, process.cwd());
+  assert.equal(pass1.ipcCommands, 152);
+  assert.equal(pass1.totalNodes, pass2.totalNodes);
+  assert.equal(pass1.totalEdges, pass2.totalEdges);
+});
+
+test('cổng ASH Architecture chặn theo đúng SHA đã commit khi lệnh invoke tĩnh không khớp generate_handler!', () => {
+  const { git, runReport, write, cleanup } = createGitFixture();
+  try {
+    git('init', '-q');
+    write('tsconfig.json', '{"include":["src"]}');
+    write('src-tauri/src/lib.rs', 'fn app() { tauri::generate_handler![commands::demo::ok_cmd]; }');
+    write('src-tauri/src/commands/demo.rs', '#[tauri::command]\npub fn ok_cmd() {}');
+    write(a, "function invoke(_c: string) {}\ninvoke('ok_cmd');");
+    git('add', 'src', 'src-tauri', 'tsconfig.json');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+
+    write(a, "function invoke(_c: string) {}\ninvoke('missing_ipc_cmd');");
+    git('commit', '-qam', 'head-broken-ipc');
+    const head = git('rev-parse', 'HEAD');
+
+    // Sửa lại cây làm việc chưa commit để chứng minh report.mjs chỉ xét đúng blob tại SHA đã commit
+    write(a, "function invoke(_c: string) {}\ninvoke('ok_cmd');");
+
+    const proc = runReport({ ARCH_BASE_SHA: base, ARCH_HEAD_SHA: head, ARCH_REQUIRE_BASE: 'true' });
+    assert.equal(proc.status, 2, proc.stdout);
+    assert.match(proc.stdout, /lệch đăng ký Tauri IPC/);
+    assert.match(proc.stdout, /missing_ipc_cmd/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('parser IPC và Markdown chống sibling-prefix traversal, comment block, #[cfg] và phép so sánh < xuyên dòng', () => {
+  const root = resolve(tmpdir());
+  const baseDir = mkdtempSync(join(root, 'ash-ipc-edge-'));
+  const repoDir = join(baseDir, 'repo');
+  const siblingDir = join(baseDir, 'repo-secrets');
+  try {
+    mkdirSync(join(repoDir, 'src-tauri', 'src', 'commands'), { recursive: true });
+    mkdirSync(join(repoDir, 'src'), { recursive: true });
+    mkdirSync(join(repoDir, 'docs'), { recursive: true });
+    mkdirSync(siblingDir, { recursive: true });
+
+    writeFileSync(join(siblingDir, 'leak.rs'), 'pub fn leaked() {}');
+    writeFileSync(join(repoDir, 'keystore.properties'), 'storePassword=dummy');
+    writeFileSync(
+      join(repoDir, 'docs', 'GUIDE.md'),
+      [
+        '[Ngoài repo anh em](../../repo-secrets/leak.rs)',
+        '[Tệp bí mật nội bộ](../keystore.properties)',
+        '[Tệp hợp lệ](../src/ok.ts)',
+      ].join('\n'),
+    );
+
+    writeFileSync(
+      join(repoDir, 'src-tauri', 'src', 'lib.rs'),
+      [
+        '/* tauri::generate_handler![commands::fake::commented_out] */',
+        'fn run() {',
+        '  tauri::generate_handler![',
+        '    // chú thích có ngoặc vuông [docs]',
+        '    #[cfg(target_os = "android")]',
+        '    commands::demo::android_cmd,',
+        '    commands::demo::alpha_cmd, commands::demo::beta_cmd',
+        '  ];',
+        '}',
+      ].join('\n'),
+    );
+
+    writeFileSync(
+      join(repoDir, 'src-tauri', 'src', 'commands', 'demo.rs'),
+      [
+        '/* #[tauri::command] pub fn ghost_cmd() {} */',
+        '#[tauri::command]',
+        '// gọi fn helper_not_a_cmd trước hàm thật',
+        'pub async fn android_cmd() {}',
+        '#[tauri::command]',
+        'pub fn alpha_cmd() {}',
+        'command!(beta_cmd);',
+      ].join('\n'),
+    );
+
+    writeFileSync(
+      join(repoDir, 'src', 'ok.ts'),
+      [
+        "// Legacy: invoke('removed_old_cmd');",
+        "/* request('commented_block_cmd'); */",
+        "const api = { request: (_x: string) => {} }; api.request('not_tauri_ipc');",
+        'const request = 1; const max = 5;',
+        "if (request < max) { const fn = () => ('dark_mode'); void fn; }",
+        'function invoke<T>(_c: string): T { return undefined as unknown as T; }',
+        "invoke<Record<string, Array<{ a: number; cb: () => void }>>>(\n  'alpha_cmd'\n);",
+      ].join('\n'),
+    );
+
+    const links = scanMarkdownCodeLinks(repoDir);
+    assert.deepEqual(
+      links.map((l) => l.targetFile),
+      ['src/ok.ts'],
+    );
+
+    const ipc = verifyIpcIntegrity(repoDir);
+    assert.equal(ipc.ok, true, JSON.stringify(ipc));
+    assert.equal(ipc.registeredCount, 3);
+    assert.equal(ipc.tsCoveredCount, 1);
+    assert.deepEqual(ipc.unknownStaticInvokes, []);
+
+    const cleanTs = stripCommentsPreservingNewlines(
+      readFileSync(join(repoDir, 'src', 'ok.ts'), 'utf8'),
+      'ts',
+    );
+    const hits = scanTsStaticIpcCalls(cleanTs);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].command, 'alpha_cmd');
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
 });

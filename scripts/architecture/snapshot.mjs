@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { verifyIpcIntegrity } from './ipc-bridge.mjs';
 
 const git = (args, input) => execFileSync('git', args, {
   input, maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
@@ -29,10 +30,10 @@ export function renames(base, head) {
 
 // Đọc blob đã commit, không checkout toàn repo và không chạy mã từ bản nền.
 function extract(sha, dir) {
-  const entries = git(['ls-tree', '-rz', sha, '--', 'tsconfig.json', 'src/'])
-    .toString().split('\0').filter(p => /[.]tsx?$|\ttsconfig[.]json$/.test(p));
+  const entries = git(['ls-tree', '-rz', sha, '--', 'tsconfig.json', 'src/', 'src-tauri/src/'])
+    .toString().split('\0').filter(p => /[.](?:tsx?|rs)$|\ttsconfig[.]json$/.test(p));
   const files = entries.map(line => {
-    const match = /^100(?:644|755) blob ([a-f0-9]{40})\t(tsconfig[.]json|src\/[^\0\\:\r\n]+)$/.exec(line);
+    const match = /^100(?:644|755) blob ([a-f0-9]{40})\t(tsconfig[.]json|(?:src|src-tauri\/src)\/[^\0\\:\r\n]+)$/.exec(line);
     if (!match || match[2].split('/').some(s => s === '..' || s === '.')) {
       throw new Error('Đường dẫn hoặc loại tệp không được hỗ trợ');
     }
@@ -63,7 +64,7 @@ export function measure(sha) {
     if (result.unresolved) {
       throw Object.assign(new Error('Không phân giải được import nội bộ'), { sha, unresolved: result.unresolved });
     }
-    return result;
+    return { ...result, ipc: verifyIpcIntegrity(dir) };
   } finally {
     if (dirname(resolve(dir)) === root) rmSync(dir, { recursive: true, force: true });
   }
