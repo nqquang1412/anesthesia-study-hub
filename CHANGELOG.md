@@ -6,10 +6,26 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
-- [#449](https://github.com/nqquang1412/anesthesia-study-hub/issues/449) giữ hàng nút **Kiểm tra** và **Lưu và kích hoạt** ngay trên bàn phím Android khi soạn học liệu, kể cả lúc nhập tên ở đầu biểu mẫu.
-- [#446](https://github.com/nqquang1412/anesthesia-study-hub/issues/446) bổ sung tiêu đề cho trình đọc màn hình ở OSCE và Sổ tay. Nút chi tiết bước OSCE đọc đúng nhãn khi mở và đóng.
-- [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) gỡ Tra nhanh. [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388) tách OSCE và Sổ tay trên thanh điều hướng, bổ sung 21 thẻ thuốc, 12 máy tính học tập và lệnh ghim học liệu `resource_pin`. Các gợi ý thuốc trong Gia sư chỉ xuất hiện sau khi trả lời. Thi nghiêm vẫn khóa tra cứu.
-- [Đại tu cấu trúc](./docs/plans/overhaul/README.md) tách mã dùng chung, hàng đợi thẻ, lệnh Tauri và dịch vụ nền. [Bản đồ theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình) nối từng thao tác với mã và kiểm thử. Kiểm tra kiến trúc phát hiện import nội bộ thiếu đích. Công cụ QA nhận diện điều hướng OSCE và Sổ tay mới.
+- Chưa có thay đổi mới.
+
+---
+
+## [0.6.0] — Ứng viên phát hành *(chưa phát hành, chờ quyết định B4)*
+
+- **Phạm vi dự kiến:** Windows x64 Portable (`ASH-0.6.0-windows-x64.zip`) và Android (`ASH-0.6.0-android-arm64-v8a.apk`, `ASH-0.6.0-android-x86_64.apk`; app `0.6.0`, crates nội bộ `0.1.0`, Android `versionCode 6000`, `152` lệnh IPC, giữ nguyên `SQLite Schema v1` và định dạng đồng bộ). Chưa gắn tag Git và chưa công bố GitHub Release ([#459](https://github.com/nqquang1412/anesthesia-study-hub/issues/459)).
+
+### Đã thay đổi & Bổ sung
+- **Gỡ Tra nhanh:** [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) gỡ toàn bộ phân hệ Tra nhanh (chưa từng có trong bản đã phát hành `v0.5.2`, không ảnh hưởng dữ liệu người nâng cấp từ `v0.5.2`).
+- **Tách OSCE & Sổ tay và mở rộng 52 mục học liệu tích hợp (`non-CDS`):** [#384](https://github.com/nqquang1412/anesthesia-study-hub/pull/384) và [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388) tách OSCE và Sổ tay thành hai lối vào riêng trên thanh điều hướng, bổ sung `12` mục R2 (`6` OSCE + `6` Sổ tay) cùng `33` mục R3 (`21` thẻ thuốc ISO 26825 và `12` máy tính học tập MDCalc), nâng tổng kho tích hợp ghim SHA-256 lên `52` mục (`7` R1 + `12` R2 + `33` R3).
+- **Ghim học liệu & tra thuốc trong Gia sư:** [#388](https://github.com/nqquang1412/anesthesia-study-hub/pull/388) thêm lệnh ghim `resource_pin` (lưu trên kênh `note` sẵn có, tự động sao lưu/đồng bộ); gợi ý thẻ thuốc trong Gia sư chỉ hiện sau khi trả lời và Thi nghiêm vẫn khóa tra cứu.
+- **Trình soạn thảo học liệu & bàn phím Android:** [#449](https://github.com/nqquang1412/anesthesia-study-hub/issues/449) / [#451](https://github.com/nqquang1412/anesthesia-study-hub/pull/451) giữ hàng nút **Kiểm tra** và **Lưu và kích hoạt** ngay trên bàn phím Android kể cả lúc nhập tên ở đầu biểu mẫu; [#452](https://github.com/nqquang1412/anesthesia-study-hub/issues/452) / [#453](https://github.com/nqquang1412/anesthesia-study-hub/pull/453) cuộn trước khi chạm nút đóng bị che trên màn hình ngang.
+- **Trợ năng:** [#446](https://github.com/nqquang1412/anesthesia-study-hub/issues/446) / [#447](https://github.com/nqquang1412/anesthesia-study-hub/pull/447) bổ sung tiêu đề cho trình đọc màn hình ở OSCE/Sổ tay và chuẩn hóa nhãn nút chi tiết bước OSCE; [#454](https://github.com/nqquang1412/anesthesia-study-hub/issues/454) / [#455](https://github.com/nqquang1412/anesthesia-study-hub/pull/455) gắn vai trò nhóm trợ năng cho lớp chữ/liên kết PDF và chú giải lưu đồ OSCE.
+- **Sửa lỗi trải nghiệm & đại tu cấu trúc:** Việt hóa thông báo lỗi ([#341](https://github.com/nqquang1412/anesthesia-study-hub/pull/341)), giữ nháp thanh bên Tủ sách ([#342](https://github.com/nqquang1412/anesthesia-study-hub/pull/342)), chỉnh chi tiết LAST adrenaline ([#345](https://github.com/nqquang1412/anesthesia-study-hub/pull/345)); [đại tu cấu trúc](./docs/plans/overhaul/README.md) tách `runtime/`, hàng đợi thẻ, lập [bản đồ theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình) và bật kiểm soát phụ thuộc `ASH Architecture`.
+
+### Hạn chế đã biết (ứng viên `0.6.0`)
+- **Kiểm thử thiết bị thật còn thiếu (theo dõi tại [#458](https://github.com/nqquang1412/anesthesia-study-hub/issues/458)):** Back dự đoán (`PBACK`) trên Astra chưa kết luận (thiếu mốc logcat; AVD ngoài phạm vi harness), bộ gõ `VNI` máy thật chưa thử và `83` ô IME còn lại trên Astra chưa thử (đã dừng thử Astra theo quyết định PO; giữ kết quả đạt `5/5` Editor và `5/5` Telex).
+- **Trợ năng:** Còn `33` mục Axe `incomplete` (`27` ô `color-contrast` / `105` node gồm `69` lớp chọn chữ PDF trong suốt và `36` phần tử chữ hiển thị; `6` ô `label-content-name-mismatch` / `24` node ở đáp án), chưa chứng nhận tuân thủ toàn bộ WCAG (theo dõi tại [#458](https://github.com/nqquang1412/anesthesia-study-hub/issues/458) và giai đoạn C6).
+- **Hoàn tác về `v0.5.2`:** Vì `0.6.0` nạp thêm `45` mục R2/R3 với trường JSON mở rộng trên kênh `body` còn `v0.5.2` giữ `deny_unknown_fields`, hoàn tác trên Windows **bắt buộc** dùng bản sao `data/` hoặc bản sao lưu ZIP tạo **trước** khi nâng cấp — **không** mở thẳng kho đã nâng cấp bằng `v0.5.2`. Android không hỗ trợ hạ `versionCode` tại chỗ (`6000 → 5002`).
 
 ---
 
