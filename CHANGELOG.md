@@ -6,6 +6,9 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
+### Bảo trì & Công cụ
+- **Kỷ luật thư mục `3` vùng & chống đẻ thư mục QA/worktree tràn lan:** Chuẩn hóa ngăn duy nhất `..\_ash-worktrees\` cho mọi `git worktree` tạm và sandbox ngoài kho, bổ sung chốt chặn `PreToolUse` + cảnh báo `SessionStart` (`> 2` worktree) trong `scripts/agent-hooks.mjs`, thêm công cụ `scripts/manage-workspace-hygiene.ps1` (`audit` / `clean-temp` / `clean-worktrees`, mặc định dry-run), tự dọn `artifacts/qa-work/rm00-*` trong `scripts/qa/windows/windows.mjs` (hỗ trợ `ASH_QA_KEEP_WORK=1`) và tăng độ bền dọn `%TEMP%` trên Windows. [#473](https://github.com/nqquang1412/anesthesia-study-hub/issues/473)
+
 ### Sửa lỗi
 - **Trợ năng Bàn học (WCAG 2.5.3):** Chuẩn hóa `aria-label` nút phương án trả lời bắt đầu khớp chính xác chuỗi chữ hiển thị (`A <nội dung>`, `A Bạn chọn đúng <nội dung>`, `A Đáp án đúng <nội dung>`, `B Bạn đã chọn <nội dung> (chưa đúng)`) đồng thời giữ nguyên trạng thái gạch bỏ `(đã gạch bỏ)` và tách khoảng trắng DOM giữa nhãn/nội dung để vượt quy tắc `label-content-name-mismatch`. [#465](https://github.com/nqquang1412/anesthesia-study-hub/issues/465)
 - **Hộp thoại khôi phục dữ liệu:** Bổ sung đệm trên `var(--space-4)` cho `dialog.restore-preflight.overlay-fullscreen` (và giảm `max-height` tương ứng) để bù làm tròn subpixel trên màn hình Android mật độ cao (`440 dpi`) và giữ mép trên cách thanh trạng thái `>= 8 dp`. [#464](https://github.com/nqquang1412/anesthesia-study-hub/issues/464)

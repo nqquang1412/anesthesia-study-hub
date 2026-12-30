@@ -74,6 +74,51 @@ const DESTRUCTIVE_FILE_VERBS = new Set([
   'rni',
 ]);
 
+const DIR_CREATE_VERBS = new Set([
+  'mkdir',
+  'md',
+  'new-item',
+  'ni',
+  'set-content',
+  'sc',
+  'add-content',
+  'ac',
+  'out-file',
+  'touch',
+  'tee',
+]);
+
+const COPY_DEST_VERBS = new Set(['copy-item', 'cpi', 'cp', 'copy', 'robocopy', 'xcopy']);
+
+const DIR_CREATE_NON_PATH_VALUE_FLAGS = new Set([
+  '-itemtype',
+  '-type',
+  '-value',
+  '-encoding',
+  '-width',
+  '-mode',
+  '-m',
+  '-credential',
+]);
+
+const COPY_NON_PATH_VALUE_FLAGS = new Set([
+  '-filter',
+  '-include',
+  '-exclude',
+  '-credential',
+  '-r',
+  '-w',
+  '-mt',
+]);
+
+const WRITE_TOOL_NAME_RE =
+  /(?:write_file|write_to_file|edit_file|replace_file|apply_patch|apply_edits)/i;
+
+const DRIVE_ROOT_SPRAWL_RE = /^[A-Za-z]:\/(?:ash[-_]|anesthesia[-_])/i;
+
+const SIBLING_SPRAWL_NAME_RE =
+  /^(?:ash-wt(?:$|[-_])|ash-qa(?:$|[-_])|ash-test(?:$|[-_])|ash-technical-audit$|ash-usability(?:$|[-_]))/i;
+
 const DATA_READ_VERBS = new Set([
   'get-content',
   'gc',
@@ -257,6 +302,258 @@ export function normalizeCandidatePath(rawPath, repoRoot, baseCwd) {
   }
 
   return resolved.replace(/^\.\//, '');
+}
+
+function resolveAbsoluteNormalizedPath(rawPath, repoRoot, baseCwd) {
+  const normRaw = normalizeSlashes(rawPath);
+  if (!normRaw) {
+    return '';
+  }
+
+  const normRoot = repoRoot
+    ? normalizePosixOrWinDrive(normalizeSlashes(repoRoot)).replace(/\/+$/, '')
+    : '';
+
+  let effectiveBase = '';
+  if (baseCwd) {
+    const normBase = normalizeSlashes(baseCwd);
+    if (isAbsoluteNormPath(normBase)) {
+      effectiveBase = normalizePosixOrWinDrive(normBase).replace(/\/+$/, '');
+    } else if (normRoot) {
+      effectiveBase = normalizePosixOrWinDrive(`${normRoot}/${normBase}`).replace(/\/+$/, '');
+    }
+  } else if (normRoot) {
+    effectiveBase = normRoot;
+  }
+
+  let resolved;
+  if (isAbsoluteNormPath(normRaw)) {
+    resolved = normalizePosixOrWinDrive(normRaw);
+  } else if (effectiveBase) {
+    resolved = normalizePosixOrWinDrive(`${effectiveBase}/${normRaw}`);
+  } else {
+    resolved = path.posix.normalize(normRaw);
+  }
+  return resolved.replace(/\/+$/, '');
+}
+
+function getWorkspaceParentAndWorktreeRoot(repoRoot) {
+  const normRoot = repoRoot
+    ? normalizePosixOrWinDrive(normalizeSlashes(repoRoot)).replace(/\/+$/, '')
+    : '';
+  if (!normRoot) {
+    return { parentDir: '', allowedWorktreeRoot: '' };
+  }
+  const immediateParent = path.posix.dirname(normRoot).replace(/\/+$/, '');
+  if (path.posix.basename(immediateParent).toLowerCase() === '_ash-worktrees') {
+    return {
+      parentDir: path.posix.dirname(immediateParent).replace(/\/+$/, ''),
+      allowedWorktreeRoot: immediateParent,
+    };
+  }
+  return {
+    parentDir: immediateParent,
+    allowedWorktreeRoot: `${immediateParent}/_ash-worktrees`,
+  };
+}
+
+function checkDisallowedSprawlPath(rawPath, context = {}) {
+  const absTarget = resolveAbsoluteNormalizedPath(rawPath, context.workspaceRoot, context.baseCwd);
+  if (!absTarget) return null;
+
+  if (DRIVE_ROOT_SPRAWL_RE.test(absTarget)) {
+    return {
+      decision: 'deny',
+      reason: `Chặn tạo thư mục thử nghiệm/QA ở gốc ổ đĩa ('${rawPath}'). Hãy đặt sandbox tạm trong 'artifacts/work/' hoặc '../_ash-worktrees/_sandbox/' (AGENTS.md / git-github-workflow.md).`,
+    };
+  }
+
+  const { parentDir } = getWorkspaceParentAndWorktreeRoot(context.workspaceRoot || context.baseCwd);
+  if (parentDir && parentDir !== '/' && !/^[A-Za-z]:$/.test(parentDir)) {
+    const cmpInsensitive = isWindowsStylePath(absTarget) || isWindowsStylePath(parentDir);
+    const cmpAbs = cmpInsensitive ? absTarget.toLowerCase() : absTarget;
+    const cmpParent = cmpInsensitive ? parentDir.toLowerCase() : parentDir;
+    if (cmpAbs.startsWith(`${cmpParent}/`)) {
+      const topSegment = absTarget.slice(parentDir.length + 1).split('/')[0];
+      if (SIBLING_SPRAWL_NAME_RE.test(topSegment)) {
+        return {
+          decision: 'deny',
+          reason: `Chặn tạo thư mục ngang hàng kho chính ('${rawPath}'). Mọi worktree và sandbox tạm ngoài kho bắt buộc đặt trong '../_ash-worktrees/' (AGENTS.md / git-github-workflow.md).`,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+function checkDisallowedWorktreeAdd(args, context = {}) {
+  const subIdx = args.findIndex((a) => !a.startsWith('-'));
+  if (subIdx < 0 || args[subIdx].toLowerCase() !== 'add') {
+    return null;
+  }
+
+  const valueFlags = new Set(['-b', '-B', '--orphan', '--reason']);
+  let targetPath = '';
+  let afterDoubleDash = false;
+  for (let i = subIdx + 1; i < args.length; i += 1) {
+    const tok = args[i];
+    if (!afterDoubleDash && tok === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && tok.startsWith('-')) {
+      if (valueFlags.has(tok)) {
+        i += 1;
+      }
+      continue;
+    }
+    targetPath = tok;
+    break;
+  }
+
+  if (!targetPath) return null;
+
+  const effectiveBase = context.gitCwd || context.baseCwd || context.repoRoot;
+  let effectiveRoot = context.workspaceRoot || context.repoRoot || context.gitCwd;
+  if (context.gitCwd && effectiveRoot) {
+    const cmpInsensitive = isWindowsStylePath(context.gitCwd) || isWindowsStylePath(effectiveRoot);
+    const cmpGit = cmpInsensitive ? context.gitCwd.toLowerCase() : context.gitCwd;
+    const cmpRoot = cmpInsensitive ? effectiveRoot.toLowerCase() : effectiveRoot;
+    if (cmpGit !== cmpRoot && !cmpGit.startsWith(`${cmpRoot}/`)) {
+      effectiveRoot = context.gitCwd;
+    }
+  }
+  const absTarget = resolveAbsoluteNormalizedPath(targetPath, effectiveRoot, effectiveBase);
+  const { allowedWorktreeRoot } = getWorkspaceParentAndWorktreeRoot(effectiveRoot);
+  if (!absTarget || !allowedWorktreeRoot) {
+    return null;
+  }
+
+  const cmpInsensitive = isWindowsStylePath(absTarget) || isWindowsStylePath(allowedWorktreeRoot);
+  const cmpAbs = cmpInsensitive ? absTarget.toLowerCase() : absTarget;
+  const cmpAllowed = cmpInsensitive ? allowedWorktreeRoot.toLowerCase() : allowedWorktreeRoot;
+  const isInsideAllowed = cmpAbs.startsWith(`${cmpAllowed}/`) && cmpAbs.length > cmpAllowed.length + 1;
+
+  if (!isInsideAllowed) {
+    return {
+      decision: 'deny',
+      reason: `Chặn git worktree add ra ngoài thư mục chuẩn '_ash-worktrees/' ('${targetPath}'). Hãy đặt worktree tại '../_ash-worktrees/wt-<issue>-<slug>' (AGENTS.md / git-github-workflow.md).`,
+    };
+  }
+
+  return null;
+}
+
+function evaluateDirCreateSprawlPaths(args, context) {
+  let explicitPath = '';
+  let explicitName = '';
+  const candidates = [];
+  let afterDoubleDash = false;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i];
+    if (!afterDoubleDash && tok === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && tok.startsWith('-')) {
+      const lower = tok.toLowerCase();
+      const inlinePath = tok.match(/^--?(?:path|literalpath)[:=](.+)$/i);
+      if (inlinePath) {
+        explicitPath = inlinePath[1];
+        candidates.push(inlinePath[1]);
+        continue;
+      }
+      const inlineName = tok.match(/^--?name[:=](.+)$/i);
+      if (inlineName) {
+        explicitName = inlineName[1];
+        continue;
+      }
+      if (lower === '-path' || lower === '-literalpath') {
+        if (args[i + 1]) {
+          explicitPath = args[i + 1];
+          candidates.push(args[i + 1]);
+        }
+        i += 1;
+        continue;
+      }
+      if (lower === '-name') {
+        if (args[i + 1]) {
+          explicitName = args[i + 1];
+        }
+        i += 1;
+        continue;
+      }
+      if (DIR_CREATE_NON_PATH_VALUE_FLAGS.has(lower)) {
+        i += 1;
+        continue;
+      }
+      continue;
+    }
+    candidates.push(tok);
+  }
+
+  if (explicitPath && explicitName) {
+    candidates.push(`${explicitPath}/${explicitName}`);
+  } else if (explicitName) {
+    candidates.push(explicitName);
+  }
+
+  for (const cand of candidates) {
+    const verdict = checkDisallowedSprawlPath(cand, context);
+    if (verdict) return verdict;
+  }
+  return null;
+}
+
+function evaluateCopyDestSprawlPaths(args, context) {
+  const explicitDests = [];
+  const positionals = [];
+  let afterDoubleDash = false;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i];
+    if (!afterDoubleDash && tok === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && tok.startsWith('-')) {
+      const lower = tok.toLowerCase();
+      const inlineDest = tok.match(/^--?(?:destination|destinationpath)[:=](.+)$/i);
+      if (inlineDest) {
+        explicitDests.push(inlineDest[1]);
+        continue;
+      }
+      if (lower === '-destination' || lower === '-destinationpath' || lower === '-t' || lower === '--target-directory') {
+        if (args[i + 1]) explicitDests.push(args[i + 1]);
+        i += 1;
+        continue;
+      }
+      if (lower === '-path' || lower === '-literalpath' || COPY_NON_PATH_VALUE_FLAGS.has(lower)) {
+        i += 1;
+        continue;
+      }
+      continue;
+    }
+    if (/^\/[A-Za-z0-9:+-]+$/.test(tok)) {
+      continue;
+    }
+    positionals.push(tok);
+  }
+
+  const dests =
+    explicitDests.length > 0
+      ? explicitDests
+      : positionals.length >= 2
+        ? [positionals[positionals.length - 1]]
+        : [];
+
+  for (const dest of dests) {
+    const verdict = checkDisallowedSprawlPath(dest, context);
+    if (verdict) return verdict;
+  }
+  return null;
 }
 
 function stripSymbolSuffix(raw) {
@@ -799,9 +1096,17 @@ function unwrapGitCommand(tokens) {
     return null;
   }
   let idx = 1;
+  let gitDirOverride = '';
   while (idx < inner.length) {
     const tok = inner[idx];
-    if (tok === '-C' || tok === '-c' || tok === '--git-dir' || tok === '--work-tree' || tok === '--namespace') {
+    if (tok === '-C') {
+      if (inner[idx + 1]) {
+        gitDirOverride = inner[idx + 1];
+      }
+      idx += 2;
+      continue;
+    }
+    if (tok === '-c' || tok === '--git-dir' || tok === '--work-tree' || tok === '--namespace') {
       idx += 2;
       continue;
     }
@@ -809,7 +1114,7 @@ function unwrapGitCommand(tokens) {
       idx += 1;
       continue;
     }
-    return { subcommand: tok.toLowerCase(), args: inner.slice(idx + 1) };
+    return { subcommand: tok.toLowerCase(), args: inner.slice(idx + 1), gitDirOverride };
   }
   return null;
 }
@@ -1040,6 +1345,11 @@ function evaluateGitSubcommand(subcommand, args, context = {}) {
     }
   }
 
+  if (subcommand === 'worktree') {
+    const wtVerdict = checkDisallowedWorktreeAdd(args, context);
+    if (wtVerdict) return wtVerdict;
+  }
+
   return null;
 }
 
@@ -1205,7 +1515,8 @@ function evaluateNonGitSegment(tokens, context = {}) {
   const inner = unwrapped.tokens;
   if (inner.length === 0) return null;
 
-  // Check shell input redirections (`<data/ui-prefs.json` or `< data/ui-prefs.json`) across any command.
+  // Check shell input redirections (`<data/ui-prefs.json` or `< data/ui-prefs.json`) and
+  // output redirections into disallowed drive-root / sibling sprawl paths across any command.
   for (let i = 0; i < inner.length; i += 1) {
     const tok = inner[i];
     if (tok === '<' || tok === '0<') {
@@ -1218,6 +1529,17 @@ function evaluateNonGitSegment(tokens, context = {}) {
     if (redirMatch) {
       const verdict = checkShellPathCandidate(redirMatch[1], context);
       if (verdict) return verdict;
+    }
+    if (tok === '>' || tok === '>>' || tok === '1>' || tok === '1>>' || tok === '2>' || tok === '2>>') {
+      const sprawlVerdict = checkDisallowedSprawlPath(inner[i + 1], context);
+      if (sprawlVerdict) return sprawlVerdict;
+      i += 1;
+      continue;
+    }
+    const outRedirMatch = tok.match(/^[12]?>>?(?![>&])(.+)$/);
+    if (outRedirMatch) {
+      const sprawlVerdict = checkDisallowedSprawlPath(outRedirMatch[1], context);
+      if (sprawlVerdict) return sprawlVerdict;
     }
   }
 
@@ -1298,6 +1620,16 @@ function evaluateNonGitSegment(tokens, context = {}) {
     if (verdict) return verdict;
   }
 
+  if (DIR_CREATE_VERBS.has(cmd)) {
+    const sprawlVerdict = evaluateDirCreateSprawlPaths(inner.slice(1), context);
+    if (sprawlVerdict) return sprawlVerdict;
+  }
+
+  if (COPY_DEST_VERBS.has(cmd)) {
+    const sprawlVerdict = evaluateCopyDestSprawlPaths(inner.slice(1), context);
+    if (sprawlVerdict) return sprawlVerdict;
+  }
+
   if (DESTRUCTIVE_FILE_VERBS.has(cmd)) {
     const targetDataOrPortable = inner.slice(1).some((rawArg) => {
       const candidate = rawArg.startsWith('-')
@@ -1358,6 +1690,7 @@ export function evaluatePreToolUse(payload, options = {}) {
   const toolBaseCwd = argsCwd || payload?.cwd || workspaceRoot;
 
   // 1. Check candidate file/directory paths and glob patterns via single-source-of-truth rules.
+  const isWriteTool = WRITE_TOOL_NAME_RE.test(toolName);
   for (const rawPath of extractCandidatePaths(args, toolName)) {
     const normalized = normalizeCandidatePath(rawPath, workspaceRoot, toolBaseCwd);
     const forbiddenReason = isForbiddenTrackedPath(normalized);
@@ -1366,6 +1699,15 @@ export function evaluatePreToolUse(payload, options = {}) {
         decision: 'deny',
         reason: formatForbiddenPathReason(normalized || rawPath, forbiddenReason),
       };
+    }
+    if (isWriteTool) {
+      const sprawlVerdict = checkDisallowedSprawlPath(rawPath, {
+        workspaceRoot,
+        baseCwd: toolBaseCwd,
+      });
+      if (sprawlVerdict) {
+        return sprawlVerdict;
+      }
     }
   }
 
@@ -1426,9 +1768,15 @@ export function evaluatePreToolUse(payload, options = {}) {
       }
 
       const gitParsed = unwrapGitCommand(tokens);
+      const gitCwd = gitParsed?.gitDirOverride
+        ? resolveAbsoluteNormalizedPath(gitParsed.gitDirOverride, workspaceRoot, toolBaseCwd)
+        : toolBaseCwd;
       const verdict = gitParsed
         ? evaluateGitSubcommand(gitParsed.subcommand, gitParsed.args, {
             repoRoot: toolBaseCwd,
+            workspaceRoot,
+            baseCwd: toolBaseCwd,
+            gitCwd,
             currentBranch: options.currentBranch,
           })
         : evaluateNonGitSegment(tokens, {
@@ -1498,18 +1846,29 @@ export function buildSessionStartResult(payload, options = {}) {
   const lastCommit = runQuickGit(repoRoot, ['log', '-1', '--format=%h %s']) || 'unknown';
   const latestTag = runQuickGit(repoRoot, ['describe', '--tags', '--abbrev=0']) || 'chưa xác định';
   const hooksPath = runQuickGit(repoRoot, ['config', '--get', 'core.hooksPath']) || 'unset';
+  const worktreeRaw = runQuickGit(repoRoot, ['worktree', 'list', '--porcelain']);
+  const totalWorktrees = worktreeRaw
+    ? worktreeRaw.split(/\r?\n/).filter((line) => line.startsWith('worktree ')).length
+    : 1;
+  const extraWorktrees = Math.max(0, totalWorktrees - 1);
 
   const issueMatch = branch.match(ISSUE_BRANCH_RE);
   const issueNote = issueMatch
     ? `Issue #${issueMatch[1]} (suy từ nhánh ${branch})`
     : 'Xem Issues đang mở tại https://github.com/nqquang1412/anesthesia-study-hub/issues';
 
-  const summary = [
+  const summaryLines = [
     `[ASH SessionStart] Nhánh: ${branch} | ${issueNote}`,
     `HEAD: ${lastCommit} | Tag: ${latestTag} | Thay đổi chưa commit: ${dirtyCount} | core.hooksPath: ${hooksPath}`,
     'Đọc đầu phiên: docs/HANDOFF.md và docs/RUNBOOK.md (tham chiếu thêm: docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/DECISIONS.md).',
     'Ràng buộc: PO-20 tiếng Việt, Zero-Secret (.env.local/keystore.properties/*.jks), bảo toàn data/ & Schema v1. Kiểm tra Cổng 1 và Cổng 2, CI và đánh giá độc lập trên SHA cuối trước khi gộp.',
-  ].join('\n');
+  ];
+  if (extraWorktrees > 2) {
+    summaryLines.push(
+      `Cảnh báo vệ sinh: đang tồn ${extraWorktrees} git worktree phụ (> 2). Hãy đặt worktree trong ../_ash-worktrees/ và dọn bằng .\\scripts\\manage-workspace-hygiene.ps1 -Action audit.`,
+    );
+  }
+  const summary = summaryLines.join('\n');
 
   return {
     injectSteps: [

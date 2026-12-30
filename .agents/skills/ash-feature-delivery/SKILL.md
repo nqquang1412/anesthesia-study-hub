@@ -9,7 +9,7 @@ description: Deliver a change in anesthesia-study-hub using an Issue, branch, PR
 
 1. **Khởi đầu từ Issue & đồng bộ `main`:**
    - Kiểm tra URL đọc/ghi của `origin` và đích GitHub trùng `nqquang1412/anesthesia-study-hub` trước khi đồng bộ. Nếu khác, dừng. Xác nhận Issue thật tại kho này.
-   - Đồng bộ `main` (`git checkout main; git fetch origin --prune; git merge --ff-only origin/main`) rồi tách nhánh (`feat/<id>-*`, `fix/<id>-*`, `chore/<id>-*`, `docs/<id>-*`).
+   - Đồng bộ `main` (`git checkout main; git fetch origin --prune; git merge --ff-only origin/main`) rồi tách nhánh (`feat/<id>-*`, `fix/<id>-*`, `chore/<id>-*`, `docs/<id>-*`). Khi cần tách `git worktree`, **bắt buộc** đặt trong `..\_ash-worktrees\wt-<id>-<slug>` (tối đa `2` worktree song song; với lệnh Rust trên worktree thường, đặt `$env:CARGO_TARGET_DIR = '<repo-chính>\target'` để tránh nhân bản `target/`).
 2. **Triển khai theo phạm vi Issue:**
    - Tuân thủ nghiêm `6` bất biến trong [`AGENTS.md`](../../../AGENTS.md): Zero-Secret, ranh giới `data/` & Android, `SQLite Schema v1`, `non-CDS` & `0` CDN, an toàn `Telex`/`VNI`, và chính sách QA artifacts (`/artifacts/`).
    - Không sửa ngoài phạm vi, không tăng version `0.2.1`/`0.1.0` hay refactor tùy tiện.
@@ -22,3 +22,5 @@ description: Deliver a change in anesthesia-study-hub using an Issue, branch, PR
 5. **Duyệt và gộp trên Dots:**
    - Sau khi CI xanh và có Biên bản Đánh giá Độc lập `APPROVE` ghi rõ `Reviewer Model` cùng `Chế độ review` khớp đúng SHA cuối, Tổng Quản (AI, tài khoản `nqquang1412`, dấu `🤖`) chốt duyệt và gộp thay đổi thông thường vào `main`.
    - Nếu chạm Cổng 2 hoặc thiếu chấp thuận từ Chủ dự án (`nqquang1412`), dừng chờ phê duyệt trước khi thực hiện/gộp. Không tự đồng bộ hay ghi vào kho gốc.
+6. **Dọn dẹp Worktree & Nhánh sau khi Gộp (Bắt buộc):**
+   - Ngay khi PR đã gộp (hoặc hủy nhánh), gỡ worktree tạm (`git worktree remove <path>`), xóa nhánh cục bộ đã gộp bằng `git branch -d <branch>` (không dùng `-D`) và chạy `git worktree prune`; không để sót thư mục `qa-work` hay worktree cũ.
