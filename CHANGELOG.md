@@ -10,9 +10,9 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ---
 
-## [0.6.0] — 2026-12-30 *(đang chuẩn bị phát hành)*
+## [0.6.0] — 2026-12-30 ([Release v0.6.0](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0))
 
-- **Phạm vi phát hành:** Windows x64 Portable (`ASH-0.6.0-windows-x64.zip`) và Android (`ASH-0.6.0-android-arm64-v8a.apk`, `ASH-0.6.0-android-x86_64.apk`; app `0.6.0`, bốn crate nội bộ `0.1.0`, Android `versionCode 6000`, `152` lệnh IPC, giữ nguyên `SQLite Schema v1` và định dạng đồng bộ). Đang chuẩn bị phát hành theo [#477](https://github.com/nqquang1412/anesthesia-study-hub/issues/477) (nối tiếp [#459](https://github.com/nqquang1412/anesthesia-study-hub/issues/459)); mã `SHA-256` và hướng dẫn nâng cấp sẽ đính kèm tại `SHA256SUMS.txt` và `HUONG-DAN.md` trên trang Release.
+- **Phạm vi phát hành:** Windows x64 Portable (`ASH-0.6.0-windows-x64.zip`) và Android (`ASH-0.6.0-android-arm64-v8a.apk`, `ASH-0.6.0-android-x86_64.apk`; app `0.6.0`, bốn crate nội bộ `0.1.0`, Android `versionCode 6000`, `152` lệnh IPC, tag `v0.6.0` tại `fc78dde5`, giữ nguyên `SQLite Schema v1` và định dạng đồng bộ). Mã băm `SHA-256` xác minh và hướng dẫn nâng cấp đính kèm tại `SHA256SUMS.txt` và `HUONG-DAN.md` của trang Release ([#477](https://github.com/nqquang1412/anesthesia-study-hub/issues/477), nối tiếp [#459](https://github.com/nqquang1412/anesthesia-study-hub/issues/459)).
 
 ### Đã thay đổi & Bổ sung
 - **Gỡ Tra nhanh:** [#386](https://github.com/nqquang1412/anesthesia-study-hub/pull/386) gỡ toàn bộ phân hệ Tra nhanh (chưa từng có trong bản đã phát hành `v0.5.2`, không ảnh hưởng dữ liệu người nâng cấp từ `v0.5.2`).

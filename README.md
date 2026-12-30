@@ -4,7 +4,7 @@
 >
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
-- **Bản đã phát hành gần nhất:** [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2) (tag `603c8de6`, Android `versionCode 5002`; bản `v0.6.0` / `versionCode 6000` đang chuẩn bị phát hành theo [#477](https://github.com/nqquang1412/anesthesia-study-hub/issues/477)). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
+- **Bản đã phát hành gần nhất:** [`v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) (tag `fc78dde5`, Android `versionCode 6000`; bản trước là [`v0.5.2`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.5.2)). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
 - [Tra mã nguồn theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình) để tìm nơi giữ trạng thái, lệnh IPC, mã Rust và kiểm thử cho từng thao tác.
 - **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquang1412/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquang1412/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
@@ -35,7 +35,7 @@ Chỉ dùng `nqquang1412/anesthesia-study-hub`. Trước khi ghi, kiểm tra `gi
    - Tìm kiếm xuyên nhiều sách (`Cross-Book FTS5` qua `Ctrl+K`) có/không dấu tiếng Việt trên cache tái tạo riêng `pdf_search_cache.sqlite`.
 4. **Flashcards, Che vùng ảnh & OSCE/Sổ tay (`Studio` & `Resources`):**
    - Thẻ *Basic*, *Cloze*, thẻ che vùng ảnh trực tiếp từ PDF (`Image Occlusion`) đồng bộ lịch `FSRS-5`.
-   - Bản phát hành `v0.5.2` có `7` mục tích hợp R1 cùng khả năng tự tạo và chỉnh sửa cá nhân. Bản `v0.6.0` đang chuẩn bị tách riêng **OSCE** và **Sổ tay**, mở rộng kho tích hợp lên `51` mục (`7` R1 + `12` R2 + `32` R3; `21` thẻ thuốc ISO 26825 và `12` máy tính học tập MDCalc) cùng tính năng ghim học liệu (`resource_pin`). Xem chi tiết tại [`CHANGELOG.md`](./CHANGELOG.md).
+   - Tách riêng **OSCE** và **Sổ tay** trên thanh điều hướng với kho học liệu tích hợp **`51` mục** (`7` R1 + `12` R2 + `32` R3; tổng `21` thẻ thuốc ISO 26825 và `12` máy tính học tập MDCalc), hỗ trợ ghim học liệu (`resource_pin`) cùng trình tạo và chỉnh sửa cá nhân. Xem chi tiết tại [`CHANGELOG.md`](./CHANGELOG.md).
 5. **Sao lưu & Đồng bộ Hai lớp (`Backup` & `Sync`):**
    - Tự động sao lưu ZIP định kỳ hằng ngày (giữ 7 bản) kèm kiểm tra toàn vẹn SQLite.
    - Đồng bộ hai chiều qua gói cục bộ **Layer 1 (`ash_sync_v1.zip`)** hoặc **Layer 2 (Google Drive scope `drive.file`)** — dữ liệu PDF gốc và QBank tách riêng khỏi luồng sự kiện để gói đồng bộ luôn gọn nhẹ.
@@ -83,7 +83,7 @@ Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát tri�
 | Tài liệu | Vai trò | Liên kết |
 | :--- | :--- | :--- |
 | **Tổng quan dự án** | Điểm vào kho mã nguồn, stack và bản đồ tài liệu | [README.md](./README.md) |
-| **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.6.0` (đang chuẩn bị) và cách đối chiếu SHA-256 | [CHANGELOG.md](./CHANGELOG.md) |
+| **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.6.0` và cách đối chiếu SHA-256 | [CHANGELOG.md](./CHANGELOG.md) |
 | **Sản phẩm sống** | Yêu cầu chức năng, ràng buộc `non-CDS`/offline/UX và luồng Backlog | [docs/PRODUCT.md](./docs/PRODUCT.md) |
 | **Kiến trúc sống** | 5 crates, `152` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Quyết định PO & Kỹ thuật** | Sổ quyết định sản phẩm, kiến trúc và tái tổ chức đã chốt | [docs/DECISIONS.md](./docs/DECISIONS.md) |
