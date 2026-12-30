@@ -216,9 +216,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Không tạo được báo cáo' }
 
 ### 2.5 Antigravity Integration ([`AGENTS.md`](../AGENTS.md), [`.agents/hooks.json`](../.agents/hooks.json) & [`scripts/agent-hooks.mjs`](../scripts/agent-hooks.mjs))
 - **Điểm vào, Rules & Skills:** [`AGENTS.md`](../AGENTS.md) (`<= 120` dòng) liên kết tới bộ `3` conditional rules (`trigger: model_decision` trong `.agents/rules/`: `medical-ui-vietnamese.md`, `rust-tauri-android.md`, `git-github-workflow.md`) và `4` on-demand skills (`.agents/skills/`: `ash-release-verify`, `ash-feature-delivery`, `ash-pr-review`, `ash-release-cut`). Không phụ thuộc cấu hình global (giữ nguyên `~/.agents/skills/unslop`) và không cấu hình scheduled automation.
-- **SessionStart (`ash-session-start`):** Chạy `node ../scripts/agent-hooks.mjs session-start` (zero-network, chạy từ `.agents/`), tiêm thông điệp `injectSteps` ngắn gồm nhánh Git, `Issue #<id>` suy ra từ tên nhánh, commit/tag gần nhất, trạng thái `core.hooksPath` và danh sách tài liệu đọc đầu phiên (`docs/HANDOFF.md`, `docs/RUNBOOK.md`).
+- **SessionStart (`ash-session-start`):** Chạy `node ../scripts/agent-hooks.mjs session-start` (zero-network, chạy từ `.agents/`), tiêm thông điệp `injectSteps` ngắn gồm nhánh Git, `Issue #<id>` suy ra từ tên nhánh, commit/tag gần nhất, trạng thái `core.hooksPath`, cảnh báo vệ sinh khi máy đang tồn `> 2` worktree phụ, và danh sách tài liệu đọc đầu phiên (`docs/HANDOFF.md`, `docs/RUNBOOK.md`).
 - **PreToolUse Guard (`ash-security-guard`):** Chạy `node ../scripts/agent-hooks.mjs pre-tool-use` cho công cụ shell/tệp/MCP:
-  - **`deny`:** Đọc/ghi/tìm/sửa `.env*` (trừ `.env.example`), `keystore.properties`, `*.jks`, `*.keystore`, `data/**`, `*.sqlite*`; lệnh shell truy cập tệp bí mật, `git push` vào `main` (kể cả `--dry-run`), `--force`, `git reset --hard`, `git gc --prune=now`, `git clean -f`, `--no-verify`.
+  - **`deny`:** Đọc/ghi/tìm/sửa `.env*` (trừ `.env.example`), `keystore.properties`, `*.jks`, `*.keystore`, `data/**`, `*.sqlite*`; lệnh shell truy cập tệp bí mật, `git push` vào `main` (kể cả `--dry-run`), `--force`, `git reset --hard`, `git gc --prune=now`, `git clean -f`, `--no-verify`; **`git worktree add` ra ngoài `..\_ash-worktrees\`** và mọi thao tác tạo/ghi/chép thư mục thử nghiệm ở gốc ổ đĩa (`D:\ASH-*`, `D:\anesthesia-*`) hoặc ngang hàng kho chính (`D:\Dev\ash-wt-*`, `D:\Dev\ASH-Technical-Audit`).
   - **`force_ask` (Cổng phê duyệt PO):** `adb uninstall`, `adb shell pm clear` / `reboot`, `gh release create|delete|edit|upload`, `gh pr merge`, `git tag` tạo/sửa/xóa, `git push --tags` / `refs/tags/*`, và xóa/di chuyển `data/` hoặc `dist-portable/`.
 - **Đặc tính `fail-open` bắt buộc lưu ý:** Theo hợp đồng Antigravity workspace `hooks.json`, hook mức workspace bị **fail-open** nếu script lỗi, timeout, thoát mã khác `0` hoặc in sai cấu trúc JSON protojson (`decision` / `injectSteps`). Do đó script luôn xuất một dòng JSON chuẩn và thoát mã `0`; cơ chế này bổ trợ cho Local Git Hooks (`.githooks/`) và GitHub Actions CI chứ không thay thế bảo vệ phía server.
 
@@ -356,8 +356,8 @@ Get-AshWindowFrame
 Bản thường không có gói. Chỉ dùng bản sao mã nguồn dành riêng cho QA, không có cấu hình OAuth hay khóa phát hành. Đặt đúng ZIP tương thích ngoài kho mã, truyền đường dẫn tuyệt đối cục bộ. Cả ZIP và hồ sơ thử phải nằm ngoài kho, trên ổ cục bộ, không dùng liên kết hoặc thư mục mạng. Windows yêu cầu thư mục hồ sơ **đã tồn tại và trống**; Android từ chối bản sao có `keystore.properties` ngay trước khi dựng, yêu cầu dự án `w4qa` với chứng chỉ debug như mục 3.2. Ví dụ PowerShell, chạy riêng cho từng nền tảng:
 
 ```powershell
-.\scripts\package-windows-portable.ps1 -Build -ProjectRoot 'D:\ASH-QA\empty' -PrivateQbankZip 'D:\ASH-QA\bank.zip'
-.\scripts\build-android-release.ps1 -Qa -PrivateQbankZip 'D:\ASH-QA\bank.zip'
+.\scripts\package-windows-portable.ps1 -Build -ProjectRoot 'D:\Dev\_ash-worktrees\_sandbox\private-qbank\empty' -PrivateQbankZip 'D:\Dev\_ash-worktrees\_sandbox\private-qbank\bank.zip'
+.\scripts\build-android-release.ps1 -Qa -PrivateQbankZip 'D:\Dev\_ash-worktrees\_sandbox\private-qbank\bank.zip'
 ```
 
 Chỉ tính là bản thử riêng khi lệnh thành công và đã kiểm chứng trên máy. Không nới giới hạn APK ARM64 24 MiB: nếu vượt, dùng bản QA thường và nhập ZIP thủ công. Trình biên dịch kiểm kích thước/SHA-256, nhúng bản sao vào EXE hoặc `libash_app.so`, không mã hóa. **Giữ riêng** ZIP, `target/private-qa-qbank/`, thư mục Android sinh tự động, hồ sơ thử và mọi bản cài tạo ra; không dùng CI, không tái sử dụng workspace này để phát hành. Windows đặt EXE trong `private-qa-app` tại hồ sơ thử.
@@ -374,14 +374,34 @@ Cổng chỉ đạt khi in ra **`SLICE4_VERIFY_PASS=True`**: kiểm khớp `pack
 
 ---
 
-## 4. Chính sách Quản lý QA Artifacts Mới *(Áp dụng từ 2026-12-14)*
+## 4. Chính sách Quản lý QA Artifacts Mới & Vệ sinh Thư mục (`3` vùng duy nhất)
 
 1. **Giữ nguyên lịch sử, không phình kho Git mới:** Toàn bộ bằng chứng UI v2.1 hiện hữu tại [`docs/design/ui-v2.1/`](./design/ui-v2.1/codex/EXECUTIVE-SUMMARY.md) được giữ nguyên tại chỗ. Từ nay về sau, **cấm commit** ảnh chụp màn hình hàng loạt (`.png`/`.jpg`/`.webp`), tệp âm thanh (`.wav`) hoặc JSON/log QA dung lượng lớn vào Git.
-2. **Vùng lưu trữ cục bộ:** Lưu QA artifacts phát sinh trong `/artifacts/` (đã loại trừ trong [`.gitignore`](../.gitignore)) hoặc thư mục lưu trữ ngoài Git (ví dụ `D:\Dev\ash-local-archives\`). Trong PR và báo cáo chỉ tóm tắt số liệu, câu lệnh và đường dẫn lưu trữ/mã băm tối giản.
-3. **Kiểm tra hai lớp trước khi lưu trữ hoặc chia sẻ QA artifacts:**
+2. **Quy hoạch `3` vùng duy nhất (cấm đẻ thư mục ở gốc ổ đĩa `D:\` hay ngang hàng `D:\Dev\`):**
+   - **Kho chính (`D:\Dev\anesthesia-study-hub\`):** chứa mã nguồn, `data/`, `dist-portable/`, `target/` và `artifacts/` phân thành `4` ngăn cố định:
+     - `artifacts/work/` *(và `artifacts/qa-work/` cũ)*: bản sao sandbox tạm EXE/DB — tự xóa ngay trong `finally` của `scripts/qa/windows/windows.mjs` sau khi đóng tiến trình sạch (chỉ giữ lại khi đặt `$env:ASH_QA_KEEP_WORK = '1'` để điều tra, tối đa `24` giờ).
+     - `artifacts/runs/<YYYY-MM-DD>/<scope>/`: lượt đo QA ngắn hạn — giữ tối đa `7` ngày (`TTL 7 ngày`).
+     - `artifacts/handoff/` *(gồm `ash-handoff-4-phases/`, `post-overhaul/`)*: kế hoạch, `TIEN-DO.md` và biên bản tổng hợp nhẹ.
+     - `artifacts/releases/<version>/` *(gồm `release-0.6.0/`)*: ứng viên phát hành cho đến khi công bố chính thức.
+   - **Ngăn worktree & sandbox ngoài kho duy nhất (`D:\Dev\_ash-worktrees\`):** chứa mọi `git worktree` tạm (`wt-<issue>-<slug>`, tối đa `2` song song) và sandbox buộc phải đặt ngoài kho (`_sandbox\`, ví dụ Private QBank QA). Với worktree thường, tái sử dụng `$env:CARGO_TARGET_DIR = 'D:\Dev\anesthesia-study-hub\target'` (chạy `cargo` nối tiếp) để không nhân bản `15–44 GiB` mỗi worktree; **bắt buộc** chạy `git worktree remove` → `git branch -d` → `git worktree prune` ngay sau khi gộp PR.
+   - **Kho lưu trữ ngoài Git (`D:\Dev\ash-local-archives\`):** chỉ lưu hạ tầng QA tái sử dụng dài hạn (`ui-audit-20261217`), bản lưu phát hành (`releases/`) và biên bản audit đã quét `gitleaks`. **Cấm** đổ thư mục build trung gian (`target/`, `android/build/`, `node_modules/`, `rm00-*`) vào kho lưu trữ này.
+3. **Công cụ kiểm tra & dọn vệ sinh chuẩn hóa ([`scripts/manage-workspace-hygiene.ps1`](../scripts/manage-workspace-hygiene.ps1)):**
+   ```powershell
+   # Kiểm kê chỉ đọc toàn bộ worktree, thư mục lạc, qa-work, runs quá hạn và %TEMP%
+   .\scripts\manage-workspace-hygiene.ps1 -Action audit
+
+   # Xem trước (dry-run mặc định) và dọn rác tạm QA/runs quá hạn/%TEMP% (chỉ xóa khi thêm -Apply)
+   .\scripts\manage-workspace-hygiene.ps1 -Action clean-temp
+   .\scripts\manage-workspace-hygiene.ps1 -Action clean-temp -Apply
+
+   # Xem trước và gỡ các worktree sạch đã gộp vào origin/main kèm nhánh đã gộp
+   .\scripts\manage-workspace-hygiene.ps1 -Action clean-worktrees
+   .\scripts\manage-workspace-hygiene.ps1 -Action clean-worktrees -Apply
+   ```
+4. **Kiểm tra hai lớp trước khi lưu trữ hoặc chia sẻ QA artifacts:**
    - **Quét bí mật tự động (`gitleaks dir --no-banner --redact <thư-mục>`):** Kiểm tra rò rỉ secret, OAuth token hoặc khóa riêng trong tệp văn bản (log, JSON, cấu hình, Markdown); **không** thay thế việc rà soát nội dung trong tệp nhị phân hoặc thông tin phi bí mật.
    - **Rà soát thủ công `PHI`, `PII` & bản quyền (đặc biệt trên nhị phân `.png`/`.jpg`/`.webp`, `.wav`, video, PDF, DB dump):** Kiểm tra trực quan/thủ công để bảo đảm **0** hồ sơ bệnh nhân thực tế (`PHI`), **0** thông tin định danh cá nhân/tài khoản (`PII`), **0** nội dung PDF/QBank có bản quyền bị chụp hoặc trích xuất ngoài phạm vi cho phép, và **0** bản sao `data/db/anesthesia.sqlite`.
-4. **Chính sách Release:** Không upload QA artifacts thô lên GitHub Releases; GitHub Releases chỉ chứa gói cài đặt đã xác minh kèm `SHA256SUMS.txt` và `HUONG-DAN.md`.
+5. **Chính sách Release:** Không upload QA artifacts thô lên GitHub Releases; GitHub Releases chỉ chứa gói cài đặt đã xác minh kèm `SHA256SUMS.txt` và `HUONG-DAN.md`.
 
 ---
 

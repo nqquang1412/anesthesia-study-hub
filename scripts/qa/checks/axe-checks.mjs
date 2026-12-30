@@ -12,7 +12,7 @@ import { pageIds } from '../android/android-preflight-dom.mjs';
 import { guarded, ForegroundError, restoreAvdTheme } from '../android/android-foreground.mjs';
 import { atScreen, collect, measure, runAxeAndroid, verifyAxeApk } from '../android/axe-android.mjs';
 import { axeFailed, axeFailure, axeReport, axeSummary, finishAxe, loadAxe, options, recordAxe, scan } from '../shared/axe-common.mjs';
-import { closeWindowsQA, stageEmptyBackup, waitDesktopNavReady } from '../windows/windows.mjs';
+import { cleanupWorkDir, closeWindowsQA, stageEmptyBackup, waitDesktopNavReady } from '../windows/windows.mjs';
 import { emptyPreflight, runAxeWin } from '../windows/axe-win.mjs';
 import { checkRole, radiogroups } from '../fixtures/ui-roles.mjs';
 
@@ -592,4 +592,23 @@ test('Kho trống · phân biệt passes, incomplete và thiếu kết quả c�
     assert.equal(data.counts.A, 0);
     assert.doesNotMatch(JSON.stringify(data), /textContent|element|Kho hiện tại trống/);
   }
+});
+
+test('Dọn qa-work · tự xóa rm00-<UUID>, tôn trọng ASH_QA_KEEP_WORK=1 và từ chối ngoài qa-work', () => {
+  const work = path.resolve(artifacts, 'qa-work', 'rm00-' + 'c'.repeat(36));
+  const calls = [];
+  const rm = (dir, opts) => calls.push({ dir, opts });
+
+  assert.equal(cleanupWorkDir(work, { env: { ASH_QA_KEEP_WORK: '1' }, rm }), false);
+  assert.equal(calls.length, 0);
+
+  assert.throws(() => cleanupWorkDir(path.dirname(work), { env: {}, rm }), /bản sao riêng/);
+  assert.equal(calls.length, 0);
+
+  assert.equal(cleanupWorkDir(work, { env: {}, rm }), true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].dir, work);
+  assert.deepEqual(calls[0].opts, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+
+  assert.equal(cleanupWorkDir(work, { env: {}, rm: () => { throw new Error('EBUSY'); } }), false);
 });

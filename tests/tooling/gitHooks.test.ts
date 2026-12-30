@@ -158,7 +158,7 @@ async function createTempHookRepo(): Promise<TempGitContext> {
     writeRel,
     cleanup: () => {
       try {
-        fs.rmSync(rootDir, { recursive: true, force: true });
+        fs.rmSync(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       } catch {
         // Ignore transient Windows file-handle locks during cleanup.
       }

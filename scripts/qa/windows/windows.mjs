@@ -27,6 +27,17 @@ function checkWork(work) {
   plain(work);
 }
 
+export function cleanupWorkDir(work, { env = process.env, rm = fs.rmSync } = {}) {
+  if (!work || env?.ASH_QA_KEEP_WORK === '1') return false;
+  checkWork(work);
+  try {
+    rm(plain(work), { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function prepare(build, empty = false, stage = () => {}) {
   marker(build?.dir ?? qa + '/app', qa + '/qa-root', build?.exeSha256);
   need(sha256(plain(seed)) === seedHash, 'Sai SHA-256 seed');
@@ -171,30 +182,30 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
   const port = await freePort(build?.port, !build);
   stage('Tạo kho trống', { port });
   const work = prepare(build, empty, stage);
-  // Chỉ ghi UUID của bản sao QA để nhận diện đúng hồ sơ tạm sau khi đóng EXE.
-  if (r.id === 'Capture') (run.profiles ??= []).push(path.basename(work));
-  const exe = path.join(work, 'ash-app.exe');
-  // Bản có #123 (chuỗi `legacy-prefs` trong EXE) tự quản profile tại data/webview: không ép WEBVIEW2_USER_DATA_FOLDER.
-  const ownsProfile = ownsWebviewProfile(exe);
-  if (isolated && ownsProfile) {
-    // Đánh dấu hồ sơ mới để WebView2 bỏ qua bước tìm tùy chọn cũ của người dùng.
-    fs.writeFileSync(plain(path.join(work, 'data/ui-prefs.json')),
-      JSON.stringify({ version: 1, webview2LegacyMigration: 'empty' }), { flag: 'wx' });
-  }
-  beforeLaunch?.(work, ownsProfile);
-  const profile = ownsProfile ? path.join(work, 'data', 'webview') : path.join(work, 'webview');
-  c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port, ...(empty && { empty: true }) });
-  const viaPolicy = r.cdpMethod === 'policy-hkcu';
   let child, browser;
-  const launch = async () => {
-    stage('Khởi chạy EXE QA', { ownsProfile });
-    child = spawn(exe, [], launchOptions(work, ownsProfile ? null : profile, port, process.env, r.cdpMethod));
-    await once(child, 'spawn');
-    stage('Kiểm tra WebView2 con', { port });
-    const status = ps('windows/probe.ps1', '-CheckPort', '-AppId', child.pid, '-Port', port, '-Exe', exe);
-    checkPortFlag(status, r.cdpMethod);
-  };
   try {
+    // Chỉ ghi UUID của bản sao QA để nhận diện đúng hồ sơ tạm sau khi đóng EXE.
+    if (r.id === 'Capture') (run.profiles ??= []).push(path.basename(work));
+    const exe = path.join(work, 'ash-app.exe');
+    // Bản có #123 (chuỗi `legacy-prefs` trong EXE) tự quản profile tại data/webview: không ép WEBVIEW2_USER_DATA_FOLDER.
+    const ownsProfile = ownsWebviewProfile(exe);
+    if (isolated && ownsProfile) {
+      // Đánh dấu hồ sơ mới để WebView2 bỏ qua bước tìm tùy chọn cũ của người dùng.
+      fs.writeFileSync(plain(path.join(work, 'data/ui-prefs.json')),
+        JSON.stringify({ version: 1, webview2LegacyMigration: 'empty' }), { flag: 'wx' });
+    }
+    beforeLaunch?.(work, ownsProfile);
+    const profile = ownsProfile ? path.join(work, 'data', 'webview') : path.join(work, 'webview');
+    c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port, ...(empty && { empty: true }) });
+    const viaPolicy = r.cdpMethod === 'policy-hkcu';
+    const launch = async () => {
+      stage('Khởi chạy EXE QA', { ownsProfile });
+      child = spawn(exe, [], launchOptions(work, ownsProfile ? null : profile, port, process.env, r.cdpMethod));
+      await once(child, 'spawn');
+      stage('Kiểm tra WebView2 con', { port });
+      const status = ps('windows/probe.ps1', '-CheckPort', '-AppId', child.pid, '-Port', port, '-Exe', exe);
+      checkPortFlag(status, r.cdpMethod);
+    };
     if (viaPolicy) await withCdpPolicy(port, launch);
     else await launch();
     c.step('WebView2 con có đúng --remote-debugging-port', { port });
@@ -229,9 +240,12 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
     }
     return await visit(page, c, work, run, { pid: child.pid, initial });
   } finally {
+    let closedCleanly = false;
     if (isolated) {
-      try { await closeWindowsQA(browser, child); }
-      catch {
+      try {
+        await closeWindowsQA(browser, child);
+        closedCleanly = true;
+      } catch {
         run.cleanupError = 'Không xác nhận được đã đóng WebView2 và cây tiến trình EXE QA';
         stage('Đóng WebView2 và EXE QA', { closed: false });
         throw new Error(run.cleanupError);
@@ -243,6 +257,10 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
         child.kill();
         await exited;
       }
+      closedCleanly = true;
+    }
+    if (closedCleanly) {
+      cleanupWorkDir(work);
     }
   }
 }

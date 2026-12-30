@@ -17,7 +17,7 @@
 3. **Ổn định dữ liệu:** Giữ nguyên tương thích ngược `SQLite Schema v1` (`user_version = 1`), triggers bất biến `question_revisions` / `srs_review_logs`, và định dạng đồng bộ.
 4. **An toàn y khoa & Offline 100%:** Bảo toàn `non-CDS`, `Zero-PHI`, *Truth-telling UI* và `0` CDN/font ngoài trong `dist/`.
 5. **Bộ gõ tiếng Việt (`Telex`/`VNI`):** Bỏ qua mọi phím tắt khi `event.isComposing || event.keyCode === 229` hoặc đang focus phần tử nhập liệu.
-6. **Chính sách QA Artifacts:** Giữ nguyên bằng chứng lịch sử [`docs/design/ui-v2.1/`](./docs/design/ui-v2.1/codex/EXECUTIVE-SUMMARY.md) và [`docs/design/ui-v2.1/codex/`](./docs/design/ui-v2.1/codex/DESIGN-DECISIONS.md); tác vụ mới lưu QA artifacts ở `/artifacts/` (gitignored) hoặc kho ngoài Git sau khi quét `gitleaks` và rà thủ công `PHI`/`PII`/bản quyền.
+6. **Chính sách QA Artifacts & Kỷ luật Thư mục (`3` vùng duy nhất):** Giữ nguyên bằng chứng lịch sử [`docs/design/ui-v2.1/`](./docs/design/ui-v2.1/codex/EXECUTIVE-SUMMARY.md) và [`docs/design/ui-v2.1/codex/`](./docs/design/ui-v2.1/codex/DESIGN-DECISIONS.md). Cấm tạo thư mục thử nghiệm/QA ở gốc ổ đĩa (`D:\ASH-*`) hoặc ngang hàng `D:\Dev\ash-wt-*`; mọi `git worktree` (tối đa `2` song song) và sandbox ngoài kho chỉ đặt trong `..\_ash-worktrees\` (tái sử dụng `CARGO_TARGET_DIR` của kho chính với worktree thường và **bắt buộc gỡ ngay sau khi gộp PR**); QA artifacts mới đặt trong `/artifacts/` (gitignored, có TTL) hoặc `..\ash-local-archives\` sau khi quét `gitleaks` và rà thủ công `PHI`/`PII`/bản quyền.
 
 ## 4. Lệnh Kiểm chứng Nhanh (Windows PowerShell 5.1)
 *(Shell là Windows PowerShell 5.1 — dùng `;` và kiểm `$LASTEXITCODE`, **không** dùng `&&` hoặc `||`.)*
@@ -33,7 +33,7 @@ node scripts/check-tracked-secrets.mjs; if ($LASTEXITCODE -ne 0) { throw "tracke
 gitleaks git --redact --no-banner; if ($LASTEXITCODE -ne 0) { throw "gitleaks failed" }
 ```
 - `npm test -- --run` chạy qua [`scripts/run-vitest.mjs`](./scripts/run-vitest.mjs) chuẩn hóa chữ hoa/thường `cwd` trên Windows và giữ nguyên biến `CI` *(không xóa `CI`)*.
-- Build Android (`--features tauri/custom-protocol`), Windows Portable (`.\scripts\package-windows-portable.ps1 -Build`), cổng phát hành `verify-slice4-release.ps1` và Local Git Hooks (`manage-git-hooks.ps1`) xem [`docs/RUNBOOK.md`](./docs/RUNBOOK.md).
+- Build Android (`--features tauri/custom-protocol`), Windows Portable (`.\scripts\package-windows-portable.ps1 -Build`), cổng phát hành `verify-slice4-release.ps1`, Local Git Hooks (`manage-git-hooks.ps1`) và kiểm tra vệ sinh thư mục (`manage-workspace-hygiene.ps1`) xem [`docs/RUNBOOK.md`](./docs/RUNBOOK.md).
 
 ## 5. Bản đồ Tài liệu Sống (`8` tệp) & Tùy biến `.agents/`
 | Tài liệu / Cấu hình | Vai trò chính |

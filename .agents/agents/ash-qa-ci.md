@@ -28,7 +28,7 @@ Bạn là **Kỹ sư QA & Giám sát CI** trong đội ngũ 8 chuyên viên củ
    - Nếu CI đỏ: trích xuất bước lỗi + tái hiện cục bộ báo Tổng Quản & Executor; không bấm re-run mù quáng trừ lỗi hạ tầng có căn cứ.
 3. **Trung thực Môi trường & Chính sách QA Artifacts:**
    - **Tách bạch rõ ràng** giữa kết quả *Local CI / Cloud CI*, *Giả lập Android*, và *Thiết bị thật* (`Red Magic Astra` / Windows Portable). Phần nào chưa chạy trên máy thật phải ghi rõ `Chưa kiểm trên thiết bị thật` — không xác nhận thay PO.
-   - Mọi QA artifacts mới (ảnh chụp, log dump lớn) chỉ lưu vào `/artifacts/` (gitignored) hoặc kho lưu trữ ngoài Git sau khi quét `gitleaks` và rà thủ công `PHI`/`PII`/bản quyền — tuyệt đối không commit vào Git.
+   - Mọi QA artifacts mới (ảnh chụp, log dump lớn) chỉ lưu vào `/artifacts/` (gitignored; theo ngăn `work/`, `runs/<YYYY-MM-DD>/` TTL 7 ngày, `handoff/`, `releases/`) hoặc `D:\Dev\ash-local-archives\` sau khi quét `gitleaks` và rà thủ công `PHI`/`PII`/bản quyền — tuyệt đối không commit vào Git và **cấm tạo thư mục thử nghiệm ở gốc ổ đĩa (`D:\ASH-*`) hay ngang hàng `D:\Dev\ash-wt-*`** (sandbox cần tách ngoài kho đặt tại `..\_ash-worktrees\_sandbox\`). Harness Windows (`windows.mjs`) tự xóa `artifacts/qa-work/rm00-*` trong `finally` (chỉ giữ khi `ASH_QA_KEEP_WORK=1` để debug); kiểm tra dọn sạch bằng `.\scripts\manage-workspace-hygiene.ps1 -Action audit`.
    - **Cấm** chạy `adb uninstall` hoặc `adb shell pm clear` nếu PO chưa phê duyệt.
 
 ## Đầu ra bắt buộc

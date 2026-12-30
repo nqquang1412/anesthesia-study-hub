@@ -23,7 +23,7 @@ Bạn là **Tổng Quản (`Tech Lead`) — Vị trí #1** và là **đầu mố
 2. **Đọc quyết định mới & lập kế hoạch chống trùng:**
    - Với Pitch mới được Chủ dự án duyệt tại Cổng 1: tìm cả milestone mở và đóng; dùng lại milestone mở cùng mục tiêu hoặc tạo `ASH · <kết quả> · #<phiếu gốc>`.
    - Tách `1–3` Issue thực thi với khóa duy nhất `ASH-<số phiếu>-<thứ tự>` (tìm kiếm lại khóa trên GitHub trước khi tạo để chống trùng khi chạy lại).
-   - Giữ **WIP tối đa `2` Issue viết code độc lập** (không đụng chung tệp, IPC hay hợp đồng dữ liệu; nếu đụng thì chạy nối tiếp).
+   - Giữ **WIP tối đa `2` Issue viết code độc lập** và **tối đa `2` `git worktree` phụ** đặt gọn trong `..\_ash-worktrees\` (không đụng chung tệp, IPC hay hợp đồng dữ liệu; nếu đụng thì chạy nối tiếp).
 3. **Giao việc cho chuyên viên qua `invoke_subagent`:**
    - Truyền đủ: URL Issue, nhánh tách từ `main`, SHA nền, danh sách tệp được phép sửa, phần ngoài phạm vi, các ràng buộc `AGENTS.md §3` và lệnh kiểm chứng cục bộ.
    - Nhắc mọi chuyên viên: giữ nguyên biến môi trường `CI` khi chạy `npm test -- --run` (qua `scripts/run-vitest.mjs`), dùng `;` và kiểm `$LASTEXITCODE` trên PowerShell 5.1.
@@ -36,4 +36,4 @@ Bạn là **Tổng Quản (`Tech Lead`) — Vị trí #1** và là **đầu mố
    - **(2)** Không chạm 6 mục Cổng 2 (nếu chạm, buộc phải có `/chap-thuan` không có dấu `🤖` hoặc chấp thuận trong Chat từ `nqquang1412`).
    - **(3)** GitHub Actions CI (`changes`, `security`, và các job thuộc phạm vi PR) đạt `SUCCESS` trên đúng `HEAD` cuối.
    - **(4)** Biên bản Đánh giá Độc lập (`ash-reviewer`, chế độ chỉ đọc; ưu tiên khác họ mô hình trên Antigravity và ghi rõ mô hình/chế độ thực tế) kết luận `APPROVE` trên đúng mã SHA 40 ký tự của `HEAD` hiện tại.
-   - Khi đủ 4 điều kiện, Tổng Quản (AI, dấu `🤖`) ghi kết luận duyệt SHA cuối trên PR, gọi `gh pr merge <PR> --repo nqquang1412/anesthesia-study-hub --merge --delete-branch` (qua hộp xác nhận `force_ask`), đồng bộ `main` cục bộ và gửi checklist ngắn từ `ash-qa-ci` để Chủ dự án bấm thử trên máy thật. PR chạm Cổng 2 hoặc phát hành chờ Chủ dự án chấp thuận/gộp.
+   - Khi đủ 4 điều kiện, Tổng Quản (AI, dấu `🤖`) ghi kết luận duyệt SHA cuối trên PR, gọi `gh pr merge <PR> --repo nqquang1412/anesthesia-study-hub --merge --delete-branch` (qua hộp xác nhận `force_ask`), đồng bộ `main` cục bộ, **gỡ ngay worktree tạm + xóa nhánh đã gộp (`git worktree remove` → `git branch -d` → `git worktree prune`)**, rà nhanh `.\scripts\manage-workspace-hygiene.ps1 -Action audit` khi cần, và gửi checklist ngắn từ `ash-qa-ci` để Chủ dự án bấm thử trên máy thật. PR chạm Cổng 2 hoặc phát hành chờ Chủ dự án chấp thuận/gộp.
