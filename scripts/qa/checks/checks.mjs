@@ -31,7 +31,7 @@ import { dumpUi } from '../android/android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, parseStrictResult, readPoll, runV9, v9ImagesComplete, v9Operations, v9Target, v9Timing } from '../android/android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from '../shared/cdp.mjs';
 import { measure, parse, classifyTheme, flashcardNavRx, overlap, logEntry, logSummary, settingsTheme, v9Summary } from '../shared/measure.mjs';
-import { acceptDesktop, captureMatrix, enter, marker, matches, matchesStatus, negativeEnterStatus, ownsWebviewProfile, positiveEnterStatus, sendImeEnter } from '../windows/windows.mjs';
+import { acceptDesktop, captureMatrix, enter, marker, matches, matchesStatus, negativeEnterStatus, ownsWebviewProfile, positiveEnterStatus, seekTutorQuestion, sendImeEnter } from '../windows/windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from '../android/retention.mjs';
 import { PNG } from 'pngjs';
 
@@ -803,6 +803,58 @@ test('FSRS đối chiếu lịch thật và đơn vị hiển thị', () => {
   assert.throws(() => matches('3 · Tốt', row), Missing);
   assert.throws(() => matches('Dễ 1,5 năm', row), Missing);
 });
+test('V5 · chỉ chuyển câu khi tìm theo mã seed, kể cả Gia sư chưa có Câu tiếp', async () => {
+  async function seek(layout, ids, offset = 0) {
+    let index = 0;
+    const advance = () => { index++; };
+    const page = {
+      locator(selector) {
+        const current = index + 1 + offset;
+        if (selector === '.study-desk[data-question-code]') return {
+          waitFor() {}, getAttribute: key => { assert.equal(key, 'data-question-code'); return ids[index]; },
+        };
+        if (selector === 'footer.workbench-action-bar') return {
+          getByRole(role, { name }) {
+            assert.equal(role, 'button');
+            assert.equal(name, 'Câu tiếp');
+            return { first: () => ({ isVisible: () => layout === 'footer' && index + 1 < ids.length, click: advance }) };
+          },
+        };
+        if (selector === '.workbench-subbar select.study-qpick') return {
+          isVisible: () => layout === 'select', inputValue: () => String(current),
+          locator: s => ({ count: () => Number(index + 1 < ids.length && s === `option[value="${current + 1}"]`) }),
+          selectOption(value) { assert.equal(value, String(current + 1)); advance(); },
+        };
+        if (selector === '.workbench-subbar .study-qs') return {
+          locator(s) {
+            if (s.includes('aria-current')) return {
+              isVisible: () => s.includes('[aria-current="step"]') && s.includes(`[aria-label^="Câu ${current}:"]`),
+            };
+            const target = layout === 'gap'
+              ? `button.study-qs-gap[aria-label="Tới nhóm câu sau (câu ${current + 1})"]`
+              : `button.study-qs-btn[aria-label^="Câu ${current + 1}:"]`;
+            return { isVisible: () => index + 1 < ids.length && s.includes(target), click: advance };
+          },
+        };
+        // Không cho phép chọn đáp án, nộp câu hoặc tiếp tục trước khi câu cũ biến mất.
+        assert.equal(selector, `.study-desk[data-question-code="${ids[index - 1]}"]`);
+        return { waitFor: options => assert.equal(options.state, 'hidden') };
+      },
+    };
+    return seekTutorQuestion(page, 'QA-Q007');
+  }
+  const ids = ['QA-Q001', 'QA-Q010', 'QA-Q007', 'QA-Q002'];
+  for (const layout of ['footer', 'strip', 'gap', 'select']) {
+    assert.deepEqual(await seek(layout, ids), ids.slice(0, 3));
+  }
+  for (const layout of ['strip', 'select']) {
+    await assert.rejects(seek(layout, ids, 1), /Sai vị trí/);
+    await assert.rejects(seek(layout, ['QA-Q001']), /thiếu QA-Q007/);
+    await assert.rejects(seek(layout, ['QA-Q001', 'QA-Q001']), /không hợp lệ hoặc lặp/);
+    await assert.rejects(seek(layout, ['ngoài seed']), /không hợp lệ hoặc lặp/);
+  }
+});
+
 test('V5 · làm tròn phút, giờ, ngày, tháng 30 ngày và năm 365 ngày', () => {
   for (const [minutes, label] of [
     [10, 'Lại 10 phút'], [90, 'Khó 2 giờ'], [1440, '3 · Tốt 1 ngày'],

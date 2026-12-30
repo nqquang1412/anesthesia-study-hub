@@ -582,6 +582,12 @@ async function tutorQuestion(p, c, tag, question) {
   await radio(p, 'Bộ lọc').click();
   await radio(p.getByRole('radiogroup', { name: 'Số lượng câu' }), 'Tất cả').click();
   await button(p, 'Bắt đầu phiên Gia sư').click();
+  const visited = await seekTutorQuestion(p, question);
+  c.step(tag + '-question', { question, visited });
+  await submitTutorAnswer(p, p.locator(`.study-desk[data-question-code="${question}"]`));
+}
+
+export async function seekTutorQuestion(p, question) {
   const desk = p.locator('.study-desk[data-question-code]');
   const next = button(p.locator('footer.workbench-action-bar'), 'Câu tiếp');
   const visited = [];
@@ -590,17 +596,35 @@ async function tutorQuestion(p, c, tag, question) {
     const id = ((await desk.getAttribute('data-question-code')) ?? '').trim();
     need(/^QA-Q\d+$/.test(id) && !visited.includes(id), `Mã câu không hợp lệ hoặc lặp khi tìm ${question}`);
     visited.push(id);
-    if (id === question) break;
-    need(await next.isVisible(), `Hết phiên sau ${visited.length} câu, thiếu ${question}`);
-    await next.click();
+    if (id === question) return visited;
+    if (await next.isVisible()) {
+      await next.click();
+    } else {
+      // Gia sư ẩn Câu tiếp khi chưa trả lời. Duyệt tuần tự, không chấm các câu đi qua.
+      const picker = p.locator('.workbench-subbar select.study-qpick');
+      const ordinal = visited.length + 1;
+      const missing = `Không tới được câu ${ordinal}, thiếu ${question}`;
+      if (await picker.isVisible()) {
+        need(await picker.inputValue() === String(ordinal - 1), 'Sai vị trí Gia sư');
+        need(await picker.locator(`option[value="${ordinal}"]`).count() === 1, missing);
+        await picker.selectOption(String(ordinal));
+      } else {
+        const strip = p.locator('.workbench-subbar .study-qs');
+        need(await strip.locator(`button.study-qs-btn[aria-current="step"][aria-label^="Câu ${ordinal - 1}:"]`).isVisible(),
+          'Sai vị trí Gia sư');
+        const jump = strip.locator(`button.study-qs-btn[aria-label^="Câu ${ordinal}:"], ` +
+          `button.study-qs-gap[aria-label="Tới nhóm câu sau (câu ${ordinal})"]`);
+        need(await jump.isVisible(), missing);
+        await jump.click();
+      }
+    }
     await p.locator(`.study-desk[data-question-code="${id}"]`).waitFor({ state: 'hidden' });
   }
-  c.step(tag + '-question', { question, visited });
-  await submitTutorAnswer(p);
 }
 
-async function submitTutorAnswer(p) {
-  await p.locator('button.option-btn:enabled').first().click();
+async function submitTutorAnswer(p, question = p) {
+  await question.locator('button.option-btn:enabled').first().click();
+  if (question !== p) need(await question.isVisible(), 'Đã đổi câu trước khi kiểm tra');
   await button(p, /^Kiểm tra$/).click();
 }
 
