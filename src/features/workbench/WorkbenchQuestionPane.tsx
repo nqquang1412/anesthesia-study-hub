@@ -740,18 +740,20 @@ export function WorkbenchQuestionPane({
       const isPicked = pickedOrdinal === opt.ordinal;
       const isStruck = !lockChoiceEdits && struckOrdinals.includes(opt.ordinal);
       const letter = formatOptionLetter(opt, idx);
+      const optionLabelText = opt.optionText.replace(/\s+/g, ' ').trim();
       const isRight = safeRevealed && opt.isCorrect === true;
       const isPickedWrong = safeRevealed && isPicked && opt.isCorrect === false;
 
       if (!safeRevealed) {
         const cls = isPicked ? 'is-selected' : isStruck ? 'is-struck' : '';
+        const visibleLabel = [letter, optionLabelText].filter(Boolean).join(' ');
         return (
           <div key={opt.ordinal}>
             <button
               type="button"
               role="radio"
               aria-checked={isPicked}
-              aria-label={`Phương án ${letter}: ${opt.optionText}${isStruck ? ' (đã gạch bỏ)' : ''}`}
+              aria-label={`${visibleLabel}${isStruck ? ' (đã gạch bỏ)' : ''}`}
               tabIndex={opt.ordinal === tabStop ? 0 : -1}
               disabled={lockChoiceEdits}
               onFocus={() => setFocusedOption(opt.ordinal)}
@@ -764,6 +766,7 @@ export function WorkbenchQuestionPane({
               className={`option-btn ${cls}`}
             >
               <span className="option-badge">{letter}</span>
+              {' '}
               <span className="option-text text-reading">{opt.optionText}</span>
             </button>
           </div>
@@ -778,6 +781,7 @@ export function WorkbenchQuestionPane({
         : isPickedWrong
           ? 'Bạn đã chọn'
           : null;
+      const visibleLabel = [letter, result, optionLabelText].filter(Boolean).join(' ');
       const hasRationale = Boolean(opt.rationale?.trim());
       const rationaleSpans =
         hasRationale && opt.rationale
@@ -790,23 +794,30 @@ export function WorkbenchQuestionPane({
             type="button"
             role="radio"
             aria-checked={isPicked}
-            aria-label={`Phương án ${letter}: ${opt.optionText}${result ? ` (${result}${isPickedWrong ? ', chưa đúng' : ''})` : ''}`}
+            aria-label={`${visibleLabel}${isPickedWrong ? ' (chưa đúng)' : ''}`}
             disabled
             className={`option-btn is-done ${stateCls}`}
           >
             <span className="option-badge">{letter}</span>
+            {' '}
             <span className="option-body">
               {isRight && (
-                <span className="option-tag is-correct text-label">
-                  <Check size={16} aria-hidden="true" />
-                  <span>{result}</span>
-                </span>
+                <>
+                  <span className="option-tag is-correct text-label">
+                    <Check size={16} aria-hidden="true" />
+                    <span>{result}</span>
+                  </span>
+                  {' '}
+                </>
               )}
               {isPickedWrong && (
-                <span className="option-tag is-wrong text-label">
-                  <X size={16} aria-hidden="true" />
-                  <span>{result}</span>
-                </span>
+                <>
+                  <span className="option-tag is-wrong text-label">
+                    <X size={16} aria-hidden="true" />
+                    <span>{result}</span>
+                  </span>
+                  {' '}
+                </>
               )}
               <span className="option-text text-reading">{opt.optionText}</span>
             </span>
