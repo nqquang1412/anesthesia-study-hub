@@ -375,6 +375,11 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       fs.writeFileSync(path.join(tmpDir, 'README.md'), '# tmp\n');
       cp.spawnSync('git', ['add', '--all'], { cwd: tmpDir, encoding: 'utf8' });
       cp.spawnSync('git', ['commit', '-m', 'chore: init'], { cwd: tmpDir, encoding: 'utf8' });
+      const initial = buildSessionStartResult({ cwd: tmpDir }).injectSteps[0].systemMessage.systemMessage;
+      expect(initial).toContain('https://github.com/nqquang1412/anesthesia-study-hub/issues');
+      expect(initial).not.toContain('Project ASH RS');
+      expect(initial).toContain('Tag: chưa xác định');
+      expect(initial).toContain('Thay đổi chưa commit: 0');
       cp.spawnSync('git', ['tag', '-a', 'v0.2.1', '-m', 'baseline'], {
         cwd: tmpDir,
         encoding: 'utf8',
@@ -384,10 +389,14 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
         encoding: 'utf8',
       });
 
+      fs.writeFileSync(path.join(tmpDir, 'untracked.md'), 'fixture');
       const directSess = buildSessionStartResult({ cwd: tmpDir });
       const msg = directSess.injectSteps[0].systemMessage.systemMessage;
       expect(msg).toContain('chore/99-session-test');
       expect(msg).toContain('Issue #99');
+      expect(msg).toContain('Tag: v0.2.1');
+      expect(msg).toContain('Thay đổi chưa commit: 1');
+      expect(msg).not.toContain('Xem Issues đang mở');
       expect(msg).toContain('docs/HANDOFF.md');
       expect(msg).toContain('docs/RUNBOOK.md');
 
