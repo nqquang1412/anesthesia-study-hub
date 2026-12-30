@@ -1310,3 +1310,39 @@ it('#80 nút trong thanh bên Reader giữ cỡ chuột thuần, chỉ nâng 48p
   });
   expect(forced).toEqual([]);
 });
+
+it('#464 · dialog.restore-preflight.overlay-fullscreen cộng thêm --space-4 ở lề trên, trừ tương ứng ở max-height và giữ nguyên dialog.overlay-fullscreen', () => {
+  const dialogsSheet = parse(readSourceCss('src/styles/components/dialogs.css'));
+  const collectDecls = (selector: string): { decls: Map<string, string>; order: number } => {
+    const decls = new Map<string, string>();
+    let order = -1;
+    let index = 0;
+    dialogsSheet.walkRules(rule => {
+      index += 1;
+      if (rule.parent?.type === 'atrule' && (rule.parent.name === 'media' || rule.parent.name === 'container')) return;
+      if (!rule.selectors.some(s => s.trim() === selector)) return;
+      order = index;
+      rule.walkDecls(d => { decls.set(d.prop, d.value.trim()); });
+    });
+    return { decls, order };
+  };
+
+  const base = collectDecls('dialog.overlay-fullscreen');
+  const preflight = collectDecls('dialog.restore-preflight.overlay-fullscreen');
+  const imeOverlay = collectDecls(':root[data-ime-open] dialog.overlay-fullscreen');
+
+  expect(base.decls.get('--dialog-limit')).toBe('calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--dialog-bottom))');
+  expect(base.decls.get('inset-block-start')).toBe('calc(var(--visible-top, 0px) + var(--dialog-top))');
+  expect(base.decls.get('max-height')).toBe('var(--dialog-limit)');
+
+  expect(preflight.order).toBeGreaterThan(base.order);
+  expect(preflight.decls.get('inset-block-start')).toBe('calc(var(--visible-top, 0px) + var(--dialog-top) + var(--space-4))');
+  expect(preflight.decls.get('max-height')).toBe('calc(var(--dialog-limit) - var(--space-4))');
+  expect([...preflight.decls.keys()].filter(k => k.startsWith('--'))).toEqual([]);
+
+  // :root[data-ime-open] chỉ đổi --dialog-bottom nên không ghi đè inset-block-start hay max-height của RestorePreflightDialog.
+  expect(imeOverlay.decls.get('--dialog-bottom')).toBe('8px');
+  expect(imeOverlay.decls.has('inset-block-start')).toBe(false);
+  expect(imeOverlay.decls.has('max-height')).toBe(false);
+  expect(tokensCss).toContain('--space-4: 4px;');
+});

@@ -65,6 +65,11 @@ dialog.overlay-fullscreen {
   max-height: var(--dialog-limit);
   overscroll-behavior: contain;
 }
+/* Bù làm tròn subpixel trên Android mật độ cao (440 dpi) để mép trên cách thanh trạng thái >= 8 dp. */
+dialog.restore-preflight.overlay-fullscreen {
+  inset-block-start: calc(var(--visible-top, 0px) + var(--dialog-top) + var(--space-4));
+  max-height: calc(var(--dialog-limit) - var(--space-4));
+}
 /* Khi bàn phím mở, --visible-height đã loại cả IME và thanh điều hướng. */
 :root[data-ime-open] dialog.overlay-fullscreen { --dialog-bottom: 8px; }
 dialog.overlay-fullscreen::backdrop { background: var(--scrim); }
