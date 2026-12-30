@@ -16,8 +16,9 @@ import { assess, contrast } from '../windows/rm08-win.mjs';
 test('RM08 · nhận dạng nội dung phương án trên WebView trước khi đối chiếu seed', () => {
   const n = { visible:true, clickable:true, parent:'Các lựa chọn trả lời', label:'Phương án D: QA synthetic' };
   assert.equal(examChoiceText(n),'QA synthetic');
+  assert.equal(examChoiceText({ ...n,label:'D QA synthetic' }),'QA synthetic');
   assert.equal(examChoiceText({ ...n,label:'A   QA synthetic' }),'QA synthetic');
-  for (const wrong of [{ parent:'' },{ label:'Phương án D' },{ visible:false },{ clickable:false }]) {
+  for (const wrong of [{ parent:'' },{ label:'Phương án D' },{ label:'Phương án D: ' },{ label:'D' },{ label:'D ' },{ visible:false },{ clickable:false }]) {
     assert.equal(examChoiceText({ ...n,...wrong }),undefined);
   }
 });

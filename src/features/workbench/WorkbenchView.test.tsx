@@ -2827,6 +2827,7 @@ describe('Lời báo khi mở phiên và tự chấm (#288)', () => {
 describe('Nhóm chọn và tiêu đề (#269)', () => {
   const options = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.option-btn'));
   const names = () => options().map((o) => o.getAttribute('aria-label'));
+  const visibleTexts = () => options().map((o) => (o.textContent ?? '').replace(/\s+/g, ' ').trim());
   const stops = () => options().map((o) => o.tabIndex);
   const headings = () => Array.from(container!.querySelectorAll('h1, h2, h3, [role="heading"]'));
   const arrow = (key: string, init: KeyboardEventInit = {}) => keyAtFocus(key, init);
@@ -2841,9 +2842,11 @@ describe('Nhóm chọn và tiêu đề (#269)', () => {
     const group = container!.querySelector('[role="radiogroup"]')!;
     expect(group.getAttribute('aria-label')).toBe('Các lựa chọn trả lời');
     expect(group.querySelectorAll('[role="radio"]')).toHaveLength(state.activeItem.options.length);
-    expect(names()).toEqual(state.activeItem.options.map((o, i) => `Phương án ${'ABCD'[i]}: ${o.optionText}`));
+    expect(names()).toEqual(state.activeItem.options.map((o, i) => `${'ABCD'[i]} ${o.optionText}`));
+    names().forEach((name, idx) => expect(name!.startsWith(visibleTexts()[idx])).toBe(true));
     await act(async () => options()[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(names()[1]).toBe(`Phương án B: ${state.activeItem.options[1].optionText} (đã gạch bỏ)`);
+    expect(names()[1]).toBe(`B ${state.activeItem.options[1].optionText} (đã gạch bỏ)`);
+    expect(names()[1]!.startsWith(visibleTexts()[1])).toBe(true);
     await act(async () => options()[0].click());
     expect(options().map((o) => o.getAttribute('aria-checked')).slice(0, 2)).toEqual(['true', 'false']);
     expect(container!.querySelectorAll('h1')).toHaveLength(1);
@@ -2856,11 +2859,93 @@ describe('Nhóm chọn và tiêu đề (#269)', () => {
     const picked = state.activeItem.options.findIndex((o) => o.ordinal === state.activeItem.selectedOptionOrdinal);
     const right = state.activeItem.options.findIndex((o) => o.isCorrect);
     expect(options()[picked].getAttribute('aria-checked')).toBe('true');
-    expect(names()[picked]).toMatch(picked === right ? /\(Bạn chọn đúng\)$/ : /\(Bạn đã chọn, chưa đúng\)$/);
-    if (picked !== right) expect(names()[right]).toMatch(/\(Đáp án đúng\)$/);
-    expect(names().every((name) => name!.startsWith('Phương án '))).toBe(true);
+    expect(names()[picked]).toBe(
+      picked === right
+        ? `${'ABCD'[picked]} Bạn chọn đúng ${state.activeItem.options[picked].optionText}`
+        : `${'ABCD'[picked]} Bạn đã chọn ${state.activeItem.options[picked].optionText} (chưa đúng)`,
+    );
+    if (picked !== right) {
+      expect(names()[right]).toBe(`${'ABCD'[right]} Đáp án đúng ${state.activeItem.options[right].optionText}`);
+    }
+    names().forEach((name, idx) => expect(name!.startsWith(visibleTexts()[idx])).toBe(true));
     expect(container!.querySelectorAll('h1')).toHaveLength(1);
     expect(headings().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('tên truy cập nút phương án bắt đầu đúng bằng chữ hiển thị theo WCAG 2.5.3 ở mọi trạng thái (#465)', async () => {
+    const unsubmitted = makeTutorState(false);
+    unsubmitted.session.id = 'sess-wcag-465-open';
+    unsubmitted.activeItem.options[2] = {
+      ...unsubmitted.activeItem.options[2],
+      optionText: '  Tiêm   Succinylcholine  ',
+    };
+    await open(unsubmitted);
+    await act(async () => options()[0].click());
+    await act(async () => options()[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect(options().every((o) => o.getAttribute('role') === 'radio')).toBe(true);
+    expect(options()[0].getAttribute('aria-checked')).toBe('true');
+    expect(names()).toEqual([
+      `A ${unsubmitted.activeItem.options[0].optionText}`,
+      `B ${unsubmitted.activeItem.options[1].optionText} (đã gạch bỏ)`,
+      'C Tiêm Succinylcholine',
+      `D ${unsubmitted.activeItem.options[3].optionText}`,
+    ]);
+    names().forEach((name, idx) => expect(name!.startsWith(visibleTexts()[idx])).toBe(true));
+
+    // Xoay màn hình dọc <-> ngang vẫn giữ nguyên trạng thái chọn, gạch bỏ và tên truy cập WCAG 2.5.3
+    const origWidth = window.innerWidth;
+    const origHeight = window.innerHeight;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1280 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(options()[0].getAttribute('aria-checked')).toBe('true');
+      expect(names()[1]).toBe(`B ${unsubmitted.activeItem.options[1].optionText} (đã gạch bỏ)`);
+      names().forEach((name, idx) => expect(name!.startsWith(visibleTexts()[idx])).toBe(true));
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origHeight });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+    }
+
+    // Bộ gõ tiếng Việt (isComposing / keyCode 229) không làm đổi phương án đang chọn
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true, ...init }));
+      });
+    }
+    expect(options()[0].getAttribute('aria-checked')).toBe('true');
+    expect(options()[1].getAttribute('aria-checked')).toBe('false');
+
+    // Đã chấm: chọn đúng
+    const pickedRight = makeTutorState(true);
+    pickedRight.session.id = 'sess-wcag-465-right';
+    await open(pickedRight);
+    expect(names()).toEqual([
+      `A Bạn chọn đúng ${pickedRight.activeItem.options[0].optionText}`,
+      `B ${pickedRight.activeItem.options[1].optionText}`,
+      `C ${pickedRight.activeItem.options[2].optionText}`,
+      `D ${pickedRight.activeItem.options[3].optionText}`,
+    ]);
+    names().forEach((name, idx) => expect(name!.startsWith(visibleTexts()[idx])).toBe(true));
+
+    // Đã chấm: chọn sai -> phân biệt Đáp án đúng, Bạn đã chọn ... (chưa đúng), và phương án sai không chọn
+    const pickedWrong = makeTutorState(true);
+    pickedWrong.session.id = 'sess-wcag-465-wrong';
+    pickedWrong.activeItem.selectedOptionOrdinal = 2;
+    pickedWrong.activeItem.isCorrect = false;
+    pickedWrong.navItems[0].draftOptionOrdinal = 2;
+    pickedWrong.navItems[0].isCorrect = false;
+    await open(pickedWrong);
+    expect(options()[0].getAttribute('aria-checked')).toBe('false');
+    expect(options()[1].getAttribute('aria-checked')).toBe('true');
+    expect(names()).toEqual([
+      `A Đáp án đúng ${pickedWrong.activeItem.options[0].optionText}`,
+      `B Bạn đã chọn ${pickedWrong.activeItem.options[1].optionText} (chưa đúng)`,
+      `C ${pickedWrong.activeItem.options[2].optionText}`,
+      `D ${pickedWrong.activeItem.options[3].optionText}`,
+    ]);
+    names().forEach((name, idx) => expect(name!.startsWith(visibleTexts()[idx])).toBe(true));
   });
 
   it('mũi tên chỉ dời tiêu điểm trong nhóm, ngoài nhóm vẫn để trang cuộn', async () => {
@@ -2897,7 +2982,8 @@ describe('Nhóm chọn và tiêu đề (#269)', () => {
     const attributes = Array.from(nodes).flatMap((node) => Array.from(node.attributes)
       .filter(({ name }) => !['d', 'style'].includes(name)).map(({ name, value }) => `${name}=${value}`));
     expect(attributes.filter((text) => /đúng|sai(?![a-z])|correct|wrong|rationale/i.test(text))).toEqual([]);
-    expect(names()).toEqual(state.activeItem.options.map((o, i) => `Phương án ${'ABCD'[i]}: ${o.optionText}`));
+    expect(names()).toEqual(state.activeItem.options.map((o, i) => `${'ABCD'[i]} ${o.optionText}`));
+    names().forEach((name, idx) => expect(name!.startsWith(visibleTexts()[idx])).toBe(true));
     expect(headings().map((h) => h.textContent).join(' ')).not.toMatch(/đúng|sai|cốt lõi|Mẹo/i);
   });
 });

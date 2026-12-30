@@ -19,9 +19,9 @@ const hashText = s => createHash('sha256').update(norm(s)).digest('hex').slice(0
 export function examChoiceText(n) {
   if (!n.visible || !n.clickable) return;
   const text = norm(n.label);
+  if (n.parent === 'Các lựa chọn trả lời') return text.match(/^(?:[A-D] |Phương án [A-D]: )(.+)$/)?.[1];
   const legacy = text.match(/^[A-D] (.+)$/);
   if (legacy) return legacy[1];
-  if (n.parent === 'Các lựa chọn trả lời') return text.match(/^Phương án [A-D]: (.+)$/)?.[1];
 }
 const rows = [
   ['Đường thở', '0/1 câu đúng (0,0%)'],
