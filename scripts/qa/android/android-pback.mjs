@@ -4,7 +4,17 @@ import { appPid, captureDeviceExitEvidence, deviceClock, deviceLogdDisabled, eve
 import { dashboard, goHome } from './android-home.mjs';
 import { find } from '../shared/measure.mjs';
 
-export function evaluatePbackPhase(conditionOk, ev, trial) {
+async function waitNextDeviceSecond(a, pause) {
+  const startSec = a.shell('date', '+%s').match(/^\d+$/)?.[0];
+  if (!startSec) return;
+  for (let i = 0; i < 15; i++) {
+    await pause(100);
+    const curSec = a.shell('date', '+%s').match(/^\d+$/)?.[0];
+    if (curSec && curSec !== startSec) return;
+  }
+}
+
+export function evaluatePbackPhase(conditionOk, ev, trial, { allowStableOverlay = false } = {}) {
   if (ev.logdDisabled || ev.eventsOnly) {
     const crash = Boolean(
       ev.exitCrash ||
@@ -15,13 +25,14 @@ export function evaluatePbackPhase(conditionOk, ev, trial) {
     if (crash || !conditionOk) {
       return { crash, status: 'PRODUCT_BUG_REPRODUCED', reason: null };
     }
-    if (ev.eventsOnly && trial.crashEvidence?.status === 'PASS') {
+    const eventsVerified = Boolean(ev.eventsOnly || (allowStableOverlay && !trial.eventsError));
+    if (eventsVerified && trial.crashEvidence?.status === 'PASS') {
       return { crash: false, status: 'PASS', reason: null };
     }
     return {
       crash: false,
       status: 'NOT_TESTED',
-      reason: trial.crashEvidence?.reason || 'Thiếu đối chứng events/DropBox khi logd tắt',
+      reason: trial.eventsError || trial.crashEvidence?.reason || 'Thiếu đối chứng events/DropBox khi logd tắt',
     };
   }
   const lc = trial.logcat;
@@ -83,6 +94,8 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   need(dashboard(homeNodes) && !hasDialog(homeNodes), 'Tổng quan còn lớp phủ trước bước home-exit');
   c.shot('home-before', a.png());
   const homePidBefore = appPid(a);
+  // Chờ qua ranh giới giây đồng hồ thiết bị để cửa sổ [mark.since, end] không nuốt sự kiện chuẩn bị trước đó.
+  await waitNextDeviceSecond(a, pause);
   const homeSince = deviceClock(a);
   const homeMark = markLog(a, 'ASH_QA_PBACK');
   report.home.gestureEpochMs = Number(homeMark.since.split('.')[0]) * 1000;
@@ -133,6 +146,7 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   need(hasDialog(openNodes), 'Chưa mở được lớp phủ cho bước overlay-dismiss');
   c.shot('overlay-before', a.png());
   const overlayPidBefore = appPid(a);
+  await waitNextDeviceSecond(a, pause);
   const overlaySince = deviceClock(a);
   const overlayMark = markLog(a, 'ASH_QA_PBACK');
   report.overlay.gestureEpochMs = Number(overlayMark.since.split('.')[0]) * 1000;
@@ -151,9 +165,18 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   }
   const overlayPidAfter = appPid(a);
   const overlayEv = captureDeviceExitEvidence(a, c, 'pback-overlay', report.overlay, overlayMark, overlayPidBefore, overlayPidAfter, overlaySince);
-  if (overlayEv.logdDisabled) report.logcatStatus = deviceLogdDisabled;
-  else if (overlayEv.eventsOnly && !report.logcatStatus) report.logcatStatus = eventsOnly;
-  const overlayEval = evaluatePbackPhase(stayedInApp && overlayDismissed && returnedDashboard, overlayEv, report.overlay);
+  const allowStableOverlay = Boolean(homeEv.eventsOnly);
+  const overlayEval = evaluatePbackPhase(
+    stayedInApp && overlayDismissed && returnedDashboard,
+    overlayEv,
+    report.overlay,
+    { allowStableOverlay },
+  );
+  if (overlayEv.logdDisabled && !(allowStableOverlay && overlayEval.status === 'PASS')) {
+    report.logcatStatus = deviceLogdDisabled;
+  } else if ((overlayEv.eventsOnly || allowStableOverlay) && !report.logcatStatus) {
+    report.logcatStatus = eventsOnly;
+  }
   Object.assign(report.overlay, {
     kind: overlayKind,
     stayedInApp,

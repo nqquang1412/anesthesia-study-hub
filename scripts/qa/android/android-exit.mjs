@@ -289,7 +289,12 @@ export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedP
     const crash = records.find(r => crashExitReasons.includes(r.reason));
     const exitCrash = !!crash;
     const eventsCrash = Boolean(
-      events && (events.counts.am_crash || events.counts.am_anr || (!stopped && events.counts.am_proc_died)),
+      events && (
+        events.counts.am_crash ||
+        events.counts.am_anr ||
+        events.counts.am_kill ||
+        (!stopped && events.counts.am_proc_died)
+      ),
     );
     const anchored = events?.counts.anchors > 0;
     trial.logcatStatus = anchored ? eventsOnly : deviceLogdDisabled;

@@ -1760,4 +1760,169 @@ test('PBACK #458 · fallback events + exit-info + DropBox khi ROM ZTE chỉ tr�
     () => captureDeviceExitEvidence(avdHeaderOnly, c, 'pback-avd', { gestureEpochMs: 1700000000000 }, mark, '501', '501', '2026-12-30 10:00:00'),
     /Thiếu mốc PBACK trong logcat/,
   );
+
+  // 6. Đường LOGCAT chuẩn của ASH_QA_PBACK giữ nguyên dòng marker (android-evidence.mjs markers có ASH_QA_PBACK).
+  const normalLog = [
+    `12-30 10:00:01.000  501  501 I ASH_QA_PBACK: ${mark.marker}`,
+    `12-30 10:00:01.200 1000 1000 I wm_on_paused_called: [0,${qaPkg}/app.anesthesiastudyhub.rs.MainActivity,performPause,0]`,
+  ].join('\n');
+  const trialNormal = { gestureEpochMs: 1700000000000 };
+  const evNormal = captureDeviceExitEvidence(
+    makeDevice({ mainOutput: normalLog, eventsOutput: '' }),
+    c, 'pback-normal-logcat', trialNormal, mark, '501', '501', '2026-12-30 10:00:00',
+  );
+  assert.equal(evNormal.logdDisabled, false);
+  assert.equal(evNormal.eventsOnly, false);
+  assert.equal(trialNormal.logcatStatus, 'LOGCAT');
+  assert.match(logs['pback-normal-logcat-logcat'], new RegExp(mark.marker));
+  assert.deepEqual(evaluatePbackPhase(true, evNormal, trialNormal), { crash: false, status: 'PASS', reason: null });
+
+  // 7. am_kill trong events (kể cả tiến trình con :renderer) phải kích hoạt eventsCrash -> PRODUCT_BUG_REPRODUCED.
+  const killEvent = `1700000001.250  1000  1000 I am_kill: [0,777,${qaPkg}:renderer,0,oom]`;
+  const trialKill = { gestureEpochMs: 1700000000000 };
+  const evKill = captureDeviceExitEvidence(
+    makeDevice({ mainOutput: '--------- beginning of main\n', eventsOutput: `${anchorEvent}\n${killEvent}` }),
+    c, 'pback-kill', trialKill, mark, '501', '501', '2026-12-30 10:00:00',
+  );
+  assert.equal(evKill.eventsCrash, true);
+  assert.equal(evaluatePbackPhase(true, evKill, trialKill).status, 'PRODUCT_BUG_REPRODUCED');
+
+  // 8. exit-info trả Permission Denial hoặc ném lỗi thường -> hạ crashEvidence xuống NOT_TESTED dù DropBox sạch; DeviceGuardError phải ném thẳng lên.
+  const exitDeniedDev = {
+    ...makeDevice({ mainOutput: '--------- beginning of main\n', eventsOutput: anchorEvent }),
+    adb(args) {
+      assertDeviceCommand(args, {});
+      if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'events') return anchorEvent;
+      if (args[0] === 'logcat') return '--------- beginning of main\n';
+      if (args[0] === 'shell' && args[3] === 'exit-info') return 'Permission Denial: cannot dump activity exit-info';
+      return '';
+    },
+  };
+  const trialExitDenied = { gestureEpochMs: 1700000000000 };
+  const evExitDenied = captureDeviceExitEvidence(exitDeniedDev, c, 'pback-exit-denied', trialExitDenied, mark, '501', '501', '2026-12-30 10:00:00');
+  assert.equal(trialExitDenied.crashEvidence.status, 'NOT_TESTED');
+  assert.equal(evaluatePbackPhase(true, evExitDenied, trialExitDenied).status, 'NOT_TESTED');
+
+  const exitGuardErrDev = {
+    ...exitDeniedDev,
+    adb(args) {
+      if (args[0] === 'shell' && args[3] === 'exit-info') throw new DeviceGuardError('chặn lệnh exit-info');
+      return exitDeniedDev.adb(args);
+    },
+  };
+  assert.throws(
+    () => captureDeviceExitEvidence(exitGuardErrDev, c, 'pback-exit-guard', { gestureEpochMs: 1700000000000 }, mark, '501', '501', '2026-12-30 10:00:00'),
+    DeviceGuardError,
+  );
+});
+
+test('PBACK #458 · runPredictiveBack đầu-cuối đạt cả đường LOGCAT chuẩn, đường ZTE EVENTS_ONLY (overlay đứng yên) và fail-closed khi lỗi', async () => {
+  const dashNodes = [
+    { cls: 'TextView', label: 'Hôm nay', visible: true, clickable: false, b: [0, 0, 200, 80] },
+    { cls: 'Button', label: 'Điểm yếu', visible: true, clickable: true, b: [0, 100, 200, 180] },
+  ];
+  const overlayNodes = [
+    ...dashNodes,
+    { cls: 'Dialog', label: 'Điểm yếu', visible: true, clickable: false, b: [20, 200, 1480, 2200] },
+  ];
+  const emptyDropbox = (date, tag) =>
+    `Drop box contents: 0 entries\nSearching for: ${date} ${tag}\n(No entries found.)\n`;
+  const cleanExitDump = [
+    'ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)',
+    '  package: ' + qaPkg,
+  ].join('\n');
+
+  async function runScenario({ mode, overlayEventsError = false }) {
+    let sec = 1700000000;
+    let inApp = true;
+    let overlayOpen = false;
+    let swipeCount = 0;
+    let lastMarker = '';
+    const host = {
+      usb: true,
+      name: qaPkg,
+      info: { api: 36, width: 1504, height: 2400 },
+      verifyDevice() {},
+      active() { return inApp; },
+      top() { return inApp ? mainComp : 'cn.nubia.launcher/.Launcher'; },
+      async start() { inApp = true; },
+      async dump() { return overlayOpen ? overlayNodes : dashNodes; },
+      png() { return Buffer.from('png'); },
+      async tap(re) {
+        if (re.test('Điểm yếu')) overlayOpen = true;
+      },
+      async withPredictiveBackGesture(fn) { return fn(); },
+      shell(...args) {
+        assertDeviceCommand(['shell', ...args], {});
+        if (args[0] === 'settings' && args[3] === 'navigation_mode') return '2';
+        if (args[0] === 'pidof') return '501';
+        if (args[0] === 'date' && args[1] === '+%s') {
+          sec += 1;
+          return String(sec);
+        }
+        if (args[0] === 'date' && args[1] === '+%Y-%m-%dT%H:%M:%S') return '2026-12-30T10:00:05';
+        if (args[0] === 'log' && args[1] === '-t' && args[2] === 'ASH_QA_PBACK') {
+          lastMarker = args[3];
+          return '';
+        }
+        if (args[0] === 'input' && args[1] === 'swipe') {
+          swipeCount += 1;
+          if (swipeCount === 1) inApp = false;
+          else overlayOpen = false;
+          return '';
+        }
+        if (args[0] === 'dumpsys' && args[1] === 'dropbox') return emptyDropbox(args[2], args[3]);
+        return '';
+      },
+      adb(args) {
+        assertDeviceCommand(args, {});
+        if (args[0] === 'logcat' && args[1] === '-b' && args[2] === 'events') {
+          if (swipeCount === 2 && overlayEventsError) throw Object.assign(new Error('events denied'), { status: 1 });
+          if (swipeCount === 1) {
+            return `${sec}.100  1000  1000 I wm_on_paused_called: [0,${qaPkg}/app.anesthesiastudyhub.rs.MainActivity,performPause,0]`;
+          }
+          // Pha overlay đóng HTML dialog trong cùng WebView: không phát sinh sự kiện vòng đời Activity.
+          return '';
+        }
+        if (args[0] === 'logcat') {
+          if (mode === 'logcat') {
+            return `12-30 10:00:01.000  501  501 I ASH_QA_PBACK: ${lastMarker}\n`;
+          }
+          return '--------- beginning of main\n';
+        }
+        if (args[0] === 'shell' && args[3] === 'exit-info') return cleanExitDump;
+        return '';
+      },
+    };
+    const steps = [];
+    const ctx = {
+      result: {},
+      step(name, data) { steps.push({ name, ...data }); },
+      shot(name) { return name + '.png'; },
+      log(name) { return name + '.txt'; },
+    };
+    const failed = await runPredictiveBack(host, ctx, { pause: async () => {} });
+    return { failed, result: ctx.result.pback, steps };
+  }
+
+  // (a) Đường LOGCAT chuẩn trên thiết bị bật logd -> cả 2 pha PASS.
+  const normal = await runScenario({ mode: 'logcat' });
+  assert.equal(normal.failed, false);
+  assert.equal(normal.result.home.status, 'PASS');
+  assert.equal(normal.result.overlay.status, 'PASS');
+  assert.equal(normal.result.home.logcatStatus, 'LOGCAT');
+  assert.equal(normal.result.overlay.logcatStatus, 'LOGCAT');
+
+  // (b) ROM ZTE logd tắt (chỉ trả header) + pha home có anchor events + pha overlay giữ nguyên MainActivity -> cả 2 pha PASS, EVENTS_ONLY.
+  const zte = await runScenario({ mode: 'zte-header' });
+  assert.equal(zte.failed, false);
+  assert.equal(zte.result.home.status, 'PASS');
+  assert.equal(zte.result.overlay.status, 'PASS');
+  assert.equal(zte.result.logcatStatus, eventsOnly);
+
+  // (c) Pha overlay gặp lỗi đọc buffer events -> fail-closed ném Missing (NOT_TESTED), không tự chấm PASS.
+  await assert.rejects(
+    () => runScenario({ mode: 'zte-header', overlayEventsError: true }),
+    Missing,
+  );
 });

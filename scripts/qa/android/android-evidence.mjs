@@ -1,6 +1,6 @@
 // Chỉ dựng lại trường có cấu trúc. Không nối lại thông điệp tự do, kể cả dòng tiếp theo.
 const activity = 'app.anesthesiastudyhub.rs.MainActivity';
-const markers = new Set(['ASH_QA_V9','ASH_QA_MARK','ASH_QA_EXIT','ASH_QA_DKA','ASH_QA_DKA_PREP','ASH_QA_DKA_REOPEN']);
+const markers = new Set(['ASH_QA_V9','ASH_QA_MARK','ASH_QA_EXIT','ASH_QA_DKA','ASH_QA_DKA_PREP','ASH_QA_DKA_REOPEN','ASH_QA_PBACK']);
 const windowEvent = /^wm_(?:(?:create|restart|resume|pause|stop|finish|destroy|relaunch)_activity|on_(?:create|restart|start|resume|paused|stop|destroy)_called)$/;
 
 export function nativeFrame(line) {
