@@ -795,6 +795,8 @@ it('dựng lưu đồ trực quan kiểu NYSORA/DAS/QRH (T-fan, bậc thang DAS,
   await act(async () => root.render(<Resources initial={last.itemId} openBook={vi.fn()} exit={vi.fn()} />));
   expect(container.querySelectorAll('h1')).toHaveLength(1);
   expect(container.querySelector('h1')?.textContent).toBe('Lưu đồ OSCE');
+  expect(container.querySelectorAll('[role="group"][aria-label="Chú giải màu lưu đồ"] .rs-legend-item'))
+    .toHaveLength(4);
   expect(container.querySelectorAll('.rs-tfan-card')).toHaveLength(3);
   expect(container.querySelector('[data-testid="osce-detached-callout"]')?.textContent).toContain('ASRA 2020');
   expect(container.querySelectorAll('.rs-loop-badge')).toHaveLength(1);

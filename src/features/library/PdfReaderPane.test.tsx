@@ -3361,6 +3361,9 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(externalLinkBtn).not.toBeNull();
     expect(internalLinkBtn.closest('.pdf-link-layer')?.classList.contains('z-(--z-toolbar)')).toBe(true);
     expect(pageSurface.querySelector('.pdf-text-span')?.parentElement?.classList.contains('z-(--z-content)')).toBe(true);
+    expect(internalLinkBtn.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Liên kết trong trang 1');
+    expect(pageSurface.querySelector('.pdf-text-span')?.closest('[role="group"]')?.getAttribute('aria-label'))
+      .toBe('Lớp chữ chọn văn bản trang 1');
     expect(internalLinkBtn.getAttribute('aria-label')).toBe('Đi tới trang 5');
     expect(externalLinkBtn.getAttribute('aria-label')).toBe(
       'Mở liên kết ngoài: https://pubmed.ncbi.nlm.nih.gov/999/',

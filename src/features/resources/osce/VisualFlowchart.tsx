@@ -1021,7 +1021,7 @@ export function VisualFlowchart({
   return (
     <div className="rs-vflow-wrap">
       {hasRichVisuals && (
-        <div className="rs-vflow-legend" aria-label="Chú giải màu lưu đồ">
+        <div className="rs-vflow-legend" role="group" aria-label="Chú giải màu lưu đồ">
           <span className="rs-legend-item" data-tone="critical">
             Khẩn cấp / Dừng
           </span>
