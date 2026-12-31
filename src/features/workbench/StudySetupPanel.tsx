@@ -136,7 +136,7 @@ function PresetChoice({ preset, catalog, loading, selectedMatch, onApply }: {
       aria-pressed={!!selectedMatch}
       onClick={() => onApply(resolved)}
     >
-      <strong className={custom ? 'pr-10 wrap-anywhere' : undefined}>{preset.name}</strong>
+      <strong className={custom ? 'wrap-anywhere' : undefined}>{preset.name}</strong>
       <div className="setup-preset-chips">
         <span className="setup-preset-chip num">
           {resolved.questionLimit === null ? 'Tất cả câu' : `Yêu cầu ${formatViNumber(resolved.questionLimit)} câu`}
@@ -745,7 +745,7 @@ export function StudySetupPanel({
                     {preset.category === 'custom' && (
                       <button
                         type="button"
-                        className="preset-delete"
+                        className="preset-delete min-h-touch"
                         onClick={() => handleDeleteCustomPreset(preset.id)}
                         aria-label={`Xóa mẫu đề ${preset.name}`}
                       >
@@ -803,7 +803,7 @@ export function StudySetupPanel({
                           type="button"
                           aria-pressed={active}
                           onClick={() => toggleModule(mod.externalId)}
-                          className="setup-module-row"
+                          className="setup-module-row min-h-touch"
                         >
                           <span className="setup-check-box" aria-hidden="true">
                             {active ? <Check size={12} /> : null}
@@ -843,7 +843,7 @@ export function StudySetupPanel({
                       return (
                         <button
                           type="button"
-                          className="setup-module-row"
+                          className="setup-module-row min-h-touch"
                           key={pairId}
                           data-module-id={lesson.moduleExternalId}
                           data-lesson-id={lesson.externalId}

@@ -401,7 +401,7 @@ export function DashboardView({
                         aria-selected={isSelected}
                         aria-controls={`dash-panel-${id}`}
                         tabIndex={isSelected ? 0 : -1}
-                        className="today-tab-btn min-h-touch md:min-h-11 text-subhead"
+                        className="today-tab-btn min-h-touch text-subhead"
                         onClick={() => setActiveTab(id)}
                       >
                         {label}
@@ -415,14 +415,14 @@ export function DashboardView({
                     <input
                       ref={searchInputRef}
                       type="search"
-                      className="today-input min-h-touch md:min-h-11 text-label"
+                      className="today-input min-h-touch text-label"
                       aria-label="Tìm bài"
                       placeholder="Tìm bài"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
                     <select
-                      className="today-select min-h-touch md:min-h-11 text-label"
+                      className="today-select min-h-touch text-label"
                       aria-label="Lọc bài"
                       value={statusFilter}
                       onChange={(event) =>
@@ -436,7 +436,7 @@ export function DashboardView({
                     </select>
                     {snapshot.lessons.length > 0 && (
                       <select
-                        className="today-select min-h-touch md:min-h-11 text-label"
+                        className="today-select min-h-touch text-label"
                         aria-label="Sắp xếp bài"
                         value={sortOrder}
                         onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}

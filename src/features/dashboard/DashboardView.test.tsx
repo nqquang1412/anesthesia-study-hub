@@ -1,6 +1,8 @@
+import { parse as parseCss } from 'postcss';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readSourceCss } from '../../styles/testCss';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -2839,10 +2841,24 @@ describe('DashboardView', () => {
       for (const el of Array.from(
         page.querySelectorAll<HTMLElement>('.today-tab-btn, .today-input, .today-select, .today-modlist-btn, .today-lesson-actions, .today-count-pending'),
       )) {
-        expect(el.className, `${label}: giữ md:min-h-11 trên chuột thuần cho ${el.className}`).toContain('md:min-h-11');
+        expect(el.className, `${label}: giữ min-h-touch cho ${el.className}`).toContain('min-h-touch');
+        expect(el.className, `${label}: không khóa md:min-h-11 làm đè 48dp trên tablet cảm ứng ngang cho ${el.className}`).not.toContain('md:min-h-11');
       }
       expect(page.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
     };
+
+    const todayModulesSheet = parseCss(readSourceCss('src/features/dashboard/todayModules.css'));
+    const expectedTodayTouchSelector =
+      ':where(.today-tab-btn, .today-input, .today-select, .today-modlist-btn, .today-lesson-actions, .today-count-pending)';
+    const matchedTodayTouchMinHeights: string[] = [];
+    todayModulesSheet.walkRules((rule) => {
+      if (rule.parent?.type === 'atrule' && rule.parent.name === 'layer') return;
+      if (rule.selector.replace(/\s+/g, ' ').trim() !== expectedTodayTouchSelector) return;
+      rule.walkDecls('min-height', (decl) => {
+        matchedTodayTouchMinHeights.push(decl.value.trim());
+      });
+    });
+    expect(matchedTodayTouchMinHeights).toContain('max(2.75rem, var(--control-min))');
 
     assertCleanDashboard('Học phần mặc định');
 
