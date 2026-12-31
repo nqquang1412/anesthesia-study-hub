@@ -29,7 +29,7 @@ pub async fn studio_report(state: State<'_, AppState>, filter: Filter) -> Reply<
     .map_err(err)?
 }
 
-use ash_core::studio::{Action, CardView, Plan};
+use ash_core::studio::{Action, CardView, ExamMissedCardsPlan, Plan};
 #[tauri::command]
 pub async fn studio_cram(
     state: State<'_, AppState>,
@@ -72,6 +72,34 @@ pub async fn studio_cram(
     .await
     .map_err(err)?
 }
+pub(crate) fn exam_missed_cards_cram_blocking(
+    conn: &mut Connection,
+    practice: &mut PracticeStore,
+    session_id: &str,
+    expected: Option<&Plan>,
+    now: i64,
+) -> Reply<ExamMissedCardsPlan> {
+    allowed(conn, practice, now)?;
+    practice.cram_exam_missed_cards(conn, session_id, expected, now)
+}
+
+#[tauri::command]
+pub async fn studio_exam_missed_cards_cram(
+    state: State<'_, AppState>,
+    session_id: String,
+    expected: Option<Plan>,
+) -> Reply<ExamMissedCardsPlan> {
+    let db = state.db_manager.clone();
+    tokio::task::spawn_blocking(move || {
+        db.with_practice(|c, p| {
+            let now = super::current_epoch_ms()?;
+            exam_missed_cards_cram_blocking(c, p, &session_id, expected.as_ref(), now)
+        })
+    })
+    .await
+    .map_err(err)?
+}
+
 #[tauri::command]
 pub async fn studio_card_action(
     state: State<'_, AppState>,
@@ -223,4 +251,248 @@ pub async fn studio_save_image(
   super::knowledge::refresh_knowledge_index(&db,&knowledge,&lock)?;
   Ok(count)
  }).await.map_err(err)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::state::DbManager;
+    use ash_core::flashcards::create_flashcard;
+    use ash_core::knowledge::KnowledgeIndex;
+    use ash_core::qbank::CreateStudySessionInput;
+    use ash_storage::resolve_windows_data_root;
+    use serde_json::json;
+
+    #[test]
+    fn ipc_studio_exam_missed_cards_cram_guards_and_opens_cram() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(dir.path()).unwrap();
+        let db = DbManager::open(
+            &layout.db_dir.join("anesthesia.sqlite"),
+            &layout.backups_dir,
+        )
+        .unwrap();
+
+        let hex = "0".repeat(64);
+        db.with_practice(|c, _| {
+            let tx = c.transaction().unwrap();
+            tx.execute(
+                "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                 VALUES (1, 't', 'C', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_releases (
+                    id, source_id, catalog_version, package_version, declared_scope,
+                    source_exported_at, source_archive_sha256, content_sha256,
+                    taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                    is_published, publication_requirement
+                 ) VALUES (
+                    1, 1, 1, '1.0.0', 'active-only',
+                    '2026-01-01T00:00:00Z', ?1, ?1, ?1, ?1,
+                    '2026-01-01T00:00:00Z', '{}', 0, 1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_modules (
+                    release_id, external_id, code, name, is_system_seed, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 1, 'Đường thở', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_lessons (
+                    release_id, module_external_id, external_id, name, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 'L1', 'Bài 1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO questions (id, source_id, external_id) VALUES (1, 1, 'Q1')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO question_revisions (
+                    id, question_id, source_id, origin_release_id, revision_number,
+                    origin_kind, predecessor_id, case_revision_id,
+                    module_external_id, lesson_external_id, difficulty,
+                    stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                 ) VALUES (
+                    1, 1, 1, 1, 1, 'original_import', NULL, NULL,
+                    'M1', 'L1', 3, 'Stem 1', 'Tip', 'Key', 'Ref', ?1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                tx.execute(
+                    "INSERT INTO answer_options (
+                        revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                     ) VALUES (1, ?1, ?2, 'Opt', ?3, 'Rat')",
+                    (ord, lbl, i64::from(ord == 1)),
+                )
+                .unwrap();
+            }
+            tx.execute(
+                "INSERT INTO qbank_release_questions (
+                    release_id, source_id, question_id, revision_id, source_ordinal,
+                    source_record_sha256, source_revision_external_id, live_revision_external_id,
+                    academic_lifecycle, source_created_at, source_updated_at
+                 ) VALUES (
+                    1, 1, 1, 1, 1, ?1, 'rev-1', 'rev-1', 'official',
+                    '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+                .unwrap();
+            tx.execute(
+                "INSERT INTO question_heads (
+                    question_id, active_revision_id, upstream_revision_id, availability
+                 ) VALUES (1, 1, 1, 'active')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO study_sessions (
+                    id, mode, status, title, filter_snapshot_json, keep_case_order,
+                    total_items, current_item_ordinal, time_limit_seconds,
+                    started_epoch_ms, deadline_epoch_ms, last_observed_epoch_ms,
+                    submitted_epoch_ms, submission_reason,
+                    answered_count, correct_count, incorrect_count, unanswered_count,
+                    created_at_utc, updated_at_utc
+                 ) VALUES (
+                    'exam-ipc-1', 'exam', 'submitted', 'Thi thử 1', '{}', 0,
+                    1, 1, 600, 1000, 100000, 2000, 2000, 'manual',
+                    1, 0, 1, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                 )",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO study_session_items (
+                    id, session_id, mode, item_ordinal, question_id, question_revision_id,
+                    draft_option_ordinal, is_flagged, is_submitted, updated_at_utc
+                 ) VALUES (1, 'exam-ipc-1', 'exam', 1, 1, 1, 2, 0, 1, '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO answer_attempts (
+                    id, session_id, session_item_id, mode, question_id, question_revision_id,
+                    selected_option_ordinal, correct_option_ordinal, is_correct, is_unanswered,
+                    active_focus_ms, was_flagged, scoring_rule_version,
+                    submitted_epoch_ms, submitted_at_utc
+                 ) VALUES (
+                    1, 'exam-ipc-1', 1, 'exam', 1, 1,
+                    2, 1, 0, 0, 1000, 0, 1, 2000, '2026-01-01T00:00:00Z'
+                 )",
+                [],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+
+            create_flashcard(
+                c,
+                serde_json::from_value(json!({
+                    "front": "IPC_SECRET_FRONT",
+                    "back": "IPC_SECRET_BACK",
+                    "cardType": "basic",
+                    "sourceKind": "qbank",
+                    "sourceQuestionId": 1
+                }))
+                .unwrap(),
+                100,
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+
+        let now = 5_000;
+        // 1. Practice IDs rejected without leaking content
+        let err = db
+            .with_practice(|c, p| {
+                exam_missed_cards_cram_blocking(c, p, "practice:abc", None, now)
+            })
+            .unwrap_err();
+        assert!(!err.contains("IPC_SECRET_FRONT"));
+        assert!(!err.contains("IPC_SECRET_BACK"));
+
+        // 2. Active practice exam blocks IPC via `allowed`
+        let knowledge = KnowledgeIndex::empty();
+        let active_err = db
+            .with_practice(|c, p| {
+                let exam_in: CreateStudySessionInput = serde_json::from_value(json!({
+                    "mode": "exam",
+                    "timeLimitSeconds": 600,
+                    "questionLimit": 1
+                }))
+                .unwrap();
+                let practice_exam = p.create(c, exam_in, &knowledge, now).unwrap();
+                let blocked = exam_missed_cards_cram_blocking(c, p, "exam-ipc-1", None, now + 10);
+                p.apply(
+                    c,
+                    &practice_exam.session.id,
+                    ash_core::qbank::session::practice::PracticeAction::Abandon,
+                    &knowledge,
+                    now + 20,
+                )
+                .unwrap();
+                blocked
+            })
+            .unwrap_err();
+        assert!(!active_err.contains("IPC_SECRET_FRONT"));
+
+        // 3. Persistent in-progress exam (`exam_open`) blocks IPC without leaking content
+        let open_exam_err = db
+            .with_practice(|c, p| {
+                c.execute(
+                    "INSERT INTO study_sessions (
+                        id, mode, status, title, filter_snapshot_json, keep_case_order,
+                        total_items, current_item_ordinal, time_limit_seconds,
+                        started_epoch_ms, deadline_epoch_ms, last_observed_epoch_ms,
+                        answered_count, correct_count, incorrect_count, unanswered_count,
+                        created_at_utc, updated_at_utc
+                     ) VALUES (
+                        'exam-ipc-open', 'exam', 'in_progress', 'Đang thi', '{}', 0,
+                        1, 1, 600, 1000, 100000, 2000,
+                        0, 0, 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                     )",
+                    [],
+                )
+                .unwrap();
+                let blocked = exam_missed_cards_cram_blocking(c, p, "exam-ipc-1", None, now + 25);
+                c.execute("DELETE FROM study_sessions WHERE id = 'exam-ipc-open'", [])
+                    .unwrap();
+                blocked
+            })
+            .unwrap_err();
+        assert!(!open_exam_err.contains("IPC_SECRET_FRONT"));
+
+        // 4. Valid preview + open works through IPC handler
+        let opened = db
+            .with_practice(|c, p| {
+                let preview = exam_missed_cards_cram_blocking(c, p, "exam-ipc-1", None, now + 30)?;
+                assert_eq!(preview.missed_question_count, 1);
+                assert_eq!(preview.covered_question_count, 1);
+                assert_eq!(preview.plan.items.len(), 1);
+                exam_missed_cards_cram_blocking(
+                    c,
+                    p,
+                    "exam-ipc-1",
+                    Some(&preview.plan),
+                    now + 40,
+                )
+            })
+            .unwrap();
+        assert!(opened.plan.session.is_some());
+    }
 }
