@@ -1,13 +1,15 @@
 .flashcards-page {
-  --deck-teal: #3fbab1;
+  --deck-teal: var(--deck-teal-dark);
   overflow-wrap: anywhere;
 }
-[data-theme='light'] .flashcards-page { --deck-teal: #14766c; }
+[data-theme='light'] .flashcards-page { --deck-teal: var(--deck-teal-light); }
 .flashcards-header { padding-block: var(--space-4) 0; }
 .flashcards-header h1 {
+  font-family: var(--font-serif);
   font-size: var(--type-headline);
   line-height: var(--type-headline-lh);
   font-weight: 600;
+  letter-spacing: -0.015em;
 }
 .flashcards-page :is(.ash-btn, .ash-seg, .ash-chip, .rate-btn, .mobile-rate-btn, .cloze-token-chip),
 .flashcard-editor :is(.ash-btn, .ash-seg),
@@ -37,15 +39,15 @@
 }
 .flashcards-header button > :is(svg, .font-mono, .num) { flex: none; }
 .cloze-session {
-  padding-top: clamp(var(--space-6), 3vh, var(--space-32));
-  max-width: 44rem;
+  padding-top: var(--space-24);
+  max-width: 52rem;
   color: var(--text-primary);
 }
 .cloze-status, .cloze-footer { font-size: var(--type-label); line-height: var(--type-label-lh); }
 .cloze-status { font-variant-numeric: tabular-nums; }
 .cloze-session .cloze-card {
   min-height: clamp(196px, 25vh, 268px);
-  padding: clamp(var(--space-22), 3vw, var(--space-36));
+  padding: var(--space-32);
   padding-bottom: var(--space-16);
 }
 .cloze-content {
@@ -54,13 +56,14 @@
   overflow-wrap: anywhere;
 }
 .cloze-session .cloze-content {
-  margin-block: clamp(var(--space-8), 2.5vh, var(--space-24));
+  margin-block: var(--space-20);
 }
 .flashcards-page :is(.cloze-card, .swipe-front-card):focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: -6px;
 }
 .cloze-content > :first-child {
+  font-family: var(--font-serif);
   font-size: var(--type-title);
   line-height: 1.65;
   white-space: pre-wrap;
@@ -75,7 +78,11 @@
   color: var(--text-secondary);
   white-space: pre-wrap;
 }
-.flashcards-page .cloze-blank { max-width: 100%; }
+.flashcards-page .cloze-blank {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+}
 .cloze-footer {
   display: flex;
   flex-wrap: wrap;
@@ -294,7 +301,7 @@
 
 .fc-review-feedback {
   width: 100%;
-  max-width: 44rem;
+  max-width: 52rem;
   margin: 0 auto;
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-8);
@@ -320,7 +327,7 @@
 }
 
 .fc-session-summary {
-  max-width: 44rem;
+  max-width: 52rem;
 }
 
 .fc-summary-metrics {
@@ -361,6 +368,9 @@
   .fc-compact-row > .fc-text-muted,
   .fc-compact-row > .fc-compact-deck { display: none; }
   .fc-summary-metrics { grid-template-columns: minmax(0, 1fr); }
+  .cloze-session { padding-top: var(--space-10); }
+  .cloze-session .cloze-card { padding: var(--space-22); padding-bottom: var(--space-16); }
+  .cloze-session .cloze-content { margin-block: var(--space-12); }
 }
 
 .fc-border { border-color: var(--border); }

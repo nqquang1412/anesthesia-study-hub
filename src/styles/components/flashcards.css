@@ -111,32 +111,33 @@
 
 .swipe-arena {
   position: relative;
-  height: 376px;
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
+  padding-bottom: var(--space-24);
   touch-action: none;
   user-select: none;
 }
 
 .swipe-layer-3 {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 24px;
-  height: 340px;
+  inset-inline: var(--space-16);
+  top: var(--space-24);
+  bottom: 0;
   border-radius: var(--radius-16);
-  background: var(--bg-card);
+  background: var(--bg-recessed);
   border: 1px solid var(--border);
   opacity: 0.72;
 }
 
 .swipe-layer-2 {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 12px;
-  height: 340px;
+  inset-inline: var(--space-8);
+  top: var(--space-12);
+  bottom: var(--space-12);
   border-radius: var(--radius-16);
   background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   transition: transform var(--motion-ui) var(--ease-standard), opacity var(--motion-ui) var(--ease-standard);
 }
 
@@ -146,7 +147,8 @@
 
 .swipe-front-card {
   position: relative;
-  height: 340px;
+  flex: 1;
+  min-height: 320px;
   border-radius: var(--radius-16);
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
@@ -199,8 +201,8 @@
 }
 
 .mobile-rate-btn {
-  min-height: 48px;
-  min-width: 48px;
+  min-height: var(--control-min);
+  min-width: var(--control-min);
   border-radius: var(--radius-8);
   border: 1px solid var(--border);
   background: var(--bg-card);

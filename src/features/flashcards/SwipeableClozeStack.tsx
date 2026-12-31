@@ -451,8 +451,8 @@ export function SwipeableClozeStack({
   return (
     <div className="flex flex-col gap-4">
       <div className="swipe-arena" data-committing={isCommitting ? 'true' : undefined}>
-        {items.length >= 3 && <div className="swipe-layer-3" aria-hidden="true" />}
-        {items.length >= 2 && <div className="swipe-layer-2" aria-hidden="true" />}
+        {items.length >= 3 && <div className="swipe-layer-3 ash-paper-surface" aria-hidden="true" />}
+        {items.length >= 2 && <div className="swipe-layer-2 ash-paper-surface" aria-hidden="true" />}
 
         <div
           role="group"

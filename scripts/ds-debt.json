@@ -39,10 +39,6 @@
     "src/features/flashcards/SwipeableClozeStack.tsx": {
       "style": ["9beb92a1e9c6085cf7951787"]
     },
-    "src/features/flashcards/clozeReview.css": {
-      "hex": ["419f491608a65f1e2198e676","badca16a834e66e6e70d1d67"],
-      "spacing-mixed": ["7fc719fd1363671331ca83e7","9d816514ff227ac0bb48124a","bcdc8f63b4e123a1182d3940"]
-    },
     "src/features/knowledge/MobileEvidenceSheet.tsx": {
       "style": ["834e89beb306544d910110f2"]
     },
@@ -87,15 +83,6 @@
     },
     "src/styles/components/filter-chips.css": {
       "spacing": ["6615c1c547183ed707f2b07d"]
-    },
-    "src/styles/components/flashcards.css": {
-      "min-height-48": ["a4c2e3b8e703bff8e4f738b2"]
-    },
-    "src/styles/components/mobile-review-layout.css": {
-      "min-height-48": ["31c92aee89c430774a9bb165","3c0d2561a3252f303bdde8c7","c8fff6d368316be8ffe1c667"]
-    },
-    "src/styles/components/mobile-review.css": {
-      "min-height-48": ["bea0436b1ef60f7b002eb6fb"]
     },
     "src/styles/components/palette-layout.css": {
       "@media": ["d20865650d04e429b8b4ec8e"]

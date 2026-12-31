@@ -93,6 +93,8 @@
   --reader-search-current-fill: rgba(20, 184, 166, 0.34);
   --reader-whisper-track: rgba(128, 128, 128, 0.25);
   --reader-bubble-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
+  --deck-teal-dark: #3FBAB1;
+  --deck-teal-light: #14766C;
   --control-min: 36px;
   --control-compact: 32px;
   --control-touch: 48px;
