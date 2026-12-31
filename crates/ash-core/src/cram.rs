@@ -1317,4 +1317,303 @@ mod tests {
         assert_eq!(c.total_changes(), before_changes);
         assert_eq!(snapshot_protected_tables(&c), before_tables);
     }
+
+    fn insert_flashcard_with_exact_id(
+        c: &mut Connection,
+        deck_id: &str,
+        id: &str,
+        front: &str,
+        back: &str,
+        source_question_id: i64,
+        updated_ms: i64,
+    ) {
+        c.execute(
+            "INSERT INTO flashcards (
+                id, deck_id, card_type, front, back, cloze_template, extra_note,
+                image_refs_json, source_kind, source_ref_json, source_question_id,
+                source_highlight_id, created_ms, updated_ms, deleted_at_ms
+             ) VALUES (
+                ?1, ?2, 'basic', ?3, ?4, NULL, NULL,
+                '[]', 'qbank', '{}', ?5,
+                NULL, ?6, ?6, NULL
+             )",
+            params![id, deck_id, front, back, source_question_id, updated_ms],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn regression_exact_card_id_same_updated_ms_does_not_leak_correct_card() {
+        let mut c = crate::db::open_in_memory_database().unwrap();
+        seed_exam_questions(&mut c, 3);
+        // Q1 wrong, Q2 correct, Q3 blank -> missed = 2 (Q1, Q3)
+        insert_study_session(
+            &mut c,
+            "exam-exact-id-same",
+            "exam",
+            "submitted",
+            &[(1, Some(2)), (2, Some(1)), (3, None)],
+        );
+        let default_deck = crate::flashcards::ensure_default_deck(&mut c, 1).unwrap();
+
+        // Card in a soft-deleted deck on Q1 must stay excluded even with spacing ID.
+        let deleted_deck = create_deck(&mut c, "Bộ xóa mềm", None, None, 10).unwrap();
+        insert_flashcard_with_exact_id(
+            &mut c,
+            &deleted_deck.id,
+            " del ",
+            "DELETED_DECK_FRONT",
+            "DELETED_DECK_BACK",
+            1,
+            100,
+        );
+        c.execute(
+            "UPDATE flashcard_decks SET deleted_at_ms = 11 WHERE id = ?1",
+            [&deleted_deck.id],
+        )
+        .unwrap();
+
+        // Mirror sync rows: Q2 (correct) has ID "a", Q1 (missed) has ID " a ",
+        // and Q3 (blank) has control ID "b". All share updated_ms = 100.
+        insert_flashcard_with_exact_id(
+            &mut c,
+            &default_deck.id,
+            "a",
+            "Q2_CORRECT_FRONT",
+            "Q2_CORRECT_BACK",
+            2,
+            100,
+        );
+        crate::srs::ensure_flashcard_srs_card(&c, "a", 100).unwrap();
+        insert_flashcard_with_exact_id(
+            &mut c,
+            &default_deck.id,
+            " a ",
+            "Q1_MISSED_SPACED_FRONT",
+            "Q1_MISSED_SPACED_BACK",
+            1,
+            100,
+        );
+        insert_flashcard_with_exact_id(
+            &mut c,
+            &default_deck.id,
+            "b",
+            "Q3_BLANK_CONTROL_FRONT",
+            "Q3_BLANK_CONTROL_BACK",
+            3,
+            100,
+        );
+        crate::srs::ensure_flashcard_srs_card(&c, "b", 100).unwrap();
+
+        let before_tables = snapshot_protected_tables(&c);
+        c.pragma_update(None, "query_only", true).unwrap();
+        let before_changes = c.total_changes();
+
+        let mut p = PracticeStore::default();
+        let preview_same = p
+            .cram_exam_missed_cards(&c, "exam-exact-id-same", None, 5_000)
+            .unwrap();
+        assert_eq!(preview_same.missed_question_count, 2);
+        assert_eq!(preview_same.covered_question_count, 2);
+        assert_eq!(
+            preview_same.plan.items,
+            vec![(" a ".to_string(), 100), ("b".to_string(), 100)]
+        );
+
+        let opened_same = p
+            .cram_exam_missed_cards(&c, "exam-exact-id-same", Some(&preview_same.plan), 5_001)
+            .unwrap();
+        let sid_same = opened_same.plan.session.unwrap();
+
+        let first = p
+            .card_action(&c, Action::Get, Some(&sid_same), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.id.as_deref(), Some(" a "));
+        assert_eq!(first.skipped, 0);
+        assert_eq!(first.front, "Q1_MISSED_SPACED_FRONT");
+        assert!(first.back.is_none());
+
+        let first_revealed = p
+            .card_action(&c, Action::Reveal, Some(&sid_same), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(first_revealed.id.as_deref(), Some(" a "));
+        assert_eq!(first_revealed.back.as_deref(), Some("Q1_MISSED_SPACED_BACK"));
+
+        // Again requeues " a " once, then control card "b" loads cleanly.
+        let second = p
+            .card_action(&c, Action::Again, Some(&sid_same), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(second.id.as_deref(), Some("b"));
+        assert_eq!(second.front, "Q3_BLANK_CONTROL_FRONT");
+        assert_eq!(second.skipped, 0);
+
+        p.card_action(&c, Action::Reveal, Some(&sid_same), 1)
+            .unwrap()
+            .unwrap();
+        let requeued = p
+            .card_action(&c, Action::Known, Some(&sid_same), 1)
+            .unwrap()
+            .unwrap();
+        assert_eq!(requeued.id.as_deref(), Some(" a "));
+        assert_eq!(requeued.front, "Q1_MISSED_SPACED_FRONT");
+
+        let requeued_rev = p
+            .card_action(&c, Action::Reveal, Some(&sid_same), 2)
+            .unwrap()
+            .unwrap();
+        assert_eq!(requeued_rev.back.as_deref(), Some("Q1_MISSED_SPACED_BACK"));
+
+        let done = p
+            .card_action(&c, Action::Known, Some(&sid_same), 2)
+            .unwrap()
+            .unwrap();
+        assert!(done.id.is_none());
+        assert_eq!(done.skipped, 0);
+        assert_eq!(done.turn, 3);
+        p.card_action(&c, Action::Close, Some(&sid_same), 3)
+            .unwrap();
+        assert!(!p.is_open());
+
+        assert_eq!(c.total_changes(), before_changes);
+        assert_eq!(snapshot_protected_tables(&c), before_tables);
+    }
+
+    #[test]
+    fn regression_exact_card_id_different_updated_ms_does_not_skip_and_enforces_drift() {
+        let mut c = crate::db::open_in_memory_database().unwrap();
+        seed_exam_questions(&mut c, 3);
+        // Q1 wrong, Q2 correct, Q3 blank -> missed = 2 (Q1, Q3)
+        insert_study_session(
+            &mut c,
+            "exam-exact-id-diff",
+            "exam",
+            "submitted",
+            &[(1, Some(2)), (2, Some(1)), (3, None)],
+        );
+        let default_deck = crate::flashcards::ensure_default_deck(&mut c, 1).unwrap();
+
+        // Q2 (correct) has ID "a" (updated_ms = 100); Q1 (missed) has ID " a " (updated_ms = 101);
+        // Q3 (blank) has control ID "b" (updated_ms = 100).
+        insert_flashcard_with_exact_id(
+            &mut c,
+            &default_deck.id,
+            "a",
+            "Q2_CORRECT_FRONT",
+            "Q2_CORRECT_BACK",
+            2,
+            100,
+        );
+        crate::srs::ensure_flashcard_srs_card(&c, "a", 100).unwrap();
+        insert_flashcard_with_exact_id(
+            &mut c,
+            &default_deck.id,
+            " a ",
+            "Q1_MISSED_SPACED_FRONT",
+            "Q1_MISSED_SPACED_BACK",
+            1,
+            101,
+        );
+        insert_flashcard_with_exact_id(
+            &mut c,
+            &default_deck.id,
+            "b",
+            "Q3_BLANK_CONTROL_FRONT",
+            "Q3_BLANK_CONTROL_BACK",
+            3,
+            100,
+        );
+        crate::srs::ensure_flashcard_srs_card(&c, "b", 100).unwrap();
+
+        let before_tables_diff = snapshot_protected_tables(&c);
+        c.pragma_update(None, "query_only", true).unwrap();
+        let before_changes_diff = c.total_changes();
+
+        let mut p = PracticeStore::default();
+        // Stale plan with outdated updated_ms=100 for " a " must fail drift check.
+        let stale_plan = Plan {
+            items: vec![(" a ".to_string(), 100), ("b".to_string(), 100)],
+            added: 0,
+            removed: 0,
+            session: None,
+        };
+        assert!(
+            p.cram_exam_missed_cards(&c, "exam-exact-id-diff", Some(&stale_plan), 5_100)
+                .is_err()
+        );
+        assert!(!p.is_open());
+
+        let preview_diff = p
+            .cram_exam_missed_cards(&c, "exam-exact-id-diff", None, 5_101)
+            .unwrap();
+        assert_eq!(preview_diff.missed_question_count, 2);
+        assert_eq!(preview_diff.covered_question_count, 2);
+        assert_eq!(
+            preview_diff.plan.items,
+            vec![(" a ".to_string(), 101), ("b".to_string(), 100)]
+        );
+        let opened_diff = p
+            .cram_exam_missed_cards(&c, "exam-exact-id-diff", Some(&preview_diff.plan), 5_102)
+            .unwrap();
+        let sid_diff = opened_diff.plan.session.unwrap();
+
+        let view_diff = p
+            .card_action(&c, Action::Get, Some(&sid_diff), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(view_diff.id.as_deref(), Some(" a "));
+        assert_eq!(view_diff.version, 101);
+        assert_eq!(view_diff.skipped, 0);
+        assert_eq!(view_diff.front, "Q1_MISSED_SPACED_FRONT");
+
+        let view_diff_rev = p
+            .card_action(&c, Action::Reveal, Some(&sid_diff), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(view_diff_rev.back.as_deref(), Some("Q1_MISSED_SPACED_BACK"));
+
+        assert_eq!(c.total_changes(), before_changes_diff);
+        assert_eq!(snapshot_protected_tables(&c), before_tables_diff);
+
+        // Mutating or suspending Q2's "a" must not affect or skip Q1's " a ".
+        c.pragma_update(None, "query_only", false).unwrap();
+        c.execute(
+            "UPDATE flashcards SET updated_ms = 500 WHERE id = 'a'",
+            [],
+        )
+        .unwrap();
+        set_flashcard_suspended(&mut c, "a", true, 501).unwrap();
+        c.pragma_update(None, "query_only", true).unwrap();
+
+        let still_spaced = p
+            .card_action(&c, Action::Get, Some(&sid_diff), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(still_spaced.id.as_deref(), Some(" a "));
+        assert_eq!(still_spaced.skipped, 0);
+        assert_eq!(still_spaced.front, "Q1_MISSED_SPACED_FRONT");
+
+        // Mutating " a " itself after open must skip " a " and advance to "b".
+        c.pragma_update(None, "query_only", false).unwrap();
+        c.execute(
+            "UPDATE flashcards SET updated_ms = 600 WHERE id = ' a '",
+            [],
+        )
+        .unwrap();
+        c.pragma_update(None, "query_only", true).unwrap();
+
+        let skipped_to_b = p
+            .card_action(&c, Action::Get, Some(&sid_diff), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(skipped_to_b.id.as_deref(), Some("b"));
+        assert_eq!(skipped_to_b.skipped, 1);
+        assert_eq!(skipped_to_b.front, "Q3_BLANK_CONTROL_FRONT");
+
+        p.card_action(&c, Action::Close, Some(&sid_diff), 1)
+            .unwrap();
+        assert!(!p.is_open());
+    }
 }
