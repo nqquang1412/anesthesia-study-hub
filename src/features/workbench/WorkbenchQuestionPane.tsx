@@ -439,6 +439,7 @@ export interface WorkbenchQuestionPaneProps {
   catalogDrugs?: readonly CatalogDrugEntry[];
   selectedDrugItemId?: string | null;
   loadingClozeOrdinal?: number | null;
+  missedCardsRefreshSeq?: number;
   onJumpSessionOrdinal: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
   onPickSessionOption: (optionOrdinal: number) => void;
@@ -495,6 +496,7 @@ export function WorkbenchQuestionPane({
   catalogDrugs = [],
   selectedDrugItemId = null,
   loadingClozeOrdinal = null,
+  missedCardsRefreshSeq = 0,
   onJumpSessionOrdinal,
   onPauseOrResumeTutor,
   onPickSessionOption,
@@ -880,6 +882,7 @@ export function WorkbenchQuestionPane({
                   activeOrdinal={activeItem?.itemOrdinal ?? currentSession.currentItemOrdinal}
                   isSessionBusy={isSessionBusy}
                   loadingClozeOrdinal={loadingClozeOrdinal}
+                  refreshSeq={missedCardsRefreshSeq}
                   onJumpToItem={onJumpSessionOrdinal}
                   onCreateClozeForItem={onCreateClozeForSubmittedItem}
                   onStartCramMissed={onStartCramMissed}

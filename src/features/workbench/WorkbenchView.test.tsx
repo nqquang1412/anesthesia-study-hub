@@ -76,6 +76,7 @@ vi.mock('../../lib/tauriApi', () => ({
     flashcardListCards: vi.fn(),
     flashcardListByQuestion: vi.fn(),
     flashcardCreateCard: vi.fn(),
+    flashcardCountsByQuestions: vi.fn(),
     studioExamMissedCardsCram: vi.fn(),
   },
 }));
@@ -524,6 +525,7 @@ beforeEach(() => {
   mockedApi.flashcardListDecks.mockResolvedValue([DEFAULT_DECK]);
   mockedApi.flashcardListCards.mockResolvedValue([]);
   mockedApi.flashcardListByQuestion.mockResolvedValue([]);
+  mockedApi.flashcardCountsByQuestions.mockResolvedValue({});
   mockedApi.flashcardCreateCard.mockResolvedValue({
     id: 'fc-created-1',
     deckId: 'deck-default',

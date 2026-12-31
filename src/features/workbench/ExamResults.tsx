@@ -230,6 +230,7 @@ export function ExamResults({
                 )}
               </div>
               {expanded && <MissedItems items={missed} isSessionBusy={busy} loadingClozeOrdinal={loadingClozeOrdinal}
+                refreshSeq={missedCardsRefreshSeq}
                 onJumpToItem={ordinal => onReview('missed', ordinal)} onCreateClozeForItem={onCreateClozeForItem} />}
             </details>
           )}
