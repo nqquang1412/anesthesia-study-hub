@@ -104,6 +104,76 @@ function makeRect(width: number, height = 40): DOMRect {
   };
 }
 
+interface NavSweepScenario {
+  label: 'desktop-100pct' | 'touch-200pct';
+  coarse: boolean;
+  fontPx: number;
+  gapW: number;
+  btnW: (digits: number) => number;
+  minNoOverflowW: number;
+  expectedAt320: number;
+  wideW: number;
+  expectedWideSlots: number;
+}
+
+interface NavSweepCase {
+  scenario: NavSweepScenario;
+  ordinal: number;
+  strict: boolean;
+}
+
+const SWEEP_CASE_TIMEOUT_MS = 15_000;
+
+const NAV_SWEEP_CRITICAL_WIDTHS = [126, 130, 134, 152, 165, 198, 200, 226, 250, 293, 320] as const;
+
+const NAV_SWEEP_SCENARIOS: readonly NavSweepScenario[] = [
+  {
+    label: 'desktop-100pct',
+    coarse: false,
+    fontPx: 16,
+    gapW: 28,
+    btnW: (digits: number) => (digits >= 3 ? 34 : digits === 2 ? 31 : 30),
+    minNoOverflowW: 100,
+    expectedAt320: Math.floor((320 + 2) / (34 + 2)),
+    wideW: 520,
+    expectedWideSlots: Math.floor((520 + 2) / (34 + 2)),
+  },
+  {
+    label: 'touch-200pct',
+    coarse: true,
+    fontPx: 32,
+    gapW: 48,
+    btnW: (digits: number) => (digits >= 3 ? 56 : 48),
+    minNoOverflowW: 3 * 56 + 2 * 2,
+    expectedAt320: Math.floor((320 + 2) / (56 + 2)),
+    wideW: 640,
+    expectedWideSlots: Math.floor((640 + 2) / (56 + 2)),
+  },
+];
+
+const NAV_SWEEP_ORDINALS = [1, 2, 60, 120] as const;
+
+const NAV_SWEEP_CASES: readonly NavSweepCase[] = NAV_SWEEP_SCENARIOS.flatMap((scenario) =>
+  NAV_SWEEP_ORDINALS.map((ordinal) => ({
+    scenario,
+    ordinal,
+    strict: ordinal === 60,
+  })),
+);
+
+function buildNavSweepWidths(): number[] {
+  const widths = new Set<number>();
+  for (let w = 100; w <= 320; w += 4) widths.add(w);
+  for (const critical of NAV_SWEEP_CRITICAL_WIDTHS) widths.add(critical);
+  return Array.from(widths).sort((a, b) => a - b);
+}
+
+function dispatchResize(): void {
+  act(() => {
+    window.dispatchEvent(new Event('resize'));
+  });
+}
+
 describe('WorkbenchSubbar (#241 · dải số câu ổn định)', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
@@ -321,98 +391,59 @@ describe('WorkbenchSubbar (#241 · dải số câu ổn định)', () => {
     expect(SWEEP_CASE_TIMEOUT_MS).toBeLessThanOrEqual(15_000);
   });
 
-  it('phiên 120 câu ở câu đầu/giữa/cuối quét navCenterWidth 100–320px không lặp vô hạn, hội tụ, không tràn và hiện đủ ô khi rộng trở lại', async () => {
-    const scenarios = [
-      {
-        label: 'desktop-100pct',
-        coarse: false,
-        fontPx: 16,
-        gapW: 28,
-        btnW: (digits: number) => (digits >= 3 ? 34 : digits === 2 ? 31 : 30),
-        minNoOverflowW: 100,
-        expectedAt320: Math.floor((320 + 2) / (34 + 2)),
-        wideW: 520,
-        expectedWideSlots: Math.floor((520 + 2) / (34 + 2)),
-      },
-      {
-        label: 'touch-200pct',
-        coarse: true,
-        fontPx: 32,
-        gapW: 48,
-        btnW: (digits: number) => (digits >= 3 ? 56 : 48),
-        minNoOverflowW: 3 * 56 + 2 * 2,
-        expectedAt320: Math.floor((320 + 2) / (56 + 2)),
-        wideW: 640,
-        expectedWideSlots: Math.floor((640 + 2) / (56 + 2)),
-      },
-    ];
-
-    for (const sc of scenarios) {
-      let navW = 130;
+  it.each(NAV_SWEEP_CASES)(
+    'phiên 120 câu ($scenario.label · câu $ordinal) quét navCenterWidth 100–320px không lặp vô hạn, hội tụ, không tràn và hiện đủ ô khi rộng trở lại',
+    async ({ scenario, ordinal, strict }) => {
+      let navW = scenario.coarse ? 200 : 130;
       const stageW = 1024;
-      document.documentElement.style.fontSize = `${sc.fontPx}px`;
-      stubCoarsePointer(() => sc.coarse);
+      document.documentElement.style.fontSize = `${scenario.fontPx}px`;
+      stubCoarsePointer(() => scenario.coarse);
       installGeometryMocks({
         getNavWidth: () => navW,
         getStageWidth: () => stageW,
-        getGapWidth: () => sc.gapW,
-        getButtonWidth: sc.btnW,
+        getGapWidth: () => scenario.gapW,
+        getButtonWidth: scenario.btnW,
       });
 
-      const sweepWidths: number[] = [];
-      for (let w = 100; w <= 320; w += 4) sweepWidths.push(w);
-      for (const critical of [126, 130, 134, 152, 165, 198, 200, 226, 250, 293, 320]) {
-        if (!sweepWidths.includes(critical)) sweepWidths.push(critical);
-      }
-      sweepWidths.sort((a, b) => a - b);
+      const sweepWidths = buildNavSweepWidths();
+      await renderSubbar(120, ordinal, strict);
 
-      // Chuyển từ câu 1 -> câu 2 -> câu giữa (60) -> câu cuối (120) tại từng mốc quét 100–320 px
-      for (const ordinal of [1, 2, 60, 120]) {
-        navW = sc.coarse ? 200 : 130;
-        await renderSubbar(120, ordinal, ordinal === 60);
+      for (const w of sweepWidths) {
+        navW = w;
+        dispatchResize();
 
-        for (const w of sweepWidths) {
-          navW = w;
-          await act(async () => {
-            window.dispatchEvent(new Event('resize'));
-          });
-
-          const qs = container!.querySelector<HTMLElement>('nav.study-qs')!;
-          const count = qs.children.length;
-          expect(count, `${sc.label} q=${ordinal} w=${w}`).toBeGreaterThanOrEqual(3);
-          expect(qs.querySelector('[aria-current="step"]'), `${sc.label} current q=${ordinal} w=${w}`).not.toBeNull();
-          if (w >= sc.minNoOverflowW) {
-            expect(qs.scrollWidth, `${sc.label} overflow q=${ordinal} w=${w}`).toBeLessThanOrEqual(qs.clientWidth);
-          }
-
-          // Resize lặp lại cùng chiều rộng phải giữ nguyên số ô (đã hội tụ)
-          await act(async () => {
-            window.dispatchEvent(new Event('resize'));
-          });
-          expect(qs.children.length, `${sc.label} stable q=${ordinal} w=${w}`).toBe(count);
+        const qs = container!.querySelector<HTMLElement>('nav.study-qs')!;
+        const count = qs.children.length;
+        expect(count, `${scenario.label} q=${ordinal} w=${w}`).toBeGreaterThanOrEqual(3);
+        expect(
+          qs.querySelector('[aria-current="step"]'),
+          `${scenario.label} current q=${ordinal} w=${w}`,
+        ).not.toBeNull();
+        if (w >= scenario.minNoOverflowW) {
+          expect(qs.scrollWidth, `${scenario.label} overflow q=${ordinal} w=${w}`).toBeLessThanOrEqual(
+            qs.clientWidth,
+          );
         }
 
-        expect(
-          container!.querySelector<HTMLElement>('nav.study-qs')!.children.length,
-          `${sc.label} at 320 q=${ordinal}`,
-        ).toBe(sc.expectedAt320);
-
-        // Mở rộng trở lại: hiện lại đủ ô tương ứng chiều rộng mới
-        navW = sc.wideW;
-        await act(async () => {
-          window.dispatchEvent(new Event('resize'));
-        });
-        const qsWide = container!.querySelector<HTMLElement>('nav.study-qs')!;
-        expect(qsWide.children.length, `${sc.label} wide q=${ordinal}`).toBe(sc.expectedWideSlots);
-        expect(qsWide.scrollWidth).toBeLessThanOrEqual(qsWide.clientWidth);
+        // Resize lặp lại cùng chiều rộng phải giữ nguyên số ô (đã hội tụ)
+        dispatchResize();
+        expect(qs.children.length, `${scenario.label} stable q=${ordinal} w=${w}`).toBe(count);
       }
 
-      await act(async () => {
-        root?.unmount();
-      });
-      root = createRoot(container!);
-    }
-  });
+      expect(
+        container!.querySelector<HTMLElement>('nav.study-qs')!.children.length,
+        `${scenario.label} at 320 q=${ordinal}`,
+      ).toBe(scenario.expectedAt320);
+
+      // Mở rộng trở lại: hiện lại đủ ô tương ứng chiều rộng mới
+      navW = scenario.wideW;
+      dispatchResize();
+      const qsWide = container!.querySelector<HTMLElement>('nav.study-qs')!;
+      expect(qsWide.children.length, `${scenario.label} wide q=${ordinal}`).toBe(scenario.expectedWideSlots);
+      expect(qsWide.scrollWidth).toBeLessThanOrEqual(qsWide.clientWidth);
+    },
+    SWEEP_CASE_TIMEOUT_MS,
+  );
 
   it('đổi khóa (cỡ chữ gốc, kiểu con trỏ, sân khấu <768, số chữ số tổng câu) đo lại từ đầu thay vì kẹt bề rộng cũ', async () => {
     let navW = 320;
