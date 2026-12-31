@@ -101,7 +101,7 @@ Tra cứu nhanh: [Tra mã nguồn theo màn hình](./docs/ARCHITECTURE.md#7-tra-
 | **Tổng quan dự án** | Điểm vào kho mã nguồn, bản phát hành và điều hướng tài liệu | [README.md](./README.md) |
 | **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.6.0` và đối chiếu `SHA-256` | [CHANGELOG.md](./CHANGELOG.md) |
 | **Sản phẩm sống** | Đặc tả chức năng, ràng buộc `non-CDS`/offline/UX và luồng Backlog | [docs/PRODUCT.md](./docs/PRODUCT.md) |
-| **Kiến trúc sống** | `5` crates, `152` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
+| **Kiến trúc sống** | `5` crates, `154` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Quyết định PO & Kỹ thuật** | Sổ quyết định sản phẩm, kiến trúc và quản trị đã chốt | [docs/DECISIONS.md](./docs/DECISIONS.md) |
 | **Sổ tay Vận hành** | Build, test, đóng gói, phát hành, chính sách QA & bẫy kỹ thuật | [docs/RUNBOOK.md](./docs/RUNBOOK.md) |
 | **Bàn giao phiên làm việc** | Tóm tắt ngắn `< 80` dòng cho đầu mỗi phiên | [docs/HANDOFF.md](./docs/HANDOFF.md) |

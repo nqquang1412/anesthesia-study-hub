@@ -31,7 +31,7 @@ function findGraphifyExecutable() {
 
 /**
  * Enrich a Graphify NetworkX node-link `graph.json` object in-place (idempotently)
- * with 100% deterministic `TS <-> Tauri IPC (152 commands) <-> Rust crates <-> SQLite`
+ * with 100% deterministic `TS <-> Tauri IPC (154 commands) <-> Rust crates <-> SQLite`
  * and `docs/ -> code` edges (`0` LLM tokens).
  *
  * @param {Record<string, unknown>} graphObj
@@ -141,7 +141,7 @@ export function enrichGraphData(graphObj, repoRoot = process.cwd()) {
     });
   };
 
-  // 1. Inject 152 Tauri IPC command bridges (`TS caller -> ipc_cmd -> Rust handler -> crate module`)
+  // 1. Inject 154 Tauri IPC command bridges (`TS caller -> ipc_cmd -> Rust handler -> crate module`)
   const ipc = scanIpcBridge(repoRoot);
   if (!ipc.skipped) {
     const libRegistryNode = findNearestAstNode('src-tauri/src/lib.rs', 436, 'restrict_legacy_ipc');

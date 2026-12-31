@@ -61,6 +61,16 @@ pub struct CardView {
     pub front: String,
     pub back: Option<String>,
     pub occlusion: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_question_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_highlight_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_index: Option<u32>,
 }
 #[derive(Deserialize, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -85,19 +95,45 @@ struct CramCard {
     occlusion: bool,
     is_suspended: bool,
     updated_ms: i64,
+    source_question_id: Option<i64>,
+    source_highlight_id: Option<String>,
+    book_id: Option<String>,
+    book_title: Option<String>,
+    page_index: Option<u32>,
 }
 
 fn load_cram_card(c: &Connection, id: &str) -> rusqlite::Result<Option<CramCard>> {
     c.query_row(
         "SELECT f.id, f.front, f.back, f.cloze_template,
                 json_type(f.source_ref_json, '$.occlusion') IS NOT NULL,
-                COALESCE(sc.is_suspended, 0), f.updated_ms
+                COALESCE(sc.is_suspended, 0), f.updated_ms,
+                qh.question_id, f.source_highlight_id, h.book_id, b.title, h.page_index
          FROM flashcards f
          INNER JOIN flashcard_decks d ON d.id = f.deck_id
          LEFT JOIN srs_cards sc ON sc.flashcard_id = f.id AND sc.card_kind = 'flashcard'
+         LEFT JOIN question_heads qh ON qh.question_id = f.source_question_id AND qh.availability = 'active'
+         LEFT JOIN library_highlights h ON h.id = f.source_highlight_id AND h.deleted_at_ms IS NULL
+         LEFT JOIN library_books b ON b.id = h.book_id
          WHERE f.id = ?1 AND f.deleted_at_ms IS NULL AND d.deleted_at_ms IS NULL",
         [id],
         |r| {
+            let source_highlight_id: Option<String> = r.get(8)?;
+            let linked_book_id: Option<String> = r.get(9)?;
+            let linked_book_title: Option<String> = r.get(10)?;
+            let linked_page_raw: Option<i64> = r.get(11)?;
+            let (book_id, book_title, page_index) = match (
+                source_highlight_id.as_ref(),
+                linked_book_id,
+                linked_book_title,
+                linked_page_raw,
+            ) {
+                (Some(_), Some(bid), Some(btitle), Some(pg)) => (
+                    Some(bid),
+                    Some(btitle),
+                    Some(u32::try_from(pg.max(0)).unwrap_or(0)),
+                ),
+                _ => (None, None, None),
+            };
             Ok(CramCard {
                 id: r.get(0)?,
                 front: r.get(1)?,
@@ -106,6 +142,11 @@ fn load_cram_card(c: &Connection, id: &str) -> rusqlite::Result<Option<CramCard>
                 occlusion: r.get::<_, i64>(4)? != 0,
                 is_suspended: r.get::<_, i64>(5)? != 0,
                 updated_ms: r.get(6)?,
+                source_question_id: r.get(7)?,
+                source_highlight_id,
+                book_id,
+                book_title,
+                page_index,
             })
         },
     )
@@ -300,6 +341,11 @@ impl PracticeStore {
                 front: String::new(),
                 back: None,
                 occlusion: false,
+                source_question_id: None,
+                source_highlight_id: None,
+                book_id: None,
+                book_title: None,
+                page_index: None,
             };
             let Some((id, version, retried)) = p.queue.front().cloned() else {
                 return Ok(Some(view));
@@ -336,6 +382,11 @@ impl PracticeStore {
             view.version = card.updated_ms;
             view.front = card.front;
             view.occlusion = card.occlusion;
+            view.source_question_id = card.source_question_id;
+            view.source_highlight_id = card.source_highlight_id;
+            view.book_id = card.book_id;
+            view.book_title = card.book_title;
+            view.page_index = card.page_index;
             if p.revealed && !view.occlusion {
                 view.back = Some(
                     card.cloze_template
@@ -1650,5 +1701,126 @@ mod tests {
         p.card_action(&c, Action::Close, Some(&sid_diff), 1)
             .unwrap();
         assert!(!p.is_open());
+    }
+
+    #[test]
+    fn card_action_exposes_active_question_and_live_highlight_sources_only() {
+        let mut c = crate::db::open_in_memory_database().unwrap();
+        let hex = "0".repeat(64);
+        let t0 = 1_750_000_000_000i64;
+        seed_exam_questions(&mut c, 2);
+        c.execute(
+            "UPDATE question_heads SET availability = 'archived' WHERE question_id = 2",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO library_books (
+                id, title, authors, citation_aliases_json, page_label_offset,
+                file_rel_path, file_sha256, page_count, created_ms, updated_ms
+             ) VALUES ('book-1', 'Miller Anesthesia', 'Miller', '[]', 0, 'library/books/book-1.pdf', ?1, 200, ?2, ?2)",
+            params![&hex, t0],
+        )
+        .unwrap();
+        for (hid, page_idx) in [("hl-live", 7i64), ("hl-deleted", 9i64)] {
+            c.execute(
+                "INSERT INTO library_highlights (
+                    id, book_id, page_index, rects_json, color_key, quoted_text, note_text,
+                    term_tags_json, created_ms, updated_ms, deleted_at_ms
+                 ) VALUES (?1, 'book-1', ?2, '[]', 'teal', 'Quote', '', '[]', ?3, ?3, NULL)",
+                params![hid, page_idx, t0],
+            )
+            .unwrap();
+        }
+
+        let make = |conn: &mut Connection, payload: serde_json::Value| {
+            create_flashcard(conn, serde_json::from_value(payload).unwrap(), t0 + 10)
+                .unwrap()
+                .id
+        };
+        let ids = vec![
+            make(
+                &mut c,
+                json!({"front":"Active Q","back":"A","cardType":"basic","sourceKind":"qbank","sourceQuestionId":1}),
+            ),
+            make(
+                &mut c,
+                json!({"front":"Archived Q","back":"B","cardType":"basic","sourceKind":"qbank","sourceQuestionId":2}),
+            ),
+            make(
+                &mut c,
+                json!({"front":"Live HL","back":"C","cardType":"basic","sourceKind":"libraryHighlight","sourceHighlightId":"hl-live"}),
+            ),
+            make(
+                &mut c,
+                json!({"front":"Deleted HL","back":"D","cardType":"basic","sourceKind":"libraryHighlight","sourceHighlightId":"hl-deleted"}),
+            ),
+            make(
+                &mut c,
+                json!({"front":"Manual","back":"E","cardType":"basic"}),
+            ),
+        ];
+        c.execute(
+            "UPDATE library_highlights SET deleted_at_ms = ?1 WHERE id = 'hl-deleted'",
+            [t0 + 20],
+        )
+        .unwrap();
+
+        let mut p = PracticeStore::default();
+        let plan = p.cram_cards(&c, &ids, None).unwrap();
+        let session = p.cram_cards(&c, &ids, Some(&plan)).unwrap().session.unwrap();
+        c.pragma_update(None, "query_only", true).unwrap();
+        let before = c.total_changes();
+
+        let v0 = p.card_action(&c, Action::Get, Some(&session), 0).unwrap().unwrap();
+        assert_eq!(v0.source_question_id, Some(1));
+        assert_eq!(v0.book_id, None);
+        assert_eq!(before, c.total_changes());
+
+        // Archiving question 1 mid-session inside the open session `p` must hide source_question_id immediately.
+        c.pragma_update(None, "query_only", false).unwrap();
+        c.execute(
+            "UPDATE question_heads SET availability = 'archived' WHERE question_id = 1",
+            [],
+        )
+        .unwrap();
+        c.pragma_update(None, "query_only", true).unwrap();
+        let before_after_archive = c.total_changes();
+        let v0_archived = p.card_action(&c, Action::Get, Some(&session), 0).unwrap().unwrap();
+        assert_eq!(v0_archived.source_question_id, None);
+        assert_eq!(v0_archived.book_id, None);
+
+        p.card_action(&c, Action::Reveal, Some(&session), 0).unwrap();
+        let v1 = p.card_action(&c, Action::Known, Some(&session), 0).unwrap().unwrap();
+        assert_eq!(v1.source_question_id, None);
+        assert_eq!(v1.book_id, None);
+        p.card_action(&c, Action::Reveal, Some(&session), 1).unwrap();
+        let v2 = p.card_action(&c, Action::Known, Some(&session), 1).unwrap().unwrap();
+        assert_eq!(v2.source_highlight_id.as_deref(), Some("hl-live"));
+        assert_eq!(v2.book_id.as_deref(), Some("book-1"));
+        assert_eq!(v2.book_title.as_deref(), Some("Miller Anesthesia"));
+        assert_eq!(v2.page_index, Some(7));
+        p.card_action(&c, Action::Reveal, Some(&session), 2).unwrap();
+        let v3 = p.card_action(&c, Action::Known, Some(&session), 2).unwrap().unwrap();
+        assert_eq!(v3.source_highlight_id.as_deref(), Some("hl-deleted"));
+        assert_eq!(v3.book_id, None);
+        assert_eq!(v3.book_title, None);
+        assert_eq!(v3.page_index, None);
+        p.card_action(&c, Action::Reveal, Some(&session), 3).unwrap();
+        let v4 = p.card_action(&c, Action::Known, Some(&session), 3).unwrap().unwrap();
+        let v4_json = serde_json::to_value(&v4).unwrap();
+        for key in [
+            "sourceQuestionId",
+            "sourceHighlightId",
+            "bookId",
+            "bookTitle",
+            "pageIndex",
+        ] {
+            assert!(
+                v4_json.get(key).is_none(),
+                "expected {key} to be omitted when None"
+            );
+        }
+        assert_eq!(before_after_archive, c.total_changes());
     }
 }

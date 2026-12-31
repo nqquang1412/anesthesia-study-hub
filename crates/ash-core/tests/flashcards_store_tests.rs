@@ -11,8 +11,8 @@ use ash_core::flashcards::{
     create_flashcard, delete_deck, delete_flashcard, derive_cloze_front_text, ensure_default_deck,
     get_due_flashcard_queue, ingest_flashcard_image_bytes, ingest_flashcard_image_from_path,
     inspect_and_validate_image_bytes, list_decks, list_flashcard_counts_by_book_highlights,
-    list_flashcards, list_flashcards_by_question, parse_cloze_blanks, review_flashcard,
-    set_flashcard_suspended, update_deck, update_flashcard,
+    list_flashcard_counts_by_questions, list_flashcards, list_flashcards_by_question,
+    parse_cloze_blanks, review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
 };
 use ash_core::knowledge::{KnowledgeIndex, TermSourceKind};
 use ash_core::library::delete_highlight;
@@ -1384,6 +1384,170 @@ fn list_flashcard_counts_by_book_highlights_counts_only_active_non_osce_cards() 
     assert_eq!(counts.get(&highlight_id), Some(&2));
     assert_eq!(counts.get(&hl_second), Some(&1));
     assert_eq!(counts.get(&hl_deleted), None);
+
+    verify_database_integrity(&conn).unwrap();
+}
+
+#[test]
+fn list_flashcard_counts_by_questions_handles_filters_dedup_and_chunking() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let t0 = 1_750_000_000_000i64;
+    let (_book_id, _highlight_id, q1) =
+        seed_device_book_highlight_and_qbank(&tmp, &mut conn, &layout, t0);
+    assert!(q1 <= 500, "q1 must reside in the first SQL IN chunk");
+
+    let source_id: i64 = conn
+        .query_row("SELECT source_id FROM questions WHERE id = ?1", [q1], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let q_high = 600i64;
+    let q_zero = 700i64;
+    for (qid, ext) in [(q_high, "LAB-Q600"), (q_zero, "LAB-Q700")] {
+        conn.execute(
+            "INSERT INTO questions (id, source_id, external_id) VALUES (?1, ?2, ?3)",
+            params![qid, source_id, ext],
+        )
+        .unwrap();
+    }
+
+    assert!(list_flashcard_counts_by_questions(&conn, &[]).unwrap().is_empty());
+    assert!(
+        list_flashcard_counts_by_questions(&conn, &[0, -1, -42])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        list_flashcard_counts_by_questions(&conn, &[q1, q_high, q_zero])
+            .unwrap()
+            .is_empty()
+    );
+
+    let deleted_deck = create_deck(&mut conn, "Deck xóa cho câu hỏi", None, None, t0 + 10).unwrap();
+
+    // Two active non-OSCE cards on q1, one on q_high (chunk 2), zero on q_zero.
+    for idx in 0..2 {
+        create_flashcard(
+            &mut conn,
+            CreateFlashcardInput {
+                deck_id: None,
+                card_type: FlashcardCardType::Basic,
+                front: format!("Câu hỏi q1 #{idx}"),
+                back: "Đáp án".to_string(),
+                cloze_template: None,
+                extra_note: None,
+                image_refs: vec![],
+                source_kind: FlashcardSourceKind::QBank,
+                source_ref: None,
+                source_question_id: Some(q1),
+                source_highlight_id: None,
+            },
+            t0 + 20 + idx,
+        )
+        .unwrap();
+    }
+    create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Câu hỏi ở lô thứ 2".to_string(),
+            back: "Đáp án".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: None,
+            source_question_id: Some(q_high),
+            source_highlight_id: None,
+        },
+        t0 + 30,
+    )
+    .unwrap();
+
+    // Exclusions: soft-deleted card, card in soft-deleted deck, OSCE card.
+    let to_delete = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Thẻ sẽ xóa".to_string(),
+            back: "Đáp án".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: None,
+            source_question_id: Some(q1),
+            source_highlight_id: None,
+        },
+        t0 + 40,
+    )
+    .unwrap();
+    delete_flashcard(&mut conn, &to_delete.id, t0 + 41).unwrap();
+
+    create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: Some(deleted_deck.id.clone()),
+            card_type: FlashcardCardType::Basic,
+            front: "Thẻ deck xóa".to_string(),
+            back: "Đáp án".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: None,
+            source_question_id: Some(q1),
+            source_highlight_id: None,
+        },
+        t0 + 50,
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE flashcard_decks SET deleted_at_ms = ?1 WHERE id = ?2",
+        params![t0 + 51, deleted_deck.id],
+    )
+    .unwrap();
+
+    let osce_card = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Thẻ OSCE".to_string(),
+            back: "Đáp án".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: None,
+            source_question_id: Some(q1),
+            source_highlight_id: None,
+        },
+        t0 + 60,
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE flashcards
+         SET source_ref_json = '{\"osce\":{\"version\":1,\"itemId\":\"ST-1\",\"revisionId\":\"rev-1\"}}'
+         WHERE id = ?1",
+        params![osce_card.id],
+    )
+    .unwrap();
+
+    // Include duplicates, invalid IDs, and >500 distinct positive IDs spanning two chunks.
+    let mut query_ids: Vec<i64> = (1..=505).collect();
+    query_ids.extend([q1, q1, q_high, q_high, q_zero, 0, -5]);
+
+    let counts = list_flashcard_counts_by_questions(&conn, &query_ids).unwrap();
+    assert_eq!(counts.len(), 2);
+    assert_eq!(counts.get(&q1), Some(&2));
+    assert_eq!(counts.get(&q_high), Some(&1));
+    assert_eq!(counts.get(&q_zero), None);
 
     verify_database_integrity(&conn).unwrap();
 }
