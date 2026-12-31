@@ -6180,6 +6180,7 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
           expect(deleteLabel.className).not.toContain('max-md:sr-only');
 
           const footer = dialog.querySelector<HTMLElement>('.annotation-footer')!;
+          expect(footer.className).toContain('flex-wrap');
           expect(footer.className).toContain('border-t');
           expect(footer.className).toContain('py-(--space-8)');
 

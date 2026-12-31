@@ -7,7 +7,7 @@ import { ForegroundError } from '../android/android-foreground.mjs';
 import { displayState, setDisplay, withDisplay } from '../android/android-display.mjs';
 import { adjustedClosedBlank, blankBand, editorExampleTab, forms, geometry, imeCsv, imeFrame, imeReport, imeSummary, inputNodes, profiles } from '../shared/ime-measure.mjs';
 import { parse } from '../shared/measure.mjs';
-import { closeIme, enableSave, findEditorVerifyCheckbox, reveal, runIme, selectEditorExample } from '../android/android-ime.mjs';
+import { closeIme, enableSave, findEditorVerifyCheckbox, reveal, runIme, selectEditorExample, switchField } from '../android/android-ime.mjs';
 
 const pause = async () => {};
 const large = profiles[2];
@@ -738,4 +738,78 @@ test('IME · reveal reader trừ chiều cao footer và tính đúng hướng ab
   assert.equal(swipes[0][0], Math.round(1080 * 0.62));
   assert.equal(swipes[0][1], Math.round(700 + (2240 - 700) * 0.28));
   assert.equal(swipes[0][3], Math.round(700 + (2240 - 700) * 0.75));
+});
+
+test('IME · switchField reader ngăn biên phải tabletL vuốt trong tâm dialog và trừ chiều cao footer', async t => {
+  const pixels = Buffer.alloc(2400 * 1504 * 4);
+  t.mock.method(PNG.sync, 'read', image => image);
+  const imeTopPx = 900;
+  const footerTop = 780;
+  const top = Math.max(1504 * 0.16, 68);
+  const swipes = [];
+  const taps = [];
+  let step = 0;
+  let focusedNote = false;
+  const makeNodes = (withDialog) => [
+    ...(withDialog ? [{ label: 'Tạo hoặc chỉnh sửa highlight và ghi chú lề', cls: 'Dialog', visible: true, b: [1590, 68, 2400, 1504] }] : []),
+    { label: 'Đóng khung ghi chú highlight', cls: 'Button', visible: true, clickable: true, b: [2280, 90, 2380, 180] },
+    focusedNote
+      ? { label: 'Ghi chú lề', cls: 'EditText', visible: true, focused: true, b: [1620, 480, 2360, 560] }
+      : step === 0
+        ? { label: 'Ghi chú lề', cls: 'EditText', visible: true, focused: false, b: [1620, 740, 2360, 820] }
+        : { label: 'Ghi chú lề', cls: 'EditText', visible: true, focused: false, b: [1620, 480, 2360, 560] },
+    { label: 'Thẻ thuật ngữ', cls: 'EditText', visible: true, focused: !focusedNote, b: [1620, 320, 2360, 400] },
+    { label: 'Hủy', cls: 'Button', visible: true, clickable: true, b: [1920, footerTop, 2080, 876] },
+    { label: 'Lưu highlight', cls: 'Button', visible: true, clickable: true, b: [2100, footerTop, 2360, 876] },
+  ];
+  const makeEnv = (withDialog) => {
+    step = 0;
+    focusedNote = false;
+    swipes.length = 0;
+    taps.length = 0;
+    const row = { phone: 'tabletL', width: 2400, height: 1504, densityDpi: 360, fontScale: 1, key: 'tabletL-fs100', flow: 'reader', index: 0, action: 'Lưu highlight', imeTopPx };
+    const image = { width: 2400, height: 1504, data: pixels };
+    const a = {
+      info: { width: 2400, height: 1504, dpi: 360, fontScale: 1 },
+      shell(cmd, ...args) {
+        if (cmd === 'dumpsys') {
+          return args[0] === 'input_method'
+            ? 'mInputShown=true'
+            : `type=ime frame=[0,${imeTopPx}][2400,1504] visible=true`;
+        }
+        assert.equal(cmd, 'input');
+        assert.equal(args[0], 'swipe');
+        swipes.push(args.slice(1));
+        step++;
+      },
+      tapXY(b) { taps.push(b); focusedNote = true; },
+      dump: async () => makeNodes(withDialog),
+      png: () => image,
+    };
+    const c = { shot: key => `${key}.png` };
+    return { a, c, row, second: { nodes: makeNodes(withDialog), image, measured: { imeTopPx } } };
+  };
+
+  // Có dialog biên phải: bước 0 ô nằm dưới footerTop (780) dù < imeTopPx (900) nên phải vuốt trong tâm dialog trước khi chạm.
+  const wide = makeEnv(true);
+  await switchField(wide.a, wide.c, wide.row, wide.second, pause);
+  assert.equal(swipes.length, 1);
+  assert.equal(swipes[0][0], Math.round((1590 + 2400) / 2));
+  assert.equal(swipes[0][1], Math.round(top + (footerTop - top) * 0.8));
+  assert.equal(swipes[0][3], Math.round(top + (footerTop - top) * 0.2));
+  assert.equal(taps.length, 1);
+  assert.equal(wide.row.switchStatus, 'PASS');
+
+  // Không có dialog: giữ fallback x = 0.6 * width và dùng thẳng imeTopPx.
+  const fallback = makeEnv(false);
+  fallback.second.nodes[1].b = [1620, 860, 2360, 940];
+  fallback.a.dump = async () => {
+    const list = makeNodes(false);
+    if (step === 0 && !focusedNote) list[1].b = [1620, 860, 2360, 940];
+    return list;
+  };
+  await switchField(fallback.a, fallback.c, fallback.row, fallback.second, pause);
+  assert.equal(swipes.length, 1);
+  assert.equal(swipes[0][0], Math.round(2400 * 0.6));
+  assert.equal(fallback.row.switchStatus, 'PASS');
 });

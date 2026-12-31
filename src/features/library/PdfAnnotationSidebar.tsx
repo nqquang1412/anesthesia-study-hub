@@ -259,7 +259,7 @@ export function PdfAnnotationSidebar({
       className="pdf-annotation ime-form lib-surface-sidebar-strong z-(--z-status) flex max-h-[72%] max-w-full flex-col gap-2.5 overflow-hidden border-t pb-2.5 md:gap-3 md:pb-3"
     >
       {fields}
-      <div className="annotation-footer ime-actions flex shrink-0 items-start gap-(--space-8) border-t px-(--space-16) py-(--space-8)">
+      <div className="annotation-footer ime-actions flex shrink-0 flex-wrap items-start gap-(--space-8) border-t px-(--space-16) py-(--space-8)">
         {highlightDraft.mode === 'edit' && highlightDraft.highlightId && (
           <button
             type="button"

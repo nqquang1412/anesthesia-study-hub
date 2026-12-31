@@ -41,19 +41,32 @@ function readerFooterTop(nodes, dialog) {
   return tops.length ? Math.min(...tops) : null;
 }
 
+function readerScrollBottom(nodes, row, dialog, baseBottom, top) {
+  if (row.flow !== 'reader' || !dialog || !validRect(dialog.b)) return baseBottom;
+  const footerTop = readerFooterTop(nodes, dialog);
+  return footerTop !== null && footerTop > top ? Math.min(baseBottom, footerTop) : baseBottom;
+}
+
+function swipeX(row, dialog, { inMenu = false, fallback = .62 } = {}) {
+  const { width, densityDpi } = row;
+  const wideTwoColMenu = inMenu && row.flow === 'devine' &&
+    Number.isFinite(densityDpi) && densityDpi > 0 && width / (densityDpi / 160) >= 800;
+  if (wideTwoColMenu) return Math.round(width * .14);
+  if (row.flow === 'reader' && dialog && validRect(dialog.b) && dialog.b[0] > width * .45) {
+    return Math.round((dialog.b[0] + dialog.b[2]) / 2);
+  }
+  return Math.round(width * fallback);
+}
+
 // Chỉ cuộn trước khi focus ô cần đo. Giữ nguyên vị trí sau focus.
 export async function reveal(a, row, select, pause, { inMenu = false } = {}) {
-  const { width, height } = row;
+  const { height } = row;
   for (let i = 0; i < 12; i++) {
     const nodes = await a.dump();
     const node = need(select(nodes), 'Thiếu phần tử trong form ' + row.flow);
     const dialog = findHighlightDialog(nodes);
     const top = dialog ? dialog.b[1] : height * (row.flow === 'devine' ? .2 : .135);
-    let bottom = dialog ? dialog.b[3] : height * .91;
-    if (row.flow === 'reader' && dialog && validRect(dialog.b)) {
-      const footerTop = readerFooterTop(nodes, dialog);
-      if (footerTop !== null && footerTop > top) bottom = footerTop;
-    }
+    const bottom = readerScrollBottom(nodes, row, dialog, dialog ? dialog.b[3] : height * .91, top);
     if (node.visible && node.b[1] > top && node.b[3] < bottom &&
         unobstructed(node.b,nodes,row,bottom)) return { nodes, node };
     let above;
@@ -66,13 +79,7 @@ export async function reveal(a, row, select, pause, { inMenu = false } = {}) {
     } else {
       above = nodes.slice(nodes.indexOf(node)+1).some(n => n.visible && n.cls === 'EditText' && n.b[1] < bottom);
     }
-    const wideTwoColMenu = inMenu && row.flow === 'devine' &&
-      Number.isFinite(row.densityDpi) && row.densityDpi > 0 && width / (row.densityDpi / 160) >= 800;
-    const x = wideTwoColMenu
-      ? Math.round(width * .14)
-      : row.flow === 'reader' && dialog && validRect(dialog.b) && dialog.b[0] > width * .45
-        ? Math.round((dialog.b[0] + dialog.b[2]) / 2)
-        : Math.round(width * .62);
+    const x = swipeX(row, dialog, { inMenu, fallback: .62 });
     const y = fraction => Math.round(top+(bottom-top)*fraction);
     a.shell('input','swipe',x,y(above ? .28 : .75),x,y(above ? .75 : .28),520);
     await pause(550);
@@ -222,9 +229,9 @@ async function probeButton(a,c,row,sample,pause) {
 
 // Chỉ cuộn để chuẩn bị lần đổi ô, sau khi đã lưu số đo và ảnh mở lại.
 // Không gửi phím khi đang nhập, không chạm xuyên qua bàn phím.
-async function switchField(a,c,row,second,pause) {
+export async function switchField(a,c,row,second,pause) {
   let { nodes } = second;
-  const bottom = second.measured.imeTopPx;
+  const imeBottom = second.measured.imeTopPx;
   row.switchStatus = 'NOT_TESTED';
   for (let i = 0; i <= 3; i++) {
     const fields = inputNodes(nodes,row.flow);
@@ -236,7 +243,10 @@ async function switchField(a,c,row,second,pause) {
       : fields[1];
     const index = fields.indexOf(next);
     need(current && next && index > 0,'Chưa xác định được ô kế tiếp');
-    need(current.focused && frame(a).imeTopPx === bottom, 'Đổi focus hoặc mép IME trước khi chuyển ô');
+    need(current.focused && frame(a).imeTopPx === imeBottom, 'Đổi focus hoặc mép IME trước khi chuyển ô');
+    const dialog = findHighlightDialog(nodes);
+    const top = Math.max(row.height*.16, dialog?.b[1] ?? 0);
+    const bottom = readerScrollBottom(nodes, row, dialog, imeBottom, top);
     if (unobstructed(next.b,nodes,row,bottom)) {
       a.tapXY(next.b);
       await pause(800);
@@ -244,15 +254,13 @@ async function switchField(a,c,row,second,pause) {
       const state = frame(a);
       const image = capture(a,c,row,'switched');
       row.switchMeasurement = { field:forms[row.flow].fields[index], ...geometry({ ...row,index },nodes,state,next.b) };
-      compare(row,second.image,image,Math.min(bottom,state.imeTopPx));
+      compare(row,second.image,image,Math.min(imeBottom,state.imeTopPx));
       row.switchStatus = row.switchMeasurement.fieldPass ? 'PASS' : bug;
       return;
     }
-    const dialog = findHighlightDialog(nodes);
-    const top = Math.max(row.height*.16, dialog?.b[1] ?? 0);
     if (i === 3 || bottom-top < row.densityDpi*.5) break;
     const up = next.visible ? next.b[3] > bottom : row.flow === 'editor';
-    const x = Math.round(row.width*.6);
+    const x = swipeX(row, dialog, { fallback: .6 });
     const y = f => Math.round(top+(bottom-top)*f);
     a.shell('input','swipe',x,y(up ? .8 : .2),x,y(up ? .2 : .8),450);
     await pause(550);
