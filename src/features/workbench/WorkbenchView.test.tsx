@@ -10844,6 +10844,31 @@ describe('Ôn thẻ đã có sau Thi thử (ASH-3)', () => {
     expect(container!.querySelector('[data-testid="exam-missed-cards-preview"] [role="alert"]')?.textContent).toContain(
       'Hãy kết thúc phiên đang mở.',
     );
+
+    // Drift về 0 thẻ -> thông báo thay đổi và khóa nút Bắt đầu
+    mockedApi.studioExamMissedCardsCram.mockReset();
+    mockedApi.studioExamMissedCardsCram
+      .mockResolvedValueOnce(firstPlan)
+      .mockRejectedValueOnce(new Error('Danh sách thẻ đã thay đổi. Hãy xem lại.'))
+      .mockResolvedValueOnce({
+        missedQuestionCount: 3,
+        coveredQuestionCount: 0,
+        plan: { items: [], added: 0, removed: 0, session: null },
+      });
+    await renderExam(makeSubmittedExamState('exam-ash3-drift-zero'), 'ash3-drift-zero');
+    const zeroDetails = await openDetails();
+    await act(async () => {
+      zeroDetails.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-cram-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-start-btn"]')!.click();
+    });
+    const zeroPreview = container!.querySelector('[data-testid="exam-missed-cards-preview"]')!;
+    expect(zeroPreview.textContent).toContain('0 thẻ từ 0/3 câu sai hoặc bỏ trống');
+    expect(zeroPreview.querySelector('[role="alert"]')?.textContent).toMatch(/không còn thẻ phù hợp/i);
+    expect(zeroPreview.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-start-btn"]')?.disabled).toBe(
+      true,
+    );
   });
 
   it('AC-4: nút đạt min-h-touch, useBackLayer đóng bước xem trước giữ <details> mở và tự cập nhật số thẻ sau khi lưu Cloze mới', async () => {
@@ -10893,6 +10918,22 @@ describe('Ôn thẻ đã có sau Thi thử (ASH-3)', () => {
     });
     expect(container!.querySelector('[data-testid="exam-missed-cards-preview"]')).toBeNull();
     expect(details.open).toBe(true);
+
+    // Mở lại xem trước rồi bấm Back lần 1 đóng xem trước, lần 2 đóng <details>
+    await act(async () => {
+      cramBtn.click();
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-preview"]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event('resource-back', { cancelable: true }));
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-preview"]')).toBeNull();
+    expect(details.open).toBe(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('resource-back', { cancelable: true }));
+    });
+    expect(details.open).toBe(false);
+    await openDetails();
 
     // Tạo Cloze mới cho một câu sai -> tự cập nhật lại số thẻ từ 1/3 lên 2/3
     const createClozeBtn = details.querySelector<HTMLButtonElement>(
