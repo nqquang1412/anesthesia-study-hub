@@ -3602,6 +3602,10 @@ article.rs-node[data-tone='end'] .rs-vnode-chip {
     padding-left: var(--space-20);
     border-left: 1px solid var(--border);
   }
+}
+
+/* Màn vừa >= 36rem: giữ 2 cột kết quả máy tính kể cả tablet ngang fs130 */
+@container article (width >= 36rem) {
   .rs-result[data-has-result='true'] {
     grid-template-columns: minmax(11rem, 0.85fr) minmax(0, 1.45fr);
     align-items: center;

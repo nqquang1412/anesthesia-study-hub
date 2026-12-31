@@ -10,8 +10,10 @@
 .pdf-reader[data-immersive="true"][data-reading-tone="sepia"] {
   --reader-backdrop: var(--reader-backdrop-sepia);
 }
-.pdf-reader[data-immersive="true"]::before,
-.pdf-reader[data-immersive="true"]::after {
+.pdf-reader[data-immersive="true"]:not(:has(.pdf-reader-stage))::before,
+.pdf-reader[data-immersive="true"]:not(:has(.pdf-reader-stage))::after,
+.pdf-reader[data-immersive="true"] .pdf-reader-stage::before,
+.pdf-reader[data-immersive="true"] .pdf-reader-stage::after {
   content: "";
   position: absolute;
   left: 0;
@@ -20,29 +22,34 @@
   pointer-events: none;
   transition: opacity var(--motion-enter) var(--ease-standard);
 }
-.pdf-reader[data-immersive="true"]::before {
+.pdf-reader[data-immersive="true"]:not(:has(.pdf-reader-stage))::before,
+.pdf-reader[data-immersive="true"] .pdf-reader-stage::before {
   top: 0;
   height: 28px;
   background: linear-gradient(to bottom, var(--reader-backdrop) 46%, transparent);
 }
-.pdf-reader[data-immersive="true"]::after {
+.pdf-reader[data-immersive="true"]:not(:has(.pdf-reader-stage))::after,
+.pdf-reader[data-immersive="true"] .pdf-reader-stage::after {
   bottom: 0;
   height: 30px;
   background: linear-gradient(to top, var(--reader-backdrop) 48%, transparent);
 }
-.pdf-reader[data-immersive="true"][data-hud-hidden="true"]::before,
-.pdf-reader[data-immersive="true"]:has(> .pdf-search-bar)::after,
-.pdf-reader[data-immersive="true"][data-hud-hidden="true"]::after {
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"]:not(:has(.pdf-reader-stage))::before,
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .pdf-reader-stage::before,
+.pdf-reader[data-immersive="true"]:not(:has(.pdf-reader-stage)):has(.pdf-search-bar)::after,
+.pdf-reader[data-immersive="true"] .pdf-reader-stage:has(.pdf-search-bar)::after,
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"]:not(:has(.pdf-reader-stage))::after,
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .pdf-reader-stage::after {
   opacity: 0;
 }
 .pdf-reader[data-immersive="true"] .ash-paper-surface {
-  padding: 66px var(--space-8) 78px;
+  padding: calc(var(--control-touch) + var(--space-18)) var(--space-8) calc(var(--control-touch) + var(--space-30));
   /* Nút nhận tiêu điểm không nằm khuất dưới hai thanh nổi. */
-  scroll-padding-block: 66px 78px;
+  scroll-padding-block: calc(var(--control-touch) + var(--space-18)) calc(var(--control-touch) + var(--space-30));
 }
 .pdf-reader[data-immersive="true"][data-portrait-compact="true"] .ash-paper-surface {
-  padding: 62px var(--space-4) 84px;
-  scroll-padding-block: 62px 84px;
+  padding: calc(var(--control-touch) + var(--space-14)) var(--space-4) calc(var(--control-touch) + var(--space-36));
+  scroll-padding-block: calc(var(--control-touch) + var(--space-14)) calc(var(--control-touch) + var(--space-36));
 }
 .pdf-col-snap-bar {
   position: absolute;
@@ -127,7 +134,7 @@
 .pdf-reader[data-immersive="true"] .pdf-hud-top,
 .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
 .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
-  background: var(--reader-glass-bg) !important;
+  background: var(--reader-glass-bg);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
   border: 1px solid var(--reader-glass-border);
@@ -135,7 +142,7 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
-    background: var(--bg-card) !important;
+    background: var(--bg-card);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -196,8 +203,10 @@
   transform: translateY(10px);
 }
 @media (prefers-reduced-motion: reduce) {
-  .pdf-reader[data-immersive="true"]::before,
-  .pdf-reader[data-immersive="true"]::after,
+  .pdf-reader[data-immersive="true"]:not(:has(.pdf-reader-stage))::before,
+  .pdf-reader[data-immersive="true"]:not(:has(.pdf-reader-stage))::after,
+  .pdf-reader[data-immersive="true"] .pdf-reader-stage::before,
+  .pdf-reader[data-immersive="true"] .pdf-reader-stage::after,
   .pdf-col-snap-bar,
   .pdf-scrubber-nav-back,
   .pdf-reader[data-immersive="true"] .pdf-hud-top,
@@ -207,11 +216,11 @@
     transition: none;
   }
 }
-@container (min-width: 980px) {
+@container (width >= 50rem) {
   .pdf-toolbar .pdf-zoom-select { display: none; }
   .pdf-toolbar .pdf-zoom :is([data-zoom-preset], [data-testid="pdf-custom-zoom-badge"]) { display: inline-flex; }
 }
-@container (max-width: 820px) {
+@container (width < 50rem) {
   .pdf-toolbar { padding-inline: var(--space-4); }
   .pdf-toolbar button { padding-inline: var(--space-4); }
   .pdf-toolbar button:not([data-testid="pdf-nav-back-btn"]):not([data-testid="pdf-tone-toggle"]) > span,
@@ -219,20 +228,12 @@
   .pdf-navigation input, .pdf-scrubber-jump input { width: 3rem; padding: var(--space-2); }
   .pdf-bookmark-form input { flex-basis: 75%; }
 }
-@container (width < 50rem) {
-  .pdf-toolbar { padding-inline: var(--space-4); }
-  .pdf-toolbar button { padding-inline: var(--space-4); }
-  .pdf-toolbar button:not([data-testid="pdf-nav-back-btn"]):not([data-testid="pdf-tone-toggle"]) > span,
-  .pdf-toolbar [data-testid="pdf-tone-toggle"] > span:first-of-type { display: none; }
-}
-@container (max-width: 480px) {
+@container (width < 36rem) {
   .pdf-hud-meta,
-  .pdf-toolbar [data-testid="pdf-nav-back-btn"] > span { display: none; }
-}
-@container (max-width: 440px) {
+  .pdf-toolbar [data-testid="pdf-nav-back-btn"] > span,
   .pdf-scrubber-printed-label { display: none; }
 }
-@container (max-width: 374px) {
+@media (width < 375px) {
   .pdf-toolbar { padding-inline: 0; }
   .pdf-toolbar, .pdf-navigation, .pdf-actions, .reader-library-nav { gap: var(--space-2); }
   .pdf-page-count { display: none; }
@@ -240,7 +241,7 @@
 
 @media (width < 768px) {
   .pdf-reader .pdf-bookmark-form, .pdf-reader .pdf-search-bar { max-height: 50%; overflow-y: auto; flex-shrink: 0; }
-  .pdf-zoom-select { min-height: 48px; min-width: 48px; }
+  .pdf-zoom-select { min-width: 48px; }
   .pdf-reader [data-testid="pdf-selection-popover"] { width: max-content; border-radius: var(--radius-16); justify-content: center; }
   .evidence-sheet { height: min(86dvh, calc(100dvh - env(safe-area-inset-top, 0px))); }
   .evidence-sheet h2 { overflow-wrap: anywhere; }

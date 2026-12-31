@@ -29,20 +29,50 @@ function findHighlightDialog(nodes) {
       : null);
 }
 
+const validRect = b => b?.length === 4 && b.every(Number.isInteger) && b[2] > b[0] && b[3] > b[1];
+
+function readerFooterTop(nodes, dialog) {
+  const tops = nodes
+    .filter(n => n.visible && n.cls === 'Button' &&
+      /^(?:Lưu highlight|Hủy|Lưu & Tạo Cloze|Tạo thẻ Cloze|Xóa highlight)$/.test(n.label) &&
+      validRect(n.b) && n.b[0] >= dialog.b[0] && n.b[2] <= dialog.b[2] &&
+      n.b[1] >= dialog.b[1] && n.b[3] <= dialog.b[3])
+    .map(n => n.b[1]);
+  return tops.length ? Math.min(...tops) : null;
+}
+
 // Chỉ cuộn trước khi focus ô cần đo. Giữ nguyên vị trí sau focus.
-async function reveal(a, row, select, pause) {
+export async function reveal(a, row, select, pause, { inMenu = false } = {}) {
   const { width, height } = row;
   for (let i = 0; i < 12; i++) {
     const nodes = await a.dump();
     const node = need(select(nodes), 'Thiếu phần tử trong form ' + row.flow);
     const dialog = findHighlightDialog(nodes);
     const top = dialog ? dialog.b[1] : height * (row.flow === 'devine' ? .2 : .135);
-    const bottom = dialog ? dialog.b[3] : height * .91;
+    let bottom = dialog ? dialog.b[3] : height * .91;
+    if (row.flow === 'reader' && dialog && validRect(dialog.b)) {
+      const footerTop = readerFooterTop(nodes, dialog);
+      if (footerTop !== null && footerTop > top) bottom = footerTop;
+    }
     if (node.visible && node.b[1] > top && node.b[3] < bottom &&
         unobstructed(node.b,nodes,row,bottom)) return { nodes, node };
-    const above = node.visible ? node.b[1] <= top :
-      nodes.slice(nodes.indexOf(node)+1).some(n => n.visible && n.cls === 'EditText' && n.b[1] < bottom);
-    const x = Math.round(width*.62);
+    let above;
+    if (node.visible || validRect(node.b)) {
+      above = node.b[1] <= top;
+    } else if (row.flow === 'reader') {
+      const ordered = inputNodes(nodes, 'reader');
+      const idx = ordered.indexOf(node);
+      above = idx >= 0 && ordered.slice(idx + 1).some(n => n.visible && n.b[1] < bottom);
+    } else {
+      above = nodes.slice(nodes.indexOf(node)+1).some(n => n.visible && n.cls === 'EditText' && n.b[1] < bottom);
+    }
+    const wideTwoColMenu = inMenu && row.flow === 'devine' &&
+      Number.isFinite(row.densityDpi) && row.densityDpi > 0 && width / (row.densityDpi / 160) >= 800;
+    const x = wideTwoColMenu
+      ? Math.round(width * .14)
+      : row.flow === 'reader' && dialog && validRect(dialog.b) && dialog.b[0] > width * .45
+        ? Math.round((dialog.b[0] + dialog.b[2]) / 2)
+        : Math.round(width * .62);
     const y = fraction => Math.round(top+(bottom-top)*fraction);
     a.shell('input','swipe',x,y(above ? .28 : .75),x,y(above ? .75 : .28),520);
     await pause(550);
@@ -67,7 +97,7 @@ async function openForm(a, row, pause) {
     }
     return;
   }
-  const { node } = await reveal(a,row,nodes => nodes.find(n => n.cls === 'Button' && /theo Devine\b/.test(n.label)),pause);
+  const { node } = await reveal(a,row,nodes => nodes.find(n => n.cls === 'Button' && /theo Devine\b/.test(n.label)),pause,{ inMenu: true });
   need(node.clickable,'Thiếu nút Devine');
   a.tapXY(node.b);
   await pause(850);

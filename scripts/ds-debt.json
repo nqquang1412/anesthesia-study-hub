@@ -1,12 +1,12 @@
 {
-  "version": 5,
+  "version": 6,
   "started": [
     "RM-15",
     "RM-31"
   ],
   "caps": {
     "media": 6,
-    "container": 11,
+    "container": 6,
     "radius": 7,
     "duration": 5,
     "easing": 3,
@@ -17,11 +17,9 @@
     "src/components/PdfSpikeViewer.tsx": 3,
     "src/features/flashcards/SwipeableClozeStack.tsx": 1,
     "src/features/knowledge/MobileEvidenceSheet.tsx": 1,
-    "src/features/library/LibrarySidebar.tsx": 1,
     "src/features/library/PdfBottomScrubber.tsx": 1,
     "src/features/library/PdfPageCanvas.tsx": 5,
     "src/features/library/PdfReaderPane.tsx": 2,
-    "src/features/library/PdfReaderToolbar.tsx": 1,
     "src/features/studio/ImageEditorCanvas.tsx": 1,
     "src/features/workbench/ExamResults.tsx": 4
   },
@@ -48,9 +46,6 @@
     "src/features/knowledge/MobileEvidenceSheet.tsx": {
       "style": ["834e89beb306544d910110f2"]
     },
-    "src/features/library/LibrarySidebar.tsx": {
-      "style": ["e6b652060bcc1b8287a79bdc"]
-    },
     "src/features/library/PdfBottomScrubber.tsx": {
       "style": ["561c4220031a6cc78de01f41"]
     },
@@ -59,10 +54,7 @@
       "style-expression": ["10f8c05b3e24b72c66a71300","2b74cadc33b9f89451292e0c"]
     },
     "src/features/library/PdfReaderPane.tsx": {
-      "style": ["7627b5848cfaf1ede1f0c6b1","991ac28b0122c5a940f11581"]
-    },
-    "src/features/library/PdfReaderToolbar.tsx": {
-      "style": ["dcb89efabbc1fd099315105c"]
+      "style": ["6a5cc1ff728312fa3ce2cebd","df3d91f839a2b983c40eafef"]
     },
     "src/features/studio/ImageEditorCanvas.tsx": {
       "hex": ["2028a94374768f81a31eacca","68d85a94e5020e75a06eb911"],
@@ -102,10 +94,6 @@
     "src/styles/components/flashcards.css": {
       "min-height-48": ["a4c2e3b8e703bff8e4f738b2"]
     },
-    "src/styles/components/ime.css": {
-      "min-height-48": ["86eeb7044ef3cd7700e13a1c","e8210ddf14fb517d9f512b96","f84a33e074294744a7755bba"],
-      "spacing-mixed": ["fb4d9a4494d0c86badf3e842"]
-    },
     "src/styles/components/mobile-review-layout.css": {
       "min-height-48": ["31c92aee89c430774a9bb165","3c0d2561a3252f303bdde8c7","c8fff6d368316be8ffe1c667"]
     },
@@ -117,11 +105,6 @@
     },
     "src/styles/components/palette-list.css": {
       "min-height-48": ["29ab5fc6a0a0089b6329b376"]
-    },
-    "src/styles/components/reader-immersive.css": {
-      "@container": ["23c0defd9938f42a17116311","5b118a2dd8c67c7aeb71bc9a","7885479e262c77f8891a29fe","963308f8e17fa52f413f2a37","fb2a49b43f5759713ced5998"],
-      "min-height-48": ["d6e18756371efd699dca8834"],
-      "spacing-mixed": ["58aca118beb8fd7342a323bd","9c1c8c5345809a6d54f55ffd"]
     },
     "src/styles/components/settings-controls.css": {
       "spacing-mixed": ["e8d27d9f58c6e406eeb5b729"]

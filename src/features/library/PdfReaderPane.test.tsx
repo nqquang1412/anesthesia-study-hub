@@ -38,6 +38,7 @@ vi.mock('../../lib/tauriApi', () => ({
 import { ashApi, type LibraryBook, type LibraryHighlight, type PdfPageMetrics } from '../../lib/tauriApi';
 import { LibraryView } from './LibraryView';
 import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
+import { readSourceCss } from '../../styles/testCss';
 import { PdfReaderPane, type PdfHighlightClozeTarget } from './PdfReaderPane';
 import { usePdfAnnotations } from './usePdfAnnotations';
 import { searchScrollOffset } from './usePdfViewportScroll';
@@ -1283,7 +1284,7 @@ describe('PdfReaderPane', () => {
       root!.render(<PdfReaderPane book={bookA} />);
     });
 
-    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    const viewport = container!.querySelector('section .ash-paper-surface.overflow-auto') as HTMLDivElement;
     expect(viewport).not.toBeNull();
     expect(container!.querySelector('section')?.getAttribute('data-scale-permille')).toBe('1500');
     expect(container!.querySelector('[data-page-canvas="4"]')).not.toBeNull();
@@ -1333,7 +1334,7 @@ describe('PdfReaderPane', () => {
       root!.render(<PdfReaderPane book={smallBook} jumpToPage={1} jumpSeq={1} />);
     });
 
-    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    const viewport = container!.querySelector('section .ash-paper-surface.overflow-auto') as HTMLDivElement;
     expect(container!.querySelector('[data-page-canvas="1"]')).not.toBeNull();
 
     // Simultaneously change book (5 pages -> 200 pages) AND jumpToPage (1 -> 25)
@@ -1390,7 +1391,7 @@ describe('PdfReaderPane', () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={5} />);
     });
 
-    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    const viewport = container!.querySelector('section .ash-paper-surface.overflow-auto') as HTMLDivElement;
     const scrollTopAt100 = viewport.scrollTop;
     expect(scrollTopAt100).toBeGreaterThan(3000);
 
@@ -1992,7 +1993,7 @@ describe('LibraryView resilience & mobile targets', () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
     });
 
-    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    const viewport = container!.querySelector('section .ash-paper-surface.overflow-auto') as HTMLDivElement;
     const wheelEv = new WheelEvent('wheel', {
       bubbles: true,
       cancelable: true,
@@ -6042,5 +6043,189 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
       await typeLabel('Nhãn mới sau khi gỡ');
       await act(async () => resolveRemove());
       expect(bmInput()?.value).toBe('Nhãn mới sau khi gỡ');
+    });
+
+    it('Issue #497/#486: khung .pdf-reader-stage/.pdf-reader-body, ngăn ghi chú biên phải >= 50rem, vùng chạm 48 dp, giữ nháp khi xoay & chuẩn CSS IME/DS', async () => {
+      // 1) Kiểm cấu trúc DOM .pdf-reader > .pdf-reader-body > (.pdf-reader-stage + .pdf-annotation) và nút .pdf-col-snap-btn
+      const origW = window.innerWidth;
+      const origH = window.innerHeight;
+      const origMatchMedia = window.matchMedia;
+      try {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 668 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1067 });
+        vi.stubGlobal('matchMedia', (query: string) => ({
+          matches: query.includes('pointer: coarse'),
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          onchange: null,
+          dispatchEvent: () => false,
+        }));
+
+        await act(async () => {
+          root!.render(
+            <PdfReaderPane
+              book={TEST_BOOK}
+              jumpToPage={0}
+              immersiveTouch
+              onCreateClozeFromHighlight={vi.fn()}
+            />,
+          );
+        });
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        const reader = container!.querySelector<HTMLElement>('.pdf-reader')!;
+        const body = reader.querySelector<HTMLElement>(':scope > .pdf-reader-body');
+        const stage = body?.querySelector<HTMLElement>(':scope > .pdf-reader-stage');
+        expect(body).not.toBeNull();
+        expect(stage).not.toBeNull();
+        expect(stage!.querySelector('.pdf-hud-top')).not.toBeNull();
+        expect(stage!.querySelector('.ash-paper-surface')).not.toBeNull();
+        expect(stage!.querySelector('.pdf-scrubber-bar')).not.toBeNull();
+
+        // Kiểm select zoom có min-h-touch và swatch sắc độ không còn inline style
+        const zoomSelect = container!.querySelector<HTMLSelectElement>('.pdf-zoom-select');
+        expect(zoomSelect?.classList.contains('min-h-touch')).toBe(true);
+        const swatches = Array.from(container!.querySelectorAll<HTMLButtonElement>('.pdf-swatch-btn'));
+        expect(swatches.length).toBe(3);
+        for (const sw of swatches) {
+          expect(sw.getAttribute('style')).toBeNull();
+          expect(sw.dataset.pdfTone).toMatch(/^(?:original|sepia|night)$/);
+        }
+
+        // Mở chế độ cột 1/2 để kiểm min-h-touch cho pdf-col-left-btn / pdf-col-right-btn
+        await act(async () => {
+          container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!.click();
+        });
+        await act(async () => {
+          const col1Btn = Array.from(
+            container!.querySelectorAll<HTMLButtonElement>('[data-testid="pdf-fit-mode-group"] button'),
+          ).find((b) => b.textContent?.includes('Cột 1/2'))!;
+          col1Btn.click();
+        });
+        const colLeft = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-col-left-btn"]');
+        const colRight = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-col-right-btn"]');
+        expect(colLeft?.classList.contains('min-h-touch')).toBe(true);
+        expect(colRight?.classList.contains('min-h-touch')).toBe(true);
+
+        // Kiểm PdfAnnotationSidebar ở chế độ edit: font-serif, shrink-0, max-h-[72%], bỏ max-md:sr-only, border-t + py-(--space-8), icon 16px
+        const editHost = document.createElement('div');
+        document.body.appendChild(editHost);
+        const editRoot = createRoot(editHost);
+        try {
+          const StatefulDraft = () => {
+            const [noteText, setNoteText] = useState('Nháp ghi chú ban đầu');
+            return (
+              <PdfAnnotationSidebar
+                highlightDraft={{
+                  mode: 'edit',
+                  highlightId: 'hl-497',
+                  pageIndex: 2,
+                  rects: [{ x: 0.1, y: 0.2, w: 0.4, h: 0.04 }],
+                  quotedText: 'Quản lý đường thở khó',
+                  colorKey: 'teal',
+                  noteText,
+                  termTags: ['Đường thở khó'],
+                  suggestedTags: ['Mallampati'],
+                  base: { colorKey: 'teal', noteText: '', termTags: ['Đường thở khó'] },
+                }}
+                customTagInput="RSI"
+                isSavingHighlight={false}
+                canCreateCloze
+                composingRef={{ current: false }}
+                isComposing={false}
+                onSetComposingState={vi.fn()}
+                onCloseDraft={vi.fn()}
+                onSelectColor={vi.fn()}
+                onNoteChange={setNoteText}
+                onToggleTag={vi.fn()}
+                onCustomTagInputChange={vi.fn()}
+                onAddCustomTag={vi.fn()}
+                onDeleteHighlight={vi.fn()}
+                onCreateClozeFromDraft={vi.fn()}
+                onSaveHighlight={vi.fn()}
+              />
+            );
+          };
+
+          await act(async () => {
+            editRoot.render(<StatefulDraft />);
+          });
+          const dialog = editHost.querySelector<HTMLElement>('.pdf-annotation')!;
+          expect(dialog.className).toContain('max-h-[72%]');
+          expect(dialog.className).not.toContain('md:max-h-[45%]');
+          const headingSpan = Array.from(dialog.querySelectorAll('span')).find((el) =>
+            el.textContent?.includes('Chỉnh sửa highlight (trang 3)'),
+          );
+          expect(headingSpan?.classList.contains('font-serif')).toBe(true);
+
+          const fieldsEl = dialog.querySelector<HTMLElement>('.annotation-fields')!;
+          expect(fieldsEl.children.length).toBeGreaterThanOrEqual(5);
+          for (const child of Array.from(fieldsEl.children)) {
+            expect(child.classList.contains('shrink-0')).toBe(true);
+          }
+
+          const addTagBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+            b.textContent?.includes('Thêm thẻ'),
+          )!;
+          expect(addTagBtn.querySelector('svg')?.getAttribute('width')).toBe('16');
+          const deleteBtn = dialog.querySelector<HTMLButtonElement>('.lib-danger-btn')!;
+          expect(deleteBtn.querySelector('svg')?.getAttribute('width')).toBe('16');
+          const deleteLabel = deleteBtn.querySelector('span')!;
+          expect(deleteLabel.textContent).toBe('Xóa highlight');
+          expect(deleteLabel.className).not.toContain('max-md:sr-only');
+
+          const footer = dialog.querySelector<HTMLElement>('.annotation-footer')!;
+          expect(footer.className).toContain('border-t');
+          expect(footer.className).toContain('py-(--space-8)');
+
+          // Xoay màn hình dọc <-> ngang phải giữ nguyên nháp ghi chú và ô thẻ
+          Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1067 });
+          Object.defineProperty(window, 'innerHeight', { configurable: true, value: 668 });
+          await act(async () => {
+            window.dispatchEvent(new Event('resize'));
+          });
+          expect(editHost.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('Nháp ghi chú ban đầu');
+          expect(editHost.querySelector<HTMLInputElement>('input[aria-label="Thêm thẻ thuật ngữ"]')?.value).toBe('RSI');
+        } finally {
+          await act(async () => editRoot.unmount());
+          editHost.remove();
+        }
+      } finally {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+        vi.stubGlobal('matchMedia', origMatchMedia);
+      }
+
+      // 2) Kiểm hợp đồng CSS chuẩn DS & ngăn ghi chú biên phải + IME
+      const controlsCss = readSourceCss('src/styles/components/reader-controls.css');
+      expect(controlsCss).toMatch(/\.pdf-reader-stage\s*\{[^}]*container-type:\s*inline-size;/);
+      expect(controlsCss).toMatch(/@container \(width >= 50rem\)\s*\{[\s\S]*\.pdf-reader-body\s*\{[^}]*flex-direction:\s*row;/);
+      expect(controlsCss).toMatch(/\.pdf-reader-body > \.pdf-annotation\s*\{[^}]*width:\s*22\.5rem;[^}]*height:\s*100%;[^}]*border-left:\s*1px solid var\(--border\);/);
+      expect(controlsCss).toContain('.pdf-swatch-btn[data-pdf-tone="original"]');
+      expect(controlsCss).toContain('.lib-toc-row[data-toc-depth="4"]');
+
+      const immersiveCss = readSourceCss('src/styles/components/reader-immersive.css');
+      expect(immersiveCss).not.toMatch(/background:\s*[^;]*!important/);
+      expect(immersiveCss).not.toMatch(/min-height:\s*48px/);
+      expect(immersiveCss).not.toMatch(/@container\s*\((?:min|max)-width:\s*(?:980|820|480|440|374)px\)/);
+      expect(immersiveCss).toContain('@container (width >= 50rem)');
+      expect(immersiveCss).toContain('@container (width < 36rem)');
+      expect(immersiveCss).toContain('@media (width < 375px)');
+
+      const imeCss = readSourceCss('src/styles/components/ime.css');
+      expect(imeCss).toContain('scroll-padding-bottom: 96px;');
+      expect(imeCss).toMatch(/:root\[data-ime-open\] \.rs-root \.rs-row\.ime-actions\s*\{[^}]*flex-flow:\s*row wrap;/);
+      expect(imeCss).toMatch(/:root\[data-ime-open\] \.pdf-annotation > \.annotation-footer\s*\{[^}]*background:\s*var\(--bg-card\);[^}]*border-top:\s*1px solid var\(--border\);/);
+      expect(imeCss).toMatch(/@container \(width >= 50rem\)\s*\{[\s\S]*:root\[data-ime-open\] \.pdf-reader \.pdf-annotation\s*\{[^}]*height:\s*100%;[^}]*max-height:\s*100%;/);
+      expect(imeCss).not.toMatch(/min-height:\s*48px/);
+      expect(imeCss).not.toMatch(/^(?!:root\[data-ime-open\])\.pdf-annotation\s*>\s*\.annotation-fields\b/m);
+
+      const resourcesCss = readSourceCss('src/features/resources/resources.css');
+      expect(resourcesCss).toMatch(/@container article \(width >= 36rem\)\s*\{[\s\S]*\.rs-result\[data-has-result='true'\][\s\S]*\.rs-drug-calc-lanes\[data-single-lane='true'\]/);
     });
 });

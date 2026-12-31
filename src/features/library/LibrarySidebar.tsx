@@ -487,12 +487,12 @@ export function LibrarySidebar({
       const { item, nodeKey, children, forceExpand } = node;
       const hasChildren = children.length > 0;
       const isExpanded = hasChildren && (forceExpand || Boolean(expandedTocKeys[nodeKey]));
-      const indentPx = Math.min(48, depth * 12);
+      const tocDepth = Math.min(4, depth);
       const clickable = item.pageIndex !== null || hasChildren;
       const isActiveToc = activeToc.activeKey === nodeKey;
       return (
         <div key={nodeKey} className="flex flex-col gap-0.5">
-          <div className="flex items-start gap-0.5" style={{ paddingLeft: `${indentPx}px` }}>
+          <div className="lib-toc-row flex items-start gap-0.5" data-toc-depth={tocDepth > 0 ? tocDepth : undefined}>
             {hasChildren ? (
               <button
                 type="button"

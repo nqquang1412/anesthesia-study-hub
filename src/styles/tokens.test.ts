@@ -49,9 +49,10 @@ it('giữ thứ tự các lớp trong Reader và vỏ ứng dụng', () => {
   const increasing = (...values: (number | undefined)[]) => {
     for (let i = 1; i < values.length; i++) expect(values[i]).toBeGreaterThan(values[i - 1]!);
   };
+  expect(layers.get(reader + ':not(:has(.pdf-reader-stage))::before')).toBe(levels.get('var(--z-overlay)'));
   increasing(
     levels.get('var(--z-base)'), levels.get('var(--z-content)'),
-    layers.get(reader + '::before'), hud,
+    layers.get(reader + ' .pdf-reader-stage::before'), hud,
     layers.get(reader + ' :is(.pdf-search-bar, .pdf-bookmark-form)'),
     layers.get(reader + ' .pdf-status-banner'), levels.get('var(--z-popover)'), levels.get('var(--z-modal)'),
   );

@@ -4,13 +4,35 @@
   background: var(--bg-card);
   border-color: var(--border);
 }
-.pdf-reader > .ash-paper-surface {
+.pdf-reader .ash-paper-surface {
   background: var(--bg-recessed);
   overflow-anchor: none;
   outline-offset: -3px;
 }
-.pdf-reader[data-fit-mode="trim"] > .ash-paper-surface {
+.pdf-reader[data-fit-mode="trim"] .ash-paper-surface {
   touch-action: pan-y;
+}
+.pdf-reader-stage {
+  container-type: inline-size;
+}
+.pdf-annotation > .annotation-footer {
+  background: var(--bg-card);
+  border-color: var(--border);
+}
+/* Ngăn ghi chú highlight bên phải khi khung đọc đủ rộng (>= 50rem).
+   .pdf-reader-body là hậu duệ của .pdf-reader nên truy vấn đúng container .pdf-reader. */
+@container (width >= 50rem) {
+  .pdf-reader-body {
+    flex-direction: row;
+  }
+  .pdf-reader-body > .pdf-annotation {
+    width: 22.5rem;
+    max-width: 42%;
+    height: 100%;
+    max-height: 100%;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
 }
 .library-reader-host, .library-layout { height: 100%; min-width: 0; min-height: 0; }
 .library-layout { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
@@ -213,6 +235,18 @@ dialog.toc-sheet[open]::backdrop {
   font-weight: 600;
   overflow-wrap: break-word;
   transition: border-color var(--motion-ui) var(--ease-standard), background-color var(--motion-ui) var(--ease-standard);
+}
+.pdf-swatch-btn[data-pdf-tone="original"] {
+  background-color: var(--surface-paper-card);
+  color: var(--reader-tone-original-fg);
+}
+.pdf-swatch-btn[data-pdf-tone="sepia"] {
+  background-color: var(--reader-tone-sepia-bg);
+  color: var(--reader-tone-sepia-fg);
+}
+.pdf-swatch-btn[data-pdf-tone="night"] {
+  background-color: var(--reader-tone-night-bg);
+  color: var(--reader-tone-night-fg);
 }
 .pdf-swatch-btn:active:not(:disabled) {
   border-color: var(--accent);
@@ -447,6 +481,10 @@ input.pdf-search-input {
   border-color: var(--active-pill-border);
   box-shadow: var(--active-pill-shadow);
 }
+.lib-toc-row[data-toc-depth="1"] { padding-left: var(--space-12); }
+.lib-toc-row[data-toc-depth="2"] { padding-left: var(--space-24); }
+.lib-toc-row[data-toc-depth="3"] { padding-left: var(--space-36); }
+.lib-toc-row[data-toc-depth="4"] { padding-left: calc(var(--space-24) + var(--space-24)); }
 .lib-toc-item {
   justify-content: space-between;
   text-align: left;
