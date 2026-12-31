@@ -890,3 +890,422 @@ it('Preview và OsceRubric giữ trạng thái tick khi chuyển qua lại Lưu 
   );
   expect(container.querySelector('[data-testid="osce-rubric-progress"]')?.textContent).toBe('Đã đạt 0 / 2 ý');
 });
+
+describe('#514 · OSCE Practice Cần ôn → Tạo thẻ InlineClozeDrawer', () => {
+  const defaultDeck = {
+    id: 'deck-default',
+    name: 'Bộ thẻ mặc định',
+    description: null,
+    colorToken: 'teal',
+    sortOrder: 0,
+    isDefault: true,
+    cardCount: 0,
+    createdMs: 0,
+    updatedMs: 0,
+  };
+  const savedCardFixture = {
+    id: 'fc-osce-1',
+    deckId: 'deck-default',
+    cardType: 'cloze',
+    front: '',
+    back: '',
+    clozeTemplate: '{{c1::Xử trí}}',
+    extraNote: null,
+    sourceKind: 'manual',
+    sourceRef: {},
+    sourceQuestionId: null,
+    sourceHighlightId: null,
+    state: 'new',
+    dueEpochMs: null,
+    stability: 0,
+    difficulty: 0,
+    reps: 0,
+    lapses: 0,
+    isSuspended: false,
+    createdMs: 1,
+    updatedMs: 1,
+  };
+
+  function makeStationDetail(revisionId = 'r1') {
+    const src = {
+      ...makeSource(),
+      sourceId: 'src-asra',
+      title: 'ASRA LAST Checklist',
+      version: '2020',
+      edition: 'v3',
+      location: 'Mục 2',
+    };
+    const body = create('osce').payload;
+    body.title = 'Ngộ độc thuốc tê (LAST)';
+    body.sources = [src];
+    body.nodes = [
+      {
+        id: 'n1',
+        kind: 'step',
+        prompt: 'Ngừng tiêm thuốc tê',
+        answer: 'Ngừng ngay truyền/tiêm thuốc tê và gọi hỗ trợ.',
+        source: src.sourceId,
+        edges: [],
+      },
+      {
+        id: 'n2',
+        kind: 'branch',
+        prompt: 'Xử trí triệu chứng thần kinh',
+        answer: 'Ưu tiên Benzodiazepine; tránh Propofol liều cao khi tụt huyết áp.',
+        source: src.sourceId,
+        edges: [],
+      },
+      {
+        id: 'n3',
+        kind: 'step',
+        prompt: 'Truyền Lipid 20%',
+        answer: 'Bolus 1,5 mL/kg trong 2–3 phút rồi truyền 0,25 mL/kg/phút.',
+        source: src.sourceId,
+        edges: [],
+      },
+    ];
+    return {
+      itemId: 'osce-514',
+      due: null,
+      notes: [],
+      history: [],
+      heads: [{ revisionId, updated: 1, deleted: false, payload: body }],
+    };
+  }
+
+  function makeRun514(steps: NonNullable<Run['steps']>, revisionId = 'r1'): Run {
+    return {
+      itemId: 'osce-514',
+      revisionId,
+      runId: 'run-514',
+      seq: 8,
+      title: 'Ngộ độc thuốc tê (LAST)',
+      scope: 'Cấp cứu chu phẫu',
+      sourceLabel: 'ASRA · 2020',
+      paused: false,
+      scheduled: false,
+      status: 'done',
+      canSkip: true,
+      prompt: steps[steps.length - 1].prompt,
+      step: steps[steps.length - 1],
+      steps,
+    };
+  }
+
+  function setFieldValue(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
+    const proto =
+      el instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it('chỉ bước Cần ôn có nút Tạo thẻ >= 48dp, mở InlineClozeDrawer điền sẵn non-CDS và lưu sourceKind=manual, sourceRef={}', async () => {
+    const detail = makeStationDetail('r1');
+    const onDataChanged = vi.fn();
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_get') return detail;
+      if (op === 'flashcard_list_decks') return [defaultDeck];
+      if (op === 'flashcard_create_card') return savedCardFixture;
+      return undefined;
+    });
+
+    const run = makeRun514([
+      { node: 'n1', ordinal: 1, prompt: 'Ngừng tiêm thuốc tê', revealed: true, mark: 'known', choice: '', elapsed: 3000 },
+      { node: 'n2', ordinal: 2, prompt: 'Xử trí triệu chứng thần kinh', revealed: true, mark: 'again', choice: 'Co giật', elapsed: 6000 },
+      { node: 'n3', ordinal: 3, prompt: 'Truyền Lipid 20%', revealed: true, mark: 'skip', choice: '', elapsed: 2000 },
+    ]);
+
+    await act(async () =>
+      root.render(<Practice initial={run} open={vi.fn()} close={vi.fn()} onDataChanged={onDataChanged} />),
+    );
+
+    expect(container.querySelector('[data-testid="osce-step-create-card-1"]')).toBeNull();
+    expect(container.querySelector('[data-testid="osce-step-create-card-3"]')).toBeNull();
+    const createBtn = container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-2"]')!;
+    expect(createBtn).not.toBeNull();
+    expect(createBtn.classList.contains('min-h-touch')).toBe(true);
+    expect(createBtn.getAttribute('data-variant')).toBe('secondary');
+    expect(createBtn.getAttribute('data-size')).toBeNull();
+    expect(createBtn.getAttribute('aria-label')).toBe('Tạo thẻ cho bước 2');
+    expect(createBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(createBtn.disabled).toBe(false);
+
+    // Mở InlineClozeDrawer
+    await act(async () => createBtn.click());
+    expect(createBtn.getAttribute('aria-expanded')).toBe('true');
+    const drawer = container.querySelector('.rs-practice-cloze .inline-cloze-drawer')!;
+    expect(drawer).not.toBeNull();
+
+    const clozeField = drawer.querySelector<HTMLTextAreaElement>('textarea[aria-label="Nội dung thẻ Cloze"]')!;
+    expect(clozeField.value).toBe(
+      'Xử trí triệu chứng thần kinh (Co giật) — Ưu tiên Benzodiazepine; tránh Propofol liều cao khi tụt huyết áp.',
+    );
+
+    const noteField = drawer.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung cho thẻ"]')!;
+    expect(noteField.value).toContain('OSCE · Ngộ độc thuốc tê (LAST) (Bước 2)');
+    expect(noteField.value).toContain('Nguồn: ASRA LAST Checklist · 2020 · v3 · Mục 2');
+    expect(noteField.value).toContain('Phục vụ học tập, không thay thế phác đồ lâm sàng');
+    expect(noteField.value).not.toContain('\n');
+
+    // Chuyển Cloze -> Thẻ cơ bản kiểm tra mặc định mặt trước/sau rồi quay lại Cloze
+    const basicRadio = Array.from(drawer.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(
+      (b) => b.textContent === 'Thẻ cơ bản',
+    )!;
+    const clozeRadio = Array.from(drawer.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(
+      (b) => b.textContent === 'Cloze',
+    )!;
+    await act(async () => basicRadio.click());
+    const frontField = drawer.querySelector<HTMLTextAreaElement>('textarea[aria-label="Mặt trước thẻ cơ bản"]')!;
+    const backField = drawer.querySelector<HTMLTextAreaElement>('textarea[aria-label="Mặt sau thẻ cơ bản"]')!;
+    expect(frontField.value).toBe('Ngộ độc thuốc tê (LAST) · Bước 2: Xử trí triệu chứng thần kinh (Co giật)');
+    expect(backField.value).toBe('Ưu tiên Benzodiazepine; tránh Propofol liều cao khi tụt huyết áp.');
+
+    await act(async () => clozeRadio.click());
+    const wrapBtn = Array.from(drawer.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Bọc {{c1::...}}'),
+    )!;
+    await act(async () => wrapBtn.click());
+
+    const saveBtn = Array.from(drawer.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    )!;
+    await act(async () => saveBtn.click());
+
+    const createCall = mock.mock.calls.find(([op]) => op === 'flashcard_create_card');
+    expect(createCall).toBeDefined();
+    const payload = (createCall![1] as { input: Record<string, unknown> }).input;
+    expect(payload.sourceKind).toBe('manual');
+    expect(payload.sourceRef).toEqual({});
+    expect('osce' in (payload.sourceRef as Record<string, unknown>)).toBe(false);
+    expect(payload.sourceQuestionId).toBeNull();
+    expect(payload.sourceHighlightId).toBeNull();
+    expect(String(payload.extraNote)).toContain('Phục vụ học tập, không thay thế phác đồ lâm sàng');
+
+    expect(container.textContent).toContain('Đã lưu thẻ cho bước 2 vào FSRS.');
+    expect(onDataChanged).toHaveBeenCalledTimes(1);
+
+    // Đóng khung trả tiêu điểm về nút Tạo thẻ bước 2
+    const closeBtn = drawer.querySelector<HTMLButtonElement>('button[aria-label="Đóng khung tạo thẻ"]')!;
+    await act(async () => closeBtn.click());
+    expect(container.querySelector('.rs-practice-cloze')).toBeNull();
+    expect(document.activeElement).toBe(createBtn);
+  });
+
+  it('khóa trung thực nút Tạo thẻ khi trạm bị xóa, lỗi đọc, xung đột hoặc nút cũ bị đổi; Thử lại thành công mở khóa lại', async () => {
+    const runWithAgain = makeRun514([
+      { node: 'n1', ordinal: 1, prompt: 'Ngừng tiêm thuốc tê', revealed: true, mark: 'known', choice: '', elapsed: 1000 },
+      { node: 'n2', ordinal: 2, prompt: 'Xử trí triệu chứng thần kinh', revealed: true, mark: 'again', choice: '', elapsed: 4000 },
+    ]);
+
+    // 1. Trạm bị xóa (missing_resource)
+    mock.mockRejectedValue('missing_resource');
+    await act(async () =>
+      root.render(<Practice key="gone" initial={runWithAgain} open={vi.fn()} close={vi.fn()} />),
+    );
+    const goneBtn = container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-2"]')!;
+    expect(goneBtn.disabled).toBe(true);
+    expect(goneBtn.getAttribute('aria-describedby')).toBe('rs-station-note');
+    expect(stationNote()).toBe('Trạm này không còn trong kho.');
+
+    // 2. Lỗi đọc tạm thời (database is locked) -> Thử lại thành công -> mở khóa & mở drawer
+    let fail = true;
+    const detail = makeStationDetail('r1');
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_get') {
+        if (fail) throw 'database is locked';
+        return detail;
+      }
+      if (op === 'flashcard_list_decks') return [defaultDeck];
+      return undefined;
+    });
+    await act(async () =>
+      root.render(<Practice key="failed" initial={runWithAgain} open={vi.fn()} close={vi.fn()} />),
+    );
+    const failedBtn = container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-2"]')!;
+    expect(failedBtn.disabled).toBe(true);
+    expect(failedBtn.getAttribute('aria-describedby')).toBe('rs-station-note');
+    expect(stationNote()).toBe('Chưa đọc được trạm. Hãy thử lại để luyện tiếp hoặc xem lịch ôn.');
+
+    fail = false;
+    await act(async () => button('Thử lại').click());
+    expect(stationNote()).toBeUndefined();
+    expect(failedBtn.disabled).toBe(false);
+    expect(failedBtn.getAttribute('aria-describedby')).toBeNull();
+    await act(async () => failedBtn.click());
+    expect(container.querySelector('.rs-practice-cloze .inline-cloze-drawer')).not.toBeNull();
+
+    // 3. Trạm xung đột (2 heads)
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_get') {
+        return { ...detail, heads: [detail.heads[0], { ...detail.heads[0], revisionId: 'r2' }] };
+      }
+      return undefined;
+    });
+    await act(async () =>
+      root.render(<Practice key="conflict" initial={runWithAgain} open={vi.fn()} close={vi.fn()} />),
+    );
+    const conflictBtn = container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-2"]')!;
+    expect(conflictBtn.disabled).toBe(true);
+    expect(conflictBtn.getAttribute('aria-describedby')).toBe('rs-station-note');
+    expect(stationNote()).toContain('Có nhiều phiên bản');
+
+    // 4. Bước có s.node không còn trong phiên bản trạm hiện tại -> khóa & giải thích, tuyệt đối không đoán nút khác
+    const runRemovedNode = makeRun514([
+      { node: 'n1', ordinal: 1, prompt: 'Ngừng tiêm thuốc tê', revealed: true, mark: 'known', choice: '', elapsed: 1000 },
+      { node: 'n-deleted', ordinal: 2, prompt: 'Xử trí triệu chứng thần kinh', revealed: true, mark: 'again', choice: '', elapsed: 4000 },
+    ]);
+    mock.mockImplementation(async (op) => (op === 'resource_get' ? detail : undefined));
+    await act(async () =>
+      root.render(<Practice key="changed" initial={runRemovedNode} open={vi.fn()} close={vi.fn()} />),
+    );
+    const changedBtn = container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-2"]')!;
+    expect(changedBtn.disabled).toBe(true);
+    expect(changedBtn.getAttribute('aria-describedby')).toBe('rs-step-note-2');
+    expect(container.querySelector('#rs-step-note-2')?.textContent).toBe(
+      'Bước này đã thay đổi trong phiên bản trạm hiện tại nên chưa thể điền sẵn thẻ.',
+    );
+  });
+
+  it('bảo vệ nháp InlineClozeDrawer bằng hộp xác nhận Bỏ thẻ chưa lưu? khi chuyển bước Cần ôn khác hoặc bấm Về danh mục', async () => {
+    const detail = makeStationDetail('r1');
+    const close = vi.fn();
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_get') return detail;
+      if (op === 'flashcard_list_decks') return [defaultDeck];
+      return undefined;
+    });
+
+    const runTwoAgain = makeRun514([
+      { node: 'n1', ordinal: 1, prompt: 'Ngừng tiêm thuốc tê', revealed: true, mark: 'again', choice: '', elapsed: 1000 },
+      { node: 'n2', ordinal: 2, prompt: 'Xử trí triệu chứng thần kinh', revealed: true, mark: 'again', choice: '', elapsed: 4000 },
+    ]);
+
+    await act(async () =>
+      root.render(<Practice initial={runTwoAgain} open={vi.fn()} close={close} />),
+    );
+
+    const btn1 = container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-1"]')!;
+    const btn2 = container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-2"]')!;
+
+    await act(async () => btn1.click());
+    const note1 = container.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung cho thẻ"]')!;
+    await act(async () => setFieldValue(note1, 'Nháp đang sửa ở bước 1'));
+
+    // Bấm Tạo thẻ của bước 2 -> hiện hộp xác nhận Bỏ thẻ chưa lưu?
+    await act(async () => btn2.click());
+    const dlgSwitch = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+    expect(dlgSwitch).not.toBeNull();
+    expect(dlgSwitch.textContent).toContain('Bỏ thẻ chưa lưu?');
+
+    // Chọn Tiếp tục sửa -> giữ nguyên bước 1 và nháp đang sửa
+    await act(async () => dlgSwitch.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!.click());
+    expect(btn1.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung cho thẻ"]')!.value).toBe(
+      'Nháp đang sửa ở bước 1',
+    );
+
+    // Bấm Tạo thẻ bước 2 lần nữa và chấp nhận Bỏ thẻ chưa lưu -> chuyển sang bước 2
+    await act(async () => btn2.click());
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('dialog.ash-confirm[open] [data-confirm="accept"]')!.click(),
+    );
+    expect(btn1.getAttribute('aria-expanded')).toBe('false');
+    expect(btn2.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung cho thẻ"]')!.value).toContain(
+      'Bước 2',
+    );
+
+    // Sửa nháp ở bước 2 rồi bấm Về danh mục -> hiện hộp xác nhận Bỏ thẻ chưa lưu?
+    const note2 = container.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung cho thẻ"]')!;
+    await act(async () => setFieldValue(note2, 'Nháp đang sửa ở bước 2'));
+    await act(async () => button('Về danh mục').click());
+    const dlgLeave = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+    expect(dlgLeave).not.toBeNull();
+    expect(dlgLeave.textContent).toContain('Bỏ thẻ chưa lưu?');
+    expect(close).not.toHaveBeenCalled();
+
+    // Hủy rời -> giữ nguyên; bấm lại và chấp nhận -> gọi close()
+    await act(async () => dlgLeave.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!.click());
+    expect(close).not.toHaveBeenCalled();
+
+    await act(async () => button('Về danh mục').click());
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('dialog.ash-confirm[open] [data-confirm="accept"]')!.click(),
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('gõ Space và tổ hợp Telex/VNI (isComposing, keyCode=229) trong InlineClozeDrawer không bị cướp phím và giữ nháp khi xoay màn hình', async () => {
+    const detail = makeStationDetail('r1');
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_get') return detail;
+      if (op === 'flashcard_list_decks') return [defaultDeck];
+      return undefined;
+    });
+
+    const run = makeRun514([
+      { node: 'n2', ordinal: 1, prompt: 'Xử trí triệu chứng thần kinh', revealed: true, mark: 'again', choice: '', elapsed: 3000 },
+    ]);
+
+    await act(async () =>
+      root.render(<Practice initial={run} open={vi.fn()} close={vi.fn()} />),
+    );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="osce-step-create-card-1"]')!.click(),
+    );
+
+    const drawer = container.querySelector('.rs-practice-cloze .inline-cloze-drawer')!;
+    const clozeField = drawer.querySelector<HTMLTextAreaElement>('textarea[aria-label="Nội dung thẻ Cloze"]')!;
+    const noteField = drawer.querySelector<HTMLInputElement>('input[aria-label="Ghi chú bổ sung cho thẻ"]')!;
+
+    await act(async () => {
+      clozeField.focus();
+      setFieldValue(clozeField, 'Nháp tiếng Việt {{c1::co giật}}');
+    });
+
+    for (const target of [clozeField, noteField]) {
+      target.focus();
+      const spaceEvt = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      const composingEvt = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+      Object.defineProperty(composingEvt, 'isComposing', { value: true });
+      const key229Evt = new KeyboardEvent('keydown', { key: 's', keyCode: 229, bubbles: true, cancelable: true });
+
+      target.dispatchEvent(spaceEvt);
+      target.dispatchEvent(composingEvt);
+      target.dispatchEvent(key229Evt);
+
+      expect(spaceEvt.defaultPrevented).toBe(false);
+      expect(composingEvt.defaultPrevented).toBe(false);
+      expect(key229Evt.defaultPrevented).toBe(false);
+    }
+
+    // Enter khi Telex/VNI đang composing trên nút Lưu vào FSRS bị chặn (không gửi flashcard_create_card)
+    const saveBtn = Array.from(drawer.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    )!;
+    const enterComposing = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    Object.defineProperty(enterComposing, 'isComposing', { value: true });
+    const enter229 = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true });
+    saveBtn.dispatchEvent(enterComposing);
+    saveBtn.dispatchEvent(enter229);
+    expect(enterComposing.defaultPrevented).toBe(true);
+    expect(enter229.defaultPrevented).toBe(true);
+    expect(mock).not.toHaveBeenCalledWith('flashcard_create_card', expect.anything());
+
+    // Xoay kích thước màn hình Red Magic Astra Dọc <-> Ngang giữ nguyên drawer và nội dung nháp
+    const resize = async (width: number, height: number) =>
+      act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+        window.dispatchEvent(new Event('resize'));
+      });
+    await resize(1440, 900);
+    await resize(900, 1440);
+    expect(container.querySelector('.rs-practice-cloze .inline-cloze-drawer')).not.toBeNull();
+    expect(
+      container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Nội dung thẻ Cloze"]')!.value,
+    ).toBe('Nháp tiếng Việt {{c1::co giật}}');
+  });
+});

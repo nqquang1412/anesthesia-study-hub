@@ -3564,6 +3564,24 @@ article.rs-node[data-tone='end'] .rs-vnode-chip {
 .rs-practice {
   max-width: min(100%, 76ch + var(--space-32) + var(--space-32));
 }
+.rs-practice-step-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  margin-top: var(--space-8);
+}
+.rs-practice-step-meta > p {
+  margin: 0;
+}
+.rs-practice-step-note {
+  display: block;
+  margin-top: var(--space-6);
+}
+.rs-practice-cloze {
+  margin-block: var(--space-16);
+}
 .rs-progress {
   padding-block: var(--space-10);
   border-block: 1px solid var(--border);

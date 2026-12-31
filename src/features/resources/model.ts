@@ -267,6 +267,7 @@ export type Catalog = {
 };
 export type Mark = 'known' | 'again' | 'skip';
 export type RecordStep = {
+  node?: string;
   prompt: string;
   ordinal: number;
   revealed: boolean;
