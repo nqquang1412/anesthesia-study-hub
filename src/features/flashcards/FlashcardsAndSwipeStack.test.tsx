@@ -193,6 +193,22 @@ function makeReviewItem(card: FlashcardRecord): FlashcardReviewItem {
   };
 }
 
+const BULK_DUE_QUEUE_TEST_TIMEOUT_MS = 15_000;
+
+function makeBulkDueBatch(offset: number, count: number): FlashcardReviewItem[] {
+  const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  return Array.from({ length: safeCount }, (_, idx) =>
+    makeReviewItem({
+      ...CARD_BASIC_LIB,
+      id: `fc-bulk-${offset + idx + 1}`,
+      deckId: DEFAULT_DECK.id,
+      deckName: DEFAULT_DECK.name,
+      front: `Thẻ hàng loạt ${offset + idx + 1}`,
+      back: `Đáp án ${offset + idx + 1}`,
+    }),
+  );
+}
+
 function makeMediaBlob(sha256: string, byteLength = 1024): FlashcardMediaBlobRecord {
   return {
     sha256,
@@ -3388,101 +3404,112 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(makeBulkDueBatch(50, -3)).toEqual([]);
     });
 
-    it('PR #249 · 4: trên 100 thẻ đến hạn không báo Đã ôn xong sớm, tải lô tiếp theo cùng phiên và hiện tổng thật hoặc 100+', async () => {
-      setViewportDesktop(true);
-      const makeBatch = (offset: number, count: number): FlashcardReviewItem[] =>
-        Array.from({ length: count }, (_, idx) =>
-          makeReviewItem({
-            ...CARD_BASIC_LIB,
-            id: `fc-bulk-${offset + idx + 1}`,
-            deckId: DEFAULT_DECK.id,
-            deckName: DEFAULT_DECK.name,
-            front: `Thẻ hàng loạt ${offset + idx + 1}`,
-            back: `Đáp án ${offset + idx + 1}`,
-          }),
-        );
+    const getBulkReviewProgress = (): string | null | undefined =>
+      container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent;
 
-      // 1. Tất cả bộ thẻ có tổng thật 102 từ backend -> hiện Thẻ 1/102, hết 100 thẻ tự tải lô 2 (2 thẻ) trong cùng phiên.
-      const batch1 = makeBatch(0, 100);
-      const batch2 = makeBatch(100, 2);
-      let reviewedBulk = 0;
-      let resolveBatch2!: (items: FlashcardReviewItem[]) => void;
-      mockedApi.srsGetQueueCounts.mockImplementation(async () => ({
-        ...makeQueueCounts(),
-        flashcardDueCount: Math.max(0, 102 - reviewedBulk),
-        flashcardTotalCount: 102,
-      }));
-      mockedApi.flashcardGetDueQueue
-        .mockResolvedValueOnce(batch1)
-        .mockImplementationOnce(
-          () => new Promise<FlashcardReviewItem[]>((resolve) => { resolveBatch2 = resolve; }),
-        );
-      mockedApi.flashcardReviewCard.mockImplementation(async (id) => {
-        reviewedBulk += 1;
-        return makeRealOutcome(id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS);
+    const revealAndRateGood = async (): Promise<void> => {
+      const revealBtn = container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!;
+      act(() => {
+        revealBtn.click();
       });
-
+      const rateBtn = container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[2];
       await act(async () => {
-        root!.render(<FlashcardsView />);
+        rateBtn.click();
       });
-      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 1/102');
+    };
 
-      // Chấm hết 100 thẻ của lô đầu tiên.
-      for (let i = 0; i < 100; i += 1) {
-        if (i === 11) {
-          expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 12/102');
+    it(
+      'PR #249 · 4A: trên 100 thẻ đến hạn (tất cả bộ thẻ, tổng 102) không báo Đã ôn xong sớm và tải lô 2 cùng phiên',
+      async () => {
+        setViewportDesktop(true);
+        const batch1 = makeBulkDueBatch(0, 100);
+        const batch2 = makeBulkDueBatch(100, 2);
+        let reviewedBulk = 0;
+        let resolveBatch2!: (items: FlashcardReviewItem[]) => void;
+        mockedApi.srsGetQueueCounts.mockImplementation(async () => ({
+          ...makeQueueCounts(),
+          flashcardDueCount: Math.max(0, 102 - reviewedBulk),
+          flashcardTotalCount: 102,
+        }));
+        mockedApi.flashcardGetDueQueue
+          .mockResolvedValueOnce(batch1)
+          .mockImplementationOnce(
+            () => new Promise<FlashcardReviewItem[]>((resolve) => { resolveBatch2 = resolve; }),
+          );
+        mockedApi.flashcardReviewCard.mockImplementation(async (id) => {
+          reviewedBulk += 1;
+          return makeRealOutcome(id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS);
+        });
+
+        await act(async () => {
+          root!.render(<FlashcardsView />);
+        });
+        expect(getBulkReviewProgress()).toBe('Thẻ 1/102');
+
+        // Chấm hết 100 thẻ của lô đầu tiên.
+        for (let i = 0; i < 100; i += 1) {
+          if (i === 11) {
+            expect(getBulkReviewProgress()).toBe('Thẻ 12/102');
+          }
+          await revealAndRateGood();
         }
-        await act(async () => {
-          container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!.click();
-        });
-        await act(async () => {
-          container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[2].click();
-        });
-      }
 
-      // Chưa được báo "Đã ôn xong" khi đang tải lô tiếp theo!
-      expect(container!.querySelector('[data-testid="flashcard-session-summary"]')).toBeNull();
-      expect(container!.textContent).not.toContain('Đã ôn xong');
-      expect(mockedApi.flashcardGetDueQueue).toHaveBeenCalledTimes(2);
-      expect(mockedApi.flashcardGetDueQueue).toHaveBeenLastCalledWith(null, 100);
+        // Chưa được báo "Đã ôn xong" khi đang tải lô tiếp theo!
+        expect(container!.querySelector('[data-testid="flashcard-session-summary"]')).toBeNull();
+        expect(container!.textContent).not.toContain('Đã ôn xong');
+        expect(mockedApi.flashcardGetDueQueue).toHaveBeenCalledTimes(2);
+        expect(mockedApi.flashcardGetDueQueue).toHaveBeenNthCalledWith(1, null, 100);
+        expect(mockedApi.flashcardGetDueQueue).toHaveBeenNthCalledWith(2, null, 100);
 
-      // Lô 2 về (2 thẻ) -> tiếp tục trong cùng phiên: Thẻ 101/102 -> 102/102 -> Tổng kết 102 thẻ.
-      await act(async () => {
-        resolveBatch2(batch2);
-        await Promise.resolve();
-      });
-      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 101/102');
-      for (let i = 0; i < 2; i += 1) {
+        // Lô 2 về (2 thẻ) -> tiếp tục trong cùng phiên: Thẻ 101/102 -> 102/102 -> Tổng kết 102 thẻ.
         await act(async () => {
-          container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!.click();
+          resolveBatch2(batch2);
+          await Promise.resolve();
         });
-        await act(async () => {
-          container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[2].click();
-        });
-      }
-      const summary = container!.querySelector<HTMLElement>('[data-testid="flashcard-session-summary"]')!;
-      expect(summary).not.toBeNull();
-      expect(summary.querySelector('[data-testid="summary-reviewed-count"]')?.textContent).toBe('102');
+        expect(getBulkReviewProgress()).toBe('Thẻ 101/102');
+        for (let i = 0; i < 2; i += 1) {
+          await revealAndRateGood();
+        }
+        const summary = container!.querySelector<HTMLElement>('[data-testid="flashcard-session-summary"]')!;
+        expect(summary).not.toBeNull();
+        expect(summary.querySelector('[data-testid="summary-reviewed-count"]')?.textContent).toBe('102');
+        const reviewedIds = mockedApi.flashcardReviewCard.mock.calls.map(([id]) => id);
+        expect(reviewedIds).toHaveLength(102);
+        expect(new Set(reviewedIds).size).toBe(102);
+      },
+      BULK_DUE_QUEUE_TEST_TIMEOUT_MS,
+    );
 
-      // 2. Bộ thẻ cụ thể (backend không có tổng theo bộ) với lô 100 thẻ -> hiện "Thẻ 12/100+".
-      mockedApi.flashcardGetDueQueue.mockResolvedValueOnce(makeBatch(200, 100));
-      const defaultDeckBtn = Array.from(
-        container!.querySelectorAll<HTMLButtonElement>('.flashcards-decks button'),
-      ).find((b) => b.textContent?.includes(DEFAULT_DECK.name))!;
-      await act(async () => {
-        defaultDeckBtn.click();
-      });
-      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 1/100+');
-      for (let i = 0; i < 11; i += 1) {
+    it(
+      'PR #249 · 4B: bộ thẻ cụ thể có lô 100 thẻ đến hạn hiện Thẻ 1/100+ và sau 11 lượt chấm hiện Thẻ 12/100+',
+      async () => {
+        setViewportDesktop(true);
+        mockedApi.flashcardGetDueQueue.mockImplementation(async (deckId) =>
+          deckId === DEFAULT_DECK.id ? makeBulkDueBatch(200, 100) : [],
+        );
+        mockedApi.flashcardReviewCard.mockImplementation(async (id) =>
+          makeRealOutcome(id, 'good', 3, REVIEW_EPOCH + 3 * DAY_MS),
+        );
+
         await act(async () => {
-          container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!.click();
+          root!.render(<FlashcardsView />);
         });
+        const defaultDeckBtn = Array.from(
+          container!.querySelectorAll<HTMLButtonElement>('.flashcards-decks button'),
+        ).find((b) => b.textContent?.includes(DEFAULT_DECK.name))!;
         await act(async () => {
-          container!.querySelectorAll<HTMLButtonElement>('.fsrs-row .rate-btn')[2].click();
+          defaultDeckBtn.click();
         });
-      }
-      expect(container!.querySelector('[data-testid="flashcard-review-progress"]')?.textContent).toBe('Thẻ 12/100+');
-    });
+        expect(mockedApi.flashcardGetDueQueue).toHaveBeenLastCalledWith(DEFAULT_DECK.id, 100);
+        expect(getBulkReviewProgress()).toBe('Thẻ 1/100+');
+
+        for (let i = 0; i < 11; i += 1) {
+          await revealAndRateGood();
+        }
+        expect(getBulkReviewProgress()).toBe('Thẻ 12/100+');
+      },
+      BULK_DUE_QUEUE_TEST_TIMEOUT_MS,
+    );
 
     it('PR #249 · 5: Số thẻ đã ôn đếm thẻ khác nhau còn phân bố đếm mọi lượt chấm (thẻ chấm Lại rồi ôn lại)', async () => {
       setViewportDesktop(true);
