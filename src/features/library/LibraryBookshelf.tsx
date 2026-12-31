@@ -1,4 +1,5 @@
 import { useBackLayer } from '../../lib/backStack';
+import { useModal } from '../../lib/useModal';
 import { useConfirm, useDraftBack } from '../../components/ConfirmDialog';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import { bookEditions } from '../../lib/bookEditions';
@@ -18,6 +19,7 @@ import {
 import {
   type FormEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -115,6 +117,7 @@ export function LibraryBookshelf({
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('all');
   const [shelfSort, setShelfSort] = useState<ShelfSort>('recent');
   const [popoverFlipUp, setPopoverFlipUp] = useState(false);
+  const [popoverAlignLeft, setPopoverAlignLeft] = useState(false);
 
   const viewportWidth = useViewportWidth();
   const useActionSheet = !desktopHost() && viewportWidth < 768;
@@ -229,13 +232,32 @@ export function LibraryBookshelf({
   const activeMenuBookId = activeMenuBook?.id ?? null;
 
   useEffect(() => {
+    if (books.length < 2 && shelfFilter !== 'all') {
+      setShelfFilter('all');
+    }
+  }, [books.length, shelfFilter]);
+
+  useEffect(() => {
     if (menuBookId && !activeMenuBookId) {
       setOpenMenuBookId(null);
       setConfirmDeleteId(null);
     }
   }, [menuBookId, activeMenuBookId]);
 
-  useBackLayer(!!activeMenuBookId, () => {
+  const isSheetOpen = Boolean(activeMenuBook && useActionSheet);
+  const isDeletingBookRef = useRef(isDeletingBook);
+  isDeletingBookRef.current = isDeletingBook;
+
+  const handleSheetBack = useCallback(() => {
+    if (!isDeletingBookRef.current) {
+      setOpenMenuBookId(null);
+      setConfirmDeleteId(null);
+    }
+  }, []);
+
+  const sheetDialogRef = useModal(isSheetOpen, handleSheetBack);
+
+  useBackLayer(Boolean(activeMenuBookId && !useActionSheet), () => {
     if (!isDeletingBook) {
       setOpenMenuBookId(null);
       setConfirmDeleteId(null);
@@ -260,15 +282,15 @@ export function LibraryBookshelf({
   const dismissMetadata = useDraftBack(!!editing, metadataDirty, closeMetadata, isSavingMeta || deletingEditedBook);
 
   useEffect(() => {
-    if (!activeMenuBookId) {
+    if (!activeMenuBookId || useActionSheet) {
       return;
     }
     const handleOutsidePointerDown = (event: PointerEvent) => {
+      if (isDeletingBook) return;
       const target = event.target as Node | null;
       if (target instanceof Element && target.closest('dialog.ash-confirm')) return;
       const activeCard = shelfRef.current?.querySelector(`[data-library-book-card="${activeMenuBookId}"]`);
-      const activeSheet = shelfRef.current?.querySelector(`[data-library-book-sheet="${activeMenuBookId}"]`);
-      if (target && (activeCard?.contains(target) || activeSheet?.contains(target))) {
+      if (target && activeCard?.contains(target)) {
         return;
       }
       setOpenMenuBookId(null);
@@ -276,7 +298,7 @@ export function LibraryBookshelf({
     };
     document.addEventListener('pointerdown', handleOutsidePointerDown);
     return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
-  }, [activeMenuBookId]);
+  }, [activeMenuBookId, useActionSheet, isDeletingBook]);
 
   const totalPages = useMemo(
     () => books.reduce((sum, b) => sum + b.pageCount, 0),
@@ -311,8 +333,10 @@ export function LibraryBookshelf({
       const shelfRect = shelf.getBoundingClientRect();
       const btnRect = trigger.getBoundingClientRect();
       setPopoverFlipUp(shelfRect.height > 0 && shelfRect.bottom - btnRect.bottom < 168);
+      setPopoverAlignLeft(shelfRect.width > 0 && btnRect.right - shelfRect.left < 216);
     } else {
       setPopoverFlipUp(false);
+      setPopoverAlignLeft(false);
     }
     setConfirmDeleteId(null);
     setOpenMenuBookId(bookId);
@@ -417,6 +441,7 @@ export function LibraryBookshelf({
         <button
           type="button"
           role="menuitem"
+          data-initial-focus=""
           onClick={() => openBookFromShelf(book.id)}
           className="ash-btn shelf-sheet-primary min-h-touch w-full text-label"
           data-variant="primary"
@@ -566,7 +591,7 @@ export function LibraryBookshelf({
 
           {showToolbar && (
             <div className="shelf-toolbar-row flex flex-wrap items-center gap-2">
-              <div className="shelf-search-wrap relative flex min-w-0 max-w-full flex-1 items-center">
+              <div className="shelf-search-wrap relative flex min-w-0 max-w-full items-center">
                 <label className="shelf-search-field relative flex min-w-0 max-w-full flex-1 items-center md:min-w-60">
                   <Search
                     size={16}
@@ -603,7 +628,7 @@ export function LibraryBookshelf({
 
               {(readingCount > 0 || highlightBooksCount > 0 || shelfFilter !== 'all') && (
                 <RadioGroup
-                  className="ash-seg-group shelf-filter-group shrink-0"
+                  className="ash-seg-group shelf-filter-group"
                   aria-label="Lọc giáo trình"
                 >
                   <Radio
@@ -780,7 +805,7 @@ export function LibraryBookshelf({
                   </div>
                 </div>
 
-                <div className="shelf-resume-info min-w-0 flex-1">
+                <div className="shelf-resume-info min-w-0">
                   <div className="shelf-resume-title shelf-text-primary text-body font-semibold">
                     {primaryReadingBook.title}
                   </div>
@@ -1076,6 +1101,7 @@ export function LibraryBookshelf({
                         <div
                           role="menu"
                           data-flip={popoverFlipUp ? 'up' : undefined}
+                          data-align={popoverAlignLeft ? 'left' : undefined}
                           aria-label={`Thao tác với ${accessibleTitle}`}
                           className="book-card-popover"
                         >
@@ -1090,58 +1116,65 @@ export function LibraryBookshelf({
           </div>
         )}
 
-        {/* Touch Portrait Action Bottom Sheet */}
-        {activeMenuBook && useActionSheet && (
-          <div
-            className="shelf-sheet-backdrop"
+        {/* Touch Portrait Action Bottom Sheet (native top-layer <dialog>) */}
+        {isSheetOpen && activeMenuBook && (
+          <dialog
+            ref={sheetDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Tùy chọn cho ${activeMenuAccessibleTitle}`}
+            data-library-book-sheet={activeMenuBook.id}
+            className="shelf-action-sheet"
             onClick={(event) => {
-              if (event.target === event.currentTarget && !isDeletingBook) {
+              if (event.target !== event.currentTarget || isDeletingBook) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const inside =
+                event.clientX >= rect.left &&
+                event.clientX <= rect.right &&
+                event.clientY >= rect.top &&
+                event.clientY <= rect.bottom;
+              if (!inside || (rect.width === 0 && rect.height === 0)) {
                 setConfirmDeleteId(null);
                 setOpenMenuBookId(null);
               }
             }}
           >
-            <div
-              data-library-book-sheet={activeMenuBook.id}
-              className="shelf-action-sheet"
-            >
-              <div className="sheet-handle" aria-hidden="true" />
-              <div className="shelf-sheet-head">
-                <div className="min-w-0 flex-1">
-                  <div className="shelf-text-primary text-body font-semibold">
-                    {activeMenuBook.title}
-                  </div>
-                  <div className="shelf-text-muted num text-label">
-                    {activeMenuBook.authors ? `${activeMenuBook.authors} · ` : ''}
-                    {activeMenuBook.pageCount.toLocaleString('vi-VN')} trang ·{' '}
-                    {formatBytesVi(activeMenuBook.fileSizeBytes)}
-                  </div>
+            <div className="sheet-handle" aria-hidden="true" />
+            <div className="shelf-sheet-head">
+              <div className="min-w-0 flex-1">
+                <div className="shelf-text-primary text-body font-semibold">
+                  {activeMenuBook.title}
                 </div>
-                <button
-                  type="button"
-                  aria-label="Đóng tùy chọn sách"
-                  onClick={() => {
-                    if (!isDeletingBook) {
-                      setConfirmDeleteId(null);
-                      setOpenMenuBookId(null);
-                    }
-                  }}
-                  className="ash-btn min-h-touch min-w-12"
-                  data-variant="ghost"
-                  data-size="icon"
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
+                <div className="shelf-text-muted num text-label">
+                  {activeMenuBook.authors ? `${activeMenuBook.authors} · ` : ''}
+                  {activeMenuBook.pageCount.toLocaleString('vi-VN')} trang ·{' '}
+                  {formatBytesVi(activeMenuBook.fileSizeBytes)}
+                </div>
               </div>
-              <div
-                role="menu"
-                aria-label={`Thao tác với ${activeMenuAccessibleTitle}`}
-                className="shelf-sheet-actions"
+              <button
+                type="button"
+                aria-label="Đóng tùy chọn sách"
+                onClick={() => {
+                  if (!isDeletingBook) {
+                    setConfirmDeleteId(null);
+                    setOpenMenuBookId(null);
+                  }
+                }}
+                className="ash-btn min-h-touch min-w-12"
+                data-variant="ghost"
+                data-size="icon"
               >
-                {renderMenuActions(activeMenuBook, activeMenuAccessibleTitle, true)}
-              </div>
+                <X size={16} aria-hidden="true" />
+              </button>
             </div>
-          </div>
+            <div
+              role="menu"
+              aria-label={`Thao tác với ${activeMenuAccessibleTitle}`}
+              className="shelf-sheet-actions"
+            >
+              {renderMenuActions(activeMenuBook, activeMenuAccessibleTitle, true)}
+            </div>
+          </dialog>
         )}
       </div>
     </>

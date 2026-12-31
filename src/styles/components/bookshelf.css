@@ -1,8 +1,6 @@
 /* Visual Bookshelf · Kệ Bảo tàng Thuần Bìa 3:4 chuẩn Swiss 1fr */
 .library-shelf {
   overflow-wrap: anywhere;
-  container-type: inline-size;
-  container-name: bookshelf;
 }
 .library-shelf > * { flex-shrink: 0; }
 
@@ -30,6 +28,7 @@
 
 .shelf-search-wrap {
   min-width: 0;
+  flex: 1 1 min(100%, 15rem);
 }
 
 .shelf-search-icon {
@@ -60,6 +59,11 @@
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: max-content;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
 .shelf-filter-opt {
@@ -106,6 +110,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  flex: 1 1 12rem;
+  min-width: min(100%, 10rem);
 }
 
 .shelf-resume-title {
@@ -131,6 +137,7 @@
 .shelf-resume-cta {
   flex-shrink: 0;
   white-space: nowrap;
+  width: 100%;
 }
 
 .shelf-resume-peers {
@@ -213,6 +220,9 @@
 }
 
 @media (width >= 600px) {
+  .shelf-resume-cta {
+    width: auto;
+  }
   .bookshelf-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-24) var(--space-16);
@@ -476,23 +486,26 @@
   bottom: calc(100% + var(--space-4));
 }
 
-/* Bottom Sheet cảm ứng cho màn dọc tablet/điện thoại */
-.shelf-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: var(--scrim);
+.book-card-popover[data-align="left"] {
+  right: auto;
+  left: 0;
 }
 
-.shelf-action-sheet {
+/* Bottom Sheet cảm ứng top-layer cho màn dọc tablet/điện thoại */
+dialog.shelf-action-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  margin: auto auto 0;
   width: 100%;
   max-width: 34rem;
+  max-height: calc(100dvh - var(--space-24));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: var(--z-modal);
   border-radius: var(--radius-16) var(--radius-16) 0 0;
   border-top: 1px solid var(--border-strong);
   border-inline: 1px solid var(--border-strong);
+  border-bottom: 0;
   background: var(--bg-card);
   color: var(--text-primary);
   box-shadow: var(--shadow-3);
@@ -500,6 +513,14 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
+}
+
+dialog.shelf-action-sheet:not([open]) {
+  display: none;
+}
+
+dialog.shelf-action-sheet::backdrop {
+  background: var(--scrim);
 }
 
 .shelf-sheet-head {

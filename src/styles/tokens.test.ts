@@ -1346,3 +1346,23 @@ it('#464 · dialog.restore-preflight.overlay-fullscreen cộng thêm --space-4 �
   expect(imeOverlay.decls.has('max-height')).toBe(false);
   expect(tokensCss).toContain('--space-4: 4px;');
 });
+
+it('#489 · .library-shelf không bật container-type gây kẹt modal và .floating-pill kèm đủ -webkit-backdrop-filter', () => {
+  const shelfSheet = parse(readSourceCss('src/styles/components/bookshelf.css'));
+  let shelfHasContainerType = false;
+  let dialogSheetUsesTopLayer = false;
+  shelfSheet.walkRules(rule => {
+    if (rule.selectors.some(s => s.trim() === '.library-shelf')) {
+      rule.walkDecls(/^container(-type)?$/, () => { shelfHasContainerType = true; });
+    }
+    if (rule.selectors.some(s => s.trim() === 'dialog.shelf-action-sheet')) {
+      dialogSheetUsesTopLayer = true;
+    }
+  });
+  expect(shelfHasContainerType).toBe(false);
+  expect(dialogSheetUsesTopLayer).toBe(true);
+
+  const mobileNavCss = readSourceCss('src/styles/components/mobile-navigation.css');
+  expect(mobileNavCss).toContain('-webkit-backdrop-filter: blur(16px) saturate(1.25);');
+  expect(mobileNavCss).toContain('-webkit-backdrop-filter: none;');
+});
