@@ -278,22 +278,88 @@
 }
 
 .exam-missed-cards-face {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
   padding: var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
   background: var(--surface-paper-bg);
+  color: var(--surface-paper-fg);
 }
 
-.exam-missed-cards-front {
+.exam-missed-cards-front,
+.exam-missed-cards-back {
   margin: 0;
   font-size: var(--type-body);
   line-height: var(--type-body-lh);
-  color: var(--text-primary);
+  color: var(--surface-paper-fg);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
-.exam-missed-cards-preview-actions {
+.exam-missed-cards-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--border);
+}
+
+.exam-missed-cards-face-label {
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.exam-missed-cards-complete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-paper-bg);
+  color: var(--surface-paper-fg);
+}
+
+.exam-missed-cards-complete-title {
+  margin: 0;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
+  color: var(--surface-paper-fg);
+}
+
+.exam-missed-cards-preview-actions,
+.exam-missed-cards-session-actions,
+.exam-missed-cards-primary-actions,
+.exam-missed-cards-secondary-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
+}
+
+.exam-missed-cards-session-actions {
+  justify-content: space-between;
+}
+
+@container (width < 36rem) {
+  .exam-missed-cards-session-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exam-missed-cards-primary-actions,
+  .exam-missed-cards-secondary-actions {
+    width: 100%;
+  }
+
+  .exam-missed-cards-primary-actions > button,
+  .exam-missed-cards-secondary-actions > button,
+  .exam-missed-cards-session-actions > button {
+    flex: 1 1 auto;
+  }
 }
