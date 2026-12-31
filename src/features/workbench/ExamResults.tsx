@@ -5,6 +5,10 @@ import { formatAccuracyVi, formatPercentVi } from '../../lib/formatAccuracyVi';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
 import { ExamInsights } from './ExamInsights';
 import {
+  ExamMissedCardsCram,
+  isOfficialSubmittedExamSession,
+} from './ExamMissedCardsCram';
+import {
   seconds, topicScores, weakestTopics, type ReviewFilter, type ReviewGroups, type TopicScore,
 } from './examStatistics';
 import { QuestionNav } from './QuestionNav';
@@ -67,14 +71,16 @@ interface ResultsProps extends Pick<SubmittedSessionSummaryProps, 'isSessionBusy
   'onStartCramMissed' | 'onStartTutorMissed' | 'onCreateClozeForItem' | 'followupError'> {
   state: StudySessionStateDto;
   groups: ReviewGroups;
+  isStrictExam?: boolean;
+  missedCardsRefreshSeq?: number;
   onSetup: () => void;
   onReview: (filter: ReviewFilter, ordinal: number) => void;
   children?: ReactNode;
 }
 
 export function ExamResults({
-  state, groups, isSessionBusy, loadingClozeOrdinal, onSetup, onReview, onCreateClozeForItem,
-  onStartTutorMissed, onStartCramMissed, followupError, children,
+  state, groups, isSessionBusy, loadingClozeOrdinal, isStrictExam = false, missedCardsRefreshSeq = 0,
+  onSetup, onReview, onCreateClozeForItem, onStartTutorMissed, onStartCramMissed, followupError, children,
 }: ResultsProps) {
   const [filter, setFilter] = useState<ReviewFilter>('all');
   const [expanded, setExpanded] = useState(false);
@@ -100,6 +106,8 @@ export function ExamResults({
   const focus = rows.reduce((ms, row) => ms + row.focusMs, 0);
   const busy = isSessionBusy || loadingClozeOrdinal != null;
   const complete = totalItems > 0 && correctCount + incorrectCount + unansweredCount === totalItems;
+  const showMissedCardsCram =
+    hasList && isOfficialSubmittedExamSession(session, missed.length, isStrictExam);
   return (
     <section data-testid="submitted-session-summary" className="exam-results" aria-label="Kết quả Thi thử">
       <header>
@@ -200,10 +208,22 @@ export function ExamResults({
                 <span>Tạo thẻ và ôn cấp tốc · {missed.length} câu sai hoặc bỏ trống</span>
                 <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
               </summary>
-              <button type="button" className="ash-btn min-h-touch" data-variant="secondary" data-testid="summary-cram-missed-btn" disabled={busy}
-                onClick={() => onStartCramMissed([...new Set(missed.map(item => item.questionId))])}>
-                Ôn cấp tốc, không cập nhật FSRS
-              </button>
+              <div className="exam-followup-actions">
+                <button type="button" className="ash-btn min-h-touch" data-variant="secondary" data-testid="summary-cram-missed-btn" disabled={busy}
+                  onClick={() => onStartCramMissed([...new Set(missed.map(item => item.questionId))])}>
+                  Ôn cấp tốc, không cập nhật FSRS
+                </button>
+                {showMissedCardsCram && (
+                  <ExamMissedCardsCram
+                    session={session}
+                    missedCount={missed.length}
+                    expanded={expanded}
+                    isStrictExam={isStrictExam}
+                    disabled={busy}
+                    refreshSeq={missedCardsRefreshSeq}
+                  />
+                )}
+              </div>
               {expanded && <MissedItems items={missed} isSessionBusy={busy} loadingClozeOrdinal={loadingClozeOrdinal}
                 onJumpToItem={ordinal => onReview('missed', ordinal)} onCreateClozeForItem={onCreateClozeForItem} />}
             </details>
