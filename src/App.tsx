@@ -1462,12 +1462,12 @@ export function App() {
   }, []);
 
   const handleOpenBookFromDashboard = useCallback(
-    (bookId: string, pageIndex?: number) => {
+    (bookId: string, pageIndex?: number, highlightId?: string | null) => {
       if (navigationLockedRef.current) {
         return;
       }
       if (typeof pageIndex === 'number') {
-        handleJumpToLibrary(bookId, pageIndex);
+        handleJumpToLibrary(bookId, pageIndex, highlightId);
       } else {
         handleOpenBookFromPalette(bookId);
       }

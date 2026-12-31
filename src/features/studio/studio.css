@@ -78,6 +78,46 @@
   align-items: center;
   gap: var(--space-8);
 }
+.studio-card-filter-bar,
+.studio-card-filter-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+/* grid-column chỉ có hiệu lực khi .studio-report-head chuyển sang grid ở màn ngang thấp; đặt ngoài @media để giữ nguyên mốc ds-debt.json. */
+.studio-report-head > .studio-card-filter-bar {
+  grid-column: 1 / -1;
+}
+.studio-card-filter-status {
+  color: var(--text-secondary);
+}
+.studio-card-badge {
+  display: block;
+  width: fit-content;
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
+  font-weight: 600;
+}
+.studio-empty-filter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-14) 0;
+}
+.studio-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  flex-shrink: 0;
+}
 .studio-list {
   overflow: auto;
   flex: 1 1 auto;

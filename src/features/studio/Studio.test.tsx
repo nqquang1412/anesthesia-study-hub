@@ -26,6 +26,7 @@ vi.mock('../../lib/tauriApi', () => ({
       },
     ]),
     flashcardCreateCard: vi.fn(),
+    flashcardCountsByQuestions: vi.fn(async () => ({})),
   },
 }));
 vi.mock('./ImageReview', () => ({ ImageReview: () => null }));
@@ -52,6 +53,7 @@ beforeEach(async () => {
     return { total: 51, topics: {}, lessons: {}, samples: 5, asOf: 100,
       rows: ids.map(id => ({ id, title: id, topic: 'A', reasons: [] })) };
   });
+  vi.mocked(ashApi.flashcardCountsByQuestions).mockResolvedValue({});
   await act(async () => root.render(<Studio resume={vi.fn()} />));
   host.querySelector<HTMLButtonElement>('.studio-trigger')!.focus();
   await click('Điểm yếu');
@@ -507,4 +509,437 @@ it('không khóa Ôn cấp tốc trong Điểm yếu khi phiên practice:cram tr
   expect(checkbox?.disabled).toBe(false);
   expect(rowCramBtn?.disabled).toBe(false);
   expect(host.textContent).not.toContain('Quay lại phiên tạm');
+});
+
+const flush = async () => act(async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+});
+
+it('#496 · Studio chỉ đếm thẻ của trang hiện tại, hiện huy hiệu, lọc "Chưa có thẻ" và cập nhật ngay sau khi lưu Cloze', async () => {
+  const page1Rows = Array.from({ length: 50 }, (_, idx) => {
+    const qid = 101 + idx;
+    return {
+      id: String(qid),
+      questionId: qid,
+      title: `Câu ${qid}`,
+      topic: 'Đường thở',
+      lesson: 'Bài 1',
+      reasons: ['Hay sai'],
+      updated: false,
+      evidence: '',
+      revision: 1,
+    };
+  });
+  const page2Rows = [
+    {
+      id: '201',
+      questionId: 201,
+      title: 'Câu 201',
+      topic: 'Đường thở',
+      lesson: 'Bài 2',
+      reasons: ['Hay sai'],
+      updated: false,
+      evidence: '',
+      revision: 1,
+    },
+  ];
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === 'studio_card_action') return null;
+    if (cmd === 'studio_cram') return { items: [], removed: 0, added: 0 };
+    const { filter } = args as { filter: { offset: number } };
+    return {
+      total: 51,
+      topics: { T1: 'Đường thở' },
+      lessons: {},
+      samples: 51,
+      underSampled: 0,
+      skipped: 0,
+      asOf: 100,
+      rows: filter.offset ? page2Rows : page1Rows,
+    };
+  });
+  vi.mocked(ashApi.flashcardCountsByQuestions)
+    .mockResolvedValueOnce({ '101': 2, '103': 1 })
+    .mockResolvedValueOnce({ '101': 2, '102': 1, '103': 1 })
+    .mockResolvedValueOnce({ '201': 3 });
+  vi.mocked(ashApi.qbankGetPreviewQuestion).mockResolvedValueOnce({
+    questionId: 102,
+    revisionId: 12,
+    externalId: 'AW-102',
+    moduleName: 'Đường thở',
+    lessonName: 'Bài 1',
+    difficulty: 3,
+    stem: 'Câu hỏi kiểm thử 102.',
+    stemTermSpans: [],
+    options: [
+      { ordinal: 1, optionLabel: 'A', optionText: 'Lựa chọn A', isCorrect: true, rationale: 'Đúng.' },
+    ],
+    attendingTip: 'Mẹo 102.',
+    keyLearningPoint: 'Điểm nhớ 102 video laryngoscope.',
+    keyLearningTermSpans: [],
+    referenceSource: "Miller's Anesthesia",
+    media: [],
+  });
+  vi.mocked(ashApi.flashcardCreateCard).mockResolvedValueOnce({
+    id: 'fc-102',
+    deckId: 'deck-default',
+    deckName: 'Bộ thẻ mặc định',
+    cardType: 'cloze',
+    front: '...',
+    back: '',
+    clozeTemplate: 'Điểm nhớ 102 {{c1::video laryngoscope}}.',
+    extraNote: null,
+    imageRefs: [],
+    sourceKind: 'qbank',
+    sourceRef: {},
+    sourceQuestionId: 102,
+    sourceHighlightId: null,
+    bookId: null,
+    bookTitle: null,
+    pageIndex: null,
+    isSuspended: false,
+    dueEpochMs: 1000,
+    createdMs: 1000,
+    updatedMs: 1000,
+  });
+
+  await act(async () => {
+    root.render(<Studio key="counts-loop" resume={vi.fn()} onOpenQuestion={vi.fn()} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+  await flush();
+
+  // Chỉ truyền tối đa 50 ID của trang hiện tại, không truyền trang 2 (201).
+  const firstCallIds = vi.mocked(ashApi.flashcardCountsByQuestions).mock.calls[0][0];
+  expect(firstCallIds).toHaveLength(50);
+  expect(firstCallIds[0]).toBe(101);
+  expect(firstCallIds[49]).toBe(150);
+  expect(firstCallIds).not.toContain(201);
+
+  expect(host.querySelector('[data-testid="studio-row-card-count-101"]')?.textContent).toBe('Đã có 2 thẻ');
+  expect(host.querySelector('[data-testid="studio-row-card-count-103"]')?.textContent).toBe('Đã có 1 thẻ');
+  expect(host.querySelector('[data-testid="studio-row-card-count-102"]')).toBeNull();
+
+  // Lọc "Chưa có thẻ" ẩn 101 và 103, còn 48 dòng.
+  const withoutCardRadio = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc theo thẻ FSRS-5"] button')][1];
+  expect(withoutCardRadio.textContent).toContain('Chưa có thẻ (48)');
+  await act(async () => withoutCardRadio.click());
+  expect(host.querySelectorAll('.studio-list article')).toHaveLength(48);
+
+  // "Chọn 10 mục đầu" chỉ chọn 10 dòng đang hiển thị (102, 104..112) và idempotent.
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="studio-select-first-10"]')!.click());
+  expect(host.querySelector('footer [role="status"]')?.textContent).toContain('Đã chọn 10');
+  const checkedTitles = [...host.querySelectorAll('.studio-list article')]
+    .filter(a => a.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
+    .map(a => a.querySelector('strong')?.textContent);
+  expect(checkedTitles).toHaveLength(10);
+  expect(checkedTitles[0]).toBe('Câu 102');
+  expect(checkedTitles).not.toContain('Câu 101');
+  expect(checkedTitles).not.toContain('Câu 103');
+
+  // Lưu Cloze cho câu 102 -> đồng bộ lại ngay, câu 102 rời nhóm "Chưa có thẻ" (48 -> 47).
+  const firstClozeBtn = [...host.querySelectorAll<HTMLButtonElement>('.studio-row-actions button')].find(
+    b => b.textContent === 'Tạo Cloze',
+  )!;
+  await act(async () => firstClozeBtn.click());
+  const drawer = host.querySelector('.inline-cloze-drawer')!;
+  const wrapBtn = [...drawer.querySelectorAll('button')].find(b => b.textContent?.includes('Bọc {{c1::...}}'))!;
+  await act(async () => wrapBtn.click());
+  const saveBtn = [...drawer.querySelectorAll('button')].find(b => b.textContent?.includes('Lưu vào FSRS'))!;
+  await act(async () => saveBtn.click());
+  await flush();
+  await act(async () => drawer.querySelector<HTMLButtonElement>('[aria-label="Đóng khung tạo thẻ"]')!.click());
+  expect(host.querySelectorAll('.studio-list article')).toHaveLength(47);
+  expect(withoutCardRadio.textContent).toContain('Chưa có thẻ (47)');
+
+  // Quay lại "Tất cả" thấy ngay badge "Đã có 1 thẻ" trên câu 102.
+  const allRadio = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc theo thẻ FSRS-5"] button')][0];
+  await act(async () => allRadio.click());
+  expect(host.querySelector('[data-testid="studio-row-card-count-102"]')?.textContent).toBe('Đã có 1 thẻ');
+
+  // Chuyển sang trang 2 chỉ gọi IPC cho [201].
+  await click('Sau');
+  await flush();
+  expect(vi.mocked(ashApi.flashcardCountsByQuestions).mock.calls.at(-1)?.[0]).toEqual([201]);
+  expect(host.querySelector('[data-testid="studio-row-card-count-201"]')?.textContent).toBe('Đã có 3 thẻ');
+});
+
+it('#496 · Studio lỗi hoặc payload sai kiểu từ flashcardCountsByQuestions giữ đủ dòng, báo trung thực và phục hồi khi Thử lại', async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') return null;
+    return {
+      total: 2,
+      topics: {},
+      lessons: {},
+      samples: 5,
+      underSampled: 0,
+      skipped: 0,
+      asOf: 100,
+      rows: [
+        { id: '101', questionId: 101, title: 'Câu 101', topic: 'A', lesson: '', reasons: [], updated: false, evidence: '', revision: 1 },
+        { id: '102', questionId: 102, title: 'Câu 102', topic: 'A', lesson: '', reasons: [], updated: false, evidence: '', revision: 1 },
+      ],
+    };
+  });
+  vi.mocked(ashApi.flashcardCountsByQuestions)
+    .mockRejectedValueOnce(new Error('IPC error'))
+    .mockResolvedValueOnce([] as unknown as Record<string, number>)
+    .mockResolvedValueOnce({ '101': 1 });
+
+  await act(async () => {
+    root.render(<Studio key="counts-error" resume={vi.fn()} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+  await flush();
+
+  expect(host.textContent).toContain('Chưa xác định số thẻ.');
+  const withoutRadio = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc theo thẻ FSRS-5"] button')][1];
+  expect(withoutRadio.textContent).toContain('Chưa có thẻ (—)');
+  expect(withoutRadio.disabled).toBe(true);
+  expect(host.querySelectorAll('.studio-list article')).toHaveLength(2);
+  expect(host.querySelector('[data-testid^="studio-row-card-count-"]')).toBeNull();
+
+  // Lần thử lại 1: payload mảng sai kiểu -> vẫn báo trung thực.
+  await click('Thử lại');
+  await flush();
+  expect(host.textContent).toContain('Chưa xác định số thẻ.');
+  expect(withoutRadio.disabled).toBe(true);
+
+  // Lần thử lại 2: phục hồi bình thường.
+  await click('Thử lại');
+  await flush();
+  expect(host.textContent).not.toContain('Chưa xác định số thẻ.');
+  expect(withoutRadio.disabled).toBe(false);
+  expect(withoutRadio.textContent).toContain('Chưa có thẻ (1)');
+  expect(host.querySelector('[data-testid="studio-row-card-count-101"]')?.textContent).toBe('Đã có 1 thẻ');
+});
+
+it('#496 · Studio tab Thẻ & CardCram nối nguồn câu hỏi/PDF, ẩn khi thiếu bookId/pageIndex hoặc thẻ thủ công và khóa khi Strict Exam', async () => {
+  const onOpenQuestion = vi.fn();
+  const onOpenBook = vi.fn();
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') return null;
+    return {
+      total: 4,
+      topics: {},
+      lessons: {},
+      samples: 4,
+      underSampled: 0,
+      skipped: 0,
+      asOf: 100,
+      rows: [
+        {
+          id: 'c-both',
+          title: 'Thẻ đủ hai nguồn',
+          topic: 'Bộ thẻ A',
+          lesson: '',
+          reasons: ['Khó nhớ'],
+          updated: false,
+          evidence: '',
+          revision: 1,
+          sourceQuestionId: 101,
+          sourceHighlightId: 'hl-99',
+          bookId: 'book-miller',
+          bookTitle: "Miller's Anesthesia",
+          pageIndex: 12,
+        },
+        {
+          id: 'c-soft-deleted',
+          title: 'Thẻ mất sách nhưng còn highlightId',
+          topic: 'Bộ thẻ A',
+          lesson: '',
+          reasons: ['Khó nhớ'],
+          updated: false,
+          evidence: '',
+          revision: 1,
+          sourceHighlightId: 'hl-deleted',
+        },
+        {
+          id: 'c-manual',
+          title: 'Thẻ thủ công',
+          topic: 'Bộ thẻ A',
+          lesson: '',
+          reasons: [],
+          updated: false,
+          evidence: '',
+          revision: 1,
+        },
+        {
+          id: 'c-q-only',
+          title: 'Thẻ chỉ có câu hỏi',
+          topic: 'Bộ thẻ A',
+          lesson: '',
+          reasons: [],
+          updated: false,
+          evidence: '',
+          revision: 1,
+          sourceQuestionId: 202,
+        },
+      ],
+    };
+  });
+
+  await act(async () => {
+    root.render(<Studio key="cards-sources" resume={vi.fn()} onOpenQuestion={onOpenQuestion} onOpenBook={onOpenBook} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+  await click('Thẻ');
+  await flush();
+
+  const articles = [...host.querySelectorAll('.studio-list article')];
+  expect(articles[0].querySelectorAll('.studio-row-actions button')).toHaveLength(2);
+  expect(articles[1].querySelector('.studio-row-actions')).toBeNull();
+  expect(articles[2].querySelector('.studio-row-actions')).toBeNull();
+  expect([...articles[3].querySelectorAll('.studio-row-actions button')].map(b => b.textContent)).toEqual(['Xem câu hỏi nguồn']);
+
+  const [openQBtn, firstPdfBtn] = [...articles[0].querySelectorAll<HTMLButtonElement>('.studio-row-actions button')];
+  expect(firstPdfBtn.title).toContain("Miller's Anesthesia");
+  await act(async () => openQBtn.click());
+  expect(onOpenQuestion).toHaveBeenCalledWith(101);
+  // Nút nguồn gọi close() nên mở lại sheet & tab Thẻ để bấm nút PDF.
+  await click('Điểm yếu');
+  await click('Thẻ');
+  await flush();
+  const reopenPdfBtn = [...host.querySelectorAll('.studio-list article')[0].querySelectorAll<HTMLButtonElement>('.studio-row-actions button')][1];
+  await act(async () => reopenPdfBtn.click());
+  expect(onOpenBook).toHaveBeenCalledWith('book-miller', 12, 'hl-99');
+
+  // Strict Exam: ẩn cả hai nút nguồn ở tab Thẻ.
+  await act(async () => {
+    root.render(<Studio key="cards-strict" resume={vi.fn()} onOpenQuestion={onOpenQuestion} onOpenBook={onOpenBook} isStrictExam={true} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+  await click('Thẻ');
+  await flush();
+  expect(host.querySelectorAll('.studio-row-actions button')).toHaveLength(0);
+
+  // CardCram: hiển thị anh em ngay sau <section className="studio-list"> và ẩn khi Strict Exam.
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') {
+      return {
+        session: 'cram-1',
+        turn: 0,
+        total: 1,
+        skipped: 0,
+        id: 'c-both',
+        version: 1,
+        front: 'Mặt trước thẻ',
+        back: null,
+        occlusion: false,
+        sourceQuestionId: 303,
+        sourceHighlightId: 'hl-cram',
+        bookId: 'book-morgan',
+        bookTitle: 'Morgan & Mikhail',
+        pageIndex: 5,
+      };
+    }
+    return { total: 0, topics: {}, lessons: {}, samples: 0, underSampled: 0, skipped: 0, asOf: 100, rows: [] };
+  });
+  await act(async () => {
+    root.render(<Studio key="card-cram-sources" resume={vi.fn()} onOpenQuestion={onOpenQuestion} onOpenBook={onOpenBook} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+  await flush();
+  const listEl = host.querySelector('.studio-pane > .studio-list')!;
+  expect(listEl.nextElementSibling?.matches('.studio-source-actions')).toBe(true);
+  const [cramQBtn] = [...host.querySelectorAll<HTMLButtonElement>('.studio-source-actions button')];
+  await act(async () => cramQBtn.click());
+  expect(onOpenQuestion).toHaveBeenCalledWith(303);
+  await click('Điểm yếu');
+  await flush();
+  const [, cramPdfBtn] = [...host.querySelectorAll<HTMLButtonElement>('.studio-source-actions button')];
+  await act(async () => cramPdfBtn.click());
+  expect(onOpenBook).toHaveBeenCalledWith('book-morgan', 5, 'hl-cram');
+
+  await act(async () => {
+    root.render(<Studio key="card-cram-strict" resume={vi.fn()} onOpenQuestion={onOpenQuestion} onOpenBook={onOpenBook} isStrictExam={true} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+  await flush();
+  expect(host.querySelector('.studio-source-actions')).toBeNull();
+});
+
+it('#496 · Xoay Red Magic Astra giữ bộ lọc "Chưa có thẻ" & InlineClozeDrawer, đồng thời chặn phím tắt khi Telex/VNI đang composing', async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') return null;
+    return {
+      total: 2,
+      topics: { T1: 'Đường thở' },
+      lessons: {},
+      samples: 5,
+      underSampled: 0,
+      skipped: 0,
+      asOf: 100,
+      rows: [
+        { id: '101', questionId: 101, title: 'Câu 101', topic: 'Đường thở', lesson: '', reasons: ['Hay sai'], updated: false, evidence: '', revision: 1 },
+        { id: '102', questionId: 102, title: 'Câu 102', topic: 'Đường thở', lesson: '', reasons: ['Hay sai'], updated: false, evidence: '', revision: 1 },
+      ],
+    };
+  });
+  vi.mocked(ashApi.flashcardCountsByQuestions).mockResolvedValue({ '101': 1 });
+  vi.mocked(ashApi.qbankGetPreviewQuestion).mockResolvedValueOnce({
+    questionId: 102,
+    revisionId: 12,
+    externalId: 'AW-102',
+    moduleName: 'Đường thở',
+    lessonName: 'Bài 1',
+    difficulty: 3,
+    stem: 'Đề bài 102.',
+    stemTermSpans: [],
+    options: [{ ordinal: 1, optionLabel: 'A', optionText: 'A', isCorrect: true, rationale: 'Đúng.' }],
+    attendingTip: '',
+    keyLearningPoint: 'Điểm nhớ 102.',
+    keyLearningTermSpans: [],
+    referenceSource: '',
+    media: [],
+  });
+
+  await act(async () => {
+    root.render(<Studio key="rotate-ime" resume={vi.fn()} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+  await flush();
+
+  const withoutRadio = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc theo thẻ FSRS-5"] button')][1];
+  await act(async () => withoutRadio.click());
+  expect(withoutRadio.getAttribute('aria-checked')).toBe('true');
+
+  // Mở InlineClozeDrawer cho câu 102.
+  await click('Tạo Cloze');
+  expect(host.querySelector('.inline-cloze-drawer')).not.toBeNull();
+
+  // Xoay màn hình Dọc <-> Ngang (Red Magic Astra 900x1440 <-> 1440x900).
+  const resize = async (width: number, height: number) => act(async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+    window.dispatchEvent(new Event('resize'));
+  });
+  await resize(1440, 900);
+  await resize(900, 1440);
+  expect(host.querySelector('.inline-cloze-drawer')).not.toBeNull();
+  expect(withoutRadio.getAttribute('aria-checked')).toBe('true');
+
+  // Gõ Telex/VNI (isComposing / keyCode 229) trên nút Lưu vào FSRS không kích hoạt flashcardCreateCard.
+  const saveBtn = [...host.querySelectorAll<HTMLButtonElement>('.inline-cloze-drawer button')].find(b =>
+    b.textContent?.includes('Lưu vào FSRS'),
+  )!;
+  await act(async () => {
+    const e1 = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    Object.defineProperty(e1, 'isComposing', { value: true });
+    saveBtn.dispatchEvent(e1);
+    const e2 = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true });
+    saveBtn.dispatchEvent(e2);
+  });
+  expect(ashApi.flashcardCreateCard).not.toHaveBeenCalled();
+
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Đóng khung tạo thẻ"]')!.click());
+  expect(host.querySelectorAll('.studio-list article')).toHaveLength(1);
 });

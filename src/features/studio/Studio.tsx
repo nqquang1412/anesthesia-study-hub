@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChartNoAxesColumn, ChevronDown, X } from 'lucide-react';
 import { useBackLayer } from '../../lib/backStack';
 import { useModal } from '../../lib/useModal';
@@ -25,6 +25,11 @@ type Card = {
   front: string;
   back: string | null;
   occlusion: boolean;
+  sourceQuestionId?: number;
+  sourceHighlightId?: string;
+  bookId?: string;
+  bookTitle?: string;
+  pageIndex?: number;
 };
 
 type Row = StudioRowDto;
@@ -61,9 +66,29 @@ function resolveRowQuestionId(row: Row, isCards: boolean): number | null {
   return /^\d+$/.test(row.id) ? Number(row.id) : null;
 }
 
+function isCardCountsRecord(value: unknown): value is Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.values(value).every(
+    (count) => typeof count === 'number' && Number.isFinite(count) && count >= 0,
+  );
+}
+
+function parsePositiveId(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function parseNonNegativePageIndex(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+function parseNonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
 export interface StudioProps {
   resume: (id: string) => void;
   onOpenQuestion?: (questionId: number) => void;
+  onOpenBook?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onDataChanged?: () => void;
   isStrictExam?: boolean;
   triggerDisabled?: boolean;
@@ -72,6 +97,7 @@ export interface StudioProps {
 export function Studio({
   resume,
   onOpenQuestion,
+  onOpenBook,
   onDataChanged,
   isStrictExam = false,
   triggerDisabled = false,
@@ -98,6 +124,7 @@ export function Studio({
             close={() => ref.current?.close ? ref.current.close() : setOpen(false)}
             resume={resume}
             onOpenQuestion={onOpenQuestion}
+            onOpenBook={onOpenBook}
             onDataChanged={onDataChanged}
             isStrictExam={isStrictExam}
           />
@@ -110,12 +137,14 @@ function Report({
   close,
   resume,
   onOpenQuestion,
+  onOpenBook,
   onDataChanged,
   isStrictExam = false,
 }: {
   close: () => void;
   resume: (id: string) => void;
   onOpenQuestion?: (questionId: number) => void;
+  onOpenBook?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onDataChanged?: () => void;
   isStrictExam?: boolean;
 }) {
@@ -140,6 +169,15 @@ function Report({
   const busy = studioAction.pending;
   const [clozeSeed, setClozeSeed] = useState<InlineClozeSeed | null>(null);
   const [clozeNotice, setClozeNotice] = useState<string | null>(null);
+  const [onlyWithoutCard, setOnlyWithoutCard] = useState(false);
+  const [cardCounts, setCardCounts] = useState<Record<string, number> | null>(null);
+  const [countsLoading, setCountsLoading] = useState(false);
+  const [countsError, setCountsError] = useState(false);
+  const [countsRefreshSeq, setCountsRefreshSeq] = useState(0);
+  const [countsRetrySeq, setCountsRetrySeq] = useState(0);
+  const prevCountsIdsKeyRef = useRef<string | null>(null);
+  const prevCountsRefreshRef = useRef(0);
+  const hasCardCountsRef = useRef(false);
   const clozePanel = useRef<HTMLDivElement>(null);
   const clozeTrigger = useRef<HTMLButtonElement | null>(null);
   const unmountedRef = useRef(false);
@@ -340,25 +378,125 @@ function Report({
       stale = true;
     };
   }, [module, lesson, offset, groups, cards]);
+  const visiblePageQuestionIdsKey = useMemo(() => {
+    if (cards || pending || !page) return '';
+    const unique = new Set<number>();
+    for (const row of page.rows) {
+      const qid = resolveRowQuestionId(row, false);
+      if (qid !== null && Number.isInteger(qid) && qid > 0) unique.add(qid);
+    }
+    return [...unique].sort((a, b) => a - b).join(',');
+  }, [cards, pending, page]);
+  useEffect(() => {
+    if (cards || pending || !page) {
+      prevCountsIdsKeyRef.current = null;
+      return;
+    }
+    if (!visiblePageQuestionIdsKey) {
+      prevCountsIdsKeyRef.current = '';
+      prevCountsRefreshRef.current = countsRefreshSeq;
+      hasCardCountsRef.current = true;
+      setCardCounts({});
+      setCountsError(false);
+      setCountsLoading(false);
+      return;
+    }
+    const ids = visiblePageQuestionIdsKey.split(',').map(Number);
+    const sameKey = prevCountsIdsKeyRef.current === visiblePageQuestionIdsKey;
+    const isBackgroundRefresh =
+      sameKey && prevCountsRefreshRef.current !== countsRefreshSeq && hasCardCountsRef.current;
+    prevCountsIdsKeyRef.current = visiblePageQuestionIdsKey;
+    prevCountsRefreshRef.current = countsRefreshSeq;
+    const gen = getStoreGeneration();
+    let stale = false;
+    if (!isBackgroundRefresh) {
+      hasCardCountsRef.current = false;
+      setCardCounts(null);
+      setCountsLoading(true);
+    }
+    setCountsError(false);
+    if (typeof ashApi.flashcardCountsByQuestions !== 'function') {
+      hasCardCountsRef.current = false;
+      setCardCounts(null);
+      setCountsError(true);
+      setCountsLoading(false);
+      return;
+    }
+    let req: Promise<Record<string, number>>;
+    try {
+      req = ashApi.flashcardCountsByQuestions(ids);
+    } catch {
+      hasCardCountsRef.current = false;
+      setCardCounts(null);
+      setCountsError(true);
+      setCountsLoading(false);
+      return;
+    }
+    void Promise.resolve(req)
+      .then((res) => {
+        if (stale || unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        if (!isCardCountsRecord(res)) {
+          hasCardCountsRef.current = false;
+          setCardCounts(null);
+          setCountsError(true);
+          return;
+        }
+        hasCardCountsRef.current = true;
+        setCardCounts(res);
+        setCountsError(false);
+      })
+      .catch(() => {
+        if (stale || unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        hasCardCountsRef.current = false;
+        setCardCounts(null);
+        setCountsError(true);
+      })
+      .finally(() => {
+        if (stale || unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        setCountsLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [cards, pending, page, visiblePageQuestionIdsKey, countsRefreshSeq, countsRetrySeq]);
   const reset = () => {
     setOffset(0);
     setSelected(new Map());
   };
   const visibleRows = pending ? [] : page?.rows ?? [];
-  const checkedPage = visibleRows.length > 0 && visibleRows.every(row => selected.has(row.id));
+  const withoutCardRows = !cards && cardCounts !== null
+    ? visibleRows.filter((r) => {
+        const qid = resolveRowQuestionId(r, false);
+        return qid === null || (cardCounts[String(qid)] ?? 0) === 0;
+      })
+    : null;
+  const filteredWithoutCard = !cards && onlyWithoutCard && withoutCardRows !== null;
+  const displayedRows = filteredWithoutCard && withoutCardRows ? withoutCardRows : visibleRows;
+  const checkedPage = displayedRows.length > 0 && displayedRows.every(row => selected.has(row.id));
   function togglePage() {
-    if (!visibleRows.length || busy) return;
+    if (!displayedRows.length || busy) return;
     setSelected(previous => {
       const next = new Map(previous);
-      for (const row of visibleRows) {
+      for (const row of displayedRows) {
         if (checkedPage) next.delete(row.id);
         else next.set(row.id, row);
       }
       return next;
     });
   }
+  function selectFirstTen() {
+    if (!displayedRows.length || busy) return;
+    setSelected(new Map(displayedRows.slice(0, 10).map(row => [row.id, row])));
+  }
 
-  if (card)
+  if (card) {
+    const cardSourceQuestionId = parsePositiveId(card.sourceQuestionId);
+    const cardSourceBookId = parseNonEmptyString(card.bookId);
+    const cardSourcePageIndex = parseNonNegativePageIndex(card.pageIndex);
+    const cardSourceHighlightId = parseNonEmptyString(card.sourceHighlightId);
+    const canOpenCardQuestion = !isStrictExam && cardSourceQuestionId !== null && Boolean(onOpenQuestion);
+    const canOpenCardPdf =
+      !isStrictExam && cardSourceBookId !== null && cardSourcePageIndex !== null && Boolean(onOpenBook);
     return (
       <div className="studio-pane">
         <header>
@@ -402,6 +540,47 @@ function Report({
         ) : (
           <h3>Đã hoàn tất phiên ôn</h3>
         )}
+        {card.id && (canOpenCardQuestion || canOpenCardPdf) && (
+          <div className="studio-source-actions">
+            {canOpenCardQuestion && cardSourceQuestionId !== null && onOpenQuestion && (
+              <button
+                type="button"
+                className="ash-btn min-h-touch text-label"
+                data-variant="secondary"
+                data-size="sm"
+                disabled={busy || isStrictExam}
+                onClick={() => {
+                  if (isStrictExam) return;
+                  requestLeave(() => {
+                    close();
+                    onOpenQuestion(cardSourceQuestionId);
+                  });
+                }}
+              >
+                Xem câu hỏi nguồn
+              </button>
+            )}
+            {canOpenCardPdf && cardSourceBookId !== null && cardSourcePageIndex !== null && onOpenBook && (
+              <button
+                type="button"
+                className="ash-btn min-h-touch text-label"
+                data-variant="secondary"
+                data-size="sm"
+                disabled={busy || isStrictExam}
+                title={card.bookTitle ? `Mở sách: ${card.bookTitle}` : undefined}
+                onClick={() => {
+                  if (isStrictExam) return;
+                  requestLeave(() => {
+                    close();
+                    onOpenBook(cardSourceBookId, cardSourcePageIndex, cardSourceHighlightId);
+                  });
+                }}
+              >
+                Xem PDF nguồn
+              </button>
+            )}
+          </div>
+        )}
         <footer>
           <button type="button" className="ash-btn" data-variant="secondary" {...studioAction.buttonProps('act:close')} onClick={() => void act('close')}>
             {card.id ? 'Bỏ phiên' : 'Đóng kết quả'}
@@ -425,6 +604,7 @@ function Report({
         </footer>
       </div>
     );
+  }
   if (plan)
     return (
       <div className="studio-pane">
@@ -469,6 +649,7 @@ function Report({
                 requestLeave(() => {
                   setClozeSeed(null);
                   setClozeNotice(null);
+                  setOnlyWithoutCard(false);
                   reset();
                   setGroups([]);
                   setModule('');
@@ -562,6 +743,46 @@ function Report({
                 (page.underSampled ? ' · ' + page.underSampled + ' chuyên đề chưa đủ 5 câu' : '')}
           </p>
         )}
+        {!cards && page && !pending && page.rows.length > 0 && (
+          <div className="studio-card-filter-bar">
+            <RadioGroup aria-label="Lọc theo thẻ FSRS-5" className="ash-seg-group">
+              <Radio
+                checked={!filteredWithoutCard}
+                className="ash-seg min-h-touch tabular-nums"
+                disabled={busy}
+                onClick={() => setOnlyWithoutCard(false)}
+              >
+                Tất cả ({visibleRows.length.toLocaleString('vi-VN')})
+              </Radio>
+              <Radio
+                checked={filteredWithoutCard}
+                className="ash-seg min-h-touch tabular-nums"
+                disabled={busy || !withoutCardRows}
+                onClick={() => setOnlyWithoutCard(true)}
+              >
+                Chưa có thẻ ({withoutCardRows ? withoutCardRows.length.toLocaleString('vi-VN') : '—'})
+              </Radio>
+            </RadioGroup>
+            {!withoutCardRows && (
+              <div className="studio-card-filter-status">
+                <span role="status" className="text-label">
+                  {countsError ? 'Chưa xác định số thẻ.' : 'Đang tải số thẻ…'}
+                </span>
+                {!countsLoading && countsError && (
+                  <button
+                    type="button"
+                    className="ash-btn min-h-touch text-label"
+                    data-variant="secondary"
+                    data-size="sm"
+                    onClick={() => setCountsRetrySeq((s) => s + 1)}
+                  >
+                    Thử lại
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <div className="studio-list" key={offset} aria-busy={pending}>
         {pending
@@ -575,9 +796,29 @@ function Report({
                   ? 'Chưa đủ dữ liệu. Mỗi chuyên đề cần ít nhất 5 câu đã trả lời.'
                   : 'Không có mục phù hợp. Thử bỏ bớt bộ lọc.'}
               </p>
+            ) : visibleRows.length > 0 && displayedRows.length === 0 ? (
+              <div className="studio-empty-filter">
+                <p>Tất cả câu ở trang này đều đã có thẻ FSRS-5.</p>
+                <button
+                  type="button"
+                  className="ash-btn min-h-touch text-label"
+                  data-variant="secondary"
+                  onClick={() => setOnlyWithoutCard(false)}
+                >
+                  Hiện tất cả
+                </button>
+              </div>
             ) : (
-              page.rows.map((r) => {
+              displayedRows.map((r) => {
                 const qid = resolveRowQuestionId(r, cards);
+                const rowCardCount = !cards && qid !== null && cardCounts !== null ? (cardCounts[String(qid)] ?? 0) : 0;
+                const sourceQuestionId = cards ? parsePositiveId(r.sourceQuestionId) : null;
+                const sourceBookId = cards ? parseNonEmptyString(r.bookId) : null;
+                const sourcePageIndex = cards ? parseNonNegativePageIndex(r.pageIndex) : null;
+                const sourceHighlightId = cards ? parseNonEmptyString(r.sourceHighlightId) : null;
+                const canOpenQuestion = !isStrictExam && sourceQuestionId !== null && Boolean(onOpenQuestion);
+                const canOpenPdf =
+                  !isStrictExam && sourceBookId !== null && sourcePageIndex !== null && Boolean(onOpenBook);
                 return (
                   <article key={r.id}>
                     <label className="min-h-touch">
@@ -602,6 +843,14 @@ function Report({
                         </small>
                         <strong>{r.title}</strong>
                         {cards ? r.reasons.join(' · ') : formatQuestionReasons(r.reasons)}
+                        {!cards && qid !== null && rowCardCount > 0 && (
+                          <span
+                            className="studio-card-badge num"
+                            data-testid={`studio-row-card-count-${qid}`}
+                          >
+                            Đã có {rowCardCount.toLocaleString('vi-VN')} thẻ
+                          </span>
+                        )}
                       </span>
                     </label>
                     {qid !== null && (
@@ -657,6 +906,47 @@ function Report({
                         </button>
                       </div>
                     )}
+                    {cards && (canOpenQuestion || canOpenPdf) && (
+                      <div className="studio-row-actions">
+                        {canOpenQuestion && sourceQuestionId !== null && onOpenQuestion && (
+                          <button
+                            type="button"
+                            className="ash-btn min-h-touch text-label"
+                            data-variant="secondary"
+                            data-size="sm"
+                            disabled={busy || isStrictExam}
+                            onClick={() => {
+                              if (isStrictExam) return;
+                              requestLeave(() => {
+                                close();
+                                onOpenQuestion(sourceQuestionId);
+                              });
+                            }}
+                          >
+                            Xem câu hỏi nguồn
+                          </button>
+                        )}
+                        {canOpenPdf && sourceBookId !== null && sourcePageIndex !== null && onOpenBook && (
+                          <button
+                            type="button"
+                            className="ash-btn min-h-touch text-label"
+                            data-variant="secondary"
+                            data-size="sm"
+                            disabled={busy || isStrictExam}
+                            title={r.bookTitle ? `Mở sách: ${r.bookTitle}` : undefined}
+                            onClick={() => {
+                              if (isStrictExam) return;
+                              requestLeave(() => {
+                                close();
+                                onOpenBook(sourceBookId, sourcePageIndex, sourceHighlightId);
+                              });
+                            }}
+                          >
+                            Xem PDF nguồn
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <details>
                       <summary>
                         <span>Xem lại</span>
@@ -679,7 +969,14 @@ function Report({
             seed={clozeSeed}
             compact={true}
             onClose={() => setClozeSeed(null)}
-            onSaved={() => {
+            onSaved={(savedCard) => {
+              const savedQid = parsePositiveId(savedCard?.sourceQuestionId ?? clozeSeed?.sourceQuestionId);
+              if (savedQid !== null) {
+                setCardCounts((prev) =>
+                  prev ? { ...prev, [String(savedQid)]: (prev[String(savedQid)] ?? 0) + 1 } : prev,
+                );
+              }
+              setCountsRefreshSeq((s) => s + 1);
               setClozeNotice('Đã lưu thẻ Cloze vào FSRS.');
               onDataChanged?.();
             }}
@@ -689,10 +986,22 @@ function Report({
       <footer>
         <span role="status" aria-atomic="true" className="num">Đã chọn {selected.size.toLocaleString('vi-VN')}</span>
         {!draft && (
-          <button type="button" className="ash-btn studio-select-page" data-variant="secondary"
-            disabled={busy || !visibleRows.length} onClick={togglePage}>
-            {checkedPage ? 'Bỏ chọn trang' : 'Chọn cả trang'}
-          </button>
+          <>
+            <button
+              type="button"
+              data-testid="studio-select-first-10"
+              className="ash-btn min-h-touch"
+              data-variant="secondary"
+              disabled={busy || !displayedRows.length}
+              onClick={selectFirstTen}
+            >
+              Chọn 10 mục đầu
+            </button>
+            <button type="button" className="ash-btn studio-select-page min-h-touch" data-variant="secondary"
+              disabled={busy || !displayedRows.length} onClick={togglePage}>
+              {checkedPage ? 'Bỏ chọn trang' : 'Chọn cả trang'}
+            </button>
+          </>
         )}
         {draft ? (
           <button

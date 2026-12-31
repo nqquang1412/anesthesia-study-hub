@@ -27,6 +27,7 @@ vi.mock('../../lib/tauriApi', () => ({
     practiceCramQuestions: vi.fn(),
     flashcardListDecks: vi.fn(async () => []),
     flashcardCreateCard: vi.fn(),
+    flashcardCountsByQuestions: vi.fn(async () => ({})),
   },
 }));
 

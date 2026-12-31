@@ -98,6 +98,11 @@
   font-weight: 600;
 }
 
+.submitted-missed-badge[data-tone="ok"] {
+  background-color: var(--ok-soft);
+  color: var(--ok);
+}
+
 .submitted-missed-badge[data-tone="warn"] {
   background-color: var(--warn-soft);
   color: var(--warn);

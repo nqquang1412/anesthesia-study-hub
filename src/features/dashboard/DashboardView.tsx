@@ -40,7 +40,7 @@ export interface DashboardViewProps {
   onResumeSession: (sessionId: string) => void;
   onOpenModule: (moduleExternalId: string) => void;
   onStartLesson?: (request: LessonLaunchRequest) => void;
-  onOpenBook: (bookId: string, pageIndex?: number) => void;
+  onOpenBook: (bookId: string, pageIndex?: number, highlightId?: string | null) => void;
   onOpenSettings: () => void;
   onOpenResources?: () => void;
   onOpenOsce?: (stationId?: string) => void;
@@ -352,6 +352,7 @@ export function DashboardView({
               <Studio
                 resume={onResumeSession}
                 onOpenQuestion={onOpenQuestion}
+                onOpenBook={onOpenBook}
                 onDataChanged={handleStudioDataChanged}
                 isStrictExam={quickStudyLocked}
                 triggerDisabled={quickStudyLocked}

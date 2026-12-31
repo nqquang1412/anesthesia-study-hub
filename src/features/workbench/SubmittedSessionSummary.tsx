@@ -1,9 +1,18 @@
 import './workbenchControls.css';
-import { useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronDown, Layers, Play, RotateCcw } from 'lucide-react';
-import type { StudySessionItemNavDto, StudySessionSummaryDto } from '../../lib/tauriApi';
+import { Radio, RadioGroup } from '../../components/RadioGroup';
+import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
+import { ashApi, type StudySessionItemNavDto, type StudySessionSummaryDto } from '../../lib/tauriApi';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { submittedStatus } from './QuestionNav';
+
+function isCardCountsRecord(value: unknown): value is Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.values(value).every(
+    (count) => typeof count === 'number' && Number.isFinite(count) && count >= 0,
+  );
+}
 
 export interface SubmittedSessionSummaryProps {
   session: StudySessionSummaryDto;
@@ -12,6 +21,7 @@ export interface SubmittedSessionSummaryProps {
   isSessionBusy: boolean;
   loadingClozeOrdinal?: number | null;
   followupError?: string | null;
+  refreshSeq?: number;
   onJumpToItem: (itemOrdinal: number) => void;
   onCreateClozeForItem: (item: StudySessionItemNavDto) => void;
   onStartCramMissed: (questionIds: number[]) => void;
@@ -19,11 +29,107 @@ export interface SubmittedSessionSummaryProps {
 }
 
 export function MissedItems({
-  items: missedItems, activeOrdinal, isSessionBusy, loadingClozeOrdinal = null, followupError = null, onJumpToItem, onCreateClozeForItem,
-}: Pick<SubmittedSessionSummaryProps, 'isSessionBusy' | 'loadingClozeOrdinal' | 'followupError' | 'onJumpToItem' | 'onCreateClozeForItem'> & {
+  items: missedItems, activeOrdinal, isSessionBusy, loadingClozeOrdinal = null, followupError = null, refreshSeq = 0, onJumpToItem, onCreateClozeForItem,
+}: Pick<SubmittedSessionSummaryProps, 'isSessionBusy' | 'loadingClozeOrdinal' | 'followupError' | 'refreshSeq' | 'onJumpToItem' | 'onCreateClozeForItem'> & {
   items: readonly StudySessionItemNavDto[];
   activeOrdinal?: number;
 }) {
+  const [onlyWithoutCard, setOnlyWithoutCard] = useState(false);
+  const [cardCounts, setCardCounts] = useState<Record<string, number> | null>(null);
+  const [countsLoading, setCountsLoading] = useState(false);
+  const [countsError, setCountsError] = useState(false);
+  const [retrySeq, setRetrySeq] = useState(0);
+  const unmountedRef = useRef(false);
+  const prevIdsKeyRef = useRef<string | null>(null);
+  const prevRefreshSeqRef = useRef(refreshSeq);
+  const hasCardCountsRef = useRef(false);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
+  const questionIdsKey = useMemo(() => {
+    const unique = new Set<number>();
+    for (const item of missedItems) {
+      if (typeof item.questionId === 'number' && Number.isInteger(item.questionId) && item.questionId > 0) {
+        unique.add(item.questionId);
+      }
+    }
+    return [...unique].sort((a, b) => a - b).join(',');
+  }, [missedItems]);
+
+  useEffect(() => {
+    if (!questionIdsKey) {
+      prevIdsKeyRef.current = '';
+      prevRefreshSeqRef.current = refreshSeq;
+      hasCardCountsRef.current = true;
+      setCardCounts({});
+      setCountsError(false);
+      setCountsLoading(false);
+      return;
+    }
+    const ids = questionIdsKey.split(',').map(Number);
+    const sameKey = prevIdsKeyRef.current === questionIdsKey;
+    const isBackgroundRefresh =
+      sameKey && prevRefreshSeqRef.current !== refreshSeq && hasCardCountsRef.current;
+    prevIdsKeyRef.current = questionIdsKey;
+    prevRefreshSeqRef.current = refreshSeq;
+    const gen = getStoreGeneration();
+    let stale = false;
+    if (!isBackgroundRefresh) {
+      hasCardCountsRef.current = false;
+      setCardCounts(null);
+      setCountsLoading(true);
+    }
+    setCountsError(false);
+    if (typeof ashApi.flashcardCountsByQuestions !== 'function') {
+      hasCardCountsRef.current = false;
+      setCardCounts(null);
+      setCountsError(true);
+      setCountsLoading(false);
+      return;
+    }
+    let req: Promise<Record<string, number>>;
+    try {
+      req = ashApi.flashcardCountsByQuestions(ids);
+    } catch {
+      hasCardCountsRef.current = false;
+      setCardCounts(null);
+      setCountsError(true);
+      setCountsLoading(false);
+      return;
+    }
+    void Promise.resolve(req)
+      .then((res) => {
+        if (stale || unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        if (!isCardCountsRecord(res)) {
+          hasCardCountsRef.current = false;
+          setCardCounts(null);
+          setCountsError(true);
+          return;
+        }
+        hasCardCountsRef.current = true;
+        setCardCounts(res);
+        setCountsError(false);
+      })
+      .catch(() => {
+        if (stale || unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        hasCardCountsRef.current = false;
+        setCardCounts(null);
+        setCountsError(true);
+      })
+      .finally(() => {
+        if (stale || unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        setCountsLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [questionIdsKey, refreshSeq, retrySeq]);
+
   const lastLoadingOrdinalRef = useRef<number | null>(null);
   if (loadingClozeOrdinal !== null) {
     lastLoadingOrdinalRef.current = loadingClozeOrdinal;
@@ -34,62 +140,134 @@ export function MissedItems({
   const displayClozeOrdinal = showClozeBusy
     ? (loadingClozeOrdinal ?? lastLoadingOrdinalRef.current)
     : null;
+  const withoutCardItems = cardCounts !== null
+    ? missedItems.filter((item) => (cardCounts[String(item.questionId)] ?? 0) === 0)
+    : null;
+  const filteredWithoutCard = onlyWithoutCard && withoutCardItems !== null;
+  const displayedItems = filteredWithoutCard && withoutCardItems ? withoutCardItems : missedItems;
   return (
-    <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
-      {missedItems.map((item) => {
-        const unanswered = submittedStatus(item) === 'unanswered';
-        const isCurrent = item.itemOrdinal === activeOrdinal;
-        const isLoadingCloze = loadingClozeOrdinal === item.itemOrdinal;
-        return (
-          <div
-            key={item.sessionItemId}
-            role="listitem"
-            data-testid={`missed-item-${item.itemOrdinal}`}
-            data-current={isCurrent ? 'true' : undefined}
-            className="submitted-missed-item flex flex-wrap items-center justify-between gap-2"
+    <div className="flex flex-col gap-2">
+      {missedItems.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <RadioGroup aria-label="Lọc câu sai theo thẻ FSRS-5" className="ash-seg-group">
+            <Radio
+              checked={!filteredWithoutCard}
+              className="ash-seg min-h-touch tabular-nums"
+              onClick={() => setOnlyWithoutCard(false)}
+            >
+              Tất cả ({missedItems.length.toLocaleString('vi-VN')})
+            </Radio>
+            <Radio
+              checked={filteredWithoutCard}
+              className="ash-seg min-h-touch tabular-nums"
+              disabled={!withoutCardItems}
+              onClick={() => setOnlyWithoutCard(true)}
+            >
+              Chưa có thẻ ({withoutCardItems ? withoutCardItems.length.toLocaleString('vi-VN') : '—'})
+            </Radio>
+          </RadioGroup>
+          {!withoutCardItems && (
+            <div className="flex flex-wrap items-center gap-2 text-label">
+              <span role="status" className="submitted-summary-empty">
+                {countsError ? 'Chưa xác định số thẻ.' : 'Đang tải số thẻ…'}
+              </span>
+              {!countsLoading && countsError && (
+                <button
+                  type="button"
+                  className="ash-btn min-h-touch text-label"
+                  data-variant="secondary"
+                  data-size="sm"
+                  onClick={() => setRetrySeq((s) => s + 1)}
+                >
+                  Thử lại
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {missedItems.length > 0 && displayedItems.length === 0 ? (
+        <div className="flex flex-col items-start gap-2 py-2">
+          <p className="submitted-summary-empty text-label">
+            Tất cả câu sai và bỏ trống đều đã có thẻ FSRS-5.
+          </p>
+          <button
+            type="button"
+            className="ash-btn min-h-touch text-label"
+            data-variant="secondary"
+            onClick={() => setOnlyWithoutCard(false)}
           >
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="num text-label font-medium">
-                Câu #{item.itemOrdinal} · {item.externalId}
-              </span>
-              <span
-                className="submitted-missed-badge"
-                data-tone={unanswered ? 'warn' : 'danger'}
+            Hiện tất cả
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
+          {displayedItems.map((item) => {
+            const unanswered = submittedStatus(item) === 'unanswered';
+            const isCurrent = item.itemOrdinal === activeOrdinal;
+            const isLoadingCloze = loadingClozeOrdinal === item.itemOrdinal;
+            const cardCount = cardCounts !== null ? (cardCounts[String(item.questionId)] ?? 0) : 0;
+            return (
+              <div
+                key={item.sessionItemId}
+                role="listitem"
+                data-testid={`missed-item-${item.itemOrdinal}`}
+                data-current={isCurrent ? 'true' : undefined}
+                className="submitted-missed-item flex flex-wrap items-center justify-between gap-2"
               >
-                {unanswered ? 'Bỏ trống' : 'Sai'}
-              </span>
-            </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="num text-label font-medium">
+                    Câu #{item.itemOrdinal} · {item.externalId}
+                  </span>
+                  <span
+                    className="submitted-missed-badge"
+                    data-tone={unanswered ? 'warn' : 'danger'}
+                  >
+                    {unanswered ? 'Bỏ trống' : 'Sai'}
+                  </span>
+                  {cardCount > 0 && (
+                    <span
+                      data-testid={`missed-item-card-count-${item.itemOrdinal}`}
+                      className="submitted-missed-badge num"
+                      data-tone="ok"
+                    >
+                      Đã có {cardCount.toLocaleString('vi-VN')} thẻ
+                    </span>
+                  )}
+                </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={isSessionBusy}
-                aria-label={`Xem giải thích / PDF câu ${item.itemOrdinal}`}
-                onClick={() => onJumpToItem(item.itemOrdinal)}
-                className="ash-btn min-h-touch text-label"
-                data-variant="secondary"
-                data-size="sm"
-              >
-                <BookOpen size={12} aria-hidden="true" />
-                <span>Xem giải thích / PDF</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSessionBusy || loadingClozeOrdinal !== null}
-                {...busyButtonProps(displayClozeOrdinal === item.itemOrdinal)}
-                aria-label={`${isLoadingCloze ? 'Đang tải' : 'Tạo Cloze'} câu ${item.itemOrdinal}`}
-                onClick={() => onCreateClozeForItem(item)}
-                className="ash-btn min-h-touch text-label"
-                data-variant="secondary"
-                data-size="sm"
-              >
-                <Layers size={12} aria-hidden="true" />
-                <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
-              </button>
-            </div>
-          </div>
-        );
-      })}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSessionBusy}
+                    aria-label={`Xem giải thích / PDF câu ${item.itemOrdinal}`}
+                    onClick={() => onJumpToItem(item.itemOrdinal)}
+                    className="ash-btn min-h-touch text-label"
+                    data-variant="secondary"
+                    data-size="sm"
+                  >
+                    <BookOpen size={12} aria-hidden="true" />
+                    <span>Xem giải thích / PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSessionBusy || loadingClozeOrdinal !== null}
+                    {...busyButtonProps(displayClozeOrdinal === item.itemOrdinal)}
+                    aria-label={`${isLoadingCloze ? 'Đang tải' : 'Tạo Cloze'} câu ${item.itemOrdinal}`}
+                    onClick={() => onCreateClozeForItem(item)}
+                    className="ash-btn min-h-touch text-label"
+                    data-variant="secondary"
+                    data-size="sm"
+                  >
+                    <Layers size={12} aria-hidden="true" />
+                    <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -101,6 +279,7 @@ export function SubmittedSessionSummary({
   isSessionBusy,
   loadingClozeOrdinal = null,
   followupError = null,
+  refreshSeq = 0,
   onJumpToItem,
   onCreateClozeForItem,
   onStartCramMissed,
@@ -187,8 +366,8 @@ export function SubmittedSessionSummary({
 
           <div className="submitted-summary-body">
             <MissedItems items={missedItems} activeOrdinal={activeOrdinal} isSessionBusy={isSessionBusy}
-              loadingClozeOrdinal={loadingClozeOrdinal} followupError={followupError} onJumpToItem={onJumpToItem}
-              onCreateClozeForItem={onCreateClozeForItem} />
+              loadingClozeOrdinal={loadingClozeOrdinal} followupError={followupError} refreshSeq={refreshSeq}
+              onJumpToItem={onJumpToItem} onCreateClozeForItem={onCreateClozeForItem} />
 
             {missedQuestionIds.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1">

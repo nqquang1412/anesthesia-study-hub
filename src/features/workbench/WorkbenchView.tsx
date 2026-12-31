@@ -1178,6 +1178,7 @@ export function WorkbenchView({
         catalogDrugs={isStrictExam ? [] : evidence.catalogDrugs}
         selectedDrugItemId={isStrictExam ? null : evidence.selectedDrugItemId}
         loadingClozeOrdinal={loadingClozeOrdinal}
+        missedCardsRefreshSeq={missedCardsRefreshSeq}
         onJumpSessionOrdinal={jump}
         onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
         onPickSessionOption={handlePickSessionOption}
