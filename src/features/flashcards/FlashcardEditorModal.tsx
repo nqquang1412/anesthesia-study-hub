@@ -104,9 +104,18 @@ export function FlashcardEditorModal({
   const [clozeTemplate, setClozeTemplate] = useState<string>('');
   const [extraNote, setExtraNote] = useState<string>('');
   const [imageRefs, setImageRefs] = useState<FlashcardImageRef[]>([]);
+  const imageRefsRef = useRef<FlashcardImageRef[]>([]);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isAttachingImage, setIsAttachingImage] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const updateImageRefs = (
+    next: FlashcardImageRef[] | ((prev: FlashcardImageRef[]) => FlashcardImageRef[]),
+  ) => {
+    const resolved = typeof next === 'function' ? next(imageRefsRef.current) : next;
+    imageRefsRef.current = resolved;
+    setImageRefs(resolved);
+  };
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -134,14 +143,14 @@ export function FlashcardEditorModal({
         setFront(editingCard.front);
         setBack(editingCard.back);
         setExtraNote(editingCard.extraNote ?? '');
-        setImageRefs(editingCard.imageRefs ?? []);
+        updateImageRefs(editingCard.imageRefs ?? []);
       } else {
         setDeckId(defaultDeckId);
         setCardType('cloze');
         setFront('');
         setBack('');
         setExtraNote('');
-        setImageRefs([]);
+        updateImageRefs([]);
       }
 
     }
@@ -186,9 +195,9 @@ export function FlashcardEditorModal({
         blob = await writeStore(() => ashApi.flashcardImportImageBytes(bytes));
       }
       if (!current()) return;
-      setImageRefs(prev => appendUniqueImageRef(prev, blob.sha256));
-      setImageNotice(imageRefs.some(item => item.sha256 === blob.sha256)
-        ? 'Ảnh đã có trong thẻ.' : 'Đã đính kèm ảnh.');
+      const alreadyAttached = imageRefsRef.current.some(item => item.sha256 === blob.sha256);
+      updateImageRefs(appendUniqueImageRef(imageRefsRef.current, blob.sha256));
+      setImageNotice(alreadyAttached ? 'Ảnh đã có trong thẻ.' : 'Đã đính kèm ảnh.');
     } catch (err) {
       if (!current()) return;
       const message = err instanceof Error ? err.message : String(err);
@@ -579,6 +588,14 @@ export function FlashcardEditorModal({
           <span role="status" aria-busy={isAttachingImage} className="text-body">
             {isAttachingImage ? 'Đang thêm ảnh…' : imageNotice || 'Bạn cũng có thể dán ảnh vào thẻ.'}
           </span>
+          {isAndroid && fallback && (
+            <p
+              data-testid="android-file-fallback-warning"
+              className="fc-text-muted m-0 text-label"
+            >
+              Lưu ý trên Android: chế độ Chọn tệp ảnh dự phòng sẽ đóng thẻ chưa lưu mà không báo lại nếu hệ thống xoay hoặc tải lại màn hình trong lúc chọn tệp.
+            </p>
+          )}
           {imageRefs.length > 0 && (
             <div className="fc-media-grid">
               {imageRefs.map((ref, index) => {
@@ -605,7 +622,7 @@ export function FlashcardEditorModal({
                       onClick={() => {
                         markEdited();
                         setImageNotice('Đã gỡ ảnh khỏi thẻ.');
-                        setImageRefs(prev => prev.filter(item => item.sha256 !== ref.sha256));
+                        updateImageRefs(prev => prev.filter(item => item.sha256 !== ref.sha256));
                       }}
                       className="ash-btn min-h-touch justify-center"
                       data-variant="ghost"

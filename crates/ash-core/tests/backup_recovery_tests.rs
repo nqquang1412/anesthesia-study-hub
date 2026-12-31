@@ -5,7 +5,7 @@ use std::process::Command;
 
 use ash_core::backup::{
     BackupError, BackupOptions, CommitPendingMarker, RescueTransaction, RestoreFaultInjector,
-    RollbackTransaction, StartupRecoveryOutcome, create_backup_zip,
+    RollbackTransaction, StartupRecoveryOutcome, clean_disposable_tmp_entries, create_backup_zip,
     inspect_startup_recovery_and_clean_disposable_tmp, is_clean_first_install,
     quiesce_and_verify_wal_before_close, stage_verified_restore_archive,
     verify_closed_db_has_no_unmerged_wal, verify_rollback_snapshot,
@@ -729,4 +729,105 @@ fn t38_subprocess_kill_across_rescue_boundaries_and_retry_to_commit() {
 
     // Verify marker struct deserialization helper stays exercised
     let _: Option<CommitPendingMarker> = None;
+}
+
+#[test]
+fn clean_disposable_tmp_entries_reclaims_android_media_saf_drive_and_protects_restore_state() {
+    // 1. Missing tmp_dir: never creates tmp_dir and keeps is_clean_first_install == true.
+    let missing_tmp = tempfile::tempdir().unwrap();
+    let missing_layout = resolve_windows_data_root(missing_tmp.path()).unwrap();
+    if missing_layout.tmp_dir.exists() {
+        fs::remove_dir_all(&missing_layout.tmp_dir).unwrap();
+    }
+    assert!(!missing_layout.tmp_dir.exists());
+    assert_eq!(clean_disposable_tmp_entries(&missing_layout).unwrap(), 0);
+    assert!(
+        !missing_layout.tmp_dir.exists(),
+        "clean_disposable_tmp_entries must never create tmp_dir when absent"
+    );
+    assert!(is_clean_first_install(&missing_layout).unwrap());
+
+    // 2. Clean install with only orphan Android media/SAF/Drive tmp files + pending_restore files:
+    // removes orphan media/SAF/Drive files, preserves pending_restore*, and keeps is_clean_first_install == true.
+    let clean_tmp = tempfile::tempdir().unwrap();
+    let clean_layout = resolve_windows_data_root(clean_tmp.path()).unwrap();
+    fs::create_dir_all(&clean_layout.tmp_dir).unwrap();
+
+    let u1 = Uuid::new_v4();
+    let u2 = Uuid::new_v4();
+    let u3 = Uuid::new_v4();
+    let u4 = Uuid::new_v4();
+    let u5 = Uuid::new_v4();
+    let u6 = Uuid::new_v4();
+    let u7 = Uuid::new_v4();
+
+    let disposable_names = [
+        format!("media_stage_{u1}.jpg"),
+        format!("media_stage_{u2}.webp"),
+        format!("media_stage_{u3}.jpg.part"),
+        format!("{u4}.png"),
+        format!("{u5}.jpg.part"),
+        format!("{u6}.zip"),
+        format!("{u6}.zip.tmp"),
+        format!(".part_{u7}"),
+    ];
+    for name in &disposable_names {
+        fs::write(clean_layout.tmp_dir.join(name), b"orphan-tmp").unwrap();
+    }
+
+    let pending_restore = clean_layout.tmp_dir.join("pending_restore");
+    let pending_restore_state = clean_layout.tmp_dir.join("pending_restore_state.json");
+    fs::write(&pending_restore, b"ticket").unwrap();
+    fs::write(&pending_restore_state, b"{}").unwrap();
+
+    let removed = clean_disposable_tmp_entries(&clean_layout).unwrap();
+    assert_eq!(removed, disposable_names.len());
+    for name in &disposable_names {
+        assert!(
+            !clean_layout.tmp_dir.join(name).exists(),
+            "disposable tmp entry '{name}' must be removed"
+        );
+    }
+    assert!(pending_restore.is_file(), "pending_restore must be preserved");
+    assert!(
+        pending_restore_state.is_file(),
+        "pending_restore_state.json must be preserved"
+    );
+    assert!(
+        is_clean_first_install(&clean_layout).unwrap(),
+        "clean install with no prior store artifacts must keep is_clean_first_install == true"
+    );
+
+    // 3. Recovery/rollback directories alongside pending_restore* and disposable Android tmp files:
+    // removes only disposable entries and preserves rescue_active, rescue_archive_*, pre_restore_rollback_*, pending_restore*.
+    let protected_tmp = tempfile::tempdir().unwrap();
+    let protected_layout = resolve_windows_data_root(protected_tmp.path()).unwrap();
+    fs::create_dir_all(&protected_layout.tmp_dir).unwrap();
+
+    for name in &disposable_names {
+        fs::write(protected_layout.tmp_dir.join(name), b"orphan-tmp").unwrap();
+    }
+    let prot_pending = protected_layout.tmp_dir.join("pending_restore");
+    let prot_pending_json = protected_layout.tmp_dir.join("pending_restore_state.json");
+    let prot_rescue_active = protected_layout.tmp_dir.join("rescue_active");
+    let prot_rescue_archive = protected_layout.tmp_dir.join(format!("rescue_archive_{u1}"));
+    let prot_rollback = protected_layout
+        .tmp_dir
+        .join(format!("pre_restore_rollback_{u2}"));
+    fs::write(&prot_pending, b"ticket").unwrap();
+    fs::write(&prot_pending_json, b"{}").unwrap();
+    fs::create_dir_all(&prot_rescue_active).unwrap();
+    fs::create_dir_all(&prot_rescue_archive).unwrap();
+    fs::create_dir_all(&prot_rollback).unwrap();
+
+    let removed_protected = clean_disposable_tmp_entries(&protected_layout).unwrap();
+    assert_eq!(removed_protected, disposable_names.len());
+    for name in &disposable_names {
+        assert!(!protected_layout.tmp_dir.join(name).exists());
+    }
+    assert!(prot_pending.is_file());
+    assert!(prot_pending_json.is_file());
+    assert!(prot_rescue_active.is_dir());
+    assert!(prot_rescue_archive.is_dir());
+    assert!(prot_rollback.is_dir());
 }

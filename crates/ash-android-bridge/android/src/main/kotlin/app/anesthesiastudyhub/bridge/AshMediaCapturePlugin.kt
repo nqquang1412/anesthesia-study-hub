@@ -11,10 +11,16 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
+import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
@@ -26,6 +32,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.lang.ref.WeakReference
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -37,6 +44,45 @@ internal fun cameraLaunchFailureMessage(err: Exception): String? =
 
 @TauriPlugin
 class AshMediaCapturePlugin(activity: Activity) : Plugin(activity) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun attachStagedSession(
+        host: ComponentActivity,
+        kind: SafPickerKind,
+    ): Triple<StagedMediaSession, () -> Boolean, () -> Unit> {
+        val hostRef = WeakReference(host)
+        val session = StagedMediaSession(
+            kind = kind,
+            isHostAlive = {
+                val a = hostRef.get()
+                a != null &&
+                    !a.isFinishing &&
+                    !a.isDestroyed &&
+                    a.lifecycle.currentState != Lifecycle.State.DESTROYED
+            },
+        )
+        val observer = object : LifecycleEventObserver {
+            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                if (event == Lifecycle.Event.ON_DESTROY) {
+                    session.onHostDestroyed(hostRef.get()?.isChangingConfigurations == true)
+                    source.lifecycle.removeObserver(this)
+                }
+            }
+        }
+        host.lifecycle.addObserver(observer)
+        val hostChangingConfigurations: () -> Boolean = {
+            hostRef.get()?.isChangingConfigurations == true
+        }
+        val onFinished: () -> Unit = {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                hostRef.get()?.lifecycle?.removeObserver(observer)
+            } else {
+                mainHandler.post { hostRef.get()?.lifecycle?.removeObserver(observer) }
+            }
+        }
+        return Triple(session, hostChangingConfigurations, onFinished)
+    }
+
     @Command
     fun pickImage(invoke: Invoke) {
         val intents = buildPickImageIntents()
@@ -66,12 +112,29 @@ class AshMediaCapturePlugin(activity: Activity) : Plugin(activity) {
                 },
             ) { host, call, result ->
                 // Ranh giới kết quả vừa tới: xóa trạng thái chờ trước khi sao chép nền
-                // để tạo lại Activity trong lúc đang ghi không cắt ngang ảnh đã nhận.
+                // và theo dõi vòng đời Activity qua StagedMediaSession để dọn tệp mồ côi nếu recreate.
                 (host as? SafPickerHost)?.onSafPickerSettled(key)
-                if (host.isFinishing || host.isDestroyed) {
+                if (host.isFinishing ||
+                    host.isDestroyed ||
+                    host.isChangingConfigurations ||
+                    host.lifecycle.currentState == Lifecycle.State.DESTROYED
+                ) {
+                    if (host.isChangingConfigurations && result.resultCode == Activity.RESULT_OK) {
+                        PendingSafNoticeStore.record(SafPickerKind.FLASHCARD_IMAGE_PICK)
+                    }
                     call.reject(MEDIA_PICKER_CLOSED)
+                } else if (result.resultCode != Activity.RESULT_OK) {
+                    call.reject("Người dùng đã hủy chọn ảnh")
                 } else {
-                    MediaCaptureResultHandler(host.applicationContext).handleImagePicked(call, result)
+                    val (session, hostChangingConfigurations, onFinished) =
+                        attachStagedSession(host, SafPickerKind.FLASHCARD_IMAGE_PICK)
+                    MediaCaptureResultHandler(host.applicationContext).handleImagePicked(
+                        invoke = call,
+                        result = result,
+                        session = session,
+                        hostChangingConfigurations = hostChangingConfigurations,
+                        onFinished = onFinished,
+                    )
                 }
             }
         }
@@ -125,12 +188,30 @@ class AshMediaCapturePlugin(activity: Activity) : Plugin(activity) {
                 launchFailureMessage = ::cameraLaunchFailureMessage,
             ) { host, call, result ->
                 (host as? SafPickerHost)?.onSafPickerSettled(key)
-                if (host.isFinishing || host.isDestroyed) {
+                if (host.isFinishing ||
+                    host.isDestroyed ||
+                    host.isChangingConfigurations ||
+                    host.lifecycle.currentState == Lifecycle.State.DESTROYED
+                ) {
+                    if (host.isChangingConfigurations && result.resultCode == Activity.RESULT_OK) {
+                        PendingSafNoticeStore.record(SafPickerKind.FLASHCARD_IMAGE_CAPTURE)
+                    }
                     captureFile.delete()
                     call.reject(MEDIA_PICKER_CLOSED)
+                } else if (result.resultCode != Activity.RESULT_OK) {
+                    captureFile.delete()
+                    call.reject("Người dùng đã hủy chụp ảnh")
                 } else {
-                    MediaCaptureResultHandler(host.applicationContext)
-                        .handleImageCaptured(call, result, captureFile)
+                    val (session, hostChangingConfigurations, onFinished) =
+                        attachStagedSession(host, SafPickerKind.FLASHCARD_IMAGE_CAPTURE)
+                    MediaCaptureResultHandler(host.applicationContext).handleImageCaptured(
+                        invoke = call,
+                        result = result,
+                        captureFile = captureFile,
+                        session = session,
+                        hostChangingConfigurations = hostChangingConfigurations,
+                        onFinished = onFinished,
+                    )
                 }
             }
         }
@@ -168,8 +249,12 @@ private class MediaCaptureResultHandler(private val appContext: Context) {
 
     private fun stageStreamToTmpImage(input: InputStream): Triple<File, String, Long> {
         val targetDir = ensureTmpDir()
-        val stagingId = UUID.randomUUID().toString()
-        var partFile: File? = File(targetDir, "$stagingId.part")
+        val stagingId = "${StagedMediaTempFiles.PREFIX}${UUID.randomUUID()}"
+        val partName = "$stagingId.part"
+        StagedMediaTempFiles.markInFlight(partName)
+        var partFile: File? = File(targetDir, partName)
+        var destName: String? = null
+        var succeeded = false
         try {
             var totalBytes = 0L
             val headerBuf = ByteArray(16)
@@ -209,13 +294,20 @@ private class MediaCaptureResultHandler(private val appContext: Context) {
                 ?: throw IllegalArgumentException("Không xác định được MIME ảnh")
 
             val destFile = File(targetDir, "$stagingId.$ext")
+            destName = destFile.name
+            StagedMediaTempFiles.markInFlight(destFile.name)
             if (partFile?.renameTo(destFile) != true) {
                 throw IOException("Không thể lưu ảnh tạm vào ash_data/tmp")
             }
             partFile = null
+            succeeded = true
             return Triple(destFile, mimeType, totalBytes)
         } finally {
             partFile?.delete()
+            StagedMediaTempFiles.unmarkInFlight(partName)
+            if (!succeeded) {
+                destName?.let(StagedMediaTempFiles::unmarkInFlight)
+            }
         }
     }
 
@@ -276,21 +368,32 @@ private class MediaCaptureResultHandler(private val appContext: Context) {
                 ?: throw IllegalStateException("Ảnh camera sau khi giảm cỡ vẫn vượt quá 5 MiB")
 
             val targetDir = ensureTmpDir()
-            val stagingId = UUID.randomUUID().toString()
-            var partFile: File? = File(targetDir, "$stagingId.jpg.part")
+            val stagingId = "${StagedMediaTempFiles.PREFIX}${UUID.randomUUID()}"
+            val partName = "$stagingId.jpg.part"
             val destFile = File(targetDir, "$stagingId.jpg")
+            StagedMediaTempFiles.markInFlight(partName)
+            var partFile: File? = File(targetDir, partName)
+            var destMarked = false
+            var succeeded = false
             try {
                 FileOutputStream(partFile).use { output ->
                     output.write(finalBytes)
                     output.fd.sync()
                 }
+                StagedMediaTempFiles.markInFlight(destFile.name)
+                destMarked = true
                 if (partFile?.renameTo(destFile) != true) {
                     throw IOException("Không thể lưu ảnh camera JPEG vào ash_data/tmp")
                 }
                 partFile = null
+                succeeded = true
                 return Triple(destFile, "image/jpeg", finalBytes.size.toLong())
             } finally {
                 partFile?.delete()
+                StagedMediaTempFiles.unmarkInFlight(partName)
+                if (!succeeded && destMarked) {
+                    StagedMediaTempFiles.unmarkInFlight(destFile.name)
+                }
             }
         } finally {
             bitmap.recycle()
@@ -311,42 +414,81 @@ private class MediaCaptureResultHandler(private val appContext: Context) {
         invoke.resolve(ret)
     }
 
-    fun handleImagePicked(invoke: Invoke, result: ActivityResult) {
+    fun handleImagePicked(
+        invoke: Invoke,
+        result: ActivityResult,
+        session: StagedMediaSession,
+        hostChangingConfigurations: () -> Boolean,
+        onFinished: () -> Unit,
+    ) {
         if (result.resultCode != Activity.RESULT_OK) {
+            onFinished()
             invoke.reject("Người dùng đã hủy chọn ảnh")
             return
         }
 
         val uri: Uri? = result.data?.data
         if (uri == null) {
+            onFinished()
             invoke.reject("Không nhận được URI ảnh từ hệ thống")
             return
         }
 
         val scheme = uri.scheme
         if (!MediaCaptureValidators.isSupportedImageUriScheme(scheme)) {
+            onFinished()
             invoke.reject("Chỉ hỗ trợ URI ảnh content:// cục bộ (từ chối nguồn: ${scheme ?: "null"})")
             return
         }
 
         ioExecutor.execute {
+            var stagedFileName: String? = null
             try {
+                if (session.isClosed) {
+                    invoke.reject(MEDIA_PICKER_CLOSED)
+                    return@execute
+                }
                 val input = appContext.contentResolver.openInputStream(uri)
                     ?: throw IOException("Không thể mở luồng đọc ảnh đã chọn")
                 val (destFile, mimeType, totalBytes) = input.use { stream ->
                     stageStreamToTmpImage(stream)
                 }
-                resolvePickedImageResult(invoke, destFile, mimeType, totalBytes)
+                stagedFileName = destFile.name
+                session.completeOrCleanup(
+                    destFile = destFile,
+                    hostChangingConfigurations = hostChangingConfigurations,
+                    deliver = { resolvePickedImageResult(invoke, destFile, mimeType, totalBytes) },
+                    rejectClosed = { invoke.reject(MEDIA_PICKER_CLOSED) },
+                )
             } catch (err: Exception) {
-                invoke.reject("Lỗi nhập ảnh từ Photo Picker: ${err.message ?: err.javaClass.simpleName}")
+                if (session.isClosed) {
+                    invoke.reject(MEDIA_PICKER_CLOSED)
+                } else {
+                    invoke.reject("Lỗi nhập ảnh từ Photo Picker: ${err.message ?: err.javaClass.simpleName}")
+                }
+            } finally {
+                stagedFileName?.let(StagedMediaTempFiles::unmarkInFlight)
+                onFinished()
             }
         }
     }
 
-    fun handleImageCaptured(invoke: Invoke, result: ActivityResult, captureFile: File) {
+    fun handleImageCaptured(
+        invoke: Invoke,
+        result: ActivityResult,
+        captureFile: File,
+        session: StagedMediaSession,
+        hostChangingConfigurations: () -> Boolean,
+        onFinished: () -> Unit,
+    ) {
         CameraTempFiles.markInFlight(captureFile.name)
         ioExecutor.execute {
+            var stagedFileName: String? = null
             try {
+                if (session.isClosed) {
+                    invoke.reject(MEDIA_PICKER_CLOSED)
+                    return@execute
+                }
                 if (result.resultCode != Activity.RESULT_OK) {
                     invoke.reject("Người dùng đã hủy chụp ảnh")
                     return@execute
@@ -393,12 +535,24 @@ private class MediaCaptureResultHandler(private val appContext: Context) {
                     }
                 }
 
-                resolvePickedImageResult(invoke, destFile, mimeType, finalLen)
+                stagedFileName = destFile.name
+                session.completeOrCleanup(
+                    destFile = destFile,
+                    hostChangingConfigurations = hostChangingConfigurations,
+                    deliver = { resolvePickedImageResult(invoke, destFile, mimeType, finalLen) },
+                    rejectClosed = { invoke.reject(MEDIA_PICKER_CLOSED) },
+                )
             } catch (err: Exception) {
-                invoke.reject("Lỗi xử lý ảnh camera: ${err.message ?: err.javaClass.simpleName}")
+                if (session.isClosed) {
+                    invoke.reject(MEDIA_PICKER_CLOSED)
+                } else {
+                    invoke.reject("Lỗi xử lý ảnh camera: ${err.message ?: err.javaClass.simpleName}")
+                }
             } finally {
+                stagedFileName?.let(StagedMediaTempFiles::unmarkInFlight)
                 captureFile.delete()
                 CameraTempFiles.unmarkInFlight(captureFile.name)
+                onFinished()
             }
         }
     }

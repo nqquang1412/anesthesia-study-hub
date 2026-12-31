@@ -1145,6 +1145,109 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(container!.querySelector('[aria-label="Xóa ảnh 1"]')).not.toBeNull();
   });
 
+  it('gắn trùng sha256 qua ranh giới await báo đã có trong thẻ và không nhân đôi ảnh', async () => {
+    let resolveFirst!: (value: ReturnType<typeof makeMediaBlob>) => void;
+    let resolveSecond!: (value: ReturnType<typeof makeMediaBlob>) => void;
+    let resolveThird!: (value: ReturnType<typeof makeMediaBlob>) => void;
+
+    mockedApi.flashcardPickImageAndroid
+      .mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveSecond = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveThird = resolve; }));
+
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen
+          decks={[DEFAULT_DECK]}
+          platform="android"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+
+    const pickBtn = container!.querySelector<HTMLButtonElement>('button:has(.lucide-image-plus)')!;
+    const statusEl = () => container!.querySelector<HTMLElement>('[role="status"]')!;
+
+    // Lần 1: đính kèm mới thành công qua ranh giới await.
+    await act(async () => { pickBtn.click(); });
+    await act(async () => { resolveFirst(makeMediaBlob(SHA_PICKER)); });
+    expect(statusEl().textContent).toBe('Đã đính kèm ảnh.');
+    expect(container!.querySelectorAll('img')).toHaveLength(1);
+
+    // Lần 2: đính kèm trùng sha256 qua ranh giới await -> báo đã có và không nhân đôi.
+    await act(async () => { pickBtn.click(); });
+    await act(async () => { resolveSecond(makeMediaBlob(SHA_PICKER)); });
+    expect(statusEl().textContent).toBe('Ảnh đã có trong thẻ.');
+    expect(container!.querySelectorAll('img')).toHaveLength(1);
+
+    // Lần 3: xóa ảnh trong lúc lượt chọn mới đang chờ await -> không đọc closure cũ.
+    await act(async () => { pickBtn.click(); });
+    const removeBtn = container!.querySelector<HTMLButtonElement>('[aria-label="Xóa ảnh 1"]')!;
+    await act(async () => { removeBtn.click(); });
+    expect(container!.querySelectorAll('img')).toHaveLength(0);
+
+    await act(async () => { resolveThird(makeMediaBlob(SHA_PICKER)); });
+    expect(statusEl().textContent).toBe('Đã đính kèm ảnh.');
+    expect(container!.querySelectorAll('img')).toHaveLength(1);
+  });
+
+  it('cảnh báo fallback Chọn tệp ảnh chỉ hiện trên Android và ẩn trên Windows', async () => {
+    mockedApi.flashcardPickImageAndroid.mockRejectedValueOnce(new Error('unavailable'));
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen
+          decks={[DEFAULT_DECK]}
+          platform="android"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+
+    expect(container!.querySelector('[data-testid="android-file-fallback-warning"]')).toBeNull();
+    const androidPick = container!.querySelector<HTMLButtonElement>('button:has(.lucide-image-plus)')!;
+    await act(async () => { androidPick.click(); });
+    expect(androidPick.textContent).toContain('Chọn tệp ảnh');
+    const warning = container!.querySelector('[data-testid="android-file-fallback-warning"]');
+    expect(warning).not.toBeNull();
+    expect(warning!.textContent).toBe(
+      'Lưu ý trên Android: chế độ Chọn tệp ảnh dự phòng sẽ đóng thẻ chưa lưu mà không báo lại nếu hệ thống xoay hoặc tải lại màn hình trong lúc chọn tệp.',
+    );
+
+    // Trên Windows không hiển thị cảnh báo riêng cho Android khi bật fallback.
+    mockedApi.flashcardPickImageFile.mockRejectedValueOnce(new Error('unavailable'));
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen={false}
+          decks={[DEFAULT_DECK]}
+          platform="windows"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen
+          decks={[DEFAULT_DECK]}
+          platform="windows"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+
+    const winPick = container!.querySelector<HTMLButtonElement>('button:has(.lucide-image-plus)')!;
+    await act(async () => { winPick.click(); });
+    expect(winPick.textContent).toContain('Chọn tệp ảnh');
+    expect(container!.querySelector('[data-testid="android-file-fallback-warning"]')).toBeNull();
+  });
+
   it('supports_android_photo_picker_and_camera_actions_and_basic_card_submission', async () => {
     mockedApi.flashcardPickImageAndroid.mockResolvedValue(makeMediaBlob(SHA_ANDROID_PICK, 2048));
     mockedApi.flashcardCaptureImageAndroid.mockResolvedValue(makeMediaBlob(SHA_ANDROID_CAM, 3072));

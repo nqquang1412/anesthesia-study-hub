@@ -1472,6 +1472,9 @@ pub fn is_clean_first_install(layout: &StorageLayout) -> Result<bool, BackupErro
 }
 
 fn is_disposable_tmp_entry_name(name: &str) -> bool {
+    if name.starts_with("pending_restore") {
+        return false;
+    }
     let is_prefixed_uuid = |prefix: &str, suffix: &str| -> bool {
         name.strip_prefix(prefix)
             .and_then(|rest| rest.strip_suffix(suffix))
@@ -1488,6 +1491,19 @@ fn is_disposable_tmp_entry_name(name: &str) -> bool {
         || is_prefixed_uuid("backup_saf_", ".zip.tmp")
         || is_prefixed_uuid("drive_book_", ".pdf")
         || is_prefixed_uuid("drive_book_", ".pdf.part")
+        || is_prefixed_uuid("media_stage_", ".png")
+        || is_prefixed_uuid("media_stage_", ".jpg")
+        || is_prefixed_uuid("media_stage_", ".webp")
+        || is_prefixed_uuid("media_stage_", ".part")
+        || is_prefixed_uuid("media_stage_", ".jpg.part")
+        || is_prefixed_uuid("", ".png")
+        || is_prefixed_uuid("", ".jpg")
+        || is_prefixed_uuid("", ".webp")
+        || is_prefixed_uuid("", ".part")
+        || is_prefixed_uuid("", ".jpg.part")
+        || is_prefixed_uuid("", ".zip")
+        || is_prefixed_uuid("", ".zip.tmp")
+        || is_prefixed_uuid(".part_", "")
 }
 
 /// Removes ONLY direct-child app-owned disposable temp entries inside `layout.tmp_dir`.

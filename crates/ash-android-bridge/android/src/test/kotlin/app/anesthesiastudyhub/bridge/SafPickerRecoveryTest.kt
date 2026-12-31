@@ -1,7 +1,10 @@
 package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
+import java.io.File
+import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -308,5 +311,308 @@ class SafPickerRecoveryTest {
         assertTrue(PendingSafNoticeStore.hasPending())
         assertEquals(SafPickerKind.FLASHCARD_IMAGE_PICK, PendingSafNoticeStore.take())
         assertTrue(!PendingSafNoticeStore.hasPending())
+    }
+
+    @Test
+    fun stagedMediaSessionRecreateMidStagingDeletesFileRejectsAndRecordsNoticeOnce() {
+        val tempDir = java.nio.file.Files.createTempDirectory("ash_stage_recreate").toFile()
+        try {
+            val destFile = File(tempDir, "${StagedMediaTempFiles.PREFIX}${UUID.randomUUID()}.jpg")
+                .apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+            val notices = mutableListOf<SafPickerKind>()
+            var delivered = 0
+            var rejected = 0
+
+            val session = StagedMediaSession(
+                kind = SafPickerKind.FLASHCARD_IMAGE_PICK,
+                isHostAlive = { true },
+                onRecordNotice = {
+                    notices.add(it)
+                    PendingSafNoticeStore.record(it)
+                },
+            )
+            assertFalse(session.isClosed)
+
+            session.onHostDestroyed(changingConfigurations = true)
+            assertTrue(session.isClosed)
+            assertEquals(listOf(SafPickerKind.FLASHCARD_IMAGE_PICK), notices)
+
+            val ok = session.completeOrCleanup(
+                destFile = destFile,
+                hostChangingConfigurations = { true },
+                deliver = { delivered++ },
+                rejectClosed = { rejected++ },
+            )
+            assertFalse(ok)
+            assertFalse(destFile.exists())
+            assertEquals(0, delivered)
+            assertEquals(1, rejected)
+            assertEquals(1, notices.size)
+            assertEquals(SafPickerKind.FLASHCARD_IMAGE_PICK, PendingSafNoticeStore.take())
+            assertNull(PendingSafNoticeStore.take())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stagedMediaSessionChangingConfigurationsAtCompleteDeletesFileAndRecordsNoticeOnce() {
+        val tempDir = java.nio.file.Files.createTempDirectory("ash_stage_config").toFile()
+        try {
+            val destFile = File(tempDir, "${StagedMediaTempFiles.PREFIX}${UUID.randomUUID()}.jpg")
+                .apply { writeBytes(byteArrayOf(5, 6, 7)) }
+            val notices = mutableListOf<SafPickerKind>()
+            var delivered = 0
+            var rejected = 0
+
+            val session = StagedMediaSession(
+                kind = SafPickerKind.FLASHCARD_IMAGE_CAPTURE,
+                isHostAlive = { true },
+                onRecordNotice = {
+                    notices.add(it)
+                    PendingSafNoticeStore.record(it)
+                },
+            )
+
+            val ok = session.completeOrCleanup(
+                destFile = destFile,
+                hostChangingConfigurations = { true },
+                deliver = { delivered++ },
+                rejectClosed = { rejected++ },
+            )
+            assertFalse(ok)
+            assertTrue(session.isClosed)
+            assertFalse(destFile.exists())
+            assertEquals(0, delivered)
+            assertEquals(1, rejected)
+            assertEquals(listOf(SafPickerKind.FLASHCARD_IMAGE_CAPTURE), notices)
+
+            // ON_DESTROY đến muộn sau completeOrCleanup không được ghi notice lần thứ hai.
+            session.onHostDestroyed(changingConfigurations = true)
+            assertEquals(1, notices.size)
+            assertEquals(SafPickerKind.FLASHCARD_IMAGE_CAPTURE, PendingSafNoticeStore.take())
+            assertNull(PendingSafNoticeStore.take())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stagedMediaSessionHostClosedTrulyDeletesFileWithoutNotice() {
+        val tempDir = java.nio.file.Files.createTempDirectory("ash_stage_closed").toFile()
+        try {
+            val destA = File(tempDir, "${StagedMediaTempFiles.PREFIX}${UUID.randomUUID()}.png")
+                .apply { writeBytes(byteArrayOf(9, 10)) }
+            val notices = mutableListOf<SafPickerKind>()
+            var delivered = 0
+            var rejected = 0
+
+            val sessionA = StagedMediaSession(
+                kind = SafPickerKind.FLASHCARD_IMAGE_PICK,
+                isHostAlive = { false },
+                onRecordNotice = {
+                    notices.add(it)
+                    PendingSafNoticeStore.record(it)
+                },
+            )
+            sessionA.onHostDestroyed(changingConfigurations = false)
+            assertTrue(sessionA.isClosed)
+            val okA = sessionA.completeOrCleanup(
+                destFile = destA,
+                hostChangingConfigurations = { false },
+                deliver = { delivered++ },
+                rejectClosed = { rejected++ },
+            )
+            assertFalse(okA)
+            assertFalse(destA.exists())
+            assertEquals(0, delivered)
+            assertEquals(1, rejected)
+            assertTrue(notices.isEmpty())
+            assertNull(PendingSafNoticeStore.take())
+
+            val destB = File(tempDir, "${StagedMediaTempFiles.PREFIX}${UUID.randomUUID()}.webp")
+                .apply { writeBytes(byteArrayOf(11, 12)) }
+            val sessionB = StagedMediaSession(
+                kind = SafPickerKind.FLASHCARD_IMAGE_CAPTURE,
+                isHostAlive = { false },
+                onRecordNotice = {
+                    notices.add(it)
+                    PendingSafNoticeStore.record(it)
+                },
+            )
+            val okB = sessionB.completeOrCleanup(
+                destFile = destB,
+                hostChangingConfigurations = { false },
+                deliver = { delivered++ },
+                rejectClosed = { rejected++ },
+            )
+            assertFalse(okB)
+            assertFalse(destB.exists())
+            assertEquals(0, delivered)
+            assertEquals(2, rejected)
+            assertTrue(notices.isEmpty())
+            assertNull(PendingSafNoticeStore.take())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stagedMediaSessionAliveDeliversKeepsFileAndSubsequentDestroyEmitsNoFalseNotice() {
+        val tempDir = java.nio.file.Files.createTempDirectory("ash_stage_alive").toFile()
+        try {
+            val destFile = File(tempDir, "${StagedMediaTempFiles.PREFIX}${UUID.randomUUID()}.jpg")
+                .apply { writeBytes(byteArrayOf(13, 14, 15)) }
+            val notices = mutableListOf<SafPickerKind>()
+            var delivered = 0
+            var rejected = 0
+
+            val session = StagedMediaSession(
+                kind = SafPickerKind.FLASHCARD_IMAGE_PICK,
+                isHostAlive = { true },
+                onRecordNotice = {
+                    notices.add(it)
+                    PendingSafNoticeStore.record(it)
+                },
+            )
+
+            val ok = session.completeOrCleanup(
+                destFile = destFile,
+                hostChangingConfigurations = { false },
+                deliver = { delivered++ },
+                rejectClosed = { rejected++ },
+            )
+            assertTrue(ok)
+            assertTrue(destFile.exists())
+            assertEquals(1, delivered)
+            assertEquals(0, rejected)
+            assertTrue(notices.isEmpty())
+
+            // Activity xoay/tạo lại sau khi đã bàn giao không được ghi notice giả.
+            session.onHostDestroyed(changingConfigurations = true)
+            assertFalse(session.isClosed)
+            assertTrue(notices.isEmpty())
+            assertNull(PendingSafNoticeStore.take())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stagedMediaTempFilesCleansOnlyStaleOwnedFilesAndProtectsRestoreAndInFlight() {
+        val parentDir = java.nio.file.Files.createTempDirectory("ash_media_tmp_test").toFile()
+        try {
+            val missingDir = File(parentDir, "missing_tmp")
+            StagedMediaTempFiles.cleanupStale(missingDir, maxAgeMs = 0L)
+            assertFalse(missingDir.exists())
+
+            val u1 = UUID.randomUUID().toString()
+            val u2 = UUID.randomUUID().toString()
+            val u3 = UUID.randomUUID().toString()
+            val u4 = UUID.randomUUID().toString()
+            val u5 = UUID.randomUUID().toString()
+            val u6 = UUID.randomUUID().toString()
+            val u7 = UUID.randomUUID().toString()
+            val u8 = UUID.randomUUID().toString()
+            val u9 = UUID.randomUUID().toString()
+
+            assertTrue(StagedMediaTempFiles.isOwnedMediaStageFileName("media_stage_$u1.jpg"))
+            assertTrue(StagedMediaTempFiles.isOwnedMediaStageFileName("media_stage_$u1.png"))
+            assertTrue(StagedMediaTempFiles.isOwnedMediaStageFileName("media_stage_$u1.webp"))
+            assertTrue(StagedMediaTempFiles.isOwnedMediaStageFileName("media_stage_$u1.part"))
+            assertTrue(StagedMediaTempFiles.isOwnedMediaStageFileName("media_stage_$u1.jpg.part"))
+            assertTrue(StagedMediaTempFiles.isOwnedMediaStageFileName("$u1.png"))
+            assertTrue(StagedMediaTempFiles.isOwnedMediaStageFileName("$u1.jpg.part"))
+
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("pending_restore"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("pending_restore_state.json"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("pending_restore_$u1.jpg"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("backup_saf_$u7.zip"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("pre_restore_rollback_$u9"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("restore_stage_$u1"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("backup_stage_$u1"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("rescue_active"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("recovery_verify_$u1"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("preflight_db_$u1"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("drive_book_$u1.pdf"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("ash_backup_export_$u1.zip"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("ash_sync_export_$u1.zip"))
+            assertFalse(StagedMediaTempFiles.isOwnedMediaStageFileName("user_photo.jpg"))
+
+            val tmpDir = File(parentDir, "tmp").apply { mkdirs() }
+            val nowMs = 1_700_000_000_000L
+            val staleMs = nowMs - StagedMediaTempFiles.DEFAULT_STALE_MAX_AGE_MS - 5_000L
+            val freshMs = nowMs - 60_000L
+
+            fun createTimedFile(name: String, modifiedMs: Long): File =
+                File(tmpDir, name).apply {
+                    writeBytes(byteArrayOf(1, 2, 3))
+                    setLastModified(modifiedMs)
+                }
+
+            val staleMediaJpg = createTimedFile("media_stage_$u1.jpg", staleMs)
+            val staleMediaPart = createTimedFile("media_stage_$u2.jpg.part", staleMs)
+            val staleLegacyPng = createTimedFile("$u3.png", staleMs)
+            val staleLegacyPart = createTimedFile("$u4.part", staleMs)
+            val freshMediaWebp = createTimedFile("media_stage_$u5.webp", freshMs)
+            val inFlightStale = createTimedFile("media_stage_$u6.jpg", staleMs)
+
+            val pendingRestore = createTimedFile("pending_restore", staleMs)
+            val pendingRestoreJson = createTimedFile("pending_restore_state.json", staleMs)
+            val backupSafZip = createTimedFile("backup_saf_$u7.zip", staleMs)
+            val userPhoto = createTimedFile("user_photo.jpg", staleMs)
+            val rescueActiveDir = File(tmpDir, "rescue_active").apply { mkdirs() }
+            val rescueArchiveDir = File(tmpDir, "rescue_archive_$u8").apply { mkdirs() }
+            val rollbackDir = File(tmpDir, "pre_restore_rollback_$u9").apply { mkdirs() }
+
+            StagedMediaTempFiles.markInFlight(inFlightStale.name)
+            try {
+                StagedMediaTempFiles.cleanupStale(
+                    tmpDir = tmpDir,
+                    nowMs = nowMs,
+                    maxAgeMs = StagedMediaTempFiles.DEFAULT_STALE_MAX_AGE_MS,
+                )
+                assertFalse(staleMediaJpg.exists())
+                assertFalse(staleMediaPart.exists())
+                assertFalse(staleLegacyPng.exists())
+                assertFalse(staleLegacyPart.exists())
+
+                assertTrue(freshMediaWebp.exists())
+                assertTrue(inFlightStale.exists())
+                assertTrue(pendingRestore.exists())
+                assertTrue(pendingRestoreJson.exists())
+                assertTrue(backupSafZip.exists())
+                assertTrue(userPhoto.exists())
+                assertTrue(rescueActiveDir.exists())
+                assertTrue(rescueArchiveDir.exists())
+                assertTrue(rollbackDir.exists())
+
+                // Khởi động lạnh (maxAgeMs = 0): dọn tệp sở hữu chưa quá hạn nhưng vẫn bảo vệ inFlight và tệp hệ thống.
+                StagedMediaTempFiles.cleanupStale(tmpDir = tmpDir, nowMs = nowMs, maxAgeMs = 0L)
+                assertFalse(freshMediaWebp.exists())
+                assertTrue(inFlightStale.exists())
+                assertTrue(pendingRestore.exists())
+                assertTrue(pendingRestoreJson.exists())
+                assertTrue(backupSafZip.exists())
+                assertTrue(userPhoto.exists())
+                assertTrue(rescueActiveDir.exists())
+                assertTrue(rescueArchiveDir.exists())
+                assertTrue(rollbackDir.exists())
+            } finally {
+                StagedMediaTempFiles.unmarkInFlight(inFlightStale.name)
+            }
+
+            StagedMediaTempFiles.cleanupStale(tmpDir = tmpDir, nowMs = nowMs, maxAgeMs = 0L)
+            assertFalse(inFlightStale.exists())
+            assertTrue(pendingRestore.exists())
+            assertTrue(pendingRestoreJson.exists())
+            assertTrue(backupSafZip.exists())
+            assertTrue(userPhoto.exists())
+            assertTrue(rescueActiveDir.exists())
+            assertTrue(rescueArchiveDir.exists())
+            assertTrue(rollbackDir.exists())
+        } finally {
+            parentDir.deleteRecursively()
+        }
     }
 }
