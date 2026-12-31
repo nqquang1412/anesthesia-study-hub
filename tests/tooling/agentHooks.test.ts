@@ -641,6 +641,75 @@ describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
 });
 
 describe('Antigravity hooks.json runtime contract & workspace customization integrity', () => {
+  it('resolveSessionStartTimeoutMs_reads_hooks_json_budget_and_rejects_invalid_or_over_limit_timeouts', async () => {
+    const proc = getNodeProcess();
+    const fs = await loadBuiltin('fs');
+    const path = await loadBuiltin('path');
+    const repoRoot = path.resolve(proc.cwd());
+    const hooksConfig = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, '.agents', 'hooks.json'), 'utf8'),
+    );
+
+    const sessionTimeoutMs = resolveSessionStartTimeoutMs(hooksConfig);
+    expect(sessionTimeoutMs).toBe(10_000);
+    expect(2616).toBeLessThan(sessionTimeoutMs);
+    expect(9999).toBeLessThan(sessionTimeoutMs);
+    expect(10_000).not.toBeLessThan(sessionTimeoutMs);
+    expect(10_001).not.toBeLessThan(sessionTimeoutMs);
+
+    expect(
+      resolveSessionStartTimeoutMs({
+        'ash-session-start': { SessionStart: [{ timeout: 0.5 }] },
+      }),
+    ).toBe(500);
+    expect(
+      resolveSessionStartTimeoutMs({
+        'ash-session-start': { SessionStart: [{ timeout: 1 }] },
+      }),
+    ).toBe(1000);
+    expect(
+      resolveSessionStartTimeoutMs({
+        'ash-session-start': { SessionStart: [{ timeout: 10 }] },
+      }),
+    ).toBe(10_000);
+
+    const invalidConfigs: unknown[] = [
+      null,
+      undefined,
+      'invalid',
+      [],
+      {},
+      { 'ash-session-start': null },
+      { 'ash-session-start': {} },
+      { 'ash-session-start': { SessionStart: [] } },
+      { 'ash-session-start': { SessionStart: { 0: { timeout: 10 } } } },
+      { 'ash-session-start': { SessionStart: [null] } },
+      { 'ash-session-start': { SessionStart: [{}] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: undefined }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: null }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: 0 }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: -0 }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: -1 }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: -0.001 }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: 10.001 }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: 11 }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: Number.NaN }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: Number.POSITIVE_INFINITY }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: Number.NEGATIVE_INFINITY }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: '10' }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: ' 10 ' }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: '' }] } },
+      { 'ash-session-start': { SessionStart: [{ timeout: true }] } },
+    ];
+
+    for (const invalidConfig of invalidConfigs) {
+      expect(
+        () => resolveSessionStartTimeoutMs(invalidConfig),
+        `Expected throw for invalid hooksConfig: ${String(invalidConfig)}`,
+      ).toThrow();
+    }
+  });
+
   it('executes_exact_hooks_json_commands_under_platform_shell_with_strict_protojson', async () => {
     const proc = getNodeProcess();
     const cp = await loadBuiltin('child_process');
