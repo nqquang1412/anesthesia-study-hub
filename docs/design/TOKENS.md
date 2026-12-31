@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 327 token theo giao diện
+## 329 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -65,7 +65,9 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--danger-active` | Trạng thái phản hồi | `#7C2B1B` | `#7C2B1B` | `#7C2B1B` | — | `src/styles/tokens/primitives.css` |
 | `--danger-hover` | Trạng thái phản hồi | `#953623` | `#953623` | `#953623` | — | `src/styles/tokens/primitives.css` |
 | `--danger-soft` | Trạng thái phản hồi | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.12)` | `rgba(217, 83, 79, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
-| `--deck-teal` | Màu bộ thẻ | `#14766c` | `#3fbab1` | `#3fbab1` | — | `src/features/flashcards/clozeReview.css` |
+| `--deck-teal` | Màu bộ thẻ | `#14766C` | `#3FBAB1` | `#3FBAB1` | — | `src/features/flashcards/clozeReview.css` |
+| `--deck-teal-dark` | Màu bộ thẻ | `#3FBAB1` | `#3FBAB1` | `#3FBAB1` | — | `src/styles/tokens/primitives.css` |
+| `--deck-teal-light` | Màu bộ thẻ | `#14766C` | `#14766C` | `#14766C` | — | `src/styles/tokens/primitives.css` |
 | `--dialog-bottom` | Giới hạn hộp thoại | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | — | `src/styles/components/dialogs.css` |
 | `--dialog-limit` | Giới hạn hộp thoại | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `max-h-[calc(var(--dialog-limit)/2)]` | `src/styles/components/dialogs.css`<br>`src/styles/components/ime.css` |
 | `--dialog-top` | Giới hạn hộp thoại | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | — | `src/styles/tokens/components.css` |

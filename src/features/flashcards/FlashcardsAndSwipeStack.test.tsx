@@ -1,10 +1,11 @@
+import { parse as parseCss } from 'postcss';
 import { act } from 'react';
 import { beginStoreRestore, invalidateStoreGeneration } from '../../lib/storeGeneration';
 import { invoke } from '@tauri-apps/api/core';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiPrefsContext, useUiPrefs } from '../../lib/uiPrefs';
-import { keyboardHintsCss } from '../../styles/testCss';
+import { keyboardHintsCss, readSourceCss } from '../../styles/testCss';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -4013,5 +4014,129 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         expect(onClose).toHaveBeenCalledTimes(1);
       });
     });
+  });
+
+  it('#504 · Thẻ ghi nhớ FSRS-5 10/10: token màu deck-teal, nhịp đọc serif, chồng thẻ co giãn, ash-paper-surface và vùng chạm --control-min', async () => {
+    const readDecls = (cssText: string, selector: string, parentMedia?: string) => {
+      const decls = new Map<string, string>();
+      const sheet = parseCss(cssText);
+      sheet.walkRules((rule) => {
+        if (rule.selector.replace(/\s+/g, ' ').trim() !== selector) return;
+        const parent = rule.parent;
+        if (parentMedia === undefined) {
+          if (parent?.type !== 'root') return;
+        } else if (
+          parent?.type !== 'atrule' ||
+          parent.name !== 'media' ||
+          parent.params.replace(/\s+/g, ' ').trim() !== parentMedia
+        ) {
+          return;
+        }
+        rule.walkDecls((decl) => {
+          decls.set(decl.prop, decl.value.trim());
+        });
+      });
+      return decls;
+    };
+
+    // 1. primitives.css khai báo token màu deck-teal cho sáng và tối.
+    const primitivesCss = readSourceCss('src/styles/tokens/primitives.css');
+    const primitiveDecls = readDecls(primitivesCss, ':where(:root), [data-theme]');
+    expect(primitiveDecls.get('--deck-teal-dark')).toBe('#3FBAB1');
+    expect(primitiveDecls.get('--deck-teal-light')).toBe('#14766C');
+
+    // 2. clozeReview.css: 0 hex, 0 clamp() trong padding*/margin*, serif/sans, 52rem và responsive gọn.
+    const clozeCss = readSourceCss('src/features/flashcards/clozeReview.css');
+    const clozeSheet = parseCss(clozeCss);
+    expect(readDecls(clozeCss, '.flashcards-page').get('--deck-teal')).toBe('var(--deck-teal-dark)');
+    expect(readDecls(clozeCss, "[data-theme='light'] .flashcards-page").get('--deck-teal')).toBe('var(--deck-teal-light)');
+    clozeSheet.walkDecls((decl) => {
+      expect(decl.value, `không còn mã hex tại ${decl.prop}`).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+      if (/^(?:padding|margin)(?:-|$)/.test(decl.prop)) {
+        expect(decl.value, `không dùng clamp() tại ${decl.prop}`).not.toContain('clamp(');
+      }
+    });
+    expect(readDecls(clozeCss, '.flashcards-header h1').get('font-family')).toBe('var(--font-serif)');
+    expect(readDecls(clozeCss, '.flashcards-header h1').get('letter-spacing')).toBe('-0.015em');
+    expect(readDecls(clozeCss, '.cloze-session').get('max-width')).toBe('52rem');
+    expect(readDecls(clozeCss, '.cloze-session').get('padding-top')).toBe('var(--space-24)');
+    expect(readDecls(clozeCss, '.cloze-session .cloze-card').get('padding')).toBe('var(--space-32)');
+    expect(readDecls(clozeCss, '.cloze-session .cloze-card').get('padding-bottom')).toBe('var(--space-16)');
+    expect(readDecls(clozeCss, '.cloze-session .cloze-content').get('margin-block')).toBe('var(--space-20)');
+    expect(readDecls(clozeCss, '.cloze-content > :first-child').get('font-family')).toBe('var(--font-serif)');
+    expect(readDecls(clozeCss, '.cloze-session .cloze-content > :first-child').get('line-height')).toBe('1.6');
+    expect(readDecls(clozeCss, '.flashcards-page .cloze-blank').get('font-family')).toBe('var(--font-sans)');
+    expect(readDecls(clozeCss, '.flashcards-page .cloze-blank').get('font-variant-numeric')).toBe('tabular-nums');
+    expect(readDecls(clozeCss, '.fc-review-feedback').get('max-width')).toBe('52rem');
+    expect(readDecls(clozeCss, '.fc-session-summary').get('max-width')).toBe('52rem');
+
+    expect(readDecls(clozeCss, '.cloze-session', '(width < 768px)').get('padding-top')).toBe('var(--space-10)');
+    const mobileCardDecls = readDecls(clozeCss, '.cloze-session .cloze-card', '(width < 768px)');
+    expect(mobileCardDecls.get('padding')).toBe('var(--space-22)');
+    expect(mobileCardDecls.get('padding-bottom')).toBe('var(--space-16)');
+    expect(readDecls(clozeCss, '.cloze-session .cloze-content', '(width < 768px)').get('margin-block')).toBe('var(--space-12)');
+
+    // 3. flashcards.css: chồng thẻ co giãn, không còn chiều cao cứng 376px/340px và nút chấm dùng --control-min.
+    const flashcardsCss = readSourceCss('src/styles/components/flashcards.css');
+    expect(flashcardsCss).not.toMatch(/height:\s*(?:376|340)px/);
+    const arenaDecls = readDecls(flashcardsCss, '.swipe-arena');
+    expect(arenaDecls.get('display')).toBe('flex');
+    expect(arenaDecls.get('flex-direction')).toBe('column');
+    expect(arenaDecls.get('min-height')).toBe('360px');
+    expect(arenaDecls.get('padding-bottom')).toBe('var(--space-24)');
+    const layer2Decls = readDecls(flashcardsCss, '.swipe-layer-2');
+    expect(layer2Decls.get('inset-inline')).toBe('var(--space-8)');
+    expect(layer2Decls.get('top')).toBe('var(--space-12)');
+    expect(layer2Decls.get('bottom')).toBe('var(--space-12)');
+    expect(layer2Decls.get('background')).toBe('var(--bg-raised)');
+    expect(layer2Decls.get('border')).toBe('1px solid var(--border)');
+    const layer3Decls = readDecls(flashcardsCss, '.swipe-layer-3');
+    expect(layer3Decls.get('inset-inline')).toBe('var(--space-16)');
+    expect(layer3Decls.get('top')).toBe('var(--space-24)');
+    expect(layer3Decls.get('bottom')).toBe('0');
+    expect(layer3Decls.get('background')).toBe('var(--bg-recessed)');
+    expect(layer3Decls.get('border')).toBe('1px solid var(--border)');
+    const frontDecls = readDecls(flashcardsCss, '.swipe-front-card');
+    expect(frontDecls.get('flex')).toBe('1');
+    expect(frontDecls.get('min-height')).toBe('320px');
+    const mobileRateDecls = readDecls(flashcardsCss, '.mobile-rate-btn');
+    expect(mobileRateDecls.get('min-height')).toBe('var(--control-min)');
+    expect(mobileRateDecls.get('min-width')).toBe('var(--control-min)');
+
+    // 4. mobile-review-layout.css & mobile-review.css dùng --control-min thay 48px và min-height: 0 cho thẻ trước.
+    const mobileLayoutCss = readSourceCss('src/styles/components/mobile-review-layout.css');
+    expect(readDecls(mobileLayoutCss, '.mobile-review .review-exit').get('min-height')).toBe('var(--control-min)');
+    expect(readDecls(mobileLayoutCss, '.mobile-review .review-manage').get('min-height')).toBe('var(--control-min)');
+    expect(readDecls(mobileLayoutCss, '.mobile-review .swipe-front-card button').get('min-height')).toBe('var(--control-min)');
+    expect(mobileLayoutCss).not.toMatch(/min-height:\s*48px/);
+
+    const mobileReviewCss = readSourceCss('src/styles/components/mobile-review.css');
+    expect(readDecls(mobileReviewCss, '.mobile-review .review-exit button').get('min-height')).toBe('var(--control-min)');
+    expect(readDecls(mobileReviewCss, '.mobile-review .swipe-front-card').get('height')).toBe('100%');
+    expect(readDecls(mobileReviewCss, '.mobile-review .swipe-front-card').get('min-height')).toBe('0');
+    expect(mobileReviewCss).not.toMatch(/min-height:\s*48px/);
+
+    // 5. DOM: >= 3 thẻ gắn ash-paper-surface cho lá 2/3, giữ touchAction pan-y và .review-exit button giữ min-h-touch.
+    const threeItems = [
+      makeReviewItem(CARD_CLOZE_QBANK),
+      makeReviewItem(CARD_BASIC_LIB),
+      makeReviewItem({ ...CARD_BASIC_LIB, id: 'fc-basic-3' }),
+    ];
+    await act(async () => {
+      root!.render(<SwipeableClozeStack items={threeItems} onRate={vi.fn()} />);
+    });
+    const layer2 = container!.querySelector<HTMLElement>('.swipe-layer-2');
+    const layer3 = container!.querySelector<HTMLElement>('.swipe-layer-3');
+    const frontCard = container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]');
+    expect(layer2?.classList.contains('ash-paper-surface')).toBe(true);
+    expect(layer3?.classList.contains('ash-paper-surface')).toBe(true);
+    expect(frontCard?.style.touchAction).toBe('pan-y');
+
+    setViewportDesktop(false);
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+    const exitReviewBtn = container!.querySelector<HTMLButtonElement>('.review-exit button');
+    expect(exitReviewBtn?.classList.contains('min-h-touch')).toBe(true);
   });
 });

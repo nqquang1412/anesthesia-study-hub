@@ -2,8 +2,8 @@
 @media (width < 375px) {
   .workbench-subbar[data-compact] .tutor-progress { display: block; }
 }
-.mobile-review .review-exit { flex: none; min-height: 48px; }
-.mobile-review .review-manage { min-height: 48px; align-self: start; font-size: var(--type-label); line-height: var(--type-label-lh); }
+.mobile-review .review-exit { flex: none; min-height: var(--control-min); }
+.mobile-review .review-manage { min-height: var(--control-min); align-self: start; font-size: var(--type-label); line-height: var(--type-label-lh); }
 .mobile-review > .oc-review {
   grid-template-rows: minmax(0, 1fr) auto;
   align-items: stretch;
@@ -24,7 +24,7 @@
 .mobile-review .oc-zoom button { height: auto; }
 .mobile-review .oc-prompt small { overflow-wrap: anywhere; }
 .mobile-review .swipe-front-card { overscroll-behavior: contain; }
-.mobile-review .swipe-front-card button { min-height: 48px; }
+.mobile-review .swipe-front-card button { min-height: var(--control-min); }
 .mobile-review .mobile-rate-grid { gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(4rem, 45%), 1fr)); }
 .mobile-review .mobile-rate-btn { padding-inline: var(--space-3); }
 .mobile-review .mobile-rate-btn > span { white-space: normal; overflow-wrap: anywhere; }
