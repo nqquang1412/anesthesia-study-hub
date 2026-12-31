@@ -264,6 +264,63 @@ describe('WorkbenchSubbar (#241 · dải số câu ổn định)', () => {
     });
   }
 
+  it('cấu hình quét #241 gồm 64 mốc tăng dần không trùng, 8 cặp kịch bản độc lập (StrictMode tại câu 60) và timeout 10–15 giây', () => {
+    const widths = buildNavSweepWidths();
+    expect(widths).toHaveLength(64);
+    expect(widths[0]).toBe(100);
+    expect(widths[widths.length - 1]).toBe(320);
+    expect(new Set(widths).size).toBe(64);
+    for (let i = 1; i < widths.length; i += 1) {
+      expect(widths[i]).toBeGreaterThan(widths[i - 1]);
+    }
+
+    // Mọi mốc bước 4 từ 100..320 và toàn bộ mốc tới hạn đều có mặt
+    for (let w = 100; w <= 320; w += 4) {
+      expect(widths).toContain(w);
+    }
+    for (const critical of [126, 130, 134, 152, 165, 198, 200, 226, 250, 293, 320]) {
+      expect(widths).toContain(critical);
+    }
+    // Biên ngoài phạm vi và mốc lẻ ngoài danh sách tới hạn không được lọt vào
+    for (const excluded of [96, 99, 101, 127, 319, 321, 324]) {
+      expect(widths).not.toContain(excluded);
+    }
+
+    // Ma trận 8 ca độc lập (2 kịch bản × 4 vị trí), StrictMode chỉ bật tại câu 60
+    expect(NAV_SWEEP_CASES).toHaveLength(8);
+    expect(
+      NAV_SWEEP_CASES.map((entry) => ({
+        label: entry.scenario.label,
+        ordinal: entry.ordinal,
+        strict: entry.strict,
+      })),
+    ).toEqual([
+      { label: 'desktop-100pct', ordinal: 1, strict: false },
+      { label: 'desktop-100pct', ordinal: 2, strict: false },
+      { label: 'desktop-100pct', ordinal: 60, strict: true },
+      { label: 'desktop-100pct', ordinal: 120, strict: false },
+      { label: 'touch-200pct', ordinal: 1, strict: false },
+      { label: 'touch-200pct', ordinal: 2, strict: false },
+      { label: 'touch-200pct', ordinal: 60, strict: true },
+      { label: 'touch-200pct', ordinal: 120, strict: false },
+    ]);
+
+    const touchCases = NAV_SWEEP_CASES.filter((entry) => entry.scenario.label === 'touch-200pct');
+    expect(touchCases).toHaveLength(4);
+    for (const entry of touchCases) {
+      expect(entry.scenario.coarse).toBe(true);
+      expect(entry.scenario.gapW).toBeGreaterThanOrEqual(48);
+      expect(entry.scenario.btnW(1)).toBeGreaterThanOrEqual(48);
+      expect(entry.scenario.btnW(2)).toBeGreaterThanOrEqual(48);
+      expect(entry.scenario.btnW(3)).toBeGreaterThanOrEqual(48);
+    }
+
+    // Timeout riêng cho từng ca quét nằm trong [10_000, 15_000] ms (> 5_000 ms mặc định)
+    expect(Number.isInteger(SWEEP_CASE_TIMEOUT_MS)).toBe(true);
+    expect(SWEEP_CASE_TIMEOUT_MS).toBeGreaterThanOrEqual(10_000);
+    expect(SWEEP_CASE_TIMEOUT_MS).toBeLessThanOrEqual(15_000);
+  });
+
   it('phiên 120 câu ở câu đầu/giữa/cuối quét navCenterWidth 100–320px không lặp vô hạn, hội tụ, không tràn và hiện đủ ô khi rộng trở lại', async () => {
     const scenarios = [
       {
