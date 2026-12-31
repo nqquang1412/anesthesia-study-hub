@@ -6,15 +6,19 @@
 }
 
 .study-setup .dash-title {
+  font-family: var(--font-serif);
   font-size: var(--type-display);
   line-height: var(--type-display-lh);
   font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .study-setup .panel-title {
+  font-family: var(--font-serif);
   font-size: var(--type-title);
   line-height: var(--type-title-lh);
   font-weight: 600;
+  letter-spacing: -0.012em;
 }
 
 .study-setup .panel-sub,
@@ -95,7 +99,7 @@
   gap: var(--space-6);
 }
 
-@container (min-width: 470px) {
+@container (width >= 36rem) {
   .setup-module-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -106,7 +110,7 @@
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-10);
-  min-height: 40px;
+  min-height: var(--control-min);
   padding: var(--space-8) var(--space-12);
   border-radius: var(--control-radius);
   border: 1px solid var(--border);

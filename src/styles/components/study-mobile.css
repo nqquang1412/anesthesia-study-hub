@@ -36,8 +36,8 @@
 
   .q-nav-item {
     width: auto;
-    min-width: 48px;
-    min-height: 48px;
+    min-width: var(--control-min);
+    min-height: var(--control-min);
     padding: 0 var(--space-10);
   }
 
@@ -61,7 +61,7 @@
   }
 
   .desk-content { padding: var(--space-14); gap: var(--space-14); }
-  .desk-content .term-link, .citation-card-btn { min-height: 48px; min-width: 48px; }
+  .desk-content .term-link, .citation-card-btn { min-height: var(--control-min); min-width: var(--control-min); }
   .citation-card-btn { align-items: center; }
   .monitor-bar { padding: var(--space-12); }
   .vitals-row { gap: var(--space-6) var(--space-14); }
@@ -100,7 +100,7 @@
   .rate-btn,
   .fsrs-row--dock .rate-btn,
   .mobile-rate-btn {
-    min-height: 48px;
-    min-width: 48px;
+    min-height: var(--control-min);
+    min-width: var(--control-min);
   }
 }

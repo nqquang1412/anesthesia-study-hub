@@ -1,6 +1,8 @@
+import { parse as parseCss } from 'postcss';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readSourceCss } from '../../styles/testCss';
 import {
   ashApi,
   type QBankFilterCatalog,
@@ -1262,5 +1264,168 @@ describe('StudySetupPanel (#85 compact setup)', () => {
       expect(alertsText).toContain('MISSING-LEGACY-L');
       expect(container.querySelector<HTMLButtonElement>('.setup-launch-submit')!.disabled).toBe(true);
     });
+  });
+
+  it('#503 · mở khóa 2 cột Thiết lập phiên cho tablet ngang (>= 50rem), serif tiêu đề, thanh đáy 1 hàng và vùng chạm --control-min + min-h-touch', async () => {
+    const setupSheet = parseCss(readSourceCss('src/features/workbench/studySetup.css'));
+    const container50Selectors: string[] = [];
+    let found50Container = false;
+    setupSheet.walkAtRules('container', (at) => {
+      if (at.params.replace(/\s+/g, ' ').trim() !== 'study (width >= 50rem)') return;
+      found50Container = true;
+      at.walkRules((rule) => {
+        for (const sel of rule.selectors) {
+          const normalized = sel.replace(/\s+/g, ' ').trim();
+          expect(normalized, 'không khóa bố cục 2 cột theo .ash-shell[data-desktop]').not.toContain('.ash-shell[data-desktop]');
+          container50Selectors.push(normalized);
+        }
+      });
+    });
+    expect(found50Container).toBe(true);
+    expect(container50Selectors).toEqual(expect.arrayContaining([
+      '.study-setup .setup-layout',
+      '.study-setup .setup-launch-slot',
+      '.study-setup .setup-launch',
+      '.study-setup .setup-launch-body',
+      '.study-setup .setup-launch-bar',
+      '.study-setup .setup-launch-bar-meta',
+      '.study-setup .setup-launch-bar-reset',
+      '.study-setup .setup-launch-bar-actions',
+      '.study-setup .setup-launch-submit',
+    ]));
+
+    const launchMetaDecls = new Map<string, string>();
+    const unlayeredControlMins: string[] = [];
+    setupSheet.walkRules((rule) => {
+      const sel = rule.selector.replace(/\s+/g, ' ').trim();
+      if (sel === '.study-setup .setup-launch-bar-meta' && rule.parent?.type === 'root') {
+        rule.walkDecls((d) => { launchMetaDecls.set(d.prop, d.value.trim()); });
+      }
+      if (sel === ':where(.study-setup .setup-module-row, .study-setup .preset-delete)' && rule.parent?.type === 'root') {
+        rule.walkDecls('min-height', (d) => { unlayeredControlMins.push(d.value.trim()); });
+      }
+    });
+    expect(launchMetaDecls.get('flex-direction')).toBe('row');
+    expect(launchMetaDecls.get('flex-wrap')).toBe('wrap');
+    expect(launchMetaDecls.get('align-items')).toBe('baseline');
+    expect(launchMetaDecls.get('gap')).toBe('var(--space-2) var(--space-8)');
+    expect(unlayeredControlMins).toContain('var(--control-min)');
+
+    const studySetupSheet = parseCss(readSourceCss('src/styles/components/study-setup.css'));
+    const dashTitleDecls = new Map<string, string>();
+    const panelTitleDecls = new Map<string, string>();
+    const moduleRowDecls = new Map<string, string>();
+    const studySetupContainers: string[] = [];
+    studySetupSheet.walkAtRules('container', (at) => {
+      studySetupContainers.push(at.params.replace(/\s+/g, ' ').trim());
+    });
+    studySetupSheet.walkRules((rule) => {
+      const sel = rule.selector.replace(/\s+/g, ' ').trim();
+      if (sel === '.study-setup .dash-title') rule.walkDecls((d) => { dashTitleDecls.set(d.prop, d.value.trim()); });
+      if (sel === '.study-setup .panel-title') rule.walkDecls((d) => { panelTitleDecls.set(d.prop, d.value.trim()); });
+      if (sel === '.setup-module-row') rule.walkDecls((d) => { moduleRowDecls.set(d.prop, d.value.trim()); });
+    });
+    expect(dashTitleDecls.get('font-family')).toBe('var(--font-serif)');
+    expect(dashTitleDecls.get('font-size')).toBe('var(--type-display)');
+    expect(dashTitleDecls.get('letter-spacing')).toBe('-0.015em');
+    expect(panelTitleDecls.get('font-family')).toBe('var(--font-serif)');
+    expect(panelTitleDecls.get('font-size')).toBe('var(--type-title)');
+    expect(panelTitleDecls.get('letter-spacing')).toBe('-0.012em');
+    expect(moduleRowDecls.get('min-height')).toBe('var(--control-min)');
+    expect(studySetupContainers).toContain('(width >= 36rem)');
+    expect(studySetupContainers).not.toContain('(min-width: 470px)');
+
+    const presetsSheet = parseCss(readSourceCss('src/styles/components/study-presets.css'));
+    const presetDeleteDecls = new Map<string, string>();
+    const presetChoicePadding: string[] = [];
+    const presetContainers: string[] = [];
+    const presetMedia1024: string[] = [];
+    presetsSheet.walkAtRules('container', (at) => {
+      presetContainers.push(at.params.replace(/\s+/g, ' ').trim());
+    });
+    presetsSheet.walkAtRules('media', (at) => {
+      if (at.params.includes('1024px')) presetMedia1024.push(at.params.trim());
+    });
+    presetsSheet.walkRules((rule) => {
+      const sel = rule.selector.replace(/\s+/g, ' ').trim();
+      if (sel === '.preset-delete') rule.walkDecls((d) => { presetDeleteDecls.set(d.prop, d.value.trim()); });
+      if (sel === '.preset-card:has(.preset-delete) .preset-choice') {
+        rule.walkDecls('padding-inline-end', (d) => { presetChoicePadding.push(d.value.trim()); });
+      }
+    });
+    expect(presetDeleteDecls.get('min-width')).toBe('var(--control-min)');
+    expect(presetDeleteDecls.get('min-height')).toBe('var(--control-min)');
+    expect(presetDeleteDecls.has('width')).toBe(false);
+    expect(presetDeleteDecls.has('height')).toBe(false);
+    expect(presetChoicePadding).toContain('calc(var(--control-min) + var(--space-8))');
+    expect(presetContainers).toContain('(width < 17rem)');
+    expect(presetContainers).not.toContain('(max-width: 360px)');
+    expect(presetMedia1024).toEqual([]);
+
+    window.localStorage.setItem(
+      'ash.study.customPresets.v2',
+      JSON.stringify([
+        {
+          id: 'custom-touch-check',
+          category: 'custom',
+          name: 'Mẫu ôn chạm 48dp',
+          subtitle: 'Gia sư · 20 câu',
+          mode: 'tutor',
+          pool: 'all',
+          moduleExternalIds: [],
+          lessonExternalIds: [],
+          difficulties: [],
+          questionLimit: 20,
+          examMinutes: 20,
+          keepCaseOrder: true,
+          shuffle: false,
+        },
+      ]),
+    );
+    setViewport(1200, 752);
+    await act(async () => {
+      root.render(
+        <StudySetupPanel
+          catalog={CATALOG}
+          sessions={[makeSession()]}
+          practice={null}
+          isLoading={false}
+          isSubmitting={false}
+          errorMessage={null}
+          onStartSession={vi.fn()}
+          onResumeOrOpenSession={vi.fn()}
+          onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()}
+          onClearError={vi.fn()}
+        />,
+      );
+    });
+
+    await click(
+      Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Của tôi (1)'),
+      )!,
+    );
+    const deleteBtn = container.querySelector<HTMLButtonElement>('.preset-delete')!;
+    expect(deleteBtn.classList.contains('min-h-touch')).toBe(true);
+    expect(deleteBtn.className).not.toMatch(/\bmd:min-h-/);
+    const customTitle = container.querySelector<HTMLElement>('[data-testid="study-preset-custom-touch-check"] strong')!;
+    expect(customTitle.classList.contains('wrap-anywhere')).toBe(true);
+    expect(customTitle.classList.contains('pr-10')).toBe(false);
+
+    await click(switchBtn(/Bộ lọc/));
+    const moduleRows = Array.from(container.querySelectorAll<HTMLButtonElement>('.setup-module-row'));
+    expect(moduleRows.length).toBeGreaterThanOrEqual(4);
+    for (const row of moduleRows) {
+      expect(row.classList.contains('min-h-touch')).toBe(true);
+      expect(row.className).not.toMatch(/\bmd:min-h-/);
+    }
+
+    // Xoay ngang <-> dọc giữ nguyên tab Bộ lọc và utility chạm min-h-touch trên từng dòng chuyên đề/bài.
+    await act(async () => setViewport(752, 1200));
+    expect(switchBtn(/Bộ lọc/)?.getAttribute('aria-checked')).toBe('true');
+    for (const row of Array.from(container.querySelectorAll<HTMLButtonElement>('.setup-module-row'))) {
+      expect(row.classList.contains('min-h-touch')).toBe(true);
+    }
   });
 });

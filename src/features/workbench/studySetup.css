@@ -90,9 +90,11 @@
 
 .study-setup .setup-launch-bar-meta {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
   min-width: 0;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-8);
   font-size: var(--type-caption);
   line-height: var(--type-caption-lh);
   color: var(--text-secondary);
@@ -235,15 +237,15 @@
 
 /* Khi mở bàn phím hoặc phóng to chữ, giữ nút trong luồng cuộn. */
 @container study (width >= 50rem) {
-  .ash-shell[data-desktop] .setup-layout {
+  .study-setup .setup-layout {
     grid-template-columns: minmax(0, 1fr) clamp(320px, 32cqi, 380px);
   }
-  .ash-shell[data-desktop] .setup-launch-slot {
+  .study-setup .setup-launch-slot {
     display: block;
     align-self: stretch;
     min-width: 0;
   }
-  .ash-shell[data-desktop] .setup-launch {
+  .study-setup .setup-launch {
     display: flex;
     flex-direction: column;
     position: sticky;
@@ -256,10 +258,10 @@
     padding: var(--space-16);
     background: var(--bg-card);
   }
-  .ash-shell[data-desktop] .setup-launch-body {
+  .study-setup .setup-launch-body {
     display: contents;
   }
-  .ash-shell[data-desktop] .setup-launch-bar {
+  .study-setup .setup-launch-bar {
     position: static;
     padding: 0;
     border: 0;
@@ -267,15 +269,15 @@
     background: transparent;
     box-shadow: none;
   }
-  .ash-shell[data-desktop] .setup-launch-bar-meta,
-  .ash-shell[data-desktop] .setup-launch-bar-reset {
+  .study-setup .setup-launch-bar-meta,
+  .study-setup .setup-launch-bar-reset {
     display: none;
   }
-  .ash-shell[data-desktop] .setup-launch-bar-actions {
+  .study-setup .setup-launch-bar-actions {
     width: 100%;
     margin-inline-start: 0;
   }
-  .ash-shell[data-desktop] .setup-launch-submit {
+  .study-setup .setup-launch-submit {
     width: 100%;
   }
 }
@@ -310,4 +312,10 @@
 }
 @media (600px <= width < 768px), (width >= 1024px) {
   .setup-save-input { min-width: 220px; }
+}
+
+/* Ngoài @layer với :where() đặc hiệu 0,0,0: giữ gọn theo --control-min trên chuột thuần PC,
+   tự nâng 48dp khi < 768px hoặc any-pointer: coarse. */
+:where(.study-setup .setup-module-row, .study-setup .preset-delete) {
+  min-height: var(--control-min);
 }

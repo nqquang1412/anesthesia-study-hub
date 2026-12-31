@@ -6,7 +6,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 6,
+    "container": 5,
     "radius": 7,
     "duration": 5,
     "easing": 3,
@@ -80,9 +80,6 @@
       "min-height-48": ["3e20d49164be6936bf1318d1","f749282bad9ae055b261a79a"],
       "stylelint": ["e57c004d72759646bd74be37"]
     },
-    "src/styles/components/dashboard.css": {
-      "min-height-48": ["652d7c8ff988194668ca1a73","6ef3c9ad64bfb73469b7466e","898ecdfc11807fd635d30995","e656b339ff0828a7d6088002"]
-    },
     "src/styles/components/evidence-sheet.css": {
       "@container": ["89cdf89813a3047944cb3729"],
       "@media": ["bf66d89916823f5497e60803"],
@@ -118,15 +115,6 @@
     "src/styles/components/shell-insets.css": {
       "hex": ["56ba08567d3a6b8970bd3ce4","f5c7dea88667fbdd7e7adf20"],
       "stylelint": ["15710e381db6b2804466f3e3","44174af0a7ba7fac241e1501"]
-    },
-    "src/styles/components/study-mobile.css": {
-      "min-height-48": ["01876111e23dd68042043f7d","e25999d75b823a7ae11be601","f8cb1e3c66311149ee00cbe6"]
-    },
-    "src/styles/components/study-presets.css": {
-      "@container": ["eb3bdceac4ebc51145cafab3"]
-    },
-    "src/styles/components/study-setup.css": {
-      "@container": ["5816d0109c2d4ae8a0bbf012"]
     },
     "src/styles/tokens/modes.css": {
       "hex": ["0c3660f0f9186fb2dd8fc1f0","1af2ed467cb27e11f2f7c6ed","25ef748dfb5b86638decfef1","3bcef02fded35a14bae8b0ed","b1517f6858842eb691b64e1a"]

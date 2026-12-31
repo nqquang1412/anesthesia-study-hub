@@ -391,3 +391,8 @@
   align-items: flex-start;
   gap: var(--space-14);
 }
+
+/* Chuột thuần PC giữ 44px (2.75rem); màn < 768px hoặc any-pointer: coarse tự nâng 48dp qua --control-min. */
+:where(.today-tab-btn, .today-input, .today-select, .today-modlist-btn, .today-lesson-actions, .today-count-pending) {
+  min-height: max(2.75rem, var(--control-min));
+}
