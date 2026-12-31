@@ -1,14 +1,33 @@
-use ash_core::db::open_in_memory_database;
+use ash_core::backup::{
+    BackupOptions, create_backup_zip, inspect_backup_zip, is_clean_first_install,
+};
+use ash_core::db::{open_database, open_in_memory_database};
 use ash_core::knowledge::{
     resolve_citation_against_books, resolve_citation_against_books_in_dir,
 };
 use ash_core::library::{
-    CitationPageLookupRequest, LibraryBookRecord, PageResolutionSource, PdfEngine,
+    CitationPageLookupRequest, FOLIO_CACHE_FILE, LibraryBookRecord, PageResolutionSource,
+    PdfEngine,
 };
+use ash_storage::resolve_windows_data_root;
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use uuid::Uuid;
+
+static PDFIUM_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static SHARED_ENGINE: OnceLock<Mutex<Option<Arc<PdfEngine>>>> = OnceLock::new();
+
+fn win_pdfium_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("src-tauri")
+        .join("vendor")
+        .join("pdfium")
+        .join("win-x64")
+        .join("pdfium.dll")
+}
 
 struct TestEngineGuard {
     _lock: MutexGuard<'static, ()>,
@@ -22,28 +41,39 @@ impl Drop for TestEngineGuard {
 }
 
 fn acquire_engine() -> TestEngineGuard {
-    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    static ENGINE: OnceLock<Arc<PdfEngine>> = OnceLock::new();
-    let lock = LOCK
+    let lock = PDFIUM_LOCK
         .get_or_init(|| Mutex::new(()))
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let engine = Arc::clone(ENGINE.get_or_init(|| {
-        let dll = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("src-tauri")
-            .join("vendor")
-            .join("pdfium")
-            .join("win-x64")
-            .join("pdfium.dll");
-        Arc::new(PdfEngine::new(Some(dll), 512 * 1024).unwrap())
-    }));
+    let engine = {
+        let mut slot = SHARED_ENGINE
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        Arc::clone(
+            slot.get_or_insert_with(|| {
+                Arc::new(PdfEngine::new(Some(win_pdfium_path()), 512 * 1024).unwrap())
+            }),
+        )
+    };
     let _ = engine.close_all_books();
     TestEngineGuard {
         _lock: lock,
         engine,
     }
+}
+
+fn acquire_exclusive_pdfium_lock() -> MutexGuard<'static, ()> {
+    let lock = PDFIUM_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let mut slot = SHARED_ENGINE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *slot = None;
+    lock
 }
 
 #[derive(Clone)]
@@ -1185,5 +1215,360 @@ fn margin_heading_numbers_and_roman_folios_never_silently_misresolve() {
                 "pass {pass} roman={rom}: margin Roman must be approximate: {r:?}"
             );
         }
+    }
+}
+
+#[test]
+fn persists_folio_cache_across_restart_without_rescanning_and_preserves_clean_first_install() {
+    let _lock = acquire_exclusive_pdfium_lock();
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let folio_cache_path = layout.db_dir.join(FOLIO_CACHE_FILE);
+
+    // 1) Engine init must stay strictly lazy so clean first install remains untouched.
+    let engine1 = PdfEngine::new_with_folio_cache(
+        Some(win_pdfium_path()),
+        512 * 1024,
+        Some(folio_cache_path.clone()),
+    )
+    .unwrap();
+    assert!(
+        is_clean_first_install(&layout).unwrap(),
+        "lazy folio cache init must preserve is_clean_first_install == true"
+    );
+    assert!(
+        !folio_cache_path.exists(),
+        "pdf_folio_cache.json must not be created at startup"
+    );
+
+    let pdf_path = tmp.path().join("persisted-labels.pdf");
+    // idx 0..3 -> Roman i..iv, idx 4..18 -> Arabic 1..15 ("10" = idx 13, "ii" = idx 1, "5" = idx 8)
+    std::fs::write(
+        &pdf_path,
+        build_pdf_with_page_labels(19, "0 << /S /r >> 4 << /S /D >>"),
+    )
+    .unwrap();
+    let sha_a = "A".repeat(64);
+    let sha_b = "b".repeat(64);
+
+    let hit1 = engine1
+        .resolve_citation_page(CitationPageLookupRequest {
+            book_id: Uuid::new_v4(),
+            file_path: Some(&pdf_path),
+            file_sha256: Some(&sha_a),
+            printed_label: Some("10"),
+            chapter_hint: None,
+            page_label_offset: 0,
+        })
+        .unwrap()
+        .expect("initial /PageLabels lookup must resolve");
+    assert_eq!(hit1.page_index, 13);
+    assert!(!hit1.approximate);
+    assert_eq!(hit1.source, PageResolutionSource::Labels);
+    assert_eq!(engine1.folio_full_scan_count(), 1);
+    assert!(
+        folio_cache_path.is_file(),
+        "pdf_folio_cache.json must be written after first full scan"
+    );
+    drop(engine1);
+
+    // 2) Restart: fresh engine hydrates BookFolioCache from disk with 0 full scans
+    //    for both previously queried and other labels in the same /PageLabels table.
+    let engine2 = PdfEngine::new_with_folio_cache(
+        Some(win_pdfium_path()),
+        512 * 1024,
+        Some(folio_cache_path.clone()),
+    )
+    .unwrap();
+    let restarted_book_id = Uuid::new_v4();
+    for (label, expected_idx) in [("10", 13u32), ("ii", 1u32), ("5", 8u32)] {
+        let hit = engine2
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id: restarted_book_id,
+                file_path: Some(&pdf_path),
+                file_sha256: Some(&sha_a.to_ascii_lowercase()),
+                printed_label: Some(label),
+                chapter_hint: None,
+                page_label_offset: 0,
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(hit.page_index, expected_idx, "label={label}");
+        assert!(!hit.approximate, "label={label}");
+        assert_eq!(hit.source, PageResolutionSource::Labels, "label={label}");
+    }
+    assert_eq!(
+        engine2.folio_full_scan_count(),
+        0,
+        "restarted engine must hydrate persisted /PageLabels without rescanning"
+    );
+
+    // 3) Different SHA must miss disk cache and perform a new scan.
+    let hit_b = engine2
+        .resolve_citation_page(CitationPageLookupRequest {
+            book_id: Uuid::new_v4(),
+            file_path: Some(&pdf_path),
+            file_sha256: Some(&sha_b),
+            printed_label: Some("10"),
+            chapter_hint: None,
+            page_label_offset: 0,
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(hit_b.page_index, 13);
+    assert!(!hit_b.approximate);
+    assert_eq!(engine2.folio_full_scan_count(), 1);
+    drop(engine2);
+
+    // 4) Corrupt JSON on disk must self-heal silently on next restart.
+    std::fs::write(&folio_cache_path, b"{corrupt json!!!").unwrap();
+    let engine3 = PdfEngine::new_with_folio_cache(
+        Some(win_pdfium_path()),
+        512 * 1024,
+        Some(folio_cache_path.clone()),
+    )
+    .unwrap();
+    let recovered = engine3
+        .resolve_citation_page(CitationPageLookupRequest {
+            book_id: Uuid::new_v4(),
+            file_path: Some(&pdf_path),
+            file_sha256: Some(&sha_a),
+            printed_label: Some("10"),
+            chapter_hint: None,
+            page_label_offset: 0,
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(recovered.page_index, 13);
+    assert!(!recovered.approximate);
+    assert_eq!(engine3.folio_full_scan_count(), 1);
+    drop(engine3);
+
+    // 5) Disposable pdf_folio_cache.json must never leak into backup ZIPs.
+    let conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    let backup_zip = layout.backups_dir.join("manual_backup_test.zip");
+    create_backup_zip(
+        &conn,
+        &layout,
+        &backup_zip,
+        BackupOptions::default(),
+        "2026-12-31T12:00:00Z",
+    )
+    .unwrap();
+    let manifest = inspect_backup_zip(&backup_zip).unwrap();
+    assert!(
+        !manifest
+            .files
+            .iter()
+            .any(|f| f.path.contains(FOLIO_CACHE_FILE)),
+        "backup manifest must exclude {FOLIO_CACHE_FILE}"
+    );
+    let zip_file = std::fs::File::open(&backup_zip).unwrap();
+    let mut archive = zip::ZipArchive::new(zip_file).unwrap();
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i).unwrap();
+        let entry_name = entry.name().unwrap();
+        assert!(
+            !entry_name.contains(FOLIO_CACHE_FILE),
+            "backup zip entry leaked {FOLIO_CACHE_FILE}: {entry_name}"
+        );
+    }
+}
+
+#[test]
+fn roman_page_locator_uses_monotonic_chain_to_reject_front_matter_noise() {
+    let guard = acquire_engine();
+    let engine = &guard.engine;
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Cover/front matter contains out-of-order "X" (idx 1) and "V" (idx 2),
+    // followed by monotonic preface "i".."v", "x" (idx 3..8), then body "1".."10".
+    let mut pages: Vec<Vec<PageItem<'_>>> = vec![
+        vec![item(200.0, 420.0, "Textbook Cover")],
+        vec![item(550.0, 764.0, "X"), item(100.0, 500.0, "Edition X")],
+        vec![item(42.0, 764.0, "V"), item(100.0, 500.0, "Series V")],
+        vec![item(550.0, 764.0, "i"), item(100.0, 500.0, "Preface")],
+        vec![item(42.0, 764.0, "ii"), item(100.0, 500.0, "Contributors")],
+        vec![item(550.0, 764.0, "iii"), item(100.0, 500.0, "Foreword")],
+        vec![item(42.0, 764.0, "iv"), item(100.0, 500.0, "Contents")],
+        vec![item(550.0, 764.0, "v"), item(100.0, 500.0, "Contents cont.")],
+        vec![item(42.0, 764.0, "x"), item(100.0, 500.0, "Abbreviations")],
+    ];
+    let body_labels: Vec<String> = (1..=10).map(|n| n.to_string()).collect();
+    for (offset, lbl) in body_labels.iter().enumerate() {
+        let idx = 9 + offset;
+        let x = if idx % 2 == 0 { 42.0 } else { 550.0 };
+        pages.push(vec![item(x, 764.0, lbl), item(120.0, 500.0, "Body")]);
+    }
+
+    let pdf_path = tmp.path().join("roman-monotonic.pdf");
+    std::fs::write(&pdf_path, build_pdf(&pages, &[])).unwrap();
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    for pass in 0..2 {
+        let res_v = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id,
+                file_path: None,
+                file_sha256: Some("sha-roman-chain"),
+                printed_label: Some("v"),
+                chapter_hint: None,
+                page_label_offset: 9,
+            })
+            .unwrap()
+            .expect("roman 'v' must resolve");
+        assert_eq!(res_v.page_index, 7, "pass {pass}: must skip stray 'V' at idx 2");
+        assert!(res_v.approximate, "pass {pass}");
+        assert_eq!(res_v.source, PageResolutionSource::Margin, "pass {pass}");
+
+        let res_x = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id,
+                file_path: None,
+                file_sha256: Some("sha-roman-chain"),
+                printed_label: Some("x"),
+                chapter_hint: None,
+                page_label_offset: 9,
+            })
+            .unwrap()
+            .expect("roman 'x' must resolve");
+        assert_eq!(res_x.page_index, 8, "pass {pass}: must skip stray 'X' at idx 1");
+        assert!(res_x.approximate, "pass {pass}");
+        assert_eq!(res_x.source, PageResolutionSource::Margin, "pass {pass}");
+    }
+}
+
+#[test]
+fn reset_numbering_books_downgrade_to_approximate_for_page_labels_and_margins() {
+    let guard = acquire_engine();
+    let engine = &guard.engine;
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Case A: /PageLabels resetting from 1 (0..4 -> "1".."5", 5..9 -> "1".."5")
+    let labels_path = tmp.path().join("reset-labels.pdf");
+    std::fs::write(
+        &labels_path,
+        build_pdf_with_page_labels(10, "0 << /S /D >> 5 << /S /D >>"),
+    )
+    .unwrap();
+    let labels_book = Uuid::new_v4();
+    engine.open_book(labels_book, labels_path).unwrap();
+
+    for pass in 0..2 {
+        let res = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id: labels_book,
+                file_path: None,
+                file_sha256: Some("sha-reset-labels"),
+                printed_label: Some("2"),
+                chapter_hint: None,
+                page_label_offset: 0,
+            })
+            .unwrap()
+            .expect("duplicate /PageLabels '2' must resolve");
+        assert_eq!(res.page_index, 1, "pass {pass}");
+        assert!(
+            res.approximate,
+            "pass {pass}: duplicate /PageLabels must stay approximate"
+        );
+        assert_eq!(res.source, PageResolutionSource::Labels, "pass {pass}");
+    }
+
+    // Case B: Margin folios 1..8 followed by reset 1..8 (no /PageLabels)
+    let nums: Vec<String> = (1..=8).map(|n| n.to_string()).collect();
+    let mut margin_pages: Vec<Vec<PageItem<'_>>> = Vec::with_capacity(16);
+    for section in 0..2 {
+        for (i, lbl) in nums.iter().enumerate() {
+            let idx = section * 8 + i;
+            let x = if idx % 2 == 0 { 42.0 } else { 550.0 };
+            margin_pages.push(vec![item(x, 764.0, lbl), item(120.0, 500.0, "Section body")]);
+        }
+    }
+    let margin_path = tmp.path().join("reset-margins.pdf");
+    std::fs::write(&margin_path, build_pdf(&margin_pages, &[])).unwrap();
+    let margin_book = Uuid::new_v4();
+    engine.open_book(margin_book, margin_path).unwrap();
+
+    for pass in 0..2 {
+        let res = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id: margin_book,
+                file_path: None,
+                file_sha256: Some("sha-reset-margins"),
+                printed_label: Some("3"),
+                chapter_hint: None,
+                page_label_offset: 0,
+            })
+            .unwrap()
+            .expect("resetting margin folio '3' must resolve");
+        assert!(
+            res.page_index == 2 || res.page_index == 10,
+            "pass {pass}: unexpected page_index {}",
+            res.page_index
+        );
+        assert!(
+            res.approximate,
+            "pass {pass}: resetting margin book must downgrade to approximate"
+        );
+        assert_eq!(res.source, PageResolutionSource::Margin, "pass {pass}");
+    }
+}
+
+#[test]
+fn duplicate_toc_chapters_downgrade_to_approximate_while_unique_stays_exact() {
+    let guard = acquire_engine();
+    let engine = &guard.engine;
+    let tmp = tempfile::tempdir().unwrap();
+
+    let pages: Vec<Vec<PageItem<'_>>> = (0..14)
+        .map(|i| vec![item(120.0, 500.0, Box::leak(format!("Page {i}").into_boxed_str()))])
+        .collect();
+    let bookmarks = [
+        ("Chapter 1: Part A", 2),
+        ("Chapter 2: Unique", 6),
+        ("Chapter 1: Part B", 10),
+    ];
+    let pdf_path = tmp.path().join("dup-toc.pdf");
+    std::fs::write(&pdf_path, build_pdf(&pages, &bookmarks)).unwrap();
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    for pass in 0..2 {
+        let dup = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id,
+                file_path: None,
+                file_sha256: Some("sha-dup-toc"),
+                printed_label: None,
+                chapter_hint: Some("1"),
+                page_label_offset: 0,
+            })
+            .unwrap()
+            .expect("duplicate chapter 1 must resolve");
+        assert_eq!(dup.page_index, 2, "pass {pass}");
+        assert!(
+            dup.approximate,
+            "pass {pass}: duplicate TOC chapter must be approximate"
+        );
+        assert_eq!(dup.source, PageResolutionSource::Toc, "pass {pass}");
+
+        let unique = engine
+            .resolve_citation_page(CitationPageLookupRequest {
+                book_id,
+                file_path: None,
+                file_sha256: Some("sha-dup-toc"),
+                printed_label: None,
+                chapter_hint: Some("2"),
+                page_label_offset: 0,
+            })
+            .unwrap()
+            .expect("unique chapter 2 must resolve");
+        assert_eq!(unique.page_index, 6, "pass {pass}");
+        assert!(
+            !unique.approximate,
+            "pass {pass}: unique TOC chapter must stay exact"
+        );
+        assert_eq!(unique.source, PageResolutionSource::Toc, "pass {pass}");
     }
 }

@@ -261,8 +261,12 @@ pub fn run() {
             #[cfg(windows)]
             let webview_directory = prepare_webview_directory(&storage_layout)?;
             let pdf_engine = Arc::new(
-                PdfEngine::new(None, DEFAULT_TILE_CACHE_MAX_BYTES)
-                    .map_err(|e| format!("initialize PdfEngine failed: {e}"))?,
+                PdfEngine::new_with_folio_cache(
+                    None,
+                    DEFAULT_TILE_CACHE_MAX_BYTES,
+                    Some(storage_layout.db_dir.join(ash_core::library::FOLIO_CACHE_FILE)),
+                )
+                .map_err(|e| format!("initialize PdfEngine failed: {e}"))?,
             );
             let svg_renderer = Arc::new(
                 AshSvgRenderer::new_with_bundled_arimo()

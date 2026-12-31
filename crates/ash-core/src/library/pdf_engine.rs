@@ -8,11 +8,11 @@ use image::ImageEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use lru::LruCache;
 use pdfium_render::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -33,8 +33,308 @@ const MAX_METRICS_WINDOW: u32 = 200;
 const MAX_EXTERNAL_URL_BYTES: usize = 2048;
 const LOW_PRIORITY_QUEUE_CAP: usize = 32;
 const MAX_FOLIO_CACHES: usize = 16;
+const FOLIO_CACHE_DISK_VERSION: u32 = 1;
+const MAX_FOLIO_CACHE_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 type FolioCacheKey = (Uuid, Option<String>, u32);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedFolioEntry {
+    file_sha256: String,
+    page_count: u32,
+    cache: BookFolioCache,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedFolioFile {
+    version: u32,
+    entries: Vec<PersistedFolioEntry>,
+}
+
+fn normalize_folio_sha(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_ascii_lowercase())
+    }
+}
+
+struct PersistedFolioStore {
+    path: Option<PathBuf>,
+    loaded: bool,
+    entries: Vec<PersistedFolioEntry>,
+    write_counter: u64,
+}
+
+impl PersistedFolioStore {
+    fn new(path: Option<PathBuf>) -> Self {
+        Self {
+            path,
+            loaded: false,
+            entries: Vec::new(),
+            write_counter: 0,
+        }
+    }
+
+    fn ensure_loaded(&mut self) {
+        if self.loaded {
+            return;
+        }
+        self.loaded = true;
+        let Some(path) = self.path.as_deref() else {
+            return;
+        };
+        let md = match fs::symlink_metadata(path) {
+            Ok(md) => md,
+            Err(_) => return,
+        };
+        if is_symlink_or_reparse_pdf(&md)
+            || !md.is_file()
+            || md.len() > MAX_FOLIO_CACHE_FILE_BYTES
+        {
+            return;
+        }
+        let Ok(file) = File::open(path) else {
+            return;
+        };
+        let Ok(handle_md) = file.metadata() else {
+            return;
+        };
+        if is_symlink_or_reparse_pdf(&handle_md)
+            || !handle_md.is_file()
+            || handle_md.len() > MAX_FOLIO_CACHE_FILE_BYTES
+        {
+            return;
+        }
+        let mut bytes = Vec::new();
+        if file
+            .take(MAX_FOLIO_CACHE_FILE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .is_err()
+            || (bytes.len() as u64) > MAX_FOLIO_CACHE_FILE_BYTES
+        {
+            return;
+        }
+        let Ok(parsed) = serde_json::from_slice::<PersistedFolioFile>(&bytes) else {
+            return;
+        };
+        if parsed.version != FOLIO_CACHE_DISK_VERSION {
+            return;
+        }
+        let mut seen = HashSet::new();
+        for mut entry in parsed.entries {
+            let Some(norm_sha) = normalize_folio_sha(&entry.file_sha256) else {
+                continue;
+            };
+            entry.file_sha256 = norm_sha;
+            if seen.insert((entry.file_sha256.clone(), entry.page_count)) {
+                self.entries.push(entry);
+                if self.entries.len() >= MAX_FOLIO_CACHES {
+                    break;
+                }
+            }
+        }
+    }
+
+    fn get(&mut self, norm_sha: &str, page_count: u32) -> Option<BookFolioCache> {
+        self.ensure_loaded();
+        let pos = self
+            .entries
+            .iter()
+            .position(|e| e.file_sha256 == norm_sha && e.page_count == page_count)?;
+        if pos > 0 {
+            let entry = self.entries.remove(pos);
+            self.entries.insert(0, entry);
+        }
+        Some(self.entries[0].cache.clone())
+    }
+
+    fn upsert_and_save(&mut self, raw_sha: &str, page_count: u32, cache: &BookFolioCache) {
+        if self.path.is_none() {
+            return;
+        }
+        let Some(norm_sha) = normalize_folio_sha(raw_sha) else {
+            return;
+        };
+        self.ensure_loaded();
+        self.entries
+            .retain(|e| !(e.file_sha256 == norm_sha && e.page_count == page_count));
+        self.entries.insert(
+            0,
+            PersistedFolioEntry {
+                file_sha256: norm_sha,
+                page_count,
+                cache: cache.clone(),
+            },
+        );
+        self.entries.truncate(MAX_FOLIO_CACHES);
+        self.save();
+    }
+
+    fn save(&mut self) {
+        let Some(path) = self.path.as_deref() else {
+            return;
+        };
+        let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+            return;
+        };
+        let Ok(parent_md) = fs::symlink_metadata(parent) else {
+            return;
+        };
+        if is_symlink_or_reparse_pdf(&parent_md) || !parent_md.is_dir() {
+            return;
+        }
+        match fs::symlink_metadata(path) {
+            Ok(dest_md) if is_symlink_or_reparse_pdf(&dest_md) || !dest_md.is_file() => return,
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(_) => return,
+        }
+        let payload = PersistedFolioFile {
+            version: FOLIO_CACHE_DISK_VERSION,
+            entries: self.entries.clone(),
+        };
+        let Ok(json_bytes) = serde_json::to_vec(&payload) else {
+            return;
+        };
+        if (json_bytes.len() as u64) > MAX_FOLIO_CACHE_FILE_BYTES {
+            return;
+        }
+        self.write_counter = self.write_counter.wrapping_add(1);
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("pdf_folio_cache.json");
+        let tmp_path = parent.join(format!(
+            "{file_name}.tmp.{}.{}",
+            std::process::id(),
+            self.write_counter
+        ));
+        match fs::symlink_metadata(&tmp_path) {
+            Ok(tmp_md) if is_symlink_or_reparse_pdf(&tmp_md) => return,
+            Ok(_) => {
+                let _ = fs::remove_file(&tmp_path);
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(_) => return,
+        }
+        let write_result = (|| -> std::io::Result<()> {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp_path)?;
+            file.write_all(&json_bytes)?;
+            file.sync_all()?;
+            drop(file);
+            match fs::symlink_metadata(path) {
+                Ok(dest_md) if is_symlink_or_reparse_pdf(&dest_md) || !dest_md.is_file() => {
+                    return Err(std::io::Error::new(
+                        ErrorKind::PermissionDenied,
+                        "folio cache destination is not a regular file",
+                    ));
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            fs::rename(&tmp_path, path)?;
+            Ok(())
+        })();
+        if write_result.is_err() {
+            let _ = fs::remove_file(&tmp_path);
+        }
+    }
+}
+
+struct FolioCacheState {
+    ram: LruCache<FolioCacheKey, BookFolioCache>,
+    disk: PersistedFolioStore,
+    full_scan_count: Arc<AtomicU64>,
+}
+
+struct FolioResolveParams<'a> {
+    book_id: Uuid,
+    file_sha256: Option<&'a str>,
+    printed_label: Option<&'a str>,
+    chapter_hint: Option<&'a str>,
+    page_label_offset: i32,
+}
+
+impl FolioCacheState {
+    fn new(folio_cache_path: Option<PathBuf>, full_scan_count: Arc<AtomicU64>) -> Self {
+        let folio_cap = NonZeroUsize::new(MAX_FOLIO_CACHES).expect("MAX_FOLIO_CACHES must be > 0");
+        Self {
+            ram: LruCache::new(folio_cap),
+            disk: PersistedFolioStore::new(folio_cache_path),
+            full_scan_count,
+        }
+    }
+
+    fn lookup_ram_cached(
+        &self,
+        book_id: Uuid,
+        file_sha256: &str,
+        printed_label: Option<&str>,
+        chapter_hint: Option<&str>,
+    ) -> Option<ResolvedPdfPage> {
+        let norm_sha = normalize_folio_sha(file_sha256)?;
+        self.ram.iter().find_map(|(k, c)| {
+            if k.0 == book_id
+                && k.1
+                    .as_deref()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(&norm_sha))
+            {
+                c.lookup_cached_exact(printed_label, chapter_hint)
+            } else {
+                None
+            }
+        })
+    }
+
+    fn resolve_for_doc(
+        &mut self,
+        doc: &PdfDocument<'_>,
+        params: FolioResolveParams<'_>,
+    ) -> Result<Option<ResolvedPdfPage>, PdfError> {
+        let page_count = doc.pages().len() as u32;
+        let norm_sha = params.file_sha256.and_then(normalize_folio_sha);
+        let key = (params.book_id, norm_sha.clone(), page_count);
+        let cache = get_or_create_folio_cache(&mut self.ram, &mut self.disk, key);
+        let before = cache.clone();
+        let res = resolve_page_for_doc(
+            doc,
+            cache,
+            params.printed_label,
+            params.chapter_hint,
+            params.page_label_offset,
+        );
+        if BookFolioCache::did_full_scan_probe(&before, cache) {
+            self.full_scan_count.fetch_add(1, Ordering::AcqRel);
+        }
+        if res.is_ok()
+            && *cache != before
+            && let Some(sha) = norm_sha.as_deref()
+        {
+            self.disk.upsert_and_save(sha, page_count, cache);
+        }
+        res
+    }
+
+    fn evict_book(&mut self, book_id: Uuid, keep_sha: Option<&str>) {
+        evict_folio_cache_for_book(&mut self.ram, book_id, keep_sha);
+    }
+
+    fn clear_ram(&mut self) {
+        self.ram.clear();
+    }
+}
+
+struct WorkerShared {
+    cache_state: Arc<Mutex<EngineCacheState>>,
+    open_doc_count: Arc<AtomicUsize>,
+    folio_full_scan_count: Arc<AtomicU64>,
+}
 
 #[derive(Debug, Clone)]
 pub struct CitationPageLookupRequest<'a> {
@@ -446,6 +746,7 @@ pub struct PdfEngine {
     worker_handle: Option<JoinHandle<()>>,
     cache_state: Arc<Mutex<EngineCacheState>>,
     open_doc_count: Arc<AtomicUsize>,
+    folio_full_scan_count: Arc<AtomicU64>,
 }
 
 impl Drop for PdfEngine {
@@ -458,37 +759,49 @@ impl Drop for PdfEngine {
     }
 }
 
-fn bind_pdfium_library(
-    explicit_path: Option<&Path>,
-) -> Result<Box<dyn PdfiumLibraryBindings>, PdfError> {
-    #[cfg(target_os = "android")]
-    {
-        let _ = explicit_path;
-        Pdfium::bind_to_library("libpdfium.so")
-            .map_err(|e| PdfError::BindingFailed(format!("android libpdfium.so: {e}")))
-    }
-
-    #[cfg(not(target_os = "android"))]
-    {
-        if let Some(path) = explicit_path {
-            return Pdfium::bind_to_library(path)
-                .map_err(|e| PdfError::BindingFailed(format!("{}: {e}", path.display())));
+fn init_pdfium_instance(explicit_path: Option<&Path>) -> Result<Pdfium, PdfError> {
+    let bind_res = {
+        #[cfg(target_os = "android")]
+        {
+            let _ = explicit_path;
+            Pdfium::bind_to_library("libpdfium.so")
         }
 
-        if let Ok(exe_path) = std::env::current_exe()
-            && let Some(exe_dir) = exe_path.parent()
+        #[cfg(not(target_os = "android"))]
         {
-            let beside_exe = exe_dir.join("pdfium.dll");
-            if beside_exe.is_file()
-                && let Ok(bindings) = Pdfium::bind_to_library(&beside_exe)
-            {
-                return Ok(bindings);
+            if let Some(path) = explicit_path {
+                Pdfium::bind_to_library(path)
+            } else {
+                let beside_exe = std::env::current_exe()
+                    .ok()
+                    .and_then(|exe| exe.parent().map(|dir| dir.join("pdfium.dll")))
+                    .filter(|p| p.is_file());
+                if let Some(beside_exe) = beside_exe {
+                    Pdfium::bind_to_library(&beside_exe)
+                } else {
+                    Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path("./"))
+                        .or_else(|err| {
+                            if matches!(
+                                err,
+                                PdfiumError::PdfiumLibraryBindingsAlreadyInitialized
+                            ) {
+                                Err(err)
+                            } else {
+                                Pdfium::bind_to_system_library()
+                            }
+                        })
+                }
             }
         }
+    };
 
-        Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path("./"))
-            .or_else(|_| Pdfium::bind_to_system_library())
-            .map_err(|e| PdfError::BindingFailed(format!("system/local pdfium: {e}")))
+    match bind_res {
+        Ok(bindings) => Ok(Pdfium::new(bindings)),
+        Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => Ok(Pdfium::default()),
+        Err(err) => Err(PdfError::BindingFailed(match explicit_path {
+            Some(path) => format!("{}: {err}", path.display()),
+            None => format!("pdfium bindings: {err}"),
+        })),
     }
 }
 
@@ -1312,12 +1625,18 @@ fn get_page_metrics_window_from_doc(
     Ok(metrics)
 }
 
-fn get_or_create_folio_cache(
-    folio_caches: &mut LruCache<FolioCacheKey, BookFolioCache>,
+fn get_or_create_folio_cache<'c>(
+    folio_caches: &'c mut LruCache<FolioCacheKey, BookFolioCache>,
+    persisted_store: &mut PersistedFolioStore,
     key: FolioCacheKey,
-) -> &mut BookFolioCache {
+) -> &'c mut BookFolioCache {
     if !folio_caches.contains(&key) {
-        folio_caches.put(key.clone(), BookFolioCache::default());
+        let initial = key
+            .1
+            .as_deref()
+            .and_then(|sha| persisted_store.get(sha, key.2))
+            .unwrap_or_default();
+        folio_caches.put(key.clone(), initial);
     }
     folio_caches
         .get_mut(&key)
@@ -1329,11 +1648,12 @@ fn evict_folio_cache_for_book(
     book_id: Uuid,
     keep_sha: Option<&str>,
 ) {
+    let norm_keep = keep_sha.and_then(normalize_folio_sha);
     let stale: Vec<FolioCacheKey> = folio_caches
         .iter()
         .filter_map(|(k, _)| {
             if k.0 == book_id
-                && match (keep_sha, k.1.as_deref()) {
+                && match (norm_keep.as_deref(), k.1.as_deref()) {
                     (Some(a), Some(b)) => !a.eq_ignore_ascii_case(b),
                     _ => true,
                 }
@@ -1352,17 +1672,22 @@ fn evict_folio_cache_for_book(
 fn resolve_printed_page_label_for_book(
     book_id: Uuid,
     book: &CachedBook<'_>,
-    folio_caches: &mut LruCache<FolioCacheKey, BookFolioCache>,
+    folio_state: &mut FolioCacheState,
     printed_label: &str,
     page_label_offset: i32,
 ) -> Result<Option<u32>, PdfError> {
-    let page_count = book.doc.pages().len() as u32;
-    let key = (book_id, book.file_sha256.clone(), page_count);
-    let cache = get_or_create_folio_cache(folio_caches, key);
-    Ok(
-        resolve_page_for_doc(&book.doc, cache, Some(printed_label), None, page_label_offset)?
-            .map(|r| r.page_index),
-    )
+    Ok(folio_state
+        .resolve_for_doc(
+            &book.doc,
+            FolioResolveParams {
+                book_id,
+                file_sha256: book.file_sha256.as_deref(),
+                printed_label: Some(printed_label),
+                chapter_hint: None,
+                page_label_offset,
+            },
+        )?
+        .map(|r| r.page_index))
 }
 
 fn register_loaded_book<'a>(
@@ -1434,10 +1759,11 @@ fn handle_high_priority_command<'a>(
     pdfium: &'a Pdfium,
     temporary: &mut Option<TemporaryBook<'a>>,
     open_docs: &mut LruCache<Uuid, CachedBook<'a>>,
-    folio_caches: &mut LruCache<FolioCacheKey, BookFolioCache>,
-    cache_state: &Arc<Mutex<EngineCacheState>>,
-    open_doc_count: &Arc<AtomicUsize>,
+    folio_state: &mut FolioCacheState,
+    shared: &WorkerShared,
 ) {
+    let cache_state = &shared.cache_state;
+    let open_doc_count = &shared.open_doc_count;
     match cmd {
         HighPriorityCommand::OpenBook {
             book_id,
@@ -1445,7 +1771,7 @@ fn handle_high_priority_command<'a>(
             reply,
         } => {
             *temporary = None;
-            evict_folio_cache_for_book(folio_caches, book_id, None);
+            folio_state.evict_book(book_id, None);
             if !file_path.is_file() {
                 let _ = reply.send(Err(PdfError::FileNotFound(file_path)));
                 return;
@@ -1475,7 +1801,7 @@ fn handle_high_priority_command<'a>(
             reply,
         } => {
             *temporary = None;
-            evict_folio_cache_for_book(folio_caches, book_id, Some(&expected_sha256));
+            folio_state.evict_book(book_id, Some(&expected_sha256));
             let res = match pdfium.load_pdf_from_reader(file, None) {
                 Ok(doc) => register_loaded_book(
                     book_id,
@@ -1498,7 +1824,7 @@ fn handle_high_priority_command<'a>(
                 .pop(&book_id)
                 .and_then(|b| b.file_sha256);
             if closed_sha.is_none() {
-                evict_folio_cache_for_book(folio_caches, book_id, None);
+                folio_state.evict_book(book_id, None);
             }
             if let Ok(mut state) = cache_state.lock() {
                 state.mark_closed(book_id);
@@ -1509,7 +1835,7 @@ fn handle_high_priority_command<'a>(
         HighPriorityCommand::CloseAllBooks { reply } => {
             *temporary = None;
             open_docs.clear();
-            folio_caches.clear();
+            folio_state.clear_ram();
             if let Ok(mut state) = cache_state.lock() {
                 state.mark_all_closed();
             }
@@ -1570,7 +1896,7 @@ fn handle_high_priority_command<'a>(
                 Some(book) => resolve_printed_page_label_for_book(
                     book_id,
                     book,
-                    folio_caches,
+                    folio_state,
                     &printed_label,
                     page_label_offset,
                 ),
@@ -1587,25 +1913,16 @@ fn handle_high_priority_command<'a>(
             page_label_offset,
             reply,
         } => {
-            if let Some(ref sha) = file_sha256 {
-                let cached_hit = folio_caches.iter().find_map(|(k, c)| {
-                    if k.0 == book_id
-                        && k.1
-                            .as_deref()
-                            .is_some_and(|s| s.eq_ignore_ascii_case(sha))
-                    {
-                        c.lookup_cached_exact(
-                            printed_label.as_deref(),
-                            chapter_hint.as_deref(),
-                        )
-                    } else {
-                        None
-                    }
-                });
-                if let Some(hit) = cached_hit {
-                    let _ = reply.send(Ok(Some(hit)));
-                    return;
-                }
+            if let Some(ref sha) = file_sha256
+                && let Some(hit) = folio_state.lookup_ram_cached(
+                    book_id,
+                    sha,
+                    printed_label.as_deref(),
+                    chapter_hint.as_deref(),
+                )
+            {
+                let _ = reply.send(Ok(Some(hit)));
+                return;
             }
 
             let res = if let Some(book) = open_docs.peek(&book_id)
@@ -1614,34 +1931,31 @@ fn handle_high_priority_command<'a>(
                     _ => true,
                 }
             {
-                let page_count = book.doc.pages().len() as u32;
-                let key_sha = file_sha256.or_else(|| book.file_sha256.clone());
-                let cache = get_or_create_folio_cache(folio_caches, (book_id, key_sha, page_count));
-                resolve_page_for_doc(
+                let key_sha = file_sha256.as_deref().or(book.file_sha256.as_deref());
+                folio_state.resolve_for_doc(
                     &book.doc,
-                    cache,
-                    printed_label.as_deref(),
-                    chapter_hint.as_deref(),
-                    page_label_offset,
+                    FolioResolveParams {
+                        book_id,
+                        file_sha256: key_sha,
+                        printed_label: printed_label.as_deref(),
+                        chapter_hint: chapter_hint.as_deref(),
+                        page_label_offset,
+                    },
                 )
             } else if let Some(path) = file_path {
                 match fs::symlink_metadata(&path) {
                     Ok(md) if md.is_file() && !is_symlink_or_reparse_pdf(&md) => {
                         match pdfium.load_pdf_from_file(&path, None) {
-                            Ok(doc) => {
-                                let page_count = doc.pages().len() as u32;
-                                let cache = get_or_create_folio_cache(
-                                    folio_caches,
-                                    (book_id, file_sha256, page_count),
-                                );
-                                resolve_page_for_doc(
-                                    &doc,
-                                    cache,
-                                    printed_label.as_deref(),
-                                    chapter_hint.as_deref(),
+                            Ok(doc) => folio_state.resolve_for_doc(
+                                &doc,
+                                FolioResolveParams {
+                                    book_id,
+                                    file_sha256: file_sha256.as_deref(),
+                                    printed_label: printed_label.as_deref(),
+                                    chapter_hint: chapter_hint.as_deref(),
                                     page_label_offset,
-                                )
-                            }
+                                },
+                            ),
                             Err(e) => Err(PdfError::RenderFailed(format!(
                                 "load citation PDF {}: {e}",
                                 path.display()
@@ -1870,27 +2184,25 @@ fn handle_low_priority_command<'a>(
 
 fn run_pdfium_worker(
     pdfium_lib_path: Option<PathBuf>,
+    folio_cache_path: Option<PathBuf>,
     high_rx: crossbeam_channel::Receiver<HighPriorityCommand>,
     low_rx: crossbeam_channel::Receiver<LowPriorityCommand>,
     init_tx: Sender<Result<(), PdfError>>,
-    cache_state: Arc<Mutex<EngineCacheState>>,
-    open_doc_count: Arc<AtomicUsize>,
+    shared: WorkerShared,
 ) {
-    let bindings = match bind_pdfium_library(pdfium_lib_path.as_deref()) {
-        Ok(b) => b,
+    let pdfium = match init_pdfium_instance(pdfium_lib_path.as_deref()) {
+        Ok(p) => p,
         Err(err) => {
             let _ = init_tx.send(Err(err));
             return;
         }
     };
-
-    let pdfium = Pdfium::new(bindings);
     let _ = init_tx.send(Ok(()));
 
     let cap = NonZeroUsize::new(MAX_OPEN_DOCUMENTS).expect("MAX_OPEN_DOCUMENTS must be > 0");
     let mut open_docs: LruCache<Uuid, CachedBook<'_>> = LruCache::new(cap);
-    let folio_cap = NonZeroUsize::new(MAX_FOLIO_CACHES).expect("MAX_FOLIO_CACHES must be > 0");
-    let mut folio_caches: LruCache<FolioCacheKey, BookFolioCache> = LruCache::new(folio_cap);
+    let mut folio_state =
+        FolioCacheState::new(folio_cache_path, Arc::clone(&shared.folio_full_scan_count));
     let mut temporary: Option<TemporaryBook<'_>> = None;
     let mut low_open = true;
 
@@ -1902,9 +2214,8 @@ fn run_pdfium_worker(
                     &pdfium,
                     &mut temporary,
                     &mut open_docs,
-                    &mut folio_caches,
-                    &cache_state,
-                    &open_doc_count,
+                    &mut folio_state,
+                    &shared,
                 ),
                 Err(_) => break,
             }
@@ -1919,15 +2230,14 @@ fn run_pdfium_worker(
                         &pdfium,
                         &mut temporary,
                         &mut open_docs,
-                        &mut folio_caches,
-                        &cache_state,
-                        &open_doc_count,
+                        &mut folio_state,
+                        &shared,
                     );
                 }
                 Err(_) => break,
             },
             recv(low_rx) -> msg => match msg {
-                Ok(cmd) => handle_low_priority_command(cmd, &pdfium, &mut temporary, &mut open_docs, &cache_state),
+                Ok(cmd) => handle_low_priority_command(cmd, &pdfium, &mut temporary, &mut open_docs, &shared.cache_state),
                 Err(_) => {
                     low_open = false;
                 }
@@ -1938,25 +2248,37 @@ fn run_pdfium_worker(
 
 impl PdfEngine {
     pub fn new(pdfium_lib_path: Option<PathBuf>, max_cache_bytes: usize) -> Result<Self, PdfError> {
+        Self::new_with_folio_cache(pdfium_lib_path, max_cache_bytes, None)
+    }
+
+    pub fn new_with_folio_cache(
+        pdfium_lib_path: Option<PathBuf>,
+        max_cache_bytes: usize,
+        folio_cache_path: Option<PathBuf>,
+    ) -> Result<Self, PdfError> {
         let (high_tx, high_rx) = unbounded::<HighPriorityCommand>();
         let (low_tx, low_rx) = bounded::<LowPriorityCommand>(LOW_PRIORITY_QUEUE_CAP);
         let (init_tx, init_rx) = bounded::<Result<(), PdfError>>(1);
         let cache_state = Arc::new(Mutex::new(EngineCacheState::new(max_cache_bytes)));
         let open_doc_count = Arc::new(AtomicUsize::new(0));
+        let folio_full_scan_count = Arc::new(AtomicU64::new(0));
 
-        let cache_clone = Arc::clone(&cache_state);
-        let count_clone = Arc::clone(&open_doc_count);
+        let shared = WorkerShared {
+            cache_state: Arc::clone(&cache_state),
+            open_doc_count: Arc::clone(&open_doc_count),
+            folio_full_scan_count: Arc::clone(&folio_full_scan_count),
+        };
 
         let worker_handle = std::thread::Builder::new()
             .name("ash-pdfium-worker".into())
             .spawn(move || {
                 run_pdfium_worker(
                     pdfium_lib_path,
+                    folio_cache_path,
                     high_rx,
                     low_rx,
                     init_tx,
-                    cache_clone,
-                    count_clone,
+                    shared,
                 );
             })
             .map_err(|e| PdfError::BindingFailed(format!("spawn worker thread: {e}")))?;
@@ -1968,6 +2290,7 @@ impl PdfEngine {
                 worker_handle: Some(worker_handle),
                 cache_state,
                 open_doc_count,
+                folio_full_scan_count,
             }),
             Ok(Err(err)) => {
                 let _ = worker_handle.join();
@@ -1978,6 +2301,10 @@ impl PdfEngine {
                 Err(PdfError::WorkerClosed)
             }
         }
+    }
+
+    pub fn folio_full_scan_count(&self) -> u64 {
+        self.folio_full_scan_count.load(Ordering::Acquire)
     }
 
     fn high_sender(&self) -> Result<&Sender<HighPriorityCommand>, PdfError> {
@@ -2506,5 +2833,66 @@ mod png_tests {
                 assert_eq!(image.as_raw(), &raw.rgba);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod persisted_folio_store_tests {
+    use super::*;
+
+    #[test]
+    fn lazy_unicode_lru_and_corrupt_recovery_behave_safely() {
+        let tmp = tempfile::tempdir().unwrap();
+        let unicode_dir = tmp.path().join("Thư mục Gây mê — Hồ sơ");
+        fs::create_dir_all(&unicode_dir).unwrap();
+        let cache_path = unicode_dir.join(crate::library::FOLIO_CACHE_FILE);
+
+        // 1) Lazy init must never create file on disk.
+        let mut store = PersistedFolioStore::new(Some(cache_path.clone()));
+        assert!(!cache_path.exists());
+        assert!(store.get("abc", 10).is_none());
+        assert!(!cache_path.exists());
+
+        // 2) Empty/whitespace SHA is never persisted.
+        store.upsert_and_save("   ", 10, &BookFolioCache::default());
+        assert!(!cache_path.exists());
+
+        // 3) Case-insensitive SHA normalization + LRU cap at MAX_FOLIO_CACHES (16).
+        for i in 0..(MAX_FOLIO_CACHES + 4) {
+            let sha = format!("  {:064X} ", i + 1);
+            store.upsert_and_save(&sha, (100 + i) as u32, &BookFolioCache::default());
+        }
+        assert!(cache_path.is_file());
+        let mut reloaded = PersistedFolioStore::new(Some(cache_path.clone()));
+        let oldest_sha = format!("{:064x}", 1);
+        let newest_sha = format!("{:064x}", MAX_FOLIO_CACHES + 4);
+        assert!(reloaded.get(&oldest_sha, 100).is_none());
+        assert!(
+            reloaded
+                .get(&newest_sha, (100 + MAX_FOLIO_CACHES + 3) as u32)
+                .is_some()
+        );
+
+        // 4) Wrong schema version or invalid JSON recovers cleanly as empty.
+        fs::write(&cache_path, br#"{"version": 99, "entries": []}"#).unwrap();
+        let mut bad_ver = PersistedFolioStore::new(Some(cache_path.clone()));
+        assert!(
+            bad_ver
+                .get(&newest_sha, (100 + MAX_FOLIO_CACHES + 3) as u32)
+                .is_none()
+        );
+
+        fs::write(&cache_path, b"not-json{{{").unwrap();
+        let mut corrupt = PersistedFolioStore::new(Some(cache_path.clone()));
+        assert!(corrupt.get(&newest_sha, 100).is_none());
+        corrupt.upsert_and_save(&newest_sha, 42, &BookFolioCache::default());
+        let mut recovered = PersistedFolioStore::new(Some(cache_path.clone()));
+        assert!(recovered.get(&newest_sha, 42).is_some());
+
+        // 5) Missing parent directory is skipped silently without panicking.
+        let missing_parent = tmp.path().join("does-not-exist").join("pdf_folio_cache.json");
+        let mut missing_store = PersistedFolioStore::new(Some(missing_parent.clone()));
+        missing_store.upsert_and_save(&newest_sha, 42, &BookFolioCache::default());
+        assert!(!missing_parent.exists());
     }
 }

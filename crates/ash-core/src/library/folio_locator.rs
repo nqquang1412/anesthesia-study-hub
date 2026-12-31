@@ -6,7 +6,9 @@ use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub const FOLIO_CACHE_FILE: &str = "pdf_folio_cache.json";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PrintedPageKey {
     pub base: u32,
     pub sub: u32,
@@ -35,7 +37,7 @@ enum ParsedTarget {
     Other,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum MarginZone {
     Outer,
     BottomCenter,
@@ -48,7 +50,8 @@ struct MarginCandidate {
     y_norm: f32,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BookFolioCache {
     page_labels_loaded: bool,
     page_labels: Vec<Option<String>>,
@@ -60,41 +63,89 @@ pub struct BookFolioCache {
     roman_pages: Option<HashMap<u32, u32>>,
     toc_loaded: bool,
     toc_chapters: HashMap<String, u32>,
+    #[serde(default)]
+    has_numbering_reset: bool,
+    #[serde(default)]
+    ambiguous_toc_chapters: HashSet<String>,
 }
 
 impl BookFolioCache {
+    pub fn did_full_scan_probe(before: &Self, after: &Self) -> bool {
+        (!before.page_labels_loaded && after.page_labels_loaded)
+            || (!before.profile_initialized && after.profile_initialized)
+    }
+
     pub fn lookup_cached_exact(
         &self,
         printed_label: Option<&str>,
         chapter_hint: Option<&str>,
     ) -> Option<ResolvedPdfPage> {
+        let clean_chapter = chapter_hint.map(str::trim).filter(|s| !s.is_empty());
         if let Some(raw) = printed_label.map(str::trim).filter(|s| !s.is_empty()) {
             if self.page_labels_loaded && self.has_any_pdf_labels {
-                return find_label_index(&self.page_labels, raw)
-                    .map(|p| exact(p, PageResolutionSource::Labels));
+                let chapter_page_hint = clean_chapter.and_then(|ch| {
+                    self.toc_loaded
+                        .then(|| {
+                            lookup_chapter_with_ambiguity(
+                                &self.toc_chapters,
+                                &self.ambiguous_toc_chapters,
+                                ch,
+                            )
+                            .map(|(p, _)| p)
+                        })
+                        .flatten()
+                });
+                let (p, is_ambiguous) =
+                    find_label_match(&self.page_labels, raw, chapter_page_hint)?;
+                if is_ambiguous && clean_chapter.is_some() && !self.toc_loaded {
+                    return None;
+                }
+                return Some(if is_ambiguous {
+                    approx(p, PageResolutionSource::Labels)
+                } else {
+                    exact(p, PageResolutionSource::Labels)
+                });
             }
-            if self.profile_initialized && self.slot.is_some() {
+            if self.profile_initialized {
                 return match parse_target(raw) {
-                    ParsedTarget::Numeric(target) => self
+                    ParsedTarget::Numeric(target) if self.slot.is_some() => self
                         .anchors
                         .iter()
                         .find(|(_, k)| **k == target)
-                        .map(|(&p, _)| exact(p, PageResolutionSource::Margin)),
+                        .map(|(&p, _)| {
+                            if self.has_numbering_reset {
+                                approx(p, PageResolutionSource::Margin)
+                            } else {
+                                exact(p, PageResolutionSource::Margin)
+                            }
+                        }),
                     ParsedTarget::Roman(val) => self
                         .roman_pages
                         .as_ref()
                         .and_then(|m| m.get(&val))
                         .map(|&p| approx(p, PageResolutionSource::Margin)),
-                    ParsedTarget::Other => None,
+                    _ => None,
                 };
             }
             return None;
         }
-        let ch = chapter_hint.map(str::trim).filter(|s| !s.is_empty())?;
+        let ch = clean_chapter?;
         self.toc_loaded
-            .then(|| lookup_chapter(&self.toc_chapters, ch))
+            .then(|| {
+                lookup_chapter_with_ambiguity(
+                    &self.toc_chapters,
+                    &self.ambiguous_toc_chapters,
+                    ch,
+                )
+            })
             .flatten()
-            .map(|p| exact(p, PageResolutionSource::Toc))
+            .map(|(p, ambiguous)| {
+                if ambiguous {
+                    approx(p, PageResolutionSource::Toc)
+                } else {
+                    exact(p, PageResolutionSource::Toc)
+                }
+            })
     }
 }
 
@@ -114,16 +165,37 @@ const fn approx(page_index: u32, source: PageResolutionSource) -> ResolvedPdfPag
     }
 }
 
-fn find_label_index(labels: &[Option<String>], needle: &str) -> Option<u32> {
-    labels
+fn find_label_match(
+    labels: &[Option<String>],
+    needle: &str,
+    chapter_page_hint: Option<u32>,
+) -> Option<(u32, bool)> {
+    let mut matches: Vec<u32> = labels
         .iter()
-        .position(|l| l.as_deref() == Some(needle))
-        .or_else(|| {
-            labels
-                .iter()
-                .position(|l| l.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(needle)))
-        })
-        .map(|i| i as u32)
+        .enumerate()
+        .filter_map(|(i, l)| (l.as_deref() == Some(needle)).then_some(i as u32))
+        .collect();
+    if matches.is_empty() {
+        matches = labels
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| {
+                l.as_deref()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(needle))
+                    .then_some(i as u32)
+            })
+            .collect();
+    }
+    match matches.as_slice() {
+        [] => None,
+        [only] => Some((*only, false)),
+        many => {
+            let chosen = chapter_page_hint
+                .and_then(|hint| many.iter().copied().find(|&idx| idx >= hint))
+                .unwrap_or(many[0]);
+            Some((chosen, true))
+        }
+    }
 }
 
 pub fn parse_printed_key(raw: &str) -> Option<PrintedPageKey> {
@@ -466,8 +538,13 @@ fn ensure_profile_initialized(
         }
     }
 
+    type SlotBest = (
+        MarginZone,
+        Vec<(u32, PrintedPageKey)>,
+        Vec<(u32, Vec<PrintedPageKey>)>,
+    );
     let min_chain = if page_count <= 12 { 2 } else { 3 };
-    let mut best: Option<(MarginZone, Vec<(u32, PrintedPageKey)>)> = None;
+    let mut best: Option<SlotBest> = None;
     for slot in [MarginZone::Outer, MarginZone::BottomCenter] {
         let slot_samples: Vec<_> = raw_samples
             .iter()
@@ -477,19 +554,70 @@ fn ensure_profile_initialized(
         let distinct: HashSet<u32> = chain.iter().map(|(_, k)| k.base).collect();
         if chain.len() >= min_chain
             && distinct.len() >= 2
-            && best.as_ref().is_none_or(|(_, prev)| chain.len() > prev.len())
+            && best
+                .as_ref()
+                .is_none_or(|(_, prev, _)| chain.len() > prev.len())
         {
-            best = Some((slot, chain));
+            best = Some((slot, chain, slot_samples));
         }
     }
 
-    if let Some((slot, mut chain)) = best {
-        while chain.first().is_some_and(|&(i, k)| !chain.get(1).is_some_and(|&(ni, nk)| is_cadence_match(i, k, ni, nk)) && !is_corroborated(doc, cache, slot, i, k)) {
+    if let Some((slot, mut chain, slot_samples)) = best {
+        while chain.first().is_some_and(|&(i, k)| {
+            !chain
+                .get(1)
+                .is_some_and(|&(ni, nk)| is_cadence_match(i, k, ni, nk))
+                && !is_corroborated(doc, cache, slot, i, k)
+        }) {
             chain.remove(0);
         }
         if chain.len() >= 2 {
+            let (first_idx, first_key) = chain[0];
+            let (last_idx, last_key) = *chain.last().expect("chain has at least 2 elements");
             cache.slot = Some(slot);
             cache.anchors.extend(chain);
+
+            let before_samples: Vec<(u32, Vec<PrintedPageKey>)> = slot_samples
+                .iter()
+                .filter(|(idx, _)| *idx < first_idx)
+                .map(|(idx, keys)| {
+                    (
+                        *idx,
+                        keys.iter()
+                            .copied()
+                            .filter(|&k| k >= first_key)
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .filter(|(_, keys)| !keys.is_empty())
+                .collect();
+            let after_samples: Vec<(u32, Vec<PrintedPageKey>)> = slot_samples
+                .iter()
+                .filter(|(idx, _)| *idx > last_idx)
+                .map(|(idx, keys)| {
+                    (
+                        *idx,
+                        keys.iter()
+                            .copied()
+                            .filter(|&k| k <= last_key)
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .filter(|(_, keys)| !keys.is_empty())
+                .collect();
+
+            let has_secondary_sequence = [before_samples, after_samples].into_iter().any(|side| {
+                let side_chain = longest_monotonic_chain(&side);
+                let distinct_bases: HashSet<u32> = side_chain
+                    .into_iter()
+                    .filter(|&(i, k)| is_corroborated(doc, cache, slot, i, k))
+                    .map(|(_, k)| k.base)
+                    .collect();
+                distinct_bases.len() >= 2
+            });
+            if has_secondary_sequence {
+                cache.has_numbering_reset = true;
+            }
         }
     }
     Ok(())
@@ -735,6 +863,40 @@ fn locate_numeric_page(
         .map(|(&p, _)| approx(p, PageResolutionSource::Margin)))
 }
 
+fn longest_monotonic_roman_chain(samples: &[(u32, Vec<u32>)]) -> Vec<(u32, u32)> {
+    let nodes: Vec<(u32, u32)> = samples
+        .iter()
+        .flat_map(|(idx, vals)| vals.iter().map(move |&val| (*idx, val)))
+        .collect();
+    if nodes.is_empty() {
+        return Vec::new();
+    }
+    let mut dp = vec![(1usize, 0i64); nodes.len()];
+    let mut prev = vec![None::<usize>; nodes.len()];
+    for i in 0..nodes.len() {
+        for j in 0..i {
+            if nodes[j].0 >= nodes[i].0 || nodes[j].1 >= nodes[i].1 {
+                continue;
+            }
+            let pen =
+                (i64::from(nodes[i].0 - nodes[j].0) - i64::from(nodes[i].1 - nodes[j].1)).abs();
+            let score = (dp[j].0 + 1, dp[j].1 - pen);
+            if score > dp[i] {
+                dp[i] = score;
+                prev[i] = Some(j);
+            }
+        }
+    }
+    let mut cur = (0..nodes.len()).max_by_key(|&i| dp[i]);
+    let mut chain = Vec::new();
+    while let Some(i) = cur {
+        chain.push(nodes[i]);
+        cur = prev[i];
+    }
+    chain.reverse();
+    chain
+}
+
 fn locate_roman_page(
     doc: &PdfDocument<'_>,
     cache: &mut BookFolioCache,
@@ -751,16 +913,27 @@ fn locate_roman_page(
             .unwrap_or(page_count)
             .min(page_count)
             .min(120);
-        let mut map = HashMap::new();
+        let mut samples: Vec<(u32, Vec<u32>)> = Vec::new();
         for idx in 0..front_end {
             let Ok(cands) = extract_margin_candidates(doc, idx) else {
                 continue;
             };
-            for c in cands {
-                if let ParsedTarget::Roman(val) = c.token {
-                    map.entry(val).or_insert(idx);
-                }
+            let mut vals: Vec<u32> = cands
+                .into_iter()
+                .filter_map(|c| match c.token {
+                    ParsedTarget::Roman(val) => Some(val),
+                    _ => None,
+                })
+                .collect();
+            if !vals.is_empty() {
+                vals.sort_unstable();
+                vals.dedup();
+                samples.push((idx, vals));
             }
+        }
+        let mut map = HashMap::new();
+        for (idx, val) in longest_monotonic_roman_chain(&samples) {
+            map.entry(val).or_insert(idx);
         }
         cache.roman_pages = Some(map);
     }
@@ -826,7 +999,10 @@ fn extract_toc_chapter_key(title: &str) -> Option<(String, bool)> {
     None
 }
 
-fn collect_toc_chapters(items: &[PdfTocItem], out: &mut HashMap<String, (bool, u8, u32)>) {
+fn collect_toc_chapters(
+    items: &[PdfTocItem],
+    out: &mut HashMap<String, (bool, u8, u32, bool)>,
+) {
     for item in items {
         if item.depth <= 2
             && let Some(pg) = item.page_index
@@ -834,26 +1010,70 @@ fn collect_toc_chapters(items: &[PdfTocItem], out: &mut HashMap<String, (bool, u
         {
             out.entry(key)
                 .and_modify(|cur| {
-                    if (explicit, std::cmp::Reverse(item.depth))
-                        > (cur.0, std::cmp::Reverse(cur.1))
-                    {
-                        *cur = (explicit, item.depth, pg);
+                    let new_rank = (explicit, std::cmp::Reverse(item.depth));
+                    let cur_rank = (cur.0, std::cmp::Reverse(cur.1));
+                    if new_rank > cur_rank {
+                        *cur = (explicit, item.depth, pg, false);
+                    } else if new_rank == cur_rank && pg != cur.2 {
+                        cur.3 = true;
                     }
                 })
-                .or_insert((explicit, item.depth, pg));
+                .or_insert((explicit, item.depth, pg, false));
         }
         collect_toc_chapters(&item.children, out);
     }
 }
 
-fn lookup_chapter(map: &HashMap<String, u32>, chapter_hint: &str) -> Option<u32> {
+fn lookup_chapter_with_ambiguity(
+    toc_chapters: &HashMap<String, u32>,
+    ambiguous_toc_chapters: &HashSet<String>,
+    chapter_hint: &str,
+) -> Option<(u32, bool)> {
     let key = normalize_chapter_key(chapter_hint);
     if key.is_empty() {
         return None;
     }
-    map.get(&key)
-        .copied()
-        .or_else(|| parse_roman_value(&key).and_then(|v| map.get(&v.to_string()).copied()))
+    if let Some(&pg) = toc_chapters.get(&key) {
+        return Some((pg, ambiguous_toc_chapters.contains(&key)));
+    }
+    parse_roman_value(&key).and_then(|v| {
+        let arabic = v.to_string();
+        toc_chapters
+            .get(&arabic)
+            .copied()
+            .map(|pg| (pg, ambiguous_toc_chapters.contains(&arabic)))
+    })
+}
+
+fn ensure_toc_loaded(doc: &PdfDocument<'_>, cache: &mut BookFolioCache) {
+    if !cache.toc_loaded {
+        cache.toc_loaded = true;
+        let mut ranked = HashMap::new();
+        collect_toc_chapters(&extract_toc_from_doc_pub(doc), &mut ranked);
+        let mut chapters = HashMap::with_capacity(ranked.len());
+        let mut ambiguous = HashSet::new();
+        for (k, (_, _, pg, is_ambiguous)) in ranked {
+            chapters.insert(k.clone(), pg);
+            if is_ambiguous {
+                ambiguous.insert(k);
+            }
+        }
+        cache.toc_chapters = chapters;
+        cache.ambiguous_toc_chapters = ambiguous;
+    }
+}
+
+fn toc_chapter_page_with_ambiguity(
+    doc: &PdfDocument<'_>,
+    cache: &mut BookFolioCache,
+    chapter_hint: &str,
+) -> Option<(u32, bool)> {
+    ensure_toc_loaded(doc, cache);
+    lookup_chapter_with_ambiguity(
+        &cache.toc_chapters,
+        &cache.ambiguous_toc_chapters,
+        chapter_hint,
+    )
 }
 
 fn toc_chapter_page(
@@ -861,13 +1081,7 @@ fn toc_chapter_page(
     cache: &mut BookFolioCache,
     chapter_hint: &str,
 ) -> Option<u32> {
-    if !cache.toc_loaded {
-        cache.toc_loaded = true;
-        let mut ranked = HashMap::new();
-        collect_toc_chapters(&extract_toc_from_doc_pub(doc), &mut ranked);
-        cache.toc_chapters = ranked.into_iter().map(|(k, (_, _, pg))| (k, pg)).collect();
-    }
-    lookup_chapter(&cache.toc_chapters, chapter_hint)
+    toc_chapter_page_with_ambiguity(doc, cache, chapter_hint).map(|(pg, _)| pg)
 }
 
 fn ensure_pdf_page_labels(
@@ -935,21 +1149,49 @@ pub fn resolve_page_for_doc(
     if let Some(needle) = clean_label {
         ensure_pdf_page_labels(doc, cache)?;
         if cache.has_any_pdf_labels {
-            if let Some(p) = find_label_index(&cache.page_labels, needle) {
-                return Ok(Some(exact(p, PageResolutionSource::Labels)));
+            if let Some((mut p, is_ambiguous)) = find_label_match(&cache.page_labels, needle, None)
+            {
+                if is_ambiguous
+                    && let Some(ch) = clean_chapter
+                    && let Some(ch_idx) = toc_chapter_page(doc, cache, ch)
+                    && let Some((guided_p, _)) =
+                        find_label_match(&cache.page_labels, needle, Some(ch_idx))
+                {
+                    p = guided_p;
+                }
+                return Ok(Some(if is_ambiguous {
+                    approx(p, PageResolutionSource::Labels)
+                } else {
+                    exact(p, PageResolutionSource::Labels)
+                }));
             }
             if let ParsedTarget::Numeric(target_key) = parse_target(needle)
                 && target_key.sub > 0
-                && let Some(p) = find_label_index(&cache.page_labels, &target_key.base.to_string())
             {
-                return Ok(Some(approx(p, PageResolutionSource::Labels)));
+                let base_label = target_key.base.to_string();
+                if let Some((mut p, is_ambiguous)) =
+                    find_label_match(&cache.page_labels, &base_label, None)
+                {
+                    if is_ambiguous
+                        && let Some(ch) = clean_chapter
+                        && let Some(ch_idx) = toc_chapter_page(doc, cache, ch)
+                        && let Some((guided_p, _)) =
+                            find_label_match(&cache.page_labels, &base_label, Some(ch_idx))
+                    {
+                        p = guided_p;
+                    }
+                    return Ok(Some(approx(p, PageResolutionSource::Labels)));
+                }
             }
             return Ok(None);
         }
 
         return match parse_target(needle) {
             ParsedTarget::Numeric(target_key) => {
-                if let Some(res) = locate_numeric_page(doc, cache, target_key, clean_chapter)? {
+                if let Some(mut res) = locate_numeric_page(doc, cache, target_key, clean_chapter)? {
+                    if cache.has_numbering_reset && res.source == PageResolutionSource::Margin {
+                        res.approximate = true;
+                    }
                     return Ok(Some(res));
                 }
                 if let Some(ch) = clean_chapter
@@ -979,8 +1221,9 @@ pub fn resolve_page_for_doc(
     }
 
     if let Some(ch) = clean_chapter {
-        return Ok(Some(match toc_chapter_page(doc, cache, ch) {
-            Some(ch_idx) => exact(ch_idx.min(max_idx), PageResolutionSource::Toc),
+        return Ok(Some(match toc_chapter_page_with_ambiguity(doc, cache, ch) {
+            Some((ch_idx, true)) => approx(ch_idx.min(max_idx), PageResolutionSource::Toc),
+            Some((ch_idx, false)) => exact(ch_idx.min(max_idx), PageResolutionSource::Toc),
             None => approx(0, PageResolutionSource::Offset),
         }));
     }
