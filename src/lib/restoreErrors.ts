@@ -227,6 +227,8 @@ const APP_VIETNAMESE_MESSAGES = new Set<string>([
   'Chỉ gắn nhãn cho câu sai trong bài đã nộp.',
   // crates/ash-core/src/cram.rs, qbank/session.rs & qbank/session/practice.rs
   'Hãy kết thúc phiên đang mở.',
+  'Chỉ hỗ trợ ôn thẻ từ bài thi thử chính thức đã nộp.',
+  'Danh sách thẻ đã thay đổi. Hãy xem lại.',
   'Hãy mở lại hoặc đóng phiên nháp hiện tại.',
   'Lượt ôn đã thay đổi.',
   'Hãy lật thẻ trước.',

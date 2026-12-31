@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom';
 import {
   ashApi,
+  type FlashcardRecord,
   type LibraryBook,
   type SrsRatingCode,
   type StudyCreateSessionInput,
@@ -133,6 +134,11 @@ export function WorkbenchView({
   const [books, setBooks] = useState<LibraryBook[]>([]);
   const [navRailOpen, setNavRailOpen] = useState<boolean>(hostDesktop);
   const [review, setReview] = useState<{ id: string; filter: ReviewFilter } | null>(null);
+  const [resultsFilterState, setResultsFilterState] = useState<{
+    id: string;
+    filter: ReviewFilter;
+  } | null>(null);
+  const [missedCardsRefreshSeq, setMissedCardsRefreshSeq] = useState(0);
   const pendingReview = useRef<{ id: string; ordinal: number; filter: ReviewFilter } | null>(null);
 
   useEffect(() => {
@@ -182,6 +188,10 @@ export function WorkbenchView({
       ? session.sessionState
       : null;
   const filter = submittedExam && review?.id === submittedExam.session.id ? review.filter : null;
+  const resultsFilter: ReviewFilter =
+    submittedExam && resultsFilterState?.id === submittedExam.session.id
+      ? resultsFilterState.filter
+      : 'all';
   const showResults = !!submittedExam && !filter;
   const groups = useMemo(() => reviewGroups(submittedExam?.navItems ?? []), [submittedExam?.navItems]);
   useEffect(() => {
@@ -472,8 +482,16 @@ export function WorkbenchView({
     handleOpenTermInspector,
     handleOpenInlineClozeFromQuestion,
     handleCloseSplitPane,
+    handleInlineCardSaved,
     openEvidence,
   } = evidence;
+  const handleInlineCardSavedWithRefresh = useCallback(
+    (card: FlashcardRecord) => {
+      handleInlineCardSaved(card);
+      setMissedCardsRefreshSeq((seq) => seq + 1);
+    },
+    [handleInlineCardSaved],
+  );
   const {
     handlePickSessionOption,
     handleOverrideSrsRating,
@@ -729,6 +747,7 @@ export function WorkbenchView({
   const showSetup = () => {
     invalidateSessionWork();
     setReview(null);
+    setResultsFilterState(null);
     pendingReview.current = null;
     handleCloseSplitPane();
     evidence.setMobileSheetOpen(false);
@@ -987,8 +1006,14 @@ export function WorkbenchView({
           key={submittedExam.session.id}
           state={submittedExam}
           groups={groups}
+          filter={resultsFilter}
+          onFilterChange={(nextFilter) =>
+            setResultsFilterState({ id: submittedExam.session.id, filter: nextFilter })
+          }
           isSessionBusy={session.isSessionBusy}
           loadingClozeOrdinal={loadingClozeOrdinal}
+          isStrictExam={isStrictExam}
+          missedCardsRefreshSeq={missedCardsRefreshSeq}
           followupError={session.sessionError}
           onSetup={requestSetup}
           onReview={openReview}
@@ -1002,7 +1027,7 @@ export function WorkbenchView({
               compact={narrow}
               draftRef={clozeDraftRef}
               onClose={() => evidence.setInlineClozeSeed(null)}
-              onSaved={evidence.handleInlineCardSaved}
+              onSaved={handleInlineCardSavedWithRefresh}
             />
           )}
         </ExamResults>
@@ -1169,7 +1194,7 @@ export function WorkbenchView({
         onOpenCreateCard={!isStrictExam ? openCloze : undefined}
         onOpenLinkedCard={!isStrictExam ? onOpenFlashcard : undefined}
         onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
-        onSavedInlineCard={evidence.handleInlineCardSaved}
+        onSavedInlineCard={handleInlineCardSavedWithRefresh}
         onCreateClozeForSubmittedItem={handleCreateClozeForSubmittedItem}
         onStartCramMissed={(ids) => askLeave(() => void session.handleStartCramMissed(ids))}
         onStartTutorMissed={(ids) => askLeave(() => void session.handleStartTutorMissed(ids))}
@@ -1234,7 +1259,7 @@ export function WorkbenchView({
             onPdfError={(msg) => setSessionError(msg)}
             onOpenLibraryAndCloseSplit={() => onOpenLibrary?.()}
             onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
-            onSavedInlineCard={evidence.handleInlineCardSaved}
+            onSavedInlineCard={handleInlineCardSavedWithRefresh}
           />
           </SectionDrafts.Provider>
         }
@@ -1313,7 +1338,7 @@ export function WorkbenchView({
           preserveBookRef={evidence.preserveMobileBookRef}
           inlineClozeSeed={evidence.inlineClozeSeed}
           onChangeInlineClozeSeed={evidence.setInlineClozeSeed}
-          onInlineCardSaved={evidence.handleInlineCardSaved}
+          onInlineCardSaved={handleInlineCardSavedWithRefresh}
           onEvidencePageChange={evidence.handleEvidencePageChange}
           draftStore={draftStore}
           clozeDraftRef={clozeDraftRef}
