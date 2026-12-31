@@ -308,8 +308,12 @@ export function useExamMissedCardsCram({
             turn: current.turn + current.skipped,
           });
           if (!isStillCurrent()) {
-            if (action !== 'close' && next !== null) {
-              closeRamSessionBestEffort(next.session, next.turn + next.skipped, gen);
+            if (action !== 'close' && next !== null && next.session === current.session) {
+              await closeRamSessionBestEffort(
+                current.session,
+                next.turn + next.skipped,
+                gen,
+              );
             }
             return;
           }
@@ -498,14 +502,23 @@ export function useExamMissedCardsCram({
           turn: 0,
         });
         if (!isStillCurrent()) {
-          await closeRamSessionBestEffort(
-            card?.session ?? openedSession,
-            card ? card.turn + card.skipped : 0,
-            gen,
-          );
+          if (card === null) {
+            await closeRamSessionBestEffort(openedSession, 0, gen);
+          } else if (card.session === openedSession) {
+            await closeRamSessionBestEffort(
+              openedSession,
+              card.turn + card.skipped,
+              gen,
+            );
+          }
           return;
         }
         if (card) {
+          if (card.session !== openedSession) {
+            actionBusy.resetVisual();
+            setConfirmError('Phiên ôn thẻ đã thay đổi. Hãy bắt đầu lại.');
+            return;
+          }
           setSummary(res.value);
           setPreviewOpen(false);
           setActiveCardState(card, gen);

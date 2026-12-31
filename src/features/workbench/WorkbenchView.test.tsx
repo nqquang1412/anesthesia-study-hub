@@ -12399,7 +12399,8 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
       skipped: number;
       revealed: boolean;
     };
-    let activeRam: RamSession | null = null;
+    const ramState: { active: RamSession | null } = { active: null };
+    const getActiveRam = (): RamSession | null => ramState.active;
     const planFor = (items: [string, number][], session: string | null): ExamMissedCardsPlan => ({
       missedQuestionCount: 3,
       coveredQuestionCount: items.length,
@@ -12460,8 +12461,8 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
       const entry = cardsByExam[examId]!;
       const items = entry.cards.map((c) => [c.id, c.version] as [string, number]);
       if (!expected) return planFor(items, null);
-      if (activeRam) throw new Error('Hãy kết thúc phiên đang mở.');
-      activeRam = {
+      if (ramState.active) throw new Error('Hãy kết thúc phiên đang mở.');
+      ramState.active = {
         id: entry.ramId,
         cards: entry.cards.map((c) => ({ ...c })),
         total: entry.cards.length,
@@ -12484,26 +12485,29 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
           holdNextGet = null;
           return gate.promise;
         }
-        return viewOf(activeRam);
+        return viewOf(ramState.active);
       }
-      if (!activeRam) return null;
-      if (args.session !== activeRam.id || args.turn !== activeRam.turn + activeRam.skipped) {
+      if (!ramState.active) return null;
+      if (
+        args.session !== ramState.active.id ||
+        args.turn !== ramState.active.turn + ramState.active.skipped
+      ) {
         throw new Error('Lượt ôn đã thay đổi.');
       }
       if (args.action === 'close') {
-        activeRam = null;
+        ramState.active = null;
         return null;
       }
       if (args.action === 'reveal') {
-        activeRam.revealed = true;
-        return viewOf(activeRam);
+        ramState.active.revealed = true;
+        return viewOf(ramState.active);
       }
       if (args.action === 'known') {
-        if (!activeRam.revealed) throw new Error('Hãy lật thẻ trước.');
-        activeRam.cards.shift();
-        activeRam.turn += 1;
-        activeRam.revealed = false;
-        return viewOf(activeRam);
+        if (!ramState.active.revealed) throw new Error('Hãy lật thẻ trước.');
+        ramState.active.cards.shift();
+        ramState.active.turn += 1;
+        ramState.active.revealed = false;
+        return viewOf(ramState.active);
       }
       return null;
     });
@@ -12522,13 +12526,13 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(activeRam?.id).toBe('cram-stale-a');
+    expect(getActiveRam()?.id).toBe('cram-stale-a');
 
     // A unmount, phiên A đã đóng trên Rust, rồi màn hình B mở phiên mới trong CÙNG storeGeneration và đi tới turn = 1
     await act(async () => {
       root!.render(<div />);
     });
-    activeRam = null;
+    ramState.active = null;
 
     await act(async () => {
       root!.render(
@@ -12547,14 +12551,14 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
     });
-    expect(activeRam?.id).toBe('cram-stale-b');
-    expect(activeRam?.turn).toBe(1);
+    expect(getActiveRam()?.id).toBe('cram-stale-b');
+    expect(getActiveRam()?.turn).toBe(1);
     expect(container!.querySelector('[data-testid="exam-missed-cards-front"]')?.textContent).toContain('Thẻ B2');
 
     // Phản hồi get muộn của A đọc trạng thái hiện hành trên Rust -> trả thẻ của phiên B (session = cram-stale-b, turn = 1)
     vi.mocked(invoke).mockClear();
     await act(async () => {
-      pendingGetA.resolve(viewOf(activeRam));
+      pendingGetA.resolve(viewOf(ramState.active));
     });
 
     // KHÔNG được gửi close lên phiên B; hàng đợi RAM của B phải còn nguyên và thao tác tiếp trên B thành công
@@ -12562,7 +12566,7 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
       'studio_card_action',
       expect.objectContaining({ action: 'close', session: 'cram-stale-b' }),
     );
-    expect(activeRam?.id).toBe('cram-stale-b');
+    expect(getActiveRam()?.id).toBe('cram-stale-b');
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
     });
@@ -12576,7 +12580,7 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-close-btn"]')!.click();
     });
-    expect(activeRam).toBeNull();
+    expect(ramState.active).toBeNull();
 
     // 2. Ca dương: phản hồi get muộn trả ĐÚNG phiên cram-stale-a2 kèm auto-skip (skipped = 2) -> phải đóng đúng phiên A2 với turn = 2
     const pendingGetA2 = deferred<ExamMissedCardView | null>();
@@ -12594,22 +12598,22 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(activeRam?.id).toBe('cram-stale-a2');
-    activeRam!.skipped = 2;
+    expect(getActiveRam()?.id).toBe('cram-stale-a2');
+    getActiveRam()!.skipped = 2;
 
     await act(async () => {
       root!.render(<div />);
     });
     vi.mocked(invoke).mockClear();
     await act(async () => {
-      pendingGetA2.resolve(viewOf(activeRam));
+      pendingGetA2.resolve(viewOf(ramState.active));
     });
     expect(vi.mocked(invoke)).toHaveBeenCalledWith('studio_card_action', {
       action: 'close',
       session: 'cram-stale-a2',
       turn: 2,
     });
-    expect(activeRam).toBeNull();
+    expect(ramState.active).toBeNull();
 
     // 3. Ca biên: màn hình C vẫn đang mount nhưng get trả thẻ của phiên khác -> không nhận thẻ lạ, không đóng phiên lạ, giữ xem trước kèm lỗi
     const pendingGetC = deferred<ExamMissedCardView | null>();
