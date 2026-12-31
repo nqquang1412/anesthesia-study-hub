@@ -6,7 +6,6 @@ import { ShortcutsContext, ShortcutsDialog } from './ShortcutsDialog';
 import { desktopHost, useLargeTextZoom, useViewportWidth } from '../lib/layout';
 import { LOCKED_TOOLTIP, TopNav, formatNavBadge, navAccessibleName } from './TopNav';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { SettingsView, type SettingsViewProps } from '../features/settings/SettingsView';
 import {
   BookMarked,
   BookOpen,
@@ -23,12 +22,16 @@ import { isEditableTarget, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 
 export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard' | 'resources' | 'handbook';
 export type SurfaceMode = 'hybrid' | 'uniform';
+export type RestoreNoticeKind = 'restore' | 'driveReset';
 
 export interface AppShellProps {
   activeSection: AppSection;
   onSelectSection: (s: AppSection) => void;
   onOpenTopbarSettings?: () => void;
-  settingsOverlay?: { content: ReactNode; onClose: () => void };
+  settingsOverlay?: {
+    content: ReactNode | ((notifyRestore: (kind: RestoreNoticeKind) => void) => ReactNode);
+    onClose: () => void;
+  };
   theme: 'dark' | 'light';
   surfaceMode?: SurfaceMode;
   syncPanelOpen?: boolean;
@@ -125,7 +128,12 @@ function useKeyboardHints() {
   }, []);
 }
 
-type RestoreNoticeKind = 'restore' | 'driveReset';
+interface RestoreNotifyingProps {
+  onDataChanged?: (cause?: string, sessionId?: string | null) => void;
+  inDialog?: boolean;
+  onRestoreRejected?: unknown;
+  onSurfaceModeChange?: unknown;
+}
 
 // Khi khôi phục hoặc tải lại từ Drive thành công, App dựng lại các màn nền.
 // Chỉ báo kết quả từ callback đã xác nhận, không suy đoán từ thao tác đóng.
@@ -134,7 +142,18 @@ function withRestoreNotice(content: ReactNode, notify: (kind: RestoreNoticeKind)
     if (isValidElement<{ children: ReactNode }>(child) && child.type === Fragment) {
       return cloneElement(child, {}, withRestoreNotice(child.props.children, notify));
     }
-    if (!isValidElement<SettingsViewProps>(child) || child.type !== SettingsView) return child;
+    if (
+      !isValidElement<RestoreNotifyingProps>(child) ||
+      typeof child.type === 'string' ||
+      !(
+        'inDialog' in child.props ||
+        'onRestoreRejected' in child.props ||
+        'onDataChanged' in child.props ||
+        'onSurfaceModeChange' in child.props
+      )
+    ) {
+      return child;
+    }
     return cloneElement(child, {
       onDataChanged(cause, sessionId) {
         if (cause === 'restore' || cause === 'driveReset') notify(cause);
@@ -212,6 +231,7 @@ export function AppShell({
   const narrowWindows = !touchHost && width < 768;
   const covered = !!settingsOverlay;
   const [restoreNotice, setRestoreNotice] = useState<RestoreNoticeKind | null>(null);
+  const notifyRestore = useCallback((kind: RestoreNoticeKind) => setRestoreNotice(kind), []);
   useEffect(() => {
     if (!restoreNotice) return;
     const timer = window.setTimeout(() => setRestoreNotice(null), 8000);
@@ -424,7 +444,9 @@ export function AppShell({
             <X size={20} aria-hidden="true" />
           </button>
         </header>
-        {withRestoreNotice(settingsOverlay.content, kind => setRestoreNotice(kind))}
+        {typeof settingsOverlay.content === 'function'
+          ? settingsOverlay.content(notifyRestore)
+          : withRestoreNotice(settingsOverlay.content, notifyRestore)}
       </dialog>
     )}
     {restoreNotice && !covered && (
