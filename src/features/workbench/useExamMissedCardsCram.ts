@@ -77,6 +77,15 @@ function isDriftError(err: unknown): boolean {
   );
 }
 
+function closeRamSessionBestEffort(sessionId: string, turn: number, gen: number): void {
+  if (!isStoreGenerationCurrent(gen)) return;
+  void invoke<ExamMissedCardView | null>('studio_card_action', {
+    action: 'close',
+    session: sessionId,
+    turn,
+  }).catch(() => {});
+}
+
 export function useExamMissedCardsCram({
   session,
   missedCount,
@@ -101,8 +110,8 @@ export function useExamMissedCardsCram({
   const sessionIdRef = useRef(session.id);
   const previewOpenRef = useRef(previewOpen);
   previewOpenRef.current = previewOpen;
-  const activeCardRef = useRef(activeCard);
-  activeCardRef.current = activeCard;
+  const activeCardRef = useRef<ExamMissedCardView | null>(null);
+  const activeCardGenRef = useRef<number | null>(null);
   const composingRef = useRef(false);
   const loadSeqRef = useRef(0);
   const cardActionSeqRef = useRef(0);
@@ -114,20 +123,41 @@ export function useExamMissedCardsCram({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const actionBusy = useBusyAction<'confirm' | ExamMissedCardAction>();
 
+  const setActiveCardState = useCallback(
+    (next: ExamMissedCardView | null, gen: number | null = null) => {
+      activeCardRef.current = next;
+      activeCardGenRef.current = next ? gen : null;
+      setActiveCard(next);
+    },
+    [],
+  );
+
+  const closeActiveCardBestEffort = useCallback(() => {
+    const current = activeCardRef.current;
+    const gen = activeCardGenRef.current;
+    activeCardRef.current = null;
+    activeCardGenRef.current = null;
+    if (current && gen !== null) {
+      closeRamSessionBestEffort(current.session, current.turn + current.skipped, gen);
+    }
+  }, []);
+
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
       loadSeqRef.current += 1;
       cardActionSeqRef.current += 1;
+      closeActiveCardBestEffort();
     };
-  }, []);
+  }, [closeActiveCardBestEffort]);
 
   useEffect(() => {
     sessionIdRef.current = session.id;
     loadSeqRef.current += 1;
     cardActionSeqRef.current += 1;
     loadedMarkerRef.current = null;
+    closeActiveCardBestEffort();
     setLoadState('idle');
     setSummary(null);
     setLoadError(null);
@@ -135,15 +165,17 @@ export function useExamMissedCardsCram({
     setPreviewOpen(false);
     setDriftNotice(null);
     setConfirmError(null);
-    setActiveCard(null);
+    setActiveCardState(null);
     setCardError(null);
-  }, [session.id]);
+  }, [session.id, closeActiveCardBestEffort, setActiveCardState]);
 
   useEffect(() => {
     return subscribeStoreGeneration((nextGen) => {
       loadSeqRef.current += 1;
       cardActionSeqRef.current += 1;
       loadedMarkerRef.current = null;
+      activeCardRef.current = null;
+      activeCardGenRef.current = null;
       if (unmountedRef.current) return;
       setPreviewOpen(false);
       setActiveCard(null);
@@ -205,7 +237,7 @@ export function useExamMissedCardsCram({
           setStrictBlocked(true);
           setSummary(null);
           setPreviewOpen(false);
-          setActiveCard(null);
+          setActiveCardState(null);
           setLoadState('idle');
           return;
         }
@@ -215,7 +247,7 @@ export function useExamMissedCardsCram({
         setLoadState('error');
       }
     },
-    [eligible, session.id, refreshSeq],
+    [eligible, session.id, refreshSeq, setActiveCardState],
   );
 
   useEffect(() => {
@@ -267,12 +299,17 @@ export function useExamMissedCardsCram({
             session: current.session,
             turn: current.turn + current.skipped,
           });
-          if (!isStillCurrent()) return;
+          if (!isStillCurrent()) {
+            if (action !== 'close' && next !== null) {
+              closeRamSessionBestEffort(next.session, next.turn + next.skipped, gen);
+            }
+            return;
+          }
           if (action === 'close' || next === null) {
-            setActiveCard(null);
+            setActiveCardState(null);
             queueMicrotask(() => triggerRef.current?.focus({ preventScroll: true }));
           } else {
-            setActiveCard(next);
+            setActiveCardState(next, gen);
           }
         } catch (err) {
           actionBusy.resetVisual();
@@ -280,7 +317,7 @@ export function useExamMissedCardsCram({
           if (isStrictExamError(err)) {
             setStrictBlocked(true);
             setPreviewOpen(false);
-            setActiveCard(null);
+            setActiveCardState(null);
             setSummary(null);
             return;
           }
@@ -295,7 +332,7 @@ export function useExamMissedCardsCram({
         }
       });
     },
-    [disabled, session.id, actionBusy],
+    [disabled, session.id, actionBusy, setActiveCardState],
   );
 
   useEffect(() => {
@@ -306,22 +343,30 @@ export function useExamMissedCardsCram({
     }
   }, [expanded, previewOpen]);
 
+  const hasActiveCard = activeCard !== null;
+  const [cardBackLayerArmed, setCardBackLayerArmed] = useState(false);
+
+  useEffect(() => {
+    setCardBackLayerArmed(expanded && hasActiveCard);
+  }, [expanded, hasActiveCard]);
+
   useBackLayer(eligible && !strictBlocked && expanded && previewOpen && !activeCard, () => {
     if (actionBusy.isBusy()) return 'handled';
     closePreview();
     return 'handled';
   });
 
-  useBackLayer(eligible && !strictBlocked && Boolean(activeCard), () => {
-    if (actionBusy.isBusy()) return 'handled';
-    void handleCardAction('close');
-    return 'handled';
-  });
-
-  const hasActiveCard = activeCard !== null;
+  useBackLayer(
+    eligible && !strictBlocked && expanded && hasActiveCard && cardBackLayerArmed,
+    () => {
+      if (actionBusy.isBusy()) return 'handled';
+      void handleCardAction('close');
+      return 'handled';
+    },
+  );
 
   useEffect(() => {
-    if (!eligible || strictBlocked || !hasActiveCard) {
+    if (!eligible || strictBlocked || !expanded || !hasActiveCard) {
       composingRef.current = false;
       return;
     }
@@ -405,7 +450,7 @@ export function useExamMissedCardsCram({
       composingTarget = null;
       composingRef.current = false;
     };
-  }, [eligible, strictBlocked, hasActiveCard, disabled, actionBusy, handleCardAction]);
+  }, [eligible, strictBlocked, expanded, hasActiveCard, disabled, actionBusy, handleCardAction]);
 
   const handleConfirmStart = useCallback(async () => {
     if (!eligible || !summary || summary.plan.items.length === 0 || disabled) return;
@@ -422,14 +467,22 @@ export function useExamMissedCardsCram({
       setDriftNotice(null);
       setCardError(null);
 
+      let openedSession: string | null = null;
       try {
         const res = await runStoreWrite(
           gen,
           () => ashApi.studioExamMissedCardsCram(targetSessionId, expectedPlan),
           isStillCurrent,
         );
-        if (!res.executed || !isStillCurrent()) return;
-        if (!res.value.plan.session) {
+        if (!res.executed) return;
+        openedSession = res.value.plan.session;
+        if (!isStillCurrent()) {
+          if (openedSession) {
+            closeRamSessionBestEffort(openedSession, 0, gen);
+          }
+          return;
+        }
+        if (!openedSession) {
           setConfirmError('Chưa mở được phiên ôn thẻ. Hãy thử lại.');
           return;
         }
@@ -437,21 +490,33 @@ export function useExamMissedCardsCram({
           action: 'get',
           turn: 0,
         });
-        if (!isStillCurrent()) return;
+        if (!isStillCurrent()) {
+          closeRamSessionBestEffort(
+            card?.session ?? openedSession,
+            card ? card.turn + card.skipped : 0,
+            gen,
+          );
+          return;
+        }
         setSummary(res.value);
         setPreviewOpen(false);
         if (card) {
-          setActiveCard(card);
+          setActiveCardState(card, gen);
         } else {
           setConfirmError('Hiện không còn thẻ phù hợp để ôn.');
         }
       } catch (err) {
         actionBusy.resetVisual();
-        if (!isStillCurrent()) return;
+        if (!isStillCurrent()) {
+          if (openedSession) {
+            closeRamSessionBestEffort(openedSession, 0, gen);
+          }
+          return;
+        }
         if (isStrictExamError(err)) {
           setStrictBlocked(true);
           setPreviewOpen(false);
-          setActiveCard(null);
+          setActiveCardState(null);
           setSummary(null);
           return;
         }
@@ -464,7 +529,7 @@ export function useExamMissedCardsCram({
         );
       }
     });
-  }, [eligible, summary, disabled, session.id, actionBusy, loadSummary]);
+  }, [eligible, summary, disabled, session.id, actionBusy, loadSummary, setActiveCardState]);
 
   return {
     eligible,

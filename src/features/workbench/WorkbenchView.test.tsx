@@ -96,6 +96,8 @@ import {
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import { LibraryView } from '../library/LibraryView';
 import { ExamMissedCardsCram } from './ExamMissedCardsCram';
+import { ExamResults } from './ExamResults';
+import { reviewGroups } from './examStatistics';
 import { WorkbenchView } from './WorkbenchView';
 import { BUILTIN_STUDY_PRESETS, CUSTOM_STUDY_PRESETS_STORAGE_KEY } from './studyPresets';
 import { UiPrefsContext } from '../../lib/uiPrefs';
@@ -10826,13 +10828,13 @@ describe('Ôn thẻ đã có sau Thi thử (ASH-3)', () => {
     );
 
     // Phiên khác đang mở -> không ghi đè, không gọi studio_card_action
-    vi.mocked(invoke).mockClear();
     mockedApi.studioExamMissedCardsCram.mockReset();
     mockedApi.studioExamMissedCardsCram
       .mockResolvedValueOnce(firstPlan)
       .mockRejectedValueOnce(new Error('Hãy kết thúc phiên đang mở.'));
 
     await renderExam(makeSubmittedExamState('exam-ash3-open-session'), 'ash3-open-session');
+    vi.mocked(invoke).mockClear();
     const openDetailsEl = await openDetails();
     await act(async () => {
       openDetailsEl.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-cram-btn"]')!.click();
@@ -11934,8 +11936,24 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
       { id: 'col-1', version: 100, front: 'Thẻ ẩn 1', back: 'Đáp án ẩn 1' },
       { id: 'col-2', version: 200, front: 'Thẻ ẩn 2', back: 'Đáp án ẩn 2' },
     ]);
+    const state = makeExamState('exam-ash4-collapsed');
 
-    await renderExam(makeExamState('exam-ash4-collapsed'), 'exam-ash4-collapsed');
+    await act(async () => {
+      root!.render(
+        <ExamResults
+          state={state}
+          groups={reviewGroups(state.navItems)}
+          isSessionBusy={false}
+          loadingClozeOrdinal={null}
+          onSetup={vi.fn()}
+          onReview={vi.fn()}
+          onCreateClozeForItem={vi.fn()}
+          onStartTutorMissed={vi.fn()}
+          onStartCramMissed={vi.fn()}
+          followupError={null}
+        />,
+      );
+    });
     await startCramFromDetails();
     (document.activeElement as HTMLElement | null)?.blur?.();
 
@@ -12045,5 +12063,19 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
     });
     expect(harness.isOpen()).toBe(false);
     expect(details.open).toBe(true);
+
+    // 5. Trong WorkbenchView đầy đủ: thu gọn <details> rồi bấm Escape đi qua lớp điều hướng hiển thị (về Thiết lập)
+    await renderExam(makeExamState('exam-ash4-collapsed-wb'), 'exam-ash4-collapsed-wb');
+    await startCramFromDetails();
+    const wbDetails = container!.querySelector<HTMLDetailsElement>('.exam-results details.submitted-summary-details')!;
+    await act(async () => {
+      wbDetails.open = false;
+      wbDetails.dispatchEvent(new Event('toggle'));
+    });
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+    });
+    expect(container!.querySelector('[data-testid="submitted-session-summary"]')).toBeNull();
+    expect(harness.isOpen()).toBe(false);
   });
 });
