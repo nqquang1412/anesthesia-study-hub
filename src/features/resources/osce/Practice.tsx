@@ -10,16 +10,24 @@ import {
   subscribeStoreGeneration,
 } from '../../../lib/storeGeneration';
 import { busyButtonProps, useDelayedBusy } from '../../../lib/useDelayedBusy';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  InlineClozeDrawer,
+  type InlineClozeSeed,
+} from '../../flashcards/InlineClozeDrawer';
+import {
+  banner,
   conflictOf,
   date,
   keys,
   message,
   request,
   type Detail,
-  type Run,
   type Mark,
+  type RecordStep,
+  type Run,
+  type Source,
+  type Step,
 } from '../model';
 import { Citation } from '../Citation';
 
@@ -37,6 +45,37 @@ const progress = ({ step, stepTotal, stepTotalExact }: Run) =>
     : stepTotalExact
       ? `Bước ${step.ordinal}/${stepTotal}`
       : `Bước ${step.ordinal} · tối đa ${stepTotal}`;
+
+function buildOsceStepClozeSeed(
+  s: RecordStep,
+  stationTitle: string,
+  node: Step,
+  src?: Source,
+  fallbackSourceLabel?: string,
+): InlineClozeSeed {
+  const promptLabel = s.choice ? `${node.prompt.trim()} (${s.choice})` : node.prompt.trim();
+  const answerText = node.answer.trim();
+  const citationSummary =
+    [src?.title, src?.version, src?.edition, src?.location]
+      .map((part) => part?.trim())
+      .filter(Boolean)
+      .join(' · ') || (fallbackSourceLabel ?? '').trim();
+  const extraNote = [
+    `OSCE · ${stationTitle} (Bước ${s.ordinal})`,
+    citationSummary ? `Nguồn: ${citationSummary}` : '',
+    banner,
+  ]
+    .filter(Boolean)
+    .join(' — ');
+  return {
+    sourceKind: 'manual',
+    allowBasicToggle: true,
+    quotedText: `${promptLabel} — ${answerText}`,
+    basicFrontDefault: `${stationTitle} · Bước ${s.ordinal}: ${promptLabel}`,
+    basicBackDefault: answerText,
+    extraNote,
+  };
+}
 export function Practice({
   initial,
   close,
@@ -59,7 +98,9 @@ export function Practice({
     [stationError, setStationError] = useState<'gone' | 'failed' | null>(null),
     [reloading, setReloading] = useState(false),
     [enrolled, setEnrolled] = useState(false),
-    [error, tell] = useState('');
+    [error, tell] = useState(''),
+    [activeCloze, setActiveCloze] = useState<{ ordinal: number; seed: InlineClozeSeed } | null>(null),
+    [clozeNotice, setClozeNotice] = useState<string | null>(null);
   const busy = busyAction !== null;
   // Khóa nút đang giữ tiêu điểm sẽ thả tiêu điểm về body trong lúc chờ và TalkBack đọc lại từ đầu trang.
   // Vì vậy nút vừa bấm không khóa; `pending` đã chặn bấm lặp.
@@ -92,7 +133,17 @@ export function Practice({
   const answer = useRef<HTMLParagraphElement>(null);
   const recalling = useRef(false);
   const again = useRef<HTMLButtonElement>(null);
+  const clozeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const stationSeq = useRef(0);
+  const handleCloseCloze = useCallback(() => {
+    setActiveCloze(null);
+    const trigger = clozeTriggerRef.current;
+    if (trigger && trigger.isConnected && !trigger.disabled) {
+      trigger.focus();
+    } else {
+      title.current?.focus();
+    }
+  }, []);
   const active = run.status === 'open' && !run.paused;
   useLayoutEffect(() => {
     latest.current = run;
@@ -189,6 +240,7 @@ export function Practice({
   }
   // Tổng kết cần biết trạm còn không, có lịch chưa và phiên bản nào là hiện hành.
   const done = run.status === 'done';
+  const hasStationConflict = station != null && conflictOf(station) !== null;
   async function loadStation(): Promise<Detail | undefined> {
     const n = ++stationSeq.current;
     const fresh = () =>
@@ -213,8 +265,15 @@ export function Practice({
       setStation(undefined);
       setStationError(null);
       setEnrolled(false);
+      setActiveCloze(null);
+      setClozeNotice(null);
     };
   }, [done, run.runId]);
+  useEffect(() => {
+    if (!done || stationError !== null || hasStationConflict) {
+      setActiveCloze(null);
+    }
+  }, [done, run.runId, stationError, hasStationConflict]);
   // Đọc lại trạm ngay trước khi ghi để không gửi phiên bản cũ.
   async function withStation(actionKey: string, write: (d: Detail) => Promise<void>) {
     if (pending.current || !liveRef.current || !isStoreGenerationCurrent(mountGen)) return;
@@ -366,6 +425,28 @@ export function Practice({
   // Lỗi đọc tạm thời không khóa: nút tự đọc lại trạm trước khi mở phiên mới.
   const blocked = stationNote !== null && stationError !== 'failed';
   const counts = (m: Mark) => steps.filter((s) => s.mark === m).length;
+  const activeHead =
+    !stationError && station && !hasStationConflict
+      ? (station.heads.find((h) => !h.deleted && h.revisionId === run.revisionId) ??
+          station.heads.find((h) => !h.deleted))
+      : undefined;
+  const stationTitle = run.title.trim() || activeHead?.payload.title.trim() || '';
+  const resolveStepContext = (s: RecordStep): { node?: Step; source?: Source } => {
+    if (!activeHead) return {};
+    const matchedNode: Step | undefined = s.node
+      ? activeHead.payload.nodes.find((n) => n.id === s.node)
+      : (activeHead.payload.nodes.find((n) => n.prompt === s.prompt) ??
+          (activeHead.payload.nodes.length === steps.length
+            ? activeHead.payload.nodes[s.ordinal - 1]
+            : undefined));
+    const matchedSource = matchedNode
+      ? activeHead.payload.sources.find((src) => src.sourceId === matchedNode.source)
+      : undefined;
+    return { node: matchedNode, source: matchedSource };
+  };
+  const stationUnavailable =
+    stationError === 'gone' || stationError === 'failed' || hasStationConflict;
+  const stationLoading = !station && !stationError;
   return (
     <section className="rs-panel rs-practice">
       <small>
@@ -381,18 +462,96 @@ export function Practice({
             {counts('skip')}
           </h3>
           <ol>
-            {steps.map((s) => (
-              <li key={s.ordinal}>
-                <strong>
-                  {s.ordinal}. {s.prompt}
-                </strong>{' '}
-                {s.choice && ' → ' + s.choice}
-                <p>
-                  {marks[s.mark]} · {duration(s.elapsed)}
-                </p>
-              </li>
-            ))}
+            {steps.map((s) => {
+              const isAgain = s.mark === 'again';
+              const { node: matchedNode, source: matchedSource } = isAgain
+                ? resolveStepContext(s)
+                : {};
+              const stepChanged =
+                Boolean(station) &&
+                !stationError &&
+                !hasStationConflict &&
+                (!matchedNode || !matchedNode.answer.trim());
+              const canCreateCard =
+                isAgain &&
+                !stationUnavailable &&
+                !stationLoading &&
+                !stepChanged &&
+                matchedNode != null;
+              const createCardDescribedBy = stationUnavailable
+                ? 'rs-station-note'
+                : stepChanged
+                  ? `rs-step-note-${s.ordinal}`
+                  : undefined;
+              return (
+                <li key={s.ordinal}>
+                  <strong>
+                    {s.ordinal}. {s.prompt}
+                  </strong>{' '}
+                  {s.choice && ' → ' + s.choice}
+                  <div className="rs-practice-step-meta">
+                    <p>
+                      {marks[s.mark]} · {duration(s.elapsed)}
+                    </p>
+                    {isAgain && (
+                      <button
+                        type="button"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
+                        data-testid={`osce-step-create-card-${s.ordinal}`}
+                        aria-label={`Tạo thẻ cho bước ${s.ordinal}`}
+                        aria-expanded={activeCloze?.ordinal === s.ordinal}
+                        aria-describedby={createCardDescribedBy}
+                        disabled={!canCreateCard}
+                        onClick={(event) => {
+                          if (!matchedNode || !canCreateCard) return;
+                          const trigger = event.currentTarget;
+                          if (activeCloze?.ordinal === s.ordinal) {
+                            requestLeave(handleCloseCloze);
+                            return;
+                          }
+                          const seed = buildOsceStepClozeSeed(
+                            s,
+                            stationTitle,
+                            matchedNode,
+                            matchedSource,
+                            run.sourceLabel,
+                          );
+                          requestLeave(() => {
+                            clozeTriggerRef.current = trigger;
+                            setClozeNotice(null);
+                            setActiveCloze({ ordinal: s.ordinal, seed });
+                            if (trigger.isConnected && !trigger.disabled) trigger.focus();
+                          });
+                        }}
+                      >
+                        Tạo thẻ
+                      </button>
+                    )}
+                  </div>
+                  {isAgain && stepChanged && (
+                    <small id={`rs-step-note-${s.ordinal}`} className="rs-practice-step-note">
+                      Bước này đã thay đổi trong phiên bản trạm hiện tại nên chưa thể điền sẵn thẻ.
+                    </small>
+                  )}
+                </li>
+              );
+            })}
           </ol>
+          {clozeNotice && <p role="status">{clozeNotice}</p>}
+          {activeCloze && !stationError && !hasStationConflict && (
+            <div className="rs-practice-cloze">
+              <InlineClozeDrawer
+                seed={activeCloze.seed}
+                compact={true}
+                onClose={handleCloseCloze}
+                onSaved={() => {
+                  setClozeNotice(`Đã lưu thẻ cho bước ${activeCloze.ordinal} vào FSRS.`);
+                  onDataChanged?.();
+                }}
+              />
+            </div>
+          )}
           {unrated && (
             <>
               <h3>Tự chấm toàn trạm</h3>
@@ -452,7 +611,10 @@ export function Practice({
                 blocked ? 'rs-station-note' : unrated ? 'rs-rate-first' : undefined
               }
               {...busyButtonProps(displayBusyAction === 'restart')}
-              onClick={() => void restart()}
+              onClick={() => {
+                if (activeCloze !== null) requestLeave(() => void restart());
+                else void restart();
+              }}
             >
               Luyện lại
             </button>
@@ -473,11 +635,22 @@ export function Practice({
               className="ash-btn"
               data-variant="secondary"
               disabled={stationError === 'gone'}
-              onClick={() => open(run.itemId)}
+              onClick={() => {
+                if (activeCloze !== null) requestLeave(() => open(run.itemId));
+                else open(run.itemId);
+              }}
             >
               Xem trạm và nguồn
             </button>
-            <button type="button" className="ash-btn" data-variant="ghost" onClick={close}>
+            <button
+              type="button"
+              className="ash-btn"
+              data-variant="ghost"
+              onClick={() => {
+                if (activeCloze !== null) requestLeave(close);
+                else close();
+              }}
+            >
               {unrated ? 'Kết thúc không chấm' : 'Về danh mục'}
             </button>
           </div>
