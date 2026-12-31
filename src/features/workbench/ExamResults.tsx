@@ -71,6 +71,8 @@ interface ResultsProps extends Pick<SubmittedSessionSummaryProps, 'isSessionBusy
   'onStartCramMissed' | 'onStartTutorMissed' | 'onCreateClozeForItem' | 'followupError'> {
   state: StudySessionStateDto;
   groups: ReviewGroups;
+  filter?: ReviewFilter;
+  onFilterChange?: (filter: ReviewFilter) => void;
   isStrictExam?: boolean;
   missedCardsRefreshSeq?: number;
   onSetup: () => void;
@@ -79,10 +81,13 @@ interface ResultsProps extends Pick<SubmittedSessionSummaryProps, 'isSessionBusy
 }
 
 export function ExamResults({
-  state, groups, isSessionBusy, loadingClozeOrdinal, isStrictExam = false, missedCardsRefreshSeq = 0,
+  state, groups, filter: controlledFilter, onFilterChange, isSessionBusy, loadingClozeOrdinal,
+  isStrictExam = false, missedCardsRefreshSeq = 0,
   onSetup, onReview, onCreateClozeForItem, onStartTutorMissed, onStartCramMissed, followupError, children,
 }: ResultsProps) {
-  const [filter, setFilter] = useState<ReviewFilter>('all');
+  const [localFilter, setLocalFilter] = useState<ReviewFilter>('all');
+  const filter = controlledFilter ?? localFilter;
+  const setFilter = onFilterChange ?? setLocalFilter;
   const [expanded, setExpanded] = useState(false);
   const extras = useRef<HTMLDetailsElement>(null);
   useBackLayer(expanded, () => {

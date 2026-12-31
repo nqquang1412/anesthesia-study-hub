@@ -134,6 +134,10 @@ export function WorkbenchView({
   const [books, setBooks] = useState<LibraryBook[]>([]);
   const [navRailOpen, setNavRailOpen] = useState<boolean>(hostDesktop);
   const [review, setReview] = useState<{ id: string; filter: ReviewFilter } | null>(null);
+  const [resultsFilterState, setResultsFilterState] = useState<{
+    id: string;
+    filter: ReviewFilter;
+  } | null>(null);
   const [missedCardsRefreshSeq, setMissedCardsRefreshSeq] = useState(0);
   const pendingReview = useRef<{ id: string; ordinal: number; filter: ReviewFilter } | null>(null);
 
@@ -184,6 +188,10 @@ export function WorkbenchView({
       ? session.sessionState
       : null;
   const filter = submittedExam && review?.id === submittedExam.session.id ? review.filter : null;
+  const resultsFilter: ReviewFilter =
+    submittedExam && resultsFilterState?.id === submittedExam.session.id
+      ? resultsFilterState.filter
+      : 'all';
   const showResults = !!submittedExam && !filter;
   const groups = useMemo(() => reviewGroups(submittedExam?.navItems ?? []), [submittedExam?.navItems]);
   useEffect(() => {
@@ -739,6 +747,7 @@ export function WorkbenchView({
   const showSetup = () => {
     invalidateSessionWork();
     setReview(null);
+    setResultsFilterState(null);
     pendingReview.current = null;
     handleCloseSplitPane();
     evidence.setMobileSheetOpen(false);
@@ -997,6 +1006,10 @@ export function WorkbenchView({
           key={submittedExam.session.id}
           state={submittedExam}
           groups={groups}
+          filter={resultsFilter}
+          onFilterChange={(nextFilter) =>
+            setResultsFilterState({ id: submittedExam.session.id, filter: nextFilter })
+          }
           isSessionBusy={session.isSessionBusy}
           loadingClozeOrdinal={loadingClozeOrdinal}
           isStrictExam={isStrictExam}
