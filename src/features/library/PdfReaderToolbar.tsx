@@ -211,7 +211,7 @@ export function PdfReaderToolbar({
       </button>
 
       <select
-        className="pdf-zoom-select num"
+        className="pdf-zoom-select num min-h-touch"
         aria-label="Tỷ lệ thu phóng PDF"
         value={scalePermille}
         onChange={(event) => onChangeScale(Number(event.target.value))}
@@ -531,10 +531,6 @@ export function PdfReaderToolbar({
                     aria-pressed={active}
                     onClick={() => onChangeReadingTone(option.value)}
                     className="pdf-swatch-btn"
-                    style={{
-                      backgroundColor: option.swatchBg,
-                      color: option.swatchFg,
-                    }}
                   >
                     <span>{option.shortLabel}</span>
                   </button>

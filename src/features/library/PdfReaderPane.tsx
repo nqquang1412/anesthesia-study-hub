@@ -615,6 +615,8 @@ export function PdfReaderPane({
       data-hud-hidden={effectiveImmersive && !effectiveHudVisible ? 'true' : undefined}
       className="pdf-reader relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border"
     >
+      <div className="pdf-reader-body relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="pdf-reader-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {(temporary?.length === 0 || paneError) && (
         <div className="pdf-status-banner flex flex-col">
           {temporary?.length === 0 && (
@@ -830,7 +832,7 @@ export function PdfReaderPane({
                 data-testid="pdf-col-left-btn"
                 aria-pressed={viewport.fitMode === 'col-left'}
                 onClick={() => viewport.applyFitMode('col-left')}
-                className="pdf-col-snap-btn"
+                className="pdf-col-snap-btn min-h-touch"
               >
                 ◀ Cột 1/2
               </button>
@@ -839,7 +841,7 @@ export function PdfReaderPane({
                 data-testid="pdf-col-right-btn"
                 aria-pressed={viewport.fitMode === 'col-right'}
                 onClick={() => viewport.applyFitMode('col-right')}
-                className="pdf-col-snap-btn"
+                className="pdf-col-snap-btn min-h-touch"
               >
                 Cột 2/2 ▶
               </button>
@@ -879,63 +881,65 @@ export function PdfReaderPane({
       )}
 
       {!effectiveReadOnly && (
-        <>
-          <PdfQuickHighlightPill
-            visible={!annotations.highlightDraft}
-            pendingTouchSelection={annotations.pendingTouchSelection}
-            pendingTouchRef={pendingTouchRef}
-            capturingTouchBtnRef={annotations.capturingTouchBtnRef}
-            preferredColor={annotations.preferredColor}
-            isSavingHighlight={annotations.isSavingHighlight}
-            onQuickCreateHighlight={(captured, colorKey) =>
-              void annotations.handleQuickCreateHighlight(captured, colorKey)
-            }
-            onClearNativeSelection={annotations.clearNativeSelection}
-            onOpenHighlightDraft={(captured) =>
-              annotations.handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects)
-            }
-            onQuickCreateCloze={
-              onCreateClozeFromHighlight
-                ? (captured) => void annotations.handleQuickCreateCloze(captured)
-                : undefined
-            }
-          />
-
-          <PdfAnnotationSidebar
-            highlightDraft={annotations.highlightDraft}
-            customTagInput={annotations.customTagInput}
-            isSavingHighlight={annotations.isSavingHighlight}
-            canCreateCloze={Boolean(onCreateClozeFromHighlight)}
-            composingRef={composingRef}
-            isComposing={isComposing}
-            onSetComposingState={next => {
-              if (next) annotations.markHighlightEdited();
-              setComposingState(next);
-            }}
-            onCloseDraft={annotations.closeHighlightDraft}
-            guardRef={draftGuard}
-            panelRef={annotationPanel}
-            onSelectColor={(colorKey) => {
-              annotations.setPreferredColor(colorKey);
-              annotations.setHighlightDraft((prev) => (prev ? { ...prev, colorKey } : prev));
-            }}
-            onNoteChange={(noteText) =>
-              annotations.setHighlightDraft((prev) => (prev ? { ...prev, noteText } : prev))
-            }
-            onToggleTag={annotations.toggleDraftTag}
-            onCustomTagInputChange={annotations.setCustomTagInput}
-            onAddCustomTag={annotations.addCustomTagToDraft}
-            onDeleteHighlight={(highlightId) => void annotations.handleDeleteHighlight(highlightId)}
-            onCreateClozeFromDraft={() => {
-              const create = () => void annotations.handleCreateClozeFromDraft();
-              // Nháp mới được lưu cùng thẻ; nháp sửa bị đóng mà không lưu.
-              if (annotations.highlightDraft?.mode === 'edit') leaveDraft(create);
-              else create();
-            }}
-            onSaveHighlight={() => void annotations.handleSaveHighlight()}
-          />
-        </>
+        <PdfQuickHighlightPill
+          visible={!annotations.highlightDraft}
+          pendingTouchSelection={annotations.pendingTouchSelection}
+          pendingTouchRef={pendingTouchRef}
+          capturingTouchBtnRef={annotations.capturingTouchBtnRef}
+          preferredColor={annotations.preferredColor}
+          isSavingHighlight={annotations.isSavingHighlight}
+          onQuickCreateHighlight={(captured, colorKey) =>
+            void annotations.handleQuickCreateHighlight(captured, colorKey)
+          }
+          onClearNativeSelection={annotations.clearNativeSelection}
+          onOpenHighlightDraft={(captured) =>
+            annotations.handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects)
+          }
+          onQuickCreateCloze={
+            onCreateClozeFromHighlight
+              ? (captured) => void annotations.handleQuickCreateCloze(captured)
+              : undefined
+          }
+        />
       )}
+      </div>
+
+      {!effectiveReadOnly && (
+        <PdfAnnotationSidebar
+          highlightDraft={annotations.highlightDraft}
+          customTagInput={annotations.customTagInput}
+          isSavingHighlight={annotations.isSavingHighlight}
+          canCreateCloze={Boolean(onCreateClozeFromHighlight)}
+          composingRef={composingRef}
+          isComposing={isComposing}
+          onSetComposingState={next => {
+            if (next) annotations.markHighlightEdited();
+            setComposingState(next);
+          }}
+          onCloseDraft={annotations.closeHighlightDraft}
+          guardRef={draftGuard}
+          panelRef={annotationPanel}
+          onSelectColor={(colorKey) => {
+            annotations.setPreferredColor(colorKey);
+            annotations.setHighlightDraft((prev) => (prev ? { ...prev, colorKey } : prev));
+          }}
+          onNoteChange={(noteText) =>
+            annotations.setHighlightDraft((prev) => (prev ? { ...prev, noteText } : prev))
+          }
+          onToggleTag={annotations.toggleDraftTag}
+          onCustomTagInputChange={annotations.setCustomTagInput}
+          onAddCustomTag={annotations.addCustomTagToDraft}
+          onDeleteHighlight={(highlightId) => void annotations.handleDeleteHighlight(highlightId)}
+          onCreateClozeFromDraft={() => {
+            const create = () => void annotations.handleCreateClozeFromDraft();
+            // Nháp mới được lưu cùng thẻ; nháp sửa bị đóng mà không lưu.
+            if (annotations.highlightDraft?.mode === 'edit') leaveDraft(create);
+            else create();
+          }}
+          onSaveHighlight={() => void annotations.handleSaveHighlight()}
+        />
+      )}
+      </div>
     </section>
   );
 }

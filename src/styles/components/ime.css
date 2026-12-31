@@ -16,7 +16,7 @@
 :root[data-ime-open] .main-stage { scroll-padding-block: 8px; }
 :root[data-ime-open] .rs-root .rs-panel {
   padding-bottom: var(--space-12);
-  scroll-padding-bottom: 76px;
+  scroll-padding-bottom: 96px;
 }
 :root[data-ime-open] .ime-actions,
 :root[data-ime-open] .reader-toc > form > div:last-child,
@@ -24,7 +24,7 @@
   position: sticky;
   bottom: 0;
   z-index: var(--z-overlay);
-  min-height: 48px;
+  --control-min: var(--control-touch);
 }
 :root[data-ime-open] .rs-root :is(.rs-row, .rs-editor-submit-stack).ime-actions,
 :root[data-ime-open] .reader-toc > form > div:last-child,
@@ -37,8 +37,11 @@
   flex-flow: row nowrap;
   justify-content: flex-end;
 }
+:root[data-ime-open] .rs-root .rs-row.ime-actions {
+  flex-flow: row wrap;
+}
 :root[data-ime-open] .rs-row.ime-actions button {
-  min-height: 48px;
+  --control-min: var(--control-touch);
   overflow-wrap: anywhere;
 }
 /* Giữ truy vấn chiều rộng của Editor khi thêm truy vấn chiều cao cho IME. */
@@ -89,18 +92,26 @@
   gap: inherit;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-8) 1rem;
+  padding: var(--space-8) var(--space-16);
   scroll-padding-block: 8px;
 }
 :root[data-ime-open] .annotation-fields > * { flex-shrink: 0; }
 :root[data-ime-open] .pdf-annotation > .annotation-footer {
   flex: none;
   padding-inline: var(--space-16);
+  background: var(--bg-card);
+  border-top: 1px solid var(--border);
 }
 :root[data-ime-open] .annotation-footer button {
   min-width: 48px;
-  min-height: 48px;
+  --control-min: var(--control-touch);
   padding-inline: var(--space-8);
+}
+@container (width >= 50rem) {
+  :root[data-ime-open] .pdf-reader .pdf-annotation {
+    height: 100%;
+    max-height: 100%;
+  }
 }
 :root[data-ime-open] .library-reader-host :has(> .inline-cloze-drawer) {
   max-height: 90%;

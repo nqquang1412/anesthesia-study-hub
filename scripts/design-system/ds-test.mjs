@@ -73,6 +73,22 @@ test('v4 → v5 chỉ chuyển đúng hai style PDF sang nhóm có tên, vẫn k
   }
 });
 
+test('v5 → v6 chỉ chuyển đúng hai style khung trang PDF khi bọc .pdf-reader-body/.pdf-reader-stage', () => {
+  const reader = 'src/features/library/PdfReaderPane.tsx';
+  const old = ['7627b5848cfaf1ede1f0c6b1', '991ac28b0122c5a940f11581'];
+  const current = ['6a5cc1ff728312fa3ce2cebd', 'df3d91f839a2b983c40eafef'];
+  const other = '117251ac049c05934cfaf3dc';
+  const sites = {
+    [reader]: { style: [...old, other] },
+    [tsx]: { style: old },
+  };
+  const migrated = allowedSites({ version: 5, sites });
+  assert.deepEqual(migrated[reader].style, [...current, other]);
+  assert.deepEqual(migrated[tsx].style, old);
+  assert.deepEqual(sites[reader].style, [...old, other]);
+  assert.deepEqual(allowedSites({ version: 6, sites }), sites);
+});
+
 test('đổi thứ tự đọc, import, dòng và chú thích không chuyển nợ', async () => {
   const files = fixture();
   files.set(css, '@import "demo.css";\n/* z-index: 45; color: #abc */\n' + files.get(css));
@@ -1480,7 +1496,7 @@ test('RM-17d · khóa thang chữ toàn kho (<= 9 cỡ chữ, <= 60 caption <13p
   assert.ok(over60Caps.issues.some(d => d.rule === 'caption < 13px'));
 
   // Kiểm âm vượt trần 60 style={{ toàn kho.
-  const extraStyles = Array.from({ length: 40 }, (_, i) => `<span key="${i}" style={{ opacity: 1 }} />`).join('');
+  const extraStyles = Array.from({ length: 42 }, (_, i) => `<span key="${i}" style={{ opacity: 1 }} />`).join('');
   const over60Styles = await mutate(
     'src/features/dashboard/TodayHero.tsx',
     s => s.replace('</section>', `${extraStyles}</section>`),

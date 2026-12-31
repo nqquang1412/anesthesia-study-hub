@@ -102,10 +102,10 @@ export function PdfAnnotationSidebar({
 
   const fields = (
     <div className="annotation-fields flex min-h-0 flex-col gap-2.5 overflow-y-auto px-4 pt-2.5 md:gap-3 md:pt-3">
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex shrink-0 items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-label font-medium">
           <Highlighter size={16} className="lib-text-accent" aria-hidden="true" />
-          <span>
+          <span className="font-serif">
             {highlightDraft.mode === 'create'
               ? `Đánh dấu đoạn trích (trang ${highlightDraft.pageIndex + 1})`
               : `Chỉnh sửa highlight (trang ${highlightDraft.pageIndex + 1})`}
@@ -130,7 +130,7 @@ export function PdfAnnotationSidebar({
       </div>
 
       {/* 5 Highlight Colors */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         {HIGHLIGHT_COLOR_OPTIONS.map((option) => {
           const selected = highlightDraft.colorKey === option.key;
           return (
@@ -167,7 +167,7 @@ export function PdfAnnotationSidebar({
       />
 
       {/* Term Tags + Suggestions */}
-      <div className="flex flex-col gap-2">
+      <div className="flex shrink-0 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {highlightDraft.termTags.map((tag) => (
             <button
@@ -236,7 +236,7 @@ export function PdfAnnotationSidebar({
             className="ash-btn min-h-touch"
             data-variant="ghost"
           >
-            <Plus size={12} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
             <span>Thêm thẻ</span>
           </button>
         </div>
@@ -256,10 +256,10 @@ export function PdfAnnotationSidebar({
       tabIndex={-1}
       role="dialog"
       aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
-      className="pdf-annotation ime-form lib-surface-sidebar-strong z-(--z-status) flex max-h-[50%] max-w-full flex-col gap-2.5 overflow-hidden border-t pb-2.5 md:max-h-[45%] md:gap-3 md:pb-3"
+      className="pdf-annotation ime-form lib-surface-sidebar-strong z-(--z-status) flex max-h-[72%] max-w-full flex-col gap-2.5 overflow-hidden border-t pb-2.5 md:gap-3 md:pb-3"
     >
       {fields}
-      <div className="annotation-footer ime-actions flex shrink-0 items-start gap-(--space-8) px-(--space-16)">
+      <div className="annotation-footer ime-actions flex shrink-0 flex-wrap items-start gap-(--space-8) border-t px-(--space-16) py-(--space-8)">
         {highlightDraft.mode === 'edit' && highlightDraft.highlightId && (
           <button
             type="button"
@@ -269,8 +269,8 @@ export function PdfAnnotationSidebar({
             data-variant="ghost"
             title="Xóa highlight"
           >
-            <Trash2 size={12} aria-hidden="true" />
-            <span className="max-md:sr-only">Xóa highlight</span>
+            <Trash2 size={16} aria-hidden="true" />
+            <span>Xóa highlight</span>
           </button>
         )}
 

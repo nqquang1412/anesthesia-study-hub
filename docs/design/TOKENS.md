@@ -263,7 +263,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--space-5` | Khoảng cách | `5px` | `5px` | `5px` | — | `src/styles/tokens/scales.css` |
 | `--space-6` | Khoảng cách | `6px` | `6px` | `6px` | — | `src/styles/tokens/scales.css` |
 | `--space-7` | Khoảng cách | `7px` | `7px` | `7px` | — | `src/styles/tokens/scales.css` |
-| `--space-8` | Khoảng cách | `8px` | `8px` | `8px` | `gap-(--space-8)` | `src/styles/tokens/scales.css` |
+| `--space-8` | Khoảng cách | `8px` | `8px` | `8px` | `gap-(--space-8)`<br>`py-(--space-8)` | `src/styles/tokens/scales.css` |
 | `--space-9` | Khoảng cách | `9px` | `9px` | `9px` | — | `src/styles/tokens/scales.css` |
 | `--spacing-touch` | Kích thước điều khiển | `48px` | `48px` | `48px` | `min-h-touch` | `src/styles/tokens/scales.css` |
 | `--status-inset` | Vùng an toàn | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | — | `src/styles/tokens/components.css` |
@@ -407,7 +407,10 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--btn-primary-bg` | `@media (prefers-contrast: more) > :where(:root), [data-theme], [data-surface-mode="hybrid"] .ash-paper-surface` | `var(--accent-hover)` |
 | `--control-compact` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
 | `--control-min` | `@media (width < 768px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
+| `--control-min` | `:root[data-ime-open] .ime-actions, :root[data-ime-open] .reader-toc > form > div:last-child, :root[data-ime-open] .inline-cloze-drawer > :last-child` | `var(--control-touch)` |
+| `--control-min` | `:root[data-ime-open] .rs-row.ime-actions button` | `var(--control-touch)` |
 | `--control-min` | `:root[data-ime-open] .rs-editor-submit-stack .ash-btn` | `var(--control-touch)` |
+| `--control-min` | `:root[data-ime-open] .annotation-footer button` | `var(--control-touch)` |
 | `--dialog-bottom` | `:root[data-ime-open] dialog.overlay-fullscreen` | `8px` |
 | `--dialog-limit` | `@media (width < 768px) > dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)))` |
 | `--dialog-limit` | `:root[data-ime-open] dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--space-8))` |
@@ -495,6 +498,9 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--ok` | `--bg-card` | 7,08:1 | 7,96:1 | 7,96:1 | 7,08:1 |
 | `--ok` | `--bg-recessed` | 6,30:1 | 8,40:1 | 8,40:1 | 6,30:1 |
 | `--ok` | `--ok-soft` | — | — | — | — |
+| `--reader-tone-night-fg` | `--reader-tone-night-bg` | 13,51:1 | 13,51:1 | 13,51:1 | 13,51:1 |
+| `--reader-tone-original-fg` | `--surface-paper-card` | 17,76:1 | 17,76:1 | 17,76:1 | 17,76:1 |
+| `--reader-tone-sepia-fg` | `--reader-tone-sepia-bg` | 14,01:1 | 14,01:1 | 14,01:1 | 14,01:1 |
 | `--surface-paper-bg` | `--warn` | 6,95:1 | 1,82:1 | 8,76:1 | 6,95:1 |
 | `--surface-paper-fg` | `--surface-paper-bg` | 15,55:1 | 15,55:1 | 14,60:1 | 15,55:1 |
 | `--text-muted` | `--bg-card` | 5,62:1 | 6,80:1 | 6,80:1 | 5,62:1 |
