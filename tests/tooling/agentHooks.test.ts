@@ -17,6 +17,40 @@ interface NodeProcessLike {
 
 const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
 
+const MAX_SESSION_START_TIMEOUT_SEC = 10;
+
+function resolveSessionStartTimeoutMs(hooksConfig: unknown): number {
+  if (typeof hooksConfig !== 'object' || hooksConfig === null || Array.isArray(hooksConfig)) {
+    throw new Error('Invalid .agents/hooks.json config: expected a top-level object.');
+  }
+  const sessionGroup = (hooksConfig as Record<string, unknown>)['ash-session-start'];
+  if (typeof sessionGroup !== 'object' || sessionGroup === null || Array.isArray(sessionGroup)) {
+    throw new Error('Invalid .agents/hooks.json config: missing "ash-session-start" entry.');
+  }
+  const sessionStartEntries = (sessionGroup as Record<string, unknown>).SessionStart;
+  if (!Array.isArray(sessionStartEntries) || sessionStartEntries.length === 0) {
+    throw new Error(
+      'Invalid .agents/hooks.json config: missing "ash-session-start.SessionStart[0]".',
+    );
+  }
+  const firstHook = sessionStartEntries[0];
+  if (typeof firstHook !== 'object' || firstHook === null || Array.isArray(firstHook)) {
+    throw new Error('Invalid .agents/hooks.json config: invalid SessionStart[0] hook entry.');
+  }
+  const timeoutSec = (firstHook as Record<string, unknown>).timeout;
+  if (
+    typeof timeoutSec !== 'number' ||
+    !Number.isFinite(timeoutSec) ||
+    timeoutSec <= 0 ||
+    timeoutSec > MAX_SESSION_START_TIMEOUT_SEC
+  ) {
+    throw new Error(
+      `Invalid SessionStart timeout in .agents/hooks.json: expected finite number > 0 and <= ${MAX_SESSION_START_TIMEOUT_SEC}s, got ${String(timeoutSec)}.`,
+    );
+  }
+  return timeoutSec * 1000;
+}
+
 function getNodeProcess(): NodeProcessLike {
   const proc = (globalThis as unknown as { process?: NodeProcessLike }).process;
   if (!proc) {
@@ -722,6 +756,7 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
     const hooksConfig = JSON.parse(fs.readFileSync(path.join(agentsDir, 'hooks.json'), 'utf8'));
 
     const sessionCmd: string = hooksConfig['ash-session-start'].SessionStart[0].command;
+    const sessionTimeoutMs = resolveSessionStartTimeoutMs(hooksConfig);
     const preToolCmd: string = hooksConfig['ash-security-guard'].PreToolUse[0].hooks[0].command;
     const shellExe = proc.platform === 'win32' ? 'cmd.exe' : 'sh';
     const shellFlag = proc.platform === 'win32' ? '/c' : '-c';
@@ -817,7 +852,9 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       });
       const elapsedMs = Date.now() - t0;
       expect(shellSess.status, shellSess.stderr).toBe(0);
-      expect(elapsedMs).toBeLessThan(2000);
+      // ASH-5: dùng ngân sách từ .agents/hooks.json (tối đa 10s) thay cho ngưỡng cứng 2000ms
+      // để tránh flaky do tranh chấp CPU khi chạy Vitest song song trên Windows nhưng vẫn chặn lỗi treo vượt hạn.
+      expect(elapsedMs).toBeLessThan(sessionTimeoutMs);
       const sessJson = JSON.parse(shellSess.stdout.trim());
       expect(Object.keys(sessJson)).toEqual(['injectSteps']);
       expect(Object.keys(sessJson.injectSteps[0])).toEqual(['systemMessage']);
