@@ -370,7 +370,10 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(tokensCss).not.toMatch(/\.pill-tab-badge\s*\{[^}]*(?:position:\s*absolute|--btn-primary-bg|--accent|--font-mono)/);
     expect(tokensCss).toMatch(/\.pill-tab-label\s*\{[^}]*white-space:\s*normal;/);
     expect(tokensCss).not.toMatch(/\.pill-tab-label\s*\{[^}]*text-overflow:\s*ellipsis;/);
-    expect(tokensCss).toMatch(/\.top-nav-link\[aria-current="page"\]::after[\s\S]*height:\s*3px;[\s\S]*background:\s*var\(--accent\);/);
+    expect(tokensCss).toMatch(/\.top-nav-link\[aria-current="page"\][^{]*\{[^}]*background:\s*var\(--accent-soft\);[^}]*color:\s*var\(--accent-on-soft\);/);
+    expect(tokensCss).not.toMatch(/\.top-nav-link\[aria-current="page"\]::after/);
+    expect(tokensCss).toMatch(/\.sync-status-pill\[data-status="disabled"\]/);
+    expect(tokensCss).toMatch(/\.floating-pill\[data-tabs="6"\]\s*\{[^}]*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
     expect(tokensCss).not.toMatch(/\.sidebar\b|\.sb-row\b/);
   });
 
@@ -430,9 +433,10 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
     expect(pill.title).toBe(expectedLabel);
     expect(pill.querySelector('.sync-status-text')?.textContent).toBe(expectedLabel);
     expect(pill.dataset.urgent).toBe(urgent ? 'true' : undefined);
+    expect(Boolean(pill.querySelector('.sync-status-ico'))).toBe(syncStatus === 'disabled');
   });
 
-  it('điện thoại và tablet dọc dùng thanh dưới 5 đích (có badge > 0), thanh trên hiện ASH ở Hôm nay và giữ tên màn khác', async () => {
+  it('điện thoại dùng thanh dưới 5 đích, tablet dọc (>= 600px) mở 6 đích thêm Sổ tay, và đồng bộ thứ tự Tìm nhanh → Cài đặt', async () => {
     const onSelect = vi.fn();
     const onOpenSettings = vi.fn();
     const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
@@ -444,6 +448,7 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
 
     try {
       for (const w of [320, 390, 752, 767]) {
+        const isTabletPortrait = w >= 600;
         await resize(w);
         await renderShell({
           activeSection: 'dashboard',
@@ -462,18 +467,34 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         expect(mobileTopbar.textContent).not.toContain('Hôm nay');
 
         const pill = container!.querySelector<HTMLElement>('nav.floating-pill')!;
-        expect(pill.hasAttribute('data-tablet-tabs')).toBe(false);
+        expect(pill.dataset.tabs).toBe(isTabletPortrait ? '6' : '5');
         const tabs = [...pill.querySelectorAll<HTMLButtonElement>('button.pill-tab')];
-        expect(tabs.map(b => b.querySelector('.pill-tab-label')?.textContent)).toEqual([
-          'Hôm nay', 'Học', 'Thư viện', 'Thẻ', 'OSCE',
-        ]);
-        expect(tabs.map(b => b.getAttribute('aria-label'))).toEqual([
-          'Hôm nay',
-          'Học 99+, 128 đến hạn, Bàn học',
-          'Thư viện 3 đến hạn',
-          'Thẻ 6 đến hạn, Thẻ ghi nhớ',
-          'OSCE 2 đến hạn',
-        ]);
+        expect(tabs.map(b => b.querySelector('.pill-tab-label')?.textContent)).toEqual(
+          isTabletPortrait
+            ? ['Hôm nay', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE', 'Sổ tay']
+            : ['Hôm nay', 'Học', 'Thư viện', 'Thẻ', 'OSCE'],
+        );
+        expect(tabs.map(b => b.getAttribute('aria-label'))).toEqual(
+          isTabletPortrait
+            ? [
+                'Hôm nay',
+                'Bàn học 99+, 128 đến hạn',
+                'Thư viện 3 đến hạn',
+                'Thẻ 6 đến hạn, Thẻ ghi nhớ',
+                'OSCE 2 đến hạn',
+                'Sổ tay',
+              ]
+            : [
+                'Hôm nay',
+                'Học 99+, 128 đến hạn, Bàn học',
+                'Thư viện 3 đến hạn',
+                'Thẻ 6 đến hạn, Thẻ ghi nhớ',
+                'OSCE 2 đến hạn',
+              ],
+        );
+        if (isTabletPortrait) {
+          expect(tabs[5].getAttribute('aria-keyshortcuts')).toBe('Alt+6');
+        }
         // Huy hiệu đặt ở góc biểu tượng (.pill-tab-icon), nhãn đặt trước số trong DOM (column-reverse giữ nguyên hình), aria-hidden="true", >99 hiện "99+".
         expect(tabs[1].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('99+');
         expect(tabs[2].querySelector('.pill-tab-icon .pill-tab-badge')?.textContent).toBe('3');
@@ -502,6 +523,8 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
         expect(settingsBtn.classList.contains('min-w-12')).toBe(true);
         expect(searchBtn.classList.contains('min-w-12')).toBe(true);
         expect(settingsBtn.getAttribute('aria-haspopup')).toBe('dialog');
+        // Đồng bộ thứ tự không gian với màn ngang: Tìm nhanh nằm trước Cài đặt.
+        expect(searchBtn.compareDocumentPosition(settingsBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       }
 
       // Khi không truyền onOpenTopbarSettings, bấm nút Cài đặt rơi về navigate('settings').
@@ -529,10 +552,10 @@ describe('TopNav và khung điều hướng mới (#192)', () => {
       expect(lockedTopbarSearch.title).toBe(LOCKED_TOOLTIP);
       expect(lockedTopbarSearch.getAttribute('aria-keyshortcuts')).toBeNull();
 
-      // Các màn khác vẫn giữ tên màn ở mobile-topbar.
+      // Các màn khác hiển thị ASH kèm tên màn hiện tại ở mobile-topbar.
       await renderShell({ activeSection: 'library', breadcrumbTitle: 'Thư viện', breadcrumbSub: "Miller's" });
       const libTopbar = container!.querySelector<HTMLElement>('header.mobile-topbar')!;
-      expect(libTopbar.querySelector('.mobile-topbar-brand')).toBeNull();
+      expect(libTopbar.querySelector('.mobile-topbar-brand')?.textContent).toBe('ASH');
       expect(libTopbar.textContent).toContain('Thư viện');
       expect(libTopbar.textContent).toContain("Miller's");
 

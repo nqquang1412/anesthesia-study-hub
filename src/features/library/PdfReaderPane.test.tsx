@@ -3248,11 +3248,15 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(container!.querySelectorAll('[data-testid="library-bookshelf"] [data-testid="bookshelf-import-btn"]')).toHaveLength(1);
 
     const coverImages = Array.from(
-      container!.querySelectorAll('[data-testid="library-bookshelf"] img'),
+      container!.querySelectorAll('[data-library-book-card] img'),
     ) as HTMLImageElement[];
     expect(coverImages).toHaveLength(2);
     expect(coverImages[0].getAttribute('src')).toBe(`https://ashpdf.localhost/cover/${firstOpenedBook.id}`);
     expect(coverImages[1].getAttribute('src')).toBe(`https://ashpdf.localhost/cover/${secondBook.id}`);
+    const resumeThumb = container!.querySelector<HTMLImageElement>(
+      '[data-testid="bookshelf-resume-desk"] img',
+    );
+    expect(resumeThumb?.getAttribute('src')).toBe(`https://ashpdf.localhost/cover/${firstOpenedBook.id}`);
 
     // Diacritic-folded bookshelf search filters down to Morgan & Mikhail
     const shelfSearch = container!.querySelector(
@@ -4172,7 +4176,9 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(heroCard.textContent).toContain('30%');
 
     const secondCard = container!.querySelector<HTMLElement>(`[data-testid="bookshelf-card-${secondaryBook.id}"]`)!;
-    expect(secondCard.textContent).toContain('Chưa mở');
+    expect(secondCard.textContent).not.toContain('Chưa mở');
+    expect(secondCard.textContent).toContain('10 tr.');
+    expect(secondCard.querySelector('progress')).toBeNull();
 
     // Không áp filter màu tự động lên ảnh bìa (DECISIONS.md §3)
     const coverImg = heroCard.querySelector('img') as HTMLImageElement;
@@ -4277,7 +4283,8 @@ describe('LibraryView resilience & mobile targets', () => {
       root!.render(<LibraryView key="fresh-roundtrip" />);
     });
     expect(container!.querySelector('[data-testid="bookshelf-recent-notes"]')).toBeNull();
-    expect(container!.textContent).toContain('Chưa mở');
+    expect(container!.textContent).not.toContain('Chưa mở');
+    expect(container!.textContent).toContain('10 tr.');
 
     // Mở sách highlightCount: 0 vào Reader
     const openBtn = container!.querySelector<HTMLButtonElement>(

@@ -1,4 +1,5 @@
 import {
+  CloudOff,
   Moon,
   Search,
   Settings,
@@ -166,6 +167,7 @@ function SyncStatusPill({
       aria-label={label}
       title={label}
     >
+      {status === 'disabled' && <CloudOff size={16} className="sync-status-ico" aria-hidden="true" />}
       <span className="sync-status-text">{label}</span>
     </span>
   );

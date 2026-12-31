@@ -94,11 +94,6 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
-function SectionIcon({ section }: { section: AppSection }) {
-  const Icon = PRIMARY_NAV_ITEMS.find(item => item.id === section)!.icon;
-  return <Icon size={16} aria-hidden="true" />;
-}
-
 function useKeyboardHints() {
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -213,6 +208,7 @@ export function AppShell({
   const touchHost = !desktopHost();
   const focus = hideMobileChrome && touchHost;
   const desktop = !focus && (!touchHost || width >= 768);
+  const tabletPortraitDock = !desktop && width >= 600;
   const narrowWindows = !touchHost && width < 768;
   const covered = !!settingsOverlay;
   const [restoreNotice, setRestoreNotice] = useState<RestoreNoticeKind | null>(null);
@@ -300,12 +296,11 @@ export function AppShell({
         aria-hidden={hideMobileChrome || undefined}
         inert={hideMobileChrome ? true : undefined}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2 pl-1">
-          {activeSection === 'dashboard' ? (
-            <span className="mobile-topbar-brand text-headline">ASH</span>
-          ) : (
+        <div className="flex min-w-0 flex-1 items-baseline gap-2 pl-1">
+          <span className="mobile-topbar-brand text-headline">ASH</span>
+          {activeSection !== 'dashboard' && (
             <>
-              <SectionIcon section={activeSection} />
+              <span className="mobile-topbar-sep text-label" aria-hidden="true">/</span>
               <div className="min-w-0">
                 <div className="truncate text-body font-medium">{breadcrumbTitle}</div>
                 {breadcrumbSub && (
@@ -323,33 +318,33 @@ export function AppShell({
             type="button"
             disabled={commandPaletteLocked}
             aria-disabled={commandPaletteLocked || undefined}
-            ref={settingsButton}
-            aria-haspopup={onOpenTopbarSettings && activeSection !== 'settings' ? 'dialog' : undefined}
-            onClick={() => onOpenTopbarSettings
-              ? onOpenTopbarSettings()
-              : navigate('settings')}
-            className="ash-btn mobile-topbar-btn min-h-touch min-w-12"
-            data-variant="secondary"
-            data-size="icon"
-            aria-label="Cài đặt"
-            title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Cài đặt'}
-            aria-current={activeSection === 'settings' ? 'page' : undefined}
-          >
-            <Settings size={20} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            disabled={commandPaletteLocked}
-            aria-disabled={commandPaletteLocked || undefined}
             onClick={onOpenCommandPalette}
             className="ash-btn mobile-topbar-btn min-h-touch min-w-12"
-            data-variant="secondary"
+            data-variant="ghost"
             data-size="icon"
             aria-label="Tìm nhanh"
             title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Tìm nhanh (Ctrl+K)'}
             aria-keyshortcuts={commandPaletteLocked ? undefined : 'Control+k'}
           >
             <Search size={20} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            disabled={commandPaletteLocked}
+            aria-disabled={commandPaletteLocked || undefined}
+            ref={settingsButton}
+            aria-haspopup={onOpenTopbarSettings && activeSection !== 'settings' ? 'dialog' : undefined}
+            onClick={() => onOpenTopbarSettings
+              ? onOpenTopbarSettings()
+              : navigate('settings')}
+            className="ash-btn mobile-topbar-btn min-h-touch min-w-12"
+            data-variant="ghost"
+            data-size="icon"
+            aria-label="Cài đặt"
+            title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Cài đặt'}
+            aria-current={activeSection === 'settings' ? 'page' : undefined}
+          >
+            <Settings size={20} aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -364,15 +359,20 @@ export function AppShell({
 
       <nav
         className={`floating-pill ${hideMobileChrome ? 'is-hidden' : ''}`}
+        data-tabs={tabletPortraitDock ? '6' : '5'}
         aria-label="Điều hướng di động"
         aria-hidden={hideMobileChrome || undefined}
         inert={hideMobileChrome ? true : undefined}
       >
-        {PRIMARY_NAV_ITEMS.slice(0, 5).map(({ id, icon: Icon, label, mobileLabel, badge }, index) => {
-          const isHandbookSlot = id === 'resources' && activeSection === 'handbook';
+        {PRIMARY_NAV_ITEMS.slice(0, tabletPortraitDock ? 6 : 5).map(({ id, icon: Icon, label, mobileLabel, badge }, index) => {
+          const isHandbookSlot = !tabletPortraitDock && id === 'resources' && activeSection === 'handbook';
           const SlotIcon = isHandbookSlot ? BookMarked : Icon;
           const slotLabel = isHandbookSlot ? 'Sổ tay' : label;
-          const slotMobileLabel = isHandbookSlot ? 'Sổ tay' : mobileLabel;
+          const slotMobileLabel = isHandbookSlot
+            ? 'Sổ tay'
+            : tabletPortraitDock && id === 'workbench'
+              ? label
+              : mobileLabel;
           const isActivePill = activeSection === id || isHandbookSlot;
           const isNavLocked = commandPaletteLocked && !isActivePill;
           const { display: badgeDisplay, full: badgeFull } = isHandbookSlot

@@ -1211,9 +1211,189 @@ describe('LibraryView · trở về tủ sách', () => {
     }
     check(cover(ninth.id));
     check(cover(tenth.id));
-    expect(cover(ninth.id).getAttribute('aria-label')).toMatch(/Tr\. 4 Sách thử Bản .*10% 40 tr\. · 2 ghi chú/);
+    expect(cover(ninth.id).getAttribute('aria-label')).toMatch(/Sách thử Bản .*Tr\. 4 10% 40 tr\. · 2 ghi chú/);
     await act(async () => { cover(ninth.id).querySelector('img')!.dispatchEvent(new Event('error')); });
     check(cover(ninth.id));
+  });
+
+  it('#489 · Bàn đọc tiếp 1 chạm, lọc Đang đọc/Ghi chú, sắp xếp A–Z, xóa từ khóa và Bottom Sheet trên Android dọc', async () => {
+    const recentBook = {
+      ...makeBook('11111111-aaaa-4aaa-8aaa-111111111111', 'Zeta Atlas Siêu âm'),
+      authors: 'Paul Winston, Daniel Vincent',
+      citationAliases: ['Winston Atlas'],
+      lastReadPageIndex: 11,
+      lastOpenedMs: 2000,
+      highlightCount: 3,
+    };
+    const peerBook = {
+      ...makeBook('22222222-bbbb-4bbb-8bbb-222222222222', 'Alpha Guyton Sinh lý'),
+      authors: 'John E. Hall',
+      citationAliases: ['Guyton 15'],
+      lastReadPageIndex: 4,
+      lastOpenedMs: 1000,
+      highlightCount: 0,
+    };
+    const unreadBook = {
+      ...makeBook('33333333-cccc-4ccc-8ccc-333333333333', 'Barash Gây mê Lâm sàng'),
+      authors: 'Bruce F. Cullen',
+      lastReadPageIndex: null,
+      lastOpenedMs: null,
+      highlightCount: 0,
+    };
+
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    const oldWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 752, writable: true });
+    try {
+      await mount([recentBook, peerBook, unreadBook]);
+
+      // 1) Bàn đọc tiếp hiển thị sách gần nhất + nút CTA chính duy nhất + sách mở song song.
+      const desk = shelf().querySelector<HTMLElement>('[data-testid="bookshelf-resume-desk"]')!;
+      expect(desk).not.toBeNull();
+      expect(desk.textContent).toContain('Zeta Atlas Siêu âm');
+      expect(desk.textContent).toContain('Đọc tiếp tr. 12');
+      expect(desk.textContent).toContain('Guyton 15');
+      expect(shelf().querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+      // Chưa mở không hiện rãnh progressbar thừa; chỉ 2 sách đã đọc có rãnh tiến độ trên thẻ.
+      expect(shelf().querySelectorAll('.bookshelf-grid progress.book-cover-groove')).toHaveLength(2);
+      expect(shelf().textContent).not.toContain('Chưa mở');
+
+      // 2) Lọc Ghi chú bằng chuột và điều hướng mũi tên trên RadioGroup; tự ẩn Bàn đọc tiếp khi lọc.
+      const radios = [...shelf().querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+      const allFilter = radios.find((b) => b.textContent?.trim() === 'Tất cả')!;
+      const readingFilter = radios.find((b) => b.textContent?.includes('Đang đọc'))!;
+      const hlFilter = radios.find((b) => b.textContent?.includes('Ghi chú'))!;
+      await click(hlFilter);
+      expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+      expect(shelf().querySelector('[data-testid="bookshelf-resume-desk"]')).toBeNull();
+      await act(async () => {
+        hlFilter.focus();
+        hlFilter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      });
+      expect(document.activeElement).toBe(readingFilter);
+      await click(readingFilter);
+      expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(2);
+
+      // Quay lại Tất cả và sắp xếp A–Z.
+      await click(allFilter);
+      await click(shelf().querySelector<HTMLButtonElement>('[data-testid="bookshelf-sort-btn"]')!);
+      const titles = [...shelf().querySelectorAll('.book-cover-title')].map((el) => el.textContent);
+      expect(titles[0]).toBe('Alpha Guyton Sinh lý');
+
+      // 3) Ô lọc hiển thị nút xóa nhanh 48dp khi có chữ.
+      await filter('Barash');
+      expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+      const clearBtn = shelf().querySelector<HTMLButtonElement>('button[aria-label="Xóa từ khóa tìm kiếm"]')!;
+      expect(clearBtn).not.toBeNull();
+      await click(clearBtn);
+      expect(search().value).toBe('');
+      expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(3);
+
+      // 4) Trên Android dọc 752px, bấm nút ⋮ mở Bottom Sheet <dialog open> top-layer, đóng bằng Back/scrim.
+      await click(shelf().querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${unreadBook.id}"]`)!);
+      const sheet = shelf().querySelector<HTMLDialogElement>('dialog.shelf-action-sheet')!;
+      expect(sheet).not.toBeNull();
+      expect(sheet.open).toBe(true);
+      expect(sheet.getAttribute('aria-modal')).toBe('true');
+      const sheetMenu = sheet.querySelector<HTMLElement>('[role="menu"]')!;
+      expect(sheetMenu).not.toBeNull();
+      expect(sheetMenu.textContent).toContain('Mở giáo trình');
+      expect(sheetMenu.querySelector(`button[aria-label="Sửa thông tin ${unreadBook.title}"]`)).not.toBeNull();
+      expect(sheetMenu.querySelector(`button[aria-label="Xóa sách ${unreadBook.title}"]`)).not.toBeNull();
+      await act(async () => {
+        expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+      });
+      expect(shelf().querySelector('dialog.shelf-action-sheet')).toBeNull();
+
+      // Mở lại Bottom Sheet và đóng bằng chạm vùng nền scrim.
+      await click(shelf().querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${unreadBook.id}"]`)!);
+      const sheetAgain = shelf().querySelector<HTMLDialogElement>('dialog.shelf-action-sheet')!;
+      expect(sheetAgain).not.toBeNull();
+      await act(async () => {
+        sheetAgain.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 0, clientY: 0 }));
+      });
+      expect(shelf().querySelector('dialog.shelf-action-sheet')).toBeNull();
+
+      // 5) Bấm CTA Đọc tiếp mở đúng sách gần nhất.
+      await click(shelf().querySelector<HTMLButtonElement>('[data-testid="bookshelf-resume-primary-btn"]')!);
+      expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(recentBook.id);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+      ua.mockRestore();
+    }
+  });
+
+  it('#489 · Popover lật lên/căn trái ở cạnh màn hình, giữ mở khi đang xóa lúc pointerdown ngoài và tự reset bộ lọc khi còn 1 sách', async () => {
+    const readBook = {
+      ...makeBook('44444444-dddd-4ddd-8ddd-444444444444', 'Miller Tập 1'),
+      authors: 'Michael A. Gropper',
+      lastReadPageIndex: 19,
+      lastOpenedMs: 3000,
+      highlightCount: 1,
+    };
+    const removableBook = {
+      ...makeBook('55555555-eeee-4eee-8eee-555555555555', 'Morgan & Mikhail'),
+      authors: 'John F. Butterworth',
+      lastReadPageIndex: 2,
+      lastOpenedMs: 1000,
+      highlightCount: 0,
+    };
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const oldWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390, writable: true });
+    let finishDelete: (() => void) | null = null;
+
+    try {
+      await mount([readBook, removableBook]);
+      const shelfEl = shelf();
+      const moreBtn = shelfEl.querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${removableBook.id}"]`)!;
+
+      // Giả lập vị trí gần đáy & gần mép trái (cột 1 trên cửa sổ Windows hẹp 390px) -> bật cả data-flip="up" và data-align="left".
+      const shelfRectSpy = vi.spyOn(shelfEl, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, right: 390, bottom: 600, width: 390, height: 600, x: 0, y: 0, toJSON: () => ({}),
+      });
+      const btnRectSpy = vi.spyOn(moreBtn, 'getBoundingClientRect').mockReturnValue({
+        left: 126, top: 500, right: 174, bottom: 548, width: 48, height: 48, x: 126, y: 500, toJSON: () => ({}),
+      });
+      try {
+        // Bật bộ lọc Đang đọc trước khi xóa 1 trong 2 cuốn.
+        const readingFilter = [...shelfEl.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+          (b) => b.textContent?.includes('Đang đọc'),
+        )!;
+        await click(readingFilter);
+        expect(shelfEl.querySelector('[data-testid="bookshelf-resume-desk"]')).toBeNull();
+
+        await click(moreBtn);
+        const popover = shelfEl.querySelector<HTMLElement>('.book-card-popover')!;
+        expect(popover).not.toBeNull();
+        expect(popover.dataset.flip).toBe('up');
+        expect(popover.dataset.align).toBe('left');
+
+        // Bấm Xóa sách -> Xác nhận xóa -> khi IPC đang chạy, pointerdown ngoài không được đóng popover.
+        mockedApi.libraryDeleteBook.mockReturnValueOnce(new Promise<void>((resolve) => { finishDelete = resolve; }));
+        await click(popover.querySelector<HTMLButtonElement>(`button[aria-label="Xóa sách ${removableBook.title}"]`)!);
+        await click(shelfEl.querySelector<HTMLButtonElement>('[data-library-confirm-delete]')!);
+        await act(async () => {
+          document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        });
+        expect(shelfEl.querySelector('.book-card-popover')).not.toBeNull();
+
+        // Khi xóa xong còn 1 cuốn, bộ lọc tự đặt lại về Tất cả nên Bàn đọc tiếp không bị kẹt ẩn.
+        await act(async () => { finishDelete?.(); });
+        expect(shelfEl.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+        expect(shelfEl.querySelector('[data-testid="bookshelf-resume-desk"]')).not.toBeNull();
+      } finally {
+        shelfRectSpy.mockRestore();
+        btnRectSpy.mockRestore();
+      }
+    } finally {
+      mockedApi.libraryDeleteBook.mockReset();
+      mockedApi.libraryDeleteBook.mockResolvedValue(undefined);
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+      platform.mockRestore();
+      ua.mockRestore();
+    }
   });
 
   it('Back đóng form sạch trả focus về tùy chọn đúng cuốn khi hai cuốn trùng tên', async () => {
