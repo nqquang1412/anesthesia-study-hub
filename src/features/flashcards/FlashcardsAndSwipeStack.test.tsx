@@ -3347,6 +3347,47 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(document.activeElement).toBe(createCardBtn);
     });
 
+    it('cấu hình tải lô #249 đặt BULK_DUE_QUEUE_TEST_TIMEOUT_MS trong 10–20 giây và makeBulkDueBatch sinh đủ ID phân biệt', () => {
+      // Timeout riêng cho từng ca tải lô >100 thẻ nằm trong [10_000, 20_000] ms (> 5_000 ms mặc định).
+      expect(Number.isInteger(BULK_DUE_QUEUE_TEST_TIMEOUT_MS)).toBe(true);
+      expect(BULK_DUE_QUEUE_TEST_TIMEOUT_MS).toBeGreaterThanOrEqual(10_000);
+      expect(BULK_DUE_QUEUE_TEST_TIMEOUT_MS).toBeLessThanOrEqual(20_000);
+
+      // Lô 1 (100 thẻ) + lô 2 (2 thẻ) phải sinh đủ 102 ID thẻ và SRS phân biệt để không làm sai reviewedCardIds.
+      const batch1 = makeBulkDueBatch(0, 100);
+      const batch2 = makeBulkDueBatch(100, 2);
+      const deckBatch = makeBulkDueBatch(200, 100);
+      expect(batch1).toHaveLength(100);
+      expect(batch2).toHaveLength(2);
+      expect(deckBatch).toHaveLength(100);
+
+      const batch1Ids = batch1.map((item) => item.card.id);
+      const batch2Ids = batch2.map((item) => item.card.id);
+      const all102Ids = [...batch1Ids, ...batch2Ids];
+      expect(new Set(batch1Ids).size).toBe(100);
+      expect(new Set(batch2Ids).size).toBe(2);
+      expect(new Set(all102Ids).size).toBe(102);
+      expect(new Set([...batch1, ...batch2].map((item) => item.srs.cardId)).size).toBe(102);
+
+      // Biên bắt đầu/kết thúc từng lô và tính tách biệt giữa lô tổng với lô theo bộ thẻ.
+      expect(batch1[0].card.id).toBe('fc-bulk-1');
+      expect(batch1[99].card.id).toBe('fc-bulk-100');
+      expect(batch2[0].card.id).toBe('fc-bulk-101');
+      expect(batch2[1].card.id).toBe('fc-bulk-102');
+      expect(deckBatch[0].card.id).toBe('fc-bulk-201');
+      expect(deckBatch[99].card.id).toBe('fc-bulk-300');
+      expect(new Set([...all102Ids, ...deckBatch.map((item) => item.card.id)]).size).toBe(202);
+
+      // Kiểm tra thuộc tính bộ thẻ và trường hợp biên count = 0 hoặc âm.
+      for (const item of [...batch1, ...batch2]) {
+        expect(item.card.deckId).toBe(DEFAULT_DECK.id);
+        expect(item.card.deckName).toBe(DEFAULT_DECK.name);
+        expect(item.srs.flashcardId).toBe(item.card.id);
+      }
+      expect(makeBulkDueBatch(0, 0)).toEqual([]);
+      expect(makeBulkDueBatch(50, -3)).toEqual([]);
+    });
+
     it('PR #249 · 4: trên 100 thẻ đến hạn không báo Đã ôn xong sớm, tải lô tiếp theo cùng phiên và hiện tổng thật hoặc 100+', async () => {
       setViewportDesktop(true);
       const makeBatch = (offset: number, count: number): FlashcardReviewItem[] =>
