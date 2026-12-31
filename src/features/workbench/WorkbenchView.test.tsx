@@ -11023,3 +11023,780 @@ describe('Ôn thẻ đã có sau Thi thử (ASH-3)', () => {
     expect(container!.querySelector('[data-testid="exam-missed-cards-preview"]')).toBeNull();
   });
 });
+
+describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử', () => {
+  interface MockCramCard {
+    id: string;
+    version: number;
+    front: string;
+    back: string;
+    retried?: boolean;
+  }
+
+  const setTabletViewport = (width: number, height: number) => {
+    setViewportWidth(width);
+    Object.defineProperty(window, 'innerHeight', {
+      writable: true,
+      configurable: true,
+      value: height,
+    });
+  };
+
+  const makeExamState = (
+    id: string,
+    items: [topic: string, correct: boolean | null, flagged?: boolean][] = [
+      ['Đường thở', true, true],
+      ['Đường thở', false, false],
+      ['Đường thở', null, true],
+      ['Gây tê vùng', false, false],
+      ['Hồi sức', true, false],
+    ],
+  ): StudySessionStateDto => {
+    const base = makeTutorState(true);
+    const totalItems = items.length;
+    const correctCount = items.filter(([, correct]) => correct === true).length;
+    const unansweredCount = items.filter(([, correct]) => correct === null).length;
+    const navItems = items.map(([topic, correct, flagged = false], i) => ({
+      ...base.navItems[0],
+      sessionItemId: 301 + i,
+      itemOrdinal: i + 1,
+      questionId: 201 + i,
+      externalId: `Q-ASH4-${i + 1}`,
+      isSubmitted: true,
+      isCorrect: correct === true,
+      isUnanswered: correct === null,
+      isFlagged: flagged,
+      examTopic: {
+        moduleExternalId: topic,
+        moduleName: topic,
+        activeFocusMs: 2500,
+      },
+    }));
+    const session: StudySessionStateDto['session'] = {
+      ...base.session,
+      id,
+      title: `Đề Thi thử ${id}`,
+      mode: 'exam',
+      status: 'submitted',
+      totalItems,
+      correctCount,
+      unansweredCount,
+      incorrectCount: totalItems - correctCount - unansweredCount,
+      answeredCount: totalItems - unansweredCount,
+      scorePercent: totalItems > 0 ? (100 * correctCount) / totalItems : 0,
+    };
+    const activeItem: StudySessionItemDetailDto = {
+      ...makeTutorItem(true, 1),
+      ...navItems[0],
+      stem: TUTOR_STEM,
+      keyLearningPoint: TUTOR_KEY_POINT,
+    };
+    return { session, navItems, activeItem };
+  };
+
+  const renderExam = async (state: StudySessionStateDto, key?: string) => {
+    mockedApi.studyGetSessionState.mockImplementation(async (_id, ordinal) => {
+      const idx = Math.max(0, (ordinal ?? 1) - 1);
+      const nav = state.navItems[idx] ?? state.navItems[0];
+      return {
+        ...state,
+        activeItem: {
+          ...state.activeItem,
+          ...nav,
+          stem: `Nội dung câu ${nav.itemOrdinal}`,
+          keyLearningPoint: TUTOR_KEY_POINT,
+        },
+      };
+    });
+    await act(async () => {
+      root!.render(<WorkbenchView key={key} initialSessionId={state.session.id} />);
+    });
+  };
+
+  const openDetails = async () => {
+    const details = container!.querySelector<HTMLDetailsElement>('.exam-results details.submitted-summary-details')!;
+    expect(details).not.toBeNull();
+    const summary = details.querySelector<HTMLElement>('summary')!;
+    await act(async () => {
+      summary.click();
+      details.open = true;
+      details.dispatchEvent(new Event('toggle'));
+    });
+    return details;
+  };
+
+  const createRamCramHarness = (sessionId: string, initialCards: MockCramCard[]) => {
+    let open = false;
+    let queue: MockCramCard[] = [];
+    let total = initialCards.length;
+    let turn = 0;
+    let skipped = 0;
+    let revealed = false;
+
+    const makePlan = (session: string | null): ExamMissedCardsPlan => ({
+      missedQuestionCount: 3,
+      coveredQuestionCount: Math.min(3, initialCards.length),
+      plan: {
+        items: initialCards.map((c) => [c.id, c.version] as [string, number]),
+        added: 0,
+        removed: 0,
+        session,
+      },
+    });
+
+    const currentView = () => {
+      if (!open) return null;
+      const head = queue[0];
+      if (!head) {
+        return {
+          session: sessionId,
+          total,
+          turn,
+          skipped,
+          id: null,
+          version: 0,
+          front: '',
+          back: null,
+          occlusion: false,
+        };
+      }
+      return {
+        session: sessionId,
+        total,
+        turn,
+        skipped,
+        id: head.id,
+        version: head.version,
+        front: head.front,
+        back: revealed ? head.back : null,
+        occlusion: false,
+      };
+    };
+
+    mockedApi.studioExamMissedCardsCram.mockImplementation(async (_examId, expected) => {
+      if (!expected) return makePlan(null);
+      open = true;
+      queue = initialCards.map((c) => ({ ...c, retried: false }));
+      total = initialCards.length;
+      turn = 0;
+      skipped = 0;
+      revealed = false;
+      return makePlan(sessionId);
+    });
+
+    vi.mocked(invoke).mockImplementation(async (cmd, rawArgs) => {
+      if (cmd !== 'studio_card_action') return null;
+      const args = rawArgs as { action: string; session?: string; turn: number };
+      if (!open) return null;
+      if (args.action !== 'get' && (args.session !== sessionId || args.turn !== turn + skipped)) {
+        throw new Error('Lượt ôn đã thay đổi.');
+      }
+      if (args.action === 'close') {
+        open = false;
+        queue = [];
+        return null;
+      }
+      if (args.action === 'get') return currentView();
+      if (args.action === 'reveal') {
+        revealed = true;
+        return currentView();
+      }
+      if (args.action === 'skip') {
+        queue.shift();
+        skipped += 1;
+        revealed = false;
+        return currentView();
+      }
+      if (args.action === 'again' || args.action === 'known') {
+        if (!revealed) throw new Error('Hãy lật thẻ trước.');
+        const head = queue.shift();
+        turn += 1;
+        revealed = false;
+        if (args.action === 'again' && head && !head.retried) {
+          queue.push({ ...head, retried: true });
+        }
+        return currentView();
+      }
+      return null;
+    });
+
+    return {
+      isOpen: () => open,
+      makePlan,
+    };
+  };
+
+  const startCramFromDetails = async () => {
+    const details = container!.querySelector<HTMLDetailsElement>('.exam-results details.submitted-summary-details')!;
+    if (!details.open) await openDetails();
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-cram-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-start-btn"]')!.click();
+    });
+  };
+
+  it('AC-1: tái sử dụng studio_card_action (get/reveal/again/known/skip/close) cho thẻ Basic & Cloze đã giải mã, hiện tiến độ lượt ôn/bỏ qua, màn hoàn tất và luôn hiện “Không cập nhật FSRS” không ghi FSRS', async () => {
+    const harness = createRamCramHarness('cram-ash4-ac1', [
+      {
+        id: 'basic-1',
+        version: 100,
+        front: 'Dấu hiệu sớm nhất của tăng thân nhiệt ác tính?',
+        back: 'Tăng EtCO2 không giải thích được',
+      },
+      {
+        id: 'cloze-2',
+        version: 200,
+        front: 'MAC của sevoflurane ở người trưởng thành là [...].',
+        back: 'MAC của sevoflurane ở người trưởng thành là 2,0%.',
+      },
+      {
+        id: 'basic-3',
+        version: 300,
+        front: 'Thuốc đối kháng giãn cơ nhóm aminosteroid?',
+        back: 'Sugammadex',
+      },
+    ]);
+
+    await renderExam(makeExamState('exam-ash4-ac1'), 'exam-ash4-ac1');
+    await startCramFromDetails();
+
+    const sessionEl = () => container!.querySelector('[data-testid="exam-missed-cards-session"]')!;
+    const progressEl = () => container!.querySelector('[data-testid="exam-missed-cards-progress"]')!;
+    const frontEl = () => container!.querySelector('[data-testid="exam-missed-cards-front"]')!;
+    const backEl = () => container!.querySelector('[data-testid="exam-missed-cards-back"]');
+
+    // Thẻ 1 (Basic) trước khi lật
+    expect(sessionEl().textContent).toContain('Không cập nhật FSRS');
+    expect(progressEl().textContent).toContain('3 thẻ');
+    expect(progressEl().textContent).toContain('0 lượt đã ôn');
+    expect(progressEl().textContent).toContain('0 bỏ qua');
+    expect(frontEl().textContent).toContain('Dấu hiệu sớm nhất của tăng thân nhiệt ác tính?');
+    expect(backEl()).toBeNull();
+    expect(container!.querySelector('[data-testid="exam-missed-cards-again-btn"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="exam-missed-cards-known-btn"]')).toBeNull();
+
+    // Lật đáp án thẻ Basic
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'reveal',
+      session: 'cram-ash4-ac1',
+      turn: 0,
+    });
+    expect(sessionEl().textContent).toContain('Không cập nhật FSRS');
+    expect(backEl()?.textContent).toContain('Tăng EtCO2 không giải thích được');
+    expect(container!.querySelector('[data-testid="exam-missed-cards-reveal-btn"]')).toBeNull();
+
+    // Chọn Ôn lại -> đưa thẻ 1 về cuối hàng đợi, sang thẻ 2 (Cloze)
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-again-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'again',
+      session: 'cram-ash4-ac1',
+      turn: 0,
+    });
+    expect(progressEl().textContent).toContain('1 lượt đã ôn');
+    expect(frontEl().textContent).toContain('MAC của sevoflurane ở người trưởng thành là [...].');
+    expect(backEl()).toBeNull();
+
+    // Lật đáp án thẻ Cloze đã giải mã
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'reveal',
+      session: 'cram-ash4-ac1',
+      turn: 1,
+    });
+    expect(sessionEl().textContent).toContain('Không cập nhật FSRS');
+    expect(backEl()?.textContent).toContain('MAC của sevoflurane ở người trưởng thành là 2,0%.');
+
+    // Chọn Đã nhớ -> sang thẻ 3
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'known',
+      session: 'cram-ash4-ac1',
+      turn: 1,
+    });
+    expect(progressEl().textContent).toContain('2 lượt đã ôn');
+    expect(frontEl().textContent).toContain('Thuốc đối kháng giãn cơ nhóm aminosteroid?');
+
+    // Bỏ qua thẻ 3 -> tăng skipped lên 1, quay lại thẻ 1 ôn lại
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-skip-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'skip',
+      session: 'cram-ash4-ac1',
+      turn: 2,
+    });
+    expect(progressEl().textContent).toContain('2 lượt đã ôn');
+    expect(progressEl().textContent).toContain('1 bỏ qua');
+    expect(frontEl().textContent).toContain('Dấu hiệu sớm nhất của tăng thân nhiệt ác tính?');
+
+    // Lật và chọn Đã nhớ thẻ 1 (turn + skipped = 3) -> màn hoàn tất
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'reveal',
+      session: 'cram-ash4-ac1',
+      turn: 3,
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'known',
+      session: 'cram-ash4-ac1',
+      turn: 3,
+    });
+
+    // Màn hoàn tất vẫn hiện “Không cập nhật FSRS”, tiến độ và nút Đóng kết quả
+    const completeEl = container!.querySelector('[data-testid="exam-missed-cards-complete"]')!;
+    expect(completeEl).not.toBeNull();
+    expect(sessionEl().textContent).toContain('Không cập nhật FSRS');
+    expect(completeEl.textContent).toContain('Đã hoàn tất phiên ôn thẻ');
+    expect(progressEl().textContent).toContain('3 lượt đã ôn');
+    expect(progressEl().textContent).toContain('1 bỏ qua');
+    expect(container!.querySelector('[data-testid="exam-missed-cards-reveal-btn"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="exam-missed-cards-skip-btn"]')).toBeNull();
+
+    const closeBtn = container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-close-btn"]')!;
+    expect(closeBtn.textContent).toContain('Đóng kết quả');
+    await act(async () => {
+      closeBtn.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'close',
+      session: 'cram-ash4-ac1',
+      turn: 4,
+    });
+    expect(harness.isOpen()).toBe(false);
+    expect(container!.querySelector('[data-testid="exam-missed-cards-session"]')).toBeNull();
+
+    // Không ghi FSRS hay tạo thẻ mới suốt phiên
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+  });
+
+  it('AC-1: xử lý đáp án rỗng vẫn tính là đã lật, thẻ bị bỏ qua tự động giữa phiên, lỗi hành động giữ nguyên thẻ và chặn khi có Thi thử nghiêm ngặt', async () => {
+    const plan: ExamMissedCardsPlan = {
+      missedQuestionCount: 2,
+      coveredQuestionCount: 2,
+      plan: {
+        items: [
+          ['card-empty-back', 100],
+          ['card-after-autoskip', 200],
+        ],
+        added: 0,
+        removed: 0,
+        session: null,
+      },
+    };
+    mockedApi.studioExamMissedCardsCram
+      .mockResolvedValueOnce(plan)
+      .mockResolvedValueOnce({ ...plan, plan: { ...plan.plan, session: 'cram-ash4-edge' } });
+
+    let step = 0;
+    vi.mocked(invoke).mockImplementation(async (cmd, rawArgs) => {
+      if (cmd !== 'studio_card_action') return null;
+      const args = rawArgs as { action: string; session?: string; turn: number };
+      if (args.action === 'get') {
+        return {
+          session: 'cram-ash4-edge',
+          total: 2,
+          turn: 0,
+          skipped: 0,
+          id: 'card-empty-back',
+          version: 100,
+          front: 'Thẻ có mặt sau rỗng',
+          back: null,
+          occlusion: false,
+        };
+      }
+      if (args.action === 'reveal' && step === 0) {
+        step = 1;
+        throw new Error('Lượt ôn đã thay đổi.');
+      }
+      if (args.action === 'reveal' && step === 1) {
+        step = 2;
+        return {
+          session: 'cram-ash4-edge',
+          total: 2,
+          turn: 0,
+          skipped: 0,
+          id: 'card-empty-back',
+          version: 100,
+          front: 'Thẻ có mặt sau rỗng',
+          back: '',
+          occlusion: false,
+        };
+      }
+      if (args.action === 'known') {
+        // Thẻ kế tiếp bị xóa/tạm ẩn giữa phiên -> backend tự bỏ qua (skipped nhảy lên 2)
+        return {
+          session: 'cram-ash4-edge',
+          total: 2,
+          turn: 1,
+          skipped: 2,
+          id: 'card-after-autoskip',
+          version: 200,
+          front: 'Thẻ còn lại sau tự bỏ qua',
+          back: null,
+          occlusion: false,
+        };
+      }
+      if (args.action === 'reveal' && step === 2) {
+        throw new Error('Hãy kết thúc bài thi trước.');
+      }
+      return null;
+    });
+
+    await renderExam(makeExamState('exam-ash4-edge'), 'exam-ash4-edge');
+    await startCramFromDetails();
+
+    // Lỗi IPC giữ nguyên thẻ để người dùng thử lại
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-session"] [role="alert"]')?.textContent).toContain(
+      'Lượt ôn đã thay đổi.',
+    );
+    expect(container!.querySelector('[data-testid="exam-missed-cards-front"]')?.textContent).toContain(
+      'Thẻ có mặt sau rỗng',
+    );
+
+    // Thử lật lại -> back = '' vẫn tính là đã lật (hiện nút Ôn lại / Đã nhớ)
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-session"] [role="alert"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="exam-missed-cards-back"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="exam-missed-cards-known-btn"]')).not.toBeNull();
+
+    // Đánh dấu Đã nhớ -> backend tự bỏ qua 2 thẻ, lượt kế tiếp phải gửi turn = 1 + 2 = 3
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-progress"]')?.textContent).toContain('2 bỏ qua');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'reveal',
+      session: 'cram-ash4-edge',
+      turn: 3,
+    });
+    // Lỗi Thi thử nghiêm ngặt ẩn toàn bộ khối ôn thẻ
+    expect(container!.querySelector('[data-testid="exam-missed-cards-cram"]')).toBeNull();
+  });
+
+  it('AC-2: thoát sớm (Bỏ phiên / useBackLayer) và hoàn tất (Đóng kết quả) đóng phiên RAM, quay về đúng bài Thi thử và giữ ReviewFilter theo session.id', async () => {
+    const harness = createRamCramHarness('cram-ash4-ac2', [
+      { id: 'c1', version: 100, front: 'Mặt trước 1', back: 'Mặt sau 1' },
+    ]);
+    await renderExam(makeExamState('exam-ash4-ac2-a'), 'exam-ash4-ac2-a');
+
+    const pickFilter = async (label: string) => {
+      const btn = [...container!.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc câu xem lại"] button')].find(
+        (b) => b.textContent?.trim() === label,
+      )!;
+      expect(btn).toBeTruthy();
+      await act(async () => {
+        btn.click();
+      });
+    };
+    const checkedFilterText = () =>
+      container!.querySelector('[aria-label="Lọc câu xem lại"] [aria-checked="true"]')?.textContent?.trim();
+
+    // Chọn bộ lọc "Sai 2" trước khi mở ôn thẻ
+    await pickFilter('Sai 2');
+    expect(checkedFilterText()).toBe('Sai 2');
+    expect(container!.querySelectorAll('.exam-results .q-nav-item')).toHaveLength(2);
+
+    // 1. Thoát sớm bằng nút “Bỏ phiên”
+    await startCramFromDetails();
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-close-btn"]')!.click();
+    });
+    expect(harness.isOpen()).toBe(false);
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'close',
+      session: 'cram-ash4-ac2',
+      turn: 0,
+    });
+    expect(container!.querySelector('.exam-results header span')?.textContent).toContain('exam-ash4-ac2-a');
+    expect(checkedFilterText()).toBe('Sai 2');
+    expect(container!.querySelectorAll('.exam-results .q-nav-item')).toHaveLength(2);
+
+    // 2. Đổi sang bộ lọc "Cờ 2", mở ôn thẻ, thoát sớm qua useBackLayer (resource-back)
+    await pickFilter('Cờ 2');
+    expect(checkedFilterText()).toBe('Cờ 2');
+    await startCramFromDetails();
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event('resource-back', { cancelable: true }));
+    });
+    expect(harness.isOpen()).toBe(false);
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'close',
+      session: 'cram-ash4-ac2',
+      turn: 0,
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-session"]')).toBeNull();
+    expect(checkedFilterText()).toBe('Cờ 2');
+    expect(container!.querySelectorAll('.exam-results .q-nav-item')).toHaveLength(2);
+
+    // 3. Hoàn tất phiên và nhấn “Đóng kết quả” -> giữ nguyên bộ lọc "Cờ 2"
+    await startCramFromDetails();
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-close-btn"]')!.click();
+    });
+    expect(harness.isOpen()).toBe(false);
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'close',
+      session: 'cram-ash4-ac2',
+      turn: 1,
+    });
+    expect(checkedFilterText()).toBe('Cờ 2');
+
+    // 4. Vào Xem lại một câu rồi quay về “Kết quả” (remount ExamResults) -> filter vẫn giữ theo session.id
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.exam-results .q-nav-item')!.click();
+    });
+    const backResultsBtn = [...container!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Kết quả',
+    )!;
+    await act(async () => {
+      backResultsBtn.click();
+    });
+    expect(container!.querySelector('.exam-results')).not.toBeNull();
+    expect(checkedFilterText()).toBe('Cờ 2');
+
+    // 5. Mở bài Thi thử khác (session.id khác) -> bộ lọc đặt lại về "Tất cả" không bị rò từ bài cũ
+    await renderExam(makeExamState('exam-ash4-ac2-b'), 'exam-ash4-ac2-b');
+    expect(checkedFilterText()).toBe('Tất cả 5');
+  });
+
+  it('AC-3: xoay tablet 752×1200 ↔ 1200×752 không remount làm mất thẻ, trạng thái lật hay tiến độ và mọi nút đạt min-h-touch (>= 48 dp)', async () => {
+    setTabletViewport(752, 1200);
+    createRamCramHarness('cram-ash4-ac3', [
+      { id: 'rot-1', version: 100, front: 'Thẻ xoay 1', back: 'Đáp án xoay 1' },
+      { id: 'rot-2', version: 200, front: 'Thẻ xoay 2 (Cloze [...])', back: 'Thẻ xoay 2 (Cloze Propofol)' },
+    ]);
+
+    await renderExam(makeExamState('exam-ash4-ac3'), 'exam-ash4-ac3');
+    // Chọn bộ lọc Bỏ trống 1 trước khi mở
+    const blankFilter = [...container!.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc câu xem lại"] button')].find(
+      (b) => b.textContent?.trim() === 'Bỏ trống 1',
+    )!;
+    await act(async () => {
+      blankFilter.click();
+    });
+
+    await startCramFromDetails();
+    // Kiểm tra mọi nút trước khi lật đều đạt min-h-touch
+    const assertAllSessionButtonsTouch = () => {
+      const buttons = [...container!.querySelectorAll<HTMLButtonElement>('[data-testid="exam-missed-cards-session"] button')];
+      expect(buttons.length).toBeGreaterThanOrEqual(1);
+      for (const btn of buttons) {
+        expect(btn.classList.contains('min-h-touch'), btn.textContent ?? '').toBe(true);
+      }
+    };
+    assertAllSessionButtonsTouch();
+
+    // Lật thẻ 1 -> Ôn lại -> sang thẻ 2 (turn = 1) -> lật đáp án thẻ 2
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    assertAllSessionButtonsTouch();
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-again-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    assertAllSessionButtonsTouch();
+
+    const sessionNodeBefore = container!.querySelector('[data-testid="exam-missed-cards-session"]')!;
+    const invokeCallsBefore = vi.mocked(invoke).mock.calls.length;
+    const planCallsBefore = mockedApi.studioExamMissedCardsCram.mock.calls.length;
+
+    // Xoay dọc ↔ ngang tablet (752×1200 ↔ 1200×752) và qua điện thoại hẹp 390×844
+    for (const [w, h] of [
+      [1200, 752],
+      [752, 1200],
+      [390, 844],
+      [1200, 752],
+    ] as const) {
+      setTabletViewport(w, h);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container!.querySelector('[data-testid="exam-missed-cards-session"]')).toBe(sessionNodeBefore);
+      expect(container!.querySelector('[data-testid="exam-missed-cards-front"]')?.textContent).toContain('Thẻ xoay 2');
+      expect(container!.querySelector('[data-testid="exam-missed-cards-back"]')?.textContent).toContain(
+        'Thẻ xoay 2 (Cloze Propofol)',
+      );
+      expect(container!.querySelector('[data-testid="exam-missed-cards-progress"]')?.textContent).toContain(
+        '1 lượt đã ôn',
+      );
+      expect(sessionNodeBefore.textContent).toContain('Không cập nhật FSRS');
+      expect(
+        container!.querySelector('[aria-label="Lọc câu xem lại"] [aria-checked="true"]')?.textContent?.trim(),
+      ).toBe('Bỏ trống 1');
+    }
+
+    // Không phát sinh thêm IPC nào khi xoay
+    expect(vi.mocked(invoke).mock.calls.length).toBe(invokeCallsBefore);
+    expect(mockedApi.studioExamMissedCardsCram.mock.calls.length).toBe(planCallsBefore);
+
+    // Sau khi xoay vẫn bấm Đã nhớ mượt với đúng turn = 1
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'known',
+      session: 'cram-ash4-ac3',
+      turn: 1,
+    });
+  });
+
+  it('AC-4: phím tắt lật/đánh giá/đóng bỏ qua khi isComposing, keyCode=229, compositionstart hoặc focus ô nhập (Telex/VNI an toàn) và không chứa CDN ngoài', async () => {
+    setTabletViewport(1200, 752);
+    const harness = createRamCramHarness('cram-ash4-ac4', [
+      { id: 'ime-1', version: 100, front: 'Thẻ IME 1', back: 'Đáp án IME 1' },
+      { id: 'ime-2', version: 200, front: 'Thẻ IME 2', back: 'Đáp án IME 2' },
+    ]);
+
+    await renderExam(makeExamState('exam-ash4-ac4'), 'exam-ash4-ac4');
+    await startCramFromDetails();
+    // Chuyển focus khỏi nút để kiểm tra phím tắt bàn phím toàn cục
+    (document.activeElement as HTMLElement | null)?.blur?.();
+
+    const cardActionCalls = () =>
+      vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'studio_card_action');
+    const initialActionCount = cardActionCalls().length;
+
+    // 1. Chặn isComposing và keyCode === 229 cho Space và Escape
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 32, isComposing: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 229, isComposing: false, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, isComposing: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: false, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 32, ctrlKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 32, repeat: true, bubbles: true }));
+    });
+    expect(cardActionCalls().length).toBe(initialActionCount);
+    expect(container!.querySelector('[data-testid="exam-missed-cards-back"]')).toBeNull();
+
+    // 2. Chặn giữa compositionstart .. compositionend
+    await act(async () => {
+      window.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 32, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+      window.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    });
+    expect(cardActionCalls().length).toBe(initialActionCount);
+
+    // 3. Chặn khi focus nằm trong <input>, <textarea>, hoặc contenteditable
+    const input = document.createElement('input');
+    const textarea = document.createElement('textarea');
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    editable.tabIndex = 0;
+    container!.append(input, textarea, editable);
+    try {
+      for (const el of [input, textarea, editable]) {
+        el.focus();
+        await act(async () => {
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 32, bubbles: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: '1', keyCode: 49, bubbles: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: '2', keyCode: 50, bubbles: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+        });
+      }
+    } finally {
+      input.remove();
+      textarea.remove();
+      editable.remove();
+    }
+    expect(cardActionCalls().length).toBe(initialActionCount);
+    expect(harness.isOpen()).toBe(true);
+
+    // 4. Phím Space bình thường lật đáp án
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 32, bubbles: true }));
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'reveal',
+      session: 'cram-ash4-ac4',
+      turn: 0,
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-back"]')?.textContent).toContain('Đáp án IME 1');
+
+    // 5. Khi đã lật: chặn 1/2 với isComposing/keyCode=229/Alt, cho phép 1 (again) và 2 (known) hợp lệ
+    const afterRevealCount = cardActionCalls().length;
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', keyCode: 49, isComposing: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', keyCode: 229, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', keyCode: 229, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', keyCode: 50, altKey: true, bubbles: true }));
+    });
+    expect(cardActionCalls().length).toBe(afterRevealCount);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', keyCode: 49, bubbles: true }));
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'again',
+      session: 'cram-ash4-ac4',
+      turn: 0,
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-front"]')?.textContent).toContain('Thẻ IME 2');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', keyCode: 32, bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', keyCode: 50, bubbles: true }));
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'known',
+      session: 'cram-ash4-ac4',
+      turn: 1,
+    });
+
+    // 6. Không chứa tài nguyên mạng/CDN ngoài trong DOM phiên ôn thẻ
+    const sessionHtml = container!.querySelector('[data-testid="exam-missed-cards-session"]')?.innerHTML ?? '';
+    expect(sessionHtml).not.toMatch(/https?:\/\//i);
+
+    // 7. Phím Escape bình thường đóng phiên RAM qua useBackLayer
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+    });
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('studio_card_action', {
+      action: 'close',
+      session: 'cram-ash4-ac4',
+      turn: 2,
+    });
+    expect(harness.isOpen()).toBe(false);
+    expect(container!.querySelector('[data-testid="exam-missed-cards-session"]')).toBeNull();
+  });
+});
