@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 544 92" width="544" height="92" role="img" aria-label="Anesthesia Study Hub RS">
+  <defs>
+    <linearGradient id="wm-d-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0C1628"/>
+      <stop offset="100%" stop-color="#18305B"/>
+    </linearGradient>
+    <linearGradient id="wm-d-border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B8CE8"/>
+      <stop offset="100%" stop-color="#284A8A"/>
+    </linearGradient>
+    <linearGradient id="wm-d-lung" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EEF4FF"/>
+      <stop offset="100%" stop-color="#90B4F8"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="68" height="68" rx="16" fill="url(#wm-d-bg)" stroke="url(#wm-d-border)" stroke-width="1.6"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M46 25 V43 M46 43 L38 49 M46 43 L54 49" stroke="#DCE8FF" stroke-width="2.4"/>
+    <path d="M41 37 C34 32, 26 39, 25 51 C24 61, 28 65, 34 63 C39 61, 41 56, 41 48 Z" fill="url(#wm-d-lung)" fill-opacity="0.22" stroke="#C5DAFF" stroke-width="1.8"/>
+    <path d="M51 37 C58 32, 66 39, 67 51 C68 61, 64 65, 58 63 C53 61, 51 56, 51 48 Z" fill="url(#wm-d-lung)" fill-opacity="0.22" stroke="#C5DAFF" stroke-width="1.8"/>
+    <path d="M21 55 H34 L38 49 L43 62 L48 42 L52 57 L55 55 H71" stroke="#57D18C" stroke-width="2.0"/>
+  </g>
+  <text x="98" y="57" fill="#F3F6FC" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.8">Anesthesia Study Hub</text>
+  <rect x="472" y="31" width="52" height="30" rx="8" fill="#182C50" stroke="#3B62AD" stroke-width="1.2"/>
+  <text x="498" y="51" text-anchor="middle" fill="#A5C4FF" font-family="'JetBrains Mono', Consolas, ui-monospace, monospace" font-size="15" font-weight="700" letter-spacing="0.8">RS</text>
+</svg>

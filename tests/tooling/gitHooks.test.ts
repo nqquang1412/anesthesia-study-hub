@@ -202,9 +202,13 @@ describe('scripts/git-hooks unit helpers', () => {
       'oversized-qa-dump',
     );
 
-    // Allowed app image assets, lockfiles, and regular code/docs.
+    // Allowed app image assets, GitHub landing visuals, lockfiles, and regular code/docs.
     expect(checkQaArtifactPath('src-tauri/icons/icon.png', 6000)).toBeNull();
     expect(checkQaArtifactPath('src/assets/hero.jpg', MAX_ALLOWED_IMAGE_BYTES)).toBeNull();
+    expect(checkQaArtifactPath('docs/design/github/overview-preview.png', 120_000)).toBeNull();
+    expect(
+      checkQaArtifactPath('docs/design/github/too-big.png', MAX_ALLOWED_IMAGE_BYTES + 1),
+    ).toBe('oversized-app-image');
     expect(
       checkQaArtifactPath('src/assets/too-big.png', MAX_ALLOWED_IMAGE_BYTES + 1),
     ).toBe('oversized-app-image');

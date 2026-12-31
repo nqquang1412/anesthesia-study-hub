@@ -18,6 +18,7 @@ const ALLOWED_IMAGE_PREFIXES = [
   'src/assets/',
   'src-tauri/icons/',
   'src-tauri/gen/android/app/src/main/res/',
+  'docs/design/github/',
 ];
 
 const LARGE_TEXT_EXCEPTIONS = new Set(['package-lock.json']);
