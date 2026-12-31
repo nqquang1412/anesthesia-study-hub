@@ -76,6 +76,41 @@ type Reply<T> = Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+
+struct CramCard {
+    id: String,
+    front: String,
+    back: String,
+    cloze_template: Option<String>,
+    occlusion: bool,
+    is_suspended: bool,
+    updated_ms: i64,
+}
+
+fn load_cram_card(c: &Connection, id: &str) -> rusqlite::Result<Option<CramCard>> {
+    c.query_row(
+        "SELECT f.id, f.front, f.back, f.cloze_template,
+                json_type(f.source_ref_json, '$.occlusion') IS NOT NULL,
+                COALESCE(sc.is_suspended, 0), f.updated_ms
+         FROM flashcards f
+         INNER JOIN flashcard_decks d ON d.id = f.deck_id
+         LEFT JOIN srs_cards sc ON sc.flashcard_id = f.id AND sc.card_kind = 'flashcard'
+         WHERE f.id = ?1 AND f.deleted_at_ms IS NULL AND d.deleted_at_ms IS NULL",
+        [id],
+        |r| {
+            Ok(CramCard {
+                id: r.get(0)?,
+                front: r.get(1)?,
+                back: r.get(2)?,
+                cloze_template: r.get(3)?,
+                occlusion: r.get::<_, i64>(4)? != 0,
+                is_suspended: r.get::<_, i64>(5)? != 0,
+                updated_ms: r.get(6)?,
+            })
+        },
+    )
+    .optional()
+}
 pub fn exam_open(c: &Connection) -> rusqlite::Result<bool> {
     c.query_row(
         "SELECT EXISTS(SELECT 1 FROM study_sessions WHERE mode='exam' AND status='in_progress')",
@@ -269,9 +304,9 @@ impl PracticeStore {
             let Some((id, version, retried)) = p.queue.front().cloned() else {
                 return Ok(Some(view));
             };
-            let card = get_flashcard(c, &id)
+            let card = load_cram_card(c, &id)
                 .map_err(err)?
-                .filter(|card| !card.is_suspended && card.updated_ms == version);
+                .filter(|card| card.id == id && !card.is_suspended && card.updated_ms == version);
             if card.is_none() || action == Action::Skip {
                 p.queue.pop_front();
                 p.skipped += 1;
@@ -297,10 +332,10 @@ impl PracticeStore {
                 }
                 _ => {}
             }
-            view.id = Some(id);
-            view.version = version;
+            view.id = Some(card.id);
+            view.version = card.updated_ms;
             view.front = card.front;
-            view.occlusion = card.source_ref.get("occlusion").is_some();
+            view.occlusion = card.occlusion;
             if p.revealed && !view.occlusion {
                 view.back = Some(
                     card.cloze_template
@@ -1354,7 +1389,7 @@ mod tests {
             "submitted",
             &[(1, Some(2)), (2, Some(1)), (3, None)],
         );
-        let default_deck = crate::flashcards::ensure_default_deck(&mut c, 1).unwrap();
+        let default_deck = crate::flashcards::ensure_default_deck(&c, 1).unwrap();
 
         // Card in a soft-deleted deck on Q1 must stay excluded even with spacing ID.
         let deleted_deck = create_deck(&mut c, "Bộ xóa mềm", None, None, 10).unwrap();
@@ -1493,7 +1528,7 @@ mod tests {
             "submitted",
             &[(1, Some(2)), (2, Some(1)), (3, None)],
         );
-        let default_deck = crate::flashcards::ensure_default_deck(&mut c, 1).unwrap();
+        let default_deck = crate::flashcards::ensure_default_deck(&c, 1).unwrap();
 
         // Q2 (correct) has ID "a" (updated_ms = 100); Q1 (missed) has ID " a " (updated_ms = 101);
         // Q3 (blank) has control ID "b" (updated_ms = 100).
