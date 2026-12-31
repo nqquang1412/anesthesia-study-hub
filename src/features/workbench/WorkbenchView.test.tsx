@@ -12384,4 +12384,268 @@ describe('ASH-4 · Trình lật thẻ ôn cấp tốc từ Kết quả Thi thử
     expect(container!.querySelector('[data-testid="submitted-session-summary"]')).toBeNull();
     expect(harness.isOpen()).toBe(false);
   });
+
+  it('Regression (fnd-b2c4a5833f2a67d9): phản hồi get muộn của màn hình A đã rời không được đóng nhầm phiên ôn B mới mở trong cùng storeGeneration', async () => {
+    const stateA = makeExamState('exam-ash4-stale-a');
+    const stateB = makeExamState('exam-ash4-stale-b');
+    const stateA2 = makeExamState('exam-ash4-stale-a2');
+    const stateC = makeExamState('exam-ash4-stale-c');
+
+    type RamSession = {
+      id: string;
+      cards: MockCramCard[];
+      total: number;
+      turn: number;
+      skipped: number;
+      revealed: boolean;
+    };
+    let activeRam: RamSession | null = null;
+    const planFor = (items: [string, number][], session: string | null): ExamMissedCardsPlan => ({
+      missedQuestionCount: 3,
+      coveredQuestionCount: items.length,
+      plan: { items, added: 0, removed: 0, session },
+    });
+    const viewOf = (s: RamSession | null): ExamMissedCardView | null => {
+      if (!s) return null;
+      const head = s.cards[0];
+      if (!head) {
+        return {
+          session: s.id,
+          total: s.total,
+          turn: s.turn,
+          skipped: s.skipped,
+          id: null,
+          version: 0,
+          front: '',
+          back: null,
+          occlusion: false,
+        };
+      }
+      return {
+        session: s.id,
+        total: s.total,
+        turn: s.turn,
+        skipped: s.skipped,
+        id: head.id,
+        version: head.version,
+        front: head.front,
+        back: s.revealed ? head.back : null,
+        occlusion: false,
+      };
+    };
+
+    const cardsByExam: Record<string, { ramId: string; cards: MockCramCard[] }> = {
+      [stateA.session.id]: {
+        ramId: 'cram-stale-a',
+        cards: [{ id: 'a-1', version: 101, front: 'Thẻ A1', back: 'Đáp án A1' }],
+      },
+      [stateB.session.id]: {
+        ramId: 'cram-stale-b',
+        cards: [
+          { id: 'b-1', version: 201, front: 'Thẻ B1', back: 'Đáp án B1' },
+          { id: 'b-2', version: 202, front: 'Thẻ B2', back: 'Đáp án B2' },
+        ],
+      },
+      [stateA2.session.id]: {
+        ramId: 'cram-stale-a2',
+        cards: [{ id: 'a2-3', version: 303, front: 'Thẻ A2-3', back: 'Đáp án A2-3' }],
+      },
+      [stateC.session.id]: {
+        ramId: 'cram-stale-c',
+        cards: [{ id: 'c-1', version: 401, front: 'Thẻ C1', back: 'Đáp án C1' }],
+      },
+    };
+
+    mockedApi.studioExamMissedCardsCram.mockImplementation(async (examId, expected) => {
+      const entry = cardsByExam[examId]!;
+      const items = entry.cards.map((c) => [c.id, c.version] as [string, number]);
+      if (!expected) return planFor(items, null);
+      if (activeRam) throw new Error('Hãy kết thúc phiên đang mở.');
+      activeRam = {
+        id: entry.ramId,
+        cards: entry.cards.map((c) => ({ ...c })),
+        total: entry.cards.length,
+        turn: 0,
+        skipped: 0,
+        revealed: false,
+      };
+      return planFor(items, entry.ramId);
+    });
+
+    const pendingGetA = deferred<ExamMissedCardView | null>();
+    let holdNextGet: ReturnType<typeof deferred<ExamMissedCardView | null>> | null = pendingGetA;
+
+    vi.mocked(invoke).mockImplementation(async (cmd, rawArgs) => {
+      if (cmd !== 'studio_card_action') return null;
+      const args = rawArgs as { action: string; session?: string; turn: number };
+      if (args.action === 'get') {
+        if (holdNextGet) {
+          const gate = holdNextGet;
+          holdNextGet = null;
+          return gate.promise;
+        }
+        return viewOf(activeRam);
+      }
+      if (!activeRam) return null;
+      if (args.session !== activeRam.id || args.turn !== activeRam.turn + activeRam.skipped) {
+        throw new Error('Lượt ôn đã thay đổi.');
+      }
+      if (args.action === 'close') {
+        activeRam = null;
+        return null;
+      }
+      if (args.action === 'reveal') {
+        activeRam.revealed = true;
+        return viewOf(activeRam);
+      }
+      if (args.action === 'known') {
+        if (!activeRam.revealed) throw new Error('Hãy lật thẻ trước.');
+        activeRam.cards.shift();
+        activeRam.turn += 1;
+        activeRam.revealed = false;
+        return viewOf(activeRam);
+      }
+      return null;
+    });
+
+    // 1. Màn hình A mở phiên cram-stale-a, lệnh get bị trễ
+    await act(async () => {
+      root!.render(
+        <ExamMissedCardsCram key="screen-a" session={stateA.session} missedCount={3} expanded={true} />,
+      );
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-cram-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-start-btn"]')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(activeRam?.id).toBe('cram-stale-a');
+
+    // A unmount, phiên A đã đóng trên Rust, rồi màn hình B mở phiên mới trong CÙNG storeGeneration và đi tới turn = 1
+    await act(async () => {
+      root!.render(<div />);
+    });
+    activeRam = null;
+
+    await act(async () => {
+      root!.render(
+        <ExamMissedCardsCram key="screen-b" session={stateB.session} missedCount={3} expanded={true} />,
+      );
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-cram-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-start-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
+    });
+    expect(activeRam?.id).toBe('cram-stale-b');
+    expect(activeRam?.turn).toBe(1);
+    expect(container!.querySelector('[data-testid="exam-missed-cards-front"]')?.textContent).toContain('Thẻ B2');
+
+    // Phản hồi get muộn của A đọc trạng thái hiện hành trên Rust -> trả thẻ của phiên B (session = cram-stale-b, turn = 1)
+    vi.mocked(invoke).mockClear();
+    await act(async () => {
+      pendingGetA.resolve(viewOf(activeRam));
+    });
+
+    // KHÔNG được gửi close lên phiên B; hàng đợi RAM của B phải còn nguyên và thao tác tiếp trên B thành công
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith(
+      'studio_card_action',
+      expect.objectContaining({ action: 'close', session: 'cram-stale-b' }),
+    );
+    expect(activeRam?.id).toBe('cram-stale-b');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-reveal-btn"]')!.click();
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-back"]')?.textContent).toContain('Đáp án B2');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-known-btn"]')!.click();
+    });
+    expect(container!.querySelector('[data-testid="exam-missed-cards-complete"]')).not.toBeNull();
+
+    // Đóng B sạch sẽ trước ca kế tiếp
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-close-btn"]')!.click();
+    });
+    expect(activeRam).toBeNull();
+
+    // 2. Ca dương: phản hồi get muộn trả ĐÚNG phiên cram-stale-a2 kèm auto-skip (skipped = 2) -> phải đóng đúng phiên A2 với turn = 2
+    const pendingGetA2 = deferred<ExamMissedCardView | null>();
+    holdNextGet = pendingGetA2;
+    await act(async () => {
+      root!.render(
+        <ExamMissedCardsCram key="screen-a2" session={stateA2.session} missedCount={3} expanded={true} />,
+      );
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-cram-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-start-btn"]')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(activeRam?.id).toBe('cram-stale-a2');
+    activeRam!.skipped = 2;
+
+    await act(async () => {
+      root!.render(<div />);
+    });
+    vi.mocked(invoke).mockClear();
+    await act(async () => {
+      pendingGetA2.resolve(viewOf(activeRam));
+    });
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('studio_card_action', {
+      action: 'close',
+      session: 'cram-stale-a2',
+      turn: 2,
+    });
+    expect(activeRam).toBeNull();
+
+    // 3. Ca biên: màn hình C vẫn đang mount nhưng get trả thẻ của phiên khác -> không nhận thẻ lạ, không đóng phiên lạ, giữ xem trước kèm lỗi
+    const pendingGetC = deferred<ExamMissedCardView | null>();
+    holdNextGet = pendingGetC;
+    await act(async () => {
+      root!.render(
+        <ExamMissedCardsCram key="screen-c" session={stateC.session} missedCount={3} expanded={true} />,
+      );
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-cram-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="exam-missed-cards-start-btn"]')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    vi.mocked(invoke).mockClear();
+    await act(async () => {
+      pendingGetC.resolve({
+        session: 'cram-foreign-session',
+        total: 1,
+        turn: 0,
+        skipped: 0,
+        id: 'foreign-1',
+        version: 999,
+        front: 'Thẻ của phiên khác',
+        back: null,
+        occlusion: false,
+      });
+    });
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith(
+      'studio_card_action',
+      expect.objectContaining({ action: 'close', session: 'cram-foreign-session' }),
+    );
+    expect(container!.querySelector('[data-testid="exam-missed-cards-session"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="exam-missed-cards-preview"] [role="alert"]')).not.toBeNull();
+  });
 });
