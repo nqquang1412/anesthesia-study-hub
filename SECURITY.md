@@ -26,7 +26,7 @@ Get-Content .\SHA256SUMS.txt
 ## 4. Cách báo cáo lỗ hổng bảo mật
 Nếu bạn phát hiện lỗ hổng bảo mật hoặc rủi ro rò rỉ dữ liệu:
 1. **Không** đăng chi tiết khai thác, token, hoặc dữ liệu nhạy cảm lên Issue/PR công khai.
-2. Gửi báo cáo riêng tư thông qua tính năng **GitHub Security Advisories** (`Security → Advisories → Report a vulnerability`) trên kho [`nqquang1412/anesthesia-study-hub`](https://github.com/nqquang1412/anesthesia-study-hub/security).
+2. Nếu kho đã bật **GitHub Private Vulnerability Reporting**, gửi báo cáo riêng tư qua **Security → Advisories → Report a vulnerability** trên [`nqquang1412/anesthesia-study-hub`](https://github.com/nqquang1412/anesthesia-study-hub/security). *(Hiện tại nếu nút này chưa bật, hãy mở một [Issue](https://github.com/nqquang1412/anesthesia-study-hub/issues) ngắn gọn **không kèm chi tiết khai thác, token hay dữ liệu nhạy cảm** để yêu cầu kênh liên hệ riêng với `@nqquang1412`.)*
 3. Vui lòng kèm mô tả ngắn gọn: phiên bản bị ảnh hưởng, nền tảng (Windows / Android), các bước tái hiện và tác động ước lượng.
 
 Chủ dự án sẽ xem xét báo cáo và phản hồi sớm nhất có thể khi xác nhận được mức độ ảnh hưởng.

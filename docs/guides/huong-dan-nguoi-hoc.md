@@ -81,7 +81,7 @@ Tất cả phím tắt tự động tạm dừng khi bạn đang focus ô nhập
 
 | Nhóm | Phím tắt | Tác dụng |
 | :--- | :--- | :--- |
-| **Chung** | `Ctrl+K` | Tìm nhanh (xuyên sách, mục đích, công thức) |
+| **Chung** | `Ctrl+K` | Tìm nhanh (xuyên sách, OSCE, thuốc, công thức, thang điểm) |
 | **Chung** | `Alt+1` đến `Alt+7` | Chuyển mục trên thanh điều hướng |
 | **Chung** | `F6` / `Shift+F6` · `Esc` | Chuyển vùng · Đóng hộp thoại hoặc quay lại |
 | **Chung** | `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Chỉnh cỡ chữ giao diện *(Windows)* |
@@ -90,7 +90,8 @@ Tất cả phím tắt tự động tạm dừng khi bạn đang focus ô nhập
 | **Bàn học** | `Ctrl+\` · `Alt+S` | Mở sách PDF cạnh câu hỏi · Đổi bên Split View |
 | **Đọc sách** | `Ctrl+F` · `Ctrl+Z` / `Ctrl+Y` | Tìm trong sách · Hoàn tác / Làm lại |
 | **Đọc sách** | `Alt+←` / `Alt+→` · `B` · `1`–`5` | Vị trí đọc trước/sau · Đánh dấu trang · Màu đánh dấu |
-| **Thẻ & OSCE** | `Space` · `1`–`4` | Lật thẻ / Đối chiếu OSCE · Chấm mức nhớ |
+| **Thẻ ghi nhớ** | `Space` · `1`–`4` | Lật thẻ · Chấm mức nhớ |
+| **OSCE** | `Space` | Đối chiếu |
 | **Danh sách thẻ** | `↑`/`↓` · `Shift+↑`/`↓` · `Ctrl+A` · `Delete` | Chọn thẻ · Chọn nhiều · Chọn tất cả · Xóa thẻ *(Desktop)* |
 
 ---

@@ -73,7 +73,7 @@ Kho tích hợp sẵn hệ điều phối `8` chuyên viên AI (`ash-team-lead` 
 | Lớp | Công nghệ xác minh trong kho mã nguồn |
 | :--- | :--- |
 | **Desktop & Mobile Host** | Tauri v2 (`2.13.0`), Rust workspace gồm `5` crates (`ash-storage`, `ash-core`, `ash-sync`, `ash-android-bridge`, `src-tauri`) |
-| **Frontend UI** | React `19.3.1`, TypeScript `5.9.3` (`package.json`: `^5.8.3`), Vite `8.4.2`, Tailwind CSS `4.3.5`, `lucide-react`, font tự đóng gói `@fontsource/inter` & `@fontsource/jetbrains-mono` (`0` CDN) |
+| **Frontend UI** | React `19.3.1`, TypeScript `5.9.3` (`package.json`: `^5.8.3`), Vite `8.4.2`, Tailwind CSS `4.3.5`, `lucide-react`, font tự đóng gói `Inter` (`@fontsource/inter`), `JetBrains Mono` (`@fontsource/jetbrains-mono`) & `Literata` (`src/assets/fonts/`) (`0` CDN) |
 | **Dữ liệu & Tìm kiếm** | `SQLite Schema v1` (`user_version = 1`, `STRICT`, `WAL`, `FTS5` qua `rusqlite 0.44` bundled), `pdfium-render` (`chromium/8193`), `resvg` |
 | **Kiểm thử & Kiểm tĩnh** | `cargo test --workspace`, `cargo clippy`, `npx tsc --noEmit`, Vitest `5.1.2`, Android Gradle JUnit, `gitleaks`, scripts kiểm offline PowerShell 5.1 |
 

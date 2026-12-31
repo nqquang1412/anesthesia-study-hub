@@ -50,7 +50,7 @@
 > For step-by-step instructions on importing PDF textbooks, QBank `.zip` packs, and Windows ↔ Android syncing, see the full [Learner Guide (Vietnamese)](./guides/huong-dan-nguoi-hoc.md).
 
 - **Windows 10 / 11 (`x64 Portable`):** Download **`ASH-0.6.0-windows-x64.zip`** and **`SHA256SUMS.txt`** from [Releases `v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0), unzip into a permanent folder, and launch `ash-app.exe` (all user data stays inside `data/` next to the executable, never `%LOCALAPPDATA%`).
-- **Android (`arm64-v8a`):** Install **`ASH-0.6.0-android-arm64-v8a.apk`** from [Releases `v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) on phones or tablets (data stays isolated under `<filesDir>/ash_data/` with `allowBackup="false"`).
+- **Android (`arm64-v8a`):** Install **`ASH-0.6.0-android-arm64-v8a.apk`** from [Releases `v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) on phones or tablets *(the `x86_64` APK is for emulators only; data stays isolated under `<filesDir>/ash_data/` with `allowBackup="false"`)*.
 
 ```powershell
 # Optional SHA-256 verification before launching on Windows
@@ -66,7 +66,7 @@ Get-Content .\SHA256SUMS.txt
 | Layer | Verified Technology |
 | :--- | :--- |
 | **Host & Crates** | Tauri v2 (`2.13.0`), Rust workspace with `5` crates (`ash-storage`, `ash-core`, `ash-sync`, `ash-android-bridge`, `src-tauri`) |
-| **Frontend UI** | React `19.3.1`, TypeScript `5.9.3`, Vite `8.4.2`, Tailwind CSS `4.3.5`, self-hosted `@fontsource/inter` & `@fontsource/jetbrains-mono` (`0` CDN) |
+| **Frontend UI** | React `19.3.1`, TypeScript `5.9.3`, Vite `8.4.2`, Tailwind CSS `4.3.5`, self-hosted `Inter`, `JetBrains Mono` & `Literata` (`0` CDN) |
 | **Storage & PDF** | `SQLite Schema v1` (`user_version = 1`, `STRICT`, `WAL`, `FTS5`, `rusqlite 0.44`), `pdfium-render` (`chromium/8193`), `resvg` |
 | **Verification** | `cargo test`, `cargo clippy`, `tsc`, Vitest `5.1.2`, Android Gradle JUnit, `gitleaks`, offline `dist/` assertions |
 
