@@ -77,13 +77,21 @@ function isDriftError(err: unknown): boolean {
   );
 }
 
-function closeRamSessionBestEffort(sessionId: string, turn: number, gen: number): void {
-  if (!isStoreGenerationCurrent(gen)) return;
-  void invoke<ExamMissedCardView | null>('studio_card_action', {
-    action: 'close',
-    session: sessionId,
-    turn,
-  }).catch(() => {});
+async function closeRamSessionBestEffort(
+  sessionId: string | null,
+  turn: number,
+  gen: number,
+): Promise<void> {
+  if (!sessionId || !isStoreGenerationCurrent(gen)) return;
+  try {
+    await invoke<ExamMissedCardView | null>('studio_card_action', {
+      action: 'close',
+      session: sessionId,
+      turn,
+    });
+  } catch {
+    // Bỏ qua lỗi phụ khi hoàn nguyên phiên RAM best-effort để giữ nguyên lỗi gốc.
+  }
 }
 
 export function useExamMissedCardsCram({
@@ -475,14 +483,13 @@ export function useExamMissedCardsCram({
           isStillCurrent,
         );
         if (!res.executed) return;
-        openedSession = res.value.plan.session;
+        openedSession = res.value.plan.session?.trim() ? res.value.plan.session : null;
         if (!isStillCurrent()) {
-          if (openedSession) {
-            closeRamSessionBestEffort(openedSession, 0, gen);
-          }
+          await closeRamSessionBestEffort(openedSession, 0, gen);
           return;
         }
         if (!openedSession) {
+          actionBusy.resetVisual();
           setConfirmError('Chưa mở được phiên ôn thẻ. Hãy thử lại.');
           return;
         }
@@ -491,28 +498,27 @@ export function useExamMissedCardsCram({
           turn: 0,
         });
         if (!isStillCurrent()) {
-          closeRamSessionBestEffort(
+          await closeRamSessionBestEffort(
             card?.session ?? openedSession,
             card ? card.turn + card.skipped : 0,
             gen,
           );
           return;
         }
-        setSummary(res.value);
-        setPreviewOpen(false);
         if (card) {
+          setSummary(res.value);
+          setPreviewOpen(false);
           setActiveCardState(card, gen);
         } else {
+          await closeRamSessionBestEffort(openedSession, 0, gen);
+          actionBusy.resetVisual();
+          if (!isStillCurrent()) return;
           setConfirmError('Hiện không còn thẻ phù hợp để ôn.');
         }
       } catch (err) {
+        await closeRamSessionBestEffort(openedSession, 0, gen);
         actionBusy.resetVisual();
-        if (!isStillCurrent()) {
-          if (openedSession) {
-            closeRamSessionBestEffort(openedSession, 0, gen);
-          }
-          return;
-        }
+        if (!isStillCurrent()) return;
         if (isStrictExamError(err)) {
           setStrictBlocked(true);
           setPreviewOpen(false);
