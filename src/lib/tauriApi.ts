@@ -820,6 +820,19 @@ export interface StudioRowDto {
   questionId?: number;
 }
 
+export interface StudioCramPlan {
+  items: [string, number][];
+  added: number;
+  removed: number;
+  session: string | null;
+}
+
+export interface ExamMissedCardsPlan {
+  missedQuestionCount: number;
+  coveredQuestionCount: number;
+  plan: StudioCramPlan;
+}
+
 export interface VitalsLabRow {
   flag: string;
   label: string;
@@ -1387,4 +1400,12 @@ export const ashApi = {
   },
   resourceSearch: (query: string, limit?: number) =>
     invoke<ResourceSearchHitDto[]>('resource_search', { query, limit: limit ?? null }),
+  studioExamMissedCardsCram: (
+    sessionId: string,
+    expected?: StudioCramPlan | null,
+  ) =>
+    invoke<ExamMissedCardsPlan>('studio_exam_missed_cards_cram', {
+      sessionId,
+      expected: expected ?? null,
+    }),
 } as const;

@@ -1,5 +1,5 @@
 //! Analytics over completed, immutable attempts. No scheduler writes.
-pub use crate::cram::{Action, CardCram, CardView, Plan, exam_open};
+pub use crate::cram::{Action, CardCram, CardView, ExamMissedCardsPlan, Plan, exam_open};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};

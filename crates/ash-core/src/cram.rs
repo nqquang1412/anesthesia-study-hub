@@ -2,17 +2,25 @@ use crate::{
     flashcards::{cloze::derive_cloze_revealed_text, get_flashcard},
     qbank::session::practice::PracticeStore,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use uuid::Uuid;
 
-#[derive(Deserialize, Serialize, PartialEq, Debug)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq, Debug)]
 pub struct Plan {
     pub items: Vec<(String, i64)>,
     pub added: usize,
     pub removed: usize,
     pub session: Option<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ExamMissedCardsPlan {
+    pub missed_question_count: usize,
+    pub covered_question_count: usize,
+    pub plan: Plan,
 }
 pub struct CardCram {
     id: String,
@@ -76,6 +84,23 @@ pub fn exam_open(c: &Connection) -> rusqlite::Result<bool> {
     )
 }
 impl PracticeStore {
+    fn start_card_cram(&mut self, plan: &mut Plan) {
+        let id = Uuid::new_v4().to_string();
+        self.1 = Some(CardCram {
+            id: id.clone(),
+            total: plan.items.len(),
+            turn: 0,
+            skipped: 0,
+            revealed: false,
+            queue: plan
+                .items
+                .iter()
+                .map(|(k, v)| (k.clone(), *v, false))
+                .collect(),
+        });
+        plan.session = Some(id);
+    }
+
     pub fn cram_cards(
         &mut self,
         c: &Connection,
@@ -106,22 +131,111 @@ impl PracticeStore {
             if expected != &plan || plan.items.is_empty() {
                 return Err("Danh sách đã thay đổi. Hãy chọn lại.".into());
             }
-            let id = Uuid::new_v4().to_string();
-            self.1 = Some(CardCram {
-                id: id.clone(),
-                total: plan.items.len(),
-                turn: 0,
-                skipped: 0,
-                revealed: false,
-                queue: plan
-                    .items
-                    .iter()
-                    .map(|(k, v)| (k.clone(), *v, false))
-                    .collect(),
-            });
-            plan.session = Some(id);
+            self.start_card_cram(&mut plan);
         }
         Ok(plan)
+    }
+
+    pub fn cram_exam_missed_cards(
+        &mut self,
+        c: &Connection,
+        session_id: &str,
+        expected: Option<&Plan>,
+        now: i64,
+    ) -> Reply<ExamMissedCardsPlan> {
+        if self.exam_active(c, now).map_err(err)? || exam_open(c).map_err(err)? {
+            return Err("Hãy kết thúc bài thi trước.".into());
+        }
+        let trimmed = session_id.trim();
+        if trimmed.is_empty()
+            || trimmed != session_id
+            || trimmed.to_ascii_lowercase().starts_with("practice:")
+        {
+            return Err("Chỉ hỗ trợ ôn thẻ từ bài thi thử chính thức đã nộp.".into());
+        }
+        let Some(missed_question_count) = c
+            .query_row(
+                "SELECT COUNT(DISTINCT a.question_id)
+                 FROM study_sessions s
+                 LEFT JOIN answer_attempts a
+                   ON a.session_id = s.id AND a.mode = 'exam' AND a.is_correct = 0
+                 WHERE s.id = ?1 AND s.mode = 'exam' AND s.status = 'submitted'
+                 GROUP BY s.id",
+                [session_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()
+            .map_err(err)?
+        else {
+            return Err("Chỉ hỗ trợ ôn thẻ từ bài thi thử chính thức đã nộp.".into());
+        };
+
+        let mut seen_cards = HashSet::new();
+        let mut covered_questions = HashSet::new();
+        let mut items = Vec::new();
+        if missed_question_count > 0 {
+            let mut stmt = c
+                .prepare(
+                    "SELECT a.question_id, f.id, f.updated_ms
+                     FROM answer_attempts a
+                     JOIN study_sessions s ON s.id = a.session_id
+                     JOIN study_session_items ssi ON ssi.id = a.session_item_id
+                     JOIN flashcards f ON f.source_question_id = a.question_id
+                     JOIN flashcard_decks d ON d.id = f.deck_id
+                     LEFT JOIN srs_cards sc ON sc.flashcard_id = f.id AND sc.card_kind = 'flashcard'
+                     WHERE s.id = ?1
+                       AND s.mode = 'exam'
+                       AND s.status = 'submitted'
+                       AND a.mode = 'exam'
+                       AND a.is_correct = 0
+                       AND f.deleted_at_ms IS NULL
+                       AND d.deleted_at_ms IS NULL
+                       AND f.card_type IN ('basic', 'cloze')
+                       AND COALESCE(sc.is_suspended, 0) = 0
+                       AND json_type(f.source_ref_json, '$.osce') IS NULL
+                       AND json_type(f.source_ref_json, '$.occlusion') IS NULL
+                     ORDER BY ssi.item_ordinal ASC, f.updated_ms DESC, f.id ASC",
+                )
+                .map_err(err)?;
+            let rows = stmt
+                .query_map([session_id], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                })
+                .map_err(err)?;
+            for row in rows {
+                let (question_id, card_id, updated_ms) = row.map_err(err)?;
+                if seen_cards.insert(card_id.clone()) {
+                    covered_questions.insert(question_id);
+                    items.push((card_id, updated_ms));
+                }
+            }
+        }
+
+        let mut plan = Plan {
+            items,
+            added: 0,
+            removed: 0,
+            session: None,
+        };
+        if let Some(expected) = expected {
+            if self.is_open() {
+                return Err("Hãy kết thúc phiên đang mở.".into());
+            }
+            if expected != &plan || plan.items.is_empty() {
+                return Err("Danh sách thẻ đã thay đổi. Hãy xem lại.".into());
+            }
+            self.start_card_cram(&mut plan);
+        }
+
+        Ok(ExamMissedCardsPlan {
+            missed_question_count: usize::try_from(missed_question_count).map_err(err)?,
+            covered_question_count: covered_questions.len(),
+            plan,
+        })
     }
     pub fn card_action(
         &mut self,
@@ -204,8 +318,7 @@ impl PracticeStore {
 mod tests {
     use super::*;
     use crate::flashcards::{
-        create_deck, create_flashcard, delete_deck, delete_flashcard, set_flashcard_suspended,
-        update_flashcard,
+        create_deck, create_flashcard, delete_flashcard, set_flashcard_suspended, update_flashcard,
     };
     use crate::knowledge::KnowledgeIndex;
     use crate::qbank::CreateStudySessionInput;
@@ -454,7 +567,7 @@ mod tests {
             dump_table(c, "SELECT * FROM srs_review_logs ORDER BY id"),
             dump_table(c, "SELECT * FROM answer_attempts ORDER BY id"),
             dump_table(c, "SELECT * FROM question_revisions ORDER BY id"),
-            dump_table(c, "SELECT * FROM sync_outbox ORDER BY seq"),
+            dump_table(c, "SELECT * FROM sync_outbox ORDER BY device_seq"),
             dump_table(c, "SELECT * FROM flashcards ORDER BY id"),
         ]
     }
@@ -584,7 +697,11 @@ mod tests {
             105,
         )
         .unwrap();
-        delete_deck(&mut c, &temp_deck.id, 106).unwrap();
+        c.execute(
+            "UPDATE flashcard_decks SET deleted_at_ms = 106 WHERE id = ?1",
+            [&temp_deck.id],
+        )
+        .unwrap();
 
         // Suspended card on Q1 -> excluded
         let suspended_q1 = create_flashcard(
@@ -733,9 +850,31 @@ mod tests {
         assert_eq!(serialized["coveredQuestionCount"], 2);
         assert_eq!(serialized["plan"]["items"].as_array().unwrap().len(), 3);
 
-        // Exceed 100 cards to verify no LIMIT 100 truncation and no duplicate IDs.
+        // Hit exact 100-card boundary, then exceed 100 cards to verify no LIMIT 100 truncation.
         c.pragma_update(None, "query_only", false).unwrap();
-        for i in 0..105 {
+        for i in 0..97 {
+            create_flashcard(
+                &mut c,
+                serde_json::from_value(json!({
+                    "front": format!("Bulk card {i}"),
+                    "back": "Bulk back",
+                    "cardType": "basic",
+                    "sourceKind": "qbank",
+                    "sourceQuestionId": 1
+                }))
+                .unwrap(),
+                200 + i,
+            )
+            .unwrap();
+        }
+        c.pragma_update(None, "query_only", true).unwrap();
+        let exact_100 = p
+            .cram_exam_missed_cards(&c, "exam-submitted", None, 5_000)
+            .unwrap();
+        assert_eq!(exact_100.plan.items.len(), 100);
+
+        c.pragma_update(None, "query_only", false).unwrap();
+        for i in 97..105 {
             create_flashcard(
                 &mut c,
                 serde_json::from_value(json!({
@@ -1001,9 +1140,15 @@ mod tests {
             .cram_exam_missed_cards(&c, "exam-submitted", None, 5_300)
             .unwrap();
         assert_eq!(fresh.plan.items.len(), 2);
-        let existing_plan = p.cram_cards(&c, &[other_card.id.clone()], None).unwrap();
+        let existing_plan = p
+            .cram_cards(&c, std::slice::from_ref(&other_card.id), None)
+            .unwrap();
         let existing_session = p
-            .cram_cards(&c, &[other_card.id.clone()], Some(&existing_plan))
+            .cram_cards(
+                &c,
+                std::slice::from_ref(&other_card.id),
+                Some(&existing_plan),
+            )
             .unwrap()
             .session
             .unwrap();
