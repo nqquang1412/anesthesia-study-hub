@@ -202,3 +202,164 @@
   .exam-review-bar .exam-filters { flex-wrap: nowrap; overflow-x: auto; }
   .exam-review-bar .exam-filters button { flex: none; }
 }
+
+.exam-followup-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-10);
+  margin-bottom: var(--space-12);
+}
+
+.exam-missed-cards-cram {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+.exam-missed-cards-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.exam-missed-cards-summary,
+.exam-missed-cards-status,
+.exam-missed-cards-empty,
+.exam-missed-cards-note {
+  margin: 0;
+}
+
+.exam-missed-cards-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.exam-missed-cards-error p[role="alert"],
+.exam-missed-cards-preview p[role="alert"],
+.exam-missed-cards-session p[role="alert"] {
+  margin: 0;
+  color: var(--danger);
+}
+
+.exam-missed-cards-preview,
+.exam-missed-cards-session {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--bg-recessed);
+}
+
+.exam-missed-cards-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.exam-missed-cards-preview-head h4 {
+  margin: 0;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.exam-missed-cards-preview-head p {
+  margin: 0;
+}
+
+.exam-missed-cards-face {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-paper-bg);
+  color: var(--surface-paper-fg);
+}
+
+.exam-missed-cards-front,
+.exam-missed-cards-back {
+  margin: 0;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  color: var(--surface-paper-fg);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.exam-missed-cards-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--border);
+}
+
+.exam-missed-cards-face-label {
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.exam-missed-cards-complete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-paper-bg);
+  color: var(--surface-paper-fg);
+}
+
+.exam-missed-cards-complete-title {
+  margin: 0;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-weight: 600;
+  color: var(--surface-paper-fg);
+}
+
+.exam-missed-cards-preview-actions,
+.exam-missed-cards-session-actions,
+.exam-missed-cards-primary-actions,
+.exam-missed-cards-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.exam-missed-cards-session-actions {
+  justify-content: space-between;
+}
+
+@container (width < 36rem) {
+  .exam-missed-cards-session-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exam-missed-cards-primary-actions,
+  .exam-missed-cards-secondary-actions {
+    width: 100%;
+  }
+
+  .exam-missed-cards-primary-actions > button,
+  .exam-missed-cards-secondary-actions > button,
+  .exam-missed-cards-session-actions > button {
+    flex: 1 1 auto;
+  }
+}

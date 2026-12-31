@@ -565,6 +565,7 @@ pub fn run() {
             commands::studio::studio_edit_image,
             commands::studio::studio_exam,
             commands::studio::studio_cram,
+            commands::studio::studio_exam_missed_cards_cram,
             commands::studio::studio_card_action,
             commands::analytics::dashboard_get_snapshot,
             commands::backup::backup_list_verified,
@@ -1027,7 +1028,11 @@ mod desktop_root_tests {
             registered.push(cmd_name);
         }
 
-        assert_eq!(registered.len(), 152, "expected 146 Phase 1 commands, 3 UI prefs commands, set_window_title, android_take_pending_saf_notice, and resource_pin");
+        assert_eq!(
+            registered.len(),
+            153,
+            "expected 146 Phase 1 commands, 3 UI prefs commands, set_window_title, android_take_pending_saf_notice, resource_pin, and studio_exam_missed_cards_cram"
+        );
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
         assert_eq!(backup_count, 8, "expected 8 backup_* commands");
@@ -1037,6 +1042,7 @@ mod desktop_root_tests {
             "set_window_title",
             "android_take_pending_saf_notice",
             "resource_pin",
+            "studio_exam_missed_cards_cram",
             "ui_prefs_get",
             "ui_prefs_set",
             "ui_prefs_reset",
