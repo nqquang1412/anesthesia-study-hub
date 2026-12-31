@@ -320,20 +320,22 @@ test('job ASH Architecture ở chế độ chặn và yêu cầu SHA nền trên
   assert.ok(arch.includes('steps.report.outputs.verdict'));
 });
 
-test('cầu nối 152 lệnh Tauri IPC khớp 100% với Rust handlers, không có invoke tĩnh mồ côi và làm giàu đồ thị idempotent', () => {
+test('cầu nối 153 lệnh Tauri IPC khớp 100% với Rust handlers, không có invoke tĩnh mồ côi và làm giàu đồ thị idempotent', () => {
   const ipc = verifyIpcIntegrity(process.cwd());
   assert.equal(ipc.skipped, false);
   assert.equal(ipc.ok, true);
-  assert.equal(ipc.registeredCount, 152);
+  assert.equal(ipc.registeredCount, 153);
   assert.deepEqual(ipc.duplicateRegistrations, []);
   assert.deepEqual(ipc.missingRustDefinitions, []);
   assert.deepEqual(ipc.unknownStaticInvokes, []);
 
   const bridge = scanIpcBridge(process.cwd());
   assert.ok(bridge.rustDefinitions.has('study_create_session'));
+  assert.ok(bridge.rustDefinitions.has('flashcard_counts_by_questions'));
   assert.ok(bridge.rustDefinitions.has('resource_pin'));
   assert.ok(bridge.rustDefinitions.has('studio_report'));
   assert.ok((bridge.tsCallers.get('study_create_session') ?? []).length > 0);
+  assert.ok((bridge.tsCallers.get('flashcard_counts_by_questions') ?? []).length > 0);
   assert.ok((bridge.tsCallers.get('studio_report') ?? []).length > 0);
 
   const tables = scanSqliteTables(process.cwd());
@@ -342,7 +344,7 @@ test('cầu nối 152 lệnh Tauri IPC khớp 100% với Rust handlers, không c
   const mockGraph = { nodes: [], links: [] };
   const pass1 = enrichGraphData(mockGraph, process.cwd());
   const pass2 = enrichGraphData(mockGraph, process.cwd());
-  assert.equal(pass1.ipcCommands, 152);
+  assert.equal(pass1.ipcCommands, 153);
   assert.equal(pass1.totalNodes, pass2.totalNodes);
   assert.equal(pass1.totalEdges, pass2.totalEdges);
 });

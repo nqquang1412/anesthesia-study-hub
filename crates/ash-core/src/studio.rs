@@ -21,6 +21,16 @@ pub struct Row {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_question_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_highlight_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_index: Option<u32>,
     pub title: String,
     pub topic: String,
     pub lesson: String,
@@ -110,9 +120,13 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
         ..Default::default()
     };
     if f.cards {
-        let mut stmt=tx.prepare("SELECT f.id,f.front,d.id,d.name,s.lapses,f.created_ms,f.updated_ms
+        let mut stmt=tx.prepare("SELECT f.id,f.front,d.id,d.name,s.lapses,f.created_ms,f.updated_ms,
+        qh.question_id,f.source_highlight_id,h.book_id,b.title,h.page_index
         FROM flashcards f JOIN flashcard_decks d ON d.id=f.deck_id
         JOIN srs_cards s ON s.flashcard_id=f.id AND s.card_kind='flashcard'
+        LEFT JOIN question_heads qh ON qh.question_id=f.source_question_id AND qh.availability='active'
+        LEFT JOIN library_highlights h ON h.id=f.source_highlight_id AND h.deleted_at_ms IS NULL
+        LEFT JOIN library_books b ON b.id=h.book_id
         WHERE json_type(f.source_ref_json,'$.osce') IS NULL AND f.deleted_at_ms IS NULL AND d.deleted_at_ms IS NULL AND s.is_suspended=0 AND f.created_ms<=?1")?;
         let mut rows = stmt.query([end])?;
         while let Some(r) = rows.next()? {
@@ -129,8 +143,31 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
             if reasons.is_empty() {
                 continue;
             }
+            let source_question_id: Option<i64> = r.get(7)?;
+            let source_highlight_id: Option<String> = r.get(8)?;
+            let linked_book_id: Option<String> = r.get(9)?;
+            let linked_book_title: Option<String> = r.get(10)?;
+            let linked_page_raw: Option<i64> = r.get(11)?;
+            let (book_id, book_title, page_index) = match (
+                source_highlight_id.as_ref(),
+                linked_book_id,
+                linked_book_title,
+                linked_page_raw,
+            ) {
+                (Some(_), Some(bid), Some(btitle), Some(pg)) => (
+                    Some(bid),
+                    Some(btitle),
+                    Some(u32::try_from(pg.max(0)).unwrap_or(0)),
+                ),
+                _ => (None, None, None),
+            };
             page.rows.push(Row {
                 id: r.get(0)?,
+                source_question_id,
+                source_highlight_id,
+                book_id,
+                book_title,
+                page_index,
                 title: r.get(1)?,
                 topic,
                 reasons,
@@ -243,6 +280,7 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
             ),
             score,
             tie,
+            ..Default::default()
         });
     }
     for (row, (mk, lk)) in page.rows.iter_mut().zip(row_keys) {
@@ -471,5 +509,235 @@ mod tests {
             .rows
             .iter()
             .all(|row| row.reasons == vec!["Chuyên đề yếu · 1/9 câu đúng (11%)".to_string()]));
+    }
+    #[test]
+    fn card_report_includes_active_question_and_live_highlight_sources() {
+        let mut c = crate::db::open_in_memory_database().unwrap();
+        let hex = "0".repeat(64);
+        let t0 = 1_750_000_000_000i64;
+        {
+            let tx = c.transaction().unwrap();
+            tx.execute(
+                "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                 VALUES (1, 't', 'C', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_releases (
+                    id, source_id, catalog_version, package_version, declared_scope,
+                    source_exported_at, source_archive_sha256, content_sha256,
+                    taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                    is_published, publication_requirement
+                 ) VALUES (
+                    1, 1, 1, '1.0.0', 'active-only',
+                    '2026-01-01T00:00:00Z', ?1, ?1, ?1, ?1,
+                    '2026-01-01T00:00:00Z', '{}', 0, 1
+                 )",
+                [&hex],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_modules (
+                    release_id, external_id, code, name, is_system_seed, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 1, 'Đường thở', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO qbank_lessons (
+                    release_id, module_external_id, external_id, name, order_index,
+                    source_created_at, source_updated_at
+                 ) VALUES (1, 'M1', 'L1', 'Bài 1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            for q in [1i64, 2i64] {
+                tx.execute(
+                    "INSERT INTO questions (id, source_id, external_id) VALUES (?1, 1, ?2)",
+                    params![q, format!("Q{q}")],
+                )
+                .unwrap();
+                tx.execute(
+                    "INSERT INTO question_revisions (
+                        id, question_id, source_id, origin_release_id, revision_number,
+                        origin_kind, predecessor_id, case_revision_id,
+                        module_external_id, lesson_external_id, difficulty,
+                        stem, attending_tip, key_learning_point, reference_source, presentation_sha256
+                     ) VALUES (
+                        ?1, ?1, 1, 1, 1, 'original_import', NULL, NULL,
+                        'M1', 'L1', 3, ?2, 'Tip', 'Key', 'Ref', ?3
+                     )",
+                    params![q, format!("Stem {q}"), &hex],
+                )
+                .unwrap();
+                for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                    tx.execute(
+                        "INSERT INTO answer_options (
+                            revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                         ) VALUES (?1, ?2, ?3, 'Opt', ?4, 'Rat')",
+                        params![q, ord, lbl, i64::from(ord == 1)],
+                    )
+                    .unwrap();
+                }
+                tx.execute(
+                    "INSERT INTO qbank_release_questions (
+                        release_id, source_id, question_id, revision_id, source_ordinal,
+                        source_record_sha256, source_revision_external_id, live_revision_external_id,
+                        academic_lifecycle, source_created_at, source_updated_at
+                     ) VALUES (
+                        1, 1, ?1, ?1, ?1, ?2, ?3, ?3, 'official',
+                        '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                     )",
+                    params![q, &hex, format!("rev-{q}")],
+                )
+                .unwrap();
+            }
+            tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+                .unwrap();
+            tx.execute(
+                "INSERT INTO question_heads (
+                    question_id, active_revision_id, upstream_revision_id, availability
+                 ) VALUES (1, 1, 1, 'active'), (2, 2, 2, 'archived')",
+                [],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO library_books (
+                    id, title, authors, citation_aliases_json, page_label_offset,
+                    file_rel_path, file_sha256, page_count, created_ms, updated_ms
+                 ) VALUES ('book-1', 'Miller Anesthesia', 'Miller', '[]', 0, 'library/books/book-1.pdf', ?1, 200, ?2, ?2)",
+                params![&hex, t0],
+            )
+            .unwrap();
+            for (hid, page_idx) in [("hl-live", 12i64), ("hl-deleted", 20i64)] {
+                tx.execute(
+                    "INSERT INTO library_highlights (
+                        id, book_id, page_index, rects_json, color_key, quoted_text, note_text,
+                        term_tags_json, created_ms, updated_ms, deleted_at_ms
+                     ) VALUES (?1, 'book-1', ?2, '[]', 'teal', 'Quote', '', '[]', ?3, ?3, NULL)",
+                    params![hid, page_idx, t0],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+
+        let make_card = |conn: &mut Connection, payload: serde_json::Value| {
+            crate::flashcards::create_flashcard(
+                conn,
+                serde_json::from_value(payload).unwrap(),
+                t0 + 10,
+            )
+            .unwrap()
+            .id
+        };
+        let c_active_q = make_card(
+            &mut c,
+            serde_json::json!({
+                "front": "Câu active",
+                "back": "A",
+                "cardType": "basic",
+                "sourceKind": "qbank",
+                "sourceQuestionId": 1
+            }),
+        );
+        let c_archived_q = make_card(
+            &mut c,
+            serde_json::json!({
+                "front": "Câu archived",
+                "back": "B",
+                "cardType": "basic",
+                "sourceKind": "qbank",
+                "sourceQuestionId": 2
+            }),
+        );
+        let c_live_hl = make_card(
+            &mut c,
+            serde_json::json!({
+                "front": "Highlight sống",
+                "back": "C",
+                "cardType": "basic",
+                "sourceKind": "libraryHighlight",
+                "sourceHighlightId": "hl-live"
+            }),
+        );
+        let c_deleted_hl = make_card(
+            &mut c,
+            serde_json::json!({
+                "front": "Highlight xóa mềm",
+                "back": "D",
+                "cardType": "basic",
+                "sourceKind": "libraryHighlight",
+                "sourceHighlightId": "hl-deleted"
+            }),
+        );
+        let c_manual = make_card(
+            &mut c,
+            serde_json::json!({
+                "front": "Thẻ thủ công",
+                "back": "E",
+                "cardType": "basic"
+            }),
+        );
+        c.execute(
+            "UPDATE library_highlights SET deleted_at_ms = ?1 WHERE id = 'hl-deleted'",
+            [t0 + 20],
+        )
+        .unwrap();
+        c.execute("UPDATE srs_cards SET lapses = 3", []).unwrap();
+
+        let page = report(
+            &mut c,
+            Filter {
+                cards: true,
+                ..Default::default()
+            },
+            t0 + 1000,
+        )
+        .unwrap();
+        assert_eq!(page.total, 5);
+        let by_id: HashMap<&str, &Row> = page.rows.iter().map(|r| (r.id.as_str(), r)).collect();
+
+        let r_active = by_id[c_active_q.as_str()];
+        assert_eq!(r_active.source_question_id, Some(1));
+        assert_eq!(r_active.source_highlight_id, None);
+        assert_eq!(r_active.book_id, None);
+
+        let r_archived = by_id[c_archived_q.as_str()];
+        assert_eq!(r_archived.source_question_id, None);
+        assert_eq!(r_archived.book_id, None);
+
+        let r_live_hl = by_id[c_live_hl.as_str()];
+        assert_eq!(r_live_hl.source_question_id, None);
+        assert_eq!(r_live_hl.source_highlight_id.as_deref(), Some("hl-live"));
+        assert_eq!(r_live_hl.book_id.as_deref(), Some("book-1"));
+        assert_eq!(r_live_hl.book_title.as_deref(), Some("Miller Anesthesia"));
+        assert_eq!(r_live_hl.page_index, Some(12));
+
+        let r_deleted_hl = by_id[c_deleted_hl.as_str()];
+        assert_eq!(
+            r_deleted_hl.source_highlight_id.as_deref(),
+            Some("hl-deleted")
+        );
+        assert_eq!(r_deleted_hl.book_id, None);
+        assert_eq!(r_deleted_hl.book_title, None);
+        assert_eq!(r_deleted_hl.page_index, None);
+
+        let r_manual = by_id[c_manual.as_str()];
+        let manual_json = serde_json::to_value(r_manual).unwrap();
+        for key in [
+            "sourceQuestionId",
+            "sourceHighlightId",
+            "bookId",
+            "bookTitle",
+            "pageIndex",
+        ] {
+            assert!(
+                manual_json.get(key).is_none(),
+                "expected {key} to be omitted when None"
+            );
+        }
     }
 }

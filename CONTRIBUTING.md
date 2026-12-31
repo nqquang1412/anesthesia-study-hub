@@ -41,4 +41,4 @@ Bắt buộc xin phép Chủ dự án (`nqquang1412`) trước khi triển khai 
 ## 5. Tài liệu tham chiếu cho kỹ sư & AI Agents
 - [`AGENTS.md`](./AGENTS.md) — Điểm vào chuẩn hóa và `6` bất biến kiến trúc.
 - [`docs/RUNBOOK.md`](./docs/RUNBOOK.md) — Build, test, đóng gói Windows/Android, Local Git Hooks và chính sách QA artifacts.
-- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — Kiến trúc `5` Rust crates, `152` IPC commands và [bản đồ tra mã nguồn theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình).
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — Kiến trúc `5` Rust crates, `153` IPC commands và [bản đồ tra mã nguồn theo màn hình](./docs/ARCHITECTURE.md#7-tra-mã-nguồn-theo-màn-hình).

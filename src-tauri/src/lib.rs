@@ -526,6 +526,7 @@ pub fn run() {
             commands::flashcards::flashcard_list_cards,
             commands::flashcards::flashcard_list_by_question,
             commands::flashcards::flashcard_counts_by_book_highlights,
+            commands::flashcards::flashcard_counts_by_questions,
             commands::flashcards::flashcard_create_card,
             commands::flashcards::flashcard_update_card,
             commands::flashcards::flashcard_delete_card,
@@ -1027,7 +1028,7 @@ mod desktop_root_tests {
             registered.push(cmd_name);
         }
 
-        assert_eq!(registered.len(), 152, "expected 146 Phase 1 commands, 3 UI prefs commands, set_window_title, android_take_pending_saf_notice, and resource_pin");
+        assert_eq!(registered.len(), 153, "expected 146 Phase 1 commands, 3 UI prefs commands, set_window_title, android_take_pending_saf_notice, resource_pin, and flashcard_counts_by_questions");
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
         assert_eq!(backup_count, 8, "expected 8 backup_* commands");
@@ -1037,6 +1038,7 @@ mod desktop_root_tests {
             "set_window_title",
             "android_take_pending_saf_notice",
             "resource_pin",
+            "flashcard_counts_by_questions",
             "ui_prefs_get",
             "ui_prefs_set",
             "ui_prefs_reset",

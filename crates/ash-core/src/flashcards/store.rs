@@ -1205,6 +1205,54 @@ pub fn list_flashcard_counts_by_book_highlights(
         .map_err(FlashcardError::from)
 }
 
+/// Counts active non-OSCE flashcards grouped by `source_question_id`.
+pub fn list_flashcard_counts_by_questions(
+    conn: &Connection,
+    question_ids: &[i64],
+) -> Result<std::collections::BTreeMap<i64, u32>, FlashcardError> {
+    const SQL_IN_CHUNK_SIZE: usize = 500;
+
+    let unique_ids: Vec<i64> = question_ids
+        .iter()
+        .copied()
+        .filter(|&id| id > 0)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if unique_ids.is_empty() {
+        return Ok(std::collections::BTreeMap::new());
+    }
+
+    let mut counts = std::collections::BTreeMap::new();
+    for chunk in unique_ids.chunks(SQL_IN_CHUNK_SIZE) {
+        let placeholders = (1..=chunk.len())
+            .map(|i| format!("?{i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT f.source_question_id, COUNT(*)
+             FROM flashcards f
+             INNER JOIN flashcard_decks d ON d.id = f.deck_id
+             WHERE f.deleted_at_ms IS NULL
+               AND d.deleted_at_ms IS NULL
+               AND f.source_question_id IN ({placeholders})
+               AND json_type(f.source_ref_json, '$.osce') IS NULL
+             GROUP BY f.source_question_id"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(chunk.iter().copied()), |row| {
+            let question_id: i64 = row.get(0)?;
+            let count: i64 = row.get(1)?;
+            Ok((question_id, u32::try_from(count).unwrap_or(u32::MAX)))
+        })?;
+        for row in rows {
+            let (question_id, count) = row?;
+            counts.insert(question_id, count);
+        }
+    }
+    Ok(counts)
+}
+
 /// Lists active flashcards (optionally filtered to a single active deck).
 pub fn list_flashcards(
     conn: &Connection,

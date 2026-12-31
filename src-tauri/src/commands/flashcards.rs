@@ -7,8 +7,9 @@ use ash_core::flashcards::{
     FlashcardSourceKind, MAX_FLASHCARD_IMAGE_BYTES, UpdateFlashcardInput, create_deck,
     create_flashcard, delete_deck, delete_flashcard, ensure_default_deck, get_due_flashcard_queue,
     ingest_flashcard_image_bytes, ingest_flashcard_image_from_path, list_decks,
-    list_flashcard_counts_by_book_highlights, list_flashcards, list_flashcards_by_question,
-    review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
+    list_flashcard_counts_by_book_highlights, list_flashcard_counts_by_questions, list_flashcards,
+    list_flashcards_by_question, review_flashcard, set_flashcard_suspended, update_deck,
+    update_flashcard,
 };
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::srs::{SrsCardRecord, SrsRating, SrsReviewOutcome};
@@ -395,6 +396,35 @@ pub async fn flashcard_counts_by_book_highlights(
     })
     .await
     .map_err(|e| format!("join flashcard_counts_by_book_highlights failed: {e}"))?
+}
+
+pub(crate) fn list_flashcard_counts_by_questions_blocking(
+    db_manager: &DbManager,
+    question_ids: &[i64],
+) -> Result<std::collections::BTreeMap<String, u32>, String> {
+    db_manager.with_conn(|conn| {
+        list_flashcard_counts_by_questions(conn, question_ids)
+            .map(|counts| {
+                counts
+                    .into_iter()
+                    .map(|(qid, count)| (qid.to_string(), count))
+                    .collect()
+            })
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub async fn flashcard_counts_by_questions(
+    state: State<'_, AppState>,
+    question_ids: Vec<i64>,
+) -> Result<std::collections::BTreeMap<String, u32>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        list_flashcard_counts_by_questions_blocking(&db_manager, &question_ids)
+    })
+    .await
+    .map_err(|e| format!("join flashcard_counts_by_questions failed: {e}"))?
 }
 
 #[tauri::command]
@@ -900,6 +930,61 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        assert!(
+            list_flashcard_counts_by_questions_blocking(&db_manager, &[0, -1, 999])
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn flashcard_counts_by_questions_blocking_returns_string_keys() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+        let knowledge_index = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+        let knowledge_refresh_lock = Arc::new(Mutex::new(()));
+        let t0 = 1_750_000_000_000i64;
+
+        db_manager
+            .with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                     VALUES (1, 't', 'C', '2026-01-01T00:00:00Z')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                conn.execute(
+                    "INSERT INTO questions (id, source_id, external_id) VALUES (42, 1, 'Q42')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                Ok(())
+            })
+            .unwrap();
+
+        let payload: FlashcardCardPayload = serde_json::from_value(serde_json::json!({
+            "cardType": "basic",
+            "front": "Thuốc đối kháng opioid?",
+            "back": "Naloxone",
+            "sourceKind": "qbank",
+            "sourceQuestionId": 42
+        }))
+        .unwrap();
+        create_flashcard_blocking(
+            &db_manager,
+            &knowledge_index,
+            &knowledge_refresh_lock,
+            payload,
+            t0,
+        )
+        .unwrap();
+
+        let counts =
+            list_flashcard_counts_by_questions_blocking(&db_manager, &[42, 42, 0, -3, 999]).unwrap();
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts.get("42"), Some(&1));
     }
 
     #[test]
