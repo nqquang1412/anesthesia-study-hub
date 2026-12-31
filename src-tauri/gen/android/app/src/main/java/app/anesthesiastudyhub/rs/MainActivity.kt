@@ -32,6 +32,7 @@ import app.anesthesiastudyhub.bridge.PendingSafNoticeStore
 import app.anesthesiastudyhub.bridge.SafPickerHost
 import app.anesthesiastudyhub.bridge.SafPickerKind
 import app.anesthesiastudyhub.bridge.SafPickerTracker
+import app.anesthesiastudyhub.bridge.StagedMediaTempFiles
 import app.anesthesiastudyhub.bridge.SystemBarHost
 import app.anesthesiastudyhub.bridge.WebViewAxResetCoordinator
 import app.anesthesiastudyhub.bridge.applySystemBarTone
@@ -362,6 +363,10 @@ class MainActivity : TauriActivity(), SystemBarHost, SafPickerHost {
     if (savedInstanceState == null) {
       CameraTempFiles.cleanupStale(cacheDir)
     }
+    StagedMediaTempFiles.cleanupStale(
+      java.io.File(filesDir, "ash_data/tmp"),
+      maxAgeMs = if (!createdBefore && savedInstanceState == null) 0L else StagedMediaTempFiles.DEFAULT_STALE_MAX_AGE_MS,
+    )
     safPickerTracker.restore(
       requestKey = savedInstanceState?.getString(KEY_SAF_PENDING_REQUEST),
       kindWireId = savedInstanceState?.getString(KEY_SAF_PENDING_KIND),

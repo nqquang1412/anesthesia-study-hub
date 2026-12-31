@@ -57,6 +57,85 @@ object CameraTempFiles {
     }
 }
 
+/**
+ * Dọn tệp ảnh tạm (`media_stage_<uuid>.*` và dạng cũ `<uuid>.*`) do chính ứng dụng
+ * tạo trong `ash_data/tmp`, bảo vệ các tệp đang xử lý nền (`inFlightNames`) và tuyệt
+ * đối không chạm tệp khôi phục/sao lưu hay tạo mới thư mục `tmp` khi chưa tồn tại.
+ */
+object StagedMediaTempFiles {
+    const val PREFIX = "media_stage_"
+    const val DEFAULT_STALE_MAX_AGE_MS = 15L * 60L * 1000L
+
+    private val RESERVED_PREFIXES = arrayOf(
+        "pending_restore",
+        "backup_saf_",
+        "pre_restore_",
+        "restore_stage_",
+        "backup_stage_",
+        "rescue_",
+        "recovery_verify_",
+        "preflight_db_",
+        "drive_book_",
+        "ash_backup_",
+        "ash_sync_",
+    )
+
+    private val OWNED_MEDIA_STAGE_REGEX = Regex(
+        "^(?:media_stage_)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\.(?:png|jpg|webp|part|jpg\\.part)$",
+    )
+
+    private val inFlightNames = ConcurrentHashMap.newKeySet<String>()
+
+    fun markInFlight(fileName: String) {
+        inFlightNames.add(fileName)
+    }
+
+    fun unmarkInFlight(fileName: String) {
+        inFlightNames.remove(fileName)
+    }
+
+    fun isOwnedMediaStageFileName(name: String): Boolean {
+        if (RESERVED_PREFIXES.any { name.startsWith(it) }) return false
+        return OWNED_MEDIA_STAGE_REGEX.matches(name)
+    }
+
+    fun cleanupStale(
+        tmpDir: File,
+        nowMs: Long = System.currentTimeMillis(),
+        maxAgeMs: Long = DEFAULT_STALE_MAX_AGE_MS,
+    ) {
+        if (!tmpDir.exists() || !tmpDir.isDirectory) return
+        val canonicalTmpDir = try {
+            tmpDir.canonicalFile
+        } catch (_: Exception) {
+            return
+        }
+        val children = tmpDir.listFiles() ?: return
+        for (file in children) {
+            if (!file.isFile) continue
+            val name = file.name
+            if (!isOwnedMediaStageFileName(name)) continue
+            if (inFlightNames.contains(name)) continue
+            val isRegularChild = try {
+                val canonicalFile = file.canonicalFile
+                canonicalFile.parentFile == canonicalTmpDir && canonicalFile.name == name
+            } catch (_: Exception) {
+                false
+            }
+            if (!isRegularChild) continue
+            if (maxAgeMs > 0L) {
+                val lm = file.lastModified()
+                if (lm <= 0L || nowMs - lm < maxAgeMs) continue
+            }
+            try {
+                file.delete()
+            } catch (_: Exception) {
+                // Bỏ qua nếu hệ thống chưa nhả tệp tạm; lần dọn kế tiếp sẽ xử lý.
+            }
+        }
+    }
+}
+
 internal fun <T> launchFirstAvailableIntent(
     candidates: List<T>,
     launch: (T) -> Unit,
@@ -91,6 +170,74 @@ object PendingSafNoticeStore {
 
     fun clear() {
         pending.set(null)
+    }
+}
+
+/**
+ * Phiên đồng bộ vòng đời giữa luồng chính (Activity lifecycle) và luồng nền (`ioExecutor`)
+ * khi stage ảnh chọn/chụp vào `ash_data/tmp`. Bảo đảm xóa tệp tạm mồ côi, chặn bàn giao
+ * kết quả về Rust khi Activity đã đóng/tạo lại, và ghi `PendingSafNoticeStore` tối đa 1 lần.
+ */
+class StagedMediaSession(
+    val kind: SafPickerKind,
+    private val isHostAlive: () -> Boolean,
+    private val onRecordNotice: (SafPickerKind) -> Unit = PendingSafNoticeStore::record,
+) {
+    private val lock = Any()
+    private var closed = false
+    private var recreated = false
+    private var completed = false
+    private var noticeRecorded = false
+
+    val isClosed: Boolean
+        get() = synchronized(lock) { closed }
+
+    fun onHostDestroyed(changingConfigurations: Boolean) {
+        synchronized(lock) {
+            if (completed) return
+            closed = true
+            if (changingConfigurations) {
+                recreated = true
+                if (!noticeRecorded) {
+                    noticeRecorded = true
+                    onRecordNotice(kind)
+                }
+            }
+        }
+    }
+
+    fun completeOrCleanup(
+        destFile: File,
+        hostChangingConfigurations: () -> Boolean = { false },
+        deliver: () -> Unit,
+        rejectClosed: () -> Unit,
+    ): Boolean {
+        val alive = synchronized(lock) {
+            val changing = hostChangingConfigurations()
+            val hostAlive = !closed && !changing && isHostAlive()
+            if (!hostAlive) {
+                closed = true
+                if ((recreated || changing) && !noticeRecorded) {
+                    noticeRecorded = true
+                    onRecordNotice(kind)
+                }
+                false
+            } else {
+                completed = true
+                true
+            }
+        }
+        if (!alive) {
+            try {
+                destFile.delete()
+            } catch (_: Exception) {
+                // Lần dọn ash_data/tmp kế tiếp sẽ thu hồi nếu hệ thống chưa nhả tệp.
+            }
+            rejectClosed()
+            return false
+        }
+        deliver()
+        return true
     }
 }
 
