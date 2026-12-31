@@ -56,6 +56,12 @@
   padding-inline: var(--space-16);
 }
 
+@media (width >= 1024px) {
+  .top-nav-bar {
+    padding-inline: var(--space-24);
+  }
+}
+
 .top-nav-brand {
   font-family: var(--font-serif);
   font-weight: 600;
@@ -102,21 +108,13 @@
   background: var(--surface-active);
 }
 
-/* Mục đang mở có nền nhấn riêng, kể cả khi rê chuột, để không lẫn với mục đang rê. */
+/* Mục đang mở dùng nền nhấn mềm đồng nhất (bỏ gạch chân trùng), giữ rõ kể cả khi rê chuột. */
 .top-nav-link[aria-current="page"],
 .top-nav-link[aria-current="page"]:hover:not(:disabled) {
   background: var(--accent-soft);
   color: var(--accent-on-soft);
   font-weight: 600;
-}
-
-.top-nav-link[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  inset: auto var(--space-10) 0;
-  height: 3px;
-  border-radius: var(--radius-2) var(--radius-2) 0 0;
-  background: var(--accent);
+  box-shadow: var(--inset-top);
 }
 
 .top-nav-ico {
@@ -250,10 +248,16 @@
 .top-nav-display-btn:focus-visible,
 .top-nav-display-btn[aria-expanded="true"],
 .top-nav-settings:hover:not(:disabled),
-.top-nav-settings:focus-visible,
-.top-nav-settings[aria-current="page"] {
+.top-nav-settings:focus-visible {
   background: var(--bg-raised);
   color: var(--text-primary);
+}
+
+.top-nav-settings[aria-current="page"],
+.top-nav-settings[aria-current="page"]:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+  box-shadow: var(--inset-top);
 }
 
 .top-nav-display-btn:active:not(:disabled),
@@ -269,15 +273,6 @@
   .top-nav-settings {
     transition: none;
   }
-}
-
-.top-nav-settings[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  inset: auto var(--space-8) 0;
-  height: 3px;
-  border-radius: var(--radius-2) var(--radius-2) 0 0;
-  background: var(--accent);
 }
 
 .top-nav-display-popover {

@@ -1460,7 +1460,7 @@ test('RM-17d · khóa thang chữ toàn kho (<= 9 cỡ chữ, <= 60 caption <13p
     ['src/features/dashboard/TodayHero.tsx', 'className="today-heading text-display"', 'className="today-heading text-[11px]"', 'cỡ chữ tùy ý'],
     ['src/features/resources/resources.css', 'font-weight: 600;', 'font-weight: 700;', 'độ đậm 700'],
     ['src/features/workbench/examResults.css', 'font-weight: 600;', 'font-weight: 650;', 'độ đậm 700'],
-    ['src/styles/components/bookshelf.css', 'font-size: var(--type-caption);', 'font: 600 10.5px/1.3 var(--font-mono);', 'shorthand font'],
+    ['src/styles/components/bookshelf.css', 'font-family: var(--font-serif);', 'font: 600 10.5px/1.3 var(--font-mono);', 'shorthand font'],
     ['src/styles/components/workbench.css', 'font-family: var(--font-serif);', 'font-family: var(--font-mono);', 'mono trong CSS'],
   ]) {
     const res = await mutate(file, s => s.replace(target, replacement));

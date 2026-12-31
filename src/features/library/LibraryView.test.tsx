@@ -1211,9 +1211,100 @@ describe('LibraryView · trở về tủ sách', () => {
     }
     check(cover(ninth.id));
     check(cover(tenth.id));
-    expect(cover(ninth.id).getAttribute('aria-label')).toMatch(/Tr\. 4 Sách thử Bản .*10% 40 tr\. · 2 ghi chú/);
+    expect(cover(ninth.id).getAttribute('aria-label')).toMatch(/Sách thử Bản .*Tr\. 4 10% 40 tr\. · 2 ghi chú/);
     await act(async () => { cover(ninth.id).querySelector('img')!.dispatchEvent(new Event('error')); });
     check(cover(ninth.id));
+  });
+
+  it('#489 · Bàn đọc tiếp 1 chạm, lọc Đang đọc/Ghi chú, sắp xếp A–Z, xóa từ khóa và Bottom Sheet trên Android dọc', async () => {
+    const recentBook = {
+      ...makeBook('11111111-aaaa-4aaa-8aaa-111111111111', 'Zeta Atlas Siêu âm'),
+      authors: 'Paul Winston, Daniel Vincent',
+      citationAliases: ['Winston Atlas'],
+      lastReadPageIndex: 11,
+      lastOpenedMs: 2000,
+      highlightCount: 3,
+    };
+    const peerBook = {
+      ...makeBook('22222222-bbbb-4bbb-8bbb-222222222222', 'Alpha Guyton Sinh lý'),
+      authors: 'John E. Hall',
+      citationAliases: ['Guyton 15'],
+      lastReadPageIndex: 4,
+      lastOpenedMs: 1000,
+      highlightCount: 0,
+    };
+    const unreadBook = {
+      ...makeBook('33333333-cccc-4ccc-8ccc-333333333333', 'Barash Gây mê Lâm sàng'),
+      authors: 'Bruce F. Cullen',
+      lastReadPageIndex: null,
+      lastOpenedMs: null,
+      highlightCount: 0,
+    };
+
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    const oldWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 752, writable: true });
+    try {
+      await mount([recentBook, peerBook, unreadBook]);
+
+      // 1) Bàn đọc tiếp hiển thị sách gần nhất + nút CTA chính duy nhất + sách mở song song.
+      const desk = shelf().querySelector<HTMLElement>('[data-testid="bookshelf-resume-desk"]')!;
+      expect(desk).not.toBeNull();
+      expect(desk.textContent).toContain('Zeta Atlas Siêu âm');
+      expect(desk.textContent).toContain('Đọc tiếp tr. 12');
+      expect(desk.textContent).toContain('Guyton 15');
+      expect(shelf().querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+      // Chưa mở không hiện rãnh progressbar thừa; chỉ 2 sách đã đọc có rãnh tiến độ trên thẻ.
+      expect(shelf().querySelectorAll('.bookshelf-grid progress.book-cover-groove')).toHaveLength(2);
+      expect(shelf().textContent).not.toContain('Chưa mở');
+
+      // 2) Lọc Ghi chú chỉ giữ 1 cuốn và tạm ẩn Bàn đọc tiếp.
+      const hlFilter = [...shelf().querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+        (b) => b.textContent?.includes('Ghi chú'),
+      )!;
+      await click(hlFilter);
+      expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+      expect(shelf().querySelector('[data-testid="bookshelf-resume-desk"]')).toBeNull();
+
+      // Quay lại Tất cả và sắp xếp A–Z.
+      const allFilter = [...shelf().querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+        (b) => b.textContent?.trim() === 'Tất cả',
+      )!;
+      await click(allFilter);
+      await click(shelf().querySelector<HTMLButtonElement>('[data-testid="bookshelf-sort-btn"]')!);
+      const titles = [...shelf().querySelectorAll('.book-cover-title')].map((el) => el.textContent);
+      expect(titles[0]).toBe('Alpha Guyton Sinh lý');
+
+      // 3) Ô lọc hiển thị nút xóa nhanh 48dp khi có chữ.
+      await filter('Barash');
+      expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+      const clearBtn = shelf().querySelector<HTMLButtonElement>('button[aria-label="Xóa từ khóa tìm kiếm"]')!;
+      expect(clearBtn).not.toBeNull();
+      await click(clearBtn);
+      expect(search().value).toBe('');
+      expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(3);
+
+      // 4) Trên Android dọc 752px, bấm nút ⋮ mở Bottom Sheet có đủ Mở giáo trình / Sửa thông tin / Xóa sách.
+      await click(shelf().querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${unreadBook.id}"]`)!);
+      const sheet = shelf().querySelector<HTMLElement>('.shelf-action-sheet')!;
+      expect(sheet).not.toBeNull();
+      const sheetMenu = sheet.querySelector<HTMLElement>('[role="menu"]')!;
+      expect(sheetMenu).not.toBeNull();
+      expect(sheetMenu.textContent).toContain('Mở giáo trình');
+      expect(sheetMenu.querySelector(`button[aria-label="Sửa thông tin ${unreadBook.title}"]`)).not.toBeNull();
+      expect(sheetMenu.querySelector(`button[aria-label="Xóa sách ${unreadBook.title}"]`)).not.toBeNull();
+      await act(async () => {
+        expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+      });
+      expect(shelf().querySelector('.shelf-action-sheet')).toBeNull();
+
+      // 5) Bấm CTA Đọc tiếp mở đúng sách gần nhất.
+      await click(shelf().querySelector<HTMLButtonElement>('[data-testid="bookshelf-resume-primary-btn"]')!);
+      expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(recentBook.id);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+      ua.mockRestore();
+    }
   });
 
   it('Back đóng form sạch trả focus về tùy chọn đúng cuốn khi hai cuốn trùng tên', async () => {

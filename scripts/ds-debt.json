@@ -6,7 +6,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 12,
+    "container": 11,
     "radius": 7,
     "duration": 5,
     "easing": 3,
@@ -17,7 +17,6 @@
     "src/components/PdfSpikeViewer.tsx": 3,
     "src/features/flashcards/SwipeableClozeStack.tsx": 1,
     "src/features/knowledge/MobileEvidenceSheet.tsx": 1,
-    "src/features/library/LibraryBookshelf.tsx": 1,
     "src/features/library/LibrarySidebar.tsx": 1,
     "src/features/library/PdfBottomScrubber.tsx": 1,
     "src/features/library/PdfPageCanvas.tsx": 5,
@@ -48,9 +47,6 @@
     },
     "src/features/knowledge/MobileEvidenceSheet.tsx": {
       "style": ["834e89beb306544d910110f2"]
-    },
-    "src/features/library/LibraryBookshelf.tsx": {
-      "style": ["6baae1c2fa8926e96e08f9d7"]
     },
     "src/features/library/LibrarySidebar.tsx": {
       "style": ["e6b652060bcc1b8287a79bdc"]
@@ -88,11 +84,6 @@
     "src/features/workbench/examResults.css": {
       "spacing-mixed": ["0ccb0e9a355b7c9ffa4e9dc5","9cb5947dfd701eac1839108f"]
     },
-    "src/styles/components/bookshelf.css": {
-      "@container": ["4d086e64e079205a25593cba"],
-      "hex": ["e10a83d9fa8750197d05cfc4","f4f7abf41289860b813e41b8"],
-      "stylelint": ["2888b560087bb1d79852b50d","d888ea78d8850b05e5d81037"]
-    },
     "src/styles/components/control-states.css": {
       "min-height-48": ["3e20d49164be6936bf1318d1","f749282bad9ae055b261a79a"],
       "stylelint": ["e57c004d72759646bd74be37"]
@@ -114,9 +105,6 @@
     "src/styles/components/ime.css": {
       "min-height-48": ["86eeb7044ef3cd7700e13a1c","e8210ddf14fb517d9f512b96","f84a33e074294744a7755bba"],
       "spacing-mixed": ["fb4d9a4494d0c86badf3e842"]
-    },
-    "src/styles/components/mobile-navigation.css": {
-      "min-height-48": ["ea500700dbfdd756e381e863"]
     },
     "src/styles/components/mobile-review-layout.css": {
       "min-height-48": ["31c92aee89c430774a9bb165","3c0d2561a3252f303bdde8c7","c8fff6d368316be8ffe1c667"]

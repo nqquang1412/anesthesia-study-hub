@@ -407,10 +407,10 @@ it('RM-16d1 · chống tràn thẻ Tủ sách, bo góc .pdf-quick-pill nhiều h
   expect(caption.get('max-width')).toBe('100%');
   expect(caption.get('min-width')).toBe('0');
   expect(caption.get('overflow')).toBe('hidden');
-  const metaRow = declsOf('.book-museum-caption .shelf-badge-text');
+  const metaRow = declsOf('.book-card-meta');
   expect(metaRow.get('min-width')).toBe('0');
   expect(metaRow.get('flex-wrap')).toBe('wrap');
-  const metaTruncate = declsOf('.book-museum-caption .shelf-badge-text > .truncate');
+  const metaTruncate = declsOf('.book-card-meta > .truncate');
   expect(metaTruncate.get('min-width')).toBe('0');
   expect(metaTruncate.get('max-width')).toBe('100%');
   const progress = declsOf('.shelf-progress-label');
