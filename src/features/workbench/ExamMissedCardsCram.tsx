@@ -71,6 +71,22 @@ function isDriftError(err: unknown): boolean {
   );
 }
 
+async function closeCramSessionBestEffort(
+  sessionId: string | null,
+  gen: number,
+): Promise<void> {
+  if (!sessionId || !isStoreGenerationCurrent(gen)) return;
+  try {
+    await invoke<ExamMissedCardView | null>('studio_card_action', {
+      action: 'close',
+      session: sessionId,
+      turn: 0,
+    });
+  } catch {
+    // Bỏ qua lỗi phụ khi hoàn nguyên phiên RAM best-effort để giữ nguyên lỗi gốc.
+  }
+}
+
 export function ExamMissedCardsCram({
   session,
   missedCount,
@@ -301,14 +317,21 @@ export function ExamMissedCardsCram({
       setDriftNotice(null);
       setCardError(null);
 
+      let openedSessionId: string | null = null;
       try {
         const res = await runStoreWrite(
           gen,
           () => ashApi.studioExamMissedCardsCram(targetSessionId, expectedPlan),
           isStillCurrent,
         );
-        if (!res.executed || !isStillCurrent()) return;
-        if (!res.value.plan.session) {
+        if (!res.executed) return;
+        openedSessionId = res.value.plan.session?.trim() ? res.value.plan.session : null;
+        if (!isStillCurrent()) {
+          await closeCramSessionBestEffort(openedSessionId, gen);
+          return;
+        }
+        if (!openedSessionId) {
+          startAction.resetVisual();
           setConfirmError('Chưa mở được phiên ôn thẻ. Hãy thử lại.');
           return;
         }
@@ -316,15 +339,22 @@ export function ExamMissedCardsCram({
           action: 'get',
           turn: 0,
         });
-        if (!isStillCurrent()) return;
-        setSummary(res.value);
-        setPreviewOpen(false);
+        if (!isStillCurrent()) {
+          await closeCramSessionBestEffort(openedSessionId, gen);
+          return;
+        }
         if (card) {
+          setSummary(res.value);
+          setPreviewOpen(false);
           setActiveCard(card);
         } else {
+          await closeCramSessionBestEffort(openedSessionId, gen);
+          startAction.resetVisual();
+          if (!isStillCurrent()) return;
           setConfirmError('Hiện không còn thẻ phù hợp để ôn.');
         }
       } catch (err) {
+        await closeCramSessionBestEffort(openedSessionId, gen);
         startAction.resetVisual();
         if (!isStillCurrent()) return;
         if (isStrictExamError(err)) {
