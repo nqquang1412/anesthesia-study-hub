@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 560" width="1280" height="560" role="img" aria-label="Tổng quan Anesthesia Study Hub RS v0.6.0">
+  <defs>
+    <clipPath id="ov-vi-clip">
+      <rect x="2" y="2" width="1276" height="556" rx="20"/>
+    </clipPath>
+    <linearGradient id="ov-vi-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070B14"/>
+      <stop offset="50%" stop-color="#0C172C"/>
+      <stop offset="100%" stop-color="#172E5A"/>
+    </linearGradient>
+    <radialGradient id="ov-vi-glow-a" cx="0.76" cy="0.32" r="0.62">
+      <stop offset="0%" stop-color="#2E64C7" stop-opacity="0.46"/>
+      <stop offset="52%" stop-color="#163268" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#070B14" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ov-vi-glow-b" cx="0.18" cy="0.82" r="0.48">
+      <stop offset="0%" stop-color="#1D4B6E" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#070B14" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ov-vi-arc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3C70CE" stop-opacity="0.04"/>
+      <stop offset="42%" stop-color="#6EA6FF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#9AC4FF" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="ov-vi-pill-border" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4B80E8"/>
+      <stop offset="50%" stop-color="#6EA8FF"/>
+      <stop offset="100%" stop-color="#2F59A8"/>
+    </linearGradient>
+    <linearGradient id="ov-vi-frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#334B78"/>
+      <stop offset="100%" stop-color="#1B2945"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#ov-vi-clip)">
+    <rect x="0" y="0" width="1280" height="560" fill="url(#ov-vi-bg)"/>
+    <rect x="0" y="0" width="1280" height="560" fill="url(#ov-vi-glow-a)"/>
+    <rect x="0" y="0" width="1280" height="560" fill="url(#ov-vi-glow-b)"/>
+
+    <path d="M 468 562 Q 620 148 1284 48 L 1284 562 Z" fill="#0B162C" fill-opacity="0.30"/>
+    <path d="M 468 562 Q 620 148 1284 48" fill="none" stroke="url(#ov-vi-arc)" stroke-width="2.0"/>
+    <path d="M 516 562 Q 656 184 1284 90" fill="none" stroke="#4D81DE" stroke-opacity="0.10" stroke-width="1"/>
+
+    <g fill="#DDE8FF">
+      <circle cx="602" cy="58" r="1.4" opacity="0.28"/>
+      <circle cx="718" cy="40" r="1.1" opacity="0.22"/>
+      <circle cx="842" cy="72" r="1.6" opacity="0.32"/>
+      <circle cx="968" cy="48" r="1.0" opacity="0.20"/>
+      <circle cx="1096" cy="84" r="1.5" opacity="0.26"/>
+      <circle cx="1208" cy="52" r="1.2" opacity="0.24"/>
+      <circle cx="520" cy="144" r="1.1" opacity="0.18"/>
+      <circle cx="486" cy="272" r="1.3" opacity="0.20"/>
+      <circle cx="1226" cy="236" r="1.2" opacity="0.22"/>
+      <circle cx="1188" cy="462" r="1.4" opacity="0.20"/>
+    </g>
+
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 0 510 H 112 L 126 501 L 138 510 H 158 L 166 520 L 178 474 L 190 526 L 200 510 H 236 L 254 497 L 272 510 H 412 L 426 501 L 438 510 H 458 L 466 520 L 478 474 L 490 526 L 500 510 H 536 L 554 497 L 572 510 H 712 L 726 501 L 738 510 H 758 L 766 520 L 778 474 L 790 526 L 800 510 H 836 L 854 497 L 872 510 H 1012 L 1026 501 L 1038 510 H 1058 L 1066 520 L 1078 474 L 1090 526 L 1100 510 H 1136 L 1154 497 L 1172 510 H 1280" stroke="#4CA87A" stroke-opacity="0.25" stroke-width="1.8"/>
+      <path d="M 0 532 H 84 L 96 506 H 214 L 226 532 H 384 L 396 506 H 514 L 526 532 H 684 L 696 506 H 814 L 826 532 H 984 L 996 506 H 1114 L 1126 532 H 1280" stroke="#E09F3E" stroke-opacity="0.16" stroke-width="1.5"/>
+      <path d="M 0 546 C 36 546, 52 518, 72 522 C 92 526, 98 538, 128 538 C 164 538, 178 546, 212 546 C 248 546, 264 518, 284 522 C 304 526, 310 538, 340 538 C 376 538, 390 546, 424 546 C 460 546, 476 518, 496 522 C 516 526, 522 538, 552 538 C 588 538, 602 546, 636 546 C 672 546, 688 518, 708 522 C 728 526, 734 538, 764 538 C 800 538, 814 546, 848 546 C 884 546, 900 518, 920 522 C 940 526, 946 538, 976 538 C 1012 538, 1026 546, 1060 546 C 1096 546, 1112 518, 1132 522 C 1152 526, 1158 538, 1188 538 C 1224 538, 1238 546, 1280 546" stroke="#4AA3DF" stroke-opacity="0.18" stroke-width="1.5"/>
+    </g>
+
+    <g>
+      <rect x="72" y="64" width="42" height="42" rx="11" fill="#0E1B33" stroke="#3F6EC6" stroke-width="1.3"/>
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M93 72 V83 M93 83 L88 87 M93 83 L98 87" stroke="#DCE8FF" stroke-width="1.6"/>
+        <path d="M89.5 79 C85 76, 80.5 80, 80 87.5 C79.5 93.5, 82 96, 86 95 C89 94, 90 91, 90 86 Z" fill="#A5C4FF" fill-opacity="0.26" stroke="#C8DCFF" stroke-width="1.2"/>
+        <path d="M96.5 79 C101 76, 105.5 80, 106 87.5 C106.5 93.5, 104 96, 100 95 C97 94, 96 91, 96 86 Z" fill="#A5C4FF" fill-opacity="0.26" stroke="#C8DCFF" stroke-width="1.2"/>
+        <path d="M77.5 91 H86 L88.5 87.5 L91.5 94.5 L94.5 83 L97 92 L98.5 91 H108.5" stroke="#57D18C" stroke-width="1.4"/>
+      </g>
+      <text x="128" y="92" fill="#EEF2F8" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.3">Anesthesia Study Hub</text>
+      <line x1="356" y1="85" x2="430" y2="85" stroke="#5F82C2" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="6 5"/>
+      <text x="444" y="90" fill="#8FB0E6" font-family="'JetBrains Mono', Consolas, ui-monospace, monospace" font-size="14" font-weight="600">04 / 04</text>
+    </g>
+
+    <text x="72" y="218" fill="#FFFFFF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="-0.9">Giải nén là học ngay.</text>
+    <text x="72" y="276" fill="#BBD4FF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="-0.9">100% ngoại tuyến.</text>
+    <text x="72" y="324" fill="#9BB2D8" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="400">QBank FSRS-5, giáo trình PDF nặng và 51 học liệu GMHS.</text>
+
+    <rect x="72" y="370" width="490" height="72" rx="14" fill="#091120" fill-opacity="0.92" stroke="url(#ov-vi-pill-border)" stroke-width="1.6"/>
+    <text x="317" y="413" text-anchor="middle" font-family="'JetBrains Mono', Consolas, ui-monospace, monospace" font-size="19" font-weight="500">
+      <tspan fill="#67C796" font-weight="700">&gt;</tspan>
+      <tspan fill="#F1F5FB"> ash-app.exe</tspan>
+      <tspan fill="#7D98C4">  ·  </tspan>
+      <tspan fill="#A5C4FF">v0.6.0 Portable &amp; APK</tspan>
+    </text>
+
+    <g>
+      <text x="642" y="106" fill="#C4D3EC" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="600">Nền tảng hỗ trợ</text>
+      <line x1="642" y1="122" x2="1208" y2="122" stroke="#2D4675" stroke-width="1"/>
+
+      <g transform="translate(642, 150)">
+        <g transform="translate(0, 5)" fill="#5CA8FF">
+          <rect x="0" y="4" width="16" height="16" rx="2"/>
+          <rect x="19" y="4" width="16" height="16" rx="2"/>
+          <rect x="0" y="23" width="16" height="16" rx="2"/>
+          <rect x="19" y="23" width="16" height="16" rx="2"/>
+        </g>
+        <text x="52" y="22" fill="#FFFFFF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.3">Windows 10 / 11</text>
+        <text x="52" y="45" fill="#94ABCF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="400">x64 Portable (.zip)</text>
+      </g>
+
+      <g transform="translate(946, 150)">
+        <g transform="translate(0, 5)" fill="#57D18C">
+          <path d="M4 29 A15 15 0 0 1 34 29 Z"/>
+          <line x1="10" y1="12" x2="6" y2="6" stroke="#57D18C" stroke-width="2.6" stroke-linecap="round"/>
+          <line x1="28" y1="12" x2="32" y2="6" stroke="#57D18C" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="13" cy="21" r="2.2" fill="#0B162C"/>
+          <circle cx="25" cy="21" r="2.2" fill="#0B162C"/>
+          <rect x="4" y="32" width="30" height="5" rx="2.5" opacity="0.65"/>
+        </g>
+        <text x="52" y="22" fill="#FFFFFF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.3">Android</text>
+        <text x="52" y="45" fill="#94ABCF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="400">Phone &amp; Tablet (arm64)</text>
+      </g>
+    </g>
+
+    <g>
+      <text x="642" y="266" fill="#C4D3EC" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="600">Động cơ học tập y khoa lõi</text>
+      <line x1="642" y1="282" x2="1208" y2="282" stroke="#2D4675" stroke-width="1"/>
+
+      <g transform="translate(642, 314)">
+        <rect x="0" y="6" width="40" height="40" rx="10" fill="#14294D" stroke="#3159A1" stroke-width="1"/>
+        <path d="M9 28 H14 L18 18 L22 35 L26 24 L29 28 H31" fill="none" stroke="#7BA7FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="54" y="21" fill="#FFFFFF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.2">FSRS-5 QBank</text>
+        <text x="54" y="43" fill="#94ABCF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14">Tutor · Exam · Luyện nháp</text>
+      </g>
+
+      <g transform="translate(946, 314)">
+        <rect x="0" y="6" width="40" height="40" rx="10" fill="#102C2A" stroke="#266958" stroke-width="1"/>
+        <g transform="translate(0, 4)" fill="none" stroke="#67C796" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 13 H17 C19 13, 20 14, 20 16 V31 C20 29, 18.5 28, 17 28 H10 Z"/>
+          <path d="M30 13 H23 C21 13, 20 14, 20 16 V31 C20 29, 21.5 28, 23 28 H30 Z"/>
+        </g>
+        <text x="54" y="21" fill="#FFFFFF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.2">PDFium 650MB+</text>
+        <text x="54" y="43" fill="#94ABCF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14">Split View &amp; Highlight 5 màu</text>
+      </g>
+
+      <g transform="translate(642, 396)">
+        <rect x="0" y="6" width="40" height="40" rx="10" fill="#2A2416" stroke="#755B24" stroke-width="1"/>
+        <g transform="translate(0, 4)" fill="none" stroke="#F0B840" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="18" cy="20" r="6.5"/>
+          <line x1="23" y1="25" x2="29" y2="31"/>
+        </g>
+        <text x="54" y="21" fill="#FFFFFF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.2">SQLite FTS5</text>
+        <text x="54" y="43" fill="#94ABCF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14">Tìm xuyên sách có/không dấu</text>
+      </g>
+
+      <g transform="translate(946, 396)">
+        <rect x="0" y="6" width="40" height="40" rx="10" fill="#182034" stroke="#3B4D70" stroke-width="1"/>
+        <rect x="9" y="16" width="22" height="3.8" rx="1.9" fill="#EAB308"/>
+        <rect x="9" y="22" width="22" height="3.8" rx="1.9" fill="#60A5FA"/>
+        <rect x="9" y="28" width="22" height="3.8" rx="1.9" fill="#F05252"/>
+        <rect x="9" y="34" width="22" height="3.8" rx="1.9" fill="#C084FC"/>
+        <text x="54" y="21" fill="#FFFFFF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.2">OSCE &amp; ISO 26825</text>
+        <text x="54" y="43" fill="#94ABCF" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14">51 học liệu · Image Occlusion</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="2" y="2" width="1276" height="556" rx="20" fill="none" stroke="url(#ov-vi-frame)" stroke-width="1.5"/>
+</svg>

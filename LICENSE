@@ -1,0 +1,80 @@
+Personal & Non-Commercial Educational License
+Giấy phép Sử dụng Cá nhân & Học tập Phi thương mại
+
+Copyright (c) 2026 nqquang1412. All rights reserved.
+
+------------------------------------------------------------------------
+PHẦN TIẾNG VIỆT (Bản dịch tham chiếu — quy ước PO-20)
+------------------------------------------------------------------------
+
+1. Phạm vi cho phép
+   Chủ dự án (nqquang1412) cho phép cá nhân tải xuống, cài đặt và sử dụng
+   các bản đóng gói phát hành chính thức của Anesthesia Study Hub RS
+   (Windows Portable và Android APK) hoàn toàn nhằm mục đích tự học, ôn
+   thi và nghiên cứu cá nhân phi thương mại trong lĩnh vực Gây mê Hồi sức.
+
+2. Các hành vi không được phép
+   Trừ khi có chấp thuận rõ ràng bằng văn bản từ chủ sở hữu bản quyền
+   (nqquang1412), giấy phép này KHÔNG cấp quyền:
+   - Sử dụng mã nguồn, tài liệu hoặc bản đóng gói vào mục đích thương mại,
+     kinh doanh, giảng dạy có thu phí hoặc dịch vụ SaaS;
+   - Sao chép, phân phối lại, đóng gói lại, bán lại hoặc tái cấp phép mã
+     nguồn, bản nhị phân và tài sản đồ họa của dự án;
+   - Đóng gói kèm tài liệu giáo trình có bản quyền bên thứ ba hoặc dữ liệu
+     bệnh nhân thực tế (PHI/PII) dưới danh nghĩa dự án.
+
+3. Tuyên bố miễn trừ trách nhiệm y khoa (non-CDS)
+   Anesthesia Study Hub RS CHỈ phục vụ mục đích học tập và ôn thi y khoa
+   cá nhân. Ứng dụng KHÔNG phải thiết bị y tế, KHÔNG phải hệ thống hỗ trợ
+   quyết định lâm sàng (CDS), và KHÔNG thay thế phác đồ điều trị, hướng
+   dẫn chuyên môn hay phán đoán lâm sàng trực tiếp trên bệnh nhân.
+
+4. Bảo đảm
+   PHẦN MỀM ĐƯỢC CUNG CẤP "NGUYÊN TRẠNG" ("AS IS"), KHÔNG KÈM BẤT KỲ BẢO
+   ĐẢM NÀO DÙ RÕ RÀNG HAY NGỤ Ý. TÁC GIẢ KHÔNG CHỊU TRÁCH NHIỆM VỚI MỌI
+   THIỆT HẠI TRỰC TIẾP HOẶC GIÁN TIẾP PHÁT SINH TỪ VIỆC SỬ DỤNG PHẦN MỀM.
+
+5. Thư viện & Font bên thứ ba
+   Các font chữ tự đóng gói (Inter, JetBrains Mono, Literata) tuân theo
+   SIL Open Font License 1.1 (xem public/licenses/). Các thư viện mã nguồn
+   mở của Rust, Tauri, React và PDFium tuân theo giấy phép riêng của từng
+   dự án gốc.
+
+------------------------------------------------------------------------
+ENGLISH VERSION
+------------------------------------------------------------------------
+
+1. Permitted Use
+   The copyright holder (nqquang1412) grants individuals permission to
+   download, install, and use official release binaries of Anesthesia Study
+   Hub RS (Windows Portable and Android APK) solely for personal,
+   non-commercial medical study and exam preparation.
+
+2. Restrictions
+   Unless explicitly authorized in writing by the copyright holder
+   (nqquang1412), you may NOT:
+   - Use the source code, documentation, or binaries for any commercial
+     purpose, paid teaching service, or hosted SaaS offering;
+   - Redistribute, repackage, sell, or sublicense the source code,
+     binaries, or visual assets of this repository;
+   - Bundle copyrighted third-party textbooks or protected patient health
+     information (PHI/PII) under the project name.
+
+3. Medical Disclaimer (non-CDS)
+   Anesthesia Study Hub RS is strictly an educational study tool for
+   personal exam preparation. It is NOT a medical device, NOT a clinical
+   decision support (CDS) system, and does NOT replace clinical guidelines,
+   hospital protocols, or professional medical judgment on real patients.
+
+4. No Warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES,
+   OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+5. Third-Party Components
+   Bundled typefaces (Inter, JetBrains Mono, Literata) are licensed under
+   the SIL Open Font License 1.1 (see public/licenses/). Open-source Rust,
+   Tauri, React, and PDFium dependencies remain governed by their
+   respective upstream licenses.
