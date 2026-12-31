@@ -1,8 +1,8 @@
 import { useAndroidAxReset } from './app/androidAxReset';
 import { useBackNavigation } from './lib/backStack';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentType, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { SectionDrafts, useSectionDrafts } from './components/ConfirmDialog';
-import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
+import { AppShell, PRIMARY_NAV_ITEMS, type AppSection, type RestoreNoticeKind } from './app/AppShell';
 import {
   normalizeUiFontScale,
   stepUiFontScale,
@@ -10,23 +10,20 @@ import {
   UiPrefsContext,
   useUiPrefs,
 } from './lib/uiPrefs';
-import { CommandPalette } from './app/CommandPalette';
-import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
+import type { ResourceInitialTarget } from './features/resources/Resources';
 import {
   DashboardView,
   type DashboardUiState,
   type LessonLaunchRequest,
 } from './features/dashboard/DashboardView';
 import { clampQuickStudyCount, isExamInProgress } from './features/dashboard/dashboardHelpers';
-import { FlashcardsView } from './features/flashcards/FlashcardsView';
-import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
-import { SettingsView, type SettingsTab } from './features/settings/SettingsView';
+import type { LibraryJumpTarget } from './features/library/LibraryView';
+import type { SettingsTab } from './features/settings/SettingsView';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import {
-  WorkbenchView,
-  type ActiveTutorSession,
-  type WorkbenchLaunchPreset,
-  type WorkbenchReturnContext,
+import type {
+  ActiveTutorSession,
+  WorkbenchLaunchPreset,
+  WorkbenchReturnContext,
 } from './features/workbench/WorkbenchView';
 import {
   isAltChordShortcut,
@@ -45,7 +42,6 @@ import {
   isStoreLockedError,
   subscribeAndroidSafPickerStart,
 } from './lib/restoreErrors';
-import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 import { clearAllDrafts } from './features/workbench/sessionDrafts';
 import {
   getStoreGeneration,
@@ -54,6 +50,82 @@ import {
   runStoreWrite,
   subscribeStoreGeneration,
 } from './lib/storeGeneration';
+
+function createLazySection<P extends object>(
+  loader: () => Promise<{ default: ComponentType<P> }>,
+) {
+  if (import.meta.env.MODE === 'test') {
+    let preloaded: ComponentType<P> | null = null;
+    const LazyComponent = lazy(loader);
+    const TestSyncSection = (props: P) => {
+      if (preloaded) {
+        const Resolved = preloaded;
+        return <Resolved {...props} />;
+      }
+      return <LazyComponent {...props} />;
+    };
+    return {
+      Component: TestSyncSection as ComponentType<P>,
+      preload: () =>
+        loader().then((mod) => {
+          preloaded = mod.default;
+        }),
+    };
+  }
+  return {
+    Component: lazy(loader) as ComponentType<P>,
+    preload: null,
+  };
+}
+
+const loadResources = () =>
+  import('./features/resources/Resources').then((m) => ({ default: m.Resources }));
+const loadWorkbenchView = () =>
+  import('./features/workbench/WorkbenchView').then((m) => ({ default: m.WorkbenchView }));
+const loadLibraryView = () =>
+  import('./features/library/LibraryView').then((m) => ({ default: m.LibraryView }));
+const loadFlashcardsView = () =>
+  import('./features/flashcards/FlashcardsView').then((m) => ({ default: m.FlashcardsView }));
+const loadSettingsView = () =>
+  import('./features/settings/SettingsView').then((m) => ({ default: m.SettingsView }));
+const loadSyncAndBackupPanel = () =>
+  import('./features/settings/SyncAndBackupPanel').then((m) => ({ default: m.SyncAndBackupPanel }));
+const loadCommandPalette = () =>
+  import('./app/CommandPalette').then((m) => ({ default: m.CommandPalette }));
+
+const resourcesSection = createLazySection(loadResources);
+const workbenchSection = createLazySection(loadWorkbenchView);
+const librarySection = createLazySection(loadLibraryView);
+const flashcardsSection = createLazySection(loadFlashcardsView);
+const settingsSection = createLazySection(loadSettingsView);
+const syncAndBackupSection = createLazySection(loadSyncAndBackupPanel);
+const commandPaletteSection = createLazySection(loadCommandPalette);
+
+const LazyResources = resourcesSection.Component;
+const LazyWorkbenchView = workbenchSection.Component;
+const LazyLibraryView = librarySection.Component;
+const LazyFlashcardsView = flashcardsSection.Component;
+const LazySettingsView = settingsSection.Component;
+const LazySyncAndBackupPanel = syncAndBackupSection.Component;
+const LazyCommandPalette = commandPaletteSection.Component;
+
+if (import.meta.env.MODE === 'test') {
+  await Promise.all([
+    resourcesSection.preload?.(),
+    workbenchSection.preload?.(),
+    librarySection.preload?.(),
+    flashcardsSection.preload?.(),
+    settingsSection.preload?.(),
+    syncAndBackupSection.preload?.(),
+    commandPaletteSection.preload?.(),
+  ]);
+}
+
+const sectionFallback = (
+  <div className="p-6 text-body" role="status" aria-live="polite">
+    Đang tải phân hệ…
+  </div>
+);
 
 interface RememberedTutorSession extends ActiveTutorSession {
   storeGeneration: number;
@@ -279,6 +351,7 @@ export function App() {
     };
   }, []);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
+  const [paletteMounted, setPaletteMounted] = useState<boolean>(false);
   const paletteOpenRef = useRef<boolean>(paletteOpen);
   paletteOpenRef.current = paletteOpen;
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
@@ -289,6 +362,10 @@ export function App() {
   const navigationLocked = isExamFocused || sessionOpening || examCheck !== 'ready' || !prefsReady;
   const navigationLockedRef = useRef(navigationLocked);
   navigationLockedRef.current = navigationLocked;
+  const paletteActive = paletteOpen && !navigationLocked;
+  useEffect(() => {
+    if (paletteActive) setPaletteMounted(true);
+  }, [paletteActive]);
   const [station, setStation] = useState<ResourceInitialTarget>();
   const [resourceReturnContext, setResourceReturnContext] = useState<ResourceReturnContext | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
@@ -1624,13 +1701,15 @@ export function App() {
       <main data-testid="app-rescue-mode" className="mx-auto max-w-3xl p-6">
         {restoreRejectedBanner}
         {preferenceNotice}
-        <SyncAndBackupPanel
-          rescueMode={true}
-          rescueNotice={storeLockError}
-          onDataChanged={handleSettingsDataChanged}
-          onRecoveryRequired={handleRecoveryRequired}
-          onRestoreRejected={handleRestoreRejected}
-        />
+        <Suspense fallback={sectionFallback}>
+          <LazySyncAndBackupPanel
+            rescueMode={true}
+            rescueNotice={storeLockError}
+            onDataChanged={handleSettingsDataChanged}
+            onRecoveryRequired={handleRecoveryRequired}
+            onRestoreRejected={handleRestoreRejected}
+          />
+        </Suspense>
       </main>
     );
   }
@@ -1659,8 +1738,8 @@ export function App() {
     (activeSection === 'resources' && practicingOsce) ||
     (activeSection === 'workbench' && (sessionActive || isExamFocused));
 
-  const settingsView = (
-    <SettingsView
+  const renderSettingsView = (notifyRestore?: (kind: RestoreNoticeKind) => void) => (
+    <LazySettingsView
       inDialog={settingsOpen}
       initialTab={settingsTab}
       settingsTabSeq={settingsTabSeq}
@@ -1673,7 +1752,10 @@ export function App() {
       onToggleSerif={toggleSerifReading}
       rescueMode={storeLockError !== null}
       rescueNotice={storeLockError}
-      onDataChanged={handleSettingsDataChanged}
+      onDataChanged={(cause, sessionId) => {
+        if (cause === 'restore' || cause === 'driveReset') notifyRestore?.(cause);
+        handleSettingsDataChanged(cause, sessionId);
+      }}
       onRecoveryRequired={handleRecoveryRequired}
       onRestoreRejected={handleRestoreRejected}
     />
@@ -1690,7 +1772,13 @@ export function App() {
         setSettingsTabSeq(seq => seq + 1);
       }}
       settingsOverlay={settingsOpen ? {
-        content: <>{settingsView}{restoreRejectedBanner}{preferenceNotice}</>,
+        content: (notifyRestore) => (
+          <>
+            <Suspense fallback={sectionFallback}>{renderSettingsView(notifyRestore)}</Suspense>
+            {restoreRejectedBanner}
+            {preferenceNotice}
+          </>
+        ),
         onClose: closeSettings,
       } : undefined}
       theme={theme}
@@ -1715,98 +1803,106 @@ export function App() {
     >
       <SectionDrafts.Provider key={restoreMountKey} value={sectionDrafts}>
         {(activeSection === 'resources' || activeSection === 'handbook') && !isExamFocused && (
-          <Resources
-            mode={activeSection === 'handbook' ? 'handbook' : 'osce'}
-            onModeChange={(nextMode) =>
-              handleSelectSection(nextMode === 'handbook' ? 'handbook' : 'resources')
-            }
-            onTabSynced={(resolved) =>
-              setSection((cur) =>
-                cur === 'resources' || cur === 'handbook'
-                  ? resolved === 'handbook'
-                    ? 'handbook'
-                    : 'resources'
-                  : cur,
-              )
-            }
-            initial={station}
-            onPracticeChange={setPracticingOsce}
-            onDataChanged={notifyDataChanged}
-            openBook={handleJumpToLibrary}
-            exit={() => handleSelectSection('dashboard')}
-            returnContextLabel={resourceReturnContext?.label ?? null}
-            onReturnToContext={resourceReturnContext ? handleReturnFromResources : undefined}
-          />
+          <Suspense fallback={sectionFallback}>
+            <LazyResources
+              mode={activeSection === 'handbook' ? 'handbook' : 'osce'}
+              onModeChange={(nextMode) =>
+                handleSelectSection(nextMode === 'handbook' ? 'handbook' : 'resources')
+              }
+              onTabSynced={(resolved) =>
+                setSection((cur) =>
+                  cur === 'resources' || cur === 'handbook'
+                    ? resolved === 'handbook'
+                      ? 'handbook'
+                      : 'resources'
+                    : cur,
+                )
+              }
+              initial={station}
+              onPracticeChange={setPracticingOsce}
+              onDataChanged={notifyDataChanged}
+              openBook={handleJumpToLibrary}
+              exit={() => handleSelectSection('dashboard')}
+              returnContextLabel={resourceReturnContext?.label ?? null}
+              onReturnToContext={resourceReturnContext ? handleReturnFromResources : undefined}
+            />
+          </Suspense>
         )}
         {activeSection === 'workbench' && (
-          <WorkbenchView
-            qbankRevision={settingsOpen ? null : qbankRevision}
-            selectedQuestionId={selectedQuestionId}
-            initialPreviewChecked={previewInitialChecked}
-            onSelectQuestionId={(id) => {
-              setSelectedQuestionId(id);
-              setPreviewInitialChecked(false);
-            }}
-            initialSessionId={initialSessionId}
-            initialSessionOrdinal={initialSessionOrdinal}
-            initialSessionSeq={initialSessionSeq}
-            initialLaunchPreset={launchPreset}
-            onJumpToLibrary={handleJumpToLibraryFromWorkbench}
-            onOpenFlashcard={handleOpenFlashcardFromPalette}
-            onOpenLibrary={() => handleSelectSection('library')}
-            onOpenResource={handleOpenResourceFromPalette}
-            onOpenSettings={handleOpenContentSettings}
-            activeLibraryBookId={activeBook?.id ?? null}
-            onSessionModeChange={setSessionActive}
-            onActiveSessionTitleChange={setActiveSessionTitle}
-            onSessionOpeningChange={setSessionOpening}
-            onFocusedModeChange={setIsExamFocused}
-            onReturnContextChange={handleWorkbenchReturnContextChange}
-            onActiveTutorSessionChange={handleActiveTutorSessionChange}
-            onDataChanged={notifyDataChanged}
-            onAutoStartShortfall={(actualCount) => {
-              showAppNotice(`Hiện còn ${actualCount.toLocaleString('vi-VN')} câu`);
-            }}
-            onAutoStartEmpty={() => {
-              clearActiveTutorSession();
-              setLaunchPreset(null);
-              setActiveSection('dashboard');
-              notifyDataChanged();
-              showAppNotice('Hiện không còn câu phù hợp. Đã cập nhật số liệu.');
-            }}
-          />
+          <Suspense fallback={sectionFallback}>
+            <LazyWorkbenchView
+              qbankRevision={settingsOpen ? null : qbankRevision}
+              selectedQuestionId={selectedQuestionId}
+              initialPreviewChecked={previewInitialChecked}
+              onSelectQuestionId={(id) => {
+                setSelectedQuestionId(id);
+                setPreviewInitialChecked(false);
+              }}
+              initialSessionId={initialSessionId}
+              initialSessionOrdinal={initialSessionOrdinal}
+              initialSessionSeq={initialSessionSeq}
+              initialLaunchPreset={launchPreset}
+              onJumpToLibrary={handleJumpToLibraryFromWorkbench}
+              onOpenFlashcard={handleOpenFlashcardFromPalette}
+              onOpenLibrary={() => handleSelectSection('library')}
+              onOpenResource={handleOpenResourceFromPalette}
+              onOpenSettings={handleOpenContentSettings}
+              activeLibraryBookId={activeBook?.id ?? null}
+              onSessionModeChange={setSessionActive}
+              onActiveSessionTitleChange={setActiveSessionTitle}
+              onSessionOpeningChange={setSessionOpening}
+              onFocusedModeChange={setIsExamFocused}
+              onReturnContextChange={handleWorkbenchReturnContextChange}
+              onActiveTutorSessionChange={handleActiveTutorSessionChange}
+              onDataChanged={notifyDataChanged}
+              onAutoStartShortfall={(actualCount) => {
+                showAppNotice(`Hiện còn ${actualCount.toLocaleString('vi-VN')} câu`);
+              }}
+              onAutoStartEmpty={() => {
+                clearActiveTutorSession();
+                setLaunchPreset(null);
+                setActiveSection('dashboard');
+                notifyDataChanged();
+                showAppNotice('Hiện không còn câu phù hợp. Đã cập nhật số liệu.');
+              }}
+            />
+          </Suspense>
         )}
 
         {activeSection === 'library' && (
-          <LibraryView
-            key={libraryMountKey}
-            initialBookId={initialBookId}
-            jumpTarget={jumpTarget}
-            returnToQuestion={libraryReturnContext}
-            onReturnToQuestion={handleReturnToQuestionFromLibrary}
-            onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
-            onActiveBookChange={setActiveBook}
-            onDataChanged={notifyDataChanged}
-            hideMobileChrome={hideMobileChrome}
-            onToggleMobileChrome={() => setHideMobileChrome((prev) => !prev)}
-            onSetMobileChromeHidden={setHideMobileChrome}
-          />
+          <Suspense fallback={sectionFallback}>
+            <LazyLibraryView
+              key={libraryMountKey}
+              initialBookId={initialBookId}
+              jumpTarget={jumpTarget}
+              returnToQuestion={libraryReturnContext}
+              onReturnToQuestion={handleReturnToQuestionFromLibrary}
+              onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
+              onActiveBookChange={setActiveBook}
+              onDataChanged={notifyDataChanged}
+              hideMobileChrome={hideMobileChrome}
+              onToggleMobileChrome={() => setHideMobileChrome((prev) => !prev)}
+              onSetMobileChromeHidden={setHideMobileChrome}
+            />
+          </Suspense>
         )}
 
         {activeSection === 'flashcards' && (
-          <FlashcardsView
-            onOpenStation={(id) => {
-              handleSelectSection('resources');
-              setStation({ id, seq: ++resourceSeqRef.current });
-            }}
-            onReviewFocus={setReviewFocus}
-            onDueCountChange={handleFlashcardDueCountChange}
-            onDataChanged={notifyDataChanged}
-            initialCardId={selectedFlashcardId}
-            initialCardSeq={initialCardSeq}
-            onJumpToQuestion={handleOpenQuestionFromPalette}
-            onJumpToLibrary={handleJumpToLibrary}
-          />
+          <Suspense fallback={sectionFallback}>
+            <LazyFlashcardsView
+              onOpenStation={(id) => {
+                handleSelectSection('resources');
+                setStation({ id, seq: ++resourceSeqRef.current });
+              }}
+              onReviewFocus={setReviewFocus}
+              onDueCountChange={handleFlashcardDueCountChange}
+              onDataChanged={notifyDataChanged}
+              initialCardId={selectedFlashcardId}
+              initialCardSeq={initialCardSeq}
+              onJumpToQuestion={handleOpenQuestionFromPalette}
+              onJumpToLibrary={handleJumpToLibrary}
+            />
+          </Suspense>
         )}
 
         {activeSection === 'dashboard' && (
@@ -1833,29 +1929,35 @@ export function App() {
         )}
       </SectionDrafts.Provider>
 
-      {activeSection === 'settings' && settingsView}
+      {activeSection === 'settings' && (
+        <Suspense fallback={sectionFallback}>{renderSettingsView()}</Suspense>
+      )}
       {!settingsOpen && restoreRejectedBanner}
       {!settingsOpen && preferenceNotice}
 
-      <CommandPalette
-        onOpenContentSettings={handleOpenContentSettings}
-        isOpen={paletteOpen && !navigationLocked}
-        onClose={() => setPaletteOpen(false)}
-        onSelectSection={handleSelectSection}
-        onOpenPage={(id, page, highlight, rects) => {
-          handleJumpToLibrary(id, page, highlight, rects);
-          setPaletteOpen(false);
-        }}
-        onOpenBook={handleOpenBookFromPalette}
-        onOpenQuestion={handleOpenQuestionFromPalette}
-        onOpenFlashcard={handleOpenFlashcardFromPalette}
-        onOpenResource={handleOpenResourceFromPalette}
-        onToggleTheme={toggleTheme}
-        onToggleSerif={toggleSerifReading}
-        theme={theme}
-        serifReading={serifReading}
-        strictExam={isExamFocused}
-      />
+      {(paletteMounted || paletteActive) && (
+        <Suspense fallback={null}>
+          <LazyCommandPalette
+            onOpenContentSettings={handleOpenContentSettings}
+            isOpen={paletteActive}
+            onClose={() => setPaletteOpen(false)}
+            onSelectSection={handleSelectSection}
+            onOpenPage={(id, page, highlight, rects) => {
+              handleJumpToLibrary(id, page, highlight, rects);
+              setPaletteOpen(false);
+            }}
+            onOpenBook={handleOpenBookFromPalette}
+            onOpenQuestion={handleOpenQuestionFromPalette}
+            onOpenFlashcard={handleOpenFlashcardFromPalette}
+            onOpenResource={handleOpenResourceFromPalette}
+            onToggleTheme={toggleTheme}
+            onToggleSerif={toggleSerifReading}
+            theme={theme}
+            serifReading={serifReading}
+            strictExam={isExamFocused}
+          />
+        </Suspense>
+      )}
     </AppShell>
   );
   return <UiPrefsContext.Provider value={context}>{shell}</UiPrefsContext.Provider>;

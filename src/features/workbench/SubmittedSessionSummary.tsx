@@ -2,17 +2,11 @@ import './workbenchControls.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronDown, Layers, Play, RotateCcw } from 'lucide-react';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
+import { isCardCountsRecord } from '../../lib/cardCounts';
 import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
 import { ashApi, type StudySessionItemNavDto, type StudySessionSummaryDto } from '../../lib/tauriApi';
 import { busyButtonProps, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { submittedStatus } from './QuestionNav';
-
-function isCardCountsRecord(value: unknown): value is Record<string, number> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.values(value).every(
-    (count) => typeof count === 'number' && Number.isFinite(count) && count >= 0,
-  );
-}
 
 export interface SubmittedSessionSummaryProps {
   session: StudySessionSummaryDto;

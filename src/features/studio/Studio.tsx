@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChartNoAxesColumn, ChevronDown, X } from 'lucide-react';
 import { useBackLayer } from '../../lib/backStack';
+import { isCardCountsRecord } from '../../lib/cardCounts';
 import { useModal } from '../../lib/useModal';
 import { requestLeave } from '../../components/ConfirmDialog';
 import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
@@ -64,13 +65,6 @@ function resolveRowQuestionId(row: Row, isCards: boolean): number | null {
     return row.questionId;
   }
   return /^\d+$/.test(row.id) ? Number(row.id) : null;
-}
-
-function isCardCountsRecord(value: unknown): value is Record<string, number> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.values(value).every(
-    (count) => typeof count === 'number' && Number.isFinite(count) && count >= 0,
-  );
 }
 
 function parsePositiveId(value: unknown): number | null {
@@ -178,6 +172,7 @@ function Report({
   const prevCountsIdsKeyRef = useRef<string | null>(null);
   const prevCountsRefreshRef = useRef(0);
   const hasCardCountsRef = useRef(false);
+  const paneRef = useRef<HTMLDivElement>(null);
   const clozePanel = useRef<HTMLDivElement>(null);
   const clozeTrigger = useRef<HTMLButtonElement | null>(null);
   const unmountedRef = useRef(false);
@@ -186,8 +181,18 @@ function Report({
     if (clozeSeed) {
       clozePanel.current?.focus({ preventScroll: true });
     } else if (clozeTrigger.current) {
-      clozeTrigger.current.focus({ preventScroll: true });
+      const trigger = clozeTrigger.current;
       clozeTrigger.current = null;
+      if (trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
+      } else {
+        const dialog = paneRef.current?.closest('dialog.studio-dialog');
+        const fallback =
+          dialog?.querySelector<HTMLButtonElement>('.studio-list .studio-row-actions button:not(:disabled)') ??
+          dialog?.querySelector<HTMLButtonElement>('[aria-label="Lọc theo thẻ FSRS-5"] button[aria-checked="true"]:not(:disabled)') ??
+          dialog?.querySelector<HTMLButtonElement>('[aria-label="Lọc theo thẻ FSRS-5"] button:not(:disabled)');
+        fallback?.focus({ preventScroll: true });
+      }
     }
   }, [clozeSeed]);
 
@@ -630,7 +635,7 @@ function Report({
       </div>
     );
   return (
-    <div className="studio-pane studio-report">
+    <div ref={paneRef} className="studio-pane studio-report">
       <div className="studio-report-head">
         <header>
           <h2>Điểm yếu</h2>

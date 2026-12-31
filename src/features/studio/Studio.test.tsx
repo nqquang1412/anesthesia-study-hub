@@ -607,7 +607,10 @@ it('#496 · Studio chỉ đếm thẻ của trang hiện tại, hiện huy hiệ
   await act(async () => {
     root.render(<Studio key="counts-loop" resume={vi.fn()} onOpenQuestion={vi.fn()} />);
   });
-  host.querySelector('dialog')!.showModal = vi.fn();
+  const countsDialog = host.querySelector('dialog')!;
+  countsDialog.showModal = vi.fn(() => {
+    countsDialog.open = true;
+  });
   await click('Điểm yếu');
   await flush();
 
@@ -629,15 +632,23 @@ it('#496 · Studio chỉ đếm thẻ của trang hiện tại, hiện huy hiệ
   expect(host.querySelectorAll('.studio-list article')).toHaveLength(48);
 
   // "Chọn 10 mục đầu" chỉ chọn 10 dòng đang hiển thị (102, 104..112) và idempotent.
-  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="studio-select-first-10"]')!.click());
+  const selectFirst10Btn = host.querySelector<HTMLButtonElement>('[data-testid="studio-select-first-10"]')!;
+  await act(async () => selectFirst10Btn.click());
   expect(host.querySelector('footer [role="status"]')?.textContent).toContain('Đã chọn 10');
-  const checkedTitles = [...host.querySelectorAll('.studio-list article')]
-    .filter(a => a.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
-    .map(a => a.querySelector('strong')?.textContent);
+  const getCheckedTitles = () =>
+    [...host.querySelectorAll('.studio-list article')]
+      .filter(a => a.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
+      .map(a => a.querySelector('strong')?.textContent);
+  const checkedTitles = getCheckedTitles();
   expect(checkedTitles).toHaveLength(10);
   expect(checkedTitles[0]).toBe('Câu 102');
   expect(checkedTitles).not.toContain('Câu 101');
   expect(checkedTitles).not.toContain('Câu 103');
+
+  // Bấm lần thứ 2 liên tiếp vẫn giữ nguyên đúng 10 mục đã chọn (idempotent).
+  await act(async () => selectFirst10Btn.click());
+  expect(host.querySelector('footer [role="status"]')?.textContent).toContain('Đã chọn 10');
+  expect(getCheckedTitles()).toEqual(checkedTitles);
 
   // Lưu Cloze cho câu 102 -> đồng bộ lại ngay, câu 102 rời nhóm "Chưa có thẻ" (48 -> 47).
   const firstClozeBtn = [...host.querySelectorAll<HTMLButtonElement>('.studio-row-actions button')].find(
@@ -653,6 +664,10 @@ it('#496 · Studio chỉ đếm thẻ của trang hiện tại, hiện huy hiệ
   await act(async () => drawer.querySelector<HTMLButtonElement>('[aria-label="Đóng khung tạo thẻ"]')!.click());
   expect(host.querySelectorAll('.studio-list article')).toHaveLength(47);
   expect(withoutCardRadio.textContent).toContain('Chưa có thẻ (47)');
+  // Nút trigger gốc đã rời DOM khi câu 102 rời nhóm "Chưa có thẻ" -> focus vẫn nằm trong dialog.studio-dialog.
+  const studioDialog = host.querySelector('dialog.studio-dialog')!;
+  expect(document.activeElement).not.toBe(document.body);
+  expect(studioDialog.contains(document.activeElement)).toBe(true);
 
   // Quay lại "Tất cả" thấy ngay badge "Đã có 1 thẻ" trên câu 102.
   const allRadio = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc theo thẻ FSRS-5"] button')][0];
@@ -931,13 +946,17 @@ it('#496 · Xoay Red Magic Astra giữ bộ lọc "Chưa có thẻ" & InlineCloz
   const saveBtn = [...host.querySelectorAll<HTMLButtonElement>('.inline-cloze-drawer button')].find(b =>
     b.textContent?.includes('Lưu vào FSRS'),
   )!;
+  let e1!: KeyboardEvent;
+  let e2!: KeyboardEvent;
   await act(async () => {
-    const e1 = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    e1 = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     Object.defineProperty(e1, 'isComposing', { value: true });
     saveBtn.dispatchEvent(e1);
-    const e2 = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true });
+    e2 = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true });
     saveBtn.dispatchEvent(e2);
   });
+  expect(e1.defaultPrevented).toBe(true);
+  expect(e2.defaultPrevented).toBe(true);
   expect(ashApi.flashcardCreateCard).not.toHaveBeenCalled();
 
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Đóng khung tạo thẻ"]')!.click());

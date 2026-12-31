@@ -190,6 +190,35 @@ describe('#496 · MissedItems & SubmittedSessionSummary', () => {
     expect(withoutRadio.textContent).toContain('Chưa có thẻ (1)');
   });
 
+  it('từ chối payload sai kiểu (null, số thực, số âm), báo trung thực và khóa lọc Chưa có thẻ', async () => {
+    const invalidPayloads: unknown[] = [null, { '101': 1.5 }, { '101': -1 }];
+    const items = [makeItem(1, 101), makeItem(2, 102)];
+
+    for (let i = 0; i < invalidPayloads.length; i += 1) {
+      mockedApi.flashcardCountsByQuestions.mockResolvedValueOnce(
+        invalidPayloads[i] as Record<string, number>,
+      );
+      await act(async () => {
+        root.render(
+          <MissedItems
+            key={`invalid-${i}`}
+            items={items}
+            isSessionBusy={false}
+            onJumpToItem={vi.fn()}
+            onCreateClozeForItem={vi.fn()}
+          />,
+        );
+      });
+      await flush();
+
+      expect(host.textContent).toContain('Chưa xác định số thẻ.');
+      const withoutRadio = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Lọc câu sai theo thẻ FSRS-5"] button')][1];
+      expect(withoutRadio.textContent).toContain('Chưa có thẻ (—)');
+      expect(withoutRadio.disabled).toBe(true);
+      expect(host.querySelectorAll('[data-testid^="missed-item-"]')).toHaveLength(2);
+    }
+  });
+
   it('ExamResults truyền missedCardsRefreshSeq xuống MissedItems', async () => {
     mockedApi.flashcardCountsByQuestions
       .mockResolvedValueOnce({})
