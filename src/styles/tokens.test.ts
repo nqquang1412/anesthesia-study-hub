@@ -813,6 +813,10 @@ it('RM-28 AVD · chống vỡ cột Ghi chú cá nhân fs200, chống dính chev
   expect(declsOf(examResultsCss, '.exam-bento-hero', '(width >= 50rem)').get('grid-column')).toBe('span 7');
   expect(declsOf(examResultsCss, '.exam-bento-topics', '(width >= 50rem)').get('grid-column')).toBe('span 7');
   expect(declsOf(examResultsCss, '.exam-topic-name').get('overflow-wrap')).toBe('break-word');
+  // #524 review fixes: badge tương phản trên cả Dark Hybrid & viền thanh 0% yếu nhất
+  expect(declsOf(examResultsCss, '.exam-weakest-badge').get('color')).toBe('var(--btn-primary-fg)');
+  expect(declsOf(examResultsCss, '.exam-topic-card.is-weakest .exam-rate-svg').get('border')).toBe('1px solid var(--warn)');
+  expect(declsOf(examResultsCss, '.exam-score-ring-label').get('position')).toBe('absolute');
 });
 
 it('RM-35 · .ash-btn[data-state="busy"], .ash-progressbar và skeleton Tài liệu giữ 0 motion khi reduced-motion và không dùng màu cứng', () => {

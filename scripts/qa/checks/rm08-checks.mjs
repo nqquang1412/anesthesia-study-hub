@@ -125,20 +125,20 @@ test('RM08 · Về Thiết lập ở y=187 và 156 chạm được ngay, vẫn t
   }
 });
 
-test('RM08 Windows · cần đủ tỷ lệ, aria-sort, tóm tắt không cuộn và tương phản cả hai phía viền', () => {
+test('RM08 Windows · cần đủ tỷ lệ, chú thích sắp xếp, tóm tắt không cuộn và tương phản cả hai phía viền', () => {
   const color = { foreground:'rgb(0, 0, 0)',layers:['rgb(255, 255, 255)'] };
   assert.equal(contrast(color).ratio,21);
   const dom = {
     rows:topics.map((name,i) => ({ name,rate:rates[i],badges:i ? [] : ['Yếu nhất'] })),
     totals:['Đúng: 2 câu','Sai: 1 câu','Bỏ trống: 1 câu'],heading:'Theo chuyên đề',
-    sort:[{ column:true,index:1,value:'ascending',header:'Đúng / tổng' }],
+    sortNote:'Xếp theo tỷ lệ đúng từ thấp đến cao. Thời gian chỉ tính trên các câu có ghi nhận.',
     summary:{ count:1,afterHeading:true,text:'Yếu nhất: Đường thở · ' + rates[0],area:{ fullyVisible:true,scrolled:[] } },
     scroll:{ top:0,left:0 },badge:{ count:1,text:'Yếu nhất',rendered:true,inFirstHeader:true },
     bar:{ rendered:true,borderWidth:'1px',borderStyle:'solid',fillWidth:0 },
     colors:{ summary:color,badge:color,barTrack:color,barPaper:color },
   };
   assert.equal(assess(dom).status,'PASS');
-  assert.equal(assess({...dom,sort:[]}).status,'FAIL');
+  assert.equal(assess({...dom,sortNote:''}).status,'FAIL');
   assert.equal(assess({...dom,scroll:{top:1}}).status,'FAIL');
   dom.colors.barPaper = { ...color,foreground:'rgb(220, 220, 220)' };
   assert.equal(assess(dom).checks.barContrast,false);

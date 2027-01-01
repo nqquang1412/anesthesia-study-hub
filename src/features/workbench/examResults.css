@@ -64,7 +64,16 @@
 }
 
 .exam-score-ring {
+  position: relative;
+  width: 6rem;
+  height: 6rem;
   flex-shrink: 0;
+}
+
+.exam-score-ring-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .exam-score-ring-track {
@@ -81,14 +90,32 @@
 .exam-score-ring.is-mid .exam-score-ring-fill { stroke: var(--warn); }
 .exam-score-ring.is-low .exam-score-ring-fill { stroke: var(--danger); }
 
+.exam-score-ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-8);
+  text-align: center;
+  pointer-events: none;
+}
+
 .exam-score-ring-pct {
-  fill: var(--text-primary);
-  font-size: var(--type-body);
+  color: var(--text-primary);
+  font-size: var(--type-label);
+  line-height: 1.1;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .exam-score-ring-sub {
-  fill: var(--text-muted);
+  color: var(--text-muted);
   font-size: var(--type-caption);
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .exam-hero-metrics {
@@ -176,7 +203,7 @@
   padding: var(--space-1) var(--space-6);
   border-radius: var(--radius-4);
   background: var(--warn);
-  color: var(--surface-paper-bg);
+  color: var(--btn-primary-fg);
   font-size: var(--type-caption);
   line-height: var(--type-caption-lh);
   font-weight: 600;
@@ -235,6 +262,8 @@
   display: block;
   width: 100%;
   height: 6px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
 }
 
 .exam-rate-track {
@@ -243,6 +272,11 @@
 
 .exam-rate-fill {
   fill: var(--ok);
+}
+
+.exam-topic-card.is-weakest .exam-rate-svg {
+  height: 8px;
+  border: 1px solid var(--warn);
 }
 
 .exam-topic-card.is-weakest .exam-rate-fill {

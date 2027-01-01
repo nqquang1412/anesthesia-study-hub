@@ -1209,6 +1209,36 @@ describe('Kết quả Thi thử (RM-08)', () => {
   it('#523 · hiển thị nhãn trung thực khi chỉ có câu bỏ trống và 0 câu sai', async () => {
     await open([['Đường thở', null], ['Đường thở', true]]);
     expect(container!.querySelector('[data-testid="summary-tutor-missed-btn"]')?.textContent?.trim()).toBe('Tạo phiên Gia sư từ câu bỏ trống');
+    expect(container!.querySelector('.exam-score-ring')?.classList.contains('is-mid')).toBe(true);
+  });
+
+  it('#523 · đổi màu ExamScoreRing theo ngưỡng và đặt children đúng tile hero / followup', async () => {
+    await open([['Đường thở', true], ['Đường thở', true], ['Đường thở', true], ['Đường thở', true]]);
+    expect(container!.querySelector('.exam-score-ring')?.classList.contains('is-good')).toBe(true);
+    expect(container!.querySelector('.exam-bento-followup')).toBeNull();
+    expect(container!.querySelector('.exam-bento-hero .ash-paper-surface')).toBeNull();
+    expect(container!.querySelector('.exam-bento-hero')?.classList.contains('ash-paper-surface')).toBe(false);
+
+    await act(async () => root!.render(null));
+    await open([['Đường thở', false], ['Đường thở', false], ['Đường thở', true]]);
+    expect(container!.querySelector('.exam-score-ring')?.classList.contains('is-low')).toBe(true);
+    expect(container!.querySelector('.exam-bento-followup')).not.toBeNull();
+
+    // Khi totalItems không khớp tổng đúng/sai/trống (complete=false), không vẽ vòng điểm hay thanh tỷ lệ giả.
+    const base = makeTutorState(true);
+    const badNav = [
+      { ...base.navItems[0], sessionItemId: 301, itemOrdinal: 1, questionId: 351, isCorrect: true, isUnanswered: false },
+      { ...base.navItems[0], sessionItemId: 302, itemOrdinal: 2, questionId: 352, isCorrect: false, isUnanswered: false },
+    ];
+    mockedApi.studyGetSessionState.mockResolvedValueOnce({
+      session: { ...base.session, id: 'exam-incomplete', mode: 'exam', status: 'submitted', totalItems: 2, correctCount: 0, incorrectCount: 0, unansweredCount: 0, answeredCount: 0, scorePercent: null },
+      navItems: badNav,
+      activeItem: { ...makeTutorItem(true, 1), ...badNav[0] },
+    });
+    await act(async () => root!.render(<WorkbenchView key="exam-incomplete" initialSessionId="exam-incomplete" />));
+    expect(container!.querySelector('.exam-score-ring')).toBeNull();
+    expect(container!.querySelector('.exam-composition')).toBeNull();
+    expect(container!.textContent).toContain('Chưa đủ dữ liệu để tính điểm');
   });
 
   it.each([true, false])('lọc đúng tập, nhảy theo số câu gốc và đi tiếp trong bộ lọc (desktop=%s)', async desktop => {
@@ -4948,6 +4978,17 @@ describe('WorkbenchView', () => {
     expect(strikeButtons[2].getAttribute('aria-pressed')).toBe('false');
     expect(optButtons[2].classList.contains('is-struck')).toBe(false);
     expect(optButtons[2].getAttribute('aria-label')).toMatch(/^C /);
+
+    // Gạch bỏ phương án B đang được chọn (giữ nhất quán trạng thái DOM)
+    await act(async () => {
+      strikeButtons[1].click();
+    });
+    expect(strikeButtons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(optButtons[1].getAttribute('aria-label')).toMatch(/^B .+ \(đã gạch bỏ\)$/);
+    await act(async () => {
+      strikeButtons[1].click();
+    });
+    expect(strikeButtons[1].getAttribute('aria-pressed')).toBe('false');
 
     // Pick option A and submit -> inline PO06 verdict, rationales A-D, Điểm cốt lõi, Lệch nguồn; split pane stays closed
     await act(async () => {

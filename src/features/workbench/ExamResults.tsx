@@ -39,45 +39,38 @@ function renderTopicScore(row: TopicScore) {
 
 function ExamScoreRing({ correct, total }: { correct: number; total: number }) {
   const pct = total > 0 ? Math.min(100, Math.max(0, (100 * correct) / total)) : 0;
-  const radius = 36;
+  const radius = 40;
   const circumference = 2 * Math.PI * radius;
   const dash = Math.round(((pct / 100) * circumference) * 10) / 10;
   const circRounded = Math.round(circumference * 10) / 10;
   const ringToneClass =
     pct >= 75 ? 'is-good' : pct >= 50 ? 'is-mid' : 'is-low';
   return (
-    <svg
-      className={`exam-score-ring ${ringToneClass}`}
-      width="88"
-      height="88"
-      viewBox="0 0 88 88"
-      aria-hidden="true"
-    >
-      <circle cx="44" cy="44" r={radius} strokeWidth="8" className="exam-score-ring-track" />
-      {dash > 0 && (
-        <circle
-          cx="44"
-          cy="44"
-          r={radius}
-          strokeWidth="8"
-          className="exam-score-ring-fill"
-          strokeDasharray={`${dash} ${circRounded}`}
-          transform="rotate(-90 44 44)"
-        />
-      )}
-      <text
-        x="44"
-        y="42"
-        textAnchor="middle"
-        className="exam-score-ring-pct"
-        fontWeight="600"
+    <div className={`exam-score-ring ${ringToneClass}`} aria-hidden="true">
+      <svg
+        className="exam-score-ring-svg"
+        width="96"
+        height="96"
+        viewBox="0 0 96 96"
       >
-        {formatPercentVi(pct)}
-      </text>
-      <text x="44" y="57" textAnchor="middle" className="exam-score-ring-sub">
-        {correct}/{total}
-      </text>
-    </svg>
+        <circle cx="48" cy="48" r={radius} strokeWidth="8" className="exam-score-ring-track" />
+        {dash > 0 && (
+          <circle
+            cx="48"
+            cy="48"
+            r={radius}
+            strokeWidth="8"
+            className="exam-score-ring-fill"
+            strokeDasharray={`${dash} ${circRounded}`}
+            transform="rotate(-90 48 48)"
+          />
+        )}
+      </svg>
+      <div className="exam-score-ring-label">
+        <span className="exam-score-ring-pct">{formatPercentVi(pct)}</span>
+        <span className="exam-score-ring-sub">{correct}/{total}</span>
+      </div>
+    </div>
   );
 }
 
@@ -145,7 +138,7 @@ export function ExamResults({
   const { session, navItems } = state;
   if (session.mode !== 'exam' || session.status !== 'submitted') return null;
   const { correctCount, incorrectCount, unansweredCount, totalItems } = session;
-  const { missed, flagged } = groups;
+  const { wrong, unanswered, missed, flagged } = groups;
   const hasList = navItems.length === totalItems && totalItems > 0;
   const rows = hasList ? topicScores(navItems) : [];
   const weakest = weakestTopics(rows);
@@ -161,9 +154,9 @@ export function ExamResults({
   const badW = totalItems > 0 ? (100 * incorrectCount) / totalItems : 0;
   const blankW = Math.max(0, 100 - okW - badW);
   const tutorBtnLabel =
-    incorrectCount === 0 && unansweredCount > 0
+    wrong.length === 0 && unanswered.length > 0
       ? 'Tạo phiên Gia sư từ câu bỏ trống'
-      : unansweredCount > 0
+      : unanswered.length > 0
         ? 'Tạo phiên Gia sư từ câu sai & trống'
         : 'Tạo phiên Gia sư từ câu sai';
   return (
@@ -177,7 +170,7 @@ export function ExamResults({
       </header>
       {followupError && <p role="alert">{followupError}</p>}
       <div className="exam-layout">
-        <div className="exam-paper exam-bento-hero ash-paper-surface">
+        <div className="exam-paper exam-bento-hero">
           {complete ? (
             <>
               <div className="exam-hero-top">

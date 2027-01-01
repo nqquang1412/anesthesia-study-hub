@@ -394,7 +394,7 @@
   }
   .study-steps { flex-direction: row; flex-wrap: wrap; }
   .study-steps > button { padding: var(--space-6) var(--space-8); }
-  .option-row.has-strike { grid-template-columns: minmax(0, 1fr) var(--control-min); }
+  .option-row.has-strike { grid-template-columns: minmax(0, 1fr) var(--control-touch); }
   .option-btn,
   .option-card.is-done { grid-template-columns: minmax(0, 1fr); }
   .option-rationale { grid-column: 1; }
