@@ -486,6 +486,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--btn-primary-fg` | `--accent-hover` | 10,54:1 | 11,48:1 | 11,48:1 | 10,54:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 8,07:1 | 9,49:1 | 9,49:1 | 8,07:1 |
 | `--btn-primary-fg` | `--due` | 6,85:1 | 9,37:1 | 9,37:1 | 6,85:1 |
+| `--btn-primary-fg` | `--warn` | 7,14:1 | 9,11:1 | 9,11:1 | 7,14:1 |
 | `--danger` | `--bg-card` | 7,12:1 | 6,97:1 | 6,97:1 | 7,12:1 |
 | `--danger` | `--bg-raised` | 6,51:1 | 6,57:1 | 6,57:1 | 6,51:1 |
 | `--danger` | `--danger-soft` | — | — | — | — |
@@ -498,12 +499,10 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--info` | `--info-soft` | — | — | — | — |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
 | `--ok` | `--bg-card` | 7,08:1 | 7,96:1 | 7,96:1 | 7,08:1 |
-| `--ok` | `--bg-recessed` | 6,30:1 | 8,40:1 | 8,40:1 | 6,30:1 |
 | `--ok` | `--ok-soft` | — | — | — | — |
 | `--reader-tone-night-fg` | `--reader-tone-night-bg` | 13,51:1 | 13,51:1 | 13,51:1 | 13,51:1 |
 | `--reader-tone-original-fg` | `--surface-paper-card` | 17,76:1 | 17,76:1 | 17,76:1 | 17,76:1 |
 | `--reader-tone-sepia-fg` | `--reader-tone-sepia-bg` | 14,01:1 | 14,01:1 | 14,01:1 | 14,01:1 |
-| `--surface-paper-bg` | `--warn` | 6,95:1 | 1,82:1 | 8,76:1 | 6,95:1 |
 | `--surface-paper-fg` | `--surface-paper-bg` | 15,55:1 | 15,55:1 | 14,60:1 | 15,55:1 |
 | `--text-muted` | `--bg-card` | 5,62:1 | 6,80:1 | 6,80:1 | 5,62:1 |
 | `--text-muted` | `--bg-page` | 5,47:1 | 7,60:1 | 7,60:1 | 5,47:1 |

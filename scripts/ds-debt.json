@@ -6,7 +6,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 5,
+    "container": 4,
     "radius": 7,
     "duration": 5,
     "easing": 3,
@@ -20,8 +20,7 @@
     "src/features/library/PdfBottomScrubber.tsx": 1,
     "src/features/library/PdfPageCanvas.tsx": 5,
     "src/features/library/PdfReaderPane.tsx": 2,
-    "src/features/studio/ImageEditorCanvas.tsx": 1,
-    "src/features/workbench/ExamResults.tsx": 4
+    "src/features/studio/ImageEditorCanvas.tsx": 1
   },
   "exceptions": [],
   "sites": {
@@ -66,20 +65,9 @@
     "src/features/studio/studio.css": {
       "@media": ["8a1948c954c238a69e0645bd","8ded6b77b508f98cc2a7a79a","fea57396c3b59c3ed210ee7a"]
     },
-    "src/features/workbench/ExamResults.tsx": {
-      "style": ["1f4a5d18f2ddc84c46e9eb8a","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e"]
-    },
-    "src/features/workbench/examResults.css": {
-      "spacing-mixed": ["0ccb0e9a355b7c9ffa4e9dc5","9cb5947dfd701eac1839108f"]
-    },
     "src/styles/components/control-states.css": {
       "min-height-48": ["3e20d49164be6936bf1318d1","f749282bad9ae055b261a79a"],
       "stylelint": ["e57c004d72759646bd74be37"]
-    },
-    "src/styles/components/evidence-sheet.css": {
-      "@container": ["89cdf89813a3047944cb3729"],
-      "@media": ["bf66d89916823f5497e60803"],
-      "min-height-48": ["184e081b6d207a1890a2cd6d","54c314ed33780dcfa30c2a0c"]
     },
     "src/styles/components/filter-chips.css": {
       "spacing": ["6615c1c547183ed707f2b07d"]

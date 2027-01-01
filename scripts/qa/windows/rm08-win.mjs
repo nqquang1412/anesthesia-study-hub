@@ -127,23 +127,23 @@ async function submit(page, plan, stage) {
 // Chạy trong WebView. Đọc trực tiếp để không cuộn do focus hoặc chụp một locator.
 export function readDOM(root) {
   const text = el => el?.innerText?.replace(/\s+/g, ' ').trim() ?? '';
-  const paper = root.querySelector('.exam-paper');
-  const table = paper?.querySelector('table');
+  const topicsSection = root.querySelector('.exam-bento-topics');
+  const cards = [...(topicsSection?.querySelectorAll('.exam-topic-card') ?? [])];
   const summaries = [...root.querySelectorAll('.exam-weakest-summary')];
   const summary = summaries[0];
   const badges = [...root.querySelectorAll('.exam-weakest-badge')];
   const badge = badges[0];
-  const trs = [...(table?.tBodies[0]?.rows ?? [])];
-  const rows = trs.map(tr => {
-    const header = tr.querySelector('th[scope=row]');
+  const rows = cards.map(card => {
+    const header = card.querySelector('.exam-topic-name');
     const label = header?.cloneNode(true);
     label?.querySelectorAll('.exam-weakest-badge').forEach(b => b.remove());
-    return { name: label?.textContent.replace(/\s+/g, ' ').trim() ?? '', rate: text(tr.cells[1]),
-      badges: [...tr.querySelectorAll('.exam-weakest-badge')].map(text) };
+    return { name: label?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+      rate: text(card.querySelector('.exam-topic-score')),
+      badges: [...card.querySelectorAll('.exam-weakest-badge')].map(text) };
   });
-  const weakRow = trs[rows.findIndex(row => row.name === 'Đường thở')];
-  const track = weakRow?.querySelector('td .exam-rate');
-  const fill = track?.querySelector(':scope > span');
+  const weakCard = cards[rows.findIndex(row => row.name === 'Đường thở')];
+  const track = weakCard?.querySelector('.exam-rate-svg');
+  const fill = track?.querySelector('.exam-rate-fill');
   const rendered = el => !!el?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
     el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
   function geometry(el) {
@@ -187,23 +187,28 @@ export function readDOM(root) {
     return { foreground, layers };
   }
   const style = track && getComputedStyle(track);
-  const sort = [...(table?.querySelectorAll('[aria-sort]') ?? [])].map(el => ({
-    header: text(el), value: el.getAttribute('aria-sort'), index: el.cellIndex,
-    column: el.matches('thead th[scope=col]'),
-  }));
+  const trackRect = track?.querySelector('.exam-rate-track');
+  const trackFill = trackRect && getComputedStyle(trackRect).fill;
+  const sortNote = text(
+    topicsSection?.querySelector('.exam-weakest-summary + p') ??
+      topicsSection?.querySelector('h3 + p'),
+  );
   return {
-    heading: text(paper?.querySelector('h3')), rows, sort,
+    heading: text(topicsSection?.querySelector('h3')), rows, sortNote,
     totals: ['correct', 'wrong', 'unanswered'].map(k => text(root.querySelector('[data-testid="summary-' + k + '-count"]'))),
     scroll: { top: root.scrollTop, left: root.scrollLeft, scrollWidth: root.scrollWidth, clientWidth: root.clientWidth,
       noHorizontalOverflow: root.scrollWidth <= root.clientWidth },
     summary: { count: summaries.length, text: text(summary), area: geometry(summary),
-      afterHeading: summary?.previousElementSibling === paper?.querySelector('h3') },
+      afterHeading: summary?.previousElementSibling === topicsSection?.querySelector('h3') },
     badge: { count: badges.length, text: text(badge), rendered: rendered(badge),
-      inFirstHeader: !!badge && badge.closest('th[scope=row]') === trs[0]?.cells[0] },
+      inFirstHeader: !!badge && badge.closest('.exam-topic-card') === cards[0] },
     bar: { rendered: rendered(track), borderStyle: style?.borderTopStyle, borderWidth: style?.borderTopWidth,
-      fillWidth: fill?.getBoundingClientRect().width, fillColor: fill && getComputedStyle(fill).backgroundColor },
+      fillWidth: fill?.getBoundingClientRect().width, fillColor: fill && getComputedStyle(fill).fill },
     colors: { summary: colors(summary), prefix: colors(summary?.querySelector('strong')), badge: colors(badge),
-      barTrack: colors(track, 'borderTopColor'), barPaper: colors(track, 'borderTopColor', track?.parentElement) },
+      barTrack: trackFill && /^rgb\(/.test(trackFill)
+        ? { foreground: style?.borderTopColor, layers: [trackFill] }
+        : colors(track, 'borderTopColor'),
+      barPaper: colors(track, 'borderTopColor', track?.parentElement) },
   };
 }
 
@@ -239,8 +244,7 @@ const labels = {
 };
 
 export function assess(dom) {
-  const { rows, summary, badge, sort, bar, totals, scroll } = dom;
-  const [column] = sort;
+  const { rows, summary, badge, sortNote, bar, totals, scroll } = dom;
   const ratios = Object.fromEntries(Object.entries(dom.colors).map(([key, sample]) => [key, contrast(sample)]));
   const meets = (min, ...keys) => keys.some(k => !ratios[k]) ? null : keys.every(k => ratios[k].ratio >= min);
   const checks = {
@@ -250,8 +254,7 @@ export function assess(dom) {
     visible: !!summary.area?.fullyVisible && !summary.area.scrolled.length && !scroll.top && !scroll.left,
     badge: badge.count === 1 && badge.text === 'Yếu nhất' && badge.rendered && badge.inFirstHeader &&
       rows[0]?.name === 'Đường thở' && rows[0].badges.length === 1,
-    sort: sort.length === 1 && column.column && column.index === 1 && column.value === 'ascending' &&
-      /^Đúng\s*\/\s*tổng(?:\s*↑)?$/.test(column.header),
+    sort: typeof sortNote === 'string' && sortNote.includes('Xếp theo tỷ lệ đúng từ thấp đến cao'),
     bar: bar.rendered && parseFloat(bar.borderWidth) > 0 && !['none', 'hidden'].includes(bar.borderStyle) && bar.fillWidth === 0,
     summaryContrast: meets(4.5, 'summary', ...(dom.colors.prefix ? ['prefix'] : [])),
     badgeContrast: meets(4.5, 'badge'),

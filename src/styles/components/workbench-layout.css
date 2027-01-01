@@ -179,12 +179,75 @@
   .study-where,
   .study-nav-center { margin-inline-end: var(--space-4); }
   .study-qs { display: none; }
-  .study-qpick-wrap { display: inline-flex; width: 100%; }
+  .study-qpick-wrap {
+    display: inline-flex;
+    width: auto;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: 0 var(--space-10);
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-8);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: var(--control-label);
+    font-weight: 500;
+  }
+  .study-qpick-wrap:has(.study-qpick:focus-visible) {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .study-qpick-compact { display: inline; white-space: nowrap; }
+  .study-qpick-track { display: block; }
+  .study-qpick-caret { display: inline-flex; flex-shrink: 0; color: var(--text-secondary); }
+  .study-qpick {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
   .study-where .study-full,
   .study-tool-label { display: none; }
-  .study-desk { gap: var(--space-24); }
+  .study-desk {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-20);
+  }
   .workbench-body .desk-content { padding: var(--space-20) var(--space-16) var(--space-28); }
   .workbench-action-bar.study-dock { padding: var(--space-8) var(--space-14); }
+  .study-dock-lead { width: 100%; flex-basis: 100%; }
+  .study-dock-lead:has(.jump-to-choice) { width: auto; flex-basis: auto; }
+  .study-dock-lead:empty { display: none; }
+  .study-dock .fsrs-dock-prompt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .study-dock .fsrs-row--dock {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-6);
+    width: 100%;
+  }
+  .study-dock .fsrs-row--dock .rate-btn {
+    flex-direction: column;
+    text-align: center;
+    padding: var(--space-6) var(--space-4);
+    gap: var(--space-2);
+  }
+  .study-dock .fsrs-row--dock .rate-btn span {
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
   :root[data-text-zoom="large"] .study-dock-hint { display: none; }
   :root[data-text-zoom="large"] .study-dock-lead { width: 100%; flex-basis: 100%; }
   :root[data-text-zoom="large"] .study-dock-lead:has(.jump-to-choice) { width: auto; flex-basis: auto; }
@@ -331,6 +394,7 @@
   }
   .study-steps { flex-direction: row; flex-wrap: wrap; }
   .study-steps > button { padding: var(--space-6) var(--space-8); }
+  .option-row.has-strike { grid-template-columns: minmax(0, 1fr) var(--control-touch); }
   .option-btn,
   .option-card.is-done { grid-template-columns: minmax(0, 1fr); }
   .option-rationale { grid-column: 1; }

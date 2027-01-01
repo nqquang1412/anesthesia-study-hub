@@ -53,6 +53,9 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
 
   return (
     <section className="monitor-bar" aria-label="Dải sinh hiệu lâm sàng">
+      <div className="monitor-bar-head">
+        <span className="monitor-bar-title">Sinh hiệu lâm sàng</span>
+      </div>
       {scalarEntries.length > 0 && (
         <dl className="vitals-row">
           {scalarEntries.map(({ key, label, value }) => (
@@ -66,31 +69,33 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
 
       {labs.length > 0 && (
         <div className="monitor-labs">
-          <span className="vital-k">Khí máu / Xét nghiệm</span>
-          {labs.map((row, idx) => {
-            const flag = row.flag.trim();
-            const neutral = isNeutralSourceFlag(flag);
-            return (
-              <span
-                key={`${row.label}-${idx}`}
-                className="inline-flex flex-wrap items-baseline gap-1.5"
-                {...(!neutral ? { 'data-abg-flag': flag } : {})}
-              >
-                <span className="vital-lab-value num">
-                  {row.label}: {row.value}
-                </span>
-                {flag.length > 0 && (
-                  <span
-                    title={flag}
-                    className="vital-lab-flag"
-                    data-tone={neutral ? 'neutral' : 'warn'}
-                  >
-                    ({flagLabels.get(flag.toLowerCase()) ?? flag})
+          <span className="vital-k monitor-labs-heading">Khí máu / Xét nghiệm</span>
+          <div className="monitor-labs-list">
+            {labs.map((row, idx) => {
+              const flag = row.flag.trim();
+              const neutral = isNeutralSourceFlag(flag);
+              return (
+                <span
+                  key={`${row.label}-${idx}`}
+                  className="monitor-lab-chip inline-flex flex-wrap items-baseline gap-1.5"
+                  {...(!neutral ? { 'data-abg-flag': flag } : {})}
+                >
+                  <span className="vital-lab-value num">
+                    {row.label}: {row.value}
                   </span>
-                )}
-              </span>
-            );
-          })}
+                  {flag.length > 0 && (
+                    <span
+                      title={flag}
+                      className="vital-lab-flag"
+                      data-tone={neutral ? 'neutral' : 'warn'}
+                    >
+                      ({flagLabels.get(flag.toLowerCase()) ?? flag})
+                    </span>
+                  )}
+                </span>
+              );
+            })}
+          </div>
         </div>
       )}
     </section>

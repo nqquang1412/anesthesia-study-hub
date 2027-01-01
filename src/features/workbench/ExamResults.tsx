@@ -37,6 +37,43 @@ function renderTopicScore(row: TopicScore) {
   );
 }
 
+function ExamScoreRing({ correct, total }: { correct: number; total: number }) {
+  const pct = total > 0 ? Math.min(100, Math.max(0, (100 * correct) / total)) : 0;
+  const radius = 40;
+  const circumference = 2 * Math.PI * radius;
+  const dash = Math.round(((pct / 100) * circumference) * 10) / 10;
+  const circRounded = Math.round(circumference * 10) / 10;
+  const ringToneClass =
+    pct >= 75 ? 'is-good' : pct >= 50 ? 'is-mid' : 'is-low';
+  return (
+    <div className={`exam-score-ring ${ringToneClass}`} aria-hidden="true">
+      <svg
+        className="exam-score-ring-svg"
+        width="96"
+        height="96"
+        viewBox="0 0 96 96"
+      >
+        <circle cx="48" cy="48" r={radius} strokeWidth="8" className="exam-score-ring-track" />
+        {dash > 0 && (
+          <circle
+            cx="48"
+            cy="48"
+            r={radius}
+            strokeWidth="8"
+            className="exam-score-ring-fill"
+            strokeDasharray={`${dash} ${circRounded}`}
+            transform="rotate(-90 48 48)"
+          />
+        )}
+      </svg>
+      <div className="exam-score-ring-label">
+        <span className="exam-score-ring-pct">{formatPercentVi(pct)}</span>
+        <span className="exam-score-ring-sub">{correct}/{total}</span>
+      </div>
+    </div>
+  );
+}
+
 export function ExamFilters({ groups, selected, disabled, onSelect, overview, compact }: {
   groups: ReviewGroups;
   selected: ReviewFilter;
@@ -101,7 +138,7 @@ export function ExamResults({
   const { session, navItems } = state;
   if (session.mode !== 'exam' || session.status !== 'submitted') return null;
   const { correctCount, incorrectCount, unansweredCount, totalItems } = session;
-  const { wrong, missed, flagged } = groups;
+  const { wrong, unanswered, missed, flagged } = groups;
   const hasList = navItems.length === totalItems && totalItems > 0;
   const rows = hasList ? topicScores(navItems) : [];
   const weakest = weakestTopics(rows);
@@ -113,6 +150,15 @@ export function ExamResults({
   const complete = totalItems > 0 && correctCount + incorrectCount + unansweredCount === totalItems;
   const showMissedCardsCram =
     hasList && isOfficialSubmittedExamSession(session, missed.length, isStrictExam);
+  const okW = totalItems > 0 ? (100 * correctCount) / totalItems : 0;
+  const badW = totalItems > 0 ? (100 * incorrectCount) / totalItems : 0;
+  const blankW = Math.max(0, 100 - okW - badW);
+  const tutorBtnLabel =
+    wrong.length === 0 && unanswered.length > 0
+      ? 'Tạo phiên Gia sư từ câu bỏ trống'
+      : unanswered.length > 0
+        ? 'Tạo phiên Gia sư từ câu sai & trống'
+        : 'Tạo phiên Gia sư từ câu sai';
   return (
     <section data-testid="submitted-session-summary" className="exam-results" aria-label="Kết quả Thi thử">
       <header>
@@ -124,23 +170,40 @@ export function ExamResults({
       </header>
       {followupError && <p role="alert">{followupError}</p>}
       <div className="exam-layout">
-        <div className="exam-paper ash-paper-surface">
+        <div className="exam-paper exam-bento-hero">
           {complete ? (
             <>
-              <div className="exam-score">
-                <strong>{correctCount}/{totalItems}</strong> câu đúng{' '}
-                <b>{formatPercentVi((100 * correctCount) / totalItems)}</b>
-              </div>
-              <div className="exam-composition" aria-hidden="true">
-                <span style={{ flex: correctCount }} />
-                <span style={{ flex: incorrectCount }} />
-                <span style={{ flex: unansweredCount }} />
-              </div>
-              <div className="exam-legend">
-                <span data-testid="summary-correct-count"><Check size={16} aria-hidden="true" />Đúng: {correctCount} câu</span>
-                <span data-testid="summary-wrong-count"><X size={16} aria-hidden="true" />Sai: {incorrectCount} câu</span>
-                <span data-testid="summary-unanswered-count"><Circle size={16} aria-hidden="true" />Bỏ trống: {unansweredCount} câu</span>
-                {hasList && <span><Flag size={16} aria-hidden="true" />Cờ: {flagged.length} câu</span>}
+              <div className="exam-hero-top">
+                <ExamScoreRing correct={correctCount} total={totalItems} />
+                <div className="exam-hero-metrics">
+                  <div className="exam-score">
+                    <strong>{correctCount}/{totalItems}</strong> câu đúng{' '}
+                    <b>{formatPercentVi((100 * correctCount) / totalItems)}</b>
+                  </div>
+                  <div className="exam-composition" aria-hidden="true">
+                    <svg className="exam-composition-svg" viewBox="0 0 100 10" preserveAspectRatio="none">
+                      <rect x="0" y="0" width={okW} height="10" className="exam-comp-ok" />
+                      <rect x={okW} y="0" width={badW} height="10" className="exam-comp-bad" />
+                      <rect x={okW + badW} y="0" width={blankW} height="10" className="exam-comp-blank" />
+                    </svg>
+                  </div>
+                  <div className="exam-legend">
+                    <span data-testid="summary-correct-count" className="exam-kpi-pill is-ok">
+                      <Check size={16} aria-hidden="true" />Đúng: {correctCount} câu
+                    </span>
+                    <span data-testid="summary-wrong-count" className="exam-kpi-pill is-bad">
+                      <X size={16} aria-hidden="true" />Sai: {incorrectCount} câu
+                    </span>
+                    <span data-testid="summary-unanswered-count" className="exam-kpi-pill is-blank">
+                      <Circle size={16} aria-hidden="true" />Bỏ trống: {unansweredCount} câu
+                    </span>
+                    {hasList && (
+                      <span className="exam-kpi-pill is-flag">
+                        <Flag size={16} aria-hidden="true" />Cờ: {flagged.length} câu
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
             </>
           ) : <p>Chưa đủ dữ liệu để tính điểm cho lượt thi này.</p>}
@@ -152,17 +215,34 @@ export function ExamResults({
                 <RotateCcw size={16} aria-hidden="true" /> Xem lại câu sai &amp; bỏ trống
               </button>
             )}
-            {wrong.length > 0 && (
+            {missed.length > 0 && (
               <button type="button" className="ash-btn min-h-touch" data-variant="secondary" data-testid="summary-tutor-missed-btn"
                 disabled={busy} aria-describedby="exam-tutor-note"
-                onClick={() => onStartTutorMissed([...new Set(wrong.map(item => item.questionId))])}>
-                Tạo phiên Gia sư từ câu sai
+                onClick={() => onStartTutorMissed([...new Set(missed.map(item => item.questionId))])}>
+                {tutorBtnLabel}
               </button>
             )}
             <button type="button" className="ash-btn min-h-touch" data-variant={missed.length ? 'ghost' : 'primary'} disabled={busy}
               onClick={() => onReview('all', navItems[0].itemOrdinal)}>Xem lại tất cả</button>
           </div>}
-          {hasList && wrong.length > 0 && <p id="exam-tutor-note">Phiên Gia sư cập nhật FSRS khi trả lời.</p>}
+          {hasList && missed.length > 0 && <p id="exam-tutor-note">Phiên Gia sư cập nhật FSRS khi trả lời.</p>}
+          {!(hasList && missed.length > 0) && children}
+        </div>
+
+        <aside className="exam-bento-matrix" aria-label="Xem lại bài thi">
+          <h3>Danh sách câu</h3>
+          {hasList && <ExamFilters groups={groups} selected={filter} disabled={busy} onSelect={setFilter} overview />}
+          {hasList && groups[filter].length ? (
+            <QuestionNav state={state} items={groups[filter]} overview isStrictExam={false} disabled={busy}
+              selectedOptionOrdinal={null} onJump={ordinal => onReview(filter, ordinal)} />
+          ) : <p role="status">{hasList ? 'Không có câu nào khớp bộ lọc.' : 'Chưa có đủ danh sách câu để xem lại.'}</p>}
+          <h3>Cả bài · Lượt thi này</h3>
+          <p>{timed ? <>Thời gian tập trung trung bình <strong>{seconds(focus / timed)}/câu</strong>
+            {' '}({timed}/{totalItems} câu có ghi nhận).</> : 'Chưa ghi nhận thời gian từng câu.'}</p>
+          <ExamInsights state={state} overview />
+        </aside>
+
+        <section className="exam-bento-topics" aria-label="Hiệu suất theo chuyên đề">
           <h3>Theo chuyên đề</h3>
           {rows.length ? (
             <>
@@ -179,35 +259,55 @@ export function ExamResults({
                 </p>
               )}
               <p>Xếp theo tỷ lệ đúng từ thấp đến cao. Thời gian chỉ tính trên các câu có ghi nhận.</p>
-              <table>
-                <caption className="sr-only">Điểm và thời gian tập trung theo chuyên đề trong lượt thi này</caption>
-                <thead><tr>
-                  <th scope="col">Chuyên đề</th>
-                  <th scope="col" aria-sort="ascending">Đúng / tổng <span aria-hidden="true">↑</span></th>
-                  <th scope="col">Trung bình mỗi câu</th>
-                </tr></thead>
-                <tbody>
-                  {rows.map((row, index) => (
-                    <tr key={row.id}>
-                      <th scope="row">
-                        {row.name}
-                        {index < weakest.length && <> <span className="exam-weakest-badge">Yếu nhất</span></>}
-                      </th>
-                      <td>{renderTopicScore(row)}
-                        <span className="exam-rate" aria-hidden="true">
-                          <span style={{ width: `${100 * row.correct / row.total}%` }} />
-                        </span>
-                      </td>
-                      <td>{row.timed
-                        ? <>{seconds(row.focusMs / row.timed)} <small>({row.timed}/{row.total} câu)</small></>
-                        : 'Chưa ghi nhận'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div
+                className="exam-topic-list"
+                role="list"
+                aria-label="Điểm và thời gian tập trung theo chuyên đề trong lượt thi này"
+              >
+                {rows.map((row, index) => {
+                  const isWeakest = index < weakest.length;
+                  const fillW = (100 * row.correct) / row.total;
+                  return (
+                    <article
+                      key={row.id}
+                      role="listitem"
+                      className={`exam-topic-card${isWeakest ? ' is-weakest' : ''}`}
+                    >
+                      <div className="exam-topic-head">
+                        <h4 className="exam-topic-name">
+                          {row.name}
+                          {isWeakest && <> <span className="exam-weakest-badge">Yếu nhất</span></>}
+                        </h4>
+                      </div>
+                      <div className="exam-topic-telemetry">
+                        <svg
+                          className="exam-rate-svg"
+                          viewBox="0 0 100 6"
+                          preserveAspectRatio="none"
+                          aria-hidden="true"
+                        >
+                          <rect x="0" y="0" width="100" height="6" rx="3" className="exam-rate-track" />
+                          <rect x="0" y="0" width={fillW} height="6" rx="3" className="exam-rate-fill" />
+                        </svg>
+                        <div className="exam-topic-meta">
+                          <span className="exam-topic-score">{renderTopicScore(row)}</span>
+                          <span className="exam-topic-time">
+                            {row.timed
+                              ? <>{seconds(row.focusMs / row.timed)} <small>({row.timed}/{row.total} câu)</small></>
+                              : 'Chưa ghi nhận'}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </>
           ) : <p>Chưa có đủ dữ liệu chuyên đề cho lượt thi này.</p>}
-          {hasList && missed.length > 0 && (
+        </section>
+
+        {hasList && missed.length > 0 && (
+          <section className="exam-bento-followup" aria-label="Tạo thẻ và ôn cấp tốc">
             <details ref={extras} className="submitted-summary-details" onToggle={e => setExpanded(e.currentTarget.open)}>
               <summary className="min-h-touch">
                 <span>Tạo thẻ và ôn cấp tốc · {missed.length} câu sai hoặc bỏ trống</span>
@@ -233,21 +333,9 @@ export function ExamResults({
                 refreshSeq={missedCardsRefreshSeq}
                 onJumpToItem={ordinal => onReview('missed', ordinal)} onCreateClozeForItem={onCreateClozeForItem} />}
             </details>
-          )}
-          {children}
-        </div>
-        <aside aria-label="Xem lại bài thi">
-          <h3>Danh sách câu</h3>
-          {hasList && <ExamFilters groups={groups} selected={filter} disabled={busy} onSelect={setFilter} overview />}
-          {hasList && groups[filter].length ? (
-            <QuestionNav state={state} items={groups[filter]} overview isStrictExam={false} disabled={busy}
-              selectedOptionOrdinal={null} onJump={ordinal => onReview(filter, ordinal)} />
-          ) : <p role="status">{hasList ? 'Không có câu nào khớp bộ lọc.' : 'Chưa có đủ danh sách câu để xem lại.'}</p>}
-          <h3>Cả bài · Lượt thi này</h3>
-          <p>{timed ? <>Thời gian tập trung trung bình <strong>{seconds(focus / timed)}/câu</strong>
-            {' '}({timed}/{totalItems} câu có ghi nhận).</> : 'Chưa ghi nhận thời gian từng câu.'}</p>
-          <ExamInsights state={state} overview />
-        </aside>
+            {children}
+          </section>
+        )}
       </div>
     </section>
   );

@@ -1495,8 +1495,8 @@ test('RM-17d · khóa thang chữ toàn kho (<= 9 cỡ chữ, <= 60 caption <13p
   const over60Caps = await mutate('src/styles/components/navigation-labels.css', s => s + '\n' + extraCaps + '\n');
   assert.ok(over60Caps.issues.some(d => d.rule === 'caption < 13px'));
 
-  // Kiểm âm vượt trần 60 style={{ toàn kho.
-  const extraStyles = Array.from({ length: 42 }, (_, i) => `<span key="${i}" style={{ opacity: 1 }} />`).join('');
+  // Kiểm âm vượt trần 60 style={{ toàn kho (#497: 40→42, #523: 42→46 sau khi gỡ 4 style={{ ở ExamResults.tsx).
+  const extraStyles = Array.from({ length: 46 }, (_, i) => `<span key="${i}" style={{ opacity: 1 }} />`).join('');
   const over60Styles = await mutate(
     'src/features/dashboard/TodayHero.tsx',
     s => s.replace('</section>', `${extraStyles}</section>`),
