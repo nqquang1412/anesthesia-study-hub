@@ -473,3 +473,45 @@ it('co hộp Bảng lệnh và Tạo thẻ theo --visible-height khi :root[data-
   expect(html.hasAttribute('data-ime-open')).toBe(false);
   expect(getComputedStyle(editor).position).not.toBe('fixed');
 });
+
+it('#486 · giữ rãnh cuộn ổn định trên .annotation-fields và mở khóa sticky .ime-actions cho máy tính Sổ tay màn ngang', () => {
+  expect(tokensCss).toMatch(/\.pdf-annotation\s*>\s*\.annotation-fields\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+
+  mountTouchReader(
+    <div className="rs-root">
+      <div className="rs-panel">
+        <div className="rs-calculator ime-form">
+          <div className="rs-calc-inputs">
+            <input aria-label="Chiều cao" />
+            <div className="rs-calc-toolbar">
+              <div className="rs-row ime-actions">
+                <button type="button">Tính kết quả</button>
+              </div>
+            </div>
+          </div>
+          <div className="rs-result">Kết quả</div>
+        </div>
+      </div>
+    </div>,
+  );
+
+  const calcInputs = host.querySelector('.rs-calc-inputs')!;
+  const calcToolbar = host.querySelector('.rs-calc-toolbar')!;
+  const calcActions = host.querySelector('.rs-row.ime-actions')!;
+
+  expect(getComputedStyle(calcInputs).display).not.toBe('contents');
+  expect(getComputedStyle(calcToolbar).display).not.toBe('contents');
+  expect(getComputedStyle(calcActions).position).not.toBe('sticky');
+
+  native(true, 657, 1504);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(getComputedStyle(calcInputs).display).toBe('contents');
+  expect(getComputedStyle(calcToolbar).display).toBe('contents');
+  expect(getComputedStyle(calcActions).position).toBe('sticky');
+  expect(getComputedStyle(calcActions).bottom).toBe('0px');
+
+  native(false, 0, 1504);
+  expect(getComputedStyle(calcInputs).display).not.toBe('contents');
+  expect(getComputedStyle(calcToolbar).display).not.toBe('contents');
+  expect(getComputedStyle(calcActions).position).not.toBe('sticky');
+});
