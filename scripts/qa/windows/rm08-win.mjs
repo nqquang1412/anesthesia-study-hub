@@ -187,7 +187,12 @@ export function readDOM(root) {
     return { foreground, layers };
   }
   const style = track && getComputedStyle(track);
-  const sortNote = text(topicsSection?.querySelector('.exam-weakest-summary + p, h3 + p'));
+  const trackRect = track?.querySelector('.exam-rate-track');
+  const trackFill = trackRect && getComputedStyle(trackRect).fill;
+  const sortNote = text(
+    topicsSection?.querySelector('.exam-weakest-summary + p') ??
+      topicsSection?.querySelector('h3 + p'),
+  );
   return {
     heading: text(topicsSection?.querySelector('h3')), rows, sortNote,
     totals: ['correct', 'wrong', 'unanswered'].map(k => text(root.querySelector('[data-testid="summary-' + k + '-count"]'))),
@@ -200,7 +205,10 @@ export function readDOM(root) {
     bar: { rendered: rendered(track), borderStyle: style?.borderTopStyle, borderWidth: style?.borderTopWidth,
       fillWidth: fill?.getBoundingClientRect().width, fillColor: fill && getComputedStyle(fill).fill },
     colors: { summary: colors(summary), prefix: colors(summary?.querySelector('strong')), badge: colors(badge),
-      barTrack: colors(track, 'borderTopColor'), barPaper: colors(track, 'borderTopColor', track?.parentElement) },
+      barTrack: trackFill && /^rgb\(/.test(trackFill)
+        ? { foreground: style?.borderTopColor, layers: [trackFill] }
+        : colors(track, 'borderTopColor'),
+      barPaper: colors(track, 'borderTopColor', track?.parentElement) },
   };
 }
 
