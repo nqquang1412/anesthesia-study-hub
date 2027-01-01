@@ -6,8 +6,8 @@
 
 | Phiên bản | Trạng thái hỗ trợ bảo mật |
 | :--- | :--- |
-| **`v0.6.x`** | ✅ Được hỗ trợ (bản hiện hành: [`v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0)) |
-| **`<= v0.5.x`** | ❌ Đã dừng cập nhật — khuyến nghị nâng cấp lên `v0.6.0` |
+| **`v0.7.x`** | ✅ Được hỗ trợ (bản hiện hành: [`v0.7.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0)) |
+| **`<= v0.6.x`** | ❌ Đã dừng cập nhật — khuyến nghị nâng cấp lên `v0.7.0` |
 
 ## 2. Bốn cam kết an toàn cốt lõi
 1. **`Zero-Secret Exposure`:** Không lưu khóa ký, `.env.local`, `keystore.properties`, `*.jks`, `*.keystore` hay token OAuth trong mã nguồn hoặc gói phát hành. Trên Android, thư viện `libash_app.so` luôn ép rỗng Desktop Client Secret; xác thực Drive dùng Play Services và bọc token bằng **AndroidKeyStore AES-256-GCM**. Trên Windows, phiên OAuth được bảo vệ bởi **DPAPI**.
@@ -19,7 +19,7 @@
 Vì dự án cá nhân không mua chứng chỉ ký mã thương mại (Authenticode), người dùng Windows nên đối chiếu mã băm `SHA-256` của tệp tải về với tệp `SHA256SUMS.txt` đính kèm trên trang [Releases](https://github.com/nqquang1412/anesthesia-study-hub/releases/latest):
 
 ```powershell
-Get-FileHash .\ASH-0.6.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\ASH-0.7.0-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 

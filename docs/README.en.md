@@ -81,7 +81,7 @@ Primary repository language convention (`PO-20`) is **Vietnamese**. Most living 
 ## Stay Tuned
 
 <p align="center">
-  <a href="https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0">Download v0.6.0</a> ·
+  <a href="https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0">Download v0.7.0</a> ·
   <a href="./guides/huong-dan-nguoi-hoc.md">Learner Guide (VI)</a> ·
   <a href="./PRODUCT.md">Product Spec</a> ·
   <a href="./ARCHITECTURE.md">Architecture</a> ·
