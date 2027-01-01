@@ -1,19 +1,11 @@
-/* Hôm nay — tab Lịch ôn và tab Kết quả */
+/* Hôm nay — 3 Khối Bento Telemetry: Hiệu suất & Xu hướng, Dự báo FSRS 7 ngày & Nhịp học tập */
 
-.today-panel {
-  padding-top: var(--space-12);
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: var(--space-36);
-  align-items: start;
-}
-
-.today-plan-col,
-.today-results-col {
+.today-plan-col {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  justify-content: space-between;
+  gap: var(--space-14);
 }
 
 .today-plan-col .dash-forecast {
@@ -39,14 +31,14 @@
 
 .today-plan-col .dash-goal-btn {
   margin-left: auto;
-  padding-inline: var(--space-12);
+  padding-inline: var(--space-10);
 }
 
 .today-plan-col .forecast-strip {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: stretch;
-  gap: 0;
-  margin-block: var(--space-16) var(--space-10);
+  gap: var(--space-6);
+  margin-block: var(--space-12) var(--space-10);
 }
 
 .today-plan-col .forecast-col {
@@ -56,24 +48,25 @@
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-items: end;
-  gap: var(--space-6);
+  gap: var(--space-4);
   text-align: center;
 }
 
 .today-plan-col .forecast-bar {
   width: 100%;
-  height: 10.5rem;
+  height: 7.25rem;
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  padding-inline: var(--space-4);
-  border-bottom: 1px solid var(--border-strong);
-  border-radius: 0;
-  overflow: visible;
+  padding: var(--space-3);
+  background: var(--bg-recessed);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  overflow: hidden;
 }
 
 .today-plan-col .forecast-bar-svg {
-  width: min(82%, 2.75rem);
+  width: 100%;
   height: 100%;
   display: block;
 }
@@ -89,7 +82,7 @@
 }
 
 .forecast-seg-cards {
-  fill: color-mix(in srgb, var(--accent) 28%, var(--bg-card));
+  fill: var(--monitor-spo2);
 }
 
 .forecast-seg-empty {
@@ -101,8 +94,7 @@
 }
 
 .forecast-dot-cards {
-  background: color-mix(in srgb, var(--accent) 28%, var(--bg-card));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--monitor-spo2);
 }
 
 .today-heat-l0 {
@@ -131,21 +123,29 @@
   padding: 0;
   background: transparent;
   box-shadow: none;
+  flex: 1 1 auto;
+  justify-content: space-between;
+}
+
+.today-plan-col .panel-title,
+.today-results .panel-title {
+  font-family: var(--font-serif);
+  font-weight: 500;
 }
 
 .today-mastery-box {
-  padding-top: var(--space-16);
+  padding-top: var(--space-14);
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: var(--space-10);
+  gap: var(--space-8);
 }
 
 .today-mastery-svg {
   width: 100%;
-  height: 6px;
+  height: 8px;
   display: block;
-  border-radius: var(--radius-2);
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 
@@ -181,33 +181,44 @@
   background: var(--border-strong);
 }
 
+/* ── Khối 3: Thẻ Bento Hiệu suất (3 ô KPI số lớn + Xu hướng 30 ngày + Cần xem lại) ── */
+
 .today-results {
   display: flex;
   flex-direction: column;
-  gap: var(--space-32);
+  justify-content: space-between;
+  gap: var(--space-16);
 }
 
-.today-rate {
+.today-kpi-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.today-kpi-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-2) var(--space-16);
-  padding-block: var(--space-14);
-  border-bottom: 1px solid var(--border);
-  align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.today-kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-12);
+  background: var(--bg-recessed);
+  min-width: 0;
 }
 
 .today-rate-figure {
   font-family: var(--font-serif);
   font-weight: 500;
   line-height: 1.1;
-  grid-row: span 2;
-  align-self: center;
   color: var(--text-primary);
-}
-
-.today-rate-action {
-  grid-row: span 2;
-  align-self: center;
 }
 
 .today-delta {
@@ -222,26 +233,63 @@
   color: var(--warn);
 }
 
-.today-empty-note {
-  padding-top: var(--space-8);
-}
-
 .today-results-trend {
-  padding-top: var(--space-20);
+  padding-top: var(--space-14);
   border-top: 1px solid var(--border);
 }
 
 .today-trend-wrap {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+  gap: var(--space-10);
 }
 
 .today-trend-svg {
-  height: 170px;
+  height: 9.5rem;
   overflow: visible;
 }
 
 .today-trend-point {
   cursor: pointer;
+}
+
+.today-weak-section {
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.today-weak-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.today-weak-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.today-rate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--bg-recessed);
+  align-items: center;
+}
+
+.today-rate-action {
+  align-self: center;
+}
+
+.today-empty-note {
+  margin: 0;
 }

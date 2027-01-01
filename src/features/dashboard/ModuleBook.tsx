@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { Fragment, type RefObject, useEffect, useMemo, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useState } from 'react';
 import { ashApi, type LessonCompetencyRow, type ModuleCompetencyRow } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
 import {
@@ -220,12 +220,48 @@ interface IndexedLesson {
   key: string;
   seen: number;
   searchNorm: string;
+  moduleOrderIndex: number;
+  moduleName: string;
 }
 
 interface IndexedModule {
   mod: ModuleCompetencyRow;
   searchNorm: string;
   lessons: IndexedLesson[];
+}
+
+function sortLessonsByOrder(items: IndexedLesson[], sortOrder: LessonSortOrder): IndexedLesson[] {
+  if (sortOrder !== 'weak') {
+    return items;
+  }
+  return [...items].sort(
+    (a, b) =>
+      b.lesson.needsReview +
+      b.lesson.dueSrsCount -
+      (a.lesson.needsReview + a.lesson.dueSrsCount) ||
+      a.moduleOrderIndex - b.moduleOrderIndex ||
+      a.lesson.orderIndex - b.lesson.orderIndex ||
+      a.lesson.externalId.localeCompare(b.lesson.externalId),
+  );
+}
+
+function MasteryLegendKey() {
+  return (
+    <p className="today-key text-label">
+      <span className="today-key-item">
+        <i className="today-swatch today-swatch-mastered" aria-hidden="true" />
+        Thành thạo: đúng 2 lượt gần nhất trên phiên bản hiện tại
+      </span>
+      <span className="today-key-item">
+        <i className="today-swatch today-swatch-learning" aria-hidden="true" />
+        Đang học
+      </span>
+      <span className="today-key-item">
+        <i className="today-swatch today-swatch-empty" aria-hidden="true" />
+        Cần ôn lại hoặc chưa làm
+      </span>
+    </p>
+  );
 }
 
 export function ModuleBook({
@@ -272,6 +308,8 @@ export function ModuleBook({
           key: `${lesson.moduleExternalId}::${lesson.externalId}`,
           seen: lesson.mastered + lesson.learning + lesson.needsReview,
           searchNorm: normalizeViSearch(`${lesson.name} ${mod.name}`),
+          moduleOrderIndex: mod.orderIndex,
+          moduleName: mod.name,
         })),
       };
     });
@@ -280,7 +318,7 @@ export function ModuleBook({
   const normQuery = useMemo(() => normalizeViSearch(query), [query]);
   const isFiltered = Boolean(normQuery) || statusFilter !== 'all';
 
-  const filteredModules = useMemo(() => {
+  const filteredData = useMemo(() => {
     const matchesLesson = (item: IndexedLesson) => {
       if (statusFilter === 'due' && item.lesson.dueSrsCount <= 0) return false;
       if (statusFilter === 'on' && item.seen <= 0) return false;
@@ -298,36 +336,24 @@ export function ModuleBook({
       return true;
     };
 
-    const out: Array<{
-      mod: ModuleCompetencyRow;
-      totalLessons: number;
-      lessons: IndexedLesson[];
-      dueCount: number;
-    }> = [];
+    const matchedLessons: IndexedLesson[] = [];
+    const matchedModuleOnly: ModuleCompetencyRow[] = [];
 
     for (const entry of indexedModules) {
       if (entry.lessons.length > 0) {
-        const matched = entry.lessons.filter(matchesLesson);
-        if (matched.length > 0) {
-          out.push({
-            mod: entry.mod,
-            totalLessons: entry.lessons.length,
-            lessons: matched,
-            dueCount: matched.reduce((sum, item) => sum + item.lesson.dueSrsCount, 0),
-          });
+        for (const item of entry.lessons) {
+          if (matchesLesson(item)) {
+            matchedLessons.push(item);
+          }
         }
       } else if (entry.mod.totalQuestions > 0) {
         if (matchesModuleOnly(entry.mod, entry.searchNorm)) {
-          out.push({
-            mod: entry.mod,
-            totalLessons: 0,
-            lessons: [],
-            dueCount: entry.mod.dueSrsCount,
-          });
+          matchedModuleOnly.push(entry.mod);
         }
       }
     }
-    return out;
+
+    return { matchedLessons, matchedModuleOnly };
   }, [indexedModules, statusFilter, normQuery]);
 
   if (qbankPoolTotal === 0 || modules.length === 0) {
@@ -349,111 +375,263 @@ export function ModuleBook({
     );
   }
 
-  if (filteredModules.length === 0) {
-    const queryTrimmed = query.trim();
+  const renderLessonCard = (item: IndexedLesson, showModuleTag: boolean) => {
+    const { lesson, key, moduleName } = item;
+    const isOpen = openLessonKey === key;
+    const detailId = `dash-lesson-detail-${lesson.moduleExternalId}-${lesson.externalId}`;
+    const total = lesson.totalQuestions;
+    const masteredPct = total > 0 ? Math.min(100, (lesson.mastered / total) * 100) : 0;
+    const learningPct =
+      total > 0 ? Math.min(100 - masteredPct, (lesson.learning / total) * 100) : 0;
+    const progressAriaLabel = `Thành thạo ${formatIntVi(lesson.mastered)}, đang học ${formatIntVi(lesson.learning)}, cần ôn lại ${formatIntVi(lesson.needsReview)}, chưa làm ${formatIntVi(lesson.unseen)} trong ${formatIntVi(total)} câu`;
+
     return (
-      <div className="today-none" data-testid="dash-filter-empty">
-        <p className="today-meta text-body">
-          {queryTrimmed
-            ? `Không có bài nào khớp với “${queryTrimmed}”.`
-            : 'Không có bài nào khớp với bộ lọc hiện tại.'}
-        </p>
+      <div key={key} className={isOpen ? 'today-lesson-card is-open' : 'today-lesson-card'}>
         <button
           type="button"
-          className="ash-btn min-h-touch"
-          data-variant="secondary"
-          onClick={() => {
-            onClearFilters();
-            window.requestAnimationFrame(() => searchInputRef?.current?.focus());
-          }}
+          className="today-lesson-btn min-h-touch text-body"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? detailId : undefined}
+          onClick={() => onToggleLessonKey(key)}
         >
-          Xóa bộ lọc
+          <span className="today-lesson-tier1">
+            <span className="today-lesson-head">
+              <ChevronRight
+                size={16}
+                className="today-lesson-chevron"
+                aria-hidden="true"
+              />
+              <span className="today-lesson-copy">
+                {showModuleTag && (
+                  <span className="today-lesson-modtag text-label">{moduleName}</span>
+                )}
+                <span className="today-lesson-label">{lesson.name}</span>
+              </span>
+            </span>
+            {lesson.dueSrsCount > 0 && (
+              <span className="today-due-pill text-label num">
+                {formatIntVi(lesson.dueSrsCount)} đến hạn
+              </span>
+            )}
+          </span>
+
+          <span className="today-lesson-tier2 today-cell-prog">
+            <span className="today-prog">
+              <svg
+                viewBox="0 0 100 4"
+                preserveAspectRatio="none"
+                className="today-prog-svg"
+                role="img"
+                aria-label={progressAriaLabel}
+              >
+                <rect x="0" y="0" width="100" height="4" className="today-prog-track" />
+                {masteredPct > 0 && (
+                  <rect
+                    x="0"
+                    y="0"
+                    width={masteredPct}
+                    height="4"
+                    className="today-prog-mastered"
+                  />
+                )}
+                {learningPct > 0 && (
+                  <rect
+                    x={masteredPct}
+                    y="0"
+                    width={learningPct}
+                    height="4"
+                    className="today-prog-learning"
+                  />
+                )}
+              </svg>
+              <span className="today-prog-label text-label num">
+                Thành thạo {formatIntVi(lesson.mastered)}/{formatIntVi(total)} câu
+              </span>
+            </span>
+          </span>
         </button>
+
+        {isOpen && (
+          <div className="today-lesson-open" id={detailId}>
+            <dl className="today-states text-label">
+              <div className="today-state-item">
+                <dt>Thành thạo</dt>
+                <dd>{formatIntVi(lesson.mastered)}</dd>
+              </div>
+              <div className="today-state-item">
+                <dt>Đang học</dt>
+                <dd>{formatIntVi(lesson.learning)}</dd>
+              </div>
+              <div className="today-state-item">
+                <dt>Cần ôn lại</dt>
+                <dd>{formatIntVi(lesson.needsReview)}</dd>
+              </div>
+              <div className="today-state-item">
+                <dt>Chưa làm</dt>
+                <dd>{formatIntVi(lesson.unseen)}</dd>
+              </div>
+            </dl>
+
+            <LessonPoolActions
+              key={key}
+              lesson={lesson}
+              quickStudyLocked={quickStudyLocked}
+              refreshEpoch={refreshEpoch}
+              onStartLesson={onStartLesson}
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Chế độ 3: Đang Tìm kiếm / Lọc xuyên tất cả các học phần
+  if (isFiltered) {
+    const { matchedLessons, matchedModuleOnly } = filteredData;
+    if (matchedLessons.length === 0 && matchedModuleOnly.length === 0) {
+      const queryTrimmed = query.trim();
+      return (
+        <div className="today-none" data-testid="dash-filter-empty">
+          <p className="today-meta text-body">
+            {queryTrimmed
+              ? `Không có bài nào khớp với “${queryTrimmed}”.`
+              : 'Không có bài nào khớp với bộ lọc hiện tại.'}
+          </p>
+          <button
+            type="button"
+            className="ash-btn min-h-touch"
+            data-variant="secondary"
+            onClick={() => {
+              onClearFilters();
+              window.requestAnimationFrame(() => searchInputRef?.current?.focus());
+            }}
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
+      );
+    }
+
+    const sortedCrossLessons = sortLessonsByOrder(matchedLessons, sortOrder);
+    const summaryParts: string[] = [];
+    if (sortedCrossLessons.length > 0) {
+      summaryParts.push(`${formatIntVi(sortedCrossLessons.length)} bài học`);
+    }
+    if (matchedModuleOnly.length > 0) {
+      summaryParts.push(`${formatIntVi(matchedModuleOnly.length)} học phần`);
+    }
+
+    return (
+      <div className="today-filter-results" data-testid="dash-filter-results">
+        <div className="today-filter-bar">
+          <span className="today-meta text-label">
+            Khớp {summaryParts.join(', ')}
+            {query.trim() ? ` với “${query.trim()}”` : ''}
+          </span>
+          <button
+            type="button"
+            className="ash-btn min-h-touch"
+            data-variant="ghost"
+            data-testid="dash-filter-clear"
+            onClick={() => {
+              onClearFilters();
+              window.requestAnimationFrame(() => searchInputRef?.current?.focus());
+            }}
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
+
+        {sortedCrossLessons.length > 0 && (
+          <div className="today-lesson-list">
+            {sortedCrossLessons.map((item) => renderLessonCard(item, true))}
+          </div>
+        )}
+
+        {matchedModuleOnly.length > 0 && (
+          <div className="today-modonly-list">
+            {matchedModuleOnly.map((mod) => (
+              <div key={mod.externalId} className="today-modonly-card">
+                <div className="today-item-copy">
+                  <div className="today-modonly-head">
+                    <strong className="today-item-title text-body">{mod.name}</strong>
+                    {mod.dueSrsCount > 0 && (
+                      <span className="today-due-pill text-label num">
+                        {formatIntVi(mod.dueSrsCount)} đến hạn
+                      </span>
+                    )}
+                  </div>
+                  <small className="today-meta text-label">
+                    {formatIntVi(mod.totalQuestions)} câu · Thành thạo {formatIntVi(mod.mastered)}/{formatIntVi(mod.totalQuestions)}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="ash-btn min-h-touch"
+                  data-variant="secondary"
+                  data-testid={`dash-module-${mod.externalId}`}
+                  disabled={quickStudyLocked}
+                  aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+                  title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
+                  onClick={() => onOpenModule(mod.externalId)}
+                >
+                  Tạo đề từ học phần
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {sortedCrossLessons.length > 0 && <MasteryLegendKey />}
       </div>
     );
   }
 
-  const activeGroup =
-    filteredModules.find((entry) => entry.mod.externalId === selectedModuleId) ?? filteredModules[0];
+  const activeOpenedGroup = selectedModuleId
+    ? indexedModules.find((entry) => entry.mod.externalId === selectedModuleId) ?? null
+    : null;
 
-  const visibleLessons =
-    sortOrder === 'weak'
-      ? [...activeGroup.lessons].sort(
-          (a, b) =>
-            b.lesson.needsReview +
-            b.lesson.dueSrsCount -
-            (a.lesson.needsReview + a.lesson.dueSrsCount) ||
-            a.lesson.orderIndex - b.lesson.orderIndex ||
-            a.lesson.externalId.localeCompare(b.lesson.externalId),
-        )
-      : activeGroup.lessons;
-
-  const visibleQuestionSum = visibleLessons.reduce(
-    (sum, item) => sum + item.lesson.totalQuestions,
-    0,
-  );
-  const subtitle =
-    activeGroup.totalLessons === 0
-      ? `${formatIntVi(activeGroup.mod.totalQuestions)} câu hỏi`
-      : isFiltered
-        ? `${formatIntVi(visibleLessons.length)} trong ${formatIntVi(activeGroup.totalLessons)} bài`
-        : `${formatIntVi(visibleLessons.length)} bài, ${formatIntVi(
-            visibleQuestionSum || activeGroup.mod.totalQuestions,
+  // Chế độ 2: Đang mở Sheet Chi tiết 1 Học phần (rộng 100% khung, không chia cột trái)
+  if (activeOpenedGroup !== null) {
+    const visibleLessons = sortLessonsByOrder(activeOpenedGroup.lessons, sortOrder);
+    const visibleQuestionSum = visibleLessons.reduce(
+      (sum, item) => sum + item.lesson.totalQuestions,
+      0,
+    );
+    const subtitle =
+      activeOpenedGroup.lessons.length === 0
+        ? `${formatIntVi(activeOpenedGroup.mod.totalQuestions)} câu hỏi`
+        : `${formatIntVi(visibleLessons.length)} bài · ${formatIntVi(
+            visibleQuestionSum || activeOpenedGroup.mod.totalQuestions,
           )} câu hỏi`;
 
-  return (
-    <div className="today-modules">
-      <nav className="today-modlist" aria-label="Học phần">
-        {filteredModules.map(({ mod, dueCount }) => {
-          const isCurrent = mod.externalId === activeGroup.mod.externalId;
-          return (
-            <button
-              key={mod.externalId}
-              type="button"
-              className="today-modlist-btn min-h-touch text-body"
-              aria-current={isCurrent ? 'true' : undefined}
-              onClick={() => onSelectModuleId(mod.externalId)}
-            >
-              <span className="today-modlist-name">{mod.name}</span>
-              {dueCount > 0 && (
-                <span className="today-due" aria-label={`${formatIntVi(dueCount)} câu đến hạn`}>
-                  {formatIntVi(dueCount)}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="today-modbody">
-        <select
-          className="today-modpick field-input min-h-touch text-label font-semibold"
-          aria-label="Chọn học phần"
-          value={activeGroup.mod.externalId}
-          onChange={(event) => onSelectModuleId(event.target.value)}
-        >
-          {filteredModules.map(({ mod, dueCount }) => (
-            <option key={mod.externalId} value={mod.externalId}>
-              {mod.name}
-              {dueCount > 0 ? ` (${formatIntVi(dueCount)} đến hạn)` : ''}
-            </option>
-          ))}
-        </select>
-
+    return (
+      <div className="today-mod-sheet" data-testid="dash-mod-sheet">
         <div className="today-modhead">
-          <div className="today-modhead-copy">
-            <h2 className="today-modhead-title text-headline">{activeGroup.mod.name}</h2>
-            <p className="today-meta text-label">{subtitle}</p>
+          <div className="today-modhead-left">
+            <button
+              type="button"
+              className="ash-btn today-mod-back min-h-touch"
+              data-variant="secondary"
+              data-testid="dash-mod-back"
+              onClick={() => onSelectModuleId('')}
+            >
+              ← Tất cả học phần
+            </button>
+            <div className="today-modhead-copy">
+              <h3 className="today-modhead-title text-headline">{activeOpenedGroup.mod.name}</h3>
+              <p className="today-meta text-label">{subtitle}</p>
+            </div>
           </div>
           <button
             type="button"
             className="ash-btn min-h-touch"
             data-variant="secondary"
-            data-testid={`dash-module-${activeGroup.mod.externalId}`}
+            data-testid={`dash-module-${activeOpenedGroup.mod.externalId}`}
             disabled={quickStudyLocked}
             aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
             title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
-            onClick={() => onOpenModule(activeGroup.mod.externalId)}
+            onClick={() => onOpenModule(activeOpenedGroup.mod.externalId)}
           >
             Tạo đề từ học phần
           </button>
@@ -461,195 +639,128 @@ export function ModuleBook({
 
         {visibleLessons.length > 0 ? (
           <>
-            <table className="today-table" aria-label={`Danh sách bài trong ${activeGroup.mod.name}`}>
-              <thead>
-                <tr>
-                  <th scope="col" className="text-label">
-                    Bài
-                  </th>
-                  <th scope="col" className="today-col-num today-col-cnt text-label">
-                    Số câu
-                  </th>
-                  <th scope="col" className="today-col-prog text-label">
-                    Thành thạo
-                  </th>
-                  <th scope="col" className="today-col-num today-col-due text-label">
-                    Đến hạn
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleLessons.map(({ lesson, key }) => {
-                  const isOpen = openLessonKey === key;
-                  const detailId = `dash-lesson-detail-${lesson.moduleExternalId}-${lesson.externalId}`;
-                  const total = lesson.totalQuestions;
-                  const masteredPct = total > 0 ? Math.min(100, (lesson.mastered / total) * 100) : 0;
-                  const learningPct =
-                    total > 0 ? Math.min(100 - masteredPct, (lesson.learning / total) * 100) : 0;
-                  const progressAriaLabel = `Thành thạo ${formatIntVi(lesson.mastered)}, đang học ${formatIntVi(lesson.learning)}, cần ôn lại ${formatIntVi(lesson.needsReview)}, chưa làm ${formatIntVi(lesson.unseen)} trong ${formatIntVi(total)} câu`;
-
-                  return (
-                    <Fragment key={key}>
-                      <tr className={isOpen ? 'today-row is-open' : 'today-row'}>
-                        <td className="today-cell-name">
-                          <button
-                            type="button"
-                            className="today-lesson-btn min-h-touch text-body"
-                            aria-expanded={isOpen}
-                            aria-controls={isOpen ? detailId : undefined}
-                            onClick={() => onToggleLessonKey(key)}
-                          >
-                            <ChevronRight
-                              size={16}
-                              className="today-lesson-chevron"
-                              aria-hidden="true"
-                            />
-                            <span className="today-lesson-label">{lesson.name}</span>
-                          </button>
-                        </td>
-                        <td className="today-col-num today-col-cnt text-label">
-                          {formatIntVi(total)}
-                        </td>
-                        <td className="today-cell-prog">
-                          <div className="today-prog">
-                            <svg
-                              viewBox="0 0 100 4"
-                              preserveAspectRatio="none"
-                              className="today-prog-svg"
-                              role="img"
-                              aria-label={progressAriaLabel}
-                            >
-                              <rect
-                                x="0"
-                                y="0"
-                                width="100"
-                                height="4"
-                                className="today-prog-track"
-                              />
-                              {masteredPct > 0 && (
-                                <rect
-                                  x="0"
-                                  y="0"
-                                  width={masteredPct}
-                                  height="4"
-                                  className="today-prog-mastered"
-                                />
-                              )}
-                              {learningPct > 0 && (
-                                <rect
-                                  x={masteredPct}
-                                  y="0"
-                                  width={learningPct}
-                                  height="4"
-                                  className="today-prog-learning"
-                                />
-                              )}
-                            </svg>
-                            <span className="today-prog-label text-label">
-                              <span className="today-prog-prefix">Thành thạo </span>
-                              {formatIntVi(lesson.mastered)}/{formatIntVi(total)}
-                            </span>
-                          </div>
-                        </td>
-                        <td
-                          className={
-                            lesson.dueSrsCount > 0
-                              ? 'today-col-num today-due text-label'
-                              : 'today-col-num text-label'
-                          }
-                        >
-                          {lesson.dueSrsCount > 0 ? (
-                            <>
-                              {formatIntVi(lesson.dueSrsCount)}
-                              <span className="today-due-unit"> đến hạn</span>
-                            </>
-                          ) : (
-                            <span className="sr-only">Không có câu đến hạn</span>
-                          )}
-                        </td>
-                      </tr>
-
-                      {isOpen && (
-                        <tr className="today-lesson-open" id={detailId}>
-                          <td colSpan={4}>
-                            <dl className="today-states text-label">
-                              <div className="today-state-item">
-                                <dt>Thành thạo</dt>
-                                <dd>{formatIntVi(lesson.mastered)}</dd>
-                              </div>
-                              <div className="today-state-item">
-                                <dt>Đang học</dt>
-                                <dd>{formatIntVi(lesson.learning)}</dd>
-                              </div>
-                              <div className="today-state-item">
-                                <dt>Cần ôn lại</dt>
-                                <dd>{formatIntVi(lesson.needsReview)}</dd>
-                              </div>
-                              <div className="today-state-item">
-                                <dt>Chưa làm</dt>
-                                <dd>{formatIntVi(lesson.unseen)}</dd>
-                              </div>
-                            </dl>
-
-                            <LessonPoolActions
-                              key={key}
-                              lesson={lesson}
-                              quickStudyLocked={quickStudyLocked}
-                              refreshEpoch={refreshEpoch}
-                              onStartLesson={onStartLesson}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            <p className="today-key text-label">
-              <span className="today-key-item">
-                <i className="today-swatch today-swatch-mastered" aria-hidden="true" />
-                Thành thạo: đúng 2 lượt gần nhất trên phiên bản hiện tại
-              </span>
-              <span className="today-key-item">
-                <i className="today-swatch today-swatch-learning" aria-hidden="true" />
-                Đang học
-              </span>
-              <span className="today-key-item">
-                <i className="today-swatch today-swatch-empty" aria-hidden="true" />
-                Cần ôn lại hoặc chưa làm
-              </span>
-            </p>
+            <div
+              className="today-lesson-list"
+              aria-label={`Danh sách bài trong ${activeOpenedGroup.mod.name}`}
+            >
+              {visibleLessons.map((item) => renderLessonCard(item, false))}
+            </div>
+            <MasteryLegendKey />
           </>
         ) : (
           <div className="today-module-summary">
             <dl className="today-states text-label">
               <div className="today-state-item">
                 <dt>Thành thạo</dt>
-                <dd>{formatIntVi(activeGroup.mod.mastered)}</dd>
+                <dd>{formatIntVi(activeOpenedGroup.mod.mastered)}</dd>
               </div>
               <div className="today-state-item">
                 <dt>Đang học</dt>
-                <dd>{formatIntVi(activeGroup.mod.learning)}</dd>
+                <dd>{formatIntVi(activeOpenedGroup.mod.learning)}</dd>
               </div>
               <div className="today-state-item">
                 <dt>Cần ôn lại</dt>
-                <dd>{formatIntVi(activeGroup.mod.needsReview)}</dd>
+                <dd>{formatIntVi(activeOpenedGroup.mod.needsReview)}</dd>
               </div>
               <div className="today-state-item">
                 <dt>Chưa làm</dt>
-                <dd>{formatIntVi(activeGroup.mod.unseen)}</dd>
+                <dd>{formatIntVi(activeOpenedGroup.mod.unseen)}</dd>
               </div>
               <div className="today-state-item">
                 <dt>Đến hạn</dt>
-                <dd>{formatIntVi(activeGroup.mod.dueSrsCount)}</dd>
+                <dd>{formatIntVi(activeOpenedGroup.mod.dueSrsCount)}</dd>
               </div>
             </dl>
             <p className="today-meta text-label">Chưa có dữ liệu phân tách theo từng bài.</p>
           </div>
         )}
       </div>
+    );
+  }
+
+  // Chế độ 1 (Mặc định): Lưới Thẻ Học phần đóng gọn (2 cột Astra dọc, 3-4 cột Astra ngang / PC)
+  return (
+    <div className="today-mod-grid" data-testid="dash-mod-grid">
+      {indexedModules.map(({ mod, lessons: modLessons }) => {
+        const totalLessons = modLessons.length;
+        const total = mod.totalQuestions;
+        const dueCount =
+          totalLessons > 0
+            ? modLessons.reduce((sum, item) => sum + item.lesson.dueSrsCount, 0)
+            : mod.dueSrsCount;
+        const masteredPct = total > 0 ? Math.min(100, (mod.mastered / total) * 100) : 0;
+        const learningPct =
+          total > 0 ? Math.min(100 - masteredPct, (mod.learning / total) * 100) : 0;
+        const reviewPct =
+          total > 0
+            ? Math.min(100 - masteredPct - learningPct, (mod.needsReview / total) * 100)
+            : 0;
+        const pctRounded = total > 0 ? Math.round((mod.mastered / total) * 100) : 0;
+        const cardSubtitle =
+          totalLessons > 0
+            ? `${formatIntVi(totalLessons)} bài · ${formatIntVi(total)} câu`
+            : `${formatIntVi(total)} câu`;
+
+        return (
+          <button
+            key={mod.externalId}
+            type="button"
+            className="today-mod-card min-h-touch"
+            data-testid={`dash-mod-card-${mod.externalId}`}
+            onClick={() => onSelectModuleId(mod.externalId)}
+          >
+            <span className="today-mod-card-top">
+              <span className="today-mod-card-title line-clamp-2 text-body">{mod.name}</span>
+              {dueCount > 0 && (
+                <span
+                  className="today-due-pill text-label num"
+                  aria-label={`${formatIntVi(dueCount)} câu đến hạn`}
+                >
+                  {formatIntVi(dueCount)}
+                </span>
+              )}
+            </span>
+
+            <span className="today-mod-card-sub text-label num">{cardSubtitle}</span>
+
+            <span className="today-mod-card-bottom">
+              <svg
+                viewBox="0 0 100 4"
+                preserveAspectRatio="none"
+                className="today-prog-svg"
+                aria-hidden="true"
+              >
+                <rect x="0" y="0" width="100" height="4" className="today-prog-track" />
+                {masteredPct > 0 && (
+                  <rect x="0" y="0" width={masteredPct} height="4" className="today-prog-mastered" />
+                )}
+                {learningPct > 0 && (
+                  <rect
+                    x={masteredPct}
+                    y="0"
+                    width={learningPct}
+                    height="4"
+                    className="today-prog-learning"
+                  />
+                )}
+                {reviewPct > 0 && (
+                  <rect
+                    x={masteredPct + learningPct}
+                    y="0"
+                    width={reviewPct}
+                    height="4"
+                    className="today-prog-review"
+                  />
+                )}
+              </svg>
+              <span className="today-mod-card-foot text-label num">
+                <span>{formatIntVi(pctRounded)}% thành thạo</span>
+                <span className="today-mod-card-cta">Xem bài →</span>
+              </span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

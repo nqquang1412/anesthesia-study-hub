@@ -896,11 +896,13 @@ it('#253 · #243 · giữ nguyên 100% và áp dụng quy tắc data-text-zoom="
     return map;
   };
 
-  // #243 Tổng quan: ở @container (width < 50rem) chỉ đổi sang 1 cột khi :root[data-text-zoom="large"] (không bọc overflow-x: auto).
-  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-modules', { name: 'container', params: '(width < 50rem)' }).get('display')).toBe('block');
-  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-modpick', { name: 'container', params: '(width < 50rem)' }).get('display')).toBe('block');
-  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-table', { name: 'container', params: '(width < 36rem)' }).get('display')).toBe('block');
+  // #243 · #521 Tổng quan Bento: ở @container (width < 50rem) giữ lưới học phần 2 cột ở 100%, chỉ hạ xuống 1 cột khi :root[data-text-zoom="large"] hoặc < 36rem (không bọc overflow-x: auto và không còn .today-table).
+  expect(declsOf(todayResponsiveCss, '.today-mod-grid', { name: 'container', params: '(width < 50rem)' }).get('grid-template-columns')).toBe('repeat(2, minmax(0, 1fr))');
+  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-mod-grid', { name: 'container', params: '(width < 50rem)' }).get('grid-template-columns')).toBe('minmax(0, 1fr)');
+  expect(declsOf(todayResponsiveCss, ':root[data-text-zoom="large"] .today-bento-forecast', { name: 'container', params: '(width < 50rem)' }).get('grid-column')).toBe('span 12');
+  expect(declsOf(todayResponsiveCss, '.today-mod-grid', { name: 'container', params: '(width < 36rem)' }).get('grid-template-columns')).toBe('minmax(0, 1fr)');
   expect(todayResponsiveCss).not.toContain('overflow-x: auto');
+  expect(todayResponsiveCss).not.toContain('.today-table');
 
   // #243 Huy hiệu thanh dưới: không thêm margin-inline-start ở 100%, chỉ xếp cột và ẩn nhãn tràn trên :root[data-text-zoom="large"] trong pillnav < 36rem.
   expect(declsOf(tokensCss, '.pill-tab-badge').has('margin-inline-start')).toBe(false);

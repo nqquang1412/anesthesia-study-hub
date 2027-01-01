@@ -151,7 +151,6 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           ))}
         </select>
       )}
-      {nonNullEntries.length > 1 && (
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="w-full today-trend-svg"
@@ -259,7 +258,6 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           </>
         )}
       </svg>
-      )}
     </div>
   );
 }
@@ -387,7 +385,38 @@ export function ActivityHeatmapChart({
           </div>
         </>
       ) : (
-        <p className="panel-sub">Chưa có dữ liệu hoạt động.</p>
+        <>
+          <div className="heat-grid">
+            <div className="heat-weekdays" aria-hidden="true">
+              {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+            <svg
+              viewBox={`0 0 ${weeksWindow * 20} 112`}
+              preserveAspectRatio="none"
+              role="img"
+              aria-label={`Bản đồ nhiệt hoạt động học tập ${weeksWindow} tuần, chưa có dữ liệu hoạt động`}
+            >
+              {Array.from({ length: weeksWindow * 7 }, (_, index) => {
+                const col = Math.floor(index / 7);
+                const row = index % 7;
+                return (
+                  <rect
+                    key={index}
+                    x={col * 20 + 1}
+                    y={row * 16 + 1}
+                    width={18}
+                    height={14}
+                    rx={2}
+                    fill={heatLevels[0]}
+                  />
+                );
+              })}
+            </svg>
+          </div>
+          <p className="panel-sub">Chưa có dữ liệu hoạt động.</p>
+        </>
       )}
     </section>
   );

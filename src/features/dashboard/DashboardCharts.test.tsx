@@ -148,4 +148,82 @@ describe('DashboardCharts · RM-16d3', () => {
     expect(formatDeltaVi(-0.01)).toBe('0,0%');
     expect(formatDeltaVi(null)).toBeNull();
   });
+
+  it('#521 · Day-0 & Day-1 Visual Telemetry: giữ nguyên khung đồ họa <svg> trên DOM khi 0 hoặc 1 ngày dữ liệu', async () => {
+    const emptyTrend = [
+      {
+        dateYmd: '2026-12-20',
+        labelDm: '20/12',
+        attemptsTotal: 0,
+        attemptsCorrect: 0,
+        accuracyPercent: null,
+        srsReviews: 0,
+        srsPassed: 0,
+        srsRetentionPercent: null,
+        activityTotal: 0,
+      },
+      {
+        dateYmd: '2026-12-21',
+        labelDm: '21/12',
+        attemptsTotal: 0,
+        attemptsCorrect: 0,
+        accuracyPercent: null,
+        srsReviews: 0,
+        srsPassed: 0,
+        srsRetentionPercent: null,
+        activityTotal: 0,
+      },
+    ];
+    const zeroForecast = Array.from({ length: 7 }, (_, idx) => ({
+      dateYmd: `2026-12-${20 + idx}`,
+      labelShort: idx === 0 ? 'Hôm nay' : `T${idx + 1}`,
+      dayOffset: idx,
+      isToday: idx === 0,
+      qbankDue: 0,
+      flashcardDue: 0,
+      totalDue: 0,
+    }));
+
+    await act(async () => {
+      root.render(
+        <div>
+          <AccuracyTrendChart points={emptyTrend} />
+          <ActivityHeatmapChart cells={[]} currentStreakDays={0} longestStreakDays={0} />
+          <FsrsForecastChart buckets={zeroForecast} overdueCount={0} />
+        </div>,
+      );
+    });
+
+    const trendSvg = host.querySelector<SVGSVGElement>('svg.today-trend-svg');
+    expect(trendSvg).not.toBeNull();
+    expect(trendSvg!.querySelectorAll('line')).toHaveLength(3);
+    expect(trendSvg!.querySelector('path')).toBeNull();
+    expect(trendSvg!.querySelectorAll('.today-trend-point')).toHaveLength(0);
+    expect(host.textContent).toContain('Chưa có dữ liệu trả lời trong 30 ngày qua');
+
+    const heatmapSvg = host.querySelector<SVGSVGElement>('svg[aria-label^="Bản đồ nhiệt"]');
+    expect(heatmapSvg).not.toBeNull();
+    expect(heatmapSvg!.querySelectorAll('rect')).toHaveLength(84);
+
+    expect(host.querySelectorAll('.forecast-bar-svg')).toHaveLength(7);
+    expect(host.querySelectorAll('.forecast-seg-empty')).toHaveLength(7);
+
+    // Day-1: có đúng 1 ngày dữ liệu -> vẽ 1 chấm tròn thật trên khung lưới, không bịa đường nối.
+    const oneDayTrend = [
+      emptyTrend[0],
+      {
+        ...emptyTrend[1],
+        attemptsTotal: 5,
+        attemptsCorrect: 4,
+        accuracyPercent: 80,
+      },
+    ];
+    await act(async () => {
+      root.render(<AccuracyTrendChart points={oneDayTrend} />);
+    });
+    const oneDaySvg = host.querySelector<SVGSVGElement>('svg.today-trend-svg')!;
+    expect(oneDaySvg).not.toBeNull();
+    expect(oneDaySvg.querySelector('path')).toBeNull();
+    expect(oneDaySvg.querySelectorAll('.today-trend-point')).toHaveLength(1);
+  });
 });
