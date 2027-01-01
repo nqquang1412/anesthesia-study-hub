@@ -8,6 +8,7 @@ import {
   Layers,
   Lock,
   Play,
+  Strikethrough,
   X,
 } from 'lucide-react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
@@ -260,102 +261,106 @@ function StudyCoreSection({
         </div>
       )}
 
-      {hasMentionedDrugs && onOpenInlineDrug && (
-        <div className="study-mentioned-drugs" data-testid="workbench-mentioned-drugs">
-          <span className="study-citations-heading text-label font-medium">
-            Tra nhanh thuốc trong ca này
-          </span>
-          <div className="study-drug-chips">
-            {mentionedDrugs.map((drug) => (
-              <button
-                key={drug.itemId}
-                type="button"
-                className="ash-chip study-drug-chip"
-                data-size="sm"
-                data-testid={`workbench-drug-chip-${drug.itemId}`}
-                aria-pressed={selectedDrugItemId === drug.itemId}
-                onClick={() => onOpenInlineDrug(drug.itemId)}
-              >
-                {drug.isoClass && (
-                  <span
-                    className="rs-drug-chip-dot"
-                    data-iso-class={drug.isoClass}
-                    data-striped={drug.isoClass === 'nmba_reversal' ? 'true' : undefined}
-                    aria-hidden="true"
-                  />
-                )}
-                <span>{drug.shortName}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {hasCitations && (
-        <div className="study-citations">
-          <span className="study-citations-heading text-label font-medium">
-            {citationSources.length > 1
-              ? `Nguồn tham khảo (${citationSources.length})`
-              : 'Nguồn tham khảo'}
-          </span>
-          {citationSources.map((src, idx) => {
-            const isRowResolving = resolvingCitationSource === src;
-            return (
-              <button
-                key={`${idx}:${src}`}
-                type="button"
-                data-testid="workbench-citation-btn"
-                disabled={isResolvingCitation && !isRowResolving}
-                aria-disabled={isRowResolving || undefined}
-                aria-busy={isRowResolving || undefined}
-                onClick={(event) => {
-                  if (isResolvingCitation) return;
-                  event.currentTarget.focus();
-                  onResolveCitation(src);
-                }}
-                className="citation-card-btn"
-              >
-                <BookOpen size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 break-words">
-                  {isRowResolving ? 'Đang định vị PDF...' : src}
-                </span>
-              </button>
-            );
-          })}
-          {citationStatus && (
-            <p className="study-citation-status text-label" role="status">
-              {citationStatus}
-            </p>
+      {(hasMentionedDrugs || hasCitations || hasCardControls) && (
+        <div className="study-evidence-card">
+          {hasMentionedDrugs && onOpenInlineDrug && (
+            <div className="study-mentioned-drugs" data-testid="workbench-mentioned-drugs">
+              <span className="study-citations-heading text-label font-medium">
+                Tra nhanh thuốc trong ca này
+              </span>
+              <div className="study-drug-chips">
+                {mentionedDrugs.map((drug) => (
+                  <button
+                    key={drug.itemId}
+                    type="button"
+                    className="ash-chip study-drug-chip"
+                    data-size="sm"
+                    data-testid={`workbench-drug-chip-${drug.itemId}`}
+                    aria-pressed={selectedDrugItemId === drug.itemId}
+                    onClick={() => onOpenInlineDrug(drug.itemId)}
+                  >
+                    {drug.isoClass && (
+                      <span
+                        className="rs-drug-chip-dot"
+                        data-iso-class={drug.isoClass}
+                        data-striped={drug.isoClass === 'nmba_reversal' ? 'true' : undefined}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{drug.shortName}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
-        </div>
-      )}
 
-      {hasCardControls && (
-        <div className="study-card-actions">
-          {onOpenCreateCard && (
-            <button
-              type="button"
-              data-testid="explain-create-card-btn"
-              onClick={onOpenCreateCard}
-              className="ash-btn text-label"
-              data-variant="secondary"
-            >
-              <Layers size={16} aria-hidden="true" />
-              <span>{isWrongVerdict ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
-            </button>
+          {hasCitations && (
+            <div className="study-citations">
+              <span className="study-citations-heading text-label font-medium">
+                {citationSources.length > 1
+                  ? `Nguồn tham khảo (${citationSources.length})`
+                  : 'Nguồn tham khảo'}
+              </span>
+              {citationSources.map((src, idx) => {
+                const isRowResolving = resolvingCitationSource === src;
+                return (
+                  <button
+                    key={`${idx}:${src}`}
+                    type="button"
+                    data-testid="workbench-citation-btn"
+                    disabled={isResolvingCitation && !isRowResolving}
+                    aria-disabled={isRowResolving || undefined}
+                    aria-busy={isRowResolving || undefined}
+                    onClick={(event) => {
+                      if (isResolvingCitation) return;
+                      event.currentTarget.focus();
+                      onResolveCitation(src);
+                    }}
+                    className="citation-card-btn"
+                  >
+                    <BookOpen size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 break-words">
+                      {isRowResolving ? 'Đang định vị PDF...' : src}
+                    </span>
+                  </button>
+                );
+              })}
+              {citationStatus && (
+                <p className="study-citation-status text-label" role="status">
+                  {citationStatus}
+                </p>
+              )}
+            </div>
           )}
-          {linkedCards.length > 0 && (
-            <button
-              type="button"
-              data-testid="explain-linked-cards-toggle"
-              aria-expanded={showLinkedCards}
-              onClick={() => setShowLinkedCards((prev) => !prev)}
-              className={`ash-btn text-label${showLinkedCards ? ' is-active' : ''}`}
-              data-variant="ghost"
-            >
-              <Layers size={12} aria-hidden="true" />
-              <span className="num">Đã có {linkedCards.length} thẻ</span>
-            </button>
+
+          {hasCardControls && (
+            <div className="study-card-actions">
+              {onOpenCreateCard && (
+                <button
+                  type="button"
+                  data-testid="explain-create-card-btn"
+                  onClick={onOpenCreateCard}
+                  className="ash-btn text-label"
+                  data-variant="secondary"
+                >
+                  <Layers size={16} aria-hidden="true" />
+                  <span>{isWrongVerdict ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
+                </button>
+              )}
+              {linkedCards.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="explain-linked-cards-toggle"
+                  aria-expanded={showLinkedCards}
+                  onClick={() => setShowLinkedCards((prev) => !prev)}
+                  className={`ash-btn text-label${showLinkedCards ? ' is-active' : ''}`}
+                  data-variant="ghost"
+                >
+                  <Layers size={12} aria-hidden="true" />
+                  <span className="num">Đã có {linkedCards.length} thẻ</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -750,7 +755,7 @@ export function WorkbenchQuestionPane({
         const cls = isPicked ? 'is-selected' : isStruck ? 'is-struck' : '';
         const visibleLabel = [letter, optionLabelText].filter(Boolean).join(' ');
         return (
-          <div key={opt.ordinal}>
+          <div key={opt.ordinal} className={`option-row${!lockChoiceEdits ? ' has-strike' : ''}`}>
             <button
               type="button"
               role="radio"
@@ -771,6 +776,18 @@ export function WorkbenchQuestionPane({
               {' '}
               <span className="option-text text-reading">{opt.optionText}</span>
             </button>
+            {!lockChoiceEdits && (
+              <button
+                type="button"
+                aria-pressed={isStruck}
+                aria-label={isStruck ? `Bỏ gạch lựa chọn ${letter}` : `Gạch bỏ lựa chọn ${letter}`}
+                title={isStruck ? `Bỏ gạch lựa chọn ${letter}` : `Gạch bỏ lựa chọn ${letter}`}
+                onClick={() => onStrike(opt.ordinal)}
+                className={`option-strike-btn min-h-touch${isStruck ? ' is-active' : ''}`}
+              >
+                <Strikethrough size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
         );
       }

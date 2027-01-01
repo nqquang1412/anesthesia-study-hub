@@ -1,4 +1,5 @@
 dialog.evidence-sheet {
+  container-type: inline-size;
   --sheet-height: min(88dvh, calc(var(--visible-height, 100dvh) - max(28px, env(safe-area-inset-top))));
   height: var(--sheet-height);
   max-height: var(--sheet-height);
@@ -6,21 +7,27 @@ dialog.evidence-sheet {
   margin: 0;
   padding: 0 env(safe-area-inset-right) max(var(--space-20), var(--dock-inset)) env(safe-area-inset-left);
 }
-.evidence-title { padding: var(--space-4) var(--space-8); max-height: 28dvh; overflow-y: auto; }
+.evidence-title { padding: var(--space-8) var(--space-12); max-height: 28dvh; overflow-y: auto; }
 .evidence-title .sheet-handle { margin: 0 auto; }
 .evidence-title h2 { overflow-wrap: break-word; word-break: normal; }
 .evidence-sheet-title-wrap { min-width: min(100%, 13rem); }
-.evidence-title button { min-width: 48px; min-height: 48px; padding: var(--space-4) var(--space-8); }
+.evidence-title button { min-width: var(--control-min); min-height: var(--control-min); padding: var(--space-4) var(--space-8); }
 .evidence-body { padding: var(--space-4); }
 .pdf-reader[data-evidence] :is(.pdf-toolbar button, .pdf-navigation input) {
-  min-width: 48px; min-height: 48px; padding-inline: var(--space-3);
+  min-width: var(--control-min);
+  min-height: var(--control-min);
+  padding-inline: var(--space-3);
 }
 .pdf-reader[data-evidence] .pdf-navigation input { width: 52px; }
 .pdf-reader[data-evidence] .pdf-search-bar { max-height: 45%; overflow-y: auto; }
-@container (max-width: 470px) {
+@container (width < 36rem) {
   .pdf-reader[data-evidence] .pdf-page-count { display: none; }
+  .evidence-title button span:not(.sr-only) { display: none; }
+  .evidence-title h2 { -webkit-line-clamp: 1; }
+  .evidence-title .sheet-handle { display: none; }
+  .evidence-title > div:last-child { padding-top: 0; }
 }
-@media (width < 375px), (max-height: 520px) {
+@media (max-height: 520px) {
   .evidence-title button span:not(.sr-only) { display: none; }
   .evidence-title h2 { -webkit-line-clamp: 1; }
   .evidence-title .sheet-handle { display: none; }

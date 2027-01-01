@@ -107,8 +107,10 @@ details[open] > .submitted-summary-bar {
 
 .explain-discrepancy {
   background: var(--warn-soft);
-  border-radius: var(--radius-8);
-  padding: var(--space-10) var(--space-14);
+  border: 1px solid var(--border-strong);
+  border-inline-start: 4px solid var(--warn);
+  border-radius: var(--radius-12);
+  padding: var(--space-12) var(--space-14);
   font-size: var(--type-label);
   line-height: var(--type-label-lh);
   color: var(--text-primary);

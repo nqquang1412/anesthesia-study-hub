@@ -94,9 +94,15 @@ dialog.evidence-sheet :is(.ash-btn, .ash-seg, .ash-chip) {
 }
 
 .evidence-sheet-page {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  color: var(--accent-on-soft);
   font-size: var(--type-caption);
   line-height: var(--type-caption-lh);
-  color: var(--text-muted);
+  font-weight: 600;
 }
 
 .evidence-sheet-body {

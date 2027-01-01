@@ -498,7 +498,6 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--info` | `--info-soft` | — | — | — | — |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
 | `--ok` | `--bg-card` | 7,08:1 | 7,96:1 | 7,96:1 | 7,08:1 |
-| `--ok` | `--bg-recessed` | 6,30:1 | 8,40:1 | 8,40:1 | 6,30:1 |
 | `--ok` | `--ok-soft` | — | — | — | — |
 | `--reader-tone-night-fg` | `--reader-tone-night-bg` | 13,51:1 | 13,51:1 | 13,51:1 | 13,51:1 |
 | `--reader-tone-original-fg` | `--surface-paper-card` | 17,76:1 | 17,76:1 | 17,76:1 | 17,76:1 |

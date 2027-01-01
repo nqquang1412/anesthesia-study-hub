@@ -803,13 +803,16 @@ it('RM-28 AVD · chống vỡ cột Ghi chú cá nhân fs200, chống dính chev
   const setupSummary = declsOf(dashboardComponentsCss, '.setup-lessons summary');
   expect(setupSummary.get('display')).toBe('flex');
 
-  // 3) Kết quả Thi thử: giữ nguyên ngoặc tỷ lệ '(11,1%)' trên một dòng và nới cột Đúng / tổng ở khung hẹp fs200
+  // 3) Kết quả Thi thử: giữ nguyên ngoặc tỷ lệ '(11,1%)' trên một dòng, bỏ hẳn bảng <table> 3 cột và dùng Bento 12 cột ở >= 50rem (#523)
   const scorePct = declsOf(examResultsCss, '.exam-score-pct');
   expect(scorePct.get('display')).toBe('inline-block');
   expect(scorePct.get('white-space')).toBe('nowrap');
   expect(scorePct.get('overflow-wrap')).toBe('normal');
-  const narrowCol2 = declsOf(examResultsCss, '.exam-results thead th:nth-child(2)', '(width < 36rem)');
-  expect(narrowCol2.get('width')).toBe('38%');
+  expect(examResultsCss).not.toContain('thead');
+  expect(examResultsCss).not.toContain('table-layout');
+  expect(declsOf(examResultsCss, '.exam-bento-hero', '(width >= 50rem)').get('grid-column')).toBe('span 7');
+  expect(declsOf(examResultsCss, '.exam-bento-topics', '(width >= 50rem)').get('grid-column')).toBe('span 7');
+  expect(declsOf(examResultsCss, '.exam-topic-name').get('overflow-wrap')).toBe('break-word');
 });
 
 it('RM-35 · .ash-btn[data-state="busy"], .ash-progressbar và skeleton Tài liệu giữ 0 motion khi reduced-motion và không dùng màu cứng', () => {
@@ -922,7 +925,9 @@ it('#253 · #243 · giữ nguyên 100% và áp dụng quy tắc data-text-zoom="
   expect(landscapeOpts.get('min-height')).toBe('var(--control-min)');
   expect(landscapeOpts.get('padding')).toBe('var(--space-8) var(--space-12)');
 
-  // RM-24: dock FSRS ở chữ lớn khóa <= 25dvh, 4 cột màn rộng và 2×2 ở < 50rem.
+  // RM-24: dock FSRS ở chữ lớn khóa <= 25dvh, 4 cột màn rộng và 2×2 ở < 50rem; #523: Bàn học gập 1 cột ở < 50rem cho Astra dọc (668px).
+  expect(declsOf(tokensCss, '.study-desk', { name: 'container', params: 'study-stage (width < 50rem)' }).get('flex-direction')).toBe('column');
+  expect(declsOf(tokensCss, '.desk-content').get('overflow-wrap')).toBe('break-word');
   const largeDock = declsOf(tokensCss, ':root[data-text-zoom="large"] .workbench-action-bar.study-dock');
   expect(largeDock.get('max-height')).toContain('25dvh');
   expect(largeDock.get('overflow-y')).toBe('auto');

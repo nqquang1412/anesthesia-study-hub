@@ -1117,18 +1117,24 @@ describe('Kết quả Thi thử (RM-08)', () => {
     await open();
     expect(document.activeElement?.textContent).toBe('Kết quả Thi thử');
     expect(container!.querySelector('.exam-score')?.textContent).toContain('2/5 câu đúng 40,0%');
-    const rows = [...container!.querySelectorAll('tbody tr')].map(row => [...row.children].map(c => c.textContent));
-    expect(rows).toEqual([
+    const cards = [...container!.querySelectorAll('.exam-topic-card')].map((card) => [
+      card.querySelector('.exam-topic-name')?.textContent,
+      card.querySelector('.exam-topic-score')?.textContent,
+      card.querySelector('.exam-topic-time')?.textContent,
+    ]);
+    expect(cards).toEqual([
       ['Gây tê vùng Yếu nhất', '0/1 câu đúng (0,0%)', 'Chưa ghi nhận'],
       ['Đường thở', '1/3 câu đúng (33,3%)', '2,1 giây (2/3 câu)'],
       ['Hồi sức', '1/1 câu đúng (100,0%)', '9 giây (1/1 câu)'],
     ]);
     expect(
-      [...container!.querySelectorAll('tbody td .exam-score-pct')].map(el => el.textContent),
+      [...container!.querySelectorAll('.exam-topic-score .exam-score-pct')].map(el => el.textContent),
     ).toEqual(['(0,0%)', '(33,3%)', '(100,0%)']);
     expect(container!.querySelector('.exam-weakest-summary .exam-score-pct')?.textContent).toBe('(0,0%)');
     expect(container!.querySelector('aside')?.textContent).toContain('4,4 giây/câu (3/5 câu có ghi nhận)');
-    expect(container!.querySelectorAll('.exam-composition > span')).toHaveLength(3);
+    expect(container!.querySelectorAll('.exam-composition rect')).toHaveLength(3);
+    expect(container!.querySelector('.exam-results table')).toBeNull();
+    expect(container!.querySelector('.exam-results [style]')).toBeNull();
     expect(container!.querySelectorAll('.exam-legend svg[aria-hidden="true"]')).toHaveLength(4);
     expect(container!.querySelectorAll('.exam-results .ash-btn[data-variant="primary"]')).toHaveLength(1);
     expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
@@ -1143,20 +1149,17 @@ describe('Kết quả Thi thử (RM-08)', () => {
 
   it('nêu chuyên đề yếu nhất ngay dưới tiêu đề và giữ tên truy cập từ chữ hiển thị', async () => {
     await open();
-    const summary = container!.querySelector('.exam-paper h3 + p')!;
+    const summary = container!.querySelector('.exam-bento-topics h3 + p')!;
     expect(summary.previousElementSibling?.textContent).toBe('Theo chuyên đề');
     expect(summary.textContent).toBe('Yếu nhất: Gây tê vùng · 0/1 câu đúng (0,0%)');
-    const table = container!.querySelector('table')!;
-    const sorted = table.querySelector('th[scope="col"][aria-sort="ascending"]')!;
-    expect(table.querySelectorAll('[aria-sort]')).toHaveLength(1);
-    expect(sorted.textContent).toContain('Đúng / tổng');
-    expect(sorted.querySelector('[aria-hidden="true"]')?.textContent).toBe('↑');
-    const first = table.querySelector('tbody th[scope="row"]')!;
+    const list = container!.querySelector('.exam-topic-list[role="list"]')!;
+    expect(container!.querySelector('.exam-results table')).toBeNull();
+    const first = list.querySelector('.exam-topic-card .exam-topic-name')!;
     expect(first.textContent).toBe('Gây tê vùng Yếu nhất');
     expect(first.querySelector('.exam-weakest-badge')?.textContent).toBe('Yếu nhất');
-    expect(table.querySelectorAll('.exam-weakest-badge')).toHaveLength(1);
-    expect(table.querySelector<HTMLElement>('.exam-rate > span')?.style.width).toBe('0%');
-    for (const element of [summary, sorted, first]) {
+    expect(list.querySelectorAll('.exam-weakest-badge')).toHaveLength(1);
+    expect(list.querySelector('.exam-rate-fill')?.getAttribute('width')).toBe('0');
+    for (const element of [summary, first]) {
       expect(element.matches('[aria-label], [aria-labelledby], [aria-hidden="true"], [tabindex]')).toBe(false);
     }
     expect(first.querySelector('[aria-hidden="true"]')).toBeNull();
@@ -1167,38 +1170,45 @@ describe('Kết quả Thi thử (RM-08)', () => {
       ['Hồi sức', true], ['Hồi sức', false], ['Đường thở', false], ['Đường thở', true],
       ['Đường thở', true], ['Đường thở', null], ['Gây tê vùng', true],
     ]);
-    expect(container!.querySelector('.exam-paper h3 + p')?.textContent).toBe(
+    expect(container!.querySelector('.exam-bento-topics h3 + p')?.textContent).toBe(
       'Yếu nhất: Đường thở · 2/4 câu đúng (50,0%), Hồi sức · 1/2 câu đúng (50,0%)');
-    expect([...container!.querySelectorAll('tbody th')].map(th => th.textContent)).toEqual([
+    expect([...container!.querySelectorAll('.exam-topic-name')].map(el => el.textContent)).toEqual([
       'Đường thở Yếu nhất', 'Hồi sức Yếu nhất', 'Gây tê vùng',
     ]);
   });
 
   it('tóm tắt tối đa ba tên nhưng gắn nhãn cho mọi hàng đồng hạng thấp nhất', async () => {
     await open([['E', null], ['D', false], ['C', false], ['B', false], ['A', false], ['G', true]]);
-    expect(container!.querySelector('.exam-paper h3 + p')?.textContent).toBe(
+    expect(container!.querySelector('.exam-bento-topics h3 + p')?.textContent).toBe(
       'Yếu nhất: A · 0/1 câu đúng (0,0%), B · 0/1 câu đúng (0,0%), C · 0/1 câu đúng (0,0%) và 2 chuyên đề khác');
-    expect(container!.querySelectorAll('tbody .exam-weakest-badge')).toHaveLength(5);
+    expect(container!.querySelectorAll('.exam-topic-list .exam-weakest-badge')).toHaveLength(5);
   });
 
   it('không coi hai tỷ lệ cùng hiển thị 2,2% là đồng hạng khi phân số khác nhau', async () => {
     const oneCorrect = (topic: string, total: number) =>
       Array.from({ length: total }, (_, i): [string, boolean] => [topic, i === 0]);
     await open([...oneCorrect('Đường thở', 45), ...oneCorrect('Hồi sức', 46)]);
-    expect(container!.querySelector('.exam-paper h3 + p')?.textContent).toBe('Yếu nhất: Hồi sức · 1/46 câu đúng (2,2%)');
-    expect(container!.querySelectorAll('tbody .exam-weakest-badge')).toHaveLength(1);
+    expect(container!.querySelector('.exam-bento-topics h3 + p')?.textContent).toBe('Yếu nhất: Hồi sức · 1/46 câu đúng (2,2%)');
+    expect(container!.querySelectorAll('.exam-topic-list .exam-weakest-badge')).toHaveLength(1);
   });
 
   it('không gắn nhãn yếu nhất khi mọi chuyên đề đồng hạng', async () => {
     await open([['Đường thở', true], ['Hồi sức', true], ['Gây tê vùng', false], ['Gây tê vùng', true], ['Hồi sức', false], ['Đường thở', false]]);
-    expect(container!.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(container!.querySelectorAll('.exam-topic-card')).toHaveLength(3);
     expect(container!.textContent).not.toContain('Yếu nhất');
   });
 
-  it('giữ bảng điểm nhưng không gắn nhãn yếu nhất khi chỉ có một chuyên đề', async () => {
+  it('giữ thẻ điểm nhưng không gắn nhãn yếu nhất khi chỉ có một chuyên đề', async () => {
     await open([['Đường thở', false], ['Đường thở', true]]);
-    expect(container!.querySelector('tbody td')?.textContent).toBe('1/2 câu đúng (50,0%)');
+    expect(container!.querySelector('.exam-topic-score')?.textContent).toBe('1/2 câu đúng (50,0%)');
     expect(container!.textContent).not.toContain('Yếu nhất');
+    // Khi không có câu bỏ trống, nhãn nút Tạo phiên Gia sư hiển thị gọn đúng 'từ câu sai'.
+    expect(container!.querySelector('[data-testid="summary-tutor-missed-btn"]')?.textContent?.trim()).toBe('Tạo phiên Gia sư từ câu sai');
+  });
+
+  it('#523 · hiển thị nhãn trung thực khi chỉ có câu bỏ trống và 0 câu sai', async () => {
+    await open([['Đường thở', null], ['Đường thở', true]]);
+    expect(container!.querySelector('[data-testid="summary-tutor-missed-btn"]')?.textContent?.trim()).toBe('Tạo phiên Gia sư từ câu bỏ trống');
   });
 
   it.each([true, false])('lọc đúng tập, nhảy theo số câu gốc và đi tiếp trong bộ lọc (desktop=%s)', async desktop => {
@@ -4910,6 +4920,35 @@ describe('WorkbenchView', () => {
     expect(optButtons[1].classList.contains('is-struck')).toBe(false);
     expect(optButtons[1].classList.contains('is-selected')).toBe(true);
 
+    // #523 · Nút anh em Gạch bỏ 1 chạm (48dp) độc lập khỏi .option-btn (giữ chuẩn WCAG 2.5.3 #470)
+    const strikeButtons = Array.from(container!.querySelectorAll('.desk-pane button.option-strike-btn')) as HTMLButtonElement[];
+    expect(strikeButtons).toHaveLength(4);
+    expect(optButtons[0].querySelector('.option-strike-btn')).toBeNull();
+    expect(strikeButtons[0].className).toContain('min-h-touch');
+    expect(strikeButtons[2].getAttribute('aria-pressed')).toBe('false');
+    await act(async () => {
+      strikeButtons[2].click();
+    });
+    expect(strikeButtons[2].getAttribute('aria-pressed')).toBe('true');
+    expect(optButtons[2].classList.contains('is-struck')).toBe(true);
+    expect(optButtons[2].getAttribute('aria-label')).toMatch(/^C .+ \(đã gạch bỏ\)$/);
+    // Khi đang soạn bộ gõ Telex/VNI (isComposing / keyCode 229), phím tắt số không đổi đáp án đã chọn
+    await act(async () => {
+      const compEv = new KeyboardEvent('keydown', { key: '3', bubbles: true, cancelable: true });
+      Object.defineProperty(compEv, 'isComposing', { value: true });
+      window.dispatchEvent(compEv);
+      const ime229 = new KeyboardEvent('keydown', { key: '3', bubbles: true, cancelable: true });
+      Object.defineProperty(ime229, 'keyCode', { value: 229 });
+      window.dispatchEvent(ime229);
+    });
+    expect(optButtons[1].classList.contains('is-selected')).toBe(true);
+    await act(async () => {
+      strikeButtons[2].click();
+    });
+    expect(strikeButtons[2].getAttribute('aria-pressed')).toBe('false');
+    expect(optButtons[2].classList.contains('is-struck')).toBe(false);
+    expect(optButtons[2].getAttribute('aria-label')).toMatch(/^C /);
+
     // Pick option A and submit -> inline PO06 verdict, rationales A-D, Điểm cốt lõi, Lệch nguồn; split pane stays closed
     await act(async () => {
       optButtons[0].click();
@@ -4920,6 +4959,9 @@ describe('WorkbenchView', () => {
     await act(async () => {
       submitBtn.click();
     });
+
+    // Sau khi chấm, ẩn toàn bộ nút anh em Gạch bỏ
+    expect(container!.querySelectorAll('.desk-pane button.option-strike-btn')).toHaveLength(0);
 
     expect(container!.querySelector('.split-pane')).toBeNull();
     expect(container!.querySelector('[data-testid="study-verdict"]')?.textContent).toContain('Đúng rồi');
@@ -6400,19 +6442,21 @@ describe('WorkbenchView', () => {
       'Ôn cấp tốc, không cập nhật FSRS',
     );
 
-    // Gia sư chỉ nhận câu sai, không kèm câu bỏ trống.
+    // #523 · Gia sư gom đủ cả câu sai (102) và câu bỏ trống (103), khớp với nhãn rõ ràng.
     mockedApi.studyGetSessionState.mockResolvedValueOnce(makeSubmitted3State(1));
     await act(async () => {
       root!.render(<WorkbenchView key="submitted-again" initialSessionId="sess-submitted-3" />);
     });
+    const tutorMissedBtn = container!.querySelector<HTMLButtonElement>('[data-testid="summary-tutor-missed-btn"]')!;
+    expect(tutorMissedBtn.textContent?.trim()).toBe('Tạo phiên Gia sư từ câu sai & trống');
     mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
     await act(async () => {
-      container!.querySelector<HTMLButtonElement>('[data-testid="summary-tutor-missed-btn"]')!.click();
+      tutorMissedBtn.click();
     });
     expect(mockedApi.studyCreateSession).toHaveBeenCalledWith({
       mode: 'tutor',
       pool: 'all',
-      questionIds: [102],
+      questionIds: [102, 103],
       keepCaseOrder: false,
     });
   });

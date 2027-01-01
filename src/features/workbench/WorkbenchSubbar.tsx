@@ -784,6 +784,23 @@ export function WorkbenchSubbar({
             <span className="study-qpick-compact tabular-nums" aria-hidden="true">
               Câu {activeItem.itemOrdinal}/{navItems.length}
             </span>
+            <svg
+              className="study-qpick-track"
+              width="40"
+              height="6"
+              viewBox="0 0 40 6"
+              aria-hidden="true"
+            >
+              <rect x="0" y="0" width="40" height="6" rx="3" className="study-qpick-track-bg" />
+              <rect
+                x="0"
+                y="0"
+                width={Math.max(4, Math.round((activeItem.itemOrdinal / Math.max(1, navItems.length)) * 40))}
+                height="6"
+                rx="3"
+                className="study-qpick-track-fill"
+              />
+            </svg>
             <ChevronDown size={16} className="study-qpick-caret" aria-hidden="true" />
             <select
               className="study-qpick"
