@@ -1,44 +1,42 @@
+import { BookOpen, Stethoscope } from 'lucide-react';
+import { useState } from 'react';
+import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { DashboardSnapshot } from '../../lib/tauriApi';
 import { formatIntVi } from './DashboardCharts';
 import { ResumeSessions } from './ResumeSessions';
-import { TimeFit } from './TimeFit';
-import { EXAM_LOCK_NOTE_ID, EXAM_LOCK_TITLE, type FitMinutes } from './dashboardHelpers';
+import { EXAM_LOCK_NOTE_ID, EXAM_LOCK_TITLE } from './dashboardHelpers';
 
 export interface ContinueListProps {
   snapshot: DashboardSnapshot;
-  qbankPoolTotal: number;
   quickStudyLocked: boolean;
   excludeSessionId?: string | null;
-  fitMinutes: FitMinutes;
-  onSelectFitMinutes: (minutes: FitMinutes) => void;
   onResumeSession: (sessionId: string) => void;
   onOpenBook: (bookId: string, pageIndex?: number) => void;
   onOpenLibrary?: () => void;
   onOpenSettings: () => void;
   onOpenOsce?: (stationId?: string) => void;
   onOpenResources?: () => void;
-  onQuickStudy?: (count: number) => void;
 }
 
 export function ContinueList({
   snapshot,
-  qbankPoolTotal,
   quickStudyLocked,
   excludeSessionId = null,
-  fitMinutes,
-  onSelectFitMinutes,
   onResumeSession,
   onOpenBook,
   onOpenLibrary,
   onOpenSettings,
   onOpenOsce,
   onOpenResources,
-  onQuickStudy,
 }: ContinueListProps) {
+  const [failedCoverBookId, setFailedCoverBookId] = useState<string | null>(null);
+
   const visibleSessions = excludeSessionId
     ? snapshot.resumableSessions.filter((session) => session.id !== excludeSessionId)
     : snapshot.resumableSessions;
   const book = snapshot.recentBook;
+  const coverFailed = book ? failedCoverBookId === book.bookId : false;
+
   const osce = snapshot.osce ?? null;
   const osceDueCount = osce?.dueCount ?? 0;
   const osceScheduledCount = osce?.scheduledCount ?? 0;
@@ -98,8 +96,14 @@ export function ContinueList({
     }
   };
 
+  const currentPage = book
+    ? Math.min(Math.max(1, book.pageIndex + 1), Math.max(1, book.pageCount))
+    : 0;
+  const bookProgressPct =
+    book && book.pageCount > 0 ? Math.round((currentPage / book.pageCount) * 100) : null;
+
   return (
-    <div className="today-next">
+    <section className="bento-card today-bento-continue today-next" aria-label="Học tiếp">
       <h2 className="today-col-title text-subhead">Học tiếp</h2>
       <ul className="today-next-list">
         {visibleSessions.length > 0 && (
@@ -113,22 +117,45 @@ export function ContinueList({
           </li>
         )}
 
-        <li className="today-next-row" data-empty={!book || undefined}>
+        <li className="today-next-row today-book-row" data-empty={!book || undefined}>
           {book ? (
             <>
-              <div className="today-item-copy">
-                <strong className="today-item-title text-body" title={book.title}>
-                  {book.title}
-                </strong>
-                <small className="today-meta text-label" title={book.authors || undefined}>
-                  Trang {formatIntVi(book.pageIndex + 1)}/{formatIntVi(book.pageCount)}
-                </small>
-                <progress
-                  className="today-progress"
-                  aria-label="Tiến độ đọc"
-                  max={book.pageCount}
-                  value={book.pageIndex + 1}
-                />
+              <div className="today-book-media">
+                <div className="today-book-cover" aria-hidden="true">
+                  {!coverFailed ? (
+                    <img
+                      src={buildPdfCoverUrl(book.bookId)}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                      data-testid="dash-recent-book-cover"
+                      className="today-book-cover-img"
+                      onError={() => setFailedCoverBookId(book.bookId)}
+                    />
+                  ) : (
+                    <div
+                      className="today-book-cover-fallback"
+                      data-testid="dash-recent-book-cover-fallback"
+                    >
+                      <BookOpen size={20} aria-hidden="true" />
+                    </div>
+                  )}
+                </div>
+                <div className="today-item-copy">
+                  <strong className="today-item-title line-clamp-2 text-body" title={book.title}>
+                    {book.title}
+                  </strong>
+                  <small className="today-meta text-label" title={book.authors || undefined}>
+                    Trang {formatIntVi(book.pageIndex + 1)}/{formatIntVi(book.pageCount)}
+                    {bookProgressPct !== null ? ` (${formatIntVi(bookProgressPct)}%)` : ''}
+                  </small>
+                  <progress
+                    className="today-progress"
+                    aria-label="Tiến độ đọc"
+                    max={book.pageCount}
+                    value={book.pageIndex + 1}
+                  />
+                </div>
               </div>
               <button
                 type="button"
@@ -144,11 +171,21 @@ export function ContinueList({
             </>
           ) : (
             <>
-              <div className="today-item-copy">
-                <strong className="today-item-title text-body">Giáo trình PDF</strong>
-                <small className="today-meta text-label">
-                  Chưa mở giáo trình PDF gần đây.
-                </small>
+              <div className="today-book-media">
+                <div className="today-book-cover is-empty" aria-hidden="true">
+                  <div
+                    className="today-book-cover-fallback"
+                    data-testid="dash-recent-book-cover-fallback"
+                  >
+                    <BookOpen size={20} aria-hidden="true" />
+                  </div>
+                </div>
+                <div className="today-item-copy">
+                  <strong className="today-item-title text-body">Giáo trình PDF</strong>
+                  <small className="today-meta text-label">
+                    Chưa mở giáo trình PDF gần đây.
+                  </small>
+                </div>
               </div>
               <button
                 type="button"
@@ -165,12 +202,17 @@ export function ContinueList({
           )}
         </li>
 
-        <li className="today-next-row" data-testid="dashboard-osce-card">
-          <div className="today-item-copy">
-            <strong className="today-item-title text-body">OSCE</strong>
-            <small className="today-meta text-label" title={osceTarget?.title}>
-              {osceMeta}
-            </small>
+        <li className="today-next-row today-osce-row" data-testid="dashboard-osce-card">
+          <div className="today-osce-media">
+            <span className="today-osce-badge" aria-hidden="true">
+              <Stethoscope size={16} aria-hidden="true" />
+            </span>
+            <div className="today-item-copy">
+              <strong className="today-item-title text-body">OSCE</strong>
+              <small className="today-meta text-label" title={osceTarget?.title}>
+                {osceMeta}
+              </small>
+            </div>
           </div>
           <button
             type="button"
@@ -186,17 +228,7 @@ export function ContinueList({
             <span className="sr-only">{osceSrSuffix}</span>
           </button>
         </li>
-
-        <TimeFit
-          tutorPace={snapshot.tutorPace}
-          qbankDueCount={snapshot.queue.qbankDueCount}
-          qbankPoolTotal={qbankPoolTotal}
-          locked={quickStudyLocked}
-          selectedMinutes={fitMinutes}
-          onSelectMinutes={onSelectFitMinutes}
-          onQuickStudy={onQuickStudy}
-        />
       </ul>
-    </div>
+    </section>
   );
 }

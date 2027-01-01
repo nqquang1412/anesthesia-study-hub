@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -16,14 +17,16 @@ import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGen
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
 import { ContinueList } from './ContinueList';
+import { formatIntVi } from './DashboardCharts';
 import { ModuleBook } from './ModuleBook';
 import { Results } from './Results';
 import { ReviewPlan } from './ReviewPlan';
+import { TimeFit } from './TimeFit';
 import { TodayHero } from './TodayHero';
 import {
   findInProgressExam,
   formatTodayDateVi,
-  type DashboardTab,
+  normalizeViSearch,
   type DashboardUiState,
   type FitMinutes,
   type LessonLaunchRequest,
@@ -53,12 +56,6 @@ export interface DashboardViewProps {
   isStrictExam?: boolean;
   persistedStateRef?: MutableRefObject<DashboardUiState | null>;
 }
-
-const TABS: ReadonlyArray<{ id: DashboardTab; label: string }> = [
-  { id: 'mod', label: 'Học phần' },
-  { id: 'plan', label: 'Lịch ôn' },
-  { id: 'res', label: 'Kết quả' },
-];
 
 export function DashboardView({
   onStartMcqDue,
@@ -91,7 +88,6 @@ export function DashboardView({
   const onSnapshotLoadedRef = useRef(onSnapshotLoaded);
   onSnapshotLoadedRef.current = onSnapshotLoaded;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const tabRefs = useRef<Partial<Record<DashboardTab, HTMLButtonElement | null>>>({});
 
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [snapshotEpoch, setSnapshotEpoch] = useState(0);
@@ -99,7 +95,6 @@ export function DashboardView({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<DashboardTab>(initial?.tab ?? 'mod');
   const [selectedModuleId, setSelectedModuleId] = useState<string>(initial?.moduleId ?? '');
   const [openLessonKey, setOpenLessonKey] = useState<string | null>(
     initial?.openLessonKey ?? null,
@@ -112,7 +107,7 @@ export function DashboardView({
   const [fitMinutes, setFitMinutes] = useState<FitMinutes>(initial?.fitMinutes ?? 10);
 
   const uiStateRef = useRef<DashboardUiState>({
-    tab: activeTab,
+    tab: initial?.tab ?? 'mod',
     moduleId: selectedModuleId,
     openLessonKey,
     query,
@@ -123,7 +118,7 @@ export function DashboardView({
   });
 
   uiStateRef.current = {
-    tab: activeTab,
+    tab: uiStateRef.current.tab ?? 'mod',
     moduleId: selectedModuleId,
     openLessonKey,
     query,
@@ -139,7 +134,6 @@ export function DashboardView({
     }
   }, [
     persistedStateRef,
-    activeTab,
     selectedModuleId,
     openLessonKey,
     query,
@@ -268,36 +262,26 @@ export function DashboardView({
   const activeExam = findInProgressExam(snapshot);
   const quickStudyLocked = Boolean(isStrictExam) || activeExam !== null;
 
-  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.nativeEvent.isComposing ||
-      event.keyCode === 229 ||
-      event.shiftKey ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey
-    ) {
+  const isFiltered = useMemo(
+    () => Boolean(normalizeViSearch(query)) || statusFilter !== 'all',
+    [query, statusFilter],
+  );
+
+  const showSortSelect = useMemo(() => {
+    if (!snapshot || snapshot.lessons.length === 0) return false;
+    if (isFiltered) return true;
+    if (!selectedModuleId) return false;
+    return snapshot.lessons.some((lesson) => lesson.moduleExternalId === selectedModuleId);
+  }, [snapshot, isFiltered, selectedModuleId]);
+
+  const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
     }
-    const ids = TABS.map((t) => t.id);
-    const currentIndex = Math.max(0, ids.indexOf(activeTab));
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % ids.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + ids.length) % ids.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = ids.length - 1;
+    if (event.key === 'Escape' && query) {
+      event.preventDefault();
+      setQuery('');
     }
-    if (nextIndex === null) {
-      return;
-    }
-    event.preventDefault();
-    const nextTab = ids[nextIndex];
-    setActiveTab(nextTab);
-    tabRefs.current[nextTab]?.focus();
   };
 
   return (
@@ -333,181 +317,150 @@ export function DashboardView({
       )}
 
       {snapshot && (
-        <>
-          <TodayHero
-            snapshot={snapshot}
-            dateLabel={dateLabel}
-            qbankPoolTotal={qbankPoolTotal}
-            loading={loading}
-            hasError={Boolean(error)}
-            quickStudyLocked={quickStudyLocked}
-            activeExam={activeExam}
-            onRefresh={() => void loadSnapshot()}
-            onResumeSession={onResumeSession}
-            onStartMcqDue={onStartMcqDue}
-            onStartFlashcardsDue={onStartFlashcardsDue}
-            onOpenWorkbenchDefault={onOpenWorkbenchDefault}
-            onOpenSettings={onOpenSettings}
-            studioSlot={
-              <Studio
-                resume={onResumeSession}
-                onOpenQuestion={onOpenQuestion}
-                onOpenBook={onOpenBook}
-                onDataChanged={handleStudioDataChanged}
-                isStrictExam={quickStudyLocked}
-                triggerDisabled={quickStudyLocked}
-              />
-            }
-            continueSlot={
-              <ContinueList
-                snapshot={snapshot}
-                qbankPoolTotal={qbankPoolTotal}
-                quickStudyLocked={quickStudyLocked}
-                excludeSessionId={activeExam?.id ?? null}
-                fitMinutes={fitMinutes}
-                onSelectFitMinutes={setFitMinutes}
-                onResumeSession={onResumeSession}
-                onOpenBook={onOpenBook}
-                onOpenLibrary={onOpenLibrary}
-                onOpenSettings={onOpenSettings}
-                onOpenOsce={onOpenOsce}
-                onOpenResources={onOpenResources}
-                onQuickStudy={onQuickStudy}
-              />
-            }
-          />
+        <div className="today-wrap today-main-stack">
+          <div className="today-bento-grid" data-testid="today-bento-grid">
+            <TodayHero
+              snapshot={snapshot}
+              dateLabel={dateLabel}
+              qbankPoolTotal={qbankPoolTotal}
+              loading={loading}
+              hasError={Boolean(error)}
+              quickStudyLocked={quickStudyLocked}
+              activeExam={activeExam}
+              onRefresh={() => void loadSnapshot()}
+              onResumeSession={onResumeSession}
+              onStartMcqDue={onStartMcqDue}
+              onStartFlashcardsDue={onStartFlashcardsDue}
+              onOpenWorkbenchDefault={onOpenWorkbenchDefault}
+              onOpenSettings={onOpenSettings}
+              studioSlot={
+                <Studio
+                  resume={onResumeSession}
+                  onOpenQuestion={onOpenQuestion}
+                  onOpenBook={onOpenBook}
+                  onDataChanged={handleStudioDataChanged}
+                  isStrictExam={quickStudyLocked}
+                  triggerDisabled={quickStudyLocked}
+                />
+              }
+              timeFitSlot={
+                <TimeFit
+                  tutorPace={snapshot.tutorPace}
+                  qbankDueCount={snapshot.queue.qbankDueCount}
+                  qbankPoolTotal={qbankPoolTotal}
+                  locked={quickStudyLocked}
+                  selectedMinutes={fitMinutes}
+                  onSelectMinutes={setFitMinutes}
+                  onQuickStudy={onQuickStudy}
+                />
+              }
+            />
 
-          <section className="today-book" aria-label="Tiến độ học">
-            <div className="today-wrap">
-              <div className="today-bookbar">
-                <div
-                  className="today-seg"
-                  role="tablist"
-                  aria-label="Tiến độ học"
-                  onKeyDown={handleTabKeyDown}
-                >
-                  {TABS.map(({ id, label }) => {
-                    const isSelected = activeTab === id;
-                    return (
-                      <button
-                        key={id}
-                        ref={(el) => {
-                          tabRefs.current[id] = el;
-                        }}
-                        type="button"
-                        role="tab"
-                        id={`dash-tab-${id}`}
-                        data-testid={`dash-tab-${id}`}
-                        aria-selected={isSelected}
-                        aria-controls={`dash-panel-${id}`}
-                        tabIndex={isSelected ? 0 : -1}
-                        className="today-tab-btn min-h-touch text-subhead"
-                        onClick={() => setActiveTab(id)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
+            <ContinueList
+              snapshot={snapshot}
+              quickStudyLocked={quickStudyLocked}
+              excludeSessionId={activeExam?.id ?? null}
+              onResumeSession={onResumeSession}
+              onOpenBook={onOpenBook}
+              onOpenLibrary={onOpenLibrary}
+              onOpenSettings={onOpenSettings}
+              onOpenOsce={onOpenOsce}
+              onOpenResources={onOpenResources}
+            />
 
-                {activeTab === 'mod' && qbankPoolTotal > 0 && snapshot.modules.length > 0 && (
-                  <div className="today-lookup">
-                    <input
-                      ref={searchInputRef}
-                      type="search"
-                      className="today-input min-h-touch text-label"
-                      aria-label="Tìm bài"
-                      placeholder="Tìm bài"
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                    />
-                    <select
-                      className="today-select min-h-touch text-label"
-                      aria-label="Lọc bài"
-                      value={statusFilter}
-                      onChange={(event) =>
-                        setStatusFilter(event.target.value as LessonStatusFilter)
-                      }
-                    >
-                      <option value="all">Tất cả bài</option>
-                      <option value="due">Có câu đến hạn</option>
-                      <option value="on">Đang học</option>
-                      <option value="new">Chưa học</option>
-                    </select>
-                    {snapshot.lessons.length > 0 && (
-                      <select
-                        className="today-select min-h-touch text-label"
-                        aria-label="Sắp xếp bài"
-                        value={sortOrder}
-                        onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}
-                      >
-                        <option value="order">Theo giáo trình</option>
-                        <option value="weak">Cần ôn nhiều trước</option>
-                      </select>
-                    )}
-                  </div>
+            <Results
+              snapshot={snapshot}
+              quickStudyLocked={quickStudyLocked}
+              onOpenModule={onOpenModule}
+            />
+
+            <ReviewPlan snapshot={snapshot} qbankPoolTotal={qbankPoolTotal} />
+          </div>
+
+          <section
+            id="dash-panel-mod"
+            className="today-book bento-card"
+            aria-label="Học phần QBank"
+          >
+            <div className="today-bookbar">
+              <div className="today-book-heading">
+                <h2 className="today-panel-heading text-subhead">Học phần QBank</h2>
+                {qbankPoolTotal > 0 && snapshot.modules.length > 0 && (
+                  <p className="today-meta text-label">
+                    {formatIntVi(snapshot.modules.length)} học phần · {formatIntVi(qbankPoolTotal)} câu hỏi
+                  </p>
                 )}
               </div>
 
-              <div
-                id="dash-panel-mod"
-                role="tabpanel"
-                aria-labelledby="dash-tab-mod"
-                hidden={activeTab !== 'mod'}
-              >
-                <ModuleBook
-                  modules={snapshot.modules}
-                  lessons={snapshot.lessons}
-                  qbankPoolTotal={qbankPoolTotal}
-                  quickStudyLocked={quickStudyLocked}
-                  selectedModuleId={selectedModuleId}
-                  onSelectModuleId={(nextId) => {
-                    setSelectedModuleId(nextId);
-                    setOpenLessonKey(null);
-                  }}
-                  openLessonKey={openLessonKey}
-                  onToggleLessonKey={(key) =>
-                    setOpenLessonKey((current) => (current === key ? null : key))
-                  }
-                  query={query}
-                  statusFilter={statusFilter}
-                  sortOrder={sortOrder}
-                  onClearFilters={() => {
-                    setQuery('');
-                    setStatusFilter('all');
-                  }}
-                  onOpenModule={onOpenModule}
-                  onStartLesson={onStartLesson}
-                  onOpenSettings={onOpenSettings}
-                  searchInputRef={searchInputRef}
-                  refreshEpoch={snapshotEpoch}
-                />
-              </div>
-
-              <div
-                id="dash-panel-plan"
-                role="tabpanel"
-                aria-labelledby="dash-tab-plan"
-                hidden={activeTab !== 'plan'}
-              >
-                <ReviewPlan snapshot={snapshot} />
-              </div>
-
-              <div
-                id="dash-panel-res"
-                role="tabpanel"
-                aria-labelledby="dash-tab-res"
-                hidden={activeTab !== 'res'}
-              >
-                <Results
-                  snapshot={snapshot}
-                  quickStudyLocked={quickStudyLocked}
-                  onOpenModule={onOpenModule}
-                />
-              </div>
+              {qbankPoolTotal > 0 && snapshot.modules.length > 0 && (
+                <div className="today-lookup">
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    className="today-input min-h-touch text-label"
+                    aria-label="Tìm bài"
+                    placeholder="Tìm bài"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                  />
+                  <select
+                    className="today-select min-h-touch text-label"
+                    aria-label="Lọc bài"
+                    value={statusFilter}
+                    onChange={(event) =>
+                      setStatusFilter(event.target.value as LessonStatusFilter)
+                    }
+                  >
+                    <option value="all">Tất cả bài</option>
+                    <option value="due">Có câu đến hạn</option>
+                    <option value="on">Đang học</option>
+                    <option value="new">Chưa học</option>
+                  </select>
+                  {showSortSelect && (
+                    <select
+                      className="today-select min-h-touch text-label"
+                      aria-label="Sắp xếp bài"
+                      value={sortOrder}
+                      onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}
+                    >
+                      <option value="order">Theo giáo trình</option>
+                      <option value="weak">Cần ôn nhiều trước</option>
+                    </select>
+                  )}
+                </div>
+              )}
             </div>
+
+            <ModuleBook
+              modules={snapshot.modules}
+              lessons={snapshot.lessons}
+              qbankPoolTotal={qbankPoolTotal}
+              quickStudyLocked={quickStudyLocked}
+              selectedModuleId={selectedModuleId}
+              onSelectModuleId={(nextId) => {
+                setSelectedModuleId(nextId);
+                setOpenLessonKey(null);
+              }}
+              openLessonKey={openLessonKey}
+              onToggleLessonKey={(key) =>
+                setOpenLessonKey((current) => (current === key ? null : key))
+              }
+              query={query}
+              statusFilter={statusFilter}
+              sortOrder={sortOrder}
+              onClearFilters={() => {
+                setQuery('');
+                setStatusFilter('all');
+              }}
+              onOpenModule={onOpenModule}
+              onStartLesson={onStartLesson}
+              onOpenSettings={onOpenSettings}
+              searchInputRef={searchInputRef}
+              refreshEpoch={snapshotEpoch}
+            />
           </section>
-        </>
+        </div>
       )}
     </div>
   );

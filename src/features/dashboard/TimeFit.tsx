@@ -75,7 +75,7 @@ export function TimeFit({
     const disabled = locked || qbankPoolTotal === 0 || !onQuickStudy;
 
     return (
-      <li className="today-next-fit" data-testid="dashboard-quick-study">
+      <div className="today-next-fit" data-testid="dashboard-quick-study">
         <div className="today-fit-copy">
           <strong className="today-item-title text-body">Bạn có bao lâu?</strong>
           <small className="today-meta text-label">{description}</small>
@@ -111,7 +111,7 @@ export function TimeFit({
             Bắt đầu
           </button>
         </div>
-      </li>
+      </div>
     );
   }
 
@@ -125,7 +125,7 @@ export function TimeFit({
         : null;
 
   return (
-    <li className="today-next-fit" data-testid="dashboard-quick-study">
+    <div className="today-next-fit" data-testid="dashboard-quick-study">
       <div className="today-fit-copy">
         <strong className="today-item-title text-body">Làm bao nhiêu câu?</strong>
         {fallbackNote && <small className="today-meta text-label">{fallbackNote}</small>}
@@ -149,6 +149,6 @@ export function TimeFit({
           ))}
         </div>
       )}
-    </li>
+    </div>
   );
 }

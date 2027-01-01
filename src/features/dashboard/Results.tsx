@@ -67,14 +67,14 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
   ];
 
   return (
-    <div className="today-results">
-      <div className="today-panel">
-        <section className="today-results-col" aria-label="Độ chính xác">
-          <h2 className="today-panel-heading text-subhead">Độ chính xác</h2>
+    <section className="bento-card today-bento-results today-results" aria-label="Hiệu suất và xu hướng">
+      <div className="today-kpi-section" aria-label="Độ chính xác">
+        <h2 className="today-panel-heading text-subhead">Độ chính xác</h2>
+        <div className="today-kpi-grid">
           {metrics.map(({ id, testId, title, figure, detail, delta, positive }) => (
-            <div key={id} className="today-rate">
-              <strong className="today-item-title text-body">{title}</strong>
-              <b className="today-rate-figure text-headline" data-testid={testId}>
+            <div key={id} className="today-kpi-card">
+              <strong className="today-item-title text-label">{title}</strong>
+              <b className="today-rate-figure text-headline num" data-testid={testId}>
                 {figure}
               </b>
               <small className="today-meta text-label">
@@ -90,17 +90,35 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
               </small>
             </div>
           ))}
-        </section>
+        </div>
+      </div>
 
-        <section className="today-results-col" aria-label="Cần xem lại">
+      <div className="today-results-trend" aria-label="Xu hướng 30 ngày gần nhất">
+        <AccuracyTrendChart points={snapshot.trend30d} />
+      </div>
+
+      <div className="today-weak-section" aria-label="Cần xem lại">
+        <div className="today-weak-head">
           <h2 className="today-panel-heading text-subhead">Cần xem lại</h2>
-          <p className="today-meta text-label">
-            Học phần có tỷ lệ đúng thấp nhất trong những phần đã làm từ {MIN_ATTEMPTS_FOR_WEAK_LIST} lượt.
-          </p>
-          {weakModules.length > 0 ? (
-            weakModules.map((mod) => (
+          <span className="today-meta text-label">
+            Từ {MIN_ATTEMPTS_FOR_WEAK_LIST} lượt trả lời
+          </span>
+        </div>
+        {weakModules.length > 0 ? (
+          <div className="today-weak-list">
+            {weakModules.map((mod) => (
               <div key={mod.externalId} className="today-rate">
-                <strong className="today-item-title text-body">{mod.name}</strong>
+                <div className="today-item-copy">
+                  <strong className="today-item-title text-body">{mod.name}</strong>
+                  <small className="today-meta text-label">
+                    {formatAccuracyVi({
+                      correct: mod.attemptsCorrect,
+                      total: mod.attemptsTotal,
+                      unit: 'lượt',
+                      percent: mod.accuracyPercent,
+                    })}
+                  </small>
+                </div>
                 <button
                   type="button"
                   className="ash-btn today-rate-action min-h-touch"
@@ -113,27 +131,15 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
                 >
                   Luyện
                 </button>
-                <small className="today-meta text-label">
-                  {formatAccuracyVi({
-                    correct: mod.attemptsCorrect,
-                    total: mod.attemptsTotal,
-                    unit: 'lượt',
-                    percent: mod.accuracyPercent,
-                  })}
-                </small>
               </div>
-            ))
-          ) : (
-            <p className="today-meta today-empty-note text-label">
-              Chưa có học phần nào đạt {MIN_ATTEMPTS_FOR_WEAK_LIST} lượt trả lời để xếp hạng.
-            </p>
-          )}
-        </section>
+            ))}
+          </div>
+        ) : (
+          <p className="today-meta today-empty-note text-label">
+            Chưa có học phần nào đạt {MIN_ATTEMPTS_FOR_WEAK_LIST} lượt trả lời để xếp hạng.
+          </p>
+        )}
       </div>
-
-      <section className="today-results-trend" aria-label="Xu hướng 30 ngày gần nhất">
-        <AccuracyTrendChart points={snapshot.trend30d} />
-      </section>
-    </div>
+    </section>
   );
 }

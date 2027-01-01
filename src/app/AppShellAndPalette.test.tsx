@@ -4981,12 +4981,13 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       Array.from(container!.querySelectorAll('[role="status"]'), (el) => el.textContent).join(' '),
     ).toContain('Hiện còn 4 câu');
 
-    // 3. Quay về Hôm nay, mở bài "Đánh giá đường thở" -> nút theo bài đếm qua qbankCountMatchingQuestions và truyền questionLimit=N.
+    // 3. Quay về Hôm nay, mở thẻ học phần rồi mở bài "Đánh giá đường thở" -> nút theo bài đếm qua qbankCountMatchingQuestions và truyền questionLimit=N.
     await clickButton('header.top-nav button[aria-label="Hôm nay"]');
     mockedApi.qbankCountMatchingQuestions.mockImplementation(async ({ pool }) => ({
       matchedCount: pool === 'dueSrs' ? 3 : pool === 'incorrect' ? 2 : 4,
       asOfEpochMs: 1_765_324_800_000,
     }));
+    await clickButton('[data-testid="dash-mod-card-mod-airway"]');
     await clickButton('#dash-panel-mod .today-lesson-btn');
     const dueLessonBtn = Array.from(
       container!.querySelectorAll<HTMLButtonElement>('.today-lesson-open button'),
@@ -5128,9 +5129,26 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       ...base,
       queue: { ...base.queue, qbankDueCount: 6, flashcardDueCount: 2, totalDueCount: 8 },
       osce: { dueCount: 0, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
+      modules: [
+        {
+          externalId: 'mod-airway',
+          code: 1,
+          name: 'Kiểm soát đường thở',
+          orderIndex: 1,
+          totalQuestions: 42,
+          mastered: 10,
+          learning: 12,
+          needsReview: 5,
+          unseen: 15,
+          dueSrsCount: 6,
+          attemptsCorrect: 15,
+          attemptsTotal: 20,
+          accuracyPercent: 75,
+        },
+      ],
     };
     const snapAfter = {
-      ...base,
+      ...snapBefore,
       queue: { ...base.queue, qbankDueCount: 11, flashcardDueCount: 2, totalDueCount: 13 },
       osce: { dueCount: 0, scheduledCount: 0, inProgressCount: 0, nextTarget: null },
     };
@@ -5164,8 +5182,8 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     });
     expect(container!.textContent).toContain('8 mục cần ôn');
 
-    // Chuyển sang tab Kết quả và cuộn .main-stage xuống 160px trước khi mở lớp phủ Cài đặt.
-    await clickButton('[data-testid="dash-tab-res"]');
+    // Mở Sheet học phần mod-airway và cuộn .main-stage xuống 160px trước khi mở lớp phủ Cài đặt.
+    await clickButton('[data-testid="dash-mod-card-mod-airway"]');
     const stage = container!.querySelector<HTMLElement>('.main-stage')!;
     stage.scrollTop = 160;
     stage.dispatchEvent(new Event('scroll'));
@@ -5175,10 +5193,10 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     await clickButton('[aria-label="Nhập bộ đề GMHS"] .ash-btn[data-variant="primary"]');
     await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
 
-    // Hôm nay và huy hiệu đã cập nhật sang 13/11, tab Kết quả và scrollTop=160 được giữ nguyên.
+    // Hôm nay và huy hiệu đã cập nhật sang 13/11, Sheet học phần đang mở và scrollTop=160 được giữ nguyên.
     expect(mockedApi.dashboardGetSnapshot).toHaveBeenCalledTimes(2);
     expect(container!.textContent).toContain('13 mục cần ôn');
-    expect(container!.querySelector('[data-testid="dash-tab-res"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(container!.querySelector('[data-testid="dash-module-mod-airway"]')).not.toBeNull();
     expect(stage.scrollTop).toBe(160);
     expect(
       container!.querySelector('nav.floating-pill button[aria-label="Học 11 đến hạn, Bàn học"] .pill-tab-badge')?.textContent,

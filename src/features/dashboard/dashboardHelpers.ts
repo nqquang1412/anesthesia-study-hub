@@ -21,7 +21,7 @@ export interface LessonLaunchRequest {
 }
 
 export interface DashboardUiState {
-  tab: DashboardTab;
+  tab?: DashboardTab;
   moduleId: string;
   openLessonKey: string | null;
   query: string;

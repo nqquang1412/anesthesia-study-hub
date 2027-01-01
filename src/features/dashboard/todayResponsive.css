@@ -1,57 +1,53 @@
-/* Hôm nay — bố cục co theo 3 mốc @container chuẩn: 50rem, 36rem, 17rem */
+/* Hôm nay — Ma trận Responsive chuẩn thang @media (900px) & @container (50rem, 36rem, 17rem) + fs130 */
+
+/* Red Magic Astra Dọc (668.4 CSS px = 41.78rem) & Tablet đứng (< 900px) */
+@media (width < 900px) {
+  .today-hero,
+  .today-bento-continue,
+  .today-bento-results {
+    grid-column: span 12;
+  }
+
+  .today-bento-forecast,
+  .today-bento-heatmap {
+    grid-column: span 6;
+  }
+
+  :root[data-text-zoom="large"] .today-bento-forecast,
+  :root[data-text-zoom="large"] .today-bento-heatmap {
+    grid-column: span 12;
+  }
+
+  .today-mod-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 @container (width < 50rem) {
-  .today-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-24);
+  .today-hero,
+  .today-bento-continue,
+  .today-bento-results {
+    grid-column: span 12;
   }
 
-  .today-engraving {
-    max-height: 14rem;
+  .today-bento-forecast,
+  .today-bento-heatmap {
+    grid-column: span 6;
   }
 
-  .today-next {
-    grid-column: 1 / -1;
+  .today-mod-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .today-modules {
-    grid-template-columns: 11.5rem minmax(0, 1fr);
-    gap: var(--space-24);
+  :root[data-text-zoom="large"] .today-bento-forecast,
+  :root[data-text-zoom="large"] .today-bento-heatmap {
+    grid-column: span 12;
   }
 
-  .today-panel {
-    gap: var(--space-24);
-  }
-
-  :root[data-text-zoom="large"] .today-modules {
-    display: block;
-  }
-
-  :root[data-text-zoom="large"] .today-modlist,
-  :root[data-text-zoom="large"] .today-modhead-title,
-  :root[data-text-zoom="large"] .today-col-cnt {
-    display: none;
-  }
-
-  :root[data-text-zoom="large"] .today-modpick {
-    display: block;
-  }
-
-  :root[data-text-zoom="large"] .today-modhead {
-    align-items: center;
-  }
-
-  :root[data-text-zoom="large"] .today-col-prog {
-    width: 25%;
-  }
-
-  :root[data-text-zoom="large"] .today-col-due {
-    width: 3.75rem;
-  }
-
-  :root[data-text-zoom="large"] .today-table th.today-col-num {
-    white-space: normal;
-    overflow-wrap: break-word;
+  :root[data-text-zoom="large"] .today-mod-grid,
+  :root[data-text-zoom="large"] .today-kpi-grid,
+  :root[data-text-zoom="large"] .today-skeleton-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   :root[data-text-zoom="large"] .today-prog {
@@ -65,67 +61,40 @@
     min-width: 0;
   }
 
-  :root[data-text-zoom="large"] .today-prog-label {
-    text-align: left;
-    min-width: 0;
-  }
-
-  :root[data-text-zoom="large"] .today-lesson-open td {
-    padding-left: 0;
-  }
-
-  :root[data-text-zoom="large"] .today-panel,
-  :root[data-text-zoom="large"] .today-skeleton-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   :root[data-text-zoom="large"] .today-plan-col .forecast-strip {
     grid-template-columns: minmax(min-content, 1.5fr) repeat(6, minmax(0, 1fr));
   }
 }
 
+/* Điện thoại dọc (360px..430px) & cửa sổ chia đôi hẹp */
 @container (width < 36rem) {
   .today-wrap {
-    width: calc(100% - var(--space-24));
+    width: calc(100% - var(--space-20));
   }
 
-  .today-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem);
-    gap: var(--space-16);
-    padding-block: var(--space-16) var(--space-22);
-    align-items: start;
+  .bento-card {
+    padding: var(--space-14) var(--space-16);
   }
 
-  .today-lead {
-    display: contents;
+  .today-hero,
+  .today-bento-continue,
+  .today-bento-results,
+  .today-bento-forecast,
+  .today-bento-heatmap {
+    grid-column: span 12;
   }
 
-  .today-words {
-    grid-column: 1;
-  }
-
-  .today-acts {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    margin-top: 0;
+  .today-ring-svg {
+    width: 4.5rem;
+    height: 4.5rem;
   }
 
   .today-acts > button {
     flex: 1 1 auto;
   }
 
-  .today-meta.today-exam-hint {
-    grid-column: 1 / -1;
-    margin-top: 0;
-  }
-
-  .today-art {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .today-next {
-    margin-top: var(--space-8);
+  .today-fit-controls {
+    width: 100%;
   }
 
   .today-fit-controls .today-fit-choice {
@@ -136,7 +105,10 @@
 
   .today-fit-controls .today-fit-go {
     flex: 1 1 100%;
-    margin-left: 0;
+  }
+
+  .today-kpi-grid {
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
   }
 
   .today-lookup {
@@ -149,39 +121,20 @@
   }
 
   .today-select {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
   }
 
-  .today-modules {
-    display: block;
+  .today-mod-grid,
+  .today-skeleton-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .today-modlist {
-    display: none;
+  .today-mod-sheet {
+    padding: var(--space-12);
   }
 
-  .today-modpick {
-    display: block;
-  }
-
-  .today-modhead {
-    align-items: center;
-  }
-
-  .today-modhead-title {
-    display: none;
-  }
-
-  .today-col-cnt {
-    display: none;
-  }
-
-  .today-col-prog {
-    width: 25%;
-  }
-
-  .today-col-due {
-    width: 3.75rem;
+  .today-lesson-tier2 {
+    padding-inline-start: 0;
   }
 
   .today-prog {
@@ -195,150 +148,49 @@
     min-width: 0;
   }
 
-  .today-prog-label {
-    text-align: left;
-    min-width: 0;
-  }
-
-  .today-lesson-open td {
-    padding-left: 0;
-  }
-
-  .today-panel,
-  .today-skeleton-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .today-lesson-open {
+    padding-inline-start: var(--space-14);
   }
 
   .today-plan-col .forecast-strip {
     grid-template-columns: minmax(min-content, 1.5fr) repeat(6, minmax(0, 1fr));
   }
 
-  :root[data-text-zoom="large"] .today-hero {
-    display: block;
-  }
-
-  :root[data-text-zoom="large"] .today-art {
-    display: none;
-  }
-
-  :root[data-text-zoom="large"] .today-words {
-    margin-bottom: var(--space-14);
+  :root[data-text-zoom="large"] .today-hero-top {
+    flex-direction: column-reverse;
+    align-items: flex-start;
   }
 
   :root[data-text-zoom="large"] .today-next-row,
-  :root[data-text-zoom="large"] .today-sessions-embedded .resumable-card {
+  :root[data-text-zoom="large"] .today-sessions-embedded .resumable-card,
+  :root[data-text-zoom="large"] .today-rate {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
-  }
-
-  :root[data-text-zoom="large"] .today-table,
-  :root[data-text-zoom="large"] .today-table tbody,
-  :root[data-text-zoom="large"] .today-table tr,
-  :root[data-text-zoom="large"] .today-table td {
-    display: block;
-    width: 100%;
-  }
-
-  :root[data-text-zoom="large"] .today-table thead {
-    display: none;
-  }
-
-  :root[data-text-zoom="large"] .today-table tbody tr {
-    border-bottom: 1px solid var(--border);
-    padding-bottom: var(--space-10);
-  }
-
-  :root[data-text-zoom="large"] .today-table td {
-    border: 0;
-    padding: 0;
-  }
-
-  :root[data-text-zoom="large"] .today-table td.today-col-num {
-    text-align: left;
-  }
-
-  :root[data-text-zoom="large"] .today-due-unit,
-  :root[data-text-zoom="large"] .today-prog-prefix {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-  }
-
-  :root[data-text-zoom="large"] .today-seg {
-    gap: var(--space-16);
   }
 }
 
 @container (width < 17rem) {
-  .today-hero {
-    display: block;
-  }
-
-  .today-art {
-    display: none;
-  }
-
-  .today-words {
-    margin-bottom: var(--space-14);
+  .today-hero-top {
+    flex-direction: column-reverse;
+    align-items: flex-start;
   }
 
   .today-next-row,
-  .today-sessions-embedded .resumable-card {
+  .today-sessions-embedded .resumable-card,
+  .today-kpi-grid,
+  .today-rate {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
   }
 
-  .today-table,
-  .today-table tbody,
-  .today-table tr,
-  .today-table td {
-    display: block;
-    width: 100%;
-  }
-
-  .today-table thead {
-    display: none;
-  }
-
-  .today-table tbody tr {
-    border-bottom: 1px solid var(--border);
-    padding-bottom: var(--space-10);
-  }
-
-  .today-table td {
-    border: 0;
-    padding: 0;
-  }
-
-  .today-table .today-col-cnt {
-    display: none;
-  }
-
-  .today-table td.today-col-num {
-    text-align: left;
-  }
-
-  .today-due-unit,
-  .today-prog-prefix {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-  }
-
-  .today-seg {
-    gap: var(--space-16);
+  .today-book-media {
+    flex-direction: column;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .today-tab-btn,
-  .today-modlist-btn,
+  .today-mod-card,
+  .today-lesson-card,
   .today-lesson-chevron {
     transition: none;
   }

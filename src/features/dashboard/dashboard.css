@@ -1,4 +1,4 @@
-/* Hôm nay — khung trang, đầu màn Hero và cột Học tiếp */
+/* Hôm nay — Clinical Telemetry Bento Dashboard: khung trang, thẻ Hero Ring & thẻ Tiếp nối */
 
 .today-page {
   position: relative;
@@ -9,12 +9,68 @@
   background: var(--bg-page);
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .today-wrap {
   width: min(77.5rem, 100% - var(--space-32));
   margin-inline: auto;
+}
+
+.today-main-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding-block: var(--space-14) var(--space-36);
+}
+
+.bento-card {
+  background: var(--bg-card-telemetry);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-16);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-18) var(--space-20);
+  min-width: 0;
+}
+
+.today-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-14);
+  align-items: stretch;
+}
+
+.today-bento-grid > * {
+  min-width: 0;
+}
+
+/* Mặc định màn rộng >= 900px (Red Magic Astra Ngang 1067px & Windows Portable) */
+.today-hero {
+  grid-column: span 7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.today-bento-continue {
+  grid-column: span 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.today-bento-results {
+  grid-column: span 5;
+}
+
+.today-bento-forecast {
+  grid-column: span 4;
+}
+
+.today-bento-heatmap {
+  grid-column: span 3;
 }
 
 .today-alert {
@@ -51,24 +107,38 @@
   background: var(--bg-card);
 }
 
-/* ── Hero 3 cột: hàng đợi, hình phổi khắc, Học tiếp ── */
-
-.today-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.9fr) minmax(0, 1.05fr);
-  align-items: center;
-  gap: var(--space-24);
-  padding-block: var(--space-12) var(--space-18);
-}
-
-.today-hero > * {
-  min-width: 0;
-}
+/* ── Khối 1: Thẻ Bento Chính (Hero + Determinate Progress Ring + TimeFit) ── */
 
 .today-lead {
   display: flex;
   flex-direction: column;
+  gap: var(--space-14);
   min-width: 0;
+}
+
+.today-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.today-words {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.today-ring-box {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.today-ring-svg {
+  width: 5.5rem;
+  height: 5.5rem;
+  display: block;
 }
 
 .today-date-row {
@@ -112,7 +182,7 @@
 }
 
 .today-heading {
-  margin: var(--space-4) 0 var(--space-10);
+  margin: var(--space-4) 0 var(--space-8);
   font-family: var(--font-serif);
   font-weight: 500;
   letter-spacing: -0.015em;
@@ -131,7 +201,7 @@
 .today-lede {
   margin: 0;
   color: var(--text-secondary);
-  max-width: 34ch;
+  max-width: 44ch;
   line-height: 1.5;
 }
 
@@ -140,7 +210,6 @@
   flex-wrap: wrap;
   align-items: stretch;
   gap: var(--space-8);
-  margin-top: var(--space-14);
 }
 
 .today-acts > button {
@@ -159,27 +228,17 @@
 }
 
 .today-meta.today-exam-hint {
-  margin-top: var(--space-14);
-  max-width: 34ch;
+  margin: 0;
+  max-width: 44ch;
   line-height: 1.5;
 }
 
-.today-art {
-  color: var(--accent);
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.today-hero-footer {
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--border);
 }
 
-.today-engraving {
-  width: 100%;
-  max-height: 15rem;
-  height: auto;
-  display: block;
-}
-
-/* ── Cột Học tiếp ── */
+/* ── Khối 2: Thẻ Bento Tiếp nối (Phiên dở, Bìa sách PDF thật & OSCE) ── */
 
 .today-col-title,
 .today-modhead-title,
@@ -197,18 +256,22 @@
   min-width: 0;
 }
 
-.today-next .today-col-title {
-  margin-bottom: var(--space-4);
-}
-
 .today-next-list {
   margin: 0;
   padding: 0;
   list-style: none;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  justify-content: space-between;
 }
 
 .today-next-list > li {
-  padding-block: var(--space-8);
+  padding-block: var(--space-10);
+}
+
+.today-next-list > li:first-child {
+  padding-top: 0;
 }
 
 .today-next-list > li:last-child {
@@ -222,12 +285,73 @@
 .today-next-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-4) var(--space-12);
+  gap: var(--space-8) var(--space-12);
   align-items: center;
+}
+
+.today-book-media {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.today-book-cover {
+  flex: none;
+  width: 3.625rem;
+  height: 5rem;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-recessed);
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
+}
+
+.today-book-cover.is-empty {
+  border-style: dashed;
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.today-book-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+}
+
+.today-book-cover-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.today-osce-media {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.today-osce-badge {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-8);
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .today-item-copy {
   min-width: 0;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -238,7 +362,8 @@
   font-weight: 600;
   color: var(--text-primary);
   display: block;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .today-meta {
@@ -252,16 +377,16 @@
   appearance: none;
   display: block;
   width: 100%;
-  height: 4px;
+  height: 5px;
   margin-top: var(--space-4);
   border: 0;
-  border-radius: var(--radius-2);
-  background: var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-recessed);
   overflow: hidden;
 }
 
 .today-progress::-webkit-progress-bar {
-  background: var(--border);
+  background: var(--bg-recessed);
 }
 
 .today-progress::-webkit-progress-value {
@@ -342,15 +467,19 @@
   border-top: 1px dashed var(--border);
 }
 
-/* ── Bạn có bao lâu? ── */
+/* ── Chân thẻ Hero: Luyện nhanh (TimeFit) ── */
 
 .today-next-fit {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10) var(--space-16);
 }
 
 .today-fit-copy {
+  min-width: 0;
+  flex: 1 1 14rem;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -375,8 +504,7 @@
 }
 
 .today-fit-go {
-  margin-left: auto;
-  padding-inline: var(--space-10);
+  padding-inline: var(--space-12);
 }
 
 .today-page .ash-btn[data-variant="secondary"].today-fit-go:not(:disabled) {

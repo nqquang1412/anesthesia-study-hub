@@ -3,6 +3,7 @@ import { ActivityHeatmapChart, FsrsForecastChart, formatIntVi } from './Dashboar
 
 export interface ReviewPlanProps {
   snapshot: DashboardSnapshot;
+  qbankPoolTotal?: number;
 }
 
 const MASTERY_SEGMENTS: ReadonlyArray<{
@@ -17,17 +18,30 @@ const MASTERY_SEGMENTS: ReadonlyArray<{
   { key: 'unseen', label: 'Chưa làm', barClass: 'today-m-unseen', dotClass: 'today-dot-unseen' },
 ];
 
-function MasterySummary({ counts }: { counts: MasteryBreakdown }) {
-  const total = counts.totalActive;
+function MasterySummary({
+  counts,
+  poolTotal,
+}: {
+  counts: MasteryBreakdown;
+  poolTotal: number;
+}) {
+  const total = counts.totalActive > 0 ? counts.totalActive : poolTotal;
+  const effectiveCounts =
+    counts.totalActive > 0
+      ? counts
+      : {
+          ...counts,
+          unseen: Math.max(counts.unseen, poolTotal),
+        };
   const description = MASTERY_SEGMENTS.map(
-    ({ key, label }) => `${label} ${formatIntVi(counts[key])}`,
+    ({ key, label }) => `${label} ${formatIntVi(effectiveCounts[key])}`,
   ).join(', ');
 
   let offset = 0;
   const rects =
     total > 0
       ? MASTERY_SEGMENTS.map(({ key, barClass }) => {
-          const width = (counts[key] / total) * 100;
+          const width = (effectiveCounts[key] / total) * 100;
           const x = offset;
           offset += width;
           return { key, barClass, x, width };
@@ -37,7 +51,7 @@ function MasterySummary({ counts }: { counts: MasteryBreakdown }) {
   return (
     <div className="today-mastery-box">
       <div className="panel-head">
-        <h2 className="today-panel-heading text-headline">Mức nắm vững QBank</h2>
+        <h2 className="today-panel-heading text-subhead">Mức nắm vững QBank</h2>
         <span className="today-meta text-label">{formatIntVi(total)} câu hoạt động</span>
       </div>
       <svg
@@ -56,7 +70,7 @@ function MasterySummary({ counts }: { counts: MasteryBreakdown }) {
         {MASTERY_SEGMENTS.map(({ key, label, dotClass }) => (
           <span key={key} className="legend-item">
             <span className={`legend-dot ${dotClass}`} aria-hidden="true" />
-            {label} {formatIntVi(counts[key])}
+            {label} {formatIntVi(effectiveCounts[key])}
           </span>
         ))}
       </div>
@@ -64,25 +78,32 @@ function MasterySummary({ counts }: { counts: MasteryBreakdown }) {
   );
 }
 
-export function ReviewPlan({ snapshot }: ReviewPlanProps) {
+export function ReviewPlan({ snapshot, qbankPoolTotal = 0 }: ReviewPlanProps) {
+  const showMastery = snapshot.mastery.totalActive > 0 || qbankPoolTotal > 0;
+
   return (
-    <div className="today-panel">
-      <div className="today-plan-col">
+    <>
+      <section
+        className="bento-card today-bento-forecast today-plan-col"
+        aria-label="Dự báo ôn tập và mức nắm vững"
+      >
         <FsrsForecastChart
           buckets={snapshot.forecast7d}
           overdueCount={snapshot.forecastOverdueCount}
         />
-        {snapshot.mastery.totalActive > 0 && <MasterySummary counts={snapshot.mastery} />}
-      </div>
+        {showMastery && (
+          <MasterySummary counts={snapshot.mastery} poolTotal={qbankPoolTotal} />
+        )}
+      </section>
 
-      <div className="today-plan-col">
+      <div className="bento-card today-bento-heatmap today-plan-col">
         <ActivityHeatmapChart
           cells={snapshot.heatmap26w}
           currentStreakDays={snapshot.currentStreakDays}
           longestStreakDays={snapshot.longestStreakDays}
-          defaultWeeks={26}
+          defaultWeeks={12}
         />
       </div>
-    </div>
+    </>
   );
 }
