@@ -1,4 +1,4 @@
-# Sổ tay Hướng dẫn Người học GMHS (`v0.6.0`)
+# Sổ tay Hướng dẫn Người học GMHS (`v0.7.0`)
 
 Hướng dẫn từng bước dành cho **bác sĩ và học viên Gây mê Hồi sức (GMHS)** cài đặt, nạp giáo trình, luyện câu hỏi và đồng bộ dữ liệu trên **Windows x64 Portable** và **Android** (`app.anesthesiastudyhub.rs`).
 
@@ -10,10 +10,10 @@ Hướng dẫn từng bước dành cho **bác sĩ và học viên Gây mê Hồ
 ## 1. Tải, cài đặt & bảo quản dữ liệu an toàn
 
 ### Windows 10 / 11 (`x64 Portable`)
-1. Vào trang [Releases `v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0), tải **`ASH-0.6.0-windows-x64.zip`** và **`SHA256SUMS.txt`**.
+1. Vào trang [Releases `v0.7.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0), tải **`ASH-0.7.0-windows-x64.zip`** và **`SHA256SUMS.txt`**.
 2. *(Khuyến nghị)* Kiểm tra mã băm `SHA-256` bằng PowerShell trước khi mở:
    ```powershell
-   Get-FileHash .\ASH-0.6.0-windows-x64.zip -Algorithm SHA256
+   Get-FileHash .\ASH-0.7.0-windows-x64.zip -Algorithm SHA256
    Get-Content .\SHA256SUMS.txt
    ```
 3. Giải nén toàn bộ vào một thư mục cố định (ví dụ `D:\Apps\AnesthesiaStudyHub\`) rồi mở **`ash-app.exe`**.
@@ -21,7 +21,7 @@ Hướng dẫn từng bước dành cho **bác sĩ và học viên Gây mê Hồ
    - **Cách nâng cấp không mất bài học:** Toàn bộ dữ liệu của bạn nằm gọn trong thư mục `data/` cạnh ứng dụng (không ghi vào `%LOCALAPPDATA%`). Khi lên phiên bản mới, chỉ cần **sao lưu hoặc giữ nguyên thư mục `data/`** và thay các tệp chạy mới.
 
 ### Android (`Phone & Tablet arm64`)
-1. Trên điện thoại hoặc máy tính bảng Android thực tế, tải **`ASH-0.6.0-android-arm64-v8a.apk`** từ trang [Releases `v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) *(bản `ASH-0.6.0-android-x86_64.apk` chỉ dùng cho máy ảo x86_64)*.
+1. Trên điện thoại hoặc máy tính bảng Android thực tế, tải **`ASH-0.7.0-android-arm64-v8a.apk`** từ trang [Releases `v0.7.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0) *(bản `ASH-0.7.0-android-x86_64.apk` chỉ dùng cho máy ảo x86_64)*.
 2. Cho phép trình duyệt / quản lý tệp cài đặt APK từ nguồn này và hoàn tất cài đặt.
 3. Dữ liệu được cô lập tại vùng nhớ riêng của ứng dụng (`allowBackup="false"`), **không** gỡ cài đặt hay xóa dữ liệu ứng dụng trước khi đã xuất bản sao lưu.
 

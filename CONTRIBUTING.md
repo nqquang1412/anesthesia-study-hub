@@ -9,7 +9,7 @@ Cảm ơn bạn đã quan tâm đến **Anesthesia Study Hub RS**. Kho phát tri
 
 ## 2. Báo lỗi & Đề xuất ý tưởng
 Trước khi mở mới, hãy tìm kiếm xem đã có phản hồi tương tự trong [Issues](https://github.com/nqquang1412/anesthesia-study-hub/issues) hay chưa, sau đó chọn đúng biểu mẫu trong `.github/ISSUE_TEMPLATE/`:
-- **Báo lỗi (`bug_report.yml`):** Ghi rõ nền tảng (Windows / Android), phiên bản (`v0.6.0`), các bước tái hiện, kết quả mong đợi và thực tế.
+- **Báo lỗi (`bug_report.yml`):** Ghi rõ nền tảng (Windows / Android), phiên bản (`v0.7.0`), các bước tái hiện, kết quả mong đợi và thực tế.
 - **Đề xuất tính năng (`feature_spec.yml`):** Mọi ý tưởng tính năng mới cần được Chủ dự án (`nqquang1412`) phê duyệt phạm vi trước khi mở nhánh triển khai.
 - **Rà soát nội dung y khoa (`medical_content_review.yml`):** Luôn trích dẫn nguồn y văn và ngày đối chiếu rõ ràng; giữ vững ranh giới `non-CDS`.
 - **Nợ kỹ thuật (`tech_debt.yml`):** Nêu rõ phạm vi ảnh hưởng và điều kiện kiểm chứng hoàn tác.

@@ -40,7 +40,7 @@
       <path d="M229 101 H237 L240 97 L242 104 L245 93 L248 102 L250 101 H259" stroke="#57D18C" stroke-width="1.3"/>
     </g>
     <text x="278" y="96" fill="#14213D" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.4">Anesthesia Study</text>
-    <text x="278" y="114" fill="#445675" font-family="'JetBrains Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="500">Hub RS · v0.6.0</text>
+    <text x="278" y="114" fill="#445675" font-family="'JetBrains Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="500">Hub RS · v0.7.0</text>
   </g>
 
   <g>

@@ -16,7 +16,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-1F4AA8?style=flat" alt="Release v0.6.0"></a>
+    <a href="https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0"><img src="https://img.shields.io/badge/release-v0.7.0-1F4AA8?style=flat" alt="Release v0.7.0"></a>
     <a href="https://github.com/nqquang1412/anesthesia-study-hub/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-287951?style=flat" alt="CI"></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Android%20arm64-1D4E6E?style=flat" alt="Nền tảng hỗ trợ">
     <img src="https://img.shields.io/badge/stack-Tauri%20v2%20%C2%B7%20Rust%20%C2%B7%20PDFium-18202B?style=flat" alt="Stack công nghệ">
@@ -29,7 +29,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/design/github/overview-vi.svg">
   <source media="(prefers-color-scheme: light)" srcset="./docs/design/github/overview-vi.svg">
-  <img alt="Tổng quan Anesthesia Study Hub RS v0.6.0" src="./docs/design/github/overview-vi.svg" width="100%">
+  <img alt="Tổng quan Anesthesia Study Hub RS v0.7.0" src="./docs/design/github/overview-vi.svg" width="100%">
 </picture>
 
 **Anesthesia Study Hub RS** (`app.anesthesiastudyhub.rs`) hợp nhất **ngân hàng câu hỏi QBank (`FSRS-5`)**, **trình đọc giáo trình PDF nặng (`500–650+ MB` qua `PDFium`)**, **tìm kiếm xuyên sách `FTS5`**, **thẻ che vùng ảnh (`Image Occlusion`)** và **`51` học liệu OSCE / Sổ tay** trong một ứng dụng cá nhân gọn nhẹ, vận hành không cần máy chủ đám mây.
@@ -37,24 +37,24 @@
 > [!IMPORTANT]
 > **Nguyên tắc an toàn y khoa (`non-CDS` & `Zero-PHI`):** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân, không lưu dữ liệu bệnh nhân thực tế và không phân phối kèm giáo trình PDF có bản quyền hay gói câu hỏi sẵn.
 
-## Điểm nổi bật ở phiên bản `v0.6.0`
+## Điểm nổi bật ở phiên bản `v0.7.0`
 
-- **Đọc giáo trình `650+ MB` mượt cạnh câu hỏi (`Split View`):** Dựng trang PDF ngoài bộ nhớ WebView bằng `PDFium` (`ashpdf://`), tô sáng 5 màu, nhảy trích dẫn chéo và tìm kiếm toàn văn xuyên nhiều sách (`Ctrl+K`, hỗ trợ tiếng Việt có/không dấu) trên cache tách riêng.
-- **Ôn tập `FSRS-5` trung thực số liệu (`Truth-telling UI`):** Tách bạch **Tutor** (manh mối `H`, giải thích, chấm lịch ôn), **Exam** (đồng hồ UTC, khóa ca lâm sàng tuần tự) và **Luyện nháp** (*Practice* trong RAM không xáo trộn lịch ôn), kèm phân tích *Weak-Spot* & *Leeches*.
+- **Đọc giáo trình `650+ MB` chuẩn Editorial `10/10` cạnh câu hỏi (`Split View`):** Dựng trang PDF ngoài bộ nhớ WebView bằng `PDFium` (`ashpdf://`), ngăn ghi chú highlight biên phải trên tablet ngang, lưu bền chỉ mục trang in `BookFolioCache` và tìm kiếm toàn văn xuyên nhiều sách (`Ctrl+K`, hỗ trợ tiếng Việt có/không dấu) trên cache tách riêng.
+- **Khép kín vòng lặp ghi nhớ `FSRS-5` trung thực số liệu (`Truth-telling UI`):** Tách bạch **Tutor**, **Exam** và **Luyện nháp** (*Practice* trong RAM), nối hai chiều **Kết quả Thi thử / Điểm yếu / OSCE `"Cần ôn"` ↔ Thẻ ghi nhớ `FSRS-5`** (huy hiệu **Đã có N thẻ**, bộ lọc **Chưa có thẻ**, mở ngược câu hỏi và trang PDF nguồn).
 - **Kho `51` học liệu `OSCE` & Sổ tay chuẩn hóa:** Tích hợp `21` thẻ thuốc dải màu **`ISO 26825:2020`**, `12` máy tính học tập kiểu `MDCalc`, ghim học liệu nhanh và bộ thẻ *Basic / Cloze / Image Occlusion* cắt trực tiếp từ trang sách PDF.
-- **An toàn bộ gõ tiếng Việt & Đồng bộ 2 lớp:** Mọi phím tắt đều bỏ qua khi đang gõ **`Telex` / `VNI`**; tự sao lưu ZIP hằng ngày (giữ `7` bản) và đồng bộ hai chiều qua tệp **`ash_sync_v1.zip`** hoặc **Google Drive (`drive.file`)**.
+- **Khởi động nhanh (`React.lazy < 500 kB`), an toàn bộ gõ & Đồng bộ 2 lớp:** Mọi phím tắt đều bỏ qua khi đang gõ **`Telex` / `VNI`**; tự sao lưu ZIP hằng ngày (giữ `7` bản), chống rò rỉ tệp ảnh tạm Android và đồng bộ hai chiều qua tệp **`ash_sync_v1.zip`** hoặc **Google Drive (`drive.file`)**.
 
 ## Tải & Chạy nhanh
 
 > [!TIP]
 > Xem hướng dẫn từng bước cách nạp giáo trình PDF, nhập gói câu hỏi `GMHS v1 (.zip)`, xử lý Windows SmartScreen và đồng bộ Windows ↔ Android tại **[Sổ tay Hướng dẫn Người học](./docs/guides/huong-dan-nguoi-hoc.md)**.
 
-- **Windows 10 / 11 (`x64 Portable`):** Tải **`ASH-0.6.0-windows-x64.zip`** và **`SHA256SUMS.txt`** tại [Releases `v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0), giải nén vào thư mục cố định và mở **`ash-app.exe`**. Toàn bộ dữ liệu nằm gọn tại `data/` cạnh ứng dụng (không ghi vào `%LOCALAPPDATA%`).
-- **Android (`arm64-v8a`):** Tải và cài đặt **`ASH-0.6.0-android-arm64-v8a.apk`** từ [Releases `v0.6.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0) trên điện thoại hoặc máy tính bảng *(bản `x86_64` chỉ dành cho máy ảo)*.
+- **Windows 10 / 11 (`x64 Portable`):** Tải **`ASH-0.7.0-windows-x64.zip`** và **`SHA256SUMS.txt`** tại [Releases `v0.7.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0), giải nén vào thư mục cố định và mở **`ash-app.exe`** (hoặc `Khoi-dong.cmd` ở lần mở đầu). Toàn bộ dữ liệu nằm gọn tại `data/` cạnh ứng dụng (không ghi vào `%LOCALAPPDATA%`).
+- **Android (`arm64-v8a`):** Tải và cài đặt **`ASH-0.7.0-android-arm64-v8a.apk`** từ [Releases `v0.7.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0) trên điện thoại hoặc máy tính bảng *(bản `x86_64` chỉ dành cho máy ảo)*.
 
 ```powershell
 # Đối chiếu mã băm SHA-256 trước khi giải nén trên Windows (khuyến nghị)
-Get-FileHash .\ASH-0.6.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\ASH-0.7.0-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
@@ -66,7 +66,7 @@ Get-Content .\SHA256SUMS.txt
 Kho tích hợp sẵn hệ điều phối `8` chuyên viên AI (`ash-team-lead` + `7` subagent trong `.agents/agents/`), `7` Skills và Lifecycle Hooks tại [`AGENTS.md`](./AGENTS.md). Gõ đoạn prompt sau để khởi động phiên AI:
 
 ```text
-Đọc AGENTS.md, docs/HANDOFF.md và docs/RUNBOOK.md để nắm trạng thái v0.6.0,
+Đọc AGENTS.md, docs/HANDOFF.md và docs/RUNBOOK.md để nắm trạng thái v0.7.0,
 6 bất biến kiến trúc (Zero-Secret, Schema v1, non-CDS, Telex/VNI) và kiểm tra các Issue đang mở.
 ```
 
@@ -99,7 +99,7 @@ Tra cứu nhanh: [Tra mã nguồn theo màn hình](./docs/ARCHITECTURE.md#7-tra-
 | Tài liệu | Vai trò | Liên kết |
 | :--- | :--- | :--- |
 | **Tổng quan dự án** | Điểm vào kho mã nguồn, bản phát hành và điều hướng tài liệu | [README.md](./README.md) |
-| **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.6.0` và đối chiếu `SHA-256` | [CHANGELOG.md](./CHANGELOG.md) |
+| **Lịch sử phát hành** | Thay đổi từ `v0.1.0` đến `v0.7.0` và đối chiếu `SHA-256` | [CHANGELOG.md](./CHANGELOG.md) |
 | **Sản phẩm sống** | Đặc tả chức năng, ràng buộc `non-CDS`/offline/UX và luồng Backlog | [docs/PRODUCT.md](./docs/PRODUCT.md) |
 | **Kiến trúc sống** | `5` crates, `154` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Quyết định PO & Kỹ thuật** | Sổ quyết định sản phẩm, kiến trúc và quản trị đã chốt | [docs/DECISIONS.md](./docs/DECISIONS.md) |
@@ -128,7 +128,7 @@ Chỉ thao tác trên kho chính thức **`nqquang1412/anesthesia-study-hub`** (
 ## Theo dõi dự án
 
 <p align="center">
-  <a href="https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.6.0">Tải v0.6.0</a> ·
+  <a href="https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.7.0">Tải v0.7.0</a> ·
   <a href="./docs/guides/huong-dan-nguoi-hoc.md">Hướng dẫn người học</a> ·
   <a href="./docs/PRODUCT.md">Đặc tả sản phẩm</a> ·
   <a href="./docs/ARCHITECTURE.md">Kiến trúc</a> ·
