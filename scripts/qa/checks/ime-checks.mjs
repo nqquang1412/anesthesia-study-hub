@@ -692,6 +692,30 @@ test('IME · reveal tabletL devine vuốt cột trái .rs-menu (< 0.28w) và gi�
   assert.equal(swipes[0][0], Math.round(row.width * 0.62));
 });
 
+test('IME · reveal tabletL editor 2 cột vuốt trên cột phải .rs-editor-rail tránh kẹt textarea/select cột trái', async () => {
+  const row = { phone: 'tabletL', width: 2400, height: 1504, densityDpi: 360, fontScale: 1, key: 'tabletL-fs100', flow: 'editor', index: 3, action: 'Lưu và kích hoạt' };
+  const swipes = [];
+  let step = 0;
+  const a = {
+    dump: async () => [
+      { label: 'Viết tắt và thẻ chủ đề', cls: 'EditText', visible: true, b: [1035, 625, 1503, 735] },
+      { label: 'Phạm vi và tình huống giả định', cls: 'EditText', visible: true, b: [126, 980, 1503, 1180] },
+      step++ === 0
+        ? { label: 'Tác giả hoặc tổ chức', cls: 'EditText', visible: false, b: [0, 0, 0, 0] }
+        : { label: 'Tác giả hoặc tổ chức', cls: 'EditText', visible: true, b: [164, 740, 798, 852] },
+      { label: 'Lưu và kích hoạt', cls: 'Button', visible: true, clickable: true, b: [1690, 620, 2315, 730] },
+    ],
+    shell(cmd, ...args) {
+      assert.equal(cmd, 'input');
+      assert.equal(args[0], 'swipe');
+      swipes.push(args.slice(1));
+    },
+  };
+  await reveal(a, row, nodes => nodes.find(n => n.label === 'Tác giả hoặc tổ chức'), pause);
+  assert.equal(swipes.length, 1);
+  assert.equal(swipes[0][0], Math.round((1690 + 2315) / 2));
+});
+
 test('IME · reveal reader trừ chiều cao footer và tính đúng hướng above khi Thẻ thuật ngữ ở trên', async () => {
   // Ca 1: ngăn biên phải tabletL, ô nằm dưới mép trên của .annotation-footer (1380) dù chưa vượt dialog.b[3] (1504).
   const wideRow = { phone: 'tabletL', width: 2400, height: 1504, densityDpi: 360, fontScale: 1, key: 'tabletL-fs100', flow: 'reader', index: 0, action: 'Lưu highlight' };
