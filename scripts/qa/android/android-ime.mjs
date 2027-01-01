@@ -47,13 +47,23 @@ function readerScrollBottom(nodes, row, dialog, baseBottom, top) {
   return footerTop !== null && footerTop > top ? Math.min(baseBottom, footerTop) : baseBottom;
 }
 
-function swipeX(row, dialog, { inMenu = false, fallback = .62 } = {}) {
+function swipeX(row, dialog, { inMenu = false, fallback = .62, nodes = null } = {}) {
   const { width, densityDpi } = row;
   const wideTwoColMenu = inMenu && row.flow === 'devine' &&
     Number.isFinite(densityDpi) && densityDpi > 0 && width / (densityDpi / 160) >= 800;
   if (wideTwoColMenu) return Math.round(width * .14);
   if (row.flow === 'reader' && dialog && validRect(dialog.b) && dialog.b[0] > width * .45) {
     return Math.round((dialog.b[0] + dialog.b[2]) / 2);
+  }
+  const wideEditorRail = row.flow === 'editor' && Array.isArray(nodes) &&
+    Number.isFinite(densityDpi) && densityDpi > 0 && width / (densityDpi / 160) >= 800;
+  if (wideEditorRail) {
+    const save = uniqueButton(nodes, forms.editor.action);
+    const visibleEdits = nodes.filter(n => n.visible && n.cls === 'EditText' && validRect(n.b));
+    if (save && validRect(save.b) && save.b[0] > width * .65 &&
+        visibleEdits.length > 0 && visibleEdits.every(n => n.b[2] < save.b[0])) {
+      return Math.round((save.b[0] + save.b[2]) / 2);
+    }
   }
   return Math.round(width * fallback);
 }
@@ -79,7 +89,7 @@ export async function reveal(a, row, select, pause, { inMenu = false } = {}) {
     } else {
       above = nodes.slice(nodes.indexOf(node)+1).some(n => n.visible && n.cls === 'EditText' && n.b[1] < bottom);
     }
-    const x = swipeX(row, dialog, { inMenu, fallback: .62 });
+    const x = swipeX(row, dialog, { inMenu, fallback: .62, nodes });
     const y = fraction => Math.round(top+(bottom-top)*fraction);
     a.shell('input','swipe',x,y(above ? .28 : .75),x,y(above ? .75 : .28),520);
     await pause(550);

@@ -15,6 +15,9 @@
 .pdf-reader-stage {
   container-type: inline-size;
 }
+.pdf-annotation > .annotation-fields {
+  scrollbar-gutter: stable;
+}
 .pdf-annotation > .annotation-footer {
   background: var(--bg-card);
   border-color: var(--border);
