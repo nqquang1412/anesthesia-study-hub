@@ -61,8 +61,8 @@ function formatQuestionReasons(reasons: string[]): string {
 
 function toneOfReason(part: string): 'warn' | 'danger' | 'info' | 'neutral' {
   if (/chuyên đề yếu|chưa đủ/i.test(part)) return 'warn';
-  if (/sai|khó nhớ|lapses/i.test(part)) return 'danger';
-  if (/chậm|mới/i.test(part)) return 'info';
+  if (/sai|khó nhớ|lapses|lần quên/i.test(part)) return 'danger';
+  if (/chậm|đúng sau\s+\d+\s*giây|mới|tạo trong 7 ngày/i.test(part)) return 'info';
   return 'neutral';
 }
 
@@ -535,8 +535,8 @@ function Report({
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <rect x="0" y="1" width="100" height="4" rx="2" className="studio-cram-track" />
-            <rect x="0" y="1" width={progressPct} height="4" rx="2" className="studio-cram-fill" />
+            <rect x="0" y="1" width="100" height="4" rx="0" className="studio-cram-track" />
+            <rect x="0" y="1" width={progressPct} height="4" rx="0" className="studio-cram-fill" />
           </svg>
         </div>
         {isStrictExam && (
@@ -858,8 +858,9 @@ function Report({
                 const canOpenQuestion = !isStrictExam && sourceQuestionId !== null && Boolean(onOpenQuestion);
                 const canOpenPdf =
                   !isStrictExam && sourceBookId !== null && sourcePageIndex !== null && Boolean(onOpenBook);
-                const reasonText = cards ? r.reasons.join(' · ') : formatQuestionReasons(r.reasons);
-                const reasonParts = reasonText.split(' · ').filter(Boolean);
+                const reasonParts = cards
+                  ? r.reasons.filter((s) => s.trim().length > 0)
+                  : r.reasons.map((s) => formatQuestionReasons([s])).filter((s) => s.trim().length > 0);
                 return (
                   <article
                     key={r.id}

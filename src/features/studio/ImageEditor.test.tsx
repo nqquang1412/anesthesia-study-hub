@@ -204,6 +204,10 @@ it('xem nháp che tròn ra ngoài, bỏ nguồn và lời giải khỏi mặt h�
   expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
   const coordsDisclosure = host.querySelector<HTMLDetailsElement>('details.oc-coords-disclosure')!;
   expect(coordsDisclosure.open).toBe(false);
+  await act(async () => { coordsDisclosure.querySelector('summary')!.click(); });
+  expect(coordsDisclosure.open).toBe(true);
+  await act(async () => { coordsDisclosure.querySelector('summary')!.click(); });
+  expect(coordsDisclosure.open).toBe(false);
   expect(host.querySelector('.oc-toolbar .oc-tool-seg')).not.toBeNull();
 });
 

@@ -314,6 +314,8 @@ dialog.exam-insights {
   display: block;
   width: 100%;
   height: var(--space-6);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
 }
 .studio-cram-track {
   fill: var(--border);
@@ -375,7 +377,7 @@ dialog.exam-insights {
   word-break: normal;
 }
 .studio-report-head > * { flex-shrink: 0; }
-.studio-report > .studio-list { flex: 1 1 0; min-height: 9rem; }
+.studio-report > .studio-list { flex: 1 1 0; min-height: min(9rem, 42%); }
 .studio-report .studio-filters { flex-shrink: 0; }
 /* ch theo cỡ chữ thật, kể cả khi Android chỉ phóng chữ: thiếu chỗ thì mỗi ô một hàng. */
 .studio-report .studio-filters select {
@@ -440,14 +442,14 @@ dialog.exam-insights {
   .studio-pane.studio-report:has(> .studio-cloze) {
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, max-content) minmax(0, 1fr) minmax(0, max-content);
     gap: var(--space-12);
   }
   .studio-pane.studio-report:has(> .studio-cloze) > :is(.studio-report-head, footer) {
     grid-column: 1 / -1;
   }
-  .studio-pane.studio-report:has(> .studio-cloze) > .studio-report-head {
-    max-height: none;
+  .studio-pane.studio-report:has(> .studio-cloze) > .studio-list {
+    min-height: 0;
   }
 }
 @media (width < 768px) {
@@ -463,6 +465,9 @@ dialog.exam-insights {
     padding: var(--space-10) var(--space-12);
     gap: var(--space-8);
   }
+  .studio-report > .studio-list {
+    min-height: 0;
+  }
 }
 @container studio (width >= 36rem) {
   @media (max-height: 540px) {
@@ -471,12 +476,9 @@ dialog.exam-insights {
       padding-block: var(--space-6);
     }
     .studio-report-head {
-      display: grid;
-      grid-template-columns: max-content minmax(0, 1fr);
-      gap: var(--space-4) var(--space-12);
-      max-height: 46%;
+      gap: var(--space-4);
+      max-height: 44%;
     }
-    .studio-report-head > .studio-filters { grid-area: 1 / 2 / 3 / 3; gap: var(--space-4); }
-    .studio-report-head > p { grid-column: 1 / -1; }
+    .studio-report-head .studio-filters { gap: var(--space-4); }
   }
 }

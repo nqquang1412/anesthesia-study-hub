@@ -981,7 +981,7 @@ it('#525 · huy hiệu lý do gắn data-tone, thanh bối cảnh Cloze quay l�
             questionId: 104,
             topic: 'Đường thở',
             title: 'Câu #104 LAST',
-            reasons: ['Chuyên đề yếu · 1/9 câu đúng (11%)', 'Sai 3/3 lần', 'Đúng nhưng chậm'],
+            reasons: ['Chuyên đề yếu · 1/9 câu đúng (11%)', 'Sai 3/3 lần', 'Đúng sau 120 giây'],
             evidence: 'Bằng chứng thử nghiệm',
           },
         ],
@@ -1019,7 +1019,9 @@ it('#525 · huy hiệu lý do gắn data-tone, thanh bối cảnh Cloze quay l�
   await flush();
 
   const chips = [...host.querySelectorAll<HTMLElement>('.studio-reason-chip')];
-  expect(chips.map(c => c.getAttribute('data-tone'))).toEqual(['warn', 'neutral', 'danger', 'info']);
+  expect(chips.map(c => c.getAttribute('data-tone'))).toEqual(['warn', 'danger', 'info']);
+  expect(chips[0].textContent).toBe('Chuyên đề yếu · 1/9 câu đúng (11,1%)');
+  expect(chips[2].textContent).toBe('Đúng sau 120 giây');
   expect(host.querySelector('article.studio-item-card')).not.toBeNull();
 
   // Mở Cloze và kiểm tra thanh bối cảnh .studio-cloze-bar quay lại danh sách.
@@ -1031,6 +1033,40 @@ it('#525 · huy hiệu lý do gắn data-tone, thanh bối cảnh Cloze quay l�
   expect(host.querySelector('.studio-cloze-context')?.textContent).toContain('Câu #104');
   await act(async () => backBtn.click());
   expect(host.querySelector('.studio-cloze')).toBeNull();
+
+  // Kiểm tra huy hiệu lý do thật ở chế độ Thẻ (lapses + recent).
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === 'studio_card_action') return null;
+    if (cmd === 'studio_report') {
+      const f = (args as { filter: { cards: boolean } }).filter;
+      return {
+        total: 1,
+        topics: {},
+        lessons: {},
+        samples: 4,
+        underSampled: 0,
+        skipped: 0,
+        asOf: 100,
+        rows: f.cards
+          ? [
+              {
+                id: 'c1',
+                topic: 'Bộ mặc định',
+                title: 'Thẻ khó nhớ mới tạo',
+                reasons: ['Khó nhớ · 4 lần quên', 'Tạo trong 7 ngày qua'],
+                evidence: 'Dẫn chứng thẻ',
+              },
+            ]
+          : [],
+      };
+    }
+    return { items: [], removed: 0, added: 0 };
+  });
+  await click('Thẻ');
+  await flush();
+  const cardChips = [...host.querySelectorAll<HTMLElement>('.studio-reason-chip')];
+  expect(cardChips.map(c => c.getAttribute('data-tone'))).toEqual(['danger', 'info']);
+  expect(cardChips[0].textContent).toBe('Khó nhớ · 4 lần quên');
 
   // Sân khấu Ôn cấp tốc chữ có thanh tiến độ SVG và thẻ câu hỏi/đáp án.
   vi.mocked(invoke).mockImplementation(async (cmd) => {

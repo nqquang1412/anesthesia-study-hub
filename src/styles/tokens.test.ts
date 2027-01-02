@@ -355,7 +355,7 @@ it('RM-16d1 · quy tắc kích thước tập trung ngoài @layer cho họ .ash-
   expect(coarseCompact).toBe('var(--control-touch)');
 
   // Khối tập trung ngoài @layer dùng :where() (đặc hiệu 0,0,0) trong buttons.css:
-  // thắng @layer utilities (.min-h-touch/.min-w-12) trên chuột thuần và nhường sạch cho quy tắc ngữ cảnh ngoài @layer (vd. .oc-review button 48x48).
+  // thắng @layer utilities (.min-h-touch/.min-w-12) trên chuột thuần và nhường sạch cho quy tắc ngữ cảnh ngoài @layer (vd. .oc-review button theo ngữ cảnh).
   const expectedWhereRules: [string, string, string][] = [
     [':where(.ash-btn, .ash-seg, .ash-chip)', 'min-height', 'var(--control-min)'],
     [':where(.ash-btn, .ash-seg, .ash-chip)', 'height', 'auto'],
