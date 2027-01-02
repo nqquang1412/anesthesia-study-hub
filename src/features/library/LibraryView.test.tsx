@@ -2830,4 +2830,197 @@ describe('LibraryView · Liên kết học PDF → QBank & Thẻ FSRS-5', () => 
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
     }
   });
+
+  it('#535 · chỉ gọi resource_list khi mở ngăn Liên kết học, báo lỗi trung thực và trả đúng bookId/pageIndex', async () => {
+    const prevW = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+    const onOpenResourceFromBook = vi.fn();
+    const mockedInvoke = vi.mocked(invoke);
+    try {
+      const bookA = makeBook('book-rs', 'Miller Regional');
+      mockedApi.libraryListBooks.mockResolvedValue([bookA]);
+      mockedApi.knowledgeListBookStudyLinks.mockResolvedValue({
+        bookId: bookA.id,
+        questions: [
+          {
+            questionId: 91,
+            externalId: 'Q-91',
+            stemPreview: 'Xử trí ngộ độc thuốc tê với Intralipid và Bupivacaine',
+            referenceSource: 'Miller Ch. 30',
+            pageIndex: 0,
+            printedPage: '900',
+            chapterHint: '30',
+            pageApproximate: false,
+            confidence: 'exact',
+            masteryStatus: 'unseen',
+            wrongAttempts: 0,
+            totalAttempts: 0,
+          },
+        ],
+        flashcards: [],
+      });
+      mockedInvoke.mockClear();
+      mockedInvoke.mockImplementation(async (cmd, args) => {
+        if (cmd === 'resource_list') {
+          const req = (args as { request: { osce: boolean } }).request;
+          return req.osce
+            ? {
+                pending: 0,
+                packErrors: [],
+                drafts: [],
+                total: 1,
+                items: [
+                  {
+                    builtin: true,
+                    itemId: 'dd84ca13-dbb3-5627-b384-95d68ed5fb1d',
+                    kind: 'osce',
+                    title: 'Ngộ độc thuốc tê toàn thân (LAST)',
+                    source: 'ASRA',
+                    version: '1',
+                    conflict: false,
+                    saved: false,
+                    due: null,
+                    last: null,
+                  },
+                ],
+              }
+            : {
+                pending: 0,
+                packErrors: [],
+                drafts: [],
+                total: 1,
+                items: [
+                  {
+                    builtin: true,
+                    itemId: 'drug-bupi',
+                    kind: 'drug',
+                    title: 'Bupivacaine · Thuốc tê amide',
+                    isoClass: 'local_anesthetic',
+                    highAlert: true,
+                    source: 'ISO',
+                    version: '1',
+                    conflict: false,
+                    saved: false,
+                    due: null,
+                    last: null,
+                  },
+                ],
+              };
+        }
+        return undefined;
+      });
+
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            key="rs-lazy"
+            initialBookId={bookA.id}
+            onOpenResourceFromBook={onOpenResourceFromBook}
+          />,
+        );
+      });
+      // Ngăn chưa mở -> KHÔNG gọi resource_list
+      expect(mockedInvoke.mock.calls.filter((c) => c[0] === 'resource_list')).toHaveLength(0);
+
+      // Mở ngăn -> gọi resource_list cho OSCE và Sổ tay
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-study-links-btn"]')!.click();
+      });
+      expect(mockedInvoke.mock.calls.filter((c) => c[0] === 'resource_list').length).toBe(2);
+      const sec = container!.querySelector('[data-testid="pdf-study-links-resources"]');
+      expect(sec).not.toBeNull();
+      expect(sec!.textContent).toContain('Ngộ độc thuốc tê toàn thân (LAST)');
+      expect(sec!.textContent).toContain('Bupivacaine');
+
+      // Bấm Mở lưu đồ -> chuyển đúng itemId, kind và ngữ cảnh trả về Thư viện
+      const openBtn = [...sec!.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Mở lưu đồ'),
+      )!;
+      await act(async () => {
+        openBtn.click();
+      });
+      expect(onOpenResourceFromBook).toHaveBeenCalledWith(
+        'dd84ca13-dbb3-5627-b384-95d68ed5fb1d',
+        'osce',
+        { bookId: bookA.id, bookTitle: bookA.title, pageIndex: 0 },
+      );
+
+      // isStrictExam -> không gọi resource_list
+      mockedInvoke.mockClear();
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            key="rs-exam"
+            initialBookId={bookA.id}
+            isStrictExam={true}
+            onOpenResourceFromBook={onOpenResourceFromBook}
+          />,
+        );
+      });
+      expect(mockedInvoke.mock.calls.filter((c) => c[0] === 'resource_list')).toHaveLength(0);
+
+      // Lỗi nạp danh mục resource_list -> báo lỗi trung thực role="alert" và cho bấm Thử lại thành công
+      let shouldFailResource = true;
+      mockedInvoke.mockClear();
+      mockedInvoke.mockImplementation(async (cmd, args) => {
+        if (cmd === 'resource_list') {
+          if (shouldFailResource) {
+            throw new Error('db_locked');
+          }
+          const req = (args as { request: { osce: boolean } }).request;
+          return {
+            pending: 0,
+            packErrors: [],
+            drafts: [],
+            total: req.osce ? 1 : 0,
+            items: req.osce
+              ? [
+                  {
+                    builtin: true,
+                    itemId: 'dd84ca13-dbb3-5627-b384-95d68ed5fb1d',
+                    kind: 'osce',
+                    title: 'Ngộ độc thuốc tê toàn thân (LAST)',
+                    source: 'ASRA',
+                    version: '1',
+                    conflict: false,
+                    saved: false,
+                    due: null,
+                    last: null,
+                  },
+                ]
+              : [],
+          };
+        }
+        return undefined;
+      });
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            key="rs-err"
+            initialBookId={bookA.id}
+            onOpenResourceFromBook={onOpenResourceFromBook}
+          />,
+        );
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-study-links-btn"]')!.click();
+      });
+      const errSec = container!.querySelector('[data-testid="pdf-study-links-resources"]');
+      expect(errSec?.querySelector('[role="alert"]')).not.toBeNull();
+      expect(errSec?.textContent).toContain('Chưa tải được danh mục OSCE & Sổ tay.');
+
+      shouldFailResource = false;
+      const retryBtn = [...errSec!.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Thử lại'),
+      )!;
+      await act(async () => {
+        retryBtn.click();
+      });
+      expect(container!.querySelector('[data-testid="pdf-study-links-resources"]')?.textContent).toContain(
+        'Ngộ độc thuốc tê toàn thân (LAST)',
+      );
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
+    }
+  });
 });

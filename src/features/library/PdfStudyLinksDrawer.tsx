@@ -1,6 +1,8 @@
 import { BookOpen, RefreshCw, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useBackLayer } from '../../lib/backStack';
+import type { Kind } from '../resources/model';
+import type { RelatedResourceLink } from '../resources/handbook/resourceMatcher';
 import type {
   BookFlashcardStudyLink,
   BookQuestionStudyLink,
@@ -240,12 +242,23 @@ export interface PdfStudyLinksDrawerProps {
   currentPageIndex: number;
   chapterSpan: ActiveChapterSpan | null;
   partition: PartitionedBookStudyLinks;
+  relatedResources?: readonly RelatedResourceLink[];
+  relatedResourcesLoading?: boolean;
+  relatedResourcesError?: string | null;
   allowPrimary?: boolean;
   onClose: () => void;
   onRetry: () => void;
+  onRetryRelatedResources?: () => void;
   onOpenQuestion: (questionId: number) => void;
   onOpenFlashcard: (flashcardId: string) => void;
+  onOpenResource?: (itemId: string, kind: Kind) => void;
   onStartChapterTutor: (questionIds: number[]) => void;
+}
+
+function resourceActionLabel(kind: Kind): string {
+  if (kind === 'osce') return 'Mở lưu đồ';
+  if (kind === 'drug') return 'Xem thẻ thuốc';
+  return 'Mở công thức';
 }
 
 export function PdfStudyLinksDrawer({
@@ -255,11 +268,16 @@ export function PdfStudyLinksDrawer({
   currentPageIndex,
   chapterSpan,
   partition,
+  relatedResources = [],
+  relatedResourcesLoading = false,
+  relatedResourcesError = null,
   allowPrimary = true,
   onClose,
   onRetry,
+  onRetryRelatedResources,
   onOpenQuestion,
   onOpenFlashcard,
+  onOpenResource,
   onStartChapterTutor,
 }: PdfStudyLinksDrawerProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -428,6 +446,101 @@ export function PdfStudyLinksDrawer({
                 </ul>
               )}
             </section>
+
+            {(relatedResourcesLoading || relatedResourcesError || relatedResources.length > 0) && (
+              <section
+                className="pdf-study-links-resources"
+                aria-label="OSCE và Sổ tay liên quan"
+                data-testid="pdf-study-links-resources"
+              >
+                <div className="pdf-study-links-sec-head">
+                  <h3 className="pdf-study-links-sec-title">OSCE &amp; Sổ tay liên quan (non-CDS)</h3>
+                  {!relatedResourcesLoading && !relatedResourcesError && (
+                    <span className="pdf-study-links-sec-count num">
+                      {relatedResources.length.toLocaleString('vi-VN')} mục
+                    </span>
+                  )}
+                </div>
+
+                {relatedResourcesLoading && (
+                  <p className="lib-text-muted text-label" role="status">
+                    Đang đối chiếu OSCE &amp; Sổ tay…
+                  </p>
+                )}
+
+                {!relatedResourcesLoading && relatedResourcesError && (
+                  <div className="pdf-study-links-state" role="alert">
+                    <p className="lib-text-primary text-label">Chưa tải được danh mục OSCE &amp; Sổ tay.</p>
+                    <p className="lib-text-muted text-label">{relatedResourcesError}</p>
+                    {onRetryRelatedResources && (
+                      <button
+                        type="button"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
+                        onClick={onRetryRelatedResources}
+                      >
+                        <RefreshCw size={16} aria-hidden="true" />
+                        <span>Thử lại</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!relatedResourcesLoading && !relatedResourcesError && relatedResources.length > 0 && (
+                  <ul className="pdf-study-links-list">
+                    {relatedResources.map((item) => (
+                      <li key={`rs-${item.itemId}`} className="pdf-study-links-card">
+                        <div className="pdf-study-links-badges">
+                          {item.kind === 'osce' && (
+                            <span className="pdf-link-badge is-danger">OSCE</span>
+                          )}
+                          {item.kind === 'drug' && (
+                            <span className="pdf-link-badge is-neutral pdf-link-drug-badge">
+                              {item.isoClass && (
+                                <span
+                                  className="pdf-link-iso-dot"
+                                  data-iso-class={item.isoClass}
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>Thuốc ISO 26825</span>
+                            </span>
+                          )}
+                          {item.kind === 'score' && (
+                            <span className="pdf-link-badge is-info">Thang điểm</span>
+                          )}
+                          {item.kind === 'formula' && (
+                            <span className="pdf-link-badge is-info">Công thức</span>
+                          )}
+                          {item.highAlert && (
+                            <span className="pdf-link-badge is-danger">High-Alert</span>
+                          )}
+                          <span
+                            className={`pdf-link-badge ${item.matchScope === 'page' ? 'is-ok' : 'is-neutral'}`}
+                          >
+                            {item.matchScope === 'page' ? 'Khớp trang' : 'Theo chương'}
+                          </span>
+                        </div>
+                        <p className="pdf-study-links-stem text-label">{item.title}</p>
+                        {onOpenResource && (
+                          <button
+                            type="button"
+                            className="ash-btn min-h-touch w-full"
+                            data-variant="secondary"
+                            onClick={() => {
+                              suppressRestoreFocusRef.current = true;
+                              onOpenResource(item.itemId, item.kind);
+                            }}
+                          >
+                            {resourceActionLabel(item.kind)}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
 
             <section className="pdf-study-links-chapter" aria-label="Chương đang đọc">
               <div className="pdf-study-links-sec-head">

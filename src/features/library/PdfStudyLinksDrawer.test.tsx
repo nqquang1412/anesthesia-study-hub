@@ -331,4 +331,71 @@ describe('PdfStudyLinksDrawer helpers & component', () => {
     act(() => tutorBtn.click());
     expect(onStartChapterTutor).toHaveBeenCalledWith([1, 2, 3]);
   });
+
+  it('#535 · hiển thị phân khu OSCE & Sổ tay liên quan (non-CDS), tự ẩn khi rỗng và báo lỗi trung thực', () => {
+    const onOpenResource = vi.fn();
+    const onRetryRelated = vi.fn();
+    const baseProps = {
+      open: true,
+      loading: false,
+      error: null,
+      currentPageIndex: 105,
+      chapterSpan: null,
+      partition: partitionBookStudyLinks(null, 105, null),
+      onClose: vi.fn(),
+      onRetry: vi.fn(),
+      onOpenQuestion: vi.fn(),
+      onOpenFlashcard: vi.fn(),
+      onStartChapterTutor: vi.fn(),
+    };
+
+    // 1) Rỗng -> tự ẩn phân khu
+    const emptyHost = mount(<PdfStudyLinksDrawer {...baseProps} relatedResources={[]} />);
+    expect(emptyHost.querySelector('[data-testid="pdf-study-links-resources"]')).toBeNull();
+
+    // 2) Có 3 mục (OSCE / Drug ISO High-Alert / Score) -> giữ toàn bộ nút secondary, hiển thị chấm ISO & phạm vi
+    const host = mount(
+      <PdfStudyLinksDrawer
+        {...baseProps}
+        allowPrimary={true}
+        onOpenResource={onOpenResource}
+        relatedResources={[
+          { itemId: 'osce-1', title: 'Ngộ độc thuốc tê toàn thân (LAST)', kind: 'osce', matchScope: 'page' },
+          { itemId: 'drug-1', title: 'Bupivacaine', kind: 'drug', isoClass: 'local_anesthetic', highAlert: true, matchScope: 'page' },
+          { itemId: 'score-1', title: 'Thang điểm Apfel', kind: 'score', matchScope: 'chapter' },
+        ]}
+      />,
+    );
+    const sec = host.querySelector('[data-testid="pdf-study-links-resources"]')!;
+    expect(sec.textContent).toContain('OSCE & Sổ tay liên quan (non-CDS)');
+    expect(sec.textContent).toContain('3 mục');
+    expect(sec.textContent).toContain('High-Alert');
+    expect(sec.textContent).toContain('Khớp trang');
+    expect(sec.textContent).toContain('Theo chương');
+    expect(sec.querySelector('[data-iso-class="local_anesthetic"]')).not.toBeNull();
+    expect(sec.querySelectorAll('button[data-variant="primary"]')).toHaveLength(0);
+
+    const btns = [...sec.querySelectorAll('button')];
+    expect(btns.map((b) => b.textContent?.trim())).toEqual(['Mở lưu đồ', 'Xem thẻ thuốc', 'Mở công thức']);
+    act(() => btns[0].click());
+    expect(onOpenResource).toHaveBeenCalledWith('osce-1', 'osce');
+    act(() => btns[1].click());
+    expect(onOpenResource).toHaveBeenCalledWith('drug-1', 'drug');
+    act(() => btns[2].click());
+    expect(onOpenResource).toHaveBeenCalledWith('score-1', 'score');
+
+    // 3) Lỗi nạp danh mục -> alert trung thực + nút Thử lại
+    const errHost = mount(
+      <PdfStudyLinksDrawer
+        {...baseProps}
+        relatedResourcesError="db_locked"
+        onRetryRelatedResources={onRetryRelated}
+      />,
+    );
+    const errSec = errHost.querySelector('[data-testid="pdf-study-links-resources"]')!;
+    expect(errSec.textContent).toContain('Chưa tải được danh mục OSCE & Sổ tay.');
+    expect(errSec.querySelector('[role="alert"]')).not.toBeNull();
+    act(() => errSec.querySelector('button')!.click());
+    expect(onRetryRelated).toHaveBeenCalledTimes(1);
+  });
 });

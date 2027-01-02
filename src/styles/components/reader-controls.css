@@ -148,6 +148,38 @@
   color: var(--text-secondary);
   border: 1px solid var(--border);
 }
+.pdf-link-drug-badge {
+  gap: var(--space-4);
+}
+.pdf-link-iso-dot {
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+  display: inline-block;
+  border: 1px solid var(--border-strong);
+}
+.pdf-link-iso-dot[data-iso-class='induction'] { background: var(--iso-induction); }
+.pdf-link-iso-dot[data-iso-class='opioid'] { background: var(--iso-opioid); }
+.pdf-link-iso-dot[data-iso-class='benzo'] { background: var(--iso-benzo); }
+.pdf-link-iso-dot[data-iso-class='nmba'] { background: var(--iso-nmba); }
+.pdf-link-iso-dot[data-iso-class='nmba_reversal'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--iso-nmba) 0 4px,
+    var(--bg-card) 4px 8px
+  );
+}
+.pdf-link-iso-dot[data-iso-class='vasopressor'] { background: var(--iso-vasopressor); }
+.pdf-link-iso-dot[data-iso-class='anticholinergic'] { background: var(--iso-anticholinergic); }
+.pdf-link-iso-dot[data-iso-class='local_anesthetic'] { background: var(--iso-local); }
+.pdf-link-iso-dot[data-iso-class='antiemetic'] { background: var(--iso-antiemetic); }
+.pdf-link-iso-dot[data-iso-class='misc'] { background: var(--iso-misc); }
+.pdf-study-links-resources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
 .pdf-study-links-stem {
   margin: 0;
   color: var(--text-primary);

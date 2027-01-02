@@ -20,6 +20,8 @@ import { createStoreWriter, getStoreGeneration, isStoreGenerationCurrent } from 
 import { useBusyAction, useDelayedBusy } from '../../lib/useDelayedBusy';
 import { InlineStatus } from '../../components/InlineStatus';
 import { InlineClozeDrawer, type InlineClozeDraft, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { request as resourceRequest, type Catalog as ResourceCatalog, type Kind as ResourceKind } from '../resources/model';
+import { findRelatedResources } from '../resources/handbook/resourceMatcher';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar, type LibrarySidebarTab, type SidebarDraft } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
@@ -143,6 +145,7 @@ export interface LibraryViewProps {
   onActiveBookChange?: (book: LibraryBook | null) => void;
   onOpenQuestionFromBook?: (questionId: number, context: LibraryBookReturnContext) => void;
   onOpenFlashcardFromBook?: (flashcardId: string) => void;
+  onOpenResourceFromBook?: (itemId: string, kind: ResourceKind, context: LibraryBookReturnContext) => void;
   onStartChapterTutorFromBook?: (questionIds: number[], context: LibraryBookReturnContext) => void;
   isStrictExam?: boolean;
   onDataChanged?: () => void;
@@ -172,6 +175,7 @@ function LibraryContent({
   onActiveBookChange,
   onOpenQuestionFromBook,
   onOpenFlashcardFromBook,
+  onOpenResourceFromBook,
   onStartChapterTutorFromBook,
   isStrictExam = false,
   onDataChanged,
@@ -215,6 +219,12 @@ function LibraryContent({
   const [studyLinksLoading, setStudyLinksLoading] = useState(false);
   const [studyLinksError, setStudyLinksError] = useState<string | null>(null);
   const [studyLinksRevision, retryStudyLinks] = useReducer(n => n + 1, 0);
+  const resourceCatalogRef = useRef<{ generation: number; items: ResourceCatalog['items'] } | null>(null);
+  const [resourceCatalogItems, setResourceCatalogItems] = useState<ResourceCatalog['items']>([]);
+  const [resourceCatalogLoading, setResourceCatalogLoading] = useState(false);
+  const [resourceCatalogError, setResourceCatalogError] = useState<string | null>(null);
+  const [resourceCatalogRevision, retryResourceCatalog] = useReducer(n => n + 1, 0);
+  const lastResourceRetryRef = useRef(0);
   // Bảng tạm bị gỡ khi chọn đoạn, mở Cloze hoặc chuyển sang bố cục ghim.
   const [sidebarTab, setSidebarTab] = useState<LibrarySidebarTab>('toc');
   const [onlyWithoutCard, setOnlyWithoutCard] = useState(false);
@@ -455,6 +465,75 @@ function LibraryContent({
       setStudyLinksOpen(false);
     }
   }, [inlineClozeTarget]);
+
+  useEffect(() => {
+    if (!studyLinksOpen || isStrictExam || viewMode !== 'reader' || !onOpenResourceFromBook) {
+      setResourceCatalogLoading(false);
+      return;
+    }
+    const generation = getStoreGeneration();
+    const forceReload = resourceCatalogRevision !== lastResourceRetryRef.current;
+    lastResourceRetryRef.current = resourceCatalogRevision;
+    if (!forceReload && resourceCatalogRef.current?.generation === generation) {
+      setResourceCatalogItems(resourceCatalogRef.current.items);
+      setResourceCatalogError(null);
+      setResourceCatalogLoading(false);
+      return;
+    }
+    let active = true;
+    setResourceCatalogLoading(true);
+    setResourceCatalogError(null);
+
+    const fetchSide = async (osce: boolean): Promise<ResourceCatalog['items']> => {
+      const items: ResourceCatalog['items'] = [];
+      let offset = 0;
+      const pageSize = 50;
+      const maxItems = 200;
+      while (items.length < maxItems) {
+        const catalog = await resourceRequest<ResourceCatalog>('resource_list', {
+          osce,
+          query: '',
+          filter: '',
+          offset,
+        });
+        if (!active || !isStoreGenerationCurrent(generation)) return [];
+        items.push(...catalog.items.slice(0, maxItems - items.length));
+        if (
+          catalog.items.length === 0 ||
+          offset + catalog.items.length >= catalog.total ||
+          offset + pageSize >= maxItems
+        ) {
+          break;
+        }
+        offset += pageSize;
+      }
+      return items;
+    };
+
+    void Promise.all([fetchSide(true), fetchSide(false)])
+      .then(
+        ([osceItems, handbookItems]) => {
+          if (!active || !isStoreGenerationCurrent(generation)) return;
+          const combined = [...osceItems, ...handbookItems];
+          resourceCatalogRef.current = { generation, items: combined };
+          setResourceCatalogItems(combined);
+          setResourceCatalogError(null);
+        },
+        (err) => {
+          if (!active || !isStoreGenerationCurrent(generation)) return;
+          resourceCatalogRef.current = null;
+          setResourceCatalogItems([]);
+          setResourceCatalogError(formatRestoreErrorVi(err));
+        },
+      )
+      .finally(() => {
+        if (active) setResourceCatalogLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [studyLinksOpen, isStrictExam, viewMode, onOpenResourceFromBook, resourceCatalogRevision]);
 
   // Mở lại cùng sách cũng phải đếm lại vì thẻ có thể đã bị xóa.
   useEffect(() => {
@@ -983,7 +1062,12 @@ function LibraryContent({
   const studyLinksAvailable =
     !isStrictExam &&
     Boolean(selectedBook) &&
-    Boolean(onOpenQuestionFromBook || onOpenFlashcardFromBook || onStartChapterTutorFromBook);
+    Boolean(
+      onOpenQuestionFromBook ||
+        onOpenFlashcardFromBook ||
+        onOpenResourceFromBook ||
+        onStartChapterTutorFromBook,
+    );
   const activeChapterSpan = useMemo(
     () =>
       selectedBook
@@ -995,6 +1079,58 @@ function LibraryContent({
     () => partitionBookStudyLinks(studyLinksSnapshot, currentPageIndex, activeChapterSpan),
     [studyLinksSnapshot, currentPageIndex, activeChapterSpan],
   );
+  const relatedResources = useMemo(() => {
+    if (!studyLinksOpen || isStrictExam || !onOpenResourceFromBook || resourceCatalogItems.length === 0) {
+      return [];
+    }
+    const pageTexts: (string | null | undefined)[] = [];
+    for (const h of highlights) {
+      if (Math.abs(h.pageIndex - currentPageIndex) <= 1) {
+        pageTexts.push(h.quotedText, h.noteText, ...h.termTags);
+      }
+    }
+    for (const q of studyLinksPartition.pageQuestions) {
+      pageTexts.push(q.stemPreview);
+    }
+    for (const c of studyLinksPartition.pageFlashcards) {
+      pageTexts.push(c.frontPreview);
+    }
+
+    const chapterTexts: (string | null | undefined)[] = [];
+    if (activeChapterSpan?.title) {
+      chapterTexts.push(activeChapterSpan.title);
+    }
+    const chapterHighlights = activeChapterSpan
+      ? highlights.filter(
+          (h) => h.pageIndex >= activeChapterSpan.startPage && h.pageIndex <= activeChapterSpan.endPage,
+        )
+      : highlights;
+    for (const h of chapterHighlights.slice(0, 40)) {
+      chapterTexts.push(h.quotedText, h.noteText, ...h.termTags);
+    }
+    for (const q of studyLinksPartition.chapterQuestions.slice(0, 30)) {
+      chapterTexts.push(q.stemPreview);
+    }
+    for (const c of studyLinksPartition.chapterFlashcards.slice(0, 20)) {
+      chapterTexts.push(c.frontPreview);
+    }
+
+    return findRelatedResources({
+      pageTexts,
+      chapterTexts,
+      items: resourceCatalogItems,
+      maxCount: 6,
+    });
+  }, [
+    studyLinksOpen,
+    isStrictExam,
+    onOpenResourceFromBook,
+    resourceCatalogItems,
+    highlights,
+    currentPageIndex,
+    activeChapterSpan,
+    studyLinksPartition,
+  ]);
   const pageLinksQ = studyLinksPartition.pageQuestions.length;
   const pageLinksC = studyLinksPartition.pageFlashcards.length;
   const chapterLinksQ = studyLinksPartition.chapterQuestions.length;
@@ -1292,9 +1428,13 @@ function LibraryContent({
                         currentPageIndex={currentPageIndex}
                         chapterSpan={activeChapterSpan}
                         partition={studyLinksPartition}
+                        relatedResources={relatedResources}
+                        relatedResourcesLoading={resourceCatalogLoading}
+                        relatedResourcesError={resourceCatalogError}
                         allowPrimary={!returnToQuestion && !inlineClozeSeed}
                         onClose={() => setStudyLinksOpen(false)}
                         onRetry={retryStudyLinks}
+                        onRetryRelatedResources={retryResourceCatalog}
                         onOpenQuestion={(questionId) => {
                           if (!currentBookReturnContext || !onOpenQuestionFromBook) return;
                           leaveSection(() => {
@@ -1309,6 +1449,16 @@ function LibraryContent({
                             onOpenFlashcardFromBook(flashcardId);
                           });
                         }}
+                        onOpenResource={
+                          onOpenResourceFromBook && currentBookReturnContext
+                            ? (itemId, kind) => {
+                                leaveSection(() => {
+                                  setStudyLinksOpen(false);
+                                  onOpenResourceFromBook(itemId, kind, currentBookReturnContext);
+                                });
+                              }
+                            : undefined
+                        }
                         onStartChapterTutor={(questionIds) => {
                           if (!currentBookReturnContext || !onStartChapterTutorFromBook) return;
                           leaveSection(() => {
