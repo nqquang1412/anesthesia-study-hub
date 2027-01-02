@@ -11,6 +11,7 @@ import {
   useUiPrefs,
 } from './lib/uiPrefs';
 import type { ResourceInitialTarget } from './features/resources/Resources';
+import type { Kind as ResourceKind } from './features/resources/model';
 import {
   DashboardView,
   type DashboardUiState,
@@ -1193,6 +1194,39 @@ export function App() {
     [clearActiveTutorSession, leaveSection, setActiveSection],
   );
 
+  const handleOpenResourceFromLibrary = useCallback(
+    (itemId: string, kind: ResourceKind, context: LibraryBookReturnContext) => leaveSection(() => {
+      if (navigationLockedRef.current || isExamFocused || dashboardExamInProgress) {
+        return;
+      }
+      clearActiveTutorSession();
+      setResourceReturnContext({
+        tab: 'library',
+        label: 'Quay lại Thư viện',
+        bookId: context.bookId,
+        jumpTarget: {
+          bookId: context.bookId,
+          pageIndex: context.pageIndex,
+          highlightId: null,
+          seq: ++jumpSeqRef.current,
+        },
+      });
+      setStation({ id: itemId, seq: ++resourceSeqRef.current });
+      setSelectedQuestionId(null);
+      setPreviewInitialChecked(false);
+      setSelectedFlashcardId(null);
+      setInitialSessionId(null);
+      setInitialSessionOrdinal(null);
+      setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
+      setLaunchPreset(null);
+      setHideMobileChrome(false);
+      setIsExamFocused(false);
+      setActiveSection(kind === 'osce' ? 'resources' : 'handbook');
+    }),
+    [clearActiveTutorSession, leaveSection, isExamFocused, dashboardExamInProgress, setActiveSection],
+  );
+
   const handleReturnToLibraryFromWorkbench = useCallback(() => {
     if (navigationLockedRef.current || !workbenchReturnLibrary) {
       return;
@@ -2001,6 +2035,7 @@ export function App() {
               onActiveBookChange={setActiveBook}
               onOpenQuestionFromBook={handleOpenQuestionFromLibrary}
               onOpenFlashcardFromBook={handleOpenFlashcardFromPalette}
+              onOpenResourceFromBook={handleOpenResourceFromLibrary}
               onStartChapterTutorFromBook={handleStartChapterTutorFromLibrary}
               isStrictExam={isExamFocused || dashboardExamInProgress}
               onDataChanged={notifyDataChanged}
