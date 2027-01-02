@@ -220,7 +220,7 @@ const BUILTIN_RESOURCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'luong mau mat toi da cho phep',
     'allowable blood loss',
   ],
-  '2f28d72f-8fa4-44d9-b878-be1cf59b50f2': [
+  '2f28d72f-8fa4-449d-b878-be1cf59b50f2': [
     'parkland',
     'bong nang',
     'bu dich bong',

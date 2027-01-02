@@ -2958,6 +2958,67 @@ describe('LibraryView · Liên kết học PDF → QBank & Thẻ FSRS-5', () => 
         );
       });
       expect(mockedInvoke.mock.calls.filter((c) => c[0] === 'resource_list')).toHaveLength(0);
+
+      // Lỗi nạp danh mục resource_list -> báo lỗi trung thực role="alert" và cho bấm Thử lại thành công
+      let shouldFailResource = true;
+      mockedInvoke.mockClear();
+      mockedInvoke.mockImplementation(async (cmd, args) => {
+        if (cmd === 'resource_list') {
+          if (shouldFailResource) {
+            throw new Error('db_locked');
+          }
+          const req = (args as { request: { osce: boolean } }).request;
+          return {
+            pending: 0,
+            packErrors: [],
+            drafts: [],
+            total: req.osce ? 1 : 0,
+            items: req.osce
+              ? [
+                  {
+                    builtin: true,
+                    itemId: 'dd84ca13-dbb3-5627-b384-95d68ed5fb1d',
+                    kind: 'osce',
+                    title: 'Ngộ độc thuốc tê toàn thân (LAST)',
+                    source: 'ASRA',
+                    version: '1',
+                    conflict: false,
+                    saved: false,
+                    due: null,
+                    last: null,
+                  },
+                ]
+              : [],
+          };
+        }
+        return undefined;
+      });
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            key="rs-err"
+            initialBookId={bookA.id}
+            onOpenResourceFromBook={onOpenResourceFromBook}
+          />,
+        );
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="pdf-study-links-btn"]')!.click();
+      });
+      const errSec = container!.querySelector('[data-testid="pdf-study-links-resources"]');
+      expect(errSec?.querySelector('[role="alert"]')).not.toBeNull();
+      expect(errSec?.textContent).toContain('Chưa tải được danh mục OSCE & Sổ tay.');
+
+      shouldFailResource = false;
+      const retryBtn = [...errSec!.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Thử lại'),
+      )!;
+      await act(async () => {
+        retryBtn.click();
+      });
+      expect(container!.querySelector('[data-testid="pdf-study-links-resources"]')?.textContent).toContain(
+        'Ngộ độc thuốc tê toàn thân (LAST)',
+      );
     } finally {
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
     }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Catalog } from '../model';
 import { findRelatedResources } from './resourceMatcher';
+import matcherSource from './resourceMatcher.ts?raw';
 
 function makeItem(
   itemId: string,
@@ -34,7 +35,7 @@ const CATALOG: Catalog['items'] = [
   makeItem('54cf7133-0b26-5d09-bdc2-bc5b87d410ea', 'Thang điểm STOP-Bang', 'score'),
   makeItem('5a635641-0ca2-5ad5-9d06-37aeb3beb344', 'Chỉ số RCRI (Lee)', 'score'),
   makeItem('26c4db88-c4f9-44d2-ac8c-74334b1402ac', 'Thang điểm Aldrete hồi tỉnh', 'score'),
-  makeItem('2f28d72f-8fa4-44d9-b878-be1cf59b50f2', 'Công thức Parkland bỏng', 'formula'),
+  makeItem('2f28d72f-8fa4-449d-b878-be1cf59b50f2', 'Công thức bù dịch bỏng 24 giờ đầu (Parkland)', 'formula'),
   makeItem('custom-item', 'Phác đồ Chườm ấm · Cá nhân', 'formula', { builtin: false }),
   makeItem('conflict-osce', 'Đặt nhầm thực quản · Bản xung đột', 'osce', { conflict: true }),
 ];
@@ -108,9 +109,27 @@ describe('findRelatedResources', () => {
         '54cf7133-0b26-5d09-bdc2-bc5b87d410ea',
         '5a635641-0ca2-5ad5-9d06-37aeb3beb344',
         '26c4db88-c4f9-44d2-ac8c-74334b1402ac',
-        '2f28d72f-8fa4-44d9-b878-be1cf59b50f2',
+        '2f28d72f-8fa4-449d-b878-be1cf59b50f2',
         'custom-item',
       ]),
     );
+  });
+
+  it('mọi UUID ánh xạ trong resourceMatcher.ts đều tồn tại thật trong crates/ash-core/src/resources/r1|r2|r3/*.json', () => {
+    const resourceFiles = import.meta.glob<string>(
+      ['/crates/ash-core/src/resources/r1/*.json', '/crates/ash-core/src/resources/r2/*.json', '/crates/ash-core/src/resources/r3/*.json'],
+      { query: '?raw', import: 'default', eager: true },
+    );
+    const knownIds = new Set<string>();
+    for (const raw of Object.values(resourceFiles)) {
+      const parsed = JSON.parse(raw) as { itemId?: string };
+      if (parsed.itemId) knownIds.add(parsed.itemId);
+    }
+    expect(knownIds.size).toBeGreaterThanOrEqual(51);
+    const mappedIds = [
+      ...matcherSource.matchAll(/'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'/g),
+    ].map((m) => m[1]);
+    expect(mappedIds).toHaveLength(30);
+    expect(mappedIds.filter((id) => !knownIds.has(id))).toEqual([]);
   });
 });
