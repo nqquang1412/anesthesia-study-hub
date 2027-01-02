@@ -52,15 +52,15 @@ function Picture({ url, alt, loaded, failed, expand }: PictureProps & { expand?:
         <img ref={image} key={url} src={url} alt={alt} draggable={false} onLoad={loaded} onError={failed} />
       </div>
       <div className="oc-zoom" role="group" aria-label="Kích thước ảnh">
-        <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" disabled={zoom <= 1}
+        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="icon" disabled={zoom <= 1}
           onClick={() => setZoom(zoom - 0.5)} aria-label="Thu nhỏ"><Minus size={16} aria-hidden="true" /></button>
-        <button type="button" className="ash-btn" data-variant="ghost" aria-label={`Vừa khung · ${zoom * 100}%`}
+        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" aria-label={`Vừa khung · ${zoom * 100}%`}
           title="Vừa khung" onClick={() => setZoom(1)}>
           <span className="num" aria-live="polite">{zoom * 100}%</span>
         </button>
-        <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" disabled={zoom >= 4}
+        <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="icon" disabled={zoom >= 4}
           onClick={() => setZoom(zoom + 0.5)} aria-label="Phóng to"><Plus size={16} aria-hidden="true" /></button>
-        {expand && <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Xem ảnh toàn khung"
+        {expand && <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="icon" aria-label="Xem ảnh toàn khung"
           onClick={expand}><Expand size={16} aria-hidden="true" /></button>}
       </div>
     </div>
@@ -76,7 +76,7 @@ export function ReviewPicture(props: PictureProps) {
       {expanded && (
         <dialog ref={panel} className="oc-full" aria-label="Xem ảnh toàn khung"
           onCancel={event => { event.preventDefault(); setExpanded(false); }}>
-          <button type="button" className="ash-btn" data-variant="ghost" data-initial-focus
+          <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-initial-focus
             onClick={() => setExpanded(false)}><X size={16} aria-hidden="true" /> Đóng ảnh</button>
           <Picture {...props} />
         </dialog>

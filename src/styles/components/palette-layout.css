@@ -3,8 +3,17 @@ dialog.cmd-dialog[data-palette] {
   max-height: min(75dvh, calc(var(--visible-height, 100dvh) - var(--palette-inset) - max(24px, var(--dock-inset))));
   overflow: clip;
 }
-dialog.cmd-dialog[data-palette] .cmd-list { flex: 1 1 auto; min-height: 0; scroll-padding-block: 8px; }
-@media (max-height: 520px), (width < 768px) {
+dialog.cmd-dialog[data-palette] .cmd-list { flex: 1 1 auto; min-height: 0; scroll-padding-block: var(--space-8); }
+@media (width < 768px) {
+  dialog.cmd-dialog[data-palette] {
+    position: fixed; margin: 0 auto;
+    inset: calc(var(--visible-top, 0px) + var(--palette-inset)) 0 auto;
+    max-height: calc(var(--visible-height, 100dvh) - var(--palette-inset) - max(24px, var(--dock-inset)));
+  }
+  [data-palette] .cmd-search { padding: var(--space-4) var(--space-8); }
+  [data-palette] .cmd-meta { padding-block: var(--space-4); }
+}
+@media (max-height: 520px) {
   dialog.cmd-dialog[data-palette] {
     position: fixed; margin: 0 auto;
     inset: calc(var(--visible-top, 0px) + var(--palette-inset)) 0 auto;

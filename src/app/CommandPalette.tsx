@@ -736,7 +736,7 @@ export function CommandPalette({
                   }
                 }}
                 onClick={() => executeItem(item)}
-                className={`cmd-row ${isSelected ? 'is-active' : ''}`}
+                className={`cmd-row min-h-touch ${isSelected ? 'is-active' : ''}`}
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <Icon size={20} className="mt-0.5 shrink-0" aria-hidden="true" />

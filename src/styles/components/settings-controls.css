@@ -243,7 +243,7 @@
 
 @media (width < 768px) {
   .settings-wrap {
-    padding: var(--space-20) var(--space-16) calc(96px + env(safe-area-inset-bottom, 0px));
+    padding: var(--space-20) var(--space-16) calc(var(--control-touch) + var(--control-touch) + env(safe-area-inset-bottom));
     gap: var(--space-20);
   }
 

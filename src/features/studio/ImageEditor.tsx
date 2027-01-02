@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState, useLayoutEffect } from 'react';
 import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/tauriApi';
 import { getStoreGeneration, isStoreGenerationCurrent, runStoreWrite } from '../../lib/storeGeneration';
@@ -264,13 +265,27 @@ function EditorSession({ book, id, page = 0, close }: Props) {
           <div className="oc-grid">
             <div className="oc-picture">
               {!preview && (
-                <RadioGroup className="studio-filters" aria-label="Công cụ ảnh">
-                  {(['draw', 'select', 'pan'] as const).map((mode, i) => (
-                    <Radio key={mode} className="ash-btn" data-variant="secondary" checked={mode === tool}
-                      disabled={!ready || (mode === 'draw' && !crop && regions.length >= 100)}
-                      onClick={() => setTool(mode)}>{['Vẽ', 'Chọn', 'Di chuyển'][i]}</Radio>
-                  ))}
-                </RadioGroup>
+                <div className="oc-toolbar">
+                  <RadioGroup className="ash-seg-group oc-tool-seg" aria-label="Công cụ ảnh">
+                    {(['draw', 'select', 'pan'] as const).map((mode, i) => (
+                      <Radio key={mode} className="ash-seg min-h-touch" checked={mode === tool}
+                        disabled={!ready || (mode === 'draw' && !crop && regions.length >= 100)}
+                        onClick={() => setTool(mode)}>{['Vẽ', 'Chọn', 'Di chuyển'][i]}</Radio>
+                    ))}
+                  </RadioGroup>
+                  <div className="oc-toolbar-actions">
+                    <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" disabled={!undo.past.length}
+                      onClick={() => travel(false)}>Hoàn tác</button>
+                    <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" disabled={!undo.future.length}
+                      onClick={() => travel(true)}>Làm lại</button>
+                    {!id && !crop && <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm"
+                      onClick={() => { setCrop(begin(history.current.crop)); setTool('draw'); }}>Cắt lại</button>}
+                    {!crop && q && <button type="button" className="ash-btn min-h-touch" data-variant="ghost" data-size="sm" onClick={() => {
+                      change({ ...history.current, active: Math.min(active, regions.length - 2),
+                        regions: regions.filter((_, i) => i !== active) });
+                    }}>Xóa vùng</button>}
+                  </div>
+                </div>
               )}
               <p role="status" className="num">
                 {preview ? 'Xem thử vùng ' + (active + 1) + (preview === 'question' ? ' · Mặt hỏi' : ' · Mặt sau')
@@ -300,23 +315,15 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                     onClick={() => add({ x: .2, y: .2, w: .3, h: .1 })}>Thêm vùng</button>}
                 </div>
               )}
-              {!preview && (
-                <>
-                  {rect && <Coordinates key={crop ? 'crop' : q.id} rect={rect}
-                    apply={next => apply(active, next)} />}
-                  <div className="studio-filters">
-                    <button type="button" className="ash-btn" data-variant="ghost" disabled={!undo.past.length}
-                      onClick={() => travel(false)}>Hoàn tác</button>
-                    <button type="button" className="ash-btn" data-variant="ghost" disabled={!undo.future.length}
-                      onClick={() => travel(true)}>Làm lại</button>
-                    {!id && !crop && <button type="button" className="ash-btn" data-variant="ghost"
-                      onClick={() => { setCrop(begin(history.current.crop)); setTool('draw'); }}>Cắt lại</button>}
-                    {!crop && q && <button type="button" className="ash-btn" data-variant="ghost" onClick={() => {
-                      change({ ...history.current, active: Math.min(active, regions.length - 2),
-                        regions: regions.filter((_, i) => i !== active) });
-                    }}>Xóa vùng</button>}
-                  </div>
-                </>
+              {!preview && rect && (
+                <details className="oc-coords-disclosure" open={Boolean(crop)}>
+                  <summary className="min-h-touch">
+                    <span>Tọa độ chính xác (%)</span>
+                    <ChevronDown size={16} className="ash-summary-chevron" aria-hidden="true" />
+                  </summary>
+                  <Coordinates key={crop ? 'crop' : q.id} rect={rect}
+                    apply={next => apply(active, next)} />
+                </details>
               )}
               {crop ? (
                 <>

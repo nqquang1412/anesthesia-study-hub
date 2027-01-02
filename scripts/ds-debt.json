@@ -6,7 +6,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 4,
+    "container": 3,
     "radius": 7,
     "duration": 5,
     "easing": 3,
@@ -26,9 +26,6 @@
   "sites": {
     "src/app/CrossBookSearch.tsx": {
       "style": ["7666ebc9cc8c3559c36c0f69"]
-    },
-    "src/app/confirm.css": {
-      "spacing": ["022c0797f1b96616348c1e5b","088f7f5b8181df1950a6dcbc","65a895311a6a4626f081e322"]
     },
     "src/components/PdfSpikeViewer.tsx": {
       "hex": ["fdb0c6ebb8111c2aaf009e7e"],
@@ -52,18 +49,8 @@
       "style": ["6a5cc1ff728312fa3ce2cebd","df3d91f839a2b983c40eafef"]
     },
     "src/features/studio/ImageEditorCanvas.tsx": {
-      "hex": ["2028a94374768f81a31eacca","68d85a94e5020e75a06eb911"],
       "style": ["4aa1f3a72e8cddd3c2938e27"],
       "style-expression": ["8996e83257f1e50da047a20a","a6bd0e187d195f46a808b1f7"]
-    },
-    "src/features/studio/image.css": {
-      "@media": ["809b711e42e2481287ea1fd7","98a48b04c0790d785df48f8d"],
-      "min-height-48": ["52250bdf664d2677a27cce42"],
-      "spacing-mixed": ["0cf888a4932e9b5c38a48b5c"],
-      "stylelint": ["5715997817c12d3400b25461","8600cae828de14a8c99c0bfe","fbee3b789fa851a7a00aed47"]
-    },
-    "src/features/studio/studio.css": {
-      "@media": ["8a1948c954c238a69e0645bd","8ded6b77b508f98cc2a7a79a","fea57396c3b59c3ed210ee7a"]
     },
     "src/styles/components/control-states.css": {
       "min-height-48": ["3e20d49164be6936bf1318d1","f749282bad9ae055b261a79a"],
@@ -71,21 +58,6 @@
     },
     "src/styles/components/filter-chips.css": {
       "spacing": ["6615c1c547183ed707f2b07d"]
-    },
-    "src/styles/components/palette-layout.css": {
-      "@media": ["d20865650d04e429b8b4ec8e"]
-    },
-    "src/styles/components/palette-list.css": {
-      "min-height-48": ["29ab5fc6a0a0089b6329b376"]
-    },
-    "src/styles/components/settings-controls.css": {
-      "spacing-mixed": ["e8d27d9f58c6e406eeb5b729"]
-    },
-    "src/styles/components/settings-layout.css": {
-      "@container": ["8c4e10878e9ea5c8205e07ad"]
-    },
-    "src/styles/components/settings.css": {
-      "spacing-mixed": ["dd7f95acd72aa3df37409951"]
     },
     "src/styles/components/shell-insets.css": {
       "hex": ["56ba08567d3a6b8970bd3ce4","f5c7dea88667fbdd7e7adf20"],

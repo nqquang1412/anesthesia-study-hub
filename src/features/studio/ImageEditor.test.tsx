@@ -188,7 +188,7 @@ it('xem nháp che tròn ra ngoài, bỏ nguồn và lời giải khỏi mặt h�
   await type(field('x'), '25.1');
   await click('Xem thử');
   expect(ctx.fillRect).toHaveBeenCalledWith(200, 150, 401, 300);
-  expect(ctx.fillStyle).toBe('#c35039');
+  expect(ctx.fillStyle).toBe('rgb(195, 80, 57)');
   expect(host.querySelector('img')).toBeNull();
   expect(host.innerHTML).not.toMatch(/Tên vùng|Ghi chú|blob:source/);
   await click('Lưu 1 thẻ');
@@ -202,12 +202,20 @@ it('xem nháp che tròn ra ngoài, bỏ nguồn và lời giải khỏi mặt h�
   await click('Tiếp tục sửa');
   expect(host.textContent).toContain('Mẹo lâm sàng (Clinical Pearl, tùy chọn)');
   expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
+  const coordsDisclosure = host.querySelector<HTMLDetailsElement>('details.oc-coords-disclosure')!;
+  expect(coordsDisclosure.open).toBe(false);
+  await act(async () => { coordsDisclosure.querySelector('summary')!.click(); });
+  expect(coordsDisclosure.open).toBe(true);
+  await act(async () => { coordsDisclosure.querySelector('summary')!.click(); });
+  expect(coordsDisclosure.open).toBe(false);
+  expect(host.querySelector('.oc-toolbar .oc-tool-seg')).not.toBeNull();
 });
 
 it('tạo nhóm theo số không cần kéo, chặn cắt mất vùng và lưu tọa độ sau cắt', async () => {
   ipc.mockResolvedValueOnce(1);
   await editor();
   await load();
+  expect(host.querySelector<HTMLDetailsElement>('details.oc-coords-disclosure')!.open).toBe(true);
   await type(field('x'), '25');
   await type(field('w'), '50');
   await click('Dùng vùng cắt');

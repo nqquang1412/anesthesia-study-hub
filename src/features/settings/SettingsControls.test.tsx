@@ -526,4 +526,16 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     expect(liveStatus?.textContent).toMatch(/Đã đặt lại tùy chọn giao diện/i);
     expect(document.activeElement).not.toBe(document.body);
   });
+
+  it('#525 · Cài đặt dùng lưới Bento .settings-bento-grid trên tab Chung, Bộ câu hỏi và Chẩn đoán', async () => {
+    for (const [tab, selector] of [
+      ['general', '#settings-panel-general.settings-bento-grid'],
+      ['content', '#settings-panel-content.settings-bento-grid'],
+      ['diagnostics', '#settings-panel-diagnostics .settings-bento-grid.settings-bento-grid--equal'],
+    ] as const) {
+      await act(async () => root.render(<SettingsView initialTab={tab} />));
+      expect(container.querySelector(selector), `Tab ${tab} thiếu ${selector}`).not.toBeNull();
+      assertCleanSettingsDom(container);
+    }
+  });
 });
