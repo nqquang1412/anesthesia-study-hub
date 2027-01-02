@@ -292,4 +292,81 @@ describe('QuickRecallStage helpers & component', () => {
     await flush();
     expect(container.querySelector('[data-testid="quick-recall-empty"]')).not.toBeNull();
   });
+
+  it('supports non-IME Space/1/2 shortcuts, skips editable/dialog targets, switches filters, and surfaces resource_get errors', async () => {
+    const d1 = makeDrugDetail('d1', 'Propofol', true, false);
+    const s1 = makeScoreDetail('s1', 'Apfel rút gọn', true);
+    const catalog: Catalog = {
+      pending: 0,
+      packErrors: [],
+      drafts: [],
+      total: 2,
+      items: [
+        { builtin: true, itemId: 'd1', kind: 'drug', title: 'Propofol', source: 'Morgan', version: '7', conflict: false, saved: false, due: null, last: null, highAlert: true },
+        { builtin: true, itemId: 's1', kind: 'score', title: 'Apfel rút gọn', source: 'Apfel', version: '1999', conflict: false, saved: true, due: null, last: null },
+      ],
+    };
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'resource_list') return catalog;
+      if (cmd === 'resource_get') {
+        const { itemId } = (args as { request: { itemId: string } }).request;
+        return itemId === 'd1' ? d1 : s1;
+      }
+      throw new Error(`unexpected ${cmd}`);
+    });
+
+    await act(async () => {
+      root.render(<QuickRecallStage onClose={vi.fn()} onOpenItem={vi.fn()} />);
+    });
+    await flush();
+    await flush();
+
+    // Target editable (contenteditable ancestor) không được kích hoạt lật thẻ
+    const editableWrap = document.createElement('div');
+    editableWrap.setAttribute('contenteditable', 'true');
+    const innerSpan = document.createElement('span');
+    editableWrap.appendChild(innerSpan);
+    container.appendChild(editableWrap);
+    await act(async () => {
+      innerSpan.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="quick-recall-answer"]')).toBeNull();
+    editableWrap.remove();
+
+    // Space không IME lật thẻ; phím 1 xoay lại; Space -> 2 nhớ chuẩn
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    });
+    expect(container.querySelector('[data-testid="quick-recall-answer"]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
+    });
+    expect(container.querySelector('[data-testid="quick-recall-card"]')?.textContent).toContain('Apfel rút gọn');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
+    });
+    expect(container.querySelector('[data-testid="quick-recall-card"]')?.textContent).toContain('Propofol');
+
+    // Chuyển bộ lọc sang Đã ghim chỉ còn Apfel
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="quick-recall-filter-saved"]')!.click();
+    });
+    expect(container.querySelector('[data-testid="quick-recall-card"]')?.textContent).toContain('Apfel rút gọn');
+
+    // Lỗi resource_get báo lỗi trung thực
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'resource_list') return catalog;
+      if (cmd === 'resource_get') throw new Error('get-boom');
+      return null;
+    });
+    await act(async () => {
+      root.render(<QuickRecallStage key="qr-get-err" onClose={vi.fn()} onOpenItem={vi.fn()} />);
+    });
+    await flush();
+    await flush();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Chưa tải được dữ liệu Phản xạ 5 phút');
+  });
 });

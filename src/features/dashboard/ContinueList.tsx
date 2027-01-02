@@ -239,7 +239,7 @@ export function ContinueList({
             <div className="today-item-copy">
               <strong className="today-item-title text-body">Phản xạ Thuốc &amp; Công thức</strong>
               <small className="today-meta text-label">
-                20 thuốc ISO 26825 · 21 thang điểm &amp; công thức
+                21 thuốc ISO 26825 · 20 thang điểm &amp; công thức
               </small>
             </div>
           </div>

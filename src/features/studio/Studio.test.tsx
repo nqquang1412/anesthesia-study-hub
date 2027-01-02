@@ -1248,7 +1248,7 @@ it('#529 · quickLaunch giữ nguyên thông báo lỗi khi đã có phiên nhá
         };
       }
       if (cmd === 'studio_cram') {
-        throw new Error('exam_active');
+        throw new Error('Hãy kết thúc bài thi trước.');
       }
       return null;
     });
@@ -1259,6 +1259,74 @@ it('#529 · quickLaunch giữ nguyên thông báo lỗi khi đã có phiên nhá
     await flush();
     await flush();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Đang trong phiên Thi thử nghiêm ngặt');
+
+    // Lỗi runCardAction('get') sau khi studio_cram(confirm) thành công vẫn phải giữ thông báo lỗi.
+    let cramStep = 0;
+    let getCalls = 0;
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'studio_card_action') {
+        getCalls += 1;
+        // Hai lần get lúc mount (effect mặc định + quickLaunch) trả null; lần get sau confirm lỗi.
+        if (getCalls >= 3 && (args as { action?: string })?.action === 'get') {
+          throw new Error('Không đọc được thẻ cấp tốc.');
+        }
+        return null;
+      }
+      if (cmd === 'studio_report') {
+        return {
+          asOf: 702,
+          total: 1,
+          samples: 5,
+          underSampled: 0,
+          skipped: 0,
+          topics: {},
+          lessons: {},
+          rows: [{ id: 'card-99', title: 'Thẻ khó #99', topic: 'GMHS', reasons: ['Lapse 3'] }],
+        };
+      }
+      if (cmd === 'studio_cram') {
+        cramStep += 1;
+        return { items: [['card-99', 1]], session: cramStep === 2 ? 'cram-card-99' : null, removed: 0, added: 0 };
+      }
+      return null;
+    });
+
+    await act(async () => {
+      root.render(<Studio key="ql-card-get-err" resume={vi.fn()} quickLaunch={{ mode: 'leeches', seq: 5 }} />);
+    });
+    await flush();
+    await flush();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa thực hiện được thao tác với thẻ. Hãy thử lại.');
+
+    // Nếu !isCards và confirmed.session rỗng, vẫn hiện lỗi rõ ràng thay vì rơi im lặng về báo cáo.
+    cramStep = 0;
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'studio_card_action') return null;
+      if (cmd === 'studio_report') {
+        return {
+          asOf: 703,
+          total: 1,
+          samples: 5,
+          underSampled: 0,
+          skipped: 0,
+          topics: {},
+          lessons: {},
+          rows: [{ id: '77', questionId: 77, title: 'Câu điểm yếu #77', topic: 'GMHS', reasons: ['Sai 2/2'] }],
+        };
+      }
+      if (cmd === 'studio_cram') {
+        cramStep += 1;
+        return { items: [['77', 1]], session: null, removed: 0, added: 0 };
+      }
+      return null;
+    });
+
+    await act(async () => {
+      root.render(<Studio key="ql-empty-sess" resume={vi.fn()} quickLaunch={{ mode: 'weak_questions', seq: 6 }} />);
+    });
+    await flush();
+    await flush();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa mở được phiên ôn cấp tốc. Hãy thử lại.');
   } finally {
     vi.mocked(ashApi.practiceGetSession).mockResolvedValue(null);
   }

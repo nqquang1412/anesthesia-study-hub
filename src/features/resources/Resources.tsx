@@ -9,7 +9,7 @@ import {
 } from '../../lib/storeGeneration';
 import { busyButtonProps, useBusyAction } from '../../lib/useDelayedBusy';
 import { useBackLayer } from '../../lib/backStack';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -871,7 +871,16 @@ export function Resources({
       : undefined;
   const consumedInitial = useRef<{ id: string; seq?: number } | null>(null);
   const consumedQuickRecall = useRef<{ seq?: number } | null>(null);
+  const quickRecallBtnRef = useRef<HTMLButtonElement | null>(null);
+  const restoreQuickRecallFocusRef = useRef(false);
   const [quickRecallOpen, setQuickRecallOpen] = useState(false);
+  const closeQuickRecall = useCallback(() => {
+    setQuickRecallOpen(false);
+    if (restoreQuickRecallFocusRef.current) {
+      restoreQuickRecallFocusRef.current = false;
+      queueMicrotask(() => quickRecallBtnRef.current?.focus({ preventScroll: true }));
+    }
+  }, []);
   const confirm = useConfirm();
   const windows = useWindowsPrefs();
   const [osce, tab] = useState(mode ? mode === 'osce' : true),
@@ -1338,7 +1347,7 @@ export function Resources({
       layer.open = false;
       layer.querySelector('summary')?.focus();
     } else if (quickRecallOpen) {
-      setQuickRecallOpen(false);
+      closeQuickRecall();
     } else if (draft) {
       requestLeave(() => {
         if (detail) edit(undefined);
@@ -1473,8 +1482,9 @@ export function Resources({
           onBack={() => void open(practice.itemId)} onDataChanged={onDataChanged} />
       ) : quickRecallOpen ? (
         <QuickRecallStage
-          onClose={() => setQuickRecallOpen(false)}
+          onClose={closeQuickRecall}
           onOpenItem={(itemId) => {
+            restoreQuickRecallFocusRef.current = false;
             setQuickRecallOpen(false);
             void open(itemId);
           }}
@@ -1503,6 +1513,7 @@ export function Resources({
             )}
             {!osce && (
               <button
+                ref={quickRecallBtnRef}
                 type="button"
                 className="ash-btn min-h-touch"
                 data-variant="secondary"
@@ -1510,6 +1521,7 @@ export function Resources({
                 data-testid="handbook-quick-recall-btn"
                 onClick={() => {
                   autoSelectPendingRef.current = false;
+                  restoreQuickRecallFocusRef.current = true;
                   setQuickRecallOpen(true);
                 }}
               >

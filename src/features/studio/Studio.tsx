@@ -119,9 +119,10 @@ export function Studio({
   }, []);
   const ref = useModal(open, closeSheet);
   useEffect(() => {
-    if (!quickLaunch || triggerDisabled || isStrictExam) return;
+    if (!quickLaunch) return;
     if (consumedQuickLaunchSeqRef.current === quickLaunch.seq) return;
     consumedQuickLaunchSeqRef.current = quickLaunch.seq;
+    if (triggerDisabled || isStrictExam) return;
     setActiveQuickLaunch(quickLaunch);
     setOpen(true);
   }, [quickLaunch, triggerDisabled, isStrictExam]);
@@ -345,7 +346,7 @@ function Report({
       live = false;
     };
   }, []);
-  async function runCardAction(action: string, gen: number) {
+  async function runCardAction(action: string, gen: number): Promise<boolean> {
     setError('');
     try {
       const next = await invoke<Card | null>('studio_card_action', {
@@ -356,17 +357,19 @@ function Report({
       if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
         setCard(next);
       }
+      return true;
     } catch (e) {
       studioAction.resetVisual();
       if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
         setError(formatActionErrorVi(e, 'Chưa thực hiện được thao tác với thẻ. Hãy thử lại.'));
       }
       if (action === 'reveal' && card?.occlusion) throw e;
+      return false;
     }
   }
-  async function act(action: string) {
+  async function act(action: string): Promise<void> {
     const gen = getStoreGeneration();
-    return studioAction.run(`act:${action}`, () => runCardAction(action, gen));
+    await studioAction.run(`act:${action}`, () => runCardAction(action, gen));
   }
   async function start(expected?: Plan) {
     const gen = getStoreGeneration();
@@ -479,18 +482,24 @@ function Report({
         if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
         if (isCards) {
           onDataChanged?.();
-          await runCardAction('get', gen);
+          const ok = await runCardAction('get', gen);
+          if (!ok && !unmountedRef.current && isStoreGenerationCurrent(gen)) {
+            preserveErrorOnNextReportRef.current = true;
+          }
         } else if (confirmed.session) {
           onDataChanged?.();
           close();
           resume(confirmed.session);
+        } else {
+          preserveErrorOnNextReportRef.current = true;
+          setError('Chưa mở được phiên ôn cấp tốc. Hãy thử lại.');
         }
       } catch (e) {
         if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
           preserveErrorOnNextReportRef.current = true;
           const msg = e instanceof Error ? e.message : String(e);
           setError(
-            msg.includes('exam_active')
+            msg.includes('exam_active') || msg.includes('Hãy kết thúc bài thi')
               ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi ôn cấp tốc.'
               : formatActionErrorVi(e, 'Chưa mở được phiên ôn cấp tốc. Hãy thử lại.'),
           );

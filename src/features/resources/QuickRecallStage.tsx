@@ -1,7 +1,7 @@
 import { ArrowLeft, BookOpen, Eye, Plus, RotateCcw, ShieldCheck, Shuffle, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
-import { isSingleKeyShortcut } from '../../lib/keyboard';
+import { isEditableTarget, isSingleKeyShortcut } from '../../lib/keyboard';
 import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import {
@@ -391,9 +391,15 @@ export function QuickRecallStage({
       if (event.isComposing || event.keyCode === 229 || clozeSeed || loading || error) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (!currentCard) return;
+      const target = event.target instanceof Element ? event.target : null;
       if (event.key === ' ' || event.key === 'Enter') {
-        const target = event.target as HTMLElement | null;
-        if (target?.isContentEditable || target?.closest('button, a, input, textarea, select, summary, [role="radio"], [role="button"]')) return;
+        if (
+          isEditableTarget(target) ||
+          isEditableTarget(document.activeElement) ||
+          target?.closest('dialog[open], button, a, summary, [role="radio"], [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]')
+        ) {
+          return;
+        }
         if (!revealed) {
           event.preventDefault();
           handleReveal();
@@ -402,6 +408,7 @@ export function QuickRecallStage({
       }
       if (!revealed) return;
       const active = document.activeElement;
+      if (active?.closest('dialog[open]')) return;
       if (isSingleKeyShortcut(event, '1', active, false)) {
         event.preventDefault();
         handleAgain();
@@ -449,7 +456,7 @@ export function QuickRecallStage({
 
       <div className="qr-safety-note" role="note">
         <ShieldCheck size={16} aria-hidden="true" />
-        <span>{banner} · Tự nhẩm trước khi lật đáp án (non-CDS).</span>
+        <span>Tự nhẩm trước khi lật đáp án · Học liệu tham khảo, không thay thế phán đoán lâm sàng (non-CDS).</span>
       </div>
 
       <RadioGroup className="qr-filter-bar" aria-label="Lọc bộ phản xạ">
@@ -566,8 +573,8 @@ export function QuickRecallStage({
                 <h3 className="qr-card-title">{currentCard.title}</h3>
                 <p className="qr-card-prompt">{currentCard.promptTitle}</p>
                 <ul className="qr-lines">
-                  {currentCard.promptLines.map((line) => (
-                    <li key={line}>{line}</li>
+                  {currentCard.promptLines.map((line, idx) => (
+                    <li key={`${currentCard.itemId}-p-${idx}`}>{line}</li>
                   ))}
                 </ul>
 
@@ -575,8 +582,8 @@ export function QuickRecallStage({
                   <div className="qr-answer" data-testid="quick-recall-answer">
                     <h4 className="qr-answer-head">Đáp án đối chiếu</h4>
                     <ul className="qr-answer-list">
-                      {currentCard.answerLines.map((line) => (
-                        <li key={line}>{line}</li>
+                      {currentCard.answerLines.map((line, idx) => (
+                        <li key={`${currentCard.itemId}-a-${idx}`}>{line}</li>
                       ))}
                     </ul>
                     {currentCard.safetyNote && (
