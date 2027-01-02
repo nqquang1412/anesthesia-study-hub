@@ -876,11 +876,13 @@ export function Resources({
   const [quickRecallOpen, setQuickRecallOpen] = useState(false);
   const closeQuickRecall = useCallback(() => {
     setQuickRecallOpen(false);
-    if (restoreQuickRecallFocusRef.current) {
-      restoreQuickRecallFocusRef.current = false;
-      queueMicrotask(() => quickRecallBtnRef.current?.focus({ preventScroll: true }));
-    }
   }, []);
+  useEffect(() => {
+    if (!quickRecallOpen && restoreQuickRecallFocusRef.current) {
+      restoreQuickRecallFocusRef.current = false;
+      quickRecallBtnRef.current?.focus({ preventScroll: true });
+    }
+  }, [quickRecallOpen]);
   const confirm = useConfirm();
   const windows = useWindowsPrefs();
   const [osce, tab] = useState(mode ? mode === 'osce' : true),

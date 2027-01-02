@@ -1461,3 +1461,29 @@ it.each(['startEditing', 'close', 'changeResults'] as const)(
     }
   },
 );
+
+it('#533 · đóng Phản xạ 5 phút khôi phục tiêu điểm về nút handbook-quick-recall-btn sau khi React commit', async () => {
+  mock.mockImplementation(async (cmd) => {
+    if (cmd === 'resource_list') {
+      return { pending: 0, packErrors: [], drafts: [], total: 0, items: [] };
+    }
+    return null;
+  });
+  await act(async () => {
+    root.render(<Resources mode="handbook" openBook={vi.fn()} exit={vi.fn()} />);
+  });
+  const trigger = container.querySelector<HTMLButtonElement>('[data-testid="handbook-quick-recall-btn"]')!;
+  expect(trigger).not.toBeNull();
+  trigger.focus();
+  await act(async () => {
+    trigger.click();
+  });
+  const closeBtn = container.querySelector<HTMLButtonElement>('[data-testid="quick-recall-close-btn"]')!;
+  expect(closeBtn).not.toBeNull();
+  await act(async () => {
+    closeBtn.click();
+  });
+  const restored = container.querySelector<HTMLButtonElement>('[data-testid="handbook-quick-recall-btn"]');
+  expect(restored).not.toBeNull();
+  expect(document.activeElement).toBe(restored);
+});

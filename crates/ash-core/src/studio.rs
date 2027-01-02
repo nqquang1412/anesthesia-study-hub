@@ -118,26 +118,94 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
 }
 
 /// Counts eligible Studio items (questions when `cards = false`, cards when `cards = true`)
-/// inside the caller's open connection/transaction so dashboard snapshots never nest transactions.
+/// inside the caller's open connection/transaction using the same eligibility rules as
+/// `matching_in_conn`, without book/highlight LEFT JOINs, `Vec<Row>` allocations, evidence strings,
+/// or the separate skipped-unanswered query.
 pub(crate) fn count_eligible_in_conn(
     conn: &Connection,
     cards: bool,
     groups: &[String],
     now: i64,
 ) -> rusqlite::Result<i64> {
-    let page = matching_in_conn(
-        conn,
-        Filter {
-            as_of: None,
-            groups: groups.to_vec(),
-            module: String::new(),
-            lesson: String::new(),
-            offset: 0,
-            cards,
-        },
-        now,
+    let end = now.max(0);
+    if cards {
+        let mut stmt = conn.prepare(
+            "SELECT s.lapses, f.created_ms
+             FROM flashcards f
+             JOIN flashcard_decks d ON d.id = f.deck_id
+             JOIN srs_cards s ON s.flashcard_id = f.id AND s.card_kind = 'flashcard'
+             WHERE json_type(f.source_ref_json, '$.osce') IS NULL
+               AND f.deleted_at_ms IS NULL
+               AND d.deleted_at_ms IS NULL
+               AND s.is_suspended = 0
+               AND f.created_ms <= ?1",
+        )?;
+        let mut rows = stmt.query([end])?;
+        let mut count = 0i64;
+        while let Some(r) = rows.next()? {
+            let lapses: i64 = r.get(0)?;
+            let created: i64 = r.get(1)?;
+            if !card_reasons(lapses, created, end, groups).is_empty() {
+                count += 1;
+            }
+        }
+        return Ok(count);
+    }
+
+    let has = |k: &str| groups.is_empty() || groups.iter().any(|g| g == k);
+    let has_weak = has("weak");
+    let has_slow = has("slow");
+    let has_repeat = has("repeat");
+    if !has_weak && !has_slow && !has_repeat {
+        return Ok(0);
+    }
+
+    let mut stmt = conn.prepare(
+        "WITH history AS (
+           SELECT a.question_id, a.question_revision_id, a.is_correct, a.active_focus_ms,
+             row_number() OVER(PARTITION BY a.question_id ORDER BY a.submitted_epoch_ms DESC, a.id DESC) AS pos,
+             row_number() OVER(PARTITION BY a.question_id, a.question_revision_id ORDER BY a.submitted_epoch_ms DESC, a.id DESC) AS rev_pos
+           FROM answer_attempts a
+           JOIN study_sessions s ON s.id = a.session_id
+           WHERE s.status = 'submitted'
+             AND a.is_unanswered = 0
+             AND a.submitted_epoch_ms BETWEEN ?1 AND ?2
+         ), repeated AS (
+           SELECT question_revision_id, SUM(1 - is_correct) AS misses
+           FROM history
+           WHERE rev_pos <= 5
+           GROUP BY question_revision_id
+         ), latest AS (
+           SELECT h.question_revision_id, h.is_correct, h.active_focus_ms,
+             r.module_external_id AS mk
+           FROM history h
+           JOIN question_revisions r ON r.id = h.question_revision_id
+           JOIN question_heads q ON q.question_id = h.question_id AND q.availability = 'active'
+           JOIN qbank_modules m ON m.release_id = r.origin_release_id AND m.external_id = r.module_external_id
+           WHERE h.pos = 1
+         )
+         SELECT is_correct, active_focus_ms,
+           SUM(is_correct) OVER(PARTITION BY mk),
+           COUNT(*) OVER(PARTITION BY mk),
+           misses
+         FROM latest JOIN repeated USING(question_revision_id)",
     )?;
-    Ok(page.rows.len() as i64)
+    let mut rows = stmt.query(params![end - 30 * DAY, end])?;
+    let mut count = 0i64;
+    while let Some(r) = rows.next()? {
+        let correct: bool = r.get(0)?;
+        let time: i64 = r.get(1)?;
+        let good: i64 = r.get(2)?;
+        let n: i64 = r.get(3)?;
+        let misses: i64 = r.get(4)?;
+        if (has_weak && weak(good, n))
+            || (has_slow && slow(correct, time))
+            || (has_repeat && misses >= 3)
+        {
+            count += 1;
+        }
+    }
+    Ok(count)
 }
 
 pub(crate) fn matching_in_conn(conn: &Connection, f: Filter, now: i64) -> rusqlite::Result<Page> {
@@ -765,6 +833,28 @@ mod tests {
                 manual_json.get(key).is_none(),
                 "expected {key} to be omitted when None"
             );
+        }
+
+        // Verify count_eligible_in_conn fast path matches matching_in_conn across card group filters.
+        for groups in [
+            vec![],
+            vec!["lapses".to_string()],
+            vec!["recent".to_string()],
+            vec!["lapses".to_string(), "recent".to_string()],
+            vec!["unknown".to_string()],
+        ] {
+            let fast = count_eligible_in_conn(&c, true, &groups, t0 + 1000).unwrap();
+            let full = matching_in_conn(
+                &c,
+                Filter {
+                    cards: true,
+                    groups,
+                    ..Default::default()
+                },
+                t0 + 1000,
+            )
+            .unwrap();
+            assert_eq!(fast, full.rows.len() as i64);
         }
     }
 }
