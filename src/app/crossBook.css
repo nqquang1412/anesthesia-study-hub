@@ -101,7 +101,9 @@ dialog.cmd-dialog.cb-expanded {
   .cb-expanded:has(.cb-detail) .cb-toolbar { display: none; }
   .cb-toolbar .cb-scope-group { flex: 1 1 auto; }
   .cb-toolbar select { max-width: 100%; }
-  .cb-heading .cb-open-btn { flex-shrink: 0; max-width: 48%; }
+  .cb-heading { flex-wrap: wrap; }
+  .cb-heading-actions { max-width: 100%; }
+  .cb-heading .cb-open-btn { flex-shrink: 0; max-width: 100%; }
 }
 .cb-heading-actions {
   display: flex;
@@ -109,6 +111,19 @@ dialog.cmd-dialog.cb-expanded {
   align-items: center;
   gap: var(--space-6);
   flex-shrink: 0;
+}
+.cb-cloze-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-12);
+  border-bottom: 1px solid var(--border);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .cb-cloze-wrap {
   padding: var(--space-8) var(--space-10);

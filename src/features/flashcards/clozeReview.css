@@ -559,6 +559,10 @@
   .fc-inspector-pane {
     display: flex;
   }
+  .fc-card-surface.is-inspected {
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
 }
 @container flashcards (width < 36rem) {
   .fc-bento-strip {

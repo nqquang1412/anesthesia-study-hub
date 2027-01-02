@@ -5,6 +5,7 @@ import type { LibraryBook, NormalizedRect } from '../lib/tauriApi';
 import { bookEditions } from '../lib/bookEditions';
 import { busyButtonProps, useDelayedBusy } from '../lib/useDelayedBusy';
 import { InlineStatus } from '../components/InlineStatus';
+import { requestLeave } from '../components/ConfirmDialog';
 import { viewportWidth } from '../lib/layout';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../features/flashcards/InlineClozeDrawer';
 import { clipParts } from './excerpt';
@@ -200,13 +201,25 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
     } catch (e) { setProblem(message(e)); setRetrying(false); }
   };
   const choose = (h: Hit) => {
-    openingId.current++;
-    select(key(h)); setExpanded(true);
-    if (viewportWidth() < 1024) { showDetail(true); (document.activeElement as HTMLElement)?.blur(); }
+    const nextKey = key(h);
+    const apply = () => {
+      openingId.current++;
+      select(nextKey);
+      setExpanded(true);
+      if (viewportWidth() < 1024) { showDetail(true); (document.activeElement as HTMLElement)?.blur(); }
+    };
+    if (clozeOpen && nextKey !== selected) {
+      requestLeave(() => {
+        setClozeOpen(false);
+        apply();
+      });
+      return;
+    }
+    apply();
   };
   const back = () => {
     if (clozeOpen) {
-      setClozeOpen(false);
+      requestLeave(() => setClozeOpen(false));
       return true;
     }
     if (!expanded || !detail || viewportWidth() >= 1024) return false;
@@ -241,8 +254,12 @@ function Preview({ model, books, strictExam = false, onDataChanged }: Props) {
   );
   const [image, setImage] = useState<{ url: string; rects: NormalizedRect[] }>();
   const [failed, setFailed] = useState(false);
+  const [clozeNotice, setClozeNotice] = useState<string | null>(null);
   const showOpenBusy = useDelayedBusy(model.opening, { resetImmediate: Boolean(model.problem) });
   const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setClozeNotice(null);
+  }, [current?.bookId, current?.pageIndex]);
   useEffect(() => {
     if (!target) return;
     setImage(undefined);
@@ -276,7 +293,15 @@ function Preview({ model, books, strictExam = false, onDataChanged }: Props) {
             className="ash-btn min-h-touch"
             data-variant="secondary"
             data-testid="cb-create-cloze-btn"
-            onClick={() => model.setClozeOpen((prev) => !prev)}
+            aria-expanded={model.clozeOpen}
+            onClick={() => {
+              if (model.clozeOpen) {
+                requestLeave(() => model.setClozeOpen(false));
+              } else {
+                setClozeNotice(null);
+                model.setClozeOpen(true);
+              }
+            }}
           >
             <Plus size={16} aria-hidden="true" />
             <span>Tạo thẻ Cloze</span>
@@ -288,12 +313,40 @@ function Preview({ model, books, strictExam = false, onDataChanged }: Props) {
           data-variant={model.clozeOpen && clozeSeed ? 'secondary' : 'primary'}
           disabled={model.opening || model.busy}
           {...busyButtonProps(showOpenBusy)}
-          onClick={model.open}
+          onClick={() => {
+            if (model.clozeOpen) {
+              requestLeave(() => {
+                model.setClozeOpen(false);
+                void model.open();
+              });
+            } else {
+              void model.open();
+            }
+          }}
         >
           Mở trang
         </button>
       </div>
     </div>
+    {clozeNotice && !model.clozeOpen && (
+      <div className="cb-cloze-notice" role="status" data-testid="cb-cloze-notice">
+        <span>{clozeNotice}</span>
+        {clozeSeed && (
+          <button
+            type="button"
+            className="ash-btn"
+            data-variant="ghost"
+            data-size="sm"
+            onClick={() => {
+              setClozeNotice(null);
+              model.setClozeOpen(true);
+            }}
+          >
+            Tạo thẻ khác
+          </button>
+        )}
+      </div>
+    )}
     {model.clozeOpen && clozeSeed && (
       <div className="cb-cloze-wrap" data-testid="cb-cloze-drawer-wrap">
         <InlineClozeDrawer
@@ -302,6 +355,7 @@ function Preview({ model, books, strictExam = false, onDataChanged }: Props) {
           onClose={() => model.setClozeOpen(false)}
           onSaved={() => {
             model.setClozeOpen(false);
+            setClozeNotice('Đã lưu thẻ Cloze vào FSRS-5.');
             onDataChanged?.();
           }}
         />
@@ -328,10 +382,41 @@ export function CrossBookToolbar({ model: m, books }: Props) {
   return <div className="cb-toolbar">
     <div className="cb-controls">
       <RadioGroup className="ash-seg-group cb-scope-group" aria-label="Phạm vi tìm kiếm">
-        <Radio className="ash-seg" checked={!m.expanded} onClick={() => { m.setExpanded(false); m.filter(''); }}>Tất cả</Radio>
+        <Radio
+          className="ash-seg"
+          checked={!m.expanded}
+          onClick={() => {
+            if (m.clozeOpen) {
+              requestLeave(() => {
+                m.setClozeOpen(false);
+                m.setExpanded(false);
+                m.filter('');
+              });
+            } else {
+              m.setExpanded(false);
+              m.filter('');
+            }
+          }}
+        >
+          Tất cả
+        </Radio>
         <Radio className="ash-seg" checked={m.expanded} onClick={() => m.setExpanded(true)}>Trong giáo trình</Radio>
       </RadioGroup>
-      {m.expanded && <select aria-label="Lọc giáo trình" value={m.bookId} onChange={e => m.filter(e.target.value)}>
+      {m.expanded && <select
+        aria-label="Lọc giáo trình"
+        value={m.bookId}
+        onChange={e => {
+          const nextBook = e.target.value;
+          if (m.clozeOpen) {
+            requestLeave(() => {
+              m.setClozeOpen(false);
+              m.filter(nextBook);
+            });
+          } else {
+            m.filter(nextBook);
+          }
+        }}
+      >
         <option value="">Tất cả sách</option>{books.map(b => <option key={b.id} value={b.id}>{[b.title, editions.get(b.id)].filter(Boolean).join(' · ')}</option>)}
       </select>}
     </div>

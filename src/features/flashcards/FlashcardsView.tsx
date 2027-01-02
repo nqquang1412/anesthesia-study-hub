@@ -519,6 +519,7 @@ export function FlashcardsView({
     } else if (consumedCard.current?.id !== initialCardId || consumedCard.current.seq !== initialCardSeq) {
       consumedCard.current = { id: initialCardId, seq: initialCardSeq };
       setFocusedCardId(initialCardId);
+      setInspectedCardId(initialCardId);
       setSearchQuery('');
       setStatusFilter('all');
       if (selectedDeckId !== null) {
@@ -1008,6 +1009,7 @@ export function FlashcardsView({
   const handleSelectDeck = (nextDeckId: string | null) => {
     setConfirmDeleteDeckId(null);
     setConfirmDeleteCardId(null);
+    setInspectedCardId(null);
     queue.resetBrowse();
     if (nextDeckId !== selectedDeckId) {
       beginNewReviewSession();
@@ -1024,6 +1026,7 @@ export function FlashcardsView({
         setSearchQuery('');
         setStatusFilter('all');
         setFocusedCardId(id);
+        setInspectedCardId(id);
         setMode('browse');
         if (!cards.slice(0, browseLimit).some(card => card.id === id)) void loadWorkspaceData(selectedDeckId, browseLimit, id);
       }}>
@@ -2031,6 +2034,7 @@ export function FlashcardsView({
                 <div className="flex flex-col gap-3">
                   {shownCards.map((card, index) => {
                     const isFocused = focusedCardId === card.id;
+                    const isInspected = inspectedCard?.id === card.id;
                     const isImageCard = isImage(card.sourceRef);
                     const summary = cardSummary(card.front, index);
                     return (
@@ -2038,12 +2042,21 @@ export function FlashcardsView({
                         key={card.id}
                         aria-label={summary}
                         data-focused-card={isFocused ? 'true' : undefined}
+                        data-inspected-card={isInspected ? 'true' : undefined}
+                        tabIndex={0}
                         onClick={(e) => {
                           if (!(e.target instanceof Element && e.target.closest('button, a, input'))) {
                             setInspectedCardId(card.id);
                           }
                         }}
-                        className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}`}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            setInspectedCardId(card.id);
+                          }
+                        }}
+                        className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}${isInspected ? ' is-inspected' : ''}`}
                       >
                     <div className="flex flex-wrap items-center gap-2 text-label">
                       {decks.length > 1 && (
@@ -2196,7 +2209,7 @@ export function FlashcardsView({
                           <OcclusionThumbnail card={inspectedCard} />
                         ) : (
                           <p className="fc-ins-note">
-                            Thẻ che vùng ảnh — ảnh thu nhỏ hiển thị ở dòng thẻ bên cạnh. Bấm &ldquo;Chỉnh sửa thẻ này&rdquo; để xem toàn bộ vùng che.
+                            Thẻ che vùng ảnh — ảnh thu nhỏ hiển thị ở dòng thẻ bên cạnh.{!insStationId && ' Bấm “Chỉnh sửa thẻ này” để xem toàn bộ vùng che.'}
                           </p>
                         )}
                         <p className="fc-ins-text">{inspectedCard.front}</p>
