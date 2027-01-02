@@ -442,11 +442,14 @@ dialog.exam-insights {
   .studio-pane.studio-report:has(> .studio-cloze) {
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    grid-template-rows: minmax(0, max-content) minmax(0, 1fr) minmax(0, max-content);
+    grid-template-rows: fit-content(38%) minmax(0, 1fr) fit-content(20%);
     gap: var(--space-12);
   }
   .studio-pane.studio-report:has(> .studio-cloze) > :is(.studio-report-head, footer) {
     grid-column: 1 / -1;
+    max-height: 100%;
+    min-height: 0;
+    margin-top: 0;
   }
   .studio-pane.studio-report:has(> .studio-cloze) > .studio-list {
     min-height: 0;

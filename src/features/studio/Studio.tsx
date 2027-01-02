@@ -535,8 +535,8 @@ function Report({
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <rect x="0" y="1" width="100" height="4" rx="0" className="studio-cram-track" />
-            <rect x="0" y="1" width={progressPct} height="4" rx="0" className="studio-cram-fill" />
+            <rect x="0" y="0" width="100" height="6" rx="0" className="studio-cram-track" />
+            <rect x="0" y="0" width={progressPct} height="6" rx="0" className="studio-cram-fill" />
           </svg>
         </div>
         {isStrictExam && (
