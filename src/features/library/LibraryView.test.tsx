@@ -38,6 +38,7 @@ vi.mock('../../lib/tauriApi', () => ({
     flashcardListDecks: vi.fn(),
     flashcardCreateCard: vi.fn(),
     flashcardCountsByBookHighlights: vi.fn(),
+    knowledgeListBookStudyLinks: vi.fn(),
     syncGetStatus: vi.fn(),
     syncGoogleRunNow: vi.fn(),
   },
@@ -114,6 +115,7 @@ beforeEach(() => {
   mockedApi.libraryListBookmarks.mockResolvedValue([]);
   mockedApi.libraryCloseBook.mockResolvedValue(undefined);
   mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({});
+  mockedApi.knowledgeListBookStudyLinks.mockResolvedValue({ bookId: 'a', questions: [], flashcards: [] });
   mockedApi.flashcardListDecks.mockResolvedValue([
     {
       id: 'deck-default',
@@ -2732,6 +2734,98 @@ describe('Lưu thông tin sách chậm (#129)', () => {
       await clickBtn((b) => b.type === 'submit' && (b.textContent?.includes('Lưu') ?? false), 'lưu sidebar lỗi');
       expect(container!.querySelector<HTMLInputElement>('input[aria-label="Tên sách"]')?.value).toBe('Tên sidebar lỗi');
       expect(container!.querySelector('[data-error="true"]')?.textContent).toContain('Không thể hoàn tất thao tác');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
+    }
+  });
+});
+
+describe('LibraryView · Liên kết học PDF → QBank & Thẻ FSRS-5', () => {
+  it('hiển thị huy hiệu khi có liên kết, ẩn khi rỗng hoặc isStrictExam, và báo lỗi trung thực khi IPC reject', async () => {
+    const prevW = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+    try {
+      const bookA = makeBook('book-links', 'Miller 10e');
+      mockedApi.libraryListBooks.mockResolvedValue([bookA]);
+
+      // 1) Có liên kết -> hiện huy hiệu & mở ngăn
+      mockedApi.knowledgeListBookStudyLinks.mockResolvedValueOnce({
+        bookId: bookA.id,
+        questions: [
+          {
+            questionId: 77,
+            externalId: 'Q-77',
+            stemPreview: 'Câu hỏi Rocuronium',
+            referenceSource: 'Miller 10e Ch. 24 tr. 688',
+            pageIndex: 0,
+            printedPage: '688',
+            chapterHint: '24',
+            pageApproximate: false,
+            confidence: 'exact',
+            masteryStatus: 'wrong',
+            wrongAttempts: 1,
+            totalAttempts: 1,
+          },
+        ],
+        flashcards: [],
+      });
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            initialBookId={bookA.id}
+            onOpenQuestionFromBook={vi.fn()}
+          />,
+        );
+      });
+      const pill = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-study-links-btn"]');
+      expect(pill).not.toBeNull();
+      expect(pill?.textContent).toContain('1 câu · 0 thẻ');
+
+      // 2) Không có liên kết -> tự ẩn pill
+      mockedApi.knowledgeListBookStudyLinks.mockResolvedValueOnce({
+        bookId: bookA.id,
+        questions: [],
+        flashcards: [],
+      });
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            key="empty"
+            initialBookId={bookA.id}
+            onOpenQuestionFromBook={vi.fn()}
+          />,
+        );
+      });
+      expect(container!.querySelector('[data-testid="pdf-study-links-btn"]')).toBeNull();
+
+      // 3) isStrictExam -> khóa hoàn toàn, không gọi IPC
+      mockedApi.knowledgeListBookStudyLinks.mockClear();
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            key="exam"
+            initialBookId={bookA.id}
+            isStrictExam={true}
+            onOpenQuestionFromBook={vi.fn()}
+          />,
+        );
+      });
+      expect(container!.querySelector('[data-testid="pdf-study-links-btn"]')).toBeNull();
+      expect(mockedApi.knowledgeListBookStudyLinks).not.toHaveBeenCalled();
+
+      // 4) Lỗi đọc IPC -> hiện "Liên kết lỗi" trung thực
+      mockedApi.knowledgeListBookStudyLinks.mockRejectedValueOnce(new Error('db_locked'));
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            key="err"
+            initialBookId={bookA.id}
+            onOpenQuestionFromBook={vi.fn()}
+          />,
+        );
+      });
+      const errPill = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-study-links-btn"]');
+      expect(errPill?.textContent).toContain('Liên kết lỗi');
     } finally {
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: prevW });
     }

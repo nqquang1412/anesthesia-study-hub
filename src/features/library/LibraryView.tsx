@@ -4,10 +4,11 @@ import { desktopHost, usePaneWidth, useViewportHeight, useViewportWidth } from '
 import { useModal } from '../../lib/useModal';
 import { isAltChordShortcut, isEditableTarget, isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
-import { ArrowLeft, BookOpen, Maximize2, PanelLeft, PanelLeftClose, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Link2, Maximize2, PanelLeft, PanelLeftClose, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   ashApi,
+  type BookStudyLinksSnapshot,
   type NormalizedRect,
   type LibraryBook,
   type LibraryBookmark,
@@ -23,6 +24,11 @@ import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar, type LibrarySidebarTab, type SidebarDraft } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 import { LibrarySidebarPinnedContext } from './PdfReaderToolbar';
+import {
+  partitionBookStudyLinks,
+  PdfStudyLinksDrawer,
+  resolveActiveChapterSpan,
+} from './PdfStudyLinksDrawer';
 
 const SHORT_READER_HEIGHT_PX = 480;
 const IMPORT_NOTICE_MS = 5000;
@@ -101,7 +107,7 @@ function shouldSuppressReaderAutoHide(host: HTMLElement | null, sheetOpen: boole
   }
   const active = document.activeElement;
   if (isEditableTarget(active)) return true;
-  if (host?.querySelector('.pdf-search-bar, .pdf-bookmark-form, .pdf-annotation, .pdf-quick-pill')) {
+  if (host?.querySelector('.pdf-search-bar, .pdf-bookmark-form, .pdf-annotation, .pdf-study-links, .pdf-quick-pill')) {
     return true;
   }
   if (hasAssistiveHudFocus(host)) {
@@ -121,6 +127,12 @@ export interface LibraryJumpTarget {
   matchRects?: NormalizedRect[];
 }
 
+export interface LibraryBookReturnContext {
+  bookId: string;
+  bookTitle: string;
+  pageIndex: number;
+}
+
 export interface LibraryViewProps {
   initialBookId?: string | null;
   initialViewMode?: 'shelf' | 'reader';
@@ -129,6 +141,10 @@ export interface LibraryViewProps {
   onReturnToQuestion?: () => void;
   onDismissReturnToQuestion?: () => void;
   onActiveBookChange?: (book: LibraryBook | null) => void;
+  onOpenQuestionFromBook?: (questionId: number, context: LibraryBookReturnContext) => void;
+  onOpenFlashcardFromBook?: (flashcardId: string) => void;
+  onStartChapterTutorFromBook?: (questionIds: number[], context: LibraryBookReturnContext) => void;
+  isStrictExam?: boolean;
   onDataChanged?: () => void;
   hideMobileChrome?: boolean;
   onToggleMobileChrome?: () => void;
@@ -154,6 +170,10 @@ function LibraryContent({
   onReturnToQuestion,
   onDismissReturnToQuestion,
   onActiveBookChange,
+  onOpenQuestionFromBook,
+  onOpenFlashcardFromBook,
+  onStartChapterTutorFromBook,
+  isStrictExam = false,
   onDataChanged,
   hideMobileChrome: _hideMobileChrome = false,
   onToggleMobileChrome: _onToggleMobileChrome,
@@ -190,6 +210,11 @@ function LibraryContent({
   const [highlightCardCounts, setHighlightCardCounts] = useState<Record<string, number> | null>(null);
   const [loadingCounts, setLoadingCounts] = useState(true);
   const [countsRevision, retryCounts] = useReducer(n => n + 1, 0);
+  const [studyLinksOpen, setStudyLinksOpen] = useState(false);
+  const [studyLinksSnapshot, setStudyLinksSnapshot] = useState<BookStudyLinksSnapshot | null>(null);
+  const [studyLinksLoading, setStudyLinksLoading] = useState(false);
+  const [studyLinksError, setStudyLinksError] = useState<string | null>(null);
+  const [studyLinksRevision, retryStudyLinks] = useReducer(n => n + 1, 0);
   // Bảng tạm bị gỡ khi chọn đoạn, mở Cloze hoặc chuyển sang bố cục ghim.
   const [sidebarTab, setSidebarTab] = useState<LibrarySidebarTab>('toc');
   const [onlyWithoutCard, setOnlyWithoutCard] = useState(false);
@@ -381,7 +406,55 @@ function LibraryContent({
     setReturnToNotes(null);
     setNotesAnnouncement('');
     setInlineClozeTarget(null);
+    setStudyLinksOpen(false);
+    setStudyLinksSnapshot(null);
+    setStudyLinksError(null);
   }, [selectedBookId]);
+
+  useEffect(() => {
+    if (isStrictExam || viewMode !== 'reader' || !selectedBookId) {
+      setStudyLinksOpen(false);
+      setStudyLinksSnapshot(null);
+      setStudyLinksError(null);
+      setStudyLinksLoading(false);
+      return;
+    }
+    if (typeof ashApi.knowledgeListBookStudyLinks !== 'function') {
+      setStudyLinksSnapshot(null);
+      setStudyLinksError(null);
+      setStudyLinksLoading(false);
+      return;
+    }
+    const generation = getStoreGeneration();
+    let active = true;
+    setStudyLinksLoading(true);
+    setStudyLinksError(null);
+    void Promise.resolve(ashApi.knowledgeListBookStudyLinks(selectedBookId))
+      .then(
+        (snapshot) => {
+          if (!active || !isStoreGenerationCurrent(generation)) return;
+          setStudyLinksSnapshot(snapshot);
+          setStudyLinksError(null);
+        },
+        (err) => {
+          if (!active || !isStoreGenerationCurrent(generation)) return;
+          setStudyLinksSnapshot(null);
+          setStudyLinksError(formatRestoreErrorVi(err));
+        },
+      )
+      .finally(() => {
+        if (active) setStudyLinksLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedBookId, viewMode, studyLinksRevision, isStrictExam]);
+
+  useEffect(() => {
+    if (inlineClozeTarget) {
+      setStudyLinksOpen(false);
+    }
+  }, [inlineClozeTarget]);
 
   // Mở lại cùng sách cũng phải đếm lại vì thẻ có thể đã bị xóa.
   useEffect(() => {
@@ -907,6 +980,51 @@ function LibraryContent({
     if (!focusedInReader.current?.isConnected) focusedInReader.current = null;
   });
 
+  const studyLinksAvailable =
+    !isStrictExam &&
+    Boolean(selectedBook) &&
+    Boolean(onOpenQuestionFromBook || onOpenFlashcardFromBook || onStartChapterTutorFromBook);
+  const activeChapterSpan = useMemo(
+    () =>
+      selectedBook
+        ? resolveActiveChapterSpan(tocItems, currentPageIndex, selectedBook.pageCount)
+        : null,
+    [selectedBook, tocItems, currentPageIndex],
+  );
+  const studyLinksPartition = useMemo(
+    () => partitionBookStudyLinks(studyLinksSnapshot, currentPageIndex, activeChapterSpan),
+    [studyLinksSnapshot, currentPageIndex, activeChapterSpan],
+  );
+  const pageLinksQ = studyLinksPartition.pageQuestions.length;
+  const pageLinksC = studyLinksPartition.pageFlashcards.length;
+  const chapterLinksQ = studyLinksPartition.chapterQuestions.length;
+  const chapterLinksC = studyLinksPartition.chapterFlashcards.length;
+  const studyLinksPillLabel = studyLinksError
+    ? 'Liên kết lỗi'
+    : studyLinksLoading && !studyLinksSnapshot
+      ? 'Liên kết…'
+      : pageLinksQ > 0 || pageLinksC > 0
+        ? `${pageLinksQ.toLocaleString('vi-VN')} câu · ${pageLinksC.toLocaleString('vi-VN')} thẻ`
+        : chapterLinksQ > 0 || chapterLinksC > 0
+          ? `${chapterLinksQ.toLocaleString('vi-VN')} câu · ${chapterLinksC.toLocaleString('vi-VN')} thẻ`
+          : '0 liên kết';
+  const hasAnyBookStudyLinks =
+    studyLinksSnapshot !== null &&
+    (studyLinksSnapshot.questions.length > 0 || studyLinksSnapshot.flashcards.length > 0);
+  const showStudyLinksPill =
+    studyLinksAvailable && (hasAnyBookStudyLinks || Boolean(studyLinksError) || studyLinksOpen);
+  const currentBookReturnContext = useMemo<LibraryBookReturnContext | null>(
+    () =>
+      selectedBook
+        ? {
+            bookId: selectedBook.id,
+            bookTitle: selectedBook.title,
+            pageIndex: currentPageIndex,
+          }
+        : null,
+    [selectedBook, currentPageIndex],
+  );
+
   const returnBar = returnToQuestion && onReturnToQuestion ? (
     <div data-testid="library-return-to-question-bar" role="region" aria-label="Quay lại câu hỏi QBank"
       className="lib-status-bar mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-label">
@@ -1148,6 +1266,59 @@ function LibraryContent({
                       </button>
                     )}
                   </>}
+                  studyLinksSlot={
+                    showStudyLinksPill ? (
+                      <button
+                        type="button"
+                        data-testid="pdf-study-links-btn"
+                        aria-expanded={studyLinksOpen}
+                        aria-label={`Liên kết học: ${studyLinksPillLabel}`}
+                        title="Xem câu hỏi QBank & thẻ FSRS-5 liên kết với trang và chương đang đọc"
+                        className="ash-btn pdf-hud-pill pdf-study-links-pill min-h-touch num text-label"
+                        data-variant="ghost"
+                        onClick={() => setStudyLinksOpen((prev) => !prev)}
+                      >
+                        <Link2 size={16} aria-hidden="true" />
+                        <span>{studyLinksPillLabel}</span>
+                      </button>
+                    ) : undefined
+                  }
+                  rightDrawerSlot={
+                    studyLinksAvailable ? (
+                      <PdfStudyLinksDrawer
+                        open={studyLinksOpen}
+                        loading={studyLinksLoading && !studyLinksSnapshot}
+                        error={studyLinksError}
+                        currentPageIndex={currentPageIndex}
+                        chapterSpan={activeChapterSpan}
+                        partition={studyLinksPartition}
+                        allowPrimary={!returnToQuestion && !inlineClozeSeed}
+                        onClose={() => setStudyLinksOpen(false)}
+                        onRetry={retryStudyLinks}
+                        onOpenQuestion={(questionId) => {
+                          if (!currentBookReturnContext || !onOpenQuestionFromBook) return;
+                          leaveSection(() => {
+                            setStudyLinksOpen(false);
+                            onOpenQuestionFromBook(questionId, currentBookReturnContext);
+                          });
+                        }}
+                        onOpenFlashcard={(flashcardId) => {
+                          if (!onOpenFlashcardFromBook) return;
+                          leaveSection(() => {
+                            setStudyLinksOpen(false);
+                            onOpenFlashcardFromBook(flashcardId);
+                          });
+                        }}
+                        onStartChapterTutor={(questionIds) => {
+                          if (!currentBookReturnContext || !onStartChapterTutorFromBook) return;
+                          leaveSection(() => {
+                            setStudyLinksOpen(false);
+                            onStartChapterTutorFromBook(questionIds, currentBookReturnContext);
+                          });
+                        }}
+                      />
+                    ) : undefined
+                  }
                   tocItems={tocItems}
                   immersiveTouch={touchHost}
                   hudVisible={hudVisible}
@@ -1166,7 +1337,10 @@ function LibraryContent({
                   onPageTap={handlePageTap}
                   onPageDoubleTap={handlePageTap}
                   onError={handleReaderError}
-                  onDataChanged={onDataChanged}
+                  onDataChanged={() => {
+                    retryStudyLinks();
+                    onDataChanged?.();
+                  }}
                 />
                 </LibrarySidebarPinnedContext.Provider>
               </div>
@@ -1193,6 +1367,7 @@ function LibraryContent({
                         resumeNotes(highlightId, true);
                       }
                       setStatusMessage(`Đã tạo thẻ Cloze vào ${card.deckName}.`);
+                      retryStudyLinks();
                       onDataChanged?.();
                     }}
                   />

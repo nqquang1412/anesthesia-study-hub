@@ -74,6 +74,8 @@ export interface PdfReaderPaneProps {
   evidenceRef?: Ref<PdfEvidenceHandle>;
   toolbarLeftSlot?: ReactNode;
   extraAction?: ReactNode;
+  studyLinksSlot?: ReactNode;
+  rightDrawerSlot?: ReactNode;
   tocItems?: readonly PdfTocItem[];
   immersiveTouch?: boolean;
   hudVisible?: boolean;
@@ -105,6 +107,8 @@ export function PdfReaderPane({
   evidenceRef,
   toolbarLeftSlot = null,
   extraAction,
+  studyLinksSlot,
+  rightDrawerSlot,
   tocItems = [],
   immersiveTouch = false,
   hudVisible = true,
@@ -658,6 +662,7 @@ export function PdfReaderPane({
         searchToggleRef={searchToggleRef}
         toolbarLeftSlot={toolbarLeftSlot}
         extraAction={extraAction}
+        studyLinksSlot={studyLinksSlot}
         imageAction={!useEvidenceToolbar && !effectiveReadOnly && <ImageCreator book={book} page={viewport.visiblePage} onSaved={onDataChanged} />}
         navBackStack={viewport.navBackStack}
         readingTone={readingTone}
@@ -903,6 +908,8 @@ export function PdfReaderPane({
         />
       )}
       </div>
+
+      {!effectiveReadOnly && !annotations.highlightDraft && rightDrawerSlot}
 
       {!effectiveReadOnly && (
         <PdfAnnotationSidebar

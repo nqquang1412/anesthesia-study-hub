@@ -503,6 +503,7 @@ pub fn run() {
             commands::knowledge::knowledge_scan_text,
             commands::knowledge::knowledge_lookup_term,
             commands::knowledge::knowledge_resolve_citation,
+            commands::knowledge::knowledge_list_book_study_links,
             commands::qbank::preview::qbank_list_preview_questions,
             commands::qbank::preview::qbank_get_preview_question,
             commands::qbank::filters::qbank_get_filter_catalog,
@@ -1035,8 +1036,8 @@ mod desktop_root_tests {
 
         assert_eq!(
             registered.len(),
-            154,
-            "expected 146 Phase 1 commands, 3 UI prefs commands, set_window_title, android_take_pending_saf_notice, resource_pin, studio_exam_missed_cards_cram, and flashcard_counts_by_questions"
+            155,
+            "expected 146 Phase 1 commands, 3 UI prefs commands, set_window_title, android_take_pending_saf_notice, resource_pin, studio_exam_missed_cards_cram, flashcard_counts_by_questions, and knowledge_list_book_study_links"
         );
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
@@ -1049,6 +1050,7 @@ mod desktop_root_tests {
             "resource_pin",
             "studio_exam_missed_cards_cram",
             "flashcard_counts_by_questions",
+            "knowledge_list_book_study_links",
             "ui_prefs_get",
             "ui_prefs_set",
             "ui_prefs_reset",

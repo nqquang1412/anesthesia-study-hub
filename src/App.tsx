@@ -17,7 +17,7 @@ import {
   type LessonLaunchRequest,
 } from './features/dashboard/DashboardView';
 import { clampQuickStudyCount, isExamInProgress } from './features/dashboard/dashboardHelpers';
-import type { LibraryJumpTarget } from './features/library/LibraryView';
+import type { LibraryBookReturnContext, LibraryJumpTarget } from './features/library/LibraryView';
 import type { SettingsTab } from './features/settings/SettingsView';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type {
@@ -384,6 +384,7 @@ export function App() {
   const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
   const [initialSessionOrdinal, setInitialSessionOrdinal] = useState<number | null>(null);
   const [libraryReturnContext, setLibraryReturnContext] = useState<WorkbenchReturnContext | null>(null);
+  const [workbenchReturnLibrary, setWorkbenchReturnLibrary] = useState<LibraryBookReturnContext | null>(null);
   const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
   const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
   const dashboardStateRef = useRef<DashboardUiState | null>(null);
@@ -609,7 +610,8 @@ export function App() {
         setInitialSessionId(exam.id);
         setInitialSessionOrdinal(null);
         setLibraryReturnContext(null);
-    setResourceReturnContext(null);
+        setWorkbenchReturnLibrary(null);
+        setResourceReturnContext(null);
         setActiveSection('workbench');
       }
       setStoreLockError(null);
@@ -743,6 +745,7 @@ export function App() {
     if (navigationLocked) setPaletteOpen(false);
     if (isExamFocused) {
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
     }
   }, [navigationLocked, isExamFocused]);
@@ -771,6 +774,7 @@ export function App() {
         setInitialSessionOrdinal(null);
       }
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
       setLaunchPreset(null);
       if (nextSection === 'library') {
@@ -1012,6 +1016,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setActiveSection('library');
@@ -1038,7 +1043,8 @@ export function App() {
       setInitialSessionId(null);
       setInitialSessionOrdinal(null);
       setLibraryReturnContext(null);
-    setResourceReturnContext(null);
+      setWorkbenchReturnLibrary(null);
+      setResourceReturnContext(null);
       setLaunchPreset(null);
       setActiveSection('library');
       setHideMobileChrome(false);
@@ -1055,6 +1061,7 @@ export function App() {
     setInitialBookId(bookId);
     setJumpTarget({ bookId, pageIndex, highlightId: highlightId ?? null, seq: ++jumpSeqRef.current });
     setLibraryReturnContext(returnContext ?? null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
@@ -1071,6 +1078,7 @@ export function App() {
     if (navigationLockedRef.current || !libraryReturnContext) return;
     const ctx = libraryReturnContext;
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setJumpTarget(null);
     setSelectedFlashcardId(null);
@@ -1102,6 +1110,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     if (activeSectionRef.current !== 'workbench') {
@@ -1122,12 +1131,92 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }), [clearActiveTutorSession, leaveSection, setActiveSection]);
+
+  const handleOpenQuestionFromLibrary = useCallback(
+    (questionId: number, context: LibraryBookReturnContext) => leaveSection(() => {
+      if (navigationLockedRef.current) {
+        return;
+      }
+      clearActiveTutorSession();
+      setSelectedQuestionId(questionId);
+      setPreviewInitialChecked(false);
+      setSelectedFlashcardId(null);
+      setInitialSessionId(null);
+      setInitialSessionOrdinal(null);
+      setLibraryReturnContext(null);
+      setResourceReturnContext(null);
+      setLaunchPreset(null);
+      setWorkbenchReturnLibrary(context);
+      setIsExamFocused(false);
+      setHideMobileChrome(false);
+      setActiveSection('workbench');
+    }),
+    [clearActiveTutorSession, leaveSection, setActiveSection],
+  );
+
+  const handleStartChapterTutorFromLibrary = useCallback(
+    (questionIds: number[], context: LibraryBookReturnContext) => leaveSection(() => {
+      if (navigationLockedRef.current || questionIds.length === 0) {
+        return;
+      }
+      clearActiveTutorSession();
+      const cappedIds = questionIds.slice(0, 20);
+      setSelectedQuestionId(null);
+      setPreviewInitialChecked(false);
+      setSelectedFlashcardId(null);
+      setInitialSessionId(null);
+      setInitialSessionOrdinal(null);
+      setLibraryReturnContext(null);
+      setResourceReturnContext(null);
+      setWorkbenchReturnLibrary(context);
+      setLaunchPreset({
+        mode: 'tutor',
+        pool: 'all',
+        questionIds: cappedIds,
+        questionLimit: cappedIds.length,
+        shuffle: false,
+        keepCaseOrder: false,
+        autoStart: true,
+        seq: ++sessionSeqRef.current,
+      });
+      setIsExamFocused(false);
+      setHideMobileChrome(false);
+      setActiveSection('workbench');
+    }),
+    [clearActiveTutorSession, leaveSection, setActiveSection],
+  );
+
+  const handleReturnToLibraryFromWorkbench = useCallback(() => {
+    if (navigationLockedRef.current || !workbenchReturnLibrary) {
+      return;
+    }
+    const ctx = workbenchReturnLibrary;
+    setWorkbenchReturnLibrary(null);
+    setLibraryReturnContext(null);
+    setResourceReturnContext(null);
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLaunchPreset(null);
+    setInitialBookId(ctx.bookId);
+    setJumpTarget({
+      bookId: ctx.bookId,
+      pageIndex: ctx.pageIndex,
+      highlightId: null,
+      seq: ++jumpSeqRef.current,
+    });
+    setIsExamFocused(false);
+    setHideMobileChrome(false);
+    setActiveSection('library');
+  }, [workbenchReturnLibrary, setActiveSection]);
 
   const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => leaveSection(() => {
     if (navigationLockedRef.current) {
@@ -1139,6 +1228,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setActiveSection('flashcards');
@@ -1239,6 +1329,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
@@ -1252,6 +1343,7 @@ export function App() {
     }
     const ctx = resourceReturnContext;
     setResourceReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setStation(undefined);
     setHideMobileChrome(false);
     setIsExamFocused(false);
@@ -1394,6 +1486,7 @@ export function App() {
       setInitialSessionId(null);
       setInitialSessionOrdinal(null);
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
       setLaunchPreset({
         mode: 'tutor',
@@ -1456,6 +1549,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
@@ -1471,6 +1565,7 @@ export function App() {
     setInitialSessionId(sessionId);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setInitialSessionSeq(++sessionSeqRef.current);
     setIsExamFocused(false);
@@ -1488,6 +1583,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset({
       mode: 'tutor',
@@ -1531,6 +1627,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setHideMobileChrome(false);
@@ -1586,6 +1683,7 @@ export function App() {
       setPreviewInitialChecked(false);
       setSelectedFlashcardId(null);
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
       setStation(undefined);
       setLaunchPreset(null);
@@ -1865,6 +1963,9 @@ export function App() {
                 notifyDataChanged();
                 showAppNotice('Hiện không còn câu phù hợp. Đã cập nhật số liệu.');
               }}
+              returnLibraryContext={workbenchReturnLibrary}
+              onReturnToLibrary={handleReturnToLibraryFromWorkbench}
+              onDismissReturnToLibrary={() => setWorkbenchReturnLibrary(null)}
             />
           </Suspense>
         )}
@@ -1879,6 +1980,10 @@ export function App() {
               onReturnToQuestion={handleReturnToQuestionFromLibrary}
               onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
               onActiveBookChange={setActiveBook}
+              onOpenQuestionFromBook={handleOpenQuestionFromLibrary}
+              onOpenFlashcardFromBook={handleOpenFlashcardFromPalette}
+              onStartChapterTutorFromBook={handleStartChapterTutorFromLibrary}
+              isStrictExam={isExamFocused || dashboardExamInProgress}
               onDataChanged={notifyDataChanged}
               hideMobileChrome={hideMobileChrome}
               onToggleMobileChrome={() => setHideMobileChrome((prev) => !prev)}

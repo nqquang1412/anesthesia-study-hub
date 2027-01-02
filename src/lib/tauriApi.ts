@@ -619,6 +619,42 @@ export interface ResolvedCitation {
   pageApproximate?: boolean;
 }
 
+export interface BookQuestionStudyLink {
+  questionId: number;
+  externalId: string;
+  stemPreview: string;
+  referenceSource: string;
+  pageIndex: number | null;
+  printedPage: string | null;
+  chapterHint: string | null;
+  pageApproximate: boolean;
+  confidence: string;
+  masteryStatus: 'unseen' | 'wrong' | 'learning' | 'mastered' | string;
+  wrongAttempts: number;
+  totalAttempts: number;
+}
+
+export interface BookFlashcardStudyLink {
+  flashcardId: string;
+  cardType: string;
+  isOcclusion?: boolean;
+  frontPreview: string;
+  sourceKind: string;
+  pageIndex: number | null;
+  chapterHint: string | null;
+  pageApproximate: boolean;
+  sourceHighlightId: string | null;
+  sourceQuestionId: number | null;
+  dueEpochMs: number | null;
+  lapses: number;
+}
+
+export interface BookStudyLinksSnapshot {
+  bookId: string;
+  questions: BookQuestionStudyLink[];
+  flashcards: BookFlashcardStudyLink[];
+}
+
 export interface QBankPreviewListItem {
   questionId: number;
   externalId: string;
@@ -1193,6 +1229,8 @@ export const ashApi = {
     invoke<TermEvidenceItem[]>('knowledge_lookup_term', { term }),
   knowledgeResolveCitation: (referenceSource: string) =>
     invoke<ResolvedCitation | null>('knowledge_resolve_citation', { referenceSource }),
+  knowledgeListBookStudyLinks: (bookId: string) =>
+    invoke<BookStudyLinksSnapshot>('knowledge_list_book_study_links', { bookId }),
 
   qbankListPreviewQuestions: (limit?: number | null, offset?: number | null) =>
     invoke<QBankPreviewListItem[]>('qbank_list_preview_questions', {
