@@ -225,6 +225,10 @@ pub struct DashboardSnapshot {
     pub forecast_overdue_count: i64,
     #[serde(default)]
     pub osce: Option<OsceDashboardSummaryDto>,
+    #[serde(default)]
+    pub weak_question_count: i64,
+    #[serde(default)]
+    pub leech_card_count: i64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1351,6 +1355,8 @@ pub fn query_dashboard_snapshot(
     });
 
     let osce = query_osce_dashboard_summary(&tx, now_ms)?;
+    let weak_question_count = crate::studio::count_eligible_in_conn(&tx, false, &[], now_ms)?;
+    let leech_card_count = crate::studio::count_eligible_in_conn(&tx, true, &[], now_ms)?;
 
     tx.commit()?;
 
@@ -1374,5 +1380,7 @@ pub fn query_dashboard_snapshot(
         forecast_7d,
         forecast_overdue_count,
         osce: Some(osce),
+        weak_question_count,
+        leech_card_count,
     })
 }

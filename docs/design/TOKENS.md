@@ -527,6 +527,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-primary-dark` | `--bg-page-dark` | 16,31:1 | 16,31:1 | 16,31:1 | 16,31:1 |
 | `--text-secondary` | `--bg-card` | 7,98:1 | 9,61:1 | 9,61:1 | 7,98:1 |
 | `--text-secondary` | `--bg-page` | 7,77:1 | 10,73:1 | 10,73:1 | 7,77:1 |
+| `--text-secondary` | `--bg-raised` | 7,30:1 | 9,05:1 | 9,05:1 | 7,30:1 |
 | `--text-secondary` | `--bg-recessed` | 7,10:1 | 10,15:1 | 10,15:1 | 7,10:1 |
 | `--warn` | `--bg-card` | 7,14:1 | 8,76:1 | 8,76:1 | 7,14:1 |
 | `--warn` | `--warn-soft` | — | — | — | — |

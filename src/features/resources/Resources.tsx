@@ -9,7 +9,7 @@ import {
 } from '../../lib/storeGeneration';
 import { busyButtonProps, useBusyAction } from '../../lib/useDelayedBusy';
 import { useBackLayer } from '../../lib/backStack';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Star,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   allCategories,
@@ -50,10 +51,14 @@ import { Calculate } from './handbook/Calculate';
 import type { SiblingDrugItem } from './handbook/DrugMonograph';
 import { splitClinicalBullets } from './osce/OsceRubric';
 import { Practice } from './osce/Practice';
+import { QuickRecallStage } from './QuickRecallStage';
 import { Radio, RadioGroup } from '../../components/RadioGroup';
 import './resources.css';
 
-export type ResourceInitialTarget = string | { id: string; seq?: number };
+export type ResourceInitialTarget =
+  | string
+  | { id: string; seq?: number }
+  | { kind: 'quick_recall'; seq?: number };
 type Props = {
   mode?: 'osce' | 'handbook';
   onModeChange?: (mode: 'osce' | 'handbook') => void;
@@ -851,9 +856,31 @@ export function Resources({
   returnContextLabel,
   onReturnToContext,
 }: Props) {
-  const initialId = typeof initial === 'string' ? initial : initial?.id;
-  const initialSeq = typeof initial === 'string' ? undefined : initial?.seq;
+  const isQuickRecallTarget =
+    typeof initial === 'object' && initial !== null && 'kind' in initial && initial.kind === 'quick_recall';
+  const quickRecallSeq = isQuickRecallTarget ? initial.seq : undefined;
+  const initialId =
+    typeof initial === 'string'
+      ? initial
+      : initial && 'id' in initial
+        ? initial.id
+        : undefined;
+  const initialSeq =
+    typeof initial === 'object' && initial !== null && 'seq' in initial && !isQuickRecallTarget
+      ? initial.seq
+      : undefined;
   const consumedInitial = useRef<{ id: string; seq?: number } | null>(null);
+  const consumedQuickRecall = useRef<{ seq?: number } | null>(null);
+  const quickRecallBtnRef = useRef<HTMLButtonElement | null>(null);
+  const restoreQuickRecallFocusRef = useRef(false);
+  const [quickRecallOpen, setQuickRecallOpen] = useState(false);
+  const closeQuickRecall = useCallback(() => {
+    setQuickRecallOpen(false);
+    if (restoreQuickRecallFocusRef.current) {
+      restoreQuickRecallFocusRef.current = false;
+      queueMicrotask(() => quickRecallBtnRef.current?.focus({ preventScroll: true }));
+    }
+  }, []);
   const confirm = useConfirm();
   const windows = useWindowsPrefs();
   const [osce, tab] = useState(mode ? mode === 'osce' : true),
@@ -919,7 +946,7 @@ export function Resources({
   });
   const mountGen = useRef(getStoreGeneration()).current;
   const opening = useRef<{ itemId: string; seq: number; updates: Map<string, Detail> } | null>(null);
-  const autoSelectPendingRef = useRef(!initialId);
+  const autoSelectPendingRef = useRef(!initialId && !isQuickRecallTarget);
   const suppressFocusRef = useRef(false);
   const detailRef = useRef(detail);
   detailRef.current = detail;
@@ -971,6 +998,7 @@ export function Resources({
   function startEditing(next: Draft) {
     seq.current++;
     suppressFocusRef.current = false;
+    setQuickRecallOpen(false);
     tell('');
     edit(next);
   }
@@ -1027,6 +1055,7 @@ export function Resources({
         tab(nextOsce);
         prevModeRef.current = nextOsce ? 'osce' : 'handbook';
         onTabSynced?.(nextOsce ? 'osce' : 'handbook');
+        setQuickRecallOpen(false);
         set((current) => updated && current?.itemId === itemId ? current : updated ?? d);
         run(undefined);
         edit(undefined);
@@ -1220,6 +1249,29 @@ export function Resources({
     }
   }, [initialId, initialSeq]);
   useEffect(() => {
+    if (!isQuickRecallTarget) {
+      consumedQuickRecall.current = null;
+      return;
+    }
+    if (
+      consumedQuickRecall.current &&
+      consumedQuickRecall.current.seq === quickRecallSeq
+    ) {
+      return;
+    }
+    consumedQuickRecall.current = { seq: quickRecallSeq };
+    autoSelectPendingRef.current = false;
+    seq.current++;
+    set(undefined);
+    edit(undefined);
+    run(undefined);
+    tell('');
+    tab(false);
+    prevModeRef.current = 'handbook';
+    onTabSynced?.('handbook');
+    setQuickRecallOpen(true);
+  }, [isQuickRecallTarget, quickRecallSeq]);
+  useEffect(() => {
     if (!live.current || !isStoreGenerationCurrent(mountGen)) return;
     const n = ++listSeq.current;
     const listArgs = category ? { osce, query, filter, category, offset } : { osce, query, filter, offset };
@@ -1244,6 +1296,8 @@ export function Resources({
             } else if (
               autoSelectPendingRef.current &&
               !initialId &&
+              !isQuickRecallTarget &&
+              !quickRecallOpen &&
               !query &&
               !filter &&
               !category &&
@@ -1292,6 +1346,8 @@ export function Resources({
     if (layer) {
       layer.open = false;
       layer.querySelector('summary')?.focus();
+    } else if (quickRecallOpen) {
+      closeQuickRecall();
     } else if (draft) {
       requestLeave(() => {
         if (detail) edit(undefined);
@@ -1359,12 +1415,13 @@ export function Resources({
       onModeChange(value ? 'osce' : 'handbook');
       return;
     }
-    autoSelectPendingRef.current = !initialId;
+    autoSelectPendingRef.current = !initialId && !isQuickRecallTarget;
     listSeq.current++;
     checkSelection.current = false;
     lastHasPersonalRef.current = false;
     lastDueCountRef.current = 0;
     lastSavedCountRef.current = 0;
+    setQuickRecallOpen(false);
     reportListError('');
     close();
     list(undefined);
@@ -1423,6 +1480,16 @@ export function Resources({
       ) : practice ? (
         <Practice initial={practice} close={close} open={(id) => void open(id)}
           onBack={() => void open(practice.itemId)} onDataChanged={onDataChanged} />
+      ) : quickRecallOpen ? (
+        <QuickRecallStage
+          onClose={closeQuickRecall}
+          onOpenItem={(itemId) => {
+            restoreQuickRecallFocusRef.current = false;
+            setQuickRecallOpen(false);
+            void open(itemId);
+          }}
+          onDataChanged={onDataChanged}
+        />
       ) : (
         <>
           <div
@@ -1443,6 +1510,24 @@ export function Resources({
               <div className="rs-dedicated-bar-title">
                 <strong>{osce ? 'Lưu đồ xử trí & Vấn đáp OSCE' : 'Sổ tay Thuốc GMHS & Máy tính MDCalc'}</strong>
               </div>
+            )}
+            {!osce && (
+              <button
+                ref={quickRecallBtnRef}
+                type="button"
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
+                data-size="sm"
+                data-testid="handbook-quick-recall-btn"
+                onClick={() => {
+                  autoSelectPendingRef.current = false;
+                  restoreQuickRecallFocusRef.current = true;
+                  setQuickRecallOpen(true);
+                }}
+              >
+                <Zap size={16} aria-hidden="true" />
+                <span>Phản xạ 5 phút</span>
+              </button>
             )}
             <button
               type="button"

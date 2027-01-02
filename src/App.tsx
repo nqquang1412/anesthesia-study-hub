@@ -1314,6 +1314,25 @@ export function App() {
     }
   }), [leaveSection, setActiveSection]);
 
+  const handleOpenQuickRecallFromDashboard = useCallback(() => leaveSection(() => {
+    if (navigationLockedRef.current || isExamFocused || dashboardExamInProgress) {
+      return;
+    }
+    setStation({ kind: 'quick_recall', seq: ++resourceSeqRef.current });
+    setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
+    setResourceReturnContext(null);
+    setLaunchPreset(null);
+    setHideMobileChrome(false);
+    setIsExamFocused(false);
+    setActiveSection('handbook');
+  }), [leaveSection, isExamFocused, dashboardExamInProgress]);
+
   const handleOpenOsceFromDashboard = useCallback((stationId?: string) => leaveSection(() => {
     if (navigationLockedRef.current) {
       return;
@@ -2013,6 +2032,7 @@ export function App() {
         {activeSection === 'dashboard' && (
           <DashboardView
             onOpenResources={() => handleSelectSection('resources')}
+            onOpenQuickRecall={handleOpenQuickRecallFromDashboard}
             onOpenOsce={handleOpenOsceFromDashboard}
             onStartMcqDue={handleStartMcqDue}
             onStartFlashcardsDue={handleStartFlashcardsDue}

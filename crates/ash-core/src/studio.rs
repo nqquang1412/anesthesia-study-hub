@@ -114,13 +114,40 @@ pub fn eligible_ids(
 
 fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page> {
     let tx = conn.transaction()?;
+    matching_in_conn(&tx, f, now)
+}
+
+/// Counts eligible Studio items (questions when `cards = false`, cards when `cards = true`)
+/// inside the caller's open connection/transaction so dashboard snapshots never nest transactions.
+pub(crate) fn count_eligible_in_conn(
+    conn: &Connection,
+    cards: bool,
+    groups: &[String],
+    now: i64,
+) -> rusqlite::Result<i64> {
+    let page = matching_in_conn(
+        conn,
+        Filter {
+            as_of: None,
+            groups: groups.to_vec(),
+            module: String::new(),
+            lesson: String::new(),
+            offset: 0,
+            cards,
+        },
+        now,
+    )?;
+    Ok(page.rows.len() as i64)
+}
+
+pub(crate) fn matching_in_conn(conn: &Connection, f: Filter, now: i64) -> rusqlite::Result<Page> {
     let end = f.as_of.unwrap_or(now).clamp(0, now);
     let mut page = Page {
         as_of: end,
         ..Default::default()
     };
     if f.cards {
-        let mut stmt=tx.prepare("SELECT f.id,f.front,d.id,d.name,s.lapses,f.created_ms,f.updated_ms,
+        let mut stmt=conn.prepare("SELECT f.id,f.front,d.id,d.name,s.lapses,f.created_ms,f.updated_ms,
         qh.question_id,f.source_highlight_id,h.book_id,b.title,h.page_index
         FROM flashcards f JOIN flashcard_decks d ON d.id=f.deck_id
         JOIN srs_cards s ON s.flashcard_id=f.id AND s.card_kind='flashcard'
@@ -184,7 +211,7 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
     let mut topic_releases: HashMap<String, i64> = HashMap::new();
     let mut lesson_releases: HashMap<String, i64> = HashMap::new();
     let mut row_keys: Vec<(String, String)> = Vec::new();
-    let mut stmt=tx.prepare("WITH history AS (
+    let mut stmt=conn.prepare("WITH history AS (
       SELECT a.*,row_number() OVER(PARTITION BY a.question_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS pos,
         row_number() OVER(PARTITION BY a.question_id,a.question_revision_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS rev_pos
       FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
@@ -293,7 +320,7 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
             row.lesson = canonical_lesson.clone();
         }
     }
-    page.skipped=tx.query_row("SELECT COUNT(*) FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
+    page.skipped=conn.query_row("SELECT COUNT(*) FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
       JOIN question_revisions r ON r.id=a.question_revision_id JOIN question_heads q ON q.question_id=a.question_id AND q.availability='active'
       WHERE s.status='submitted' AND a.is_unanswered=1 AND a.submitted_epoch_ms BETWEEN ?1 AND ?2
       AND (?3='' OR r.module_external_id=?3) AND (?4='' OR r.module_external_id||'/'||r.lesson_external_id=?4)",

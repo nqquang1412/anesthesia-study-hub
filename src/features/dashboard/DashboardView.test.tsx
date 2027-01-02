@@ -11,6 +11,7 @@ vi.mock('../../lib/tauriApi', () => ({
     dashboardGetSnapshot: vi.fn(),
     studyGetSessionState: vi.fn(),
     qbankCountMatchingQuestions: vi.fn(),
+    practiceGetSession: vi.fn(async () => null),
   },
 }));
 
@@ -711,19 +712,20 @@ describe('DashboardView', () => {
       await resize(320);
       const { onResumeSession } = await renderDashboard(snap);
       await pickTrendDay('11/11');
-      const [mcq, flashcards, weakspots, first, read, osce] = controls();
-      expect(controls()).toHaveLength(6);
+      const [mcq, flashcards, weakspots, first, read, osce, quickRecall] = controls();
+      expect(controls()).toHaveLength(7);
       expect(mcq.dataset.testid).toBe('dash-cta-mcq-due');
       expect(flashcards.dataset.testid).toBe('dash-cta-flashcards-due');
       expect(weakspots.textContent?.trim()).toBe('Điểm yếu');
       expect(first.getAttribute('aria-label')).toContain('Tiếp tục: Gia sư Hồi sức, 2/15 câu');
       expect(read.textContent).toContain('Đọc tiếp');
       expect(osce.dataset.testid).toBe('dash-cta-osce');
+      expect(quickRecall.dataset.testid).toBe('dash-cta-quick-recall');
       expect(ashApi.studyGetSessionState).not.toHaveBeenCalled();
       first.focus();
       for (const width of [360, 412, 640, 752, 1200, 1280]) {
         await resize(width);
-        expect(controls()).toEqual([mcq, flashcards, weakspots, first, read, osce]);
+        expect(controls()).toEqual([mcq, flashcards, weakspots, first, read, osce, quickRecall]);
         expect([...container!.querySelectorAll('.ash-btn[data-variant="primary"]')]).toEqual([mcq]);
         expect(document.activeElement).toBe(first);
         expect(trendSelect().selectedOptions[0].text).toBe('11/11');
@@ -3178,5 +3180,143 @@ describe('DashboardView', () => {
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-exam-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('—');
+  });
+
+  it('#529 · lối tắt 1 chạm Thẻ khó nhớ/Điểm yếu và Phản xạ 5 phút giữ đúng single primary & khóa khi Thi thử', async () => {
+    let renderSeq = 0;
+    const renderWith = async (snap: DashboardSnapshot, opts?: { isStrictExam?: boolean; onOpenQuickRecall?: () => void }) => {
+      vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+      await act(async () => {
+        root!.render(
+          <DashboardView
+            key={`qr-529-${++renderSeq}`}
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={vi.fn()}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+            onOpenQuickRecall={opts?.onOpenQuickRecall}
+            isStrictExam={opts?.isStrictExam}
+          />,
+        );
+      });
+      await flushUi();
+    };
+
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    snap.leechCardCount = 12;
+    snap.weakQuestionCount = 8;
+    const onOpenQuickRecall = vi.fn();
+    await renderWith(snap, { onOpenQuickRecall });
+
+    // Giữ duy nhất 1 nút data-variant="primary" trên màn Hôm nay
+    expect(container!.querySelectorAll('button[data-variant="primary"]')).toHaveLength(1);
+    const oneTapBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-one-tap-weak"]');
+    expect(oneTapBtn).not.toBeNull();
+    expect(oneTapBtn!.getAttribute('data-variant')).toBe('secondary');
+    expect(oneTapBtn!.textContent).toBe('Ôn 10/12 thẻ khó nhớ');
+
+    const qrBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-quick-recall"]');
+    expect(qrBtn).not.toBeNull();
+    expect(qrBtn!.textContent).toContain('Luyện 5 phút');
+    expect(qrBtn!.disabled).toBe(false);
+    expect(container!.querySelector('[data-testid="dashboard-quick-recall-card"]')?.textContent).toContain(
+      '21 thuốc ISO 26825 · 20 thang điểm & công thức',
+    );
+
+    // Click nút 1 chạm mở ngay khung Studio (stub __TAURI_INTERNALS__ tạm thời để tránh unhandled rejection)
+    const g = globalThis as { __TAURI_INTERNALS__?: { invoke: (cmd: string) => Promise<unknown> } };
+    const prevInternals = g.__TAURI_INTERNALS__;
+    g.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string) =>
+        cmd === 'studio_report'
+          ? { asOf: 1, total: 0, samples: 0, underSampled: 0, skipped: 0, topics: {}, lessons: {}, rows: [] }
+          : null,
+    };
+    try {
+      await act(async () => {
+        oneTapBtn!.click();
+      });
+      await flushUi();
+      expect(container!.querySelector('.studio-dialog .studio-pane')).not.toBeNull();
+    } finally {
+      if (prevInternals === undefined) delete g.__TAURI_INTERNALS__;
+      else g.__TAURI_INTERNALS__ = prevInternals;
+    }
+
+    // Fallback sang câu điểm yếu khi leechCardCount = 0 (cả <= 10 và > 10)
+    const weakOnlySnap = makePopulatedSnapshot();
+    weakOnlySnap.resumableSessions = [];
+    weakOnlySnap.leechCardCount = 0;
+    weakOnlySnap.weakQuestionCount = 4;
+    await renderWith(weakOnlySnap, { onOpenQuickRecall });
+    expect(container!.querySelector('[data-testid="dash-cta-one-tap-weak"]')?.textContent).toBe('Ôn 4 câu điểm yếu');
+
+    const weakOverTenSnap = makePopulatedSnapshot();
+    weakOverTenSnap.resumableSessions = [];
+    weakOverTenSnap.leechCardCount = 0;
+    weakOverTenSnap.weakQuestionCount = 14;
+    await renderWith(weakOverTenSnap, { onOpenQuickRecall });
+    expect(container!.querySelector('[data-testid="dash-cta-one-tap-weak"]')?.textContent).toBe('Ôn 10/14 câu điểm yếu');
+
+    // Tự ẩn nút 1 chạm khi cả 2 đều bằng 0 hoặc undefined
+    const zeroWeakSnap = makePopulatedSnapshot();
+    zeroWeakSnap.resumableSessions = [];
+    zeroWeakSnap.leechCardCount = 0;
+    zeroWeakSnap.weakQuestionCount = 0;
+    await renderWith(zeroWeakSnap, { onOpenQuickRecall });
+    expect(container!.querySelector('[data-testid="dash-cta-one-tap-weak"]')).toBeNull();
+
+    const undefWeakSnap = makePopulatedSnapshot();
+    undefWeakSnap.resumableSessions = [];
+    delete undefWeakSnap.leechCardCount;
+    delete undefWeakSnap.weakQuestionCount;
+    await renderWith(undefWeakSnap, { onOpenQuickRecall });
+    expect(container!.querySelector('[data-testid="dash-cta-one-tap-weak"]')).toBeNull();
+
+    // Khóa cứng cả hai lối tắt khi isStrictExam = true
+    await renderWith(snap, { isStrictExam: true, onOpenQuickRecall });
+    expect(container!.querySelector('[data-testid="dash-cta-one-tap-weak"]')).toBeNull();
+    const lockedQrBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-quick-recall"]');
+    expect(lockedQrBtn?.disabled).toBe(true);
+    expect(lockedQrBtn?.getAttribute('aria-describedby')).toBe('today-exam-lock-note');
+
+    // Cũng tự khóa cứng khi snapshot chứa phiên Thi thử đang dở
+    const activeExamSnap = makePopulatedSnapshot();
+    activeExamSnap.leechCardCount = 5;
+    await renderWith(activeExamSnap, { onOpenQuickRecall });
+    expect(container!.querySelector('[data-testid="dash-cta-one-tap-weak"]')).toBeNull();
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-quick-recall"]')?.disabled).toBe(true);
+  });
+
+  it('#529 · nút Phản xạ 5 phút trong ContinueList gọi callback onOpenQuickRecall', async () => {
+    const onOpenQuickRecall = vi.fn();
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          key="qr-click-529"
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenQuickRecall={onOpenQuickRecall}
+        />,
+      );
+    });
+    await flushUi();
+    const qrBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-quick-recall"]')!;
+    await act(async () => {
+      qrBtn.click();
+    });
+    expect(onOpenQuickRecall).toHaveBeenCalledTimes(1);
   });
 });
