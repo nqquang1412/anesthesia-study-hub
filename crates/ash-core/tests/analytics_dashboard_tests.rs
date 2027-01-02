@@ -1980,79 +1980,99 @@ fn dashboard_weak_question_and_leech_card_counts_match_studio_report() {
         .unwrap();
         tx.execute(
             "INSERT INTO qbank_modules (release_id, external_id, code, name, order_index, source_created_at, source_updated_at)
-             VALUES (1, 'M1', 1, 'Cơ bản', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+             VALUES (1, 'M1', 1, 'Cơ bản', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                    (1, 'M2', 2, 'Chuyên đề yếu', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
             [],
         )
         .unwrap();
         tx.execute(
             "INSERT INTO qbank_lessons (release_id, module_external_id, external_id, name, order_index, source_created_at, source_updated_at)
-             VALUES (1, 'M1', 'L1', 'Bài 1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+             VALUES (1, 'M1', 'L1', 'Bài 1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                    (1, 'M2', 'L2', 'Bài 2', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
             [],
         )
         .unwrap();
-        tx.execute(
-            "INSERT INTO questions (id, source_id, external_id) VALUES (1, 1, 'Q1')",
-            [],
-        )
-        .unwrap();
-        tx.execute(
-            "INSERT INTO question_revisions (
-                id, question_id, source_id, origin_release_id, revision_number, origin_kind,
-                module_external_id, lesson_external_id, stem, attending_tip, key_learning_point,
-                reference_source, presentation_sha256
-             ) VALUES (1, 1, 1, 1, 1, 'original_import', 'M1', 'L1', 'Câu hay sai', 'Tip', 'Key', 'Ref', ?1)",
-            [&hex],
-        )
-        .unwrap();
-        for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+        // Q1: repeat missed (M1); Q2: slow correct (M1); Q3..Q7: weak module M2 (2/5 correct = 40% < 70%);
+        // Q8: archived head (excluded); Q9: unanswered only (ignored).
+        for (qid, ext, mk, lk, stem) in [
+            (1i64, "Q1", "M1", "L1", "Câu hay sai"),
+            (2, "Q2", "M1", "L1", "Câu đúng chậm"),
+            (3, "Q3", "M2", "L2", "Yếu 1"),
+            (4, "Q4", "M2", "L2", "Yếu 2"),
+            (5, "Q5", "M2", "L2", "Yếu 3"),
+            (6, "Q6", "M2", "L2", "Yếu 4"),
+            (7, "Q7", "M2", "L2", "Yếu 5"),
+            (8, "Q8", "M1", "L1", "Lưu trữ"),
+            (9, "Q9", "M1", "L1", "Bỏ trống"),
+        ] {
             tx.execute(
-                "INSERT INTO answer_options (revision_id, ordinal, source_option_id, option_text, is_correct, rationale)
-                 VALUES (1, ?1, ?2, 'Opt', ?3, 'Rat')",
-                params![ord, lbl, i64::from(ord == 1)],
+                "INSERT INTO questions (id, source_id, external_id) VALUES (?1, 1, ?2)",
+                params![qid, ext],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO question_revisions (
+                    id, question_id, source_id, origin_release_id, revision_number, origin_kind,
+                    module_external_id, lesson_external_id, stem, attending_tip, key_learning_point,
+                    reference_source, presentation_sha256
+                 ) VALUES (?1, ?1, 1, 1, 1, 'original_import', ?2, ?3, ?4, 'Tip', 'Key', 'Ref', ?5)",
+                params![qid, mk, lk, stem, &hex],
+            )
+            .unwrap();
+            for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+                tx.execute(
+                    "INSERT INTO answer_options (revision_id, ordinal, source_option_id, option_text, is_correct, rationale)
+                     VALUES (?1, ?2, ?3, 'Opt', ?4, 'Rat')",
+                    params![qid, ord, lbl, i64::from(ord == 1)],
+                )
+                .unwrap();
+            }
+            tx.execute(
+                "INSERT INTO qbank_release_questions (
+                    release_id, source_id, question_id, revision_id, source_ordinal,
+                    source_record_sha256, source_revision_external_id, live_revision_external_id,
+                    academic_lifecycle, source_created_at, source_updated_at
+                 ) VALUES (1, 1, ?1, ?1, ?1, ?2, 'rev-1', 'rev-1', 'official', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                params![qid, &hex],
             )
             .unwrap();
         }
-        tx.execute(
-            "INSERT INTO qbank_release_questions (
-                release_id, source_id, question_id, revision_id, source_ordinal,
-                source_record_sha256, source_revision_external_id, live_revision_external_id,
-                academic_lifecycle, source_created_at, source_updated_at
-             ) VALUES (1, 1, 1, 1, 1, ?1, 'rev-1', 'rev-1', 'official', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
-            [&hex],
-        )
-        .unwrap();
         tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
             .unwrap();
-        tx.execute(
-            "INSERT INTO question_heads (question_id, active_revision_id, upstream_revision_id, availability)
-             VALUES (1, 1, 1, 'active')",
-            [],
-        )
-        .unwrap();
-        // 3 wrong submitted attempts within 30 days -> repeat-missed eligible in Studio.
-        for (idx, offset_ms) in [(1, 3_000i64), (2, 2_000i64), (3, 1_000i64)] {
-            let sid = format!("s-weak-{idx}");
-            let ts = now_ms - offset_ms;
+        for qid in 1i64..=9 {
+            let availability = if qid == 8 { "archived" } else { "active" };
+            tx.execute(
+                "INSERT INTO question_heads (question_id, active_revision_id, upstream_revision_id, availability)
+                 VALUES (?1, ?1, ?1, ?2)",
+                params![qid, availability],
+            )
+            .unwrap();
+        }
+        // Helper closure to record a submitted attempt.
+        let record_attempt = |sid: &str, qid: i64, is_correct: i64, is_unanswered: i64, focus_ms: i64, ts: i64| {
+            let mode = if is_unanswered == 1 { "exam" } else { "tutor" };
+            let deadline = if is_unanswered == 1 { Some(ts + 60_000) } else { None };
+            let picked = if is_unanswered == 1 { None } else if is_correct == 1 { Some(1i64) } else { Some(2i64) };
             tx.execute(
                 "INSERT INTO study_sessions (
-                    id, mode, status, title, total_items, started_epoch_ms,
+                    id, mode, status, title, total_items, started_epoch_ms, deadline_epoch_ms,
                     last_observed_epoch_ms, submitted_epoch_ms, created_at_utc, updated_at_utc
-                 ) VALUES (?1, 'tutor', 'submitted', 'Tutor', 1, ?2, ?3, ?3, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
-                params![sid, ts - 1_000, ts],
+                 ) VALUES (?1, ?4, 'submitted', 'Test', 1, ?2, ?5, ?3, ?3, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                params![sid, ts - 1_000, ts, mode, deadline],
             )
             .unwrap();
             tx.execute(
                 "INSERT INTO study_session_items (
                     session_id, item_ordinal, mode, question_id, question_revision_id,
                     draft_option_ordinal, is_flagged, is_submitted, updated_at_utc
-                 ) VALUES (?1, 1, 'tutor', 1, 1, 2, 0, 1, '2026-01-01T00:00:00Z')",
-                [&sid],
+                 ) VALUES (?1, 1, ?4, ?2, ?2, ?3, 0, 1, '2026-01-01T00:00:00Z')",
+                params![sid, qid, picked, mode],
             )
             .unwrap();
             let item_id: i64 = tx
                 .query_row(
                     "SELECT id FROM study_session_items WHERE session_id = ?1 AND item_ordinal = 1",
-                    [&sid],
+                    [sid],
                     |r| r.get(0),
                 )
                 .unwrap();
@@ -2061,12 +2081,30 @@ fn dashboard_weak_question_and_leech_card_counts_match_studio_report() {
                     session_id, session_item_id, mode, question_id, question_revision_id,
                     selected_option_ordinal, correct_option_ordinal, is_correct, is_unanswered,
                     active_focus_ms, was_flagged, scoring_rule_version, submitted_epoch_ms, submitted_at_utc
-                 ) VALUES (?1, ?2, 'tutor', 1, 1, 2, 1, 0, 0, 2000, 0, 1, ?3, '2026-01-01T00:00:00Z')",
-                params![sid, item_id, ts],
+                 ) VALUES (?1, ?2, ?9, ?3, ?3, ?4, 1, ?5, ?6, ?7, 0, 1, ?8, '2026-01-01T00:00:00Z')",
+                params![sid, item_id, qid, picked, is_correct, is_unanswered, focus_ms, ts, mode],
             )
             .unwrap();
-        }
-        // Flashcards: 1 eligible leech (lapses=3), 1 OSCE card (excluded), 1 suspended card (excluded).
+        };
+        // Q1: 3 wrong submitted attempts -> repeat-missed eligible.
+        record_attempt("s-weak-1", 1, 0, 0, 2_000, now_ms - 3_000);
+        record_attempt("s-weak-2", 1, 0, 0, 2_000, now_ms - 2_000);
+        record_attempt("s-weak-3", 1, 0, 0, 2_000, now_ms - 1_000);
+        // Q2: slow correct (>= 90_000 ms) -> slow eligible.
+        record_attempt("s-slow-1", 2, 1, 0, 95_000, now_ms - 1_500);
+        // Q3..Q7: M2 has 5 questions with 2/5 correct (40% < 70%) -> all 5 weak eligible.
+        record_attempt("s-m2-3", 3, 1, 0, 2_000, now_ms - 1_400);
+        record_attempt("s-m2-4", 4, 1, 0, 2_000, now_ms - 1_300);
+        record_attempt("s-m2-5", 5, 0, 0, 2_000, now_ms - 1_200);
+        record_attempt("s-m2-6", 6, 0, 0, 2_000, now_ms - 1_100);
+        record_attempt("s-m2-7", 7, 0, 0, 2_000, now_ms - 1_050);
+        // Q8: archived head wrong 3 times (excluded).
+        record_attempt("s-arch-1", 8, 0, 0, 2_000, now_ms - 3_000);
+        record_attempt("s-arch-2", 8, 0, 0, 2_000, now_ms - 2_000);
+        record_attempt("s-arch-3", 8, 0, 0, 2_000, now_ms - 1_000);
+        // Q9: unanswered (ignored).
+        record_attempt("s-blank-1", 9, 0, 1, 2_000, now_ms - 900);
+        // Flashcards: 1 eligible leech (lapses=3), 1 below threshold (lapses=2), 1 OSCE card (excluded), 1 suspended card (excluded).
         tx.execute(
             "INSERT INTO flashcard_decks (id, name, is_default, created_ms, updated_ms)
              VALUES ('deck-1', 'Deck', 1, ?1, ?1)",
@@ -2075,6 +2113,7 @@ fn dashboard_weak_question_and_leech_card_counts_match_studio_report() {
         .unwrap();
         for (cid, source_ref, lapses, suspended) in [
             ("fc-leech", "{}", 3i64, 0i64),
+            ("fc-ok", "{}", 2i64, 0i64),
             ("fc-osce", r#"{"osce":{"itemId":"x"}}"#, 5i64, 0i64),
             ("fc-susp", "{}", 4i64, 1i64),
         ] {
@@ -2114,7 +2153,7 @@ fn dashboard_weak_question_and_leech_card_counts_match_studio_report() {
     )
     .unwrap();
 
-    assert_eq!(snap.weak_question_count, 1);
+    assert_eq!(snap.weak_question_count, 7);
     assert_eq!(snap.leech_card_count, 1);
     assert_eq!(snap.weak_question_count, studio_q.total as i64);
     assert_eq!(snap.leech_card_count, studio_c.total as i64);

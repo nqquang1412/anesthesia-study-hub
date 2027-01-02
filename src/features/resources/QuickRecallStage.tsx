@@ -408,7 +408,7 @@ export function QuickRecallStage({
       }
       if (!revealed) return;
       const active = document.activeElement;
-      if (active?.closest('dialog[open]')) return;
+      if (target?.closest('dialog[open]') || active?.closest('dialog[open]')) return;
       if (isSingleKeyShortcut(event, '1', active, false)) {
         event.preventDefault();
         handleAgain();

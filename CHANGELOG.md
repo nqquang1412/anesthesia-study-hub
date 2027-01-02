@@ -6,7 +6,14 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
-*(Chưa có thay đổi mới sau `0.7.0`.)*
+### Đã thay đổi & Bổ sung
+- **Bento Dashboard `Hôm nay` & lưới Học phần 2 tầng (`#521`, `#522`):** Nâng cấp màn `Hôm nay` sang Clinical Telemetry Bento Dashboard, bố cục học phần 2 tầng chống gãy dòng và giữ vùng chạm cảm ứng `>= 48 dp` trên `Red Magic Astra`.
+- **Đại tu `Bàn học`, Callout Giải thích & Bento `Kết quả Thi thử` (`#523`, `#524`):** Tinh chỉnh hệ thống thẻ câu hỏi, callout lời giải lâm sàng và bảng KPI kết quả thi thử chuẩn tương phản trên cả `Dark Hybrid` lẫn `Light Ivory`.
+- **Đại tu `Điểm yếu`, `Xưởng thẻ che ảnh` & `Cài đặt 4-tab Bento` (`#525`, `#526`):** Mở rộng lưới `@container` chuẩn (`caps.container: 4 → 3`), gỡ nợ `ds-debt.json` xuống `35` site, sửa gãy dòng và thêm split-view `InlineClozeDrawer` trong `Điểm yếu`.
+- **Khép kín Hướng 2 — Vòng lặp Ghi nhớ Sâu (`#527`, `#528`, `#529`, `#530`, `#531`):** Bổ sung lệnh đọc `knowledge_list_book_study_links` (`154 → 155` IPC) kèm ngăn `Liên kết học` (`PDF → QBank & Thẻ FSRS-5` theo trang và chương); thêm sân khấu `Phản xạ 5 phút` trong `Sổ tay` (`21` thuốc `ISO 26825` · `20` thang điểm & công thức) cùng `2` lối tắt `1` chạm trên Bento `Hôm nay` (tự khóa khi `Thi thử nghiêm ngặt`).
+
+### Tối ưu & Sửa lỗi nhỏ
+- **Tối ưu đường dẫn `count-only` cho `Hôm nay` & đóng `2` `Minor` hậu-review `#531` (`#533`):** Tách truy vấn đếm nhẹ trong `count_eligible_in_conn` (`crates/ash-core/src/studio.rs`, bỏ 3 `LEFT JOIN` sách/highlight, bỏ dựng `Vec<Row>` / chuỗi `evidence` và bỏ truy vấn `page.skipped`) giữ nguyên parity với `studio::report`; chuyển khôi phục focus `handbook-quick-recall-btn` sang `useEffect([quickRecallOpen])` tại `Resources.tsx` và bổ sung `target?.closest('dialog[open]')` cho phím `1`/`2` tại `QuickRecallStage.tsx`.
 
 ---
 

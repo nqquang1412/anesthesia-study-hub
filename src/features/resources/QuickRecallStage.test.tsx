@@ -333,11 +333,21 @@ describe('QuickRecallStage helpers & component', () => {
     expect(container.querySelector('[data-testid="quick-recall-answer"]')).toBeNull();
     editableWrap.remove();
 
-    // Space không IME lật thẻ; phím 1 xoay lại; Space -> 2 nhớ chuẩn
+    // Space không IME lật thẻ; phím 1 trong <dialog open> không được xoay thẻ; phím 1 ngoài dialog xoay lại; Space -> 2 nhớ chuẩn
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
     });
     expect(container.querySelector('[data-testid="quick-recall-answer"]')).not.toBeNull();
+    const openDialog = document.createElement('dialog');
+    openDialog.setAttribute('open', '');
+    const dialogBtn = document.createElement('button');
+    openDialog.appendChild(dialogBtn);
+    container.appendChild(openDialog);
+    await act(async () => {
+      dialogBtn.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="quick-recall-card"]')?.textContent).toContain('Propofol');
+    openDialog.remove();
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
     });
