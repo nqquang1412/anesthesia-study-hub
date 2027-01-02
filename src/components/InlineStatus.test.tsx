@@ -1178,6 +1178,8 @@ describe('RM-35 · Hồi quy 5 nhóm review (khóa hộp thoại, useBusyAction 
       back: vi.fn(),
       open: vi.fn(),
       opening: true,
+      clozeOpen: false,
+      setClozeOpen: vi.fn(),
       navigate: vi.fn(),
       retry: vi.fn(),
       results: { requestId: 1, generation: 'g1', hits: [hit], partial: false, replace: true, nextCursor: null },

@@ -7,12 +7,12 @@ import type { FlashcardDeckRecord, FlashcardRecord } from '../../lib/tauriApi';
 
 let store: FlashcardRecord[] = [];
 let decks: FlashcardDeckRecord[] = [];
-const api = vi.hoisted(() => ({ remove: vi.fn(), list: vi.fn(), counts: vi.fn() }));
+const api = vi.hoisted(() => ({ remove: vi.fn(), list: vi.fn(), counts: vi.fn(), due: vi.fn() }));
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
     flashcardListDecks: async () => decks.map((d) => ({ ...d, cardCount: store.filter((c) => c.deckId === d.id).length })),
     flashcardListCards: api.list,
-    flashcardGetDueQueue: async () => [],
+    flashcardGetDueQueue: api.due,
     srsGetQueueCounts: api.counts,
     flashcardDeleteCard: api.remove,
     flashcardSetSuspended: async (_: string, isSuspended: boolean) => ({ isSuspended }),
@@ -54,8 +54,8 @@ const typeSearch = (value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 });
-const openList = async () => {
-  await act(async () => root.render(<FlashcardsView />));
+const openList = async (props: Partial<React.ComponentProps<typeof FlashcardsView>> = {}) => {
+  await act(async () => root.render(<FlashcardsView {...props} />));
   await click(box.querySelectorAll('.flashcards-mode-switch button')[1]);
 };
 
@@ -65,6 +65,7 @@ beforeEach(() => {
   decks = [deck('a')];
   store = Array.from({ length: 6 }, (_, i) => card(i + 1));
   api.counts.mockReset().mockResolvedValue(null);
+  api.due.mockReset().mockResolvedValue([]);
   // Như ash-core: mỗi lượt đọc trả tối đa 500 thẻ.
   api.list.mockReset().mockImplementation(async (deckId: string | null, limit: number, offset: number) =>
     store.filter((c) => !deckId || c.deckId === deckId).slice(offset, offset + Math.min(limit, 500)));
@@ -463,4 +464,63 @@ it('#266 · kho chỉ còn thẻ OSCE vẫn có thanh công cụ và Tạo thẻ
   expect(box.textContent).not.toContain('Tạo thẻ ghi nhớ đầu tiên');
   await click(box.querySelectorAll('.flashcards-decks button')[2]);
   expect(modes().classList.contains('hidden')).toBe(false);
+});
+
+it('#534 · dải Bento 4 ô KPI và khung xem trước Master–Detail cập nhật đúng theo thẻ đang chọn', async () => {
+  localStorage.clear();
+  store = [
+    card(1, { cardType: 'cloze', clozeTemplate: 'Bolus {{c1::1,5 mL/kg}}', sourceQuestionId: 42 }),
+    card(2, { cardType: 'basic', front: 'Câu thứ 2', back: 'Đáp 2', bookId: 'b1', pageIndex: 10, isSuspended: true }),
+  ];
+  await openList();
+
+  expect(box.querySelector('[data-testid="fc-kpi-cloze-image"]')?.textContent).toContain('1 Cloze · 0 Che ảnh');
+  expect(box.querySelector('[data-testid="fc-kpi-linked"]')?.textContent).toContain('1 QBank · 1 PDF');
+  expect(box.querySelector('[data-testid="fc-kpi-suspended"]')?.textContent).toContain('Tạm hoãn: 1');
+
+  const inspector = box.querySelector('[data-testid="fc-inspector-pane"]');
+  expect(inspector).not.toBeNull();
+  expect(inspector!.querySelector('[data-testid="fc-inspector-edit-btn"]')?.textContent).toContain('Chỉnh sửa thẻ này');
+  expect(inspector!.querySelector('[data-testid="fc-inspector-suspend-btn"]')?.textContent).toContain('Tạm dừng ôn thẻ');
+
+  // Chọn thẻ thứ 2 trên danh sách thường -> khung xem trước cập nhật sang Câu thứ 2 (đang tạm hoãn)
+  await act(async () => {
+    box.querySelectorAll('article')[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  expect(box.querySelectorAll('article')[1].getAttribute('data-inspected-card')).toBe('true');
+  expect(inspector!.textContent).toContain('Câu thứ 2');
+  expect(inspector!.querySelector('[data-testid="fc-inspector-suspend-btn"]')?.textContent).toContain('Đưa lại vào lịch ôn');
+
+  // Chọn bằng phím Enter trên article đầu tiên.
+  const firstArticle = box.querySelectorAll<HTMLElement>('article')[0];
+  await act(async () => {
+    firstArticle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  expect(firstArticle.getAttribute('data-inspected-card')).toBe('true');
+  expect(inspector!.textContent).toContain('1,5 mL/kg');
+});
+
+it('#534 · dải Bento ghi (đã tải) khi chưa tải hết, hiện số 10+ và inspector ẩn Sửa/Tạm hoãn với thẻ OSCE', async () => {
+  localStorage.clear();
+  store = [
+    card(1, { sourceRef: { osce: { itemId: 's1' } } } as Partial<FlashcardRecord>),
+    ...Array.from({ length: 210 }, (_, i) => card(i + 2, { front: `Thẻ ${i + 2}` })),
+  ];
+  api.due.mockResolvedValue(
+    Array.from({ length: 100 }, (_, i) => ({
+      card: card(i + 2, { front: `Thẻ ${i + 2}` }),
+      srs: { cardId: `c${i + 2}`, state: 'new', dueEpochMs: 1, stability: 0, difficulty: 0, reps: 0, lapses: 0 },
+      clozeBlanks: [],
+      intervalPreviews: {},
+    })),
+  );
+  api.counts.mockResolvedValue(null);
+  await openList({ onOpenStation: vi.fn() });
+
+  const strip = box.querySelector('[data-testid="fc-bento-strip"]')!;
+  expect(strip.textContent).toContain('(đã tải)');
+  expect(strip.textContent).toContain('100+');
+  expect(box.querySelector('[data-testid="fc-inspector-pane"]')!.textContent).toContain('Xem lưu đồ OSCE gốc');
+  expect(box.querySelector('[data-testid="fc-inspector-edit-btn"]')).toBeNull();
+  expect(box.querySelector('[data-testid="fc-inspector-suspend-btn"]')).toBeNull();
 });

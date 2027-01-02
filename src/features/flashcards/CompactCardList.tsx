@@ -1,4 +1,4 @@
-import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import { useBackLayer } from '../../lib/backStack';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
@@ -67,6 +67,8 @@ export interface CompactCardListProps {
   /** Thao tác khi đang chọn đúng một thẻ. */
   renderActions: (card: FlashcardRecord) => ReactNode;
   onSelectionChange: () => void;
+  /** Báo thẻ đang xem chi tiết cho khung Master–Detail (nếu có). */
+  onActiveCardChange?: (cardId: string | null) => void;
   /** Nội dung khi danh sách trống. */
   children: ReactNode;
 }
@@ -85,6 +87,7 @@ export function CompactCardList({
   onDelete,
   renderActions,
   onSelectionChange,
+  onActiveCardChange,
   children,
 }: CompactCardListProps) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
@@ -105,6 +108,11 @@ export function CompactCardList({
   const kept = selected.length - deletable.length;
   const activeIndex = Math.max(0, cards.findIndex((card) => card.id === activeId));
   const active = cards[activeIndex];
+  const inspectedId = selected.length === 1 ? selected[0].id : (active?.id ?? null);
+
+  useEffect(() => {
+    onActiveCardChange?.(inspectedId);
+  }, [inspectedId, onActiveCardChange]);
 
   useLayoutEffect(() => {
     if (!restoreFocus.current) return;

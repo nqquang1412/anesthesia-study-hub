@@ -23,6 +23,7 @@ import { clipWords } from './excerpt';
 import { formatActionErrorVi } from '../lib/restoreErrors';
 import { bookEditions } from '../lib/bookEditions';
 import { useModal } from '../lib/useModal';
+import { requestLeave } from '../components/ConfirmDialog';
 import { readingFontChoice } from '../lib/readingFont';
 import { hasKeyboard, ShortcutsContext } from './ShortcutsDialog';
 import { PRIMARY_NAV_ITEMS, type AppSection } from './AppShell';
@@ -42,6 +43,7 @@ export interface CommandPaletteProps {
   serifReading: boolean;
   strictExam?: boolean;
   onOpenContentSettings?: () => void;
+  onDataChanged?: () => void;
 }
 
 interface PaletteItem {
@@ -91,6 +93,7 @@ export function CommandPalette({
   serifReading,
   strictExam = false,
   onOpenContentSettings,
+  onDataChanged,
 }: CommandPaletteProps) {
   const dialogRef = useModal(isOpen);
   const showShortcuts = useContext(ShortcutsContext);
@@ -112,6 +115,7 @@ export function CommandPalette({
   const ftsSeqRef = useRef<number>(0);
   const resourceSeqRef = useRef<number>(0);
   const composingRef = useRef<boolean>(false);
+  const dialogComposingRef = useRef<boolean>(false);
   // Người học đã tự chọn mục hay chưa. Chưa chọn thì danh sách bắt đầu từ đầu.
   const movedRef = useRef<boolean>(false);
 
@@ -148,6 +152,7 @@ export function CommandPalette({
 
   useEffect(() => {
     setComposingState(false);
+    dialogComposingRef.current = false;
     movedRef.current = false;
     if (isOpen) return;
     setQuery('');
@@ -579,14 +584,24 @@ export function CommandPalette({
     );
   };
 
+  const requestClosePalette = () => {
+    if (pdf.clozeOpen) {
+      requestLeave(onClose);
+      return;
+    }
+    onClose();
+  };
+
   return (
     <dialog
       ref={dialogRef}
       data-palette
       className={inBooks ? 'cmd-dialog cb-expanded' : 'cmd-dialog'}
       aria-labelledby="cmdDialogTitle"
+      onCompositionStart={() => { dialogComposingRef.current = true; }}
+      onCompositionEnd={() => { dialogComposingRef.current = false; }}
       onCancel={(event) => {
-        if (composingRef.current || isComposing) {
+        if (composingRef.current || isComposing || dialogComposingRef.current) {
           event.preventDefault();
           return;
         }
@@ -596,14 +611,22 @@ export function CommandPalette({
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
-        if (!composingRef.current && !event.nativeEvent.isComposing && event.keyCode !== 229 && !pdf.back()) onClose();
+        if (
+          !composingRef.current &&
+          !dialogComposingRef.current &&
+          !event.nativeEvent.isComposing &&
+          event.keyCode !== 229 &&
+          !pdf.back()
+        ) {
+          onClose();
+        }
       }}
       onPointerDown={(event) => {
         pressedOutsideRef.current = isOutsideDialog(event.clientX, event.clientY);
       }}
       onPointerUp={(event) => {
         if (pressedOutsideRef.current && isOutsideDialog(event.clientX, event.clientY)) {
-          onClose();
+          requestClosePalette();
         }
         pressedOutsideRef.current = false;
       }}
@@ -624,18 +647,29 @@ export function CommandPalette({
             : items[activeIndex] ? 'cmd-result-' + activeIndex : undefined}
           value={query}
           onChange={(e) => {
-            // Chỉ thêm hay bớt dấu cách thì từ khóa không đổi, nên giữ kết quả và lượt tìm đang chạy.
-            if (e.target.value.trim() !== query.trim()) {
-              ftsSeqRef.current++;
-              resourceSeqRef.current++;
-              setFtsHits([]);
-              setResourceHits([]);
-              setFtsDoneKey('');
-              setResourceDoneKey('');
+            const nextValue = e.target.value;
+            const applyChange = () => {
+              // Chỉ thêm hay bớt dấu cách thì từ khóa không đổi, nên giữ kết quả và lượt tìm đang chạy.
+              if (nextValue.trim() !== query.trim()) {
+                ftsSeqRef.current++;
+                resourceSeqRef.current++;
+                setFtsHits([]);
+                setResourceHits([]);
+                setFtsDoneKey('');
+                setResourceDoneKey('');
+              }
+              movedRef.current = false;
+              setActiveId(null);
+              setQuery(nextValue);
+            };
+            if (pdf.clozeOpen && nextValue.trim() !== query.trim()) {
+              requestLeave(() => {
+                pdf.setClozeOpen(false);
+                applyChange();
+              });
+              return;
             }
-            movedRef.current = false;
-            setActiveId(null);
-            setQuery(e.target.value);
+            applyChange();
           }}
           onCompositionStart={() => setComposingState(true)}
           onCompositionEnd={() => setComposingState(false)}
@@ -656,16 +690,26 @@ export function CommandPalette({
             aria-label="Xóa truy vấn"
             title="Xóa truy vấn"
             onClick={() => {
-              resourceSeqRef.current++;
-              setQuery('');
-              setFtsHits([]);
-              setResourceHits([]);
-              setFtsDoneKey('');
-              setResourceDoneKey('');
-              movedRef.current = false;
-              setActiveId(null);
-              setComposingState(false);
-              inputRef.current?.focus();
+              const clearSearch = () => {
+                resourceSeqRef.current++;
+                setQuery('');
+                setFtsHits([]);
+                setResourceHits([]);
+                setFtsDoneKey('');
+                setResourceDoneKey('');
+                movedRef.current = false;
+                setActiveId(null);
+                setComposingState(false);
+                inputRef.current?.focus();
+              };
+              if (pdf.clozeOpen) {
+                requestLeave(() => {
+                  pdf.setClozeOpen(false);
+                  clearSearch();
+                });
+                return;
+              }
+              clearSearch();
             }}
           >
             <Delete size={20} aria-hidden="true" />
@@ -673,7 +717,7 @@ export function CommandPalette({
         )}
         <button
           type="button"
-          onClick={onClose}
+          onClick={requestClosePalette}
           className="ash-btn"
           data-variant="ghost"
           data-size="icon"
@@ -705,7 +749,7 @@ export function CommandPalette({
         </div>
       )}
       <div className={inBooks ? 'cmd-books' : 'cmd-list'}>
-        {pdf.active && <CrossBookPanel model={pdf} books={books} />}
+        {pdf.active && <CrossBookPanel model={pdf} books={books} strictExam={strictExam} onDataChanged={onDataChanged} />}
         {!inBooks && <>
         <div id="cmd-results" role="listbox" aria-label="Kết quả tìm nhanh" className="cmd-results-list">
           {items.map((item, idx) => {
