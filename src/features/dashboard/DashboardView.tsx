@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Studio } from '../studio/Studio';
+import { Studio, type StudioQuickLaunch } from '../studio/Studio';
 import { getStoreGeneration, isStoreGenerationCurrent } from '../../lib/storeGeneration';
 import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
@@ -46,6 +46,7 @@ export interface DashboardViewProps {
   onOpenBook: (bookId: string, pageIndex?: number, highlightId?: string | null) => void;
   onOpenSettings: () => void;
   onOpenResources?: () => void;
+  onOpenQuickRecall?: () => void;
   onOpenOsce?: (stationId?: string) => void;
   onOpenLibrary?: () => void;
   onQuickStudy?: (count: number) => void;
@@ -67,6 +68,7 @@ export function DashboardView({
   onOpenBook,
   onOpenSettings,
   onOpenResources,
+  onOpenQuickRecall,
   onOpenOsce,
   onOpenLibrary,
   onQuickStudy,
@@ -105,6 +107,8 @@ export function DashboardView({
   );
   const [sortOrder, setSortOrder] = useState<LessonSortOrder>(initial?.sortOrder ?? 'order');
   const [fitMinutes, setFitMinutes] = useState<FitMinutes>(initial?.fitMinutes ?? 10);
+  const [studioQuickLaunch, setStudioQuickLaunch] = useState<StudioQuickLaunch | null>(null);
+  const studioLaunchSeqRef = useRef(0);
 
   const uiStateRef = useRef<DashboardUiState>({
     tab: initial?.tab ?? 'mod',
@@ -333,6 +337,10 @@ export function DashboardView({
               onStartFlashcardsDue={onStartFlashcardsDue}
               onOpenWorkbenchDefault={onOpenWorkbenchDefault}
               onOpenSettings={onOpenSettings}
+              onStartOneTapWeak={(mode) => {
+                if (quickStudyLocked) return;
+                setStudioQuickLaunch({ mode, seq: ++studioLaunchSeqRef.current });
+              }}
               studioSlot={
                 <Studio
                   resume={onResumeSession}
@@ -341,6 +349,7 @@ export function DashboardView({
                   onDataChanged={handleStudioDataChanged}
                   isStrictExam={quickStudyLocked}
                   triggerDisabled={quickStudyLocked}
+                  quickLaunch={studioQuickLaunch}
                 />
               }
               timeFitSlot={
@@ -366,6 +375,7 @@ export function DashboardView({
               onOpenSettings={onOpenSettings}
               onOpenOsce={onOpenOsce}
               onOpenResources={onOpenResources}
+              onOpenQuickRecall={onOpenQuickRecall}
             />
 
             <Results

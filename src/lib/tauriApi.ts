@@ -352,6 +352,8 @@ export interface DashboardSnapshot {
   longestStreakDays: number;
   forecast7d: ForecastDayBucket[];
   forecastOverdueCount: number;
+  weakQuestionCount?: number;
+  leechCardCount?: number;
 }
 
 export type SyncStatusKind =

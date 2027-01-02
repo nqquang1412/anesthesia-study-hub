@@ -1093,3 +1093,173 @@ it('#525 · huy hiệu lý do gắn data-tone, thanh bối cảnh Cloze quay l�
   expect(host.querySelector('.studio-cram-card h3')?.textContent).toBe('Liều bolus lipid 20%?');
   expect(host.querySelector('.studio-cram-answer p')?.textContent).toBe('1,5 mL/kg trong 1 phút');
 });
+
+it('#529 · quickLaunch leeches chạy thẳng studio_report -> studio_cram(plan/confirm) -> sân khấu thẻ & không lặp khi mở Điểm yếu lại', async () => {
+  const calls: string[] = [];
+  let cramStep = 0;
+  let reopenReport = false;
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    calls.push(String(cmd));
+    if (cmd === 'studio_card_action') {
+      return !reopenReport && calls.filter(c => c === 'studio_cram').length >= 2
+        ? {
+            session: 's-leech',
+            turn: 0,
+            total: 1,
+            skipped: 0,
+            id: 'c-1',
+            version: 1,
+            front: 'Thẻ khó nhớ #1',
+            back: null,
+            occlusion: false,
+          }
+        : null;
+    }
+    if (cmd === 'studio_report') {
+      const f = (args as { filter: { cards: boolean } }).filter;
+      return {
+        asOf: 500,
+        total: f.cards ? 1 : 0,
+        samples: 5,
+        underSampled: 0,
+        skipped: 0,
+        topics: {},
+        lessons: {},
+        rows: f.cards ? [{ id: 'c-1', title: 'Thẻ khó nhớ #1', topic: 'Deck', reasons: ['Khó nhớ · 3 lần quên'] }] : [],
+      };
+    }
+    if (cmd === 'studio_cram') {
+      cramStep += 1;
+      return {
+        items: [['c-1', 1]],
+        session: cramStep === 2 ? 's-leech' : null,
+        removed: 0,
+        added: 0,
+      };
+    }
+    return null;
+  });
+
+  await act(async () => {
+    root.render(<Studio key="ql-leeches" resume={vi.fn()} quickLaunch={{ mode: 'leeches', seq: 1 }} />);
+  });
+  await flush();
+  await flush();
+  expect(calls).toContain('studio_report');
+  expect(calls.filter(c => c === 'studio_cram')).toHaveLength(2);
+  expect(host.querySelector('.studio-cram-card h3')?.textContent).toBe('Thẻ khó nhớ #1');
+
+  // Đóng dialog rồi mở lại thủ công "Điểm yếu" không tự chạy lại quickLaunch cũ.
+  const closeBtn = [...host.querySelectorAll('button')].find(b => b.textContent === 'Thu lại')!;
+  reopenReport = true;
+  await act(async () => closeBtn.click());
+  const cramBefore = calls.filter(c => c === 'studio_cram').length;
+  await click('Điểm yếu');
+  await flush();
+  expect(host.querySelector('.studio-report')).not.toBeNull();
+  expect(calls.filter(c => c === 'studio_cram')).toHaveLength(cramBefore);
+});
+
+it('#529 · quickLaunch weak_questions gọi resume(confirmed.session)', async () => {
+  const resume = vi.fn();
+  let cramStep = 0;
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') return null;
+    if (cmd === 'studio_report') {
+      return {
+        asOf: 600,
+        total: 1,
+        samples: 5,
+        underSampled: 0,
+        skipped: 0,
+        topics: {},
+        lessons: {},
+        rows: [{ id: '42', questionId: 42, title: 'Câu điểm yếu #42', topic: 'GMHS', reasons: ['Sai 3/3 lần'] }],
+      };
+    }
+    if (cmd === 'studio_cram') {
+      cramStep += 1;
+      return {
+        items: [['42', 1]],
+        session: cramStep === 2 ? 'sess-weak-42' : null,
+        removed: 0,
+        added: 0,
+      };
+    }
+    return null;
+  });
+
+  await act(async () => {
+    root.render(<Studio key="ql-weak" resume={resume} quickLaunch={{ mode: 'weak_questions', seq: 2 }} />);
+  });
+  await flush();
+  await flush();
+  expect(resume).toHaveBeenCalledWith('sess-weak-42');
+});
+
+it('#529 · quickLaunch giữ nguyên thông báo lỗi khi đã có phiên nháp hoặc exam_active sau khi studio_report hoàn tất', async () => {
+  vi.mocked(ashApi.practiceGetSession).mockResolvedValue({
+    kind: 'practice',
+    state: {
+      session: {
+        id: 'practice:cram:active-9',
+        mode: 'tutor',
+        status: 'in_progress',
+      },
+      items: [],
+    },
+  } as never);
+  try {
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'studio_report') {
+        return {
+          asOf: 700,
+          total: 1,
+          samples: 5,
+          underSampled: 0,
+          skipped: 0,
+          topics: {},
+          lessons: {},
+          rows: [{ id: '42', questionId: 42, title: 'Câu điểm yếu #42', topic: 'GMHS', reasons: ['Sai 3/3 lần'] }],
+        };
+      }
+      return null;
+    });
+
+    await act(async () => {
+      root.render(<Studio key="ql-draft-err" resume={vi.fn()} quickLaunch={{ mode: 'weak_questions', seq: 3 }} />);
+    });
+    await flush();
+    await flush();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Bạn đang có một phiên ôn cấp tốc câu hỏi chưa nộp');
+
+    vi.mocked(ashApi.practiceGetSession).mockResolvedValue(null);
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'studio_report') {
+        return {
+          asOf: 701,
+          total: 1,
+          samples: 5,
+          underSampled: 0,
+          skipped: 0,
+          topics: {},
+          lessons: {},
+          rows: [{ id: '42', questionId: 42, title: 'Câu điểm yếu #42', topic: 'GMHS', reasons: ['Sai 3/3 lần'] }],
+        };
+      }
+      if (cmd === 'studio_cram') {
+        throw new Error('exam_active');
+      }
+      return null;
+    });
+
+    await act(async () => {
+      root.render(<Studio key="ql-exam-err" resume={vi.fn()} quickLaunch={{ mode: 'weak_questions', seq: 4 }} />);
+    });
+    await flush();
+    await flush();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Đang trong phiên Thi thử nghiêm ngặt');
+  } finally {
+    vi.mocked(ashApi.practiceGetSession).mockResolvedValue(null);
+  }
+});

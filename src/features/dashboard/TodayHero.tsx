@@ -19,6 +19,7 @@ export interface TodayHeroProps {
   onStartFlashcardsDue: () => void;
   onOpenWorkbenchDefault: () => void;
   onOpenSettings: () => void;
+  onStartOneTapWeak?: (mode: 'leeches' | 'weak_questions') => void;
   studioSlot?: ReactNode;
   timeFitSlot?: ReactNode;
   continueSlot?: ReactNode;
@@ -45,6 +46,7 @@ export function TodayHero({
   onStartFlashcardsDue,
   onOpenWorkbenchDefault,
   onOpenSettings,
+  onStartOneTapWeak,
   studioSlot,
   timeFitSlot,
   continueSlot,
@@ -81,6 +83,20 @@ export function TodayHero({
   };
 
   const actions = preferFlashcards ? [flashcardAction, mcqAction] : [mcqAction, flashcardAction];
+  const leechCount = snapshot.leechCardCount ?? 0;
+  const weakQuestionCount = snapshot.weakQuestionCount ?? 0;
+  const oneTapMode: 'leeches' | 'weak_questions' | null =
+    leechCount > 0 ? 'leeches' : weakQuestionCount > 0 ? 'weak_questions' : null;
+  const oneTapLabel =
+    oneTapMode === 'leeches'
+      ? leechCount > 10
+        ? `Ôn 10/${formatIntVi(leechCount)} thẻ khó nhớ`
+        : `Ôn ${formatIntVi(leechCount)} thẻ khó nhớ`
+      : oneTapMode === 'weak_questions'
+        ? weakQuestionCount > 10
+          ? `Ôn 10/${formatIntVi(weakQuestionCount)} câu điểm yếu`
+          : `Ôn ${formatIntVi(weakQuestionCount)} câu điểm yếu`
+        : null;
 
   const headline = quickStudyLocked
     ? 'Bài thi đang dở'
@@ -183,6 +199,17 @@ export function TodayHero({
                 {label}
               </button>
             ))}
+            {!isEmptyRepo && onStartOneTapWeak && oneTapMode && oneTapLabel && (
+              <button
+                type="button"
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
+                data-testid="dash-cta-one-tap-weak"
+                onClick={() => onStartOneTapWeak(oneTapMode)}
+              >
+                {oneTapLabel}
+              </button>
+            )}
             {!isEmptyRepo && studioSlot}
           </div>
         )}

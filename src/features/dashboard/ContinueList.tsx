@@ -1,4 +1,4 @@
-import { BookOpen, Stethoscope } from 'lucide-react';
+import { BookOpen, Stethoscope, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { DashboardSnapshot } from '../../lib/tauriApi';
@@ -16,6 +16,7 @@ export interface ContinueListProps {
   onOpenSettings: () => void;
   onOpenOsce?: (stationId?: string) => void;
   onOpenResources?: () => void;
+  onOpenQuickRecall?: () => void;
 }
 
 export function ContinueList({
@@ -28,6 +29,7 @@ export function ContinueList({
   onOpenSettings,
   onOpenOsce,
   onOpenResources,
+  onOpenQuickRecall,
 }: ContinueListProps) {
   const [failedCoverBookId, setFailedCoverBookId] = useState<string | null>(null);
 
@@ -226,6 +228,33 @@ export function ContinueList({
           >
             {osceVisibleLabel}
             <span className="sr-only">{osceSrSuffix}</span>
+          </button>
+        </li>
+
+        <li className="today-next-row today-quick-recall-row" data-testid="dashboard-quick-recall-card">
+          <div className="today-osce-media">
+            <span className="today-osce-badge" aria-hidden="true">
+              <Zap size={16} aria-hidden="true" />
+            </span>
+            <div className="today-item-copy">
+              <strong className="today-item-title text-body">Phản xạ Thuốc &amp; Công thức</strong>
+              <small className="today-meta text-label">
+                20 thuốc ISO 26825 · 21 thang điểm &amp; công thức
+              </small>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="dash-cta-quick-recall"
+            disabled={quickStudyLocked}
+            aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
+            title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
+            onClick={() => (onOpenQuickRecall ? onOpenQuickRecall() : onOpenResources?.())}
+            className="ash-btn today-osce-btn min-h-touch"
+            data-variant="secondary"
+          >
+            Luyện 5 phút
+            <span className="sr-only"> Phản xạ Thuốc và Công thức</span>
           </button>
         </li>
       </ul>

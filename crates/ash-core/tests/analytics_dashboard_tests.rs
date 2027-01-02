@@ -93,6 +93,10 @@ fn empty_database_snapshot_has_zero_counts_and_no_fabricated_percentages() {
     assert_eq!(snap.forecast_7d.len(), 7);
     assert!(snap.forecast_7d[0].is_today);
     assert_eq!(snap.forecast_overdue_count, 0);
+    assert_eq!(snap.weak_question_count, 0);
+    assert_eq!(snap.leech_card_count, 0);
+    assert_eq!(snap_json["weakQuestionCount"], serde_json::json!(0));
+    assert_eq!(snap_json["leechCardCount"], serde_json::json!(0));
 }
 
 #[test]
@@ -1945,4 +1949,173 @@ fn dashboard_lessons_tie_break_modules_with_equal_order_index_deterministically(
             .collect::<Vec<_>>(),
         vec![("MOD-A", "L-A1"), ("MOD-Z", "L-Z1")]
     );
+}
+
+#[test]
+fn dashboard_weak_question_and_leech_card_counts_match_studio_report() {
+    let mut conn = open_in_memory_database().unwrap();
+    let now_ms = 1_796_900_000_000i64;
+    let hex = "a".repeat(64);
+    {
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+             VALUES (1, 'gmhs', 'GMHS', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_releases (
+                id, source_id, catalog_version, package_version, declared_scope,
+                source_exported_at, source_archive_sha256, content_sha256,
+                taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json,
+                is_published, publication_requirement
+             ) VALUES (
+                1, 1, 1, '1.0.0', 'active-only',
+                '2026-01-01T00:00:00Z', ?1, ?1, ?1, ?1,
+                '2026-01-01T00:00:00Z', '{}', 0, 1
+             )",
+            [&hex],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_modules (release_id, external_id, code, name, order_index, source_created_at, source_updated_at)
+             VALUES (1, 'M1', 1, 'Cơ bản', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO qbank_lessons (release_id, module_external_id, external_id, name, order_index, source_created_at, source_updated_at)
+             VALUES (1, 'M1', 'L1', 'Bài 1', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO questions (id, source_id, external_id) VALUES (1, 1, 'Q1')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO question_revisions (
+                id, question_id, source_id, origin_release_id, revision_number, origin_kind,
+                module_external_id, lesson_external_id, stem, attending_tip, key_learning_point,
+                reference_source, presentation_sha256
+             ) VALUES (1, 1, 1, 1, 1, 'original_import', 'M1', 'L1', 'Câu hay sai', 'Tip', 'Key', 'Ref', ?1)",
+            [&hex],
+        )
+        .unwrap();
+        for (ord, lbl) in [(1, "A"), (2, "B"), (3, "C"), (4, "D")] {
+            tx.execute(
+                "INSERT INTO answer_options (revision_id, ordinal, source_option_id, option_text, is_correct, rationale)
+                 VALUES (1, ?1, ?2, 'Opt', ?3, 'Rat')",
+                params![ord, lbl, i64::from(ord == 1)],
+            )
+            .unwrap();
+        }
+        tx.execute(
+            "INSERT INTO qbank_release_questions (
+                release_id, source_id, question_id, revision_id, source_ordinal,
+                source_record_sha256, source_revision_external_id, live_revision_external_id,
+                academic_lifecycle, source_created_at, source_updated_at
+             ) VALUES (1, 1, 1, 1, 1, ?1, 'rev-1', 'rev-1', 'official', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [&hex],
+        )
+        .unwrap();
+        tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+            .unwrap();
+        tx.execute(
+            "INSERT INTO question_heads (question_id, active_revision_id, upstream_revision_id, availability)
+             VALUES (1, 1, 1, 'active')",
+            [],
+        )
+        .unwrap();
+        // 3 wrong submitted attempts within 30 days -> repeat-missed eligible in Studio.
+        for (idx, offset_ms) in [(1, 3_000i64), (2, 2_000i64), (3, 1_000i64)] {
+            let sid = format!("s-weak-{idx}");
+            let ts = now_ms - offset_ms;
+            tx.execute(
+                "INSERT INTO study_sessions (
+                    id, mode, status, title, total_items, started_epoch_ms,
+                    last_observed_epoch_ms, submitted_epoch_ms, created_at_utc, updated_at_utc
+                 ) VALUES (?1, 'tutor', 'submitted', 'Tutor', 1, ?2, ?3, ?3, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                params![sid, ts - 1_000, ts],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO study_session_items (
+                    session_id, item_ordinal, mode, question_id, question_revision_id,
+                    draft_option_ordinal, is_flagged, is_submitted, updated_at_utc
+                 ) VALUES (?1, 1, 'tutor', 1, 1, 2, 0, 1, '2026-01-01T00:00:00Z')",
+                [&sid],
+            )
+            .unwrap();
+            let item_id: i64 = tx
+                .query_row(
+                    "SELECT id FROM study_session_items WHERE session_id = ?1 AND item_ordinal = 1",
+                    [&sid],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            tx.execute(
+                "INSERT INTO answer_attempts (
+                    session_id, session_item_id, mode, question_id, question_revision_id,
+                    selected_option_ordinal, correct_option_ordinal, is_correct, is_unanswered,
+                    active_focus_ms, was_flagged, scoring_rule_version, submitted_epoch_ms, submitted_at_utc
+                 ) VALUES (?1, ?2, 'tutor', 1, 1, 2, 1, 0, 0, 2000, 0, 1, ?3, '2026-01-01T00:00:00Z')",
+                params![sid, item_id, ts],
+            )
+            .unwrap();
+        }
+        // Flashcards: 1 eligible leech (lapses=3), 1 OSCE card (excluded), 1 suspended card (excluded).
+        tx.execute(
+            "INSERT INTO flashcard_decks (id, name, is_default, created_ms, updated_ms)
+             VALUES ('deck-1', 'Deck', 1, ?1, ?1)",
+            [now_ms - 10 * MS_PER_DAY],
+        )
+        .unwrap();
+        for (cid, source_ref, lapses, suspended) in [
+            ("fc-leech", "{}", 3i64, 0i64),
+            ("fc-osce", r#"{"osce":{"itemId":"x"}}"#, 5i64, 0i64),
+            ("fc-susp", "{}", 4i64, 1i64),
+        ] {
+            tx.execute(
+                "INSERT INTO flashcards (id, deck_id, card_type, front, back, source_kind, source_ref_json, created_ms, updated_ms)
+                 VALUES (?1, 'deck-1', 'basic', 'F', 'B', 'manual', ?2, ?3, ?3)",
+                params![cid, source_ref, now_ms - 5 * MS_PER_DAY],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO srs_cards (card_id, card_kind, flashcard_id, state, stability, difficulty, lapses, reps, due_epoch_ms, is_suspended, updated_ms)
+                 VALUES (?1, 'flashcard', ?2, 'review', 1.0, 5.0, ?3, 3, ?4, ?5, ?4)",
+                params![format!("srs-{cid}"), cid, lapses, now_ms - 1_000, suspended],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+
+    let snap = query_dashboard_snapshot(&mut conn, now_ms, 420).unwrap();
+    let studio_q = ash_core::studio::report(
+        &mut conn,
+        ash_core::studio::Filter {
+            cards: false,
+            ..Default::default()
+        },
+        now_ms,
+    )
+    .unwrap();
+    let studio_c = ash_core::studio::report(
+        &mut conn,
+        ash_core::studio::Filter {
+            cards: true,
+            ..Default::default()
+        },
+        now_ms,
+    )
+    .unwrap();
+
+    assert_eq!(snap.weak_question_count, 1);
+    assert_eq!(snap.leech_card_count, 1);
+    assert_eq!(snap.weak_question_count, studio_q.total as i64);
+    assert_eq!(snap.leech_card_count, studio_c.total as i64);
 }

@@ -86,6 +86,11 @@ function parseNonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null;
 }
 
+export interface StudioQuickLaunch {
+  mode: 'leeches' | 'weak_questions';
+  seq: number;
+}
+
 export interface StudioProps {
   resume: (id: string) => void;
   onOpenQuestion?: (questionId: number) => void;
@@ -93,6 +98,7 @@ export interface StudioProps {
   onDataChanged?: () => void;
   isStrictExam?: boolean;
   triggerDisabled?: boolean;
+  quickLaunch?: StudioQuickLaunch | null;
 }
 
 export function Studio({
@@ -102,10 +108,23 @@ export function Studio({
   onDataChanged,
   isStrictExam = false,
   triggerDisabled = false,
+  quickLaunch = null,
 }: StudioProps) {
   const [open, setOpen] = useState(false);
-  const closeSheet = useCallback(() => setOpen(false), []);
+  const [activeQuickLaunch, setActiveQuickLaunch] = useState<StudioQuickLaunch | null>(null);
+  const consumedQuickLaunchSeqRef = useRef<number | null>(null);
+  const closeSheet = useCallback(() => {
+    setOpen(false);
+    setActiveQuickLaunch(null);
+  }, []);
   const ref = useModal(open, closeSheet);
+  useEffect(() => {
+    if (!quickLaunch || triggerDisabled || isStrictExam) return;
+    if (consumedQuickLaunchSeqRef.current === quickLaunch.seq) return;
+    consumedQuickLaunchSeqRef.current = quickLaunch.seq;
+    setActiveQuickLaunch(quickLaunch);
+    setOpen(true);
+  }, [quickLaunch, triggerDisabled, isStrictExam]);
   return (
     <>
       <button
@@ -113,21 +132,34 @@ export function Studio({
         className="ash-btn studio-trigger min-h-touch"
         data-variant="secondary"
         disabled={triggerDisabled}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setActiveQuickLaunch(null);
+          setOpen(true);
+        }}
       >
         <ChartNoAxesColumn size={16} aria-hidden="true" />
         Điểm yếu
       </button>
       <dialog ref={ref} className="studio-dialog overlay-fullscreen" aria-label="Điểm yếu"
-        onClose={e => { if (!e.currentTarget.open) setOpen(false); }}>
+        onClose={e => {
+          if (!e.currentTarget.open) {
+            setOpen(false);
+            setActiveQuickLaunch(null);
+          }
+        }}>
         {open && (
           <Report
-            close={() => ref.current?.close ? ref.current.close() : setOpen(false)}
+            close={() => {
+              setActiveQuickLaunch(null);
+              if (ref.current?.close) ref.current.close();
+              else setOpen(false);
+            }}
             resume={resume}
             onOpenQuestion={onOpenQuestion}
             onOpenBook={onOpenBook}
             onDataChanged={onDataChanged}
             isStrictExam={isStrictExam}
+            quickLaunch={activeQuickLaunch}
           />
         )}
       </dialog>
@@ -141,6 +173,7 @@ function Report({
   onOpenBook,
   onDataChanged,
   isStrictExam = false,
+  quickLaunch = null,
 }: {
   close: () => void;
   resume: (id: string) => void;
@@ -148,6 +181,7 @@ function Report({
   onOpenBook?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onDataChanged?: () => void;
   isStrictExam?: boolean;
+  quickLaunch?: StudioQuickLaunch | null;
 }) {
   const [page, setPage] = useState<Page>();
   const [module, setModule] = useState(''),
@@ -158,7 +192,10 @@ function Report({
   const [selected, setSelected] = useState<Map<string, Row>>(new Map());
   const anchor = useRef<number | null>(null);
   const [pending, setPending] = useState(true);
-  const [cards, setCards] = useState(false);
+  const [cards, setCards] = useState(quickLaunch?.mode === 'leeches');
+  const [quickLaunching, setQuickLaunching] = useState(Boolean(quickLaunch && !isStrictExam));
+  const handledQuickLaunchRef = useRef<number | null>(null);
+  const preserveErrorOnNextReportRef = useRef(false);
   const [card, setCard] = useState<Card | null>(null);
   const [draft, setDraft] = useState('');
   const [plan, setPlan] = useState<Plan>();
@@ -363,9 +400,118 @@ function Report({
     });
   }
   useEffect(() => {
+    if (!quickLaunch) return;
+    if (handledQuickLaunchRef.current === quickLaunch.seq) return;
+    handledQuickLaunchRef.current = quickLaunch.seq;
+    if (isStrictExam) {
+      preserveErrorOnNextReportRef.current = true;
+      setQuickLaunching(false);
+      setError('Đang trong chế độ Thi thử nghiêm ngặt: khóa ôn cấp tốc.');
+      return;
+    }
+    const gen = getStoreGeneration();
+    const isCards = quickLaunch.mode === 'leeches';
+    setQuickLaunching(true);
+    preserveErrorOnNextReportRef.current = false;
+    setError('');
+    setCards(isCards);
+    void (async () => {
+      try {
+        if (isCards) {
+          const existingCard = await invoke<Card | null>('studio_card_action', {
+            action: 'get',
+            turn: 0,
+          });
+          if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+          if (existingCard) {
+            setCard(existingCard);
+            return;
+          }
+        } else {
+          const existingDraft = await ashApi.practiceGetSession();
+          if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+          if (existingDraft && existingDraft.state.session.status !== 'submitted') {
+            preserveErrorOnNextReportRef.current = true;
+            setDraft(existingDraft.state.session.id);
+            setError('Bạn đang có một phiên ôn cấp tốc câu hỏi chưa nộp. Hãy tiếp tục hoặc nộp trước khi mở lượt mới.');
+            return;
+          }
+        }
+        const filter = { asOf: null, module: '', lesson: '', offset: 0, groups: [], cards: isCards };
+        const reportPage = await invoke<Page>('studio_report', { filter });
+        if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        anchor.current = reportPage.asOf;
+        const rows = reportPage.rows.filter((r) => r.id.trim());
+        const topRows = rows.slice(0, 10);
+        if (!topRows.length) {
+          preserveErrorOnNextReportRef.current = true;
+          setPage({ ...reportPage, rows });
+          setPending(false);
+          setError(
+            isCards
+              ? 'Hiện chưa có thẻ khó nhớ cần ôn cấp tốc.'
+              : 'Hiện chưa có câu điểm yếu cần ôn cấp tốc.',
+          );
+          return;
+        }
+        const ids = topRows.map((r) => r.id);
+        const cramFilter = { asOf: reportPage.asOf, groups: [], module: '', lesson: '', cards: isCards };
+        const planResult = await invoke<Plan>('studio_cram', {
+          cards: isCards,
+          ids,
+          expected: undefined,
+          filter: cramFilter,
+        });
+        if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        if (!planResult.items.length) {
+          preserveErrorOnNextReportRef.current = true;
+          setPage({ ...reportPage, rows });
+          setPending(false);
+          setError('Các mục đã thay đổi trạng thái. Hãy chọn lại trong danh sách.');
+          return;
+        }
+        const confirmed = await invoke<Plan>('studio_cram', {
+          cards: isCards,
+          ids,
+          expected: planResult,
+          filter: cramFilter,
+        });
+        if (unmountedRef.current || !isStoreGenerationCurrent(gen)) return;
+        if (isCards) {
+          onDataChanged?.();
+          await runCardAction('get', gen);
+        } else if (confirmed.session) {
+          onDataChanged?.();
+          close();
+          resume(confirmed.session);
+        }
+      } catch (e) {
+        if (!unmountedRef.current && isStoreGenerationCurrent(gen)) {
+          preserveErrorOnNextReportRef.current = true;
+          const msg = e instanceof Error ? e.message : String(e);
+          setError(
+            msg.includes('exam_active')
+              ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi ôn cấp tốc.'
+              : formatActionErrorVi(e, 'Chưa mở được phiên ôn cấp tốc. Hãy thử lại.'),
+          );
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setQuickLaunching(false);
+        }
+      }
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickLaunch?.seq, isStrictExam]);
+  useEffect(() => {
+    if (quickLaunching) return;
     let stale = false;
     setPending(true);
-    setError('');
+    if (preserveErrorOnNextReportRef.current) {
+      preserveErrorOnNextReportRef.current = false;
+    } else {
+      setError('');
+    }
     void invoke<Page>('studio_report', {
       filter: { asOf: anchor.current, module, lesson, offset, groups, cards },
     })
@@ -389,7 +535,7 @@ function Report({
     return () => {
       stale = true;
     };
-  }, [module, lesson, offset, groups, cards]);
+  }, [module, lesson, offset, groups, cards, quickLaunching]);
   const visiblePageQuestionIdsKey = useMemo(() => {
     if (cards || pending || !page) return '';
     const unique = new Set<number>();
@@ -505,6 +651,19 @@ function Report({
     ? (page?.rows.find((row) => resolveRowQuestionId(row, false) === clozeSeed.sourceQuestionId)?.title ?? '')
     : '';
 
+  if (quickLaunching) {
+    return (
+      <div className="studio-pane" data-testid="studio-quick-launching">
+        <header>
+          <h2>Ôn cấp tốc · Không cập nhật FSRS</h2>
+          <button type="button" className="ash-btn" data-variant="ghost" onClick={close}>
+            Đóng
+          </button>
+        </header>
+        <p role="status">Đang chuẩn bị phiên ôn cấp tốc 10 mục…</p>
+      </div>
+    );
+  }
   if (card) {
     const cardSourceQuestionId = parsePositiveId(card.sourceQuestionId);
     const cardSourceBookId = parseNonEmptyString(card.bookId);
