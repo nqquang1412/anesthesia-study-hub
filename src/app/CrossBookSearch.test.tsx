@@ -3,13 +3,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { CommandPalette } from './CommandPalette';
-import { pageTitle } from './CrossBookSearch';
+import { buildCrossBookClozeSeed, pageTitle } from './CrossBookSearch';
 import type { LibraryBook } from '../lib/tauriApi';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../lib/tauriApi', () => ({ ashApi: {
   libraryListBooks: async () => [{ id:'a', title:'Giáo trình', authors:'', citationAliases:[], pageLabelOffset:15 }],
   qbankSearchFts: async () => [],
+  flashcardListDecks: async () => [{
+    id: 'deck-default', name: 'Bộ thẻ mặc định', description: null, colorToken: 'teal',
+    sortOrder: 0, isDefault: true, cardCount: 0, createdMs: 0, updatedMs: 0,
+  }],
+  flashcardCreateCard: vi.fn(),
 } }));
 
 const hit = { bookId:'a', version:'v', pageIndex:20, pageLabel:null, parts:[{text:'<b>Tê tủy sống</b>',matched:true}] };
@@ -244,4 +249,37 @@ it('RM-16d3 · nút Thử lại trong thanh trạng thái CrossBookSearch dùng 
   expect(retryBtn.dataset.variant).toBe('secondary');
   expect(retryBtn.dataset.size).toBe('sm');
   expect(retryBtn.className).not.toMatch(/\b(?:primary|secondary|ghost|icon|segmented)-btn\b|disabled:opacity-|md:min-h-/);
+});
+
+it('#534 · buildCrossBookClozeSeed và Tạo thẻ Cloze trong Preview hạ Mở trang về secondary và đóng trước khi đóng Palette', async () => {
+  expect(buildCrossBookClozeSeed({ ...hit, parts: [{ text: '   ', matched: false }] })).toBeNull();
+  const seed = buildCrossBookClozeSeed(hit, { id: 'a', title: 'Miller', authors: '', citationAliases: [], pageLabelOffset: 15 } as unknown as LibraryBook);
+  expect(seed?.sourceKind).toBe('manual');
+  expect(seed?.allowBasicToggle).toBe(true);
+  expect(seed?.extraNote).toContain('non-CDS');
+  expect(seed?.extraNote).toContain('Miller');
+
+  await type('te tuy song');
+  await wait();
+  await act(async () => button('.cb-hit').click());
+  const createBtn = host.querySelector<HTMLButtonElement>('[data-testid="cb-create-cloze-btn"]')!;
+  const openBtn = host.querySelector<HTMLButtonElement>('.cb-open-btn')!;
+  expect(createBtn).not.toBeNull();
+  expect(createBtn.dataset.variant).toBe('secondary');
+  expect(openBtn.dataset.variant).toBe('primary');
+
+  await act(async () => createBtn.click());
+  expect(host.querySelector('[data-testid="cb-cloze-drawer-wrap"]')).not.toBeNull();
+  expect(openBtn.dataset.variant).toBe('secondary');
+  expect(host.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(0);
+  expect(host.querySelector('[data-testid="cb-cloze-drawer-wrap"]')?.textContent).toContain('Lưu vào FSRS');
+
+  // dialog cancel lần 1 đóng drawer Cloze mà chưa đóng CommandPalette hay thoát chi tiết xem trước.
+  await act(async () => {
+    host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+  });
+  expect(host.querySelector('[data-testid="cb-cloze-drawer-wrap"]')).toBeNull();
+  expect(host.querySelector('.cb-preview')).not.toBeNull();
+  expect(closed).not.toHaveBeenCalled();
+  expect(openBtn.dataset.variant).toBe('primary');
 });

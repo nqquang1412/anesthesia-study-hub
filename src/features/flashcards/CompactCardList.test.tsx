@@ -464,3 +464,28 @@ it('#266 · kho chỉ còn thẻ OSCE vẫn có thanh công cụ và Tạo thẻ
   await click(box.querySelectorAll('.flashcards-decks button')[2]);
   expect(modes().classList.contains('hidden')).toBe(false);
 });
+
+it('#534 · dải Bento 4 ô KPI và khung xem trước Master–Detail cập nhật đúng theo thẻ đang chọn', async () => {
+  localStorage.clear();
+  store = [
+    card(1, { cardType: 'cloze', clozeTemplate: 'Bolus {{c1::1,5 mL/kg}}', sourceQuestionId: 42 }),
+    card(2, { cardType: 'basic', front: 'Câu thứ 2', back: 'Đáp 2', bookId: 'b1', pageIndex: 10, isSuspended: true }),
+  ];
+  await openList();
+
+  expect(box.querySelector('[data-testid="fc-kpi-cloze-image"]')?.textContent).toContain('1 Cloze · 0 Che ảnh');
+  expect(box.querySelector('[data-testid="fc-kpi-linked"]')?.textContent).toContain('1 QBank · 1 PDF');
+  expect(box.querySelector('[data-testid="fc-kpi-suspended"]')?.textContent).toContain('Tạm hoãn: 1');
+
+  const inspector = box.querySelector('[data-testid="fc-inspector-pane"]');
+  expect(inspector).not.toBeNull();
+  expect(inspector!.querySelector('[data-testid="fc-inspector-edit-btn"]')?.textContent).toContain('Chỉnh sửa thẻ này');
+  expect(inspector!.querySelector('[data-testid="fc-inspector-suspend-btn"]')?.textContent).toContain('Tạm dừng ôn thẻ');
+
+  // Chọn thẻ thứ 2 trên danh sách thường -> khung xem trước cập nhật sang Câu thứ 2 (đang tạm hoãn)
+  await act(async () => {
+    box.querySelectorAll('article')[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  expect(inspector!.textContent).toContain('Câu thứ 2');
+  expect(inspector!.querySelector('[data-testid="fc-inspector-suspend-btn"]')?.textContent).toContain('Đưa lại vào lịch ôn');
+});

@@ -1,11 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
+import { ArrowLeft, BookOpen, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryBook, NormalizedRect } from '../lib/tauriApi';
 import { bookEditions } from '../lib/bookEditions';
 import { busyButtonProps, useDelayedBusy } from '../lib/useDelayedBusy';
 import { InlineStatus } from '../components/InlineStatus';
 import { viewportWidth } from '../lib/layout';
+import { InlineClozeDrawer, type InlineClozeSeed } from '../features/flashcards/InlineClozeDrawer';
 import { clipParts } from './excerpt';
 import { Radio, RadioGroup } from '../components/RadioGroup';
 import './crossBook.css';
@@ -34,6 +35,23 @@ export function pageTitle(hit: Hit, book?: LibraryBook) {
   if (!label) return 'PDF trang ' + n;
   return 'Trang ' + label + (String(n) === label ? '' : ' · PDF ' + n);
 }
+export function buildCrossBookClozeSeed(hit: Hit, book?: LibraryBook): InlineClozeSeed | null {
+  const quotedText = hit.parts.map((p) => p.text).join('').trim();
+  if (!quotedText) return null;
+  const bookLabel = book?.title?.trim() || 'Giáo trình';
+  const loc = pageTitle(hit, book);
+  return {
+    sourceKind: 'manual',
+    allowBasicToggle: true,
+    quotedText,
+    bookId: hit.bookId,
+    bookTitle: book?.title ?? null,
+    pageIndex: hit.pageIndex,
+    basicFrontDefault: `${bookLabel} — ${loc}`,
+    basicBackDefault: quotedText,
+    extraNote: `Nguồn trích dẫn: ${bookLabel} · ${loc} · Học liệu tham khảo, không thay thế phán đoán lâm sàng (non-CDS).`,
+  };
+}
 function message(e: unknown) {
   switch (String(e)) {
     case 'exam_active': return 'Tìm trong giáo trình tạm khóa khi đang thi.';
@@ -55,6 +73,7 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
   const [detail, showDetail] = useState(false);
   const [revision, refresh] = useState(0);
   const [opening, setOpening] = useState(false);
+  const [clozeOpen, setClozeOpen] = useState(false);
   const openingId = useRef(0);
   const [retrying, setRetrying] = useState(false);
   const request = useRef(0);
@@ -68,6 +87,7 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
       setRetrying(false);
       openingId.current++;
       setExpanded(false);
+      setClozeOpen(false);
       filter('');
       setStatus(undefined);
       setProblem('');
@@ -122,6 +142,7 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
   useEffect(() => {
     setResults(undefined);
     setOpening(false);
+    setClozeOpen(false);
     setBusy(false);
     showDetail(false);
     select('');
@@ -148,8 +169,12 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
   // Khi rời danh sách hoặc đổi truy vấn, bỏ cả yêu cầu mở trang đang chờ.
   useEffect(() => {
     setOpening(false);
+    setClozeOpen(false);
     return () => { openingId.current++; };
   }, [expanded, active, trimmed, scope, generation]);
+  useEffect(() => {
+    setClozeOpen(false);
+  }, [selected]);
 
   const open = async () => {
     if (!target || opening || busy || !expanded) return;
@@ -180,13 +205,17 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
     if (viewportWidth() < 1024) { showDetail(true); (document.activeElement as HTMLElement)?.blur(); }
   };
   const back = () => {
+    if (clozeOpen) {
+      setClozeOpen(false);
+      return true;
+    }
     if (!expanded || !detail || viewportWidth() >= 1024) return false;
     openingId.current++;
     showDetail(false);
     return true;
   };
   function navigate(k: string) {
-    if (!expanded || !current) return false;
+    if (clozeOpen || !expanded || !current) return false;
     if (k === 'Enter') { void open(); return true; }
     if (!['ArrowDown', 'ArrowUp'].includes(k)) return false;
     const next = hits[(hits.indexOf(current) + (k === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length];
@@ -196,14 +225,20 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
     return true;
   }
   return { active, expanded, setExpanded, bookId, filter, status, problem, busy, detail, retrying,
+    clozeOpen, setClozeOpen,
     hits, current, target, choose, back, open, opening, navigate, retry, results,
     loadMore: () => search(results?.nextCursor ?? null), reload: () => refresh(i => i + 1) };
 }
 type Model = ReturnType<typeof useCrossBook>;
-type Props = { model: Model; books: LibraryBook[] };
+type Props = { model: Model; books: LibraryBook[]; strictExam?: boolean; onDataChanged?: () => void };
 
-function Preview({ model, books }: Props) {
+function Preview({ model, books, strictExam = false, onDataChanged }: Props) {
   const { current, target } = model;
+  const book = books.find(b => b.id === current?.bookId);
+  const clozeSeed = useMemo(
+    () => (current && !strictExam ? buildCrossBookClozeSeed(current, book) : null),
+    [current, book, strictExam],
+  );
   const [image, setImage] = useState<{ url: string; rects: NormalizedRect[] }>();
   const [failed, setFailed] = useState(false);
   const showOpenBusy = useDelayedBusy(model.opening, { resetImmediate: Boolean(model.problem) });
@@ -228,24 +263,50 @@ function Preview({ model, books }: Props) {
     return () => { disposed = true; window.clearTimeout(timer); if (url) URL.revokeObjectURL(url); };
   }, [target]);
   if (!current) return null;
-  const book = books.find(b => b.id === current.bookId);
   return <section className="cb-preview" aria-label="Xem trước trang PDF">
     <div className="cb-heading">
       <button type="button" className="ash-btn cb-back" data-variant="ghost" data-size="icon" aria-label="Về danh sách" onClick={model.back}>
         <ArrowLeft size={20} aria-hidden="true" />
       </button>
       <div className="min-w-0 flex-1"><strong className="block truncate">{book?.title}</strong>{pageTitle(current, book)}</div>
-      <button
-        type="button"
-        className="ash-btn cb-open-btn"
-        data-variant="primary"
-        disabled={model.opening || model.busy}
-        {...busyButtonProps(showOpenBusy)}
-        onClick={model.open}
-      >
-        Mở trang
-      </button>
+      <div className="cb-heading-actions">
+        {clozeSeed && (
+          <button
+            type="button"
+            className="ash-btn min-h-touch"
+            data-variant="secondary"
+            data-testid="cb-create-cloze-btn"
+            onClick={() => model.setClozeOpen((prev) => !prev)}
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span>Tạo thẻ Cloze</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="ash-btn cb-open-btn min-h-touch"
+          data-variant={model.clozeOpen && clozeSeed ? 'secondary' : 'primary'}
+          disabled={model.opening || model.busy}
+          {...busyButtonProps(showOpenBusy)}
+          onClick={model.open}
+        >
+          Mở trang
+        </button>
+      </div>
     </div>
+    {model.clozeOpen && clozeSeed && (
+      <div className="cb-cloze-wrap" data-testid="cb-cloze-drawer-wrap">
+        <InlineClozeDrawer
+          seed={clozeSeed}
+          compact={true}
+          onClose={() => model.setClozeOpen(false)}
+          onSaved={() => {
+            model.setClozeOpen(false);
+            onDataChanged?.();
+          }}
+        />
+      </div>
+    )}
     <div ref={scroll} className="cb-page" tabIndex={0}>
       {failed ? <p>Chưa thể xem trước. Bạn vẫn có thể mở trang trong Thư viện.</p> : image ?
         <div className="relative">
@@ -289,7 +350,7 @@ export function CrossBookToolbar({ model: m, books }: Props) {
   </div>;
 }
 
-export function CrossBookPanel({ model: m, books }: Props) {
+export function CrossBookPanel({ model: m, books, strictExam = false, onDataChanged }: Props) {
   const { results } = m;
   const wide = useWide();
   const editions = useMemo(() => bookEditions(books), [books]);
@@ -313,7 +374,7 @@ export function CrossBookPanel({ model: m, books }: Props) {
         </div>
         {m.expanded && results?.nextCursor && <button type="button" className="ash-btn cb-more" data-variant="secondary" disabled={m.busy} onClick={m.loadMore}>Xem thêm</button>}
       </div>
-      {m.expanded && m.current && (wide || m.detail) && <Preview key={key(m.current) + '/' + results?.requestId} model={m} books={books} />}
+      {m.expanded && m.current && (wide || m.detail) && <Preview key={key(m.current) + '/' + results?.requestId} model={m} books={books} strictExam={strictExam} onDataChanged={onDataChanged} />}
   </div>;
 }
 

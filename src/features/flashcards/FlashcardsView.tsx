@@ -289,6 +289,7 @@ export function FlashcardsView({
     }
   }, [queueCounts, onDueCountChange]);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(initialCardId);
+  const [inspectedCardId, setInspectedCardId] = useState<string | null>(initialCardId);
   const ratingsFocus = useRatingsFocus();
   const changeScreen = useScreenChange([mode, isLoading, dueQueue[0]?.card.id].join());
   const [submittingRating, setSubmittingRating] = useState<SrsRatingCode | null>(null);
@@ -975,10 +976,34 @@ export function FlashcardsView({
     : exactBackendRemaining !== null && exactBackendRemaining >= dueQueue.length
       ? exactBackendRemaining
       : `${dueQueue.length}+`;
+  const displayDueLabel =
+    typeof displayDueCount === 'number' ? displayDueCount.toLocaleString('vi-VN') : displayDueCount;
   const suspendedCount =
     selectedDeckId === null && queueCounts?.flashcardSuspendedCount !== undefined
       ? queueCounts.flashcardSuspendedCount
       : cards.filter((c) => c.isSuspended).length;
+  const bentoStats = useMemo(() => {
+    let clozeOnly = 0;
+    let occlusionOnly = 0;
+    let qbankLinked = 0;
+    let pdfLinked = 0;
+    let linkedTotal = 0;
+    for (const c of cards) {
+      const img = isImage(c.sourceRef);
+      if (img) occlusionOnly += 1;
+      else if (c.cardType === 'cloze') clozeOnly += 1;
+      const hasQ = c.sourceQuestionId !== null;
+      const hasPdf = c.bookId !== null && c.pageIndex !== null;
+      if (hasQ) qbankLinked += 1;
+      if (hasPdf) pdfLinked += 1;
+      if (hasQ || hasPdf) linkedTotal += 1;
+    }
+    return { clozeOnly, occlusionOnly, qbankLinked, pdfLinked, linkedTotal };
+  }, [cards]);
+  const inspectedCard = useMemo(
+    () => shownCards.find((c) => c.id === (inspectedCardId ?? focusedCardId)) ?? shownCards[0] ?? null,
+    [shownCards, inspectedCardId, focusedCardId],
+  );
 
   const handleSelectDeck = (nextDeckId: string | null) => {
     setConfirmDeleteDeckId(null);
@@ -1184,11 +1209,6 @@ export function FlashcardsView({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h1>Thẻ ghi nhớ</h1>
-            <div
-              className={`fc-text-secondary flex flex-wrap items-center gap-3 text-body num ${totalCardsCount === 0 ? 'hidden' : ''}`}
-            >
-              <span>Tạm hoãn: {suspendedCount}</span>
-            </div>
           </div>
 
           <div className={`flashcards-modes flex flex-wrap items-center gap-2 ${totalCardsCount === 0 ? 'hidden' : ''}`}>
@@ -1228,6 +1248,37 @@ export function FlashcardsView({
             </button>
           </div>
         </div>
+
+        {totalCardsCount > 0 && !mobileReview && (
+          <div className="fc-bento-strip" data-testid="fc-bento-strip" aria-label="Thống kê thẻ FSRS-5">
+            <div className="fc-bento-kpi" data-testid="fc-kpi-due">
+              <span className="fc-kpi-label">Đến hạn hôm nay</span>
+              <strong className="fc-kpi-val num fc-kpi-due">{displayDueLabel}</strong>
+              <span className="fc-kpi-sub">Sẵn sàng ôn tập</span>
+            </div>
+            <div className="fc-bento-kpi" data-testid="fc-kpi-cloze-image">
+              <span className="fc-kpi-label">Cloze &amp; Che ảnh</span>
+              <strong className="fc-kpi-val num">{(bentoStats.clozeOnly + bentoStats.occlusionOnly).toLocaleString('vi-VN')}</strong>
+              <span className="fc-kpi-sub num">
+                {bentoStats.clozeOnly.toLocaleString('vi-VN')} Cloze · {bentoStats.occlusionOnly.toLocaleString('vi-VN')} Che ảnh
+                {hasMoreCards ? ' (đã tải)' : ''}
+              </span>
+            </div>
+            <div className="fc-bento-kpi" data-testid="fc-kpi-linked">
+              <span className="fc-kpi-label">Gắn nguồn học liệu</span>
+              <strong className="fc-kpi-val num">{bentoStats.linkedTotal.toLocaleString('vi-VN')}</strong>
+              <span className="fc-kpi-sub num">
+                {bentoStats.qbankLinked.toLocaleString('vi-VN')} QBank · {bentoStats.pdfLinked.toLocaleString('vi-VN')} PDF
+                {hasMoreCards ? ' (đã tải)' : ''}
+              </span>
+            </div>
+            <div className="fc-bento-kpi" data-testid="fc-kpi-suspended">
+              <span className="fc-kpi-label">Tạm hoãn<span className="sr-only">: </span></span>
+              <strong className="fc-kpi-val num">{suspendedCount.toLocaleString('vi-VN')}</strong>
+              <span className="fc-kpi-sub">Ngoài hàng đợi ôn</span>
+            </div>
+          </div>
+        )}
 
         <div
           className={`fc-border flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${deckControlsVisible ? '' : 'hidden'}`}
@@ -1955,37 +2006,45 @@ export function FlashcardsView({
             )}
           </div>
 
-          {compact ? (
-            <>
-              <CompactCardList
-                key={`${selectedDeckId}|${statusFilter}|${searchQuery}`}
-                cards={shownCards}
-                showDeck={decks.length > 1}
-                focusedCardId={focusedCardId}
-                fallbackFocusRef={searchInputRef}
-                deleteProgress={deleteProgress}
-                onDelete={handleDeleteCards}
-                onSelectionChange={() => setFocusedCardId(null)}
-                renderActions={(card) => renderCardActions(card, cardSummary(card.front, cards.indexOf(card)))}
-              >
-                {emptyList}
-              </CompactCardList>
-              {shownCards.length > 0 && scanStatus}
-              {shownCards.length > 0 && loadMoreRow}
-            </>
-          ) : shownCards.length === 0 ? emptyList : (
-            <div className="flex flex-col gap-3">
-              {shownCards.map((card, index) => {
-                const isFocused = focusedCardId === card.id;
-                const isImageCard = isImage(card.sourceRef);
-                const summary = cardSummary(card.front, index);
-                return (
-                  <article
-                    key={card.id}
-                    aria-label={summary}
-                    data-focused-card={isFocused ? 'true' : undefined}
-                    className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}`}
+          <div className="fc-browse-grid">
+            <div className="fc-browse-main min-w-0">
+              {compact ? (
+                <>
+                  <CompactCardList
+                    key={`${selectedDeckId}|${statusFilter}|${searchQuery}`}
+                    cards={shownCards}
+                    showDeck={decks.length > 1}
+                    focusedCardId={focusedCardId}
+                    fallbackFocusRef={searchInputRef}
+                    deleteProgress={deleteProgress}
+                    onDelete={handleDeleteCards}
+                    onSelectionChange={() => setFocusedCardId(null)}
+                    onActiveCardChange={setInspectedCardId}
+                    renderActions={(card) => renderCardActions(card, cardSummary(card.front, cards.indexOf(card)))}
                   >
+                    {emptyList}
+                  </CompactCardList>
+                  {shownCards.length > 0 && scanStatus}
+                  {shownCards.length > 0 && loadMoreRow}
+                </>
+              ) : shownCards.length === 0 ? emptyList : (
+                <div className="flex flex-col gap-3">
+                  {shownCards.map((card, index) => {
+                    const isFocused = focusedCardId === card.id;
+                    const isImageCard = isImage(card.sourceRef);
+                    const summary = cardSummary(card.front, index);
+                    return (
+                      <article
+                        key={card.id}
+                        aria-label={summary}
+                        data-focused-card={isFocused ? 'true' : undefined}
+                        onClick={(e) => {
+                          if (!(e.target instanceof Element && e.target.closest('button, a, input'))) {
+                            setInspectedCardId(card.id);
+                          }
+                        }}
+                        className={`fc-card-surface flex flex-col gap-3 rounded-xl border p-4${isFocused ? ' is-focused' : ''}`}
+                      >
                     <div className="flex flex-wrap items-center gap-2 text-label">
                       {decks.length > 1 && (
                         <span className="fc-deck-badge rounded-sm px-2 py-0.5 font-medium">
@@ -2102,6 +2161,166 @@ export function FlashcardsView({
               {loadMoreRow}
             </div>
           )}
+            </div>
+            {shownCards.length > 0 && inspectedCard && (() => {
+              const insIsImage = isImage(inspectedCard.sourceRef);
+              const insStationId = stationId(inspectedCard.sourceRef);
+              return (
+                <aside
+                  className="fc-inspector-pane ash-paper-surface"
+                  aria-label="Xem trước thẻ đang chọn"
+                  data-testid="fc-inspector-pane"
+                >
+                  <div className="fc-inspector-head">
+                    <h2>Xem trước thẻ</h2>
+                    <span className="fc-deck-badge rounded-sm px-2 py-0.5 text-label font-medium">
+                      {cardTypeLabel(inspectedCard)}
+                    </span>
+                  </div>
+                  <div className="fc-inspector-meta">
+                    {decks.length > 1 && (
+                      <span className="fc-deck-badge rounded-sm px-2 py-0.5 text-label font-medium">
+                        {inspectedCard.deckName}
+                      </span>
+                    )}
+                    {inspectedCard.isSuspended && (
+                      <span className="fc-suspended-badge rounded-sm px-2 py-0.5 text-label font-medium">
+                        Đang tạm hoãn
+                      </span>
+                    )}
+                  </div>
+                  <div className="fc-inspector-body reading-copy">
+                    {insIsImage ? (
+                      <>
+                        {compact ? (
+                          <OcclusionThumbnail card={inspectedCard} />
+                        ) : (
+                          <p className="fc-ins-note">
+                            Thẻ che vùng ảnh — ảnh thu nhỏ hiển thị ở dòng thẻ bên cạnh. Bấm &ldquo;Chỉnh sửa thẻ này&rdquo; để xem toàn bộ vùng che.
+                          </p>
+                        )}
+                        <p className="fc-ins-text">{inspectedCard.front}</p>
+                        {inspectedCard.back && <p className="fc-ins-sub">{inspectedCard.back}</p>}
+                      </>
+                    ) : inspectedCard.cardType === 'cloze' ? (
+                      <div className="fc-ins-text">
+                        <ClozeContentText
+                          template={inspectedCard.clozeTemplate ?? inspectedCard.front}
+                          revealed={true}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <p className="fc-ins-text">{inspectedCard.front}</p>
+                        {inspectedCard.back && <p className="fc-ins-sub">{inspectedCard.back}</p>}
+                      </>
+                    )}
+                    {inspectedCard.extraNote && (
+                      <p className="fc-ins-note">{inspectedCard.extraNote}</p>
+                    )}
+                    {!insIsImage && inspectedCard.imageRefs.length > 0 && (
+                      <div className="fc-media-grid">
+                        {inspectedCard.imageRefs.map((ref) => {
+                          const mediaUrl = safeBuildFlashcardMediaUrl(ref.sha256);
+                          if (!mediaUrl) return null;
+                          return (
+                            <img
+                              key={ref.sha256}
+                              src={mediaUrl}
+                              alt={ref.caption ?? 'Ảnh đính kèm thẻ ghi nhớ'}
+                              className="fc-border h-20 rounded-lg border object-contain"
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <div className="fc-inspector-actions">
+                    {inspectedCard.sourceQuestionId !== null && onJumpToQuestion && (
+                      <button
+                        type="button"
+                        data-testid="fc-inspector-qbank-btn"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
+                        data-size="sm"
+                        onClick={() => onJumpToQuestion(inspectedCard.sourceQuestionId!)}
+                      >
+                        <ExternalLink size={16} aria-hidden="true" />
+                        <span>Xem câu hỏi QBank</span>
+                      </button>
+                    )}
+                    {inspectedCard.bookId !== null && inspectedCard.pageIndex !== null && onJumpToLibrary && (
+                      <button
+                        type="button"
+                        data-testid="fc-inspector-pdf-btn"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
+                        data-size="sm"
+                        onClick={() => onJumpToLibrary(inspectedCard.bookId!, inspectedCard.pageIndex!, inspectedCard.sourceHighlightId)}
+                      >
+                        <BookOpen size={16} aria-hidden="true" />
+                        <span>Xem PDF trích dẫn</span>
+                      </button>
+                    )}
+                    {insStationId && onOpenStation ? (
+                      <button
+                        type="button"
+                        data-testid="fc-inspector-osce-btn"
+                        className="ash-btn min-h-touch"
+                        data-variant="secondary"
+                        data-size="sm"
+                        onClick={() => onOpenStation(insStationId)}
+                      >
+                        <span>Xem lưu đồ OSCE gốc</span>
+                      </button>
+                    ) : !insStationId && (
+                      <>
+                        <button
+                          type="button"
+                          data-testid="fc-inspector-edit-btn"
+                          className="ash-btn min-h-touch"
+                          data-variant="secondary"
+                          data-size="sm"
+                          onClick={() => {
+                            if (compact) setFocusedCardId(inspectedCard.id);
+                            if (isImage(inspectedCard.sourceRef)) {
+                              setImageEdit(inspectedCard.id);
+                              return;
+                            }
+                            setEditingCard(inspectedCard);
+                            setIsEditorOpen(true);
+                          }}
+                        >
+                          <Edit3 size={16} aria-hidden="true" />
+                          <span>Chỉnh sửa thẻ này</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="fc-inspector-suspend-btn"
+                          className="ash-btn min-h-touch"
+                          data-variant="secondary"
+                          data-size="sm"
+                          onClick={() => void handleToggleSuspendCard(inspectedCard)}
+                        >
+                          {inspectedCard.isSuspended ? (
+                            <>
+                              <PlayCircle size={16} aria-hidden="true" />
+                              <span>Đưa lại vào lịch ôn</span>
+                            </>
+                          ) : (
+                            <>
+                              <PauseCircle size={16} aria-hidden="true" />
+                              <span>Tạm dừng ôn thẻ</span>
+                            </>
+                          )}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </aside>
+              );
+            })()}
+          </div>
         </section>
       )}
 

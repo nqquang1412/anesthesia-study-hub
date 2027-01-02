@@ -42,6 +42,7 @@ export interface CommandPaletteProps {
   serifReading: boolean;
   strictExam?: boolean;
   onOpenContentSettings?: () => void;
+  onDataChanged?: () => void;
 }
 
 interface PaletteItem {
@@ -91,6 +92,7 @@ export function CommandPalette({
   serifReading,
   strictExam = false,
   onOpenContentSettings,
+  onDataChanged,
 }: CommandPaletteProps) {
   const dialogRef = useModal(isOpen);
   const showShortcuts = useContext(ShortcutsContext);
@@ -705,7 +707,7 @@ export function CommandPalette({
         </div>
       )}
       <div className={inBooks ? 'cmd-books' : 'cmd-list'}>
-        {pdf.active && <CrossBookPanel model={pdf} books={books} />}
+        {pdf.active && <CrossBookPanel model={pdf} books={books} strictExam={strictExam} onDataChanged={onDataChanged} />}
         {!inBooks && <>
         <div id="cmd-results" role="listbox" aria-label="Kết quả tìm nhanh" className="cmd-results-list">
           {items.map((item, idx) => {

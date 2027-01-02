@@ -103,3 +103,17 @@ dialog.cmd-dialog.cb-expanded {
   .cb-toolbar select { max-width: 100%; }
   .cb-heading .cb-open-btn { flex-shrink: 0; max-width: 48%; }
 }
+.cb-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  flex-shrink: 0;
+}
+.cb-cloze-wrap {
+  padding: var(--space-8) var(--space-10);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  max-height: 55%;
+  overflow-y: auto;
+}

@@ -2080,6 +2080,7 @@ export function App() {
             theme={theme}
             serifReading={serifReading}
             strictExam={isExamFocused}
+            onDataChanged={notifyDataChanged}
           />
         </Suspense>
       )}
