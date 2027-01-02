@@ -8,7 +8,8 @@ pub use citation_resolver::{
     split_reference_sources,
 };
 pub use study_links::{
-    BookFlashcardStudyLink, BookQuestionStudyLink, BookStudyLinksSnapshot, list_book_study_links,
+    BookFlashcardStudyLink, BookQuestionStudyLink, BookStudyLinksSeed, BookStudyLinksSnapshot,
+    finalize_book_study_links, list_book_study_links, load_book_study_links_seed,
 };
 pub use term_index::{
     KnowledgeError, KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, TermEvidenceItem,

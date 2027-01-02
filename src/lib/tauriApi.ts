@@ -637,6 +637,7 @@ export interface BookQuestionStudyLink {
 export interface BookFlashcardStudyLink {
   flashcardId: string;
   cardType: string;
+  isOcclusion?: boolean;
   frontPreview: string;
   sourceKind: string;
   pageIndex: number | null;

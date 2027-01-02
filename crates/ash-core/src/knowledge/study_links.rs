@@ -32,6 +32,8 @@ pub struct BookQuestionStudyLink {
 pub struct BookFlashcardStudyLink {
     pub flashcard_id: String,
     pub card_type: String,
+    #[serde(default)]
+    pub is_occlusion: bool,
     pub front_preview: String,
     pub source_kind: String,
     pub page_index: Option<u32>,
@@ -226,27 +228,55 @@ fn resolve_queries_for_book(
         .collect()
 }
 
-pub fn list_book_study_links(
+struct RawFlashcardCandidate {
+    flashcard_id: String,
+    card_type: String,
+    is_occlusion: bool,
+    front: String,
+    source_kind: String,
+    source_highlight_id: Option<String>,
+    highlight_page_raw: Option<i64>,
+    source_question_id: Option<i64>,
+    due_epoch_ms: Option<i64>,
+    lapses: i64,
+}
+
+pub struct BookStudyLinksSeed {
+    book_id: String,
+    target_book: Option<LibraryBookRecord>,
+    attempt_stats: HashMap<i64, AttemptStats>,
+    pending_questions: Vec<PendingQuestionMatch>,
+    query_keys: BTreeMap<(Option<String>, Option<String>), usize>,
+    unique_queries: Vec<(Option<String>, Option<String>)>,
+    raw_flashcards: Vec<RawFlashcardCandidate>,
+}
+
+/// Loads all SQLite inputs required to build reverse PDF study links so the caller can release
+/// the DB mutex before invoking `PdfEngine`.
+pub fn load_book_study_links_seed(
     conn: &Connection,
     book_id: &str,
-    pdf_engine: Option<&PdfEngine>,
-) -> Result<BookStudyLinksSnapshot, String> {
+) -> Result<BookStudyLinksSeed, String> {
     let trimmed_book_id = book_id.trim();
     if trimmed_book_id.is_empty() {
         return Err("missing_book_id".into());
     }
     let books = list_library_books(conn).map_err(|e| e.to_string())?;
-    let Some(target_book) = books.iter().find(|b| b.id == trimmed_book_id) else {
-        return Ok(BookStudyLinksSnapshot {
+    let Some(target_book) = books.iter().find(|b| b.id == trimmed_book_id).cloned() else {
+        return Ok(BookStudyLinksSeed {
             book_id: trimmed_book_id.to_string(),
-            questions: Vec::new(),
-            flashcards: Vec::new(),
+            target_book: None,
+            attempt_stats: HashMap::new(),
+            pending_questions: Vec::new(),
+            query_keys: BTreeMap::new(),
+            unique_queries: Vec::new(),
+            raw_flashcards: Vec::new(),
         });
     };
 
     let attempt_stats = load_attempt_stats(conn)?;
 
-    let mut pending: Vec<PendingQuestionMatch> = Vec::new();
+    let mut pending_questions: Vec<PendingQuestionMatch> = Vec::new();
     let mut query_keys: BTreeMap<(Option<String>, Option<String>), usize> = BTreeMap::new();
     let mut unique_queries: Vec<(Option<String>, Option<String>)> = Vec::new();
 
@@ -294,7 +324,7 @@ pub fn list_book_study_links(
                 });
             }
 
-            pending.push(PendingQuestionMatch {
+            pending_questions.push(PendingQuestionMatch {
                 question_id,
                 external_id,
                 stem_preview: truncate_chars(&stem, MAX_PREVIEW_CHARS),
@@ -307,12 +337,76 @@ pub fn list_book_study_links(
         }
     }
 
-    let resolved_unique = resolve_queries_for_book(target_book, &unique_queries, pdf_engine);
+    let mut raw_flashcards: Vec<RawFlashcardCandidate> = Vec::new();
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT f.id, f.card_type,
+                        json_type(f.source_ref_json, '$.occlusion') IS NOT NULL,
+                        f.front, f.source_kind,
+                        f.source_highlight_id, h.page_index,
+                        f.source_question_id, s.due_epoch_ms, s.lapses
+                 FROM flashcards AS f
+                 JOIN flashcard_decks AS d ON d.id = f.deck_id
+                 LEFT JOIN srs_cards AS s
+                   ON s.flashcard_id = f.id AND s.card_kind = 'flashcard'
+                 LEFT JOIN library_highlights AS h
+                   ON h.id = f.source_highlight_id
+                  AND h.deleted_at_ms IS NULL
+                  AND h.book_id = ?1
+                 WHERE f.deleted_at_ms IS NULL
+                   AND d.deleted_at_ms IS NULL
+                   AND json_type(f.source_ref_json, '$.osce') IS NULL
+                   AND (h.book_id = ?1 OR f.source_question_id IS NOT NULL)",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut rows = stmt.query([trimmed_book_id]).map_err(|e| e.to_string())?;
+        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+            raw_flashcards.push(RawFlashcardCandidate {
+                flashcard_id: row.get(0).map_err(|e| e.to_string())?,
+                card_type: row.get(1).map_err(|e| e.to_string())?,
+                is_occlusion: row.get::<_, i64>(2).map_err(|e| e.to_string())? != 0,
+                front: row.get(3).map_err(|e| e.to_string())?,
+                source_kind: row.get(4).map_err(|e| e.to_string())?,
+                source_highlight_id: row.get(5).map_err(|e| e.to_string())?,
+                highlight_page_raw: row.get(6).map_err(|e| e.to_string())?,
+                source_question_id: row.get(7).map_err(|e| e.to_string())?,
+                due_epoch_ms: row.get(8).map_err(|e| e.to_string())?,
+                lapses: row.get::<_, Option<i64>>(9).map_err(|e| e.to_string())?.unwrap_or(0),
+            });
+        }
+    }
+
+    Ok(BookStudyLinksSeed {
+        book_id: trimmed_book_id.to_string(),
+        target_book: Some(target_book),
+        attempt_stats,
+        pending_questions,
+        query_keys,
+        unique_queries,
+        raw_flashcards,
+    })
+}
+
+/// Resolves citations using `PdfEngine` (no DB lock needed) and assembles the study-links snapshot.
+pub fn finalize_book_study_links(
+    seed: BookStudyLinksSeed,
+    pdf_engine: Option<&PdfEngine>,
+) -> BookStudyLinksSnapshot {
+    let Some(target_book) = seed.target_book else {
+        return BookStudyLinksSnapshot {
+            book_id: seed.book_id,
+            questions: Vec::new(),
+            flashcards: Vec::new(),
+        };
+    };
+
+    let resolved_unique = resolve_queries_for_book(&target_book, &seed.unique_queries, pdf_engine);
     let max_page_idx = target_book.page_count.saturating_sub(1);
 
     let mut question_location: HashMap<i64, (Option<u32>, Option<String>, bool)> = HashMap::new();
-    let mut questions: Vec<BookQuestionStudyLink> = Vec::with_capacity(pending.len());
-    for item in pending {
+    let mut questions: Vec<BookQuestionStudyLink> = Vec::with_capacity(seed.pending_questions.len());
+    for item in seed.pending_questions {
         let (page_index, page_approximate) = if let Some(pdf_num) = item.pdf_page
             && pdf_num >= 1
         {
@@ -320,7 +414,8 @@ pub fn list_book_study_links(
             (Some(pdf_num.saturating_sub(1).min(max_page_idx)), out_of_bounds)
         } else if item.printed_page.is_some() || item.chapter_hint.is_some() {
             let key = (item.printed_page.clone(), item.chapter_hint.clone());
-            match query_keys
+            match seed
+                .query_keys
                 .get(&key)
                 .and_then(|&idx| resolved_unique.get(idx))
                 .copied()
@@ -333,7 +428,7 @@ pub fn list_book_study_links(
             (None, false)
         };
 
-        let stats = attempt_stats.get(&item.question_id);
+        let stats = seed.attempt_stats.get(&item.question_id);
         question_location.insert(
             item.question_id,
             (page_index, item.chapter_hint.clone(), page_approximate),
@@ -370,79 +465,49 @@ pub fn list_book_study_links(
 
     // Deduplicate flashcards by id, preferring direct library_highlight links over inherited QBank links.
     let mut flashcards_by_id: HashMap<String, BookFlashcardStudyLink> = HashMap::new();
-    {
-        let mut stmt = conn
-            .prepare(
-                "SELECT f.id, f.card_type, f.front, f.source_kind,
-                        f.source_highlight_id, h.page_index,
-                        f.source_question_id, s.due_epoch_ms, s.lapses
-                 FROM flashcards AS f
-                 JOIN flashcard_decks AS d ON d.id = f.deck_id
-                 LEFT JOIN srs_cards AS s
-                   ON s.flashcard_id = f.id AND s.card_kind = 'flashcard'
-                 LEFT JOIN library_highlights AS h
-                   ON h.id = f.source_highlight_id AND h.deleted_at_ms IS NULL
-                 WHERE f.deleted_at_ms IS NULL
-                   AND d.deleted_at_ms IS NULL
-                   AND json_type(f.source_ref_json, '$.osce') IS NULL
-                   AND (h.book_id = ?1 OR f.source_question_id IS NOT NULL)",
-            )
-            .map_err(|e| e.to_string())?;
-        let mut rows = stmt.query([trimmed_book_id]).map_err(|e| e.to_string())?;
-        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-            let flashcard_id: String = row.get(0).map_err(|e| e.to_string())?;
-            let card_type: String = row.get(1).map_err(|e| e.to_string())?;
-            let front: String = row.get(2).map_err(|e| e.to_string())?;
-            let source_kind: String = row.get(3).map_err(|e| e.to_string())?;
-            let source_highlight_id: Option<String> = row.get(4).map_err(|e| e.to_string())?;
-            let highlight_page_raw: Option<i64> = row.get(5).map_err(|e| e.to_string())?;
-            let source_question_id: Option<i64> = row.get(6).map_err(|e| e.to_string())?;
-            let due_epoch_ms: Option<i64> = row.get(7).map_err(|e| e.to_string())?;
-            let lapses: i64 = row.get::<_, Option<i64>>(8).map_err(|e| e.to_string())?.unwrap_or(0);
-
-            let direct_highlight_page = highlight_page_raw.map(|pg| {
-                let raw_u32 = u32::try_from(pg.max(0)).unwrap_or(0);
-                if target_book.page_count > 0 {
-                    raw_u32.min(max_page_idx)
-                } else {
-                    raw_u32
-                }
-            });
-
-            let linked_q = source_question_id.and_then(|qid| question_location.get(&qid));
-            if direct_highlight_page.is_none() && linked_q.is_none() {
-                continue;
-            }
-
-            let (page_index, chapter_hint, page_approximate) = if let Some(pg) = direct_highlight_page {
-                (Some(pg), linked_q.and_then(|q| q.1.clone()), false)
-            } else if let Some((pg, ch, approx)) = linked_q {
-                (*pg, ch.clone(), *approx)
+    for raw in seed.raw_flashcards {
+        let direct_highlight_page = raw.highlight_page_raw.map(|pg| {
+            let raw_u32 = u32::try_from(pg.max(0)).unwrap_or(0);
+            if target_book.page_count > 0 {
+                raw_u32.min(max_page_idx)
             } else {
-                (None, None, false)
-            };
-
-            let link = BookFlashcardStudyLink {
-                flashcard_id: flashcard_id.clone(),
-                card_type,
-                front_preview: format_flashcard_front_preview(&front),
-                source_kind,
-                page_index,
-                chapter_hint,
-                page_approximate,
-                source_highlight_id: direct_highlight_page
-                    .and(source_highlight_id),
-                source_question_id,
-                due_epoch_ms,
-                lapses,
-            };
-
-            let replace = flashcards_by_id.get(&flashcard_id).is_none_or(|prev| {
-                prev.source_highlight_id.is_none() && link.source_highlight_id.is_some()
-            });
-            if replace {
-                flashcards_by_id.insert(flashcard_id, link);
+                raw_u32
             }
+        });
+
+        let linked_q = raw.source_question_id.and_then(|qid| question_location.get(&qid));
+        if direct_highlight_page.is_none() && linked_q.is_none() {
+            continue;
+        }
+
+        let (page_index, chapter_hint, page_approximate) = if let Some(pg) = direct_highlight_page {
+            (Some(pg), linked_q.and_then(|q| q.1.clone()), false)
+        } else if let Some((pg, ch, approx)) = linked_q {
+            (*pg, ch.clone(), *approx)
+        } else {
+            (None, None, false)
+        };
+
+        let link = BookFlashcardStudyLink {
+            flashcard_id: raw.flashcard_id.clone(),
+            card_type: raw.card_type,
+            is_occlusion: raw.is_occlusion,
+            front_preview: format_flashcard_front_preview(&raw.front),
+            source_kind: raw.source_kind,
+            page_index,
+            chapter_hint,
+            page_approximate,
+            source_highlight_id: direct_highlight_page.and(raw.source_highlight_id),
+            source_question_id: raw.source_question_id,
+            due_epoch_ms: raw.due_epoch_ms,
+            lapses: raw.lapses,
+        };
+
+        let replace = flashcards_by_id.get(&raw.flashcard_id).is_none_or(|prev| {
+            prev.source_highlight_id.is_none() && link.source_highlight_id.is_some()
+        });
+        if replace {
+            flashcards_by_id.insert(raw.flashcard_id, link);
         }
     }
 
@@ -460,11 +525,20 @@ pub fn list_book_study_links(
             ))
     });
 
-    Ok(BookStudyLinksSnapshot {
-        book_id: trimmed_book_id.to_string(),
+    BookStudyLinksSnapshot {
+        book_id: seed.book_id,
         questions,
         flashcards,
-    })
+    }
+}
+
+pub fn list_book_study_links(
+    conn: &Connection,
+    book_id: &str,
+    pdf_engine: Option<&PdfEngine>,
+) -> Result<BookStudyLinksSnapshot, String> {
+    let seed = load_book_study_links_seed(conn, book_id)?;
+    Ok(finalize_book_study_links(seed, pdf_engine))
 }
 
 #[cfg(test)]
@@ -709,5 +783,42 @@ mod tests {
         assert_eq!(morgan_links.questions.len(), 2);
         assert!(morgan_links.questions.iter().any(|q| q.question_id == 10));
         assert!(morgan_links.questions.iter().any(|q| q.question_id == 12));
+
+        // Cross-book highlight leak guard + Image Occlusion flag:
+        // Highlight belongs to Morgan (page 50), linked to Q-010 which cites both Miller & Morgan.
+        // Miller MUST NOT treat Morgan's page 50 as Miller's direct highlight.
+        conn.execute(
+            "INSERT INTO library_highlights (id, book_id, page_index, rects_json, color_key, quoted_text, created_ms, updated_ms)
+             VALUES ('hl-morgan', ?1, 50, '[]', 'amber', 'Morgan note', 1, 1)",
+            [&morgan_id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO flashcards (id, deck_id, card_type, front, back, source_kind, source_highlight_id, source_question_id, source_ref_json, created_ms, updated_ms)
+             VALUES ('fc-morgan-hl', 'deck-default', 'basic', 'Hình che cơ quan', 'Đáp án', 'library_highlight', 'hl-morgan', 10, '{\"occlusion\":{\"boxes\":[]}}', 1, 1)",
+            [],
+        )
+        .unwrap();
+        let miller_after = list_book_study_links(&conn, &miller_id, None).unwrap();
+        let cross = miller_after
+            .flashcards
+            .iter()
+            .find(|f| f.flashcard_id == "fc-morgan-hl")
+            .unwrap();
+        assert_eq!(cross.source_highlight_id, None);
+        assert_eq!(cross.page_index, Some(887));
+        assert!(cross.page_approximate);
+        assert!(cross.is_occlusion);
+
+        let morgan_after = list_book_study_links(&conn, &morgan_id, None).unwrap();
+        let morgan_card = morgan_after
+            .flashcards
+            .iter()
+            .find(|f| f.flashcard_id == "fc-morgan-hl")
+            .unwrap();
+        assert_eq!(morgan_card.source_highlight_id.as_deref(), Some("hl-morgan"));
+        assert_eq!(morgan_card.page_index, Some(50));
+        assert!(!morgan_card.page_approximate);
+        assert!(morgan_card.is_occlusion);
     }
 }

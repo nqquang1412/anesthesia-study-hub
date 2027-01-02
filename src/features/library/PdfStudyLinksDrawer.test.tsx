@@ -129,6 +129,107 @@ describe('PdfStudyLinksDrawer helpers & component', () => {
     expect(resolveActiveChapterSpan([], 10, 200)).toBeNull();
   });
 
+  it('resolveActiveChapterSpan traverses nested Part -> Chapter -> Section TOC trees', () => {
+    const nested: PdfTocItem[] = [
+      {
+        title: 'Part I · Cơ bản',
+        depth: 0,
+        pageIndex: 10,
+        children: [
+          {
+            title: 'Chương 1 · Lịch sử',
+            depth: 1,
+            pageIndex: 10,
+            children: [
+              { title: '1.1 Khởi nguồn', depth: 2, pageIndex: 15, children: [] },
+            ],
+          },
+          {
+            title: 'Chương 2 · Dược lý',
+            depth: 1,
+            pageIndex: 40,
+            children: [
+              { title: '2.1 Propofol', depth: 2, pageIndex: 45, children: [] },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Part II · Lâm sàng',
+        depth: 0,
+        pageIndex: 100,
+        children: [
+          { title: 'Chương 3 · Đường thở', depth: 1, pageIndex: 105, children: [] },
+        ],
+      },
+    ];
+    expect(resolveActiveChapterSpan(nested, 20, 200)).toEqual({
+      title: 'Chương 1 · Lịch sử',
+      startPage: 10,
+      endPage: 39,
+    });
+    expect(resolveActiveChapterSpan(nested, 60, 200)).toEqual({
+      title: 'Chương 2 · Dược lý',
+      startPage: 40,
+      endPage: 99,
+    });
+    expect(resolveActiveChapterSpan(nested, 102, 200)).toEqual({
+      title: 'Part II · Lâm sàng',
+      startPage: 100,
+      endPage: 104,
+    });
+
+    const chapterWithSections: PdfTocItem[] = [
+      {
+        title: 'Chương 1 · Đường thở',
+        depth: 0,
+        pageIndex: 10,
+        children: [
+          { title: '1.1 Giải phẫu', depth: 1, pageIndex: 15, children: [] },
+        ],
+      },
+      { title: 'Chương 2 · Gây mê', depth: 0, pageIndex: 40, children: [] },
+    ];
+    expect(resolveActiveChapterSpan(chapterWithSections, 20, 100)).toEqual({
+      title: 'Chương 1 · Đường thở',
+      startPage: 10,
+      endPage: 39,
+    });
+  });
+
+  it('labels Image Occlusion flashcards distinctly from Basic cards', () => {
+    const occSnapshot: BookStudyLinksSnapshot = {
+      bookId: 'book-1',
+      questions: [],
+      flashcards: [
+        {
+          ...SNAPSHOT.flashcards[0],
+          flashcardId: 'fc-occ',
+          cardType: 'basic',
+          isOcclusion: true,
+          frontPreview: 'Hình thanh quản',
+        },
+      ],
+    };
+    const host = mount(
+      <PdfStudyLinksDrawer
+        open
+        loading={false}
+        error={null}
+        currentPageIndex={105}
+        chapterSpan={null}
+        partition={partitionBookStudyLinks(occSnapshot, 105, null)}
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenQuestion={vi.fn()}
+        onOpenFlashcard={vi.fn()}
+        onStartChapterTutor={vi.fn()}
+      />,
+    );
+    expect(host.textContent).toContain('Thẻ FSRS-5 · Ảnh che');
+    expect(host.textContent).not.toContain('Thẻ FSRS-5 · Cơ bản');
+  });
+
   it('partitionBookStudyLinks prioritizes wrong → unseen → learning → mastered and caps at 20', () => {
     const span = resolveActiveChapterSpan(TOC, 105, 200);
     const part = partitionBookStudyLinks(SNAPSHOT, 105, span);

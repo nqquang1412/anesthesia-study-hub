@@ -610,7 +610,8 @@ export function App() {
         setInitialSessionId(exam.id);
         setInitialSessionOrdinal(null);
         setLibraryReturnContext(null);
-    setResourceReturnContext(null);
+        setWorkbenchReturnLibrary(null);
+        setResourceReturnContext(null);
         setActiveSection('workbench');
       }
       setStoreLockError(null);
@@ -744,6 +745,7 @@ export function App() {
     if (navigationLocked) setPaletteOpen(false);
     if (isExamFocused) {
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
     }
   }, [navigationLocked, isExamFocused]);
@@ -772,6 +774,7 @@ export function App() {
         setInitialSessionOrdinal(null);
       }
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
       setLaunchPreset(null);
       if (nextSection === 'library') {
@@ -1013,6 +1016,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setActiveSection('library');
@@ -1057,6 +1061,7 @@ export function App() {
     setInitialBookId(bookId);
     setJumpTarget({ bookId, pageIndex, highlightId: highlightId ?? null, seq: ++jumpSeqRef.current });
     setLibraryReturnContext(returnContext ?? null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
@@ -1073,6 +1078,7 @@ export function App() {
     if (navigationLockedRef.current || !libraryReturnContext) return;
     const ctx = libraryReturnContext;
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setJumpTarget(null);
     setSelectedFlashcardId(null);
@@ -1222,6 +1228,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setActiveSection('flashcards');
@@ -1322,6 +1329,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
@@ -1335,6 +1343,7 @@ export function App() {
     }
     const ctx = resourceReturnContext;
     setResourceReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setStation(undefined);
     setHideMobileChrome(false);
     setIsExamFocused(false);
@@ -1477,6 +1486,7 @@ export function App() {
       setInitialSessionId(null);
       setInitialSessionOrdinal(null);
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
       setLaunchPreset({
         mode: 'tutor',
@@ -1539,6 +1549,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
@@ -1554,6 +1565,7 @@ export function App() {
     setInitialSessionId(sessionId);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setInitialSessionSeq(++sessionSeqRef.current);
     setIsExamFocused(false);
@@ -1571,6 +1583,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset({
       mode: 'tutor',
@@ -1614,6 +1627,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setWorkbenchReturnLibrary(null);
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setHideMobileChrome(false);
@@ -1669,6 +1683,7 @@ export function App() {
       setPreviewInitialChecked(false);
       setSelectedFlashcardId(null);
       setLibraryReturnContext(null);
+      setWorkbenchReturnLibrary(null);
       setResourceReturnContext(null);
       setStation(undefined);
       setLaunchPreset(null);

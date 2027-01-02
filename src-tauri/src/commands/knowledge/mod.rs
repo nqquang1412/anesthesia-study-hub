@@ -3,7 +3,8 @@
 use crate::runtime::state::{AppState, DbManager};
 use ash_core::knowledge::{
     BookStudyLinksSnapshot, KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, ResolvedCitation,
-    TermEvidenceItem, list_book_study_links, resolve_citation_against_books_in_dir,
+    TermEvidenceItem, finalize_book_study_links, load_book_study_links_seed,
+    resolve_citation_against_books_in_dir,
 };
 use ash_core::library::list_library_books;
 use std::sync::{Arc, Mutex, RwLock};
@@ -97,10 +98,12 @@ pub async fn knowledge_list_book_study_links(
 
     tokio::task::spawn_blocking(move || {
         let now_ms = crate::runtime::current_epoch_ms()?;
-        db_manager.with_practice(|conn, practice| {
+        let seed = db_manager.with_practice(|conn, practice| {
             crate::commands::studio::allowed(conn, practice, now_ms)?;
-            list_book_study_links(conn, &book_id, Some(&pdf_engine))
-        })
+            load_book_study_links_seed(conn, &book_id)
+        })?;
+        // Resolve PDF labels/TOC outside the DB mutex so large books never stall SQLite readers/writers.
+        Ok(finalize_book_study_links(seed, Some(&pdf_engine)))
     })
     .await
     .map_err(|e| format!("join knowledge_list_book_study_links failed: {e}"))?

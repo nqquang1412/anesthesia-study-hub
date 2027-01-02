@@ -1287,7 +1287,7 @@ function LibraryContent({
                     studyLinksAvailable ? (
                       <PdfStudyLinksDrawer
                         open={studyLinksOpen}
-                        loading={studyLinksLoading}
+                        loading={studyLinksLoading && !studyLinksSnapshot}
                         error={studyLinksError}
                         currentPageIndex={currentPageIndex}
                         chapterSpan={activeChapterSpan}

@@ -1,4 +1,5 @@
 import { BookOpen, RefreshCw, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useBackLayer } from '../../lib/backStack';
 import type {
   BookFlashcardStudyLink,
@@ -29,32 +30,83 @@ export interface PartitionedBookStudyLinks {
 
 export const MAX_CHAPTER_TUTOR_QUESTIONS = 20;
 
+interface FlattenedTocNode {
+  title: string;
+  depth: number;
+  pageIndex: number;
+}
+
+const PART_HEADING_RE = /^(part|phần|section|volume|tập)\b/i;
+
+function flattenTocTree(
+  items: readonly PdfTocItem[],
+  depth = 0,
+  out: FlattenedTocNode[] = [],
+): FlattenedTocNode[] {
+  for (const item of items) {
+    if (item.pageIndex != null && Number.isInteger(item.pageIndex) && item.pageIndex >= 0) {
+      out.push({ title: item.title.trim(), depth, pageIndex: item.pageIndex });
+    }
+    if (item.children.length > 0) {
+      flattenTocTree(item.children, depth + 1, out);
+    }
+  }
+  return out;
+}
+
+function resolveChapterDepth(tocItems: readonly PdfTocItem[]): number {
+  const hasGrandchildren = tocItems.some((root) =>
+    root.children.some((child) => child.children.length > 0),
+  );
+  if (hasGrandchildren) return 1;
+  const hasPartWrapper = tocItems.some(
+    (root) => root.children.length > 0 && PART_HEADING_RE.test(root.title.trim()),
+  );
+  return hasPartWrapper ? 1 : 0;
+}
+
 export function resolveActiveChapterSpan(
   tocItems: readonly PdfTocItem[],
   currentPageIndex: number,
   pageCount: number,
 ): ActiveChapterSpan | null {
-  const roots = tocItems
-    .filter((item) => item.pageIndex != null && Number.isInteger(item.pageIndex) && item.pageIndex >= 0)
-    .slice()
-    .sort((a, b) => (a.pageIndex ?? 0) - (b.pageIndex ?? 0));
-  if (roots.length === 0) return null;
+  const flat = flattenTocTree(tocItems);
+  if (flat.length === 0) return null;
 
-  let activeIdx = -1;
-  for (let i = 0; i < roots.length; i += 1) {
-    if ((roots[i].pageIndex ?? 0) <= currentPageIndex) {
-      activeIdx = i;
-    } else {
-      break;
+  const targetDepth = resolveChapterDepth(tocItems);
+  // Prefer entries at or above the chapter depth (e.g. Part -> Chapter skips Section children).
+  let activeNodeIdx = -1;
+  let activePage = -1;
+  let activeDepth = -1;
+  for (let i = 0; i < flat.length; i += 1) {
+    const node = flat[i];
+    if (node.depth > targetDepth || node.pageIndex > currentPageIndex) continue;
+    if (
+      node.pageIndex > activePage ||
+      (node.pageIndex === activePage && node.depth >= activeDepth)
+    ) {
+      activeNodeIdx = i;
+      activePage = node.pageIndex;
+      activeDepth = node.depth;
     }
   }
-  if (activeIdx < 0) return null;
+  if (activeNodeIdx < 0) return null;
 
-  const startPage = roots[activeIdx].pageIndex ?? 0;
+  const active = flat[activeNodeIdx];
+  const startPage = active.pageIndex;
   const maxPage = Math.max(startPage, pageCount > 0 ? pageCount - 1 : startPage);
-  const nextStart = roots.slice(activeIdx + 1).find((item) => (item.pageIndex ?? 0) > startPage)?.pageIndex ?? null;
+  // Stop at the next heading at or above the chapter depth so subsections stay included
+  // while a Part intro page stops cleanly before its first Chapter.
+  let nextStart: number | null = null;
+  for (let i = 0; i < flat.length; i += 1) {
+    const node = flat[i];
+    if (node.depth > targetDepth || node.pageIndex <= startPage) continue;
+    if (nextStart === null || node.pageIndex < nextStart) {
+      nextStart = node.pageIndex;
+    }
+  }
   const endPage = nextStart !== null ? Math.max(startPage, nextStart - 1) : maxPage;
-  const title = roots[activeIdx].title.trim() || 'Chương hiện tại';
+  const title = active.title || 'Chương hiện tại';
   return { title, startPage, endPage };
 }
 
@@ -210,6 +262,28 @@ export function PdfStudyLinksDrawer({
   onOpenFlashcard,
   onStartChapterTutor,
 }: PdfStudyLinksDrawerProps) {
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const suppressRestoreFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      suppressRestoreFocusRef.current = false;
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      closeBtnRef.current?.focus({ preventScroll: true });
+      return () => {
+        const shouldRestore = !suppressRestoreFocusRef.current;
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (shouldRestore && prev && prev.isConnected) {
+          prev.focus({ preventScroll: true });
+        }
+      };
+    }
+    return undefined;
+  }, [open]);
+
   useBackLayer(open, () => {
     onClose();
     return 'handled';
@@ -240,6 +314,7 @@ export function PdfStudyLinksDrawer({
           </p>
         </div>
         <button
+          ref={closeBtnRef}
           type="button"
           className="ash-btn min-h-touch min-w-12 shrink-0"
           data-variant="ghost"
@@ -307,7 +382,10 @@ export function PdfStudyLinksDrawer({
                           type="button"
                           className="ash-btn min-h-touch w-full"
                           data-variant="secondary"
-                          onClick={() => onOpenQuestion(q.questionId)}
+                          onClick={() => {
+                            suppressRestoreFocusRef.current = true;
+                            onOpenQuestion(q.questionId);
+                          }}
                         >
                           Làm thử câu này
                         </button>
@@ -319,7 +397,11 @@ export function PdfStudyLinksDrawer({
                     <li key={`fc-${card.flashcardId}`} className="pdf-study-links-card">
                       <div className="pdf-study-links-badges">
                         <span className="pdf-link-badge is-info">
-                          {card.cardType === 'cloze' ? 'Thẻ FSRS-5 · Cloze' : 'Thẻ FSRS-5 · Cơ bản'}
+                          {card.isOcclusion
+                            ? 'Thẻ FSRS-5 · Ảnh che'
+                            : card.cardType === 'cloze'
+                              ? 'Thẻ FSRS-5 · Cloze'
+                              : 'Thẻ FSRS-5 · Cơ bản'}
                         </span>
                         <span className={`pdf-link-badge ${card.pageApproximate ? 'is-warn' : 'is-neutral'}`}>
                           {card.pageApproximate
@@ -334,7 +416,10 @@ export function PdfStudyLinksDrawer({
                         type="button"
                         className="ash-btn min-h-touch w-full"
                         data-variant="secondary"
-                        onClick={() => onOpenFlashcard(card.flashcardId)}
+                        onClick={() => {
+                          suppressRestoreFocusRef.current = true;
+                          onOpenFlashcard(card.flashcardId);
+                        }}
                       >
                         Mở thẻ
                       </button>
@@ -388,7 +473,10 @@ export function PdfStudyLinksDrawer({
             className="ash-btn min-h-touch w-full"
             data-variant={allowPrimary ? 'primary' : 'secondary'}
             data-testid="pdf-study-links-chapter-tutor-btn"
-            onClick={() => onStartChapterTutor(partition.tutorQuestionIds)}
+            onClick={() => {
+              suppressRestoreFocusRef.current = true;
+              onStartChapterTutor(partition.tutorQuestionIds);
+            }}
           >
             <BookOpen size={16} aria-hidden="true" />
             <span>

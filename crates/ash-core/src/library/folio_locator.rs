@@ -170,7 +170,6 @@ impl BookFolioCache {
         }
         let max_page_idx = page_count.saturating_sub(1);
         let clean_label = printed_label.map(str::trim).filter(|s| !s.is_empty());
-        let clean_chapter = chapter_hint.map(str::trim).filter(|s| !s.is_empty());
 
         if let Some(raw) = clean_label {
             if let Some(key) = parse_printed_key(raw) {
@@ -208,18 +207,8 @@ impl BookFolioCache {
             return None;
         }
 
-        let ch = clean_chapter?;
-        if !self.toc_loaded {
-            return None;
-        }
-        let (pg, _) =
-            lookup_chapter_with_ambiguity(&self.toc_chapters, &self.ambiguous_toc_chapters, ch)?;
-        let clamped = if page_count > 0 {
-            pg.min(max_page_idx)
-        } else {
-            pg
-        };
-        Some(approx(clamped, PageResolutionSource::Toc))
+        // Chapter-only lookups are already handled completely by `lookup_cached_exact` above.
+        None
     }
 }
 
