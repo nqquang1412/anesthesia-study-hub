@@ -12,7 +12,7 @@
 }
 .oc-review {
   width: 100%;
-  padding: clamp(var(--space-12), 2vw, var(--space-26));
+  padding: var(--space-26);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--bg-card);
@@ -77,17 +77,17 @@
   line-height: 1;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: white;
+  color: var(--mask-fg);
 }
 .oc-crop {
   background: transparent;
-  outline-color: white;
+  outline-color: var(--mask-fg);
   box-shadow: 0 0 0 200vmax var(--mask-shade);
 }
 .oc-mask[data-active='true'] {
   z-index: var(--z-content);
   background: var(--mask-selected);
-  outline-color: white;
+  outline-color: var(--mask-fg);
 }
 .oc-handle {
   position: absolute;
@@ -100,7 +100,7 @@
   position: absolute;
   width: 10px;
   height: 10px;
-  background: white;
+  background: var(--mask-fg);
   border: 2px solid var(--mask-fill);
   border-radius: var(--radius-pill);
 }
@@ -127,11 +127,61 @@
   .oc-handle::after { width: 14px; height: 14px; }
   .oc-editor .oc-scroll { --oc-pad: var(--control-touch); }
 }
+.oc-editor .studio-pane {
+  container: oc-editor / inline-size;
+}
+.oc-toolbar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  background: var(--bg-recessed);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.oc-tool-seg {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.oc-tool-seg .ash-seg {
+  padding-inline: var(--space-12);
+}
+.oc-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.oc-coords-disclosure {
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--bg-recessed);
+  padding-inline: var(--space-10);
+}
+.oc-coords-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: var(--control-min);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.oc-coords-disclosure[open] > .oc-coords {
+  padding-bottom: var(--space-10);
+}
 .oc-editor .oc-grid {
-  grid-template-columns: minmax(0, 1fr) clamp(268px, 27vw, 330px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
   align-items: start;
 }
-.oc-editor .oc-picture { position: sticky; top: 0; gap: var(--space-8); }
+.oc-editor .oc-picture { position: static; gap: var(--space-8); }
 .oc-editor .oc-regions { max-height: 11rem; overflow-y: auto; padding: var(--space-3); }
 .oc-editor .oc-coords { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
 .oc-editor .oc-coords input {
@@ -155,13 +205,27 @@
   min-width: 0;
   font-size: var(--type-title);
   line-height: var(--type-title-lh);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .oc-editor .studio-pane > header > button { flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }
-.oc-editor .studio-pane p { overflow-wrap: anywhere; }
+.oc-editor .studio-pane p { overflow-wrap: break-word; word-break: normal; }
 .oc-editor .studio-pane > section { display: grid; gap: var(--space-12); overflow: auto; }
 .oc-editor .studio-pane [role='alert'] { color: var(--text-primary); font-weight: 600; }
-@media (width < 768px), (max-height: 540px) {
+@container oc-editor (width >= 50rem) {
+  .oc-editor .oc-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.9fr);
+    gap: var(--space-20);
+  }
+  .oc-editor .oc-picture { position: sticky; top: 0; }
+}
+@container oc-editor (width < 50rem) {
+  .oc-editor .oc-scroll {
+    --oc-height: max(108px, calc(42dvh - var(--oc-pad) * 2));
+    max-height: max(120px, 42dvh);
+  }
+}
+@media (max-height: 540px) {
   .oc-editor .oc-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
   .oc-editor .oc-scroll {
     --oc-height: max(108px, calc(42dvh - var(--oc-pad) * 2));
@@ -172,7 +236,8 @@
 .oc-prompt {
   font-size: var(--type-body);
   line-height: var(--type-body-lh);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .oc-prompt h2 {
   font-size: var(--type-headline);
@@ -294,8 +359,9 @@
 }
 .studio-pane > .oc-review > .oc-material { overflow: auto; }
 .oc-dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--control-gap); }
-.oc-dock button { height: auto; white-space: normal; overflow-wrap: anywhere; }
+.oc-dock button { height: auto; white-space: normal; overflow-wrap: break-word; word-break: normal; }
 @media (width < 1024px) {
+  .oc-review { padding: var(--space-12); }
   .oc-material { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-10); overflow: auto; }
   .oc-review .oc-scroll { max-height: 40dvh; overscroll-behavior: auto; }
   .oc-review .oc-prompt { font-size: var(--type-body); line-height: var(--type-body-lh); gap: var(--space-6); }
@@ -309,26 +375,28 @@
   .oc-dock .studio-filters { flex-wrap: wrap; }
 }
 
-@media (width >= 768px) and (min-height: 600px) {
-  .ash-view-stage > div:has(> .oc-review) { height: 100%; }
-  /* Giới hạn phần quản lý khi cỡ chữ lớn làm công cụ xuống nhiều hàng. */
-  .ash-view-stage > div:has(> .oc-review) > header {
-    max-height: 32dvh;
-    flex-shrink: 0;
-    overflow-y: auto;
-    scroll-padding-block: var(--control-gap);
+@media (width >= 768px) {
+  @media (min-height: 600px) {
+    .ash-view-stage > div:has(> .oc-review) { height: 100%; }
+    /* Giới hạn phần quản lý khi cỡ chữ lớn làm công cụ xuống nhiều hàng. */
+    .ash-view-stage > div:has(> .oc-review) > header {
+      max-height: 32dvh;
+      flex-shrink: 0;
+      overflow-y: auto;
+      scroll-padding-block: var(--control-gap);
+    }
+    .ash-view-stage > div > .oc-review {
+      flex: 1;
+      min-height: 280px;
+      grid-template-rows: minmax(0, 1fr) auto;
+      align-items: stretch;
+    }
+    .ash-view-stage .oc-material { overflow: auto; }
+    .oc-review .oc-scroll { overscroll-behavior: auto; }
   }
-  .ash-view-stage > div > .oc-review {
-    flex: 1;
-    min-height: 280px;
-    grid-template-rows: minmax(0, 1fr) auto;
-    align-items: stretch;
-  }
-  .ash-view-stage .oc-material { overflow: auto; }
-  .oc-review .oc-scroll { overscroll-behavior: auto; }
 }
 
-.oc-review button { min-height: var(--control-touch); min-width: var(--control-touch); }
+.oc-review button { min-height: var(--control-min); min-width: var(--control-min); }
 
 .oc-review .oc-scroll img { width: 100%; height: auto; margin-inline: auto; }
 .oc-review .oc-scroll { touch-action: pan-x pan-y; }

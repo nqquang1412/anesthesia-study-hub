@@ -41,7 +41,7 @@ dialog.cmd-dialog::backdrop {
   width: 100%;
   flex: none;
   overflow-wrap: break-word;
-  min-height: var(--control-touch);
+  min-height: var(--control-min);
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-8);
   border: 1px solid transparent;

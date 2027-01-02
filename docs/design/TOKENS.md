@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 329 token theo giao diện
+## 330 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -169,6 +169,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--mark-ink` | Đọc và đánh dấu | `#502A0A` | `#502A0A` | `#502A0A` | — | `src/styles/tokens/primitives.css` |
 | `--mark-paper` | Đọc và đánh dấu | `#FFE2A1` | `#FFE2A1` | `#FFE2A1` | — | `src/styles/tokens/primitives.css` |
 | `--mask-edge` | Che ảnh | `#C8553D` | `#C8553D` | `#C8553D` | — | `src/styles/tokens/primitives.css` |
+| `--mask-fg` | Che ảnh | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | — | `src/styles/tokens/primitives.css` |
 | `--mask-fill` | Che ảnh | `#283943` | `#283943` | `#283943` | — | `src/styles/tokens/primitives.css` |
 | `--mask-idle` | Che ảnh | `#334953` | `#334953` | `#334953` | — | `src/styles/tokens/primitives.css` |
 | `--mask-selected` | Che ảnh | `#C35039` | `#C35039` | `#C35039` | — | `src/styles/tokens/primitives.css` |
@@ -448,7 +449,8 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--hl-teal-fill` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-teal-fill-light)` |
 | `--hl-teal-swatch` | `.library-layout:has(.pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])), .pdf-reader[data-reading-tone="night"]:not([data-peek-original="true"])` | `var(--hl-teal-swatch-dark)` |
 | `--hl-teal-swatch` | `.library-layout:has(.pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])), .pdf-reader:is([data-reading-tone="original"], [data-reading-tone="sepia"], [data-reading-tone][data-peek-original="true"])` | `var(--hl-teal-swatch-light)` |
-| `--oc-height` | `@media (width < 768px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(108px, calc(42dvh - var(--oc-pad) * 2))` |
+| `--oc-height` | `@container oc-editor (width < 50rem) > .oc-editor .oc-scroll` | `max(108px, calc(42dvh - var(--oc-pad) * 2))` |
+| `--oc-height` | `@media (max-height: 540px) > .oc-editor .oc-scroll` | `max(108px, calc(42dvh - var(--oc-pad) * 2))` |
 | `--oc-pad` | `@media (pointer: coarse) > .oc-editor .oc-scroll` | `var(--control-touch)` |
 | `--pdf-link-focus-ink` | `@media (forced-colors: active) > :root, [data-theme], .ash-paper-surface` | `Highlight` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `var(--reader-backdrop-night)` |
@@ -498,6 +500,7 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--disabled-fg` | `--disabled-bg` | 5,00:1 | 7,19:1 | 7,19:1 | 5,00:1 |
 | `--info` | `--info-soft` | — | — | — | — |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
+| `--mask-fg` | `--mask-idle` | 9,47:1 | 9,47:1 | 9,47:1 | 9,47:1 |
 | `--ok` | `--bg-card` | 7,08:1 | 7,96:1 | 7,96:1 | 7,08:1 |
 | `--ok` | `--ok-soft` | — | — | — | — |
 | `--reader-tone-night-fg` | `--reader-tone-night-bg` | 13,51:1 | 13,51:1 | 13,51:1 | 13,51:1 |

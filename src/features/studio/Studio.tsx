@@ -59,6 +59,13 @@ function formatQuestionReasons(reasons: string[]): string {
   );
 }
 
+function toneOfReason(part: string): 'warn' | 'danger' | 'info' | 'neutral' {
+  if (/chuyên đề yếu|chưa đủ/i.test(part)) return 'warn';
+  if (/sai|khó nhớ|lapses/i.test(part)) return 'danger';
+  if (/chậm|mới/i.test(part)) return 'info';
+  return 'neutral';
+}
+
 function resolveRowQuestionId(row: Row, isCards: boolean): number | null {
   if (isCards) return null;
   if (typeof row.questionId === 'number' && Number.isInteger(row.questionId) && row.questionId > 0) {
@@ -494,6 +501,10 @@ function Report({
     setSelected(new Map(displayedRows.slice(0, 10).map(row => [row.id, row])));
   }
 
+  const clozeTitle = clozeSeed
+    ? (page?.rows.find((row) => resolveRowQuestionId(row, false) === clozeSeed.sourceQuestionId)?.title ?? '')
+    : '';
+
   if (card) {
     const cardSourceQuestionId = parsePositiveId(card.sourceQuestionId);
     const cardSourceBookId = parseNonEmptyString(card.bookId);
@@ -502,6 +513,8 @@ function Report({
     const canOpenCardQuestion = !isStrictExam && cardSourceQuestionId !== null && Boolean(onOpenQuestion);
     const canOpenCardPdf =
       !isStrictExam && cardSourceBookId !== null && cardSourcePageIndex !== null && Boolean(onOpenBook);
+    const progressPct =
+      card.total > 0 ? Math.min(100, Math.round(((card.turn + card.skipped) / card.total) * 100)) : 0;
     return (
       <div className="studio-pane">
         <header>
@@ -510,9 +523,22 @@ function Report({
             Thu lại
           </button>
         </header>
-        <p className="num">
-          {card.total} mục · {card.turn} lượt đã ôn · {card.skipped} lượt bỏ qua
-        </p>
+        <div className="studio-cram-telemetry">
+          <p className="num">
+            {card.total} mục · {card.turn} lượt đã ôn · {card.skipped} lượt bỏ qua
+          </p>
+          <svg
+            className="studio-cram-progress"
+            viewBox="0 0 100 6"
+            width="100%"
+            height="6"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <rect x="0" y="1" width="100" height="4" rx="2" className="studio-cram-track" />
+            <rect x="0" y="1" width={progressPct} height="4" rx="2" className="studio-cram-fill" />
+          </svg>
+        </div>
         {isStrictExam && (
         <p role="status" className="m-0 text-label font-medium studio-notice" data-tone="warn">
           Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
@@ -537,13 +563,21 @@ function Report({
               repeat={(again) => void act(again ? 'again' : 'known')}
             />
           ) : (
-            <section className="studio-list">
-              <h3>{card.front}</h3>
-              {card.back !== null && <p>{card.back}</p>}
+            <section className="studio-list studio-cram-stage">
+              <article className="studio-cram-card">
+                <h3>{card.front}</h3>
+                {card.back !== null && (
+                  <div className="studio-cram-answer">
+                    <p>{card.back}</p>
+                  </div>
+                )}
+              </article>
             </section>
           )
         ) : (
-          <h3>Đã hoàn tất phiên ôn</h3>
+          <div className="studio-cram-done">
+            <h3>Đã hoàn tất phiên ôn</h3>
+          </div>
         )}
         {card.id && (canOpenCardQuestion || canOpenCardPdf) && (
           <div className="studio-source-actions">
@@ -637,36 +671,36 @@ function Report({
   return (
     <div ref={paneRef} className="studio-pane studio-report">
       <div className="studio-report-head">
-        <header>
+        <header className="studio-head-bar">
           <h2>Điểm yếu</h2>
+          <RadioGroup className="studio-mode-switch ash-seg-group" aria-label="Loại nội dung">
+            {[false, true].map((v) => (
+              <Radio
+                key={String(v)}
+                className="ash-seg"
+                checked={cards === v}
+                disabled={busy}
+                onClick={() => {
+                  requestLeave(() => {
+                    setClozeSeed(null);
+                    setClozeNotice(null);
+                    setOnlyWithoutCard(false);
+                    reset();
+                    setGroups([]);
+                    setModule('');
+                    setLesson('');
+                    setCards(v);
+                  });
+                }}
+              >
+                {v ? 'Thẻ' : 'Câu hỏi'}
+              </Radio>
+            ))}
+          </RadioGroup>
           <button type="button" className="ash-btn" data-variant="ghost" data-size="icon" aria-label="Đóng phân tích" onClick={() => requestLeave(close)}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
-        <RadioGroup className="studio-mode-switch ash-seg-group" aria-label="Loại nội dung">
-          {[false, true].map((v) => (
-            <Radio
-              key={String(v)}
-              className="ash-seg"
-              checked={cards === v}
-              disabled={busy}
-              onClick={() => {
-                requestLeave(() => {
-                  setClozeSeed(null);
-                  setClozeNotice(null);
-                  setOnlyWithoutCard(false);
-                  reset();
-                  setGroups([]);
-                  setModule('');
-                  setLesson('');
-                  setCards(v);
-                });
-              }}
-            >
-              {v ? 'Thẻ' : 'Câu hỏi'}
-            </Radio>
-          ))}
-        </RadioGroup>
         <fieldset className="studio-filters" disabled={busy}>
           <select
             aria-label={cards ? 'Bộ thẻ' : 'Chuyên đề'}
@@ -724,17 +758,6 @@ function Report({
             ))}
           </div>
         </fieldset>
-        {isStrictExam && (
-          <p role="status" className="m-0 text-label font-medium studio-notice" data-tone="warn">
-            Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
-          </p>
-        )}
-        {error && <p role="alert">{error}</p>}
-        {clozeNotice && (
-          <p role="status" className="m-0 text-label studio-notice" data-tone="ok">
-            {clozeNotice}
-          </p>
-        )}
         {page && !pending && (
           <p className="studio-summary num" role="status">
             {page.total} mục ·{' '}
@@ -746,6 +769,17 @@ function Report({
                 ' lượt bỏ trống trong 30 ngày đến ' +
                 new Date(page.asOf).toLocaleDateString('vi-VN') +
                 (page.underSampled ? ' · ' + page.underSampled + ' chuyên đề chưa đủ 5 câu' : '')}
+          </p>
+        )}
+        {isStrictExam && (
+          <p role="status" className="m-0 text-label font-medium studio-notice" data-tone="warn">
+            Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {clozeNotice && (
+          <p role="status" className="m-0 text-label studio-notice" data-tone="ok">
+            {clozeNotice}
           </p>
         )}
         {!cards && page && !pending && page.rows.length > 0 && (
@@ -824,8 +858,14 @@ function Report({
                 const canOpenQuestion = !isStrictExam && sourceQuestionId !== null && Boolean(onOpenQuestion);
                 const canOpenPdf =
                   !isStrictExam && sourceBookId !== null && sourcePageIndex !== null && Boolean(onOpenBook);
+                const reasonText = cards ? r.reasons.join(' · ') : formatQuestionReasons(r.reasons);
+                const reasonParts = reasonText.split(' · ').filter(Boolean);
                 return (
-                  <article key={r.id}>
+                  <article
+                    key={r.id}
+                    className="studio-item-card"
+                    data-selected={selected.has(r.id) ? 'true' : undefined}
+                  >
                     <label className="min-h-touch">
                       <input
                         type="checkbox"
@@ -840,14 +880,25 @@ function Report({
                           })
                         }
                       />
-                      <span className="num">
+                      <span className="num studio-item-content">
                         <small>
                           {r.topic}
                           {r.lesson && ' · ' + r.lesson}
                           {r.updated && ' · Câu đã cập nhật'}
                         </small>
                         <strong>{r.title}</strong>
-                        {cards ? r.reasons.join(' · ') : formatQuestionReasons(r.reasons)}
+                        {reasonParts.length > 0 && (
+                          <span className="studio-reason-chips">
+                            {reasonParts.map((part, idx) => (
+                              <span key={`${r.id}-r-${idx}`} className="studio-reason-item">
+                                {idx > 0 && <span className="sr-only">{' · '}</span>}
+                                <span className="studio-reason-chip" data-tone={toneOfReason(part)}>
+                                  {part}
+                                </span>
+                              </span>
+                            ))}
+                          </span>
+                        )}
                         {!cards && qid !== null && rowCardCount > 0 && (
                           <span
                             className="studio-card-badge num"
@@ -970,6 +1021,21 @@ function Report({
           tabIndex={-1}
           className="studio-cloze"
         >
+          <div className="studio-cloze-bar">
+            <button
+              type="button"
+              className="ash-btn min-h-touch text-label"
+              data-variant="ghost"
+              data-size="sm"
+              onClick={() => setClozeSeed(null)}
+            >
+              ← Quay lại danh sách
+            </button>
+            <span className="studio-cloze-context num">
+              {clozeSeed.sourceQuestionId ? `Câu #${clozeSeed.sourceQuestionId}` : 'Tạo thẻ Cloze'}
+              {clozeTitle ? ` · ${clozeTitle}` : ''}
+            </span>
+          </div>
           <InlineClozeDrawer
             seed={clozeSeed}
             compact={true}

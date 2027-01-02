@@ -20,11 +20,6 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-@container settings (max-width: 26rem) {
-  .settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-builtin, #settings-gmhs-saf) {
-    width: 100%;
-  }
-}
 
 .settings-wrap .settings-sync-switch {
   width: 100%;
@@ -39,8 +34,11 @@
 /* Hàng tab cắt phần tràn nên vòng tiêu điểm nằm trong tab. Đặt ở đây, ngoài @layer, để thắng control-states.css. */
 .settings-wrap .settings-tabs > .settings-tab[role="tab"]:focus-visible { outline-offset: -3px; }
 .settings-wrap .settings-row-actions { min-width: 0; }
-.settings-wrap .settings-row-actions button { white-space: normal; overflow-wrap: anywhere; }
+.settings-wrap .settings-row-actions button { white-space: normal; overflow-wrap: break-word; word-break: normal; }
 @container settings (width < 36rem) {
+  .settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-builtin, #settings-gmhs-saf) {
+    width: 100%;
+  }
   .settings-sync-switch svg { display: none; }
   .settings-display .settings-row { padding-block: var(--space-12); row-gap: var(--space-8); }
   .settings-wrap .ash-seg-group { width: 100%; }

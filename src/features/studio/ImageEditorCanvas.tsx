@@ -49,8 +49,11 @@ function DraftPicture({ image, crop, active, onlyTarget, rects }: Pick<Props,
       ctx.fillStyle = color;
       ctx.fillRect(x, y, Math.ceil((rect.x + rect.w) * width) - x, Math.ceil((rect.y + rect.h) * height) - y);
     };
-    if (!onlyTarget) rects.forEach((r, i) => { if (i !== active) cover(r, '#283943'); });
-    cover(rects[active], '#c35039');
+    const computed = typeof getComputedStyle === 'function' ? getComputedStyle(canvas) : null;
+    const idleColor = computed?.getPropertyValue('--mask-fill').trim() || 'rgb(40, 57, 67)';
+    const activeColor = computed?.getPropertyValue('--mask-selected').trim() || 'rgb(195, 80, 57)';
+    if (!onlyTarget) rects.forEach((r, i) => { if (i !== active) cover(r, idleColor); });
+    cover(rects[active], activeColor);
   }, [image, crop, active, onlyTarget, rects]);
   return <canvas ref={ref} role="img" aria-label="Bản nháp đã che vùng hỏi" />;
 }

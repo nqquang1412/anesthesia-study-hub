@@ -655,9 +655,10 @@ export function SettingsView({
           id="settings-panel-general"
           role="tabpanel"
           aria-labelledby="settings-tab-general"
-          className="flex flex-col gap-6"
+          className="settings-bento-grid"
         >
-          <section className="settings-section" aria-label="Hiển thị">
+          <div className="settings-bento-col">
+            <section className="settings-section" aria-label="Hiển thị">
             <h2 ref={displayHeadingRef} tabIndex={-1} className="settings-section-title">Hiển thị</h2>
 
             <div className="settings-group settings-display">
@@ -808,7 +809,9 @@ export function SettingsView({
               )}
             </div>
           </section>
+          </div>
 
+          <div className="settings-bento-col">
           <section className="settings-section" aria-label="Bàn phím">
             <h2 className="settings-section-title">Bàn phím</h2>
             <div className="settings-group">
@@ -867,6 +870,7 @@ export function SettingsView({
               </div>
             </div>
           </section>
+          </div>
         </div>
       )}
 
@@ -876,8 +880,9 @@ export function SettingsView({
           id="settings-panel-content"
           role="tabpanel"
           aria-labelledby="settings-tab-content"
-          className="flex flex-col gap-6"
+          className="settings-bento-grid"
         >
+          <div className="settings-bento-col">
           <section className="settings-section" aria-label="Nhập bộ đề GMHS">
             <h2 className="settings-section-title">Thêm bộ câu hỏi</h2>
 
@@ -980,6 +985,8 @@ export function SettingsView({
               )}
             </div>
           </section>
+          </div>
+          <div className="settings-bento-col">
           <section className="settings-section" aria-label="Ngân hàng câu hỏi">
             <div className="flex items-center justify-between gap-2">
               <h2 className="settings-section-title">Ngân hàng câu hỏi</h2>
@@ -1030,8 +1037,7 @@ export function SettingsView({
               </div>
             </div>
           </section>
-
-
+          </div>
         </div>
       )}
 
@@ -1106,45 +1112,49 @@ export function SettingsView({
               </button>
             </div>
 
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-main">
-                  <div className="settings-row-label">Kho dữ liệu</div>
-                  <div className="settings-row-meta break-all">
-                    {runtimeError
-                      ? runtimeError
-                      : runtimeInfo
-                        ? (
-                          <>
-                            <span className="font-mono">{runtimeInfo.platform.toUpperCase()}</span>
-                            {' · '}
-                            <span className="font-mono">{runtimeInfo.dataRoot}</span>
-                          </>
-                        )
-                        : 'Đang đọc thông tin hệ thống…'}
+            <div className="settings-bento-grid settings-bento-grid--equal">
+              <div className="settings-group">
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <div className="settings-row-label">Kho dữ liệu</div>
+                    <div className="settings-row-meta break-all">
+                      {runtimeError
+                        ? runtimeError
+                        : runtimeInfo
+                          ? (
+                            <>
+                              <span className="font-mono">{runtimeInfo.platform.toUpperCase()}</span>
+                              {' · '}
+                              <span className="font-mono">{runtimeInfo.dataRoot}</span>
+                            </>
+                          )
+                          : 'Đang đọc thông tin hệ thống…'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <div className="settings-row-label">Thống kê Schema v1</div>
+                    <div className="settings-row-meta">
+                      {qbankStats
+                        ? `${formatVi(qbankStats.sourceCount)} nguồn · ${formatVi(qbankStats.releaseCount)} phiên bản · ${formatVi(qbankStats.moduleCount)} chuyên đề · ${formatVi(qbankStats.lessonCount)} bài · ${formatVi(qbankStats.questionCount)} câu hỏi · ${formatVi(qbankStats.caseCount)} ca · ${formatVi(qbankStats.svgAssetCount)} hình SVG`
+                        : qbankStatsError ?? (showQbankStatsWait ? 'Đang tải…' : '—')}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="settings-row">
-                <div className="settings-row-main">
-                  <div className="settings-row-label">Bộ nhớ PDFium &amp; KnowledgeIndex</div>
-                  <div className="settings-row-meta">
-                    Bộ đệm {cacheMiB} MiB ({formatVi(pdfMetrics.tile_cache_entries)} ô ảnh) · Đang mở {pdfMetrics.open_doc_count}/{runtimeInfo?.maxOpenDocs ?? 2} ·{' '}
-                    {knowledgeStats
-                      ? `${formatVi(knowledgeStats.uniqueTermCount)} thuật ngữ (${formatVi(knowledgeStats.evidenceCount)} dẫn chứng · ${formatVi(knowledgeStats.buildMs)} ms)`
-                      : 'Chưa lập chỉ mục'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="settings-row">
-                <div className="settings-row-main">
-                  <div className="settings-row-label">Thống kê Schema v1</div>
-                  <div className="settings-row-meta">
-                    {qbankStats
-                      ? `${formatVi(qbankStats.sourceCount)} nguồn · ${formatVi(qbankStats.releaseCount)} phiên bản · ${formatVi(qbankStats.moduleCount)} chuyên đề · ${formatVi(qbankStats.lessonCount)} bài · ${formatVi(qbankStats.questionCount)} câu hỏi · ${formatVi(qbankStats.caseCount)} ca · ${formatVi(qbankStats.svgAssetCount)} hình SVG`
-                      : qbankStatsError ?? (showQbankStatsWait ? 'Đang tải…' : '—')}
+              <div className="settings-group">
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <div className="settings-row-label">Bộ nhớ PDFium &amp; KnowledgeIndex</div>
+                    <div className="settings-row-meta">
+                      Bộ đệm {cacheMiB} MiB ({formatVi(pdfMetrics.tile_cache_entries)} ô ảnh) · Đang mở {pdfMetrics.open_doc_count}/{runtimeInfo?.maxOpenDocs ?? 2} ·{' '}
+                      {knowledgeStats
+                        ? `${formatVi(knowledgeStats.uniqueTermCount)} thuật ngữ (${formatVi(knowledgeStats.evidenceCount)} dẫn chứng · ${formatVi(knowledgeStats.buildMs)} ms)`
+                        : 'Chưa lập chỉ mục'}
+                    </div>
                   </div>
                 </div>
               </div>
