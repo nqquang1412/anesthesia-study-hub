@@ -248,7 +248,7 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--space-1` | Khoảng cách | `1px` | `1px` | `1px` | — | `src/styles/tokens/scales.css` |
 | `--space-10` | Khoảng cách | `10px` | `10px` | `10px` | — | `src/styles/tokens/scales.css` |
 | `--space-11` | Khoảng cách | `11px` | `11px` | `11px` | — | `src/styles/tokens/scales.css` |
-| `--space-12` | Khoảng cách | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
+| `--space-12` | Khoảng cách | `12px` | `12px` | `12px` | `py-(--space-12)` | `src/styles/tokens/scales.css` |
 | `--space-14` | Khoảng cách | `14px` | `14px` | `14px` | — | `src/styles/tokens/scales.css` |
 | `--space-16` | Khoảng cách | `16px` | `16px` | `16px` | `px-(--space-16)` | `src/styles/tokens/scales.css` |
 | `--space-18` | Khoảng cách | `18px` | `18px` | `18px` | — | `src/styles/tokens/scales.css` |

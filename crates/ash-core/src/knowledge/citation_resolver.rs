@@ -1103,6 +1103,50 @@ fn resolve_page_index_for_book(
     (0, true)
 }
 
+pub(crate) fn match_citations_targeting_book(
+    raw_reference: &str,
+    books: &[LibraryBookRecord],
+    target_book_id: &str,
+) -> Vec<(&'static str, ParsedCitation)> {
+    if books.is_empty() || raw_reference.trim().is_empty() {
+        return Vec::new();
+    }
+    let mut matches = Vec::new();
+    for parsed in parse_reference_sources(raw_reference) {
+        let (hint_compact, hint_words) = normalize_citation_keys(&parsed.book_hint);
+        let hint_stripped = strip_trailing_edition(&parsed.book_hint);
+        let (hint_base_compact, hint_base_words) = normalize_citation_keys(&hint_stripped);
+        let (raw_compact, raw_words) = normalize_citation_keys(&parsed.raw);
+        if hint_compact.is_empty() && raw_compact.is_empty() {
+            continue;
+        }
+        let mut best: Option<(u32, usize, &'static str, &str)> = None;
+        for book in books {
+            let Some((tier, tie_len, confidence)) = score_book_match(
+                &hint_compact,
+                &hint_words,
+                &hint_base_compact,
+                &hint_base_words,
+                &raw_compact,
+                &raw_words,
+                book,
+            ) else {
+                continue;
+            };
+            let rank = (tier, tie_len);
+            if best.is_none_or(|(bt, bl, _, _)| rank > (bt, bl)) {
+                best = Some((tier, tie_len, confidence, book.id.as_str()));
+            }
+        }
+        if let Some((_, _, confidence, winning_id)) = best
+            && winning_id == target_book_id
+        {
+            matches.push((confidence, parsed));
+        }
+    }
+    matches
+}
+
 pub fn resolve_citation_against_books(
     raw_reference: &str,
     books: &[LibraryBookRecord],

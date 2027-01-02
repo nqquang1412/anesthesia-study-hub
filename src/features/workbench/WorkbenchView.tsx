@@ -1,4 +1,5 @@
 import './workbenchControls.css';
+import { ArrowLeft, X } from 'lucide-react';
 import { desktopHost, useLargeTextZoom, usePaneWidth, useViewportWidth } from '../../lib/layout';
 import { useScreenChange } from '../../lib/screenPause';
 import { useBackLayer } from '../../lib/backStack';
@@ -85,6 +86,9 @@ export interface WorkbenchViewProps {
   onDataChanged?: () => void;
   onAutoStartShortfall?: (actualCount: number) => void;
   onAutoStartEmpty?: () => void;
+  returnLibraryContext?: { bookId: string; bookTitle: string; pageIndex: number } | null;
+  onReturnToLibrary?: () => void;
+  onDismissReturnToLibrary?: () => void;
 }
 
 export function WorkbenchView({
@@ -111,6 +115,9 @@ export function WorkbenchView({
   onDataChanged,
   onAutoStartShortfall,
   onAutoStartEmpty,
+  returnLibraryContext = null,
+  onReturnToLibrary,
+  onDismissReturnToLibrary,
 }: WorkbenchViewProps) {
   const unmountedRef = useRef(false);
   const splitHostRef = useRef<HTMLDivElement | null>(null);
@@ -1039,6 +1046,40 @@ export function WorkbenchView({
 
   return (
     <div data-study-shell="" className="flex h-full min-h-0 flex-col">
+      {!isStrictExam && returnLibraryContext && onReturnToLibrary && (
+        <div
+          data-testid="workbench-return-to-library-bar"
+          role="region"
+          aria-label="Quay lại sách PDF"
+          className="lib-status-bar mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-label"
+        >
+          <button
+            type="button"
+            className="ash-btn min-h-touch shrink-0 px-3 text-label"
+            data-variant="secondary"
+            onClick={() => requestLeave(onReturnToLibrary)}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>
+              Quay lại {returnLibraryContext.bookTitle} · Trang {(returnLibraryContext.pageIndex + 1).toLocaleString('vi-VN')}
+            </span>
+          </button>
+          <span className="min-w-0 flex-1 truncate">Đang luyện từ trình đọc PDF</span>
+          {onDismissReturnToLibrary && (
+            <button
+              type="button"
+              data-testid="workbench-dismiss-return-library-btn"
+              className="ash-btn min-h-touch min-w-12 shrink-0 p-0"
+              data-variant="ghost"
+              data-size="icon"
+              aria-label="Ẩn thanh quay lại sách PDF"
+              onClick={onDismissReturnToLibrary}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       {isStrictExam && examNotice && (
         <div className="practice-notice" role="status">
           <span>Bạn đang thi thử. Bài chưa nộp. Hãy dùng nút Nộp bài thi khi làm xong.</span>

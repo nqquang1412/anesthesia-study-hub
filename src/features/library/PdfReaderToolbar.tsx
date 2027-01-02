@@ -68,6 +68,7 @@ export interface PdfReaderToolbarProps {
   toolbarLeftSlot: ReactNode;
   extraAction?: ReactNode;
   imageAction?: ReactNode;
+  studyLinksSlot?: ReactNode;
   readOnly?: boolean;
   standalone?: boolean;
   portraitCompact?: boolean;
@@ -118,6 +119,7 @@ export function PdfReaderToolbar({
   toolbarLeftSlot,
   extraAction,
   imageAction,
+  studyLinksSlot,
   readOnly = false,
   standalone = !readOnly,
   portraitCompact = false,
@@ -470,6 +472,7 @@ export function PdfReaderToolbar({
           {standalone ? toneToggle : !small && toneToggle}
           {standalone && quickPeekBtn}
           {standalone && bookmarkBtn}
+          {standalone && !small && studyLinksSlot}
           <button type="button" className="ash-btn pdf-hud-pill" data-variant="ghost" onClick={() => { setDisplayOpen(false); setMore(true); }}
             aria-haspopup="dialog" aria-expanded={more} aria-label="Thêm công cụ PDF" title="Thêm công cụ PDF">
             <Ellipsis size={20} aria-hidden="true" /><span>Thêm</span>
@@ -713,6 +716,7 @@ export function PdfReaderToolbar({
             )}
 
             <div onClick={() => setMore(false)}>{extraAction}</div>
+            {small && standalone && studyLinksSlot && <div onClick={() => setMore(false)}>{studyLinksSlot}</div>}
             {imageAction}
           </>
         )}

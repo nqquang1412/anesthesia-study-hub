@@ -1,0 +1,402 @@
+import { BookOpen, RefreshCw, X } from 'lucide-react';
+import { useBackLayer } from '../../lib/backStack';
+import type {
+  BookFlashcardStudyLink,
+  BookQuestionStudyLink,
+  BookStudyLinksSnapshot,
+  PdfTocItem,
+} from '../../lib/tauriApi';
+
+export interface ActiveChapterSpan {
+  title: string;
+  startPage: number;
+  endPage: number;
+}
+
+export type PageMatchKind = 'exact' | 'nearby' | 'approx';
+
+export interface PartitionedBookStudyLinks {
+  pageQuestions: Array<BookQuestionStudyLink & { matchKind: PageMatchKind }>;
+  pageFlashcards: BookFlashcardStudyLink[];
+  chapterQuestions: BookQuestionStudyLink[];
+  chapterFlashcards: BookFlashcardStudyLink[];
+  masteredCount: number;
+  wrongCount: number;
+  learningCount: number;
+  unseenCount: number;
+  tutorQuestionIds: number[];
+}
+
+export const MAX_CHAPTER_TUTOR_QUESTIONS = 20;
+
+export function resolveActiveChapterSpan(
+  tocItems: readonly PdfTocItem[],
+  currentPageIndex: number,
+  pageCount: number,
+): ActiveChapterSpan | null {
+  const roots = tocItems
+    .filter((item) => item.pageIndex != null && Number.isInteger(item.pageIndex) && item.pageIndex >= 0)
+    .slice()
+    .sort((a, b) => (a.pageIndex ?? 0) - (b.pageIndex ?? 0));
+  if (roots.length === 0) return null;
+
+  let activeIdx = -1;
+  for (let i = 0; i < roots.length; i += 1) {
+    if ((roots[i].pageIndex ?? 0) <= currentPageIndex) {
+      activeIdx = i;
+    } else {
+      break;
+    }
+  }
+  if (activeIdx < 0) return null;
+
+  const startPage = roots[activeIdx].pageIndex ?? 0;
+  const maxPage = Math.max(startPage, pageCount > 0 ? pageCount - 1 : startPage);
+  const nextStart = roots.slice(activeIdx + 1).find((item) => (item.pageIndex ?? 0) > startPage)?.pageIndex ?? null;
+  const endPage = nextStart !== null ? Math.max(startPage, nextStart - 1) : maxPage;
+  const title = roots[activeIdx].title.trim() || 'Chương hiện tại';
+  return { title, startPage, endPage };
+}
+
+function tutorPriority(status: string): number {
+  if (status === 'wrong') return 0;
+  if (status === 'unseen') return 1;
+  if (status === 'learning') return 2;
+  return 3;
+}
+
+function resolvePageMatchKind(
+  pageIndex: number,
+  currentPageIndex: number,
+  pageApproximate: boolean,
+): PageMatchKind {
+  if (pageApproximate) return 'approx';
+  return pageIndex === currentPageIndex ? 'exact' : 'nearby';
+}
+
+export function partitionBookStudyLinks(
+  snapshot: BookStudyLinksSnapshot | null,
+  currentPageIndex: number,
+  chapterSpan: ActiveChapterSpan | null,
+): PartitionedBookStudyLinks {
+  if (!snapshot) {
+    return {
+      pageQuestions: [],
+      pageFlashcards: [],
+      chapterQuestions: [],
+      chapterFlashcards: [],
+      masteredCount: 0,
+      wrongCount: 0,
+      learningCount: 0,
+      unseenCount: 0,
+      tutorQuestionIds: [],
+    };
+  }
+
+  const pageQuestions = snapshot.questions
+    .filter((q) => q.pageIndex !== null && Math.abs(q.pageIndex - currentPageIndex) <= 1)
+    .map((q) => ({
+      ...q,
+      matchKind: resolvePageMatchKind(q.pageIndex as number, currentPageIndex, q.pageApproximate),
+    }));
+
+  const pageFlashcards = snapshot.flashcards.filter(
+    (c) => c.pageIndex !== null && Math.abs(c.pageIndex - currentPageIndex) <= 1,
+  );
+
+  const chapterQuestions = chapterSpan
+    ? snapshot.questions.filter(
+        (q) =>
+          q.pageIndex !== null &&
+          q.pageIndex >= chapterSpan.startPage &&
+          q.pageIndex <= chapterSpan.endPage,
+      )
+    : snapshot.questions;
+
+  const chapterFlashcards = chapterSpan
+    ? snapshot.flashcards.filter(
+        (c) =>
+          c.pageIndex !== null &&
+          c.pageIndex >= chapterSpan.startPage &&
+          c.pageIndex <= chapterSpan.endPage,
+      )
+    : snapshot.flashcards;
+
+  let masteredCount = 0;
+  let wrongCount = 0;
+  let learningCount = 0;
+  let unseenCount = 0;
+  for (const q of chapterQuestions) {
+    if (q.masteryStatus === 'mastered') masteredCount += 1;
+    else if (q.masteryStatus === 'wrong') wrongCount += 1;
+    else if (q.masteryStatus === 'learning') learningCount += 1;
+    else unseenCount += 1;
+  }
+
+  const prioritizedIds = Array.from(
+    new Set(
+      chapterQuestions
+        .slice()
+        .sort((a, b) => {
+          const pDiff = tutorPriority(a.masteryStatus) - tutorPriority(b.masteryStatus);
+          if (pDiff !== 0) return pDiff;
+          return a.questionId - b.questionId;
+        })
+        .map((q) => q.questionId),
+    ),
+  ).slice(0, MAX_CHAPTER_TUTOR_QUESTIONS);
+
+  return {
+    pageQuestions,
+    pageFlashcards,
+    chapterQuestions,
+    chapterFlashcards,
+    masteredCount,
+    wrongCount,
+    learningCount,
+    unseenCount,
+    tutorQuestionIds: prioritizedIds,
+  };
+}
+
+function masteryBadgeMeta(q: BookQuestionStudyLink): { label: string; tone: string } {
+  if (q.masteryStatus === 'mastered') {
+    return { label: 'Thành thạo', tone: 'is-ok' };
+  }
+  if (q.masteryStatus === 'wrong') {
+    return {
+      label: q.totalAttempts > 0 ? `Hay sai · ${q.wrongAttempts}/${q.totalAttempts} lần` : 'Hay sai',
+      tone: 'is-danger',
+    };
+  }
+  if (q.masteryStatus === 'learning') {
+    return { label: 'Đang học', tone: 'is-info' };
+  }
+  return { label: 'Chưa làm', tone: 'is-neutral' };
+}
+
+function pageMatchBadgeMeta(matchKind: PageMatchKind): { label: string; tone: string } {
+  if (matchKind === 'exact') return { label: 'Khớp trang', tone: 'is-ok' };
+  if (matchKind === 'nearby') return { label: 'Trang lân cận', tone: 'is-info' };
+  return { label: 'Trang xấp xỉ', tone: 'is-warn' };
+}
+
+export interface PdfStudyLinksDrawerProps {
+  open: boolean;
+  loading: boolean;
+  error: string | null;
+  currentPageIndex: number;
+  chapterSpan: ActiveChapterSpan | null;
+  partition: PartitionedBookStudyLinks;
+  allowPrimary?: boolean;
+  onClose: () => void;
+  onRetry: () => void;
+  onOpenQuestion: (questionId: number) => void;
+  onOpenFlashcard: (flashcardId: string) => void;
+  onStartChapterTutor: (questionIds: number[]) => void;
+}
+
+export function PdfStudyLinksDrawer({
+  open,
+  loading,
+  error,
+  currentPageIndex,
+  chapterSpan,
+  partition,
+  allowPrimary = true,
+  onClose,
+  onRetry,
+  onOpenQuestion,
+  onOpenFlashcard,
+  onStartChapterTutor,
+}: PdfStudyLinksDrawerProps) {
+  useBackLayer(open, () => {
+    onClose();
+    return 'handled';
+  });
+
+  if (!open) return null;
+
+  const pageNumberLabel = (currentPageIndex + 1).toLocaleString('vi-VN');
+  const subtitle = chapterSpan
+    ? `Trang PDF ${pageNumberLabel} (±1 trang) · ${chapterSpan.title}`
+    : `Trang PDF ${pageNumberLabel} (±1 trang) · Toàn sách`;
+  const chapterHeading = chapterSpan ? chapterSpan.title : 'Toàn bộ sách này';
+  const tutorCount = partition.tutorQuestionIds.length;
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Liên kết học"
+      data-testid="pdf-study-links-drawer"
+      className="pdf-study-links lib-surface-sidebar-strong z-(--z-status) flex flex-col overflow-hidden border-t"
+    >
+      <div className="pdf-study-links-grab" aria-hidden="true" />
+      <header className="pdf-study-links-head flex shrink-0 items-center justify-between gap-2 border-b px-(--space-16) py-(--space-8)">
+        <div className="min-w-0 flex-1">
+          <h2 className="pdf-study-links-title">Liên kết học</h2>
+          <p className="pdf-study-links-sub lib-text-muted num" title={subtitle}>
+            {subtitle}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="ash-btn min-h-touch min-w-12 shrink-0"
+          data-variant="ghost"
+          aria-label="Đóng ngăn Liên kết học"
+          onClick={onClose}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </header>
+
+      <div className="pdf-study-links-body min-h-0 flex-1 overflow-y-auto px-(--space-16) py-(--space-12)">
+        {loading && (
+          <div className="pdf-study-links-state" role="status">
+            <p className="lib-text-secondary text-label">Đang tải liên kết học…</p>
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="pdf-study-links-state" role="alert">
+            <p className="lib-text-primary text-label">Chưa tải được liên kết học.</p>
+            <p className="lib-text-muted text-label">{error}</p>
+            <button
+              type="button"
+              className="ash-btn min-h-touch"
+              data-variant="secondary"
+              onClick={onRetry}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && (
+          <div className="pdf-study-links-sections">
+            <section aria-label="Trang đang đọc">
+              <div className="pdf-study-links-sec-head">
+                <h3 className="pdf-study-links-sec-title">Trang đang đọc (±1 trang)</h3>
+                <span className="pdf-study-links-sec-count num">
+                  {partition.pageQuestions.length.toLocaleString('vi-VN')} câu ·{' '}
+                  {partition.pageFlashcards.length.toLocaleString('vi-VN')} thẻ
+                </span>
+              </div>
+
+              {partition.pageQuestions.length === 0 && partition.pageFlashcards.length === 0 ? (
+                <p className="pdf-study-links-empty lib-text-muted text-label">
+                  Chưa có câu hỏi hoặc thẻ FSRS-5 khớp trực tiếp quanh trang {pageNumberLabel}.
+                </p>
+              ) : (
+                <ul className="pdf-study-links-list">
+                  {partition.pageQuestions.map((q) => {
+                    const mastery = masteryBadgeMeta(q);
+                    const matchMeta = pageMatchBadgeMeta(q.matchKind);
+                    return (
+                      <li key={`q-${q.questionId}`} className="pdf-study-links-card">
+                        <div className="pdf-study-links-badges">
+                          <span className={`pdf-link-badge ${mastery.tone}`}>{mastery.label}</span>
+                          <span className={`pdf-link-badge ${matchMeta.tone}`}>{matchMeta.label}</span>
+                          {q.printedPage && (
+                            <span className="pdf-link-badge is-neutral num">tr. {q.printedPage}</span>
+                          )}
+                        </div>
+                        <p className="pdf-study-links-stem text-label">{q.stemPreview}</p>
+                        <button
+                          type="button"
+                          className="ash-btn min-h-touch w-full"
+                          data-variant="secondary"
+                          onClick={() => onOpenQuestion(q.questionId)}
+                        >
+                          Làm thử câu này
+                        </button>
+                      </li>
+                    );
+                  })}
+
+                  {partition.pageFlashcards.map((card) => (
+                    <li key={`fc-${card.flashcardId}`} className="pdf-study-links-card">
+                      <div className="pdf-study-links-badges">
+                        <span className="pdf-link-badge is-info">
+                          {card.cardType === 'cloze' ? 'Thẻ FSRS-5 · Cloze' : 'Thẻ FSRS-5 · Cơ bản'}
+                        </span>
+                        <span className={`pdf-link-badge ${card.pageApproximate ? 'is-warn' : 'is-neutral'}`}>
+                          {card.pageApproximate
+                            ? 'Trang xấp xỉ'
+                            : card.sourceHighlightId
+                              ? 'Từ highlight'
+                              : 'Từ QBank'}
+                        </span>
+                      </div>
+                      <p className="pdf-study-links-stem text-label">{card.frontPreview}</p>
+                      <button
+                        type="button"
+                        className="ash-btn min-h-touch w-full"
+                        data-variant="secondary"
+                        onClick={() => onOpenFlashcard(card.flashcardId)}
+                      >
+                        Mở thẻ
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="pdf-study-links-chapter" aria-label="Chương đang đọc">
+              <div className="pdf-study-links-sec-head">
+                <h3 className="pdf-study-links-sec-title">{chapterHeading}</h3>
+                <span className="pdf-study-links-sec-count num">
+                  {partition.chapterQuestions.length.toLocaleString('vi-VN')} câu ·{' '}
+                  {partition.chapterFlashcards.length.toLocaleString('vi-VN')} thẻ
+                </span>
+              </div>
+              <div className="pdf-study-links-stats">
+                <div className="pdf-study-links-stat">
+                  <strong className="num is-ok">
+                    {partition.masteredCount.toLocaleString('vi-VN')}/
+                    {partition.chapterQuestions.length.toLocaleString('vi-VN')}
+                  </strong>
+                  <span>Thành thạo</span>
+                </div>
+                <div className="pdf-study-links-stat">
+                  <strong className="num is-danger">
+                    {partition.wrongCount.toLocaleString('vi-VN')}
+                  </strong>
+                  <span>Hay sai</span>
+                </div>
+                <div className="pdf-study-links-stat">
+                  <strong className="num">
+                    {partition.unseenCount.toLocaleString('vi-VN')}
+                  </strong>
+                  <span>Chưa làm</span>
+                </div>
+              </div>
+              <p className="lib-text-muted text-label">
+                Gom câu hỏi ưu tiên hay sai → chưa làm → đang học (tối đa {MAX_CHAPTER_TUTOR_QUESTIONS} câu mỗi phiên Gia sư).
+              </p>
+            </section>
+          </div>
+        )}
+      </div>
+
+      {!loading && !error && tutorCount > 0 && (
+        <footer className="pdf-study-links-footer shrink-0 border-t px-(--space-16) py-(--space-8)">
+          <button
+            type="button"
+            className="ash-btn min-h-touch w-full"
+            data-variant={allowPrimary ? 'primary' : 'secondary'}
+            data-testid="pdf-study-links-chapter-tutor-btn"
+            onClick={() => onStartChapterTutor(partition.tutorQuestionIds)}
+          >
+            <BookOpen size={16} aria-hidden="true" />
+            <span>
+              Luyện Gia sư chương này ({tutorCount.toLocaleString('vi-VN')} câu)
+            </span>
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}

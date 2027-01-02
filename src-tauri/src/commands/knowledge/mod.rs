@@ -2,8 +2,8 @@
 
 use crate::runtime::state::{AppState, DbManager};
 use ash_core::knowledge::{
-    KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, ResolvedCitation, TermEvidenceItem,
-    resolve_citation_against_books_in_dir,
+    BookStudyLinksSnapshot, KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, ResolvedCitation,
+    TermEvidenceItem, list_book_study_links, resolve_citation_against_books_in_dir,
 };
 use ash_core::library::list_library_books;
 use std::sync::{Arc, Mutex, RwLock};
@@ -85,6 +85,25 @@ pub async fn knowledge_resolve_citation(
     })
     .await
     .map_err(|e| format!("join knowledge_resolve_citation failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn knowledge_list_book_study_links(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<BookStudyLinksSnapshot, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+
+    tokio::task::spawn_blocking(move || {
+        let now_ms = crate::runtime::current_epoch_ms()?;
+        db_manager.with_practice(|conn, practice| {
+            crate::commands::studio::allowed(conn, practice, now_ms)?;
+            list_book_study_links(conn, &book_id, Some(&pdf_engine))
+        })
+    })
+    .await
+    .map_err(|e| format!("join knowledge_list_book_study_links failed: {e}"))?
 }
 
 #[cfg(test)]

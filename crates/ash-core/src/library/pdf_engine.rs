@@ -506,6 +506,14 @@ enum HighPriorityCommand {
         page_label_offset: i32,
         reply: Sender<Result<Option<ResolvedPdfPage>, PdfError>>,
     },
+    ResolveBookCitationsFast {
+        book_id: Uuid,
+        file_sha256: Option<String>,
+        page_count: u32,
+        page_label_offset: i32,
+        queries: Vec<(Option<String>, Option<String>)>,
+        reply: Sender<Result<Vec<Option<ResolvedPdfPage>>, PdfError>>,
+    },
     RenderCoverThumbnail {
         book_id: Option<Uuid>,
         file_path: PathBuf,
@@ -1976,6 +1984,52 @@ fn handle_high_priority_command<'a>(
             };
             let _ = reply.send(res);
         }
+        HighPriorityCommand::ResolveBookCitationsFast {
+            book_id,
+            file_sha256,
+            page_count,
+            page_label_offset,
+            queries,
+            reply,
+        } => {
+            let norm_sha = file_sha256.as_deref().and_then(normalize_folio_sha);
+            let effective_page_count = open_docs
+                .peek(&book_id)
+                .filter(|book| match (&norm_sha, &book.file_sha256) {
+                    (Some(expected), Some(actual)) => expected.eq_ignore_ascii_case(actual),
+                    _ => true,
+                })
+                .map(|book| book.doc.pages().len() as u32)
+                .unwrap_or(page_count);
+            let key = (book_id, norm_sha.clone(), effective_page_count);
+            let cache = get_or_create_folio_cache(&mut folio_state.ram, &mut folio_state.disk, key);
+            if let Some(book) = open_docs.peek(&book_id)
+                && match (&norm_sha, &book.file_sha256) {
+                    (Some(expected), Some(actual)) => expected.eq_ignore_ascii_case(actual),
+                    _ => true,
+                }
+            {
+                let before = cache.clone();
+                crate::library::folio_locator::warm_labels_and_toc_only(&book.doc, cache);
+                if *cache != before
+                    && let Some(sha) = norm_sha.as_deref()
+                {
+                    folio_state.disk.upsert_and_save(sha, effective_page_count, cache);
+                }
+            }
+            let results = queries
+                .iter()
+                .map(|(printed_label, chapter_hint)| {
+                    cache.resolve_cached_or_offset(
+                        printed_label.as_deref(),
+                        chapter_hint.as_deref(),
+                        page_label_offset,
+                        effective_page_count,
+                    )
+                })
+                .collect();
+            let _ = reply.send(Ok(results));
+        }
         HighPriorityCommand::RenderCoverThumbnail {
             book_id,
             file_path,
@@ -2683,6 +2737,28 @@ impl PdfEngine {
                 printed_label: req.printed_label.map(str::to_string),
                 chapter_hint: req.chapter_hint.map(str::to_string),
                 page_label_offset: req.page_label_offset,
+                reply: reply_tx,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        reply_rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    pub fn resolve_book_citations_fast(
+        &self,
+        book_id: Uuid,
+        file_sha256: Option<&str>,
+        page_count: u32,
+        page_label_offset: i32,
+        queries: &[(Option<String>, Option<String>)],
+    ) -> Result<Vec<Option<ResolvedPdfPage>>, PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::ResolveBookCitationsFast {
+                book_id,
+                file_sha256: file_sha256.map(str::to_string),
+                page_count,
+                page_label_offset,
+                queries: queries.to_vec(),
                 reply: reply_tx,
             })
             .map_err(|_| PdfError::WorkerClosed)?;

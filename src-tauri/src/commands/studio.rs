@@ -9,7 +9,7 @@ type Reply<T> = Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-pub(super) fn allowed(conn: &mut Connection, p: &mut PracticeStore, now: i64) -> Reply<()> {
+pub(crate) fn allowed(conn: &mut Connection, p: &mut PracticeStore, now: i64) -> Reply<()> {
     if p.exam_active(conn, now).map_err(err)? || ash_core::studio::exam_open(conn).map_err(err)? {
         return Err("Hãy kết thúc bài thi trước.".into());
     }

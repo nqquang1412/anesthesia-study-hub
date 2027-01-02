@@ -1,0 +1,233 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BookStudyLinksSnapshot, PdfTocItem } from '../../lib/tauriApi';
+import {
+  partitionBookStudyLinks,
+  PdfStudyLinksDrawer,
+  resolveActiveChapterSpan,
+} from './PdfStudyLinksDrawer';
+
+let container: HTMLDivElement | null = null;
+let root: Root | null = null;
+
+afterEach(() => {
+  if (root) {
+    act(() => root?.unmount());
+    root = null;
+  }
+  container?.remove();
+  container = null;
+});
+
+function mount(node: React.ReactNode) {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => {
+    root?.render(node);
+  });
+  return container;
+}
+
+const TOC: PdfTocItem[] = [
+  { title: 'Chương 1 · Nhập môn', depth: 0, pageIndex: 10, children: [] },
+  { title: 'Chương 24 · Thuốc giãn cơ', depth: 0, pageIndex: 100, children: [] },
+  { title: 'Chương 25 · Hóa giải giãn cơ', depth: 0, pageIndex: 130, children: [] },
+];
+
+const SNAPSHOT: BookStudyLinksSnapshot = {
+  bookId: 'book-1',
+  questions: [
+    {
+      questionId: 1,
+      externalId: 'Q-001',
+      stemPreview: 'Câu hỏi khớp chính xác trang 105',
+      referenceSource: 'Miller 10e, Ch. 24, tr. 688',
+      pageIndex: 105,
+      printedPage: '688',
+      chapterHint: '24',
+      pageApproximate: false,
+      confidence: 'exact',
+      masteryStatus: 'wrong',
+      wrongAttempts: 2,
+      totalAttempts: 3,
+    },
+    {
+      questionId: 2,
+      externalId: 'Q-002',
+      stemPreview: 'Câu hỏi lân cận xấp xỉ trang 106',
+      referenceSource: 'Miller 10e, Ch. 24, tr. 689',
+      pageIndex: 106,
+      printedPage: '689',
+      chapterHint: '24',
+      pageApproximate: true,
+      confidence: 'partial',
+      masteryStatus: 'unseen',
+      wrongAttempts: 0,
+      totalAttempts: 0,
+    },
+    {
+      questionId: 3,
+      externalId: 'Q-003',
+      stemPreview: 'Câu hỏi khác trong chương 24',
+      referenceSource: 'Miller 10e, Ch. 24, tr. 700',
+      pageIndex: 120,
+      printedPage: '700',
+      chapterHint: '24',
+      pageApproximate: false,
+      confidence: 'exact',
+      masteryStatus: 'mastered',
+      wrongAttempts: 0,
+      totalAttempts: 2,
+    },
+    {
+      questionId: 4,
+      externalId: 'Q-004',
+      stemPreview: 'Câu hỏi không rõ số trang',
+      referenceSource: 'Miller 10e',
+      pageIndex: null,
+      printedPage: null,
+      chapterHint: null,
+      pageApproximate: false,
+      confidence: 'partial',
+      masteryStatus: 'learning',
+      wrongAttempts: 0,
+      totalAttempts: 1,
+    },
+  ],
+  flashcards: [
+    {
+      flashcardId: 'fc-1',
+      cardType: 'cloze',
+      frontPreview: 'Liều RSI Rocuronium là [...]',
+      sourceKind: 'library_highlight',
+      pageIndex: 105,
+      chapterHint: '24',
+      pageApproximate: false,
+      sourceHighlightId: 'hl-1',
+      sourceQuestionId: 1,
+      dueEpochMs: null,
+      lapses: 0,
+    },
+  ],
+};
+
+describe('PdfStudyLinksDrawer helpers & component', () => {
+  it('resolveActiveChapterSpan resolves current chapter range cleanly', () => {
+    expect(resolveActiveChapterSpan(TOC, 5, 200)).toBeNull();
+    expect(resolveActiveChapterSpan(TOC, 105, 200)).toEqual({
+      title: 'Chương 24 · Thuốc giãn cơ',
+      startPage: 100,
+      endPage: 129,
+    });
+    expect(resolveActiveChapterSpan(TOC, 140, 200)).toEqual({
+      title: 'Chương 25 · Hóa giải giãn cơ',
+      startPage: 130,
+      endPage: 199,
+    });
+    expect(resolveActiveChapterSpan([], 10, 200)).toBeNull();
+  });
+
+  it('partitionBookStudyLinks prioritizes wrong → unseen → learning → mastered and caps at 20', () => {
+    const span = resolveActiveChapterSpan(TOC, 105, 200);
+    const part = partitionBookStudyLinks(SNAPSHOT, 105, span);
+    expect(part.pageQuestions.map((q) => [q.questionId, q.matchKind])).toEqual([
+      [1, 'exact'],
+      [2, 'approx'],
+    ]);
+    expect(part.pageFlashcards.map((c) => c.flashcardId)).toEqual(['fc-1']);
+    expect(part.chapterQuestions.map((q) => q.questionId)).toEqual([1, 2, 3]);
+    expect(part.masteredCount).toBe(1);
+    expect(part.wrongCount).toBe(1);
+    expect(part.unseenCount).toBe(1);
+    expect(part.tutorQuestionIds).toEqual([1, 2, 3]);
+
+    const big: BookStudyLinksSnapshot = {
+      bookId: 'book-1',
+      questions: Array.from({ length: 25 }, (_, i) => ({
+        ...SNAPSHOT.questions[0],
+        questionId: i + 1,
+        masteryStatus: i === 24 ? 'wrong' : i === 23 ? 'unseen' : 'mastered',
+      })),
+      flashcards: [],
+    };
+    const bigPart = partitionBookStudyLinks(big, 105, span);
+    expect(bigPart.tutorQuestionIds).toHaveLength(20);
+    expect(bigPart.tutorQuestionIds[0]).toBe(25);
+    expect(bigPart.tutorQuestionIds[1]).toBe(24);
+  });
+
+  it('renders error retry state honestly without faking 0 links', () => {
+    const onRetry = vi.fn();
+    const host = mount(
+      <PdfStudyLinksDrawer
+        open
+        loading={false}
+        error="Không đọc được DB"
+        currentPageIndex={105}
+        chapterSpan={null}
+        partition={partitionBookStudyLinks(null, 105, null)}
+        onClose={vi.fn()}
+        onRetry={onRetry}
+        onOpenQuestion={vi.fn()}
+        onOpenFlashcard={vi.fn()}
+        onStartChapterTutor={vi.fn()}
+      />,
+    );
+    expect(host.textContent).toContain('Chưa tải được liên kết học.');
+    expect(host.textContent).not.toContain('0 câu');
+    const retryBtn = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Thử lại'),
+    )!;
+    act(() => retryBtn.click());
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects allowPrimary and triggers question, flashcard, and chapter tutor callbacks', () => {
+    const onOpenQuestion = vi.fn();
+    const onOpenFlashcard = vi.fn();
+    const onStartChapterTutor = vi.fn();
+    const span = resolveActiveChapterSpan(TOC, 105, 200);
+    const part = partitionBookStudyLinks(SNAPSHOT, 105, span);
+
+    const host = mount(
+      <PdfStudyLinksDrawer
+        open
+        loading={false}
+        error={null}
+        currentPageIndex={105}
+        chapterSpan={span}
+        partition={part}
+        allowPrimary={false}
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenQuestion={onOpenQuestion}
+        onOpenFlashcard={onOpenFlashcard}
+        onStartChapterTutor={onStartChapterTutor}
+      />,
+    );
+    expect(host.querySelectorAll('button[data-variant="primary"]')).toHaveLength(0);
+    expect(host.textContent).toContain('Khớp trang');
+    expect(host.textContent).toContain('Trang xấp xỉ');
+    expect(host.textContent).toContain('Hay sai · 2/3 lần');
+
+    const tryBtn = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Làm thử câu này'),
+    )!;
+    act(() => tryBtn.click());
+    expect(onOpenQuestion).toHaveBeenCalledWith(1);
+
+    const cardBtn = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Mở thẻ'),
+    )!;
+    act(() => cardBtn.click());
+    expect(onOpenFlashcard).toHaveBeenCalledWith('fc-1');
+
+    const tutorBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="pdf-study-links-chapter-tutor-btn"]',
+    )!;
+    act(() => tutorBtn.click());
+    expect(onStartChapterTutor).toHaveBeenCalledWith([1, 2, 3]);
+  });
+});

@@ -147,6 +147,86 @@ impl BookFolioCache {
                 }
             })
     }
+
+    /// Resolves a citation using cached `/PageLabels`, margin anchors, TOC chapters, or offset
+    /// fallback without triggering full-page margin text scans. Returns `None` when neither the
+    /// printed page nor chapter hint can be resolved (never fabricates `page_index = 0`).
+    pub fn resolve_cached_or_offset(
+        &self,
+        printed_label: Option<&str>,
+        chapter_hint: Option<&str>,
+        page_label_offset: i32,
+        page_count: u32,
+    ) -> Option<ResolvedPdfPage> {
+        if let Some(hit) = self.lookup_cached_exact(printed_label, chapter_hint) {
+            return Some(if page_count > 0 {
+                ResolvedPdfPage {
+                    page_index: hit.page_index.min(page_count - 1),
+                    ..hit
+                }
+            } else {
+                hit
+            });
+        }
+        let max_page_idx = page_count.saturating_sub(1);
+        let clean_label = printed_label.map(str::trim).filter(|s| !s.is_empty());
+        let clean_chapter = chapter_hint.map(str::trim).filter(|s| !s.is_empty());
+
+        if let Some(raw) = clean_label {
+            if let Some(key) = parse_printed_key(raw) {
+                let target_base = i64::from(key.base);
+                if !self.anchors.is_empty()
+                    && !self.has_numbering_reset
+                    && let Some((&anchor_page, &anchor_key)) = self
+                        .anchors
+                        .iter()
+                        .min_by_key(|&(&p, &k)| {
+                            (
+                                k.base.abs_diff(key.base),
+                                std::cmp::Reverse(p),
+                            )
+                        })
+                {
+                    let estimated = i64::from(anchor_page)
+                        .saturating_add(target_base - i64::from(anchor_key.base));
+                    let clamped = estimated.clamp(0, i64::from(max_page_idx)) as u32;
+                    return Some(approx(clamped, PageResolutionSource::Offset));
+                }
+                if page_count > 0 {
+                    let estimated = (target_base - 1).saturating_add(i64::from(page_label_offset));
+                    let clamped = estimated.clamp(0, i64::from(max_page_idx)) as u32;
+                    return Some(approx(clamped, PageResolutionSource::Offset));
+                }
+                return None;
+            }
+            if let Some(roman) = parse_roman_value(raw).filter(|&v| v >= 1)
+                && page_count > 0
+            {
+                let clamped = (i64::from(roman) - 1).clamp(0, i64::from(max_page_idx)) as u32;
+                return Some(approx(clamped, PageResolutionSource::Offset));
+            }
+            return None;
+        }
+
+        let ch = clean_chapter?;
+        if !self.toc_loaded {
+            return None;
+        }
+        let (pg, _) =
+            lookup_chapter_with_ambiguity(&self.toc_chapters, &self.ambiguous_toc_chapters, ch)?;
+        let clamped = if page_count > 0 {
+            pg.min(max_page_idx)
+        } else {
+            pg
+        };
+        Some(approx(clamped, PageResolutionSource::Toc))
+    }
+}
+
+/// Warms only PDF `/PageLabels` and outline TOC without scanning page margin text.
+pub(crate) fn warm_labels_and_toc_only(doc: &PdfDocument<'_>, cache: &mut BookFolioCache) {
+    let _ = ensure_pdf_page_labels(doc, cache);
+    ensure_toc_loaded(doc, cache);
 }
 
 const fn exact(page_index: u32, source: PageResolutionSource) -> ResolvedPdfPage {
